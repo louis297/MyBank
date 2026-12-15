@@ -1,0 +1,223 @@
+---
+title: Overview
+status: note
+language: en
+created: 2026-12-16
+updated: 2026-12-16
+related:
+  - docs/README.md
+  - docs/glossary.md
+  - docs/roadmaps/README.md
+  - docs/adr/README.md
+---
+
+# Overview
+
+What MyBank is, what it covers, and the directions that were settled before the first roadmap. This is background: it is not a build contract. Each direction becomes binding only through the ADR or spec named beside it.
+
+## 1. Purpose
+
+MyBank is a demo core banking system, built to practise three things:
+
+1. **The core banking domain**: a deposit-side ledger, the GL, products, interest, EOD.
+2. **Integration, for the long term**: the interfaces between the bank and outside systems. Once the channel layer exists, new connections are added to it.
+3. **Data migration**: moving from a legacy core that someone else designed to the new core, and cutting over while a consumer stays connected. In production a migration happens once; here it is rehearsed many times.
+
+The work is large. It is done one roadmap at a time, and each roadmap ends in something that can be shown ([roadmaps/README.md](roadmaps/README.md)).
+
+## 2. Context
+
+```
+ corporate customer (an outside system)
+        │  HTTPS: pull statement feed, send payment instructions
+        ▼
+ ┌─ MyBank ──────────────────────────────────────────────────────┐
+ │  Channel layer API                                            │
+ │      │                                                        │
+ │  Channel store: statement entries, sequence numbers,          │
+ │                 statement balances, credentials               │
+ │  Payments module: payment instructions, idempotency records,  │
+ │                   payment ids ──▶ simulated clearing          │
+ │      │                                                        │
+ │  Backend port (anti-corruption layer)                         │
+ │      ├──────────────────────┐                                 │
+ │  Fineract adapter        New core: customers, accounts,       │
+ │      │                   ledger, products, EOD                │
+ └──────┼────────────────────────────────────────────────────────┘
+        ▼
+ Fineract (legacy core, someone else's system, local only)
+```
+
+- The outside systems are corporate customers of the bank. The first one expected is MyWealth, a wealth management platform that holds its client money in accounts at the bank. It is a separate project: nothing here is built or tested against it. What it needs is recorded in [consumers/mywealth.md](consumers/mywealth.md).
+- Fineract plays the legacy core. It runs only on the local machine, never on the VPS.
+- The new core is written here. Until the migration it is not behind the channel layer.
+
+## 3. Scope
+
+Deposit side only.
+
+| In scope | Notes |
+|---|---|
+| Customers and CASA accounts | Account number rules can be replaced; New Zealand first. |
+| Double-entry GL and the posting engine | Multi-currency from the first day: each currency balances alone. |
+| Holds, account freezes, account states | Dormant, closed. |
+| Products, accrual, interest payment, EOD | Business date apart from system time. |
+| Payments | Internal transfers; outward payments through simulated clearing with settlement windows; returns. |
+| The corporate channel API | Statement feed, payment instructions, return of an inward payment. |
+| Migration from Fineract, cutover, coexistence | |
+
+| Out of scope | Notes |
+|---|---|
+| Foreign exchange | A USD account is a foreign-currency account. Nothing converts. |
+| Loans | Last, or never. |
+| Cards, AML monitoring, open banking, a real clearing house | Candidates for later roadmaps. |
+| Changes to any consumer | A consumer adapts to the bank in its own repository. |
+
+## 4. Settled directions
+
+Each row was decided in discussion before the repository started. "Fixed by" names the document that will make it binding.
+
+### 4.1 Technology
+
+| Direction | Fixed by |
+|---|---|
+| .NET. The project practises the domain and the method, not a language. The legacy core is Java, which keeps "two systems share no code" honest. | ADR 0001 |
+| Aspire inside the system only: the bank has its own AppHost for local runs. Aspire is a development tool and a telemetry viewer, not a runtime dependency. Outside systems connect by explicit configuration, never through a shared AppHost or service discovery. | ADR 0001 |
+| Two hosts. `bank-api` runs the core, the channel layer and the payments module as modules of one process. `bank-worker` runs EOD, payment sending, simulated clearing batches and intake. The migration tool is a command that runs and exits. | ADR 0001 |
+| Module boundaries are kept in code by project references and checked by an architecture test from the first day. After cutover, deleting the Fineract adapter and `legacy/` must need no change in `Core.*`. | ADR 0001 |
+| The schema is a set of numbered SQL scripts applied by a schema applicator. No EF migrations. | ADR 0002 |
+| Telemetry goes out over OTLP to a configured endpoint. | With the first item that needs it |
+
+### 4.2 Region: generic kernel, New Zealand at the edge
+
+About four fifths of the kernel does not depend on a country: ledger, GL, product parameters, accrual, EOD, holds, migration. The differences are all at the edge.
+
+| | The usual "generic" (in practice, European) | New Zealand |
+|---|---|---|
+| Account number | IBAN and BIC, mod-97 check | `BB-bbbb-AAAAAAA-SSS`, with a check algorithm that depends on the bank number |
+| Domestic payments | SEPA, ISO 20022 end to end, instant payments | Batch clearing with a few settlement windows a day; bulk corporate payments mostly in each bank's own file format |
+| Tax on interest | Usually not withheld | RWT, withheld at the customer's rate and reported to Inland Revenue |
+| Deposit protection | Varies | DCS: NZD 100,000 per depositor per institution, needs a single customer view |
+| Currency | Many | Mostly NZD, plus foreign-currency accounts |
+
+- The kernel is generic: calendar, day count, tax and account number rules can each be replaced.
+- Only New Zealand is implemented at the edge, to begin with.
+- A second market (Australia's NPP, or SEPA) may be added later to test whether the kernel really is generic.
+
+### 4.3 Outward contract
+
+| Direction | Fixed by |
+|---|---|
+| The statement feed and payment instructions are a JSON API whose field names and meanings come from ISO 20022 (camt, pain): entry, value date, end-to-end id, return reason code. They are not XML messages. A consumer that pulls every minute needs "the entries after a cursor" and "the balance as at that cursor"; an end-of-day camt.053 cannot give either. | ADR 0006 |
+| The end-of-day statement is also offered as a real camt.053 XML document. Optional, and late. | CH roadmap |
+| Returning an inward payment has no ISO message between customer and bank (pacs.004 is interbank). It is the bank's own operation. | CH roadmap |
+| New Zealand file formats are edge adapters. | Later |
+| The contract is written first and versioned, and the same contract tests run against every backend. | ADR 0006 |
+| One credential per corporate customer. The form (OAuth2 client credentials or mTLS) is open. | CH roadmap |
+| A statement entry's value date is a bank business date (New Zealand), with no time-zone conversion. | ADR 0003, ADR 0006 |
+
+### 4.4 Ledger and time
+
+| Direction | Fixed by |
+|---|---|
+| The ledger only appends. A correction is a reversal, a new posting. A posting may have a value date in the past. | CL roadmap |
+| Every posting balances for each currency. | ADR 0004, CL roadmap |
+| The payments module is outside the core. The core keeps accounts and records postings; instructions, idempotency, clearing and returns belong to the payments module. When the core is replaced, the payments module and the channel layer stay. | ADR 0001 |
+| The business date is separate from system time and is read through the clock, from the first day. | ADR 0003 |
+| Two ways to run: fast-forward in tests and local runs (interest needs hundreds of EODs in a row); the real calendar on the VPS. | ADR 0003 |
+| EOD can catch up. After three days down, three EODs run in order, one per business date. They are never merged and never skipped. | ADR 0003, PE roadmap |
+
+### 4.5 The channel layer owns its store
+
+Statement entry ids, cursors, payment instructions and idempotency keys belong to the channel layer and the payments module, not to a core. The channel layer is not a stateless forwarder: it has its own store, fed by the backend. Fixed by ADR 0005.
+
+What the store holds:
+
+- **Statement entries**: a sequence number that only grows, per account; an entry id the channel layer issues; a source reference into the backend. The cursor is the sequence number.
+- **A statement balance for each sequence number**, added up in the channel layer's own order, not taken from a backend's running balance.
+- **Payment instructions**: idempotency key, payment id, state, the entries each produced.
+- **Returns**: which entry returns which, by entry id.
+
+What follows:
+
+- Changing the backend changes no entry id and no cursor. No id mapping table is needed; only the source references change.
+- Business in flight across a cutover has a home: an instruction accepted before and paid after; an instruction resent with the same instruction id after; a return, after, of an entry served before.
+- **A backend may change its history; the feed may only append.** Fineract can undo a transaction and can take a transaction dated in the past (exact behaviour to be verified in the LG roadmap). Intake turns an undo into a new entry in the opposite direction whose return of is the original, and a back-dated transaction into a new last entry with a value date in the past. An entry already served never changes.
+
+What it costs:
+
+- The channel store becomes the system of record for statements, so there is one more check to keep: the backend balance check after each intake. Real banks have this layer too.
+- At a real migration, the channel store and the payments module's data move with the rest.
+
+### 4.6 Migration: strangler fig
+
+The order:
+
+1. Build the channel layer, with Fineract as its backend.
+2. A corporate customer connects to the channel layer.
+3. Migrate: replace the backend with the new core.
+
+- The channel layer is the long-lived integration layer; later connections are added there.
+- The migration becomes "change the backend", and the goal is that a connected consumer does not notice. That is what a real bank wants from a core replacement.
+- The Fineract adapter is thrown away after cutover. A strangler's adapter is temporary by design, and connecting to a system one does not control is itself the practice.
+
+The legacy core is someone else's design on purpose: a legacy system designed by the same hand would turn out easy to migrate. Dirty data is added to it deliberately, of two kinds:
+
+- **Differences in meaning** (more realistic, done first): made over time through Fineract's API. Product parameters changed midway, back-dated transactions, undone transactions, one person with several customer numbers, free-text addresses, interest rules that differ from the new core's.
+- **States that should not exist**: negative balances with no overdraft, and the like. Fineract's API refuses these, so they are written into its database directly, as the last step, after which its business date is not advanced. This is the one place where Fineract's database is written to.
+
+The method to practise:
+
+- Mapping spec, data profiling, cleansing rules.
+- **How much history to migrate**: balances only, balances and recent transactions, or everything. At least: the statement entries already served (they are in the channel store), the starting point interest needs, and whatever must stay retrievable.
+- **Load path**: opening postings through the posting engine against a migration transit account. Double entry is never suspended, and a zero balance on the transit account shows the migration is complete.
+- **Control totals come from another path**: from Fineract's own GL and reports, never computed by the migration tool from what it extracted.
+- Layered migration reconciliation: counts, totals, balance per account, trial balance, accrued interest.
+- **Parallel run**: matching balances do not prove a correct migration. Both cores run forward from the same migrated state and interest, tax and balances are compared per account. Each allowed difference is written down.
+- A mock run with one command; a cutover runbook with freeze window, delta, go/no-go checkpoints, rollback and the point of no return.
+- The extract takes a consistent snapshot, after Fineract has closed a business date.
+- The migration tool, the generator and the reports are tools that can be rerun, not one-off scripts.
+
+### 4.7 Legacy is local, the target is the VPS
+
+Fineract runs only on the local machine; its data is migrated to the new core on the VPS. This mirrors a legacy system in a machine room moving to a new core in the cloud: source and target are not on one network.
+
+- **Rehearsal and the real migration are separate.** Every mock run is local: local Fineract to a local new core. The VPS is treated as production and sees only the real migration.
+- **Delivery is by package, not by a remote database connection.** The database port is not opened to the internet. Each batch is extracted and transformed locally, packed with a control file, copied over SSH with resume, checked by hash on arrival, loaded by a one-off command that refuses a batch number it has seen, then reconciled against the control file.
+- The package carries the channel store's and the payments module's data as well as the core's, so statement history is continuous on the VPS.
+- **Rollback restores only the bank's own database**, from a backup taken before the migration.
+- **The point of no return** is when a consumer has pulled entries served from the new core. The go/no-go checkpoints come before it.
+- **The first real migration is a big bang**: one batch, one freeze window, all accounts. Batches are harder than they look, because the GL is one set of books: each batch needs its own migration transit accounts, transfers between migrated and unmigrated accounts need the two cores to settle with each other, and without a tunnel the two cores cannot reach each other at all.
+- **Coexistence comes later**, with a tunnel from the VPS to the local Fineract and routing by account in the channel layer. It needs a second set of legacy data. When the legacy backend cannot be reached, entries already taken in are still served and new ones appear later; the channel layer never skips a record and never serves an entry that could still change.
+
+## 5. Integration principles
+
+- Separate repositories and separate databases. No shared libraries and no shared tables. Systems know each other only through a protocol.
+- Outward interfaces are written contract-first, carry a version, and are kept by contract tests that can run against any backend.
+- Every inbound instruction carries an idempotency key. Everything outbound carries a sequence or a cursor, so a consumer can pull.
+- A record that has been served never changes. A correction is a new record.
+- One credential per corporate customer.
+- An anti-corruption layer stands between the channel layer and a core. Internal events go through an outbox.
+- The two sides of a reconciliation come from two independent paths. Otherwise a thing is being compared with itself.
+
+## 6. Open before the first roadmap
+
+| Question | Suggestion | Settled in |
+|---|---|---|
+| Database engine | SQL Server. On the VPS, a database and a login of the bank's own, possibly on an instance shared with other systems; backup, restore and reset then touch only the bank's database. PostgreSQL is the alternative. | ADR 0002 |
+| Root namespace and database name | Follow the repository name. | ADR 0001, ADR 0002 |
+| Test framework | NUnit | ADR 0001 |
+| Language of the legacy tooling | .NET. It reaches Fineract only through its API or its database. | ADR 0001 |
+| Local ports | A fixed range, written in the root `README.md`. | With the solution skeleton |
+
+## 7. Later candidates
+
+Each could become a roadmap after the ones in the map:
+
+- A separate clearing house service, so that an outward payment reaches "another bank".
+- Confirmation of Payee.
+- An open banking API.
+- Push or webhooks.
+- Payment status query, or pain.002.
+- A second market, to test the generic kernel.
+- AML transaction monitoring, cards, loans.
