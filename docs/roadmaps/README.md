@@ -1,0 +1,159 @@
+---
+title: Map of roadmaps
+status: note
+language: en
+created: 2026-12-16
+updated: 2026-12-16
+related:
+  - docs/README.md
+  - docs/overview.md
+  - docs/adr/README.md
+  - docs/consumers/mywealth.md
+---
+
+# Map of roadmaps
+
+The level above the roadmaps: where each one starts and stops, their order, and what closes each. The roadmaps themselves are not written here. A roadmap file is written when that roadmap opens, after the one before it has closed, because its items depend on what the earlier work taught.
+
+The structure of a roadmap file is in [../README.md](../README.md). Which roadmap is open is under "Current work" there.
+
+## 1. How the work is divided
+
+- One roadmap is open at a time.
+- A roadmap closes with a demo. Without the demo it is not closed.
+- Items have a prefix id (`LG1`, `CH1`). One item becomes one spec: `draft` → `review` → `accepted` → built test-first → landed. Only `accepted` specs are built.
+- Observability, credentials and security, and deployment are not roadmaps. Each piece lands with the item that first needs it.
+- Every roadmap here is built, tested and shown without any outside system running. See section 6.
+
+## 2. Bootstrap (not a roadmap)
+
+Done once, before the first roadmap opens:
+
+1. `docs/README.md`, the glossary, this map.
+2. The six foundation ADRs in [../adr/README.md](../adr/README.md), one at a time.
+3. The solution skeleton: projects, AppHost, test projects, CI, and the architecture test for the module references.
+
+## 3. The roadmaps
+
+| Order | Roadmap | Prefix | Depends on | Closing demo | Size |
+|---|---|---|---|---|---|
+| 1 | Legacy bank | LG | Bootstrap | One command rebuilds the same Fineract bank from an empty database, with corporate accounts in NZD and USD and several days of business. | Small |
+| 2 | Channel layer | CH | LG | Against the bank with Fineract behind it: an inward payment, an outward payment, a returned outward payment, a return of an inward payment, and the backend going away and coming back. | Large |
+| 3 | Core ledger | CL | Bootstrap | Open accounts, post, reverse, back-date. The trial balance balances and the subledger agrees with the GL. | Large |
+| 4 | Products and EOD | PE | CL | Fast-forward one year: interest and RWT match a hand calculation. Stop the worker for some days, restart, and EOD catches up. | Large |
+| 5 | Migration | MG | LG, CH, PE | One command runs a full local mock run. Every level of the migration reconciliation passes and the parallel run agrees. | Large |
+| 6 | Cutover | CO | MG | Locally, a consumer stays connected while the backend changes from Fineract to the new core and sees one unbroken feed. Then the real migration to the VPS, with the bank's own checks clean for several business dates. | Medium |
+| 7 | Coexistence | CX | CO | A tunnel and routing by account; a second set of legacy data migrated in batches; a network outage rehearsed. | Medium |
+
+## 4. What each roadmap probably contains
+
+The items are decided when the roadmap is written. These lists only show where the boundaries are.
+
+### LG: Legacy bank
+
+- LG1 Fineract running locally: compose file, pinned version, restart on boot, database backup. The image name, version and start-up settings are checked against Fineract's own documentation.
+- LG2 Reference data: currencies, chart of accounts, deposit products, how a New Zealand account number is held in Fineract.
+- LG3 The generator: customers, accounts and daily business from a seed, including the corporate accounts (NZD and USD) a consumer will use.
+- LG4 Advancing the business date: running Fineract's own end-of-day jobs, many days in a row.
+- LG5 Independent control reports: counts, sums and the trial balance from Fineract's own GL and reports. These are the later source of control totals.
+- LG6 Verifying Fineract's behaviour. What is believed now comes from memory, not from its source or documentation:
+  - Does undoing a savings transaction mark the original as reversed and recompute running balances, or book a second transaction? Does a back-dated transaction recompute balances?
+  - Does a savings account have a state of "interest accrued, not yet posted"?
+  - What idempotency does the API offer (`Idempotency-Key`), and do transactions carry an external id?
+
+Dirty data is not made here. It belongs to the Migration roadmap, which is when it is known which kinds are needed.
+
+### CH: Channel layer
+
+- CH1 The outward contract: API description, version, error model, contract tests.
+- CH2 The channel store and the backend port; the Fineract adapter; intake; undo and back-dated transactions become appended entries; the backend balance check.
+- CH3 The statement feed: pages, cursor, statement balance as at the cursor; the rules when the backend cannot be reached.
+- CH4 Payment instructions (payments module): idempotency, an immediate answer of accepted or rejected, every accepted instruction ends in an entry; booking to the settlement account in the backend.
+- CH5 A simple simulated clearing: settlement windows, inward payments injected by an operator, returned outward payments.
+- CH6 Return of an inward payment, and recalls.
+- CH7 Credentials, one per corporate customer; the backend's reachability and time of last success.
+- CH8 The end-of-day statement as camt.053 XML. Optional; may come much later.
+
+The behaviour a first consumer needs is in [../consumers/mywealth.md](../consumers/mywealth.md). It is the main input to CH1, CH3, CH4 and CH6.
+
+### CL: Core ledger
+
+- CL1 Business date and clock.
+- CL2 Customers and CASA accounts; replaceable account number rules, New Zealand first.
+- CL3 Multi-currency double-entry GL and the posting engine; append only; reversal as a new posting.
+- CL4 Back-dated postings; the balance on any date.
+- CL5 Holds, account freezes, account states (dormant, closed).
+- CL6 Subledger against GL; the trial balance.
+
+### PE: Products and EOD
+
+- PE1 Product parameters: rates, tiers, day count, calendar.
+- PE2 Accrual and interest payment.
+- PE3 The EOD batch: steps, rerun, catch-up.
+- PE4 RWT and the data reported to Inland Revenue.
+- PE5 Dormancy and other end-of-day rules; the DCS single customer view (optional).
+
+### MG: Migration
+
+- MG1 The new core as the channel layer's second backend. The CH contract tests pass against both.
+- MG2 Data profiling and the mapping spec.
+- MG3 Two decisions: how much history to migrate; the load path.
+- MG4 Extract, transform, package; control totals taken from LG5.
+- MG5 Load and the layered migration reconciliation report.
+- MG6 Making dirty data, and the cleansing rules.
+- MG7 The one-command mock run.
+- MG8 The parallel run.
+
+### CO: Cutover
+
+- CO1 The bank on the VPS: its own compose project, memory limits, backup, a rollback that restores only the bank's database.
+- CO2 Continuity across the cutover: the channel store and the payments module's data move too; instructions in flight, idempotency records, returns of earlier entries.
+- CO3 The runbook: freeze window, delta, go/no-go checkpoints, rollback, point of no return.
+- CO4 The full local rehearsal: a consumer stays connected while the backend changes.
+- CO5 The real migration to the VPS, as a big bang.
+- CO6 Acceptance: the bank's own checks clean for several business dates.
+
+### CX: Coexistence
+
+- CX1 The tunnel, and a separate credential for Fineract's API. Only the API port is exposed, never Fineract's database.
+- CX2 The channel layer routes by account to the new core or the legacy core.
+- CX3 Accounts each core holds for the other, and transfers between a migrated and an unmigrated account.
+- CX4 Migration in batches: the unit of a batch, the freeze, the delta, a migration transit account per batch.
+- CX5 Rehearsing a network outage.
+- CX6 Change data capture from Fineract's database (extra practice).
+
+## 5. Why this order
+
+- **Integration before the new core.** The largest unknown is whether the channel layer can meet a consumer's contract on top of a core it does not control. That is tested first. The new core is not needed behind the channel layer until the migration.
+- **See the legacy core before designing the new one.** After LG and CH, the shape of Fineract's data and behaviour is known, and the mapping will be easier.
+- **The cost:** the backend port is first shaped by Fineract alone. MG1 may have to change it when the second backend arrives. That is part of what a strangler migration practises.
+- **What may move:** CL and PE depend only on bootstrap. They may be done before LG if the domain work is wanted first. What may not move: LG before CH; CH and PE before MG; MG before CO; CO before CX.
+
+## 6. Outside systems
+
+MyWealth is expected to be the bank's first real consumer. It is a separate project with its own repository, plan and rules. Its side of the connection (a bank adapter that speaks this bank's contract, its configuration, its end-to-end runs) is planned and done there. It is not a roadmap here, no item here waits for it, and no test here needs it.
+
+What that means for the roadmaps above:
+
+| Roadmap | Without an outside system |
+|---|---|
+| CH | The demo is driven through the outward contract by the contract tests and by hand. The consumer document is an input, not a test dependency. |
+| MG | Acceptance is the migration reconciliation and the parallel run. |
+| CO | "A consumer stays connected" is shown with a stand-in inside this repository (see the questions below). The point of no return is defined by the first real consumer pulling from the new core, whenever that happens. |
+| CX | The same stand-in. |
+
+If MyWealth is connected, its own daily bank reconciliation is a further, independent check on a cutover. It is welcome and it is not required.
+
+## 7. Decisions and questions
+
+| # | Topic | State |
+|---|---|---|
+| 1 | The connection work on MyWealth's side is not part of this repository's roadmaps. | Decided 2026-12-16. |
+| 2 | **Reference consumer.** CO and CX need something that stays connected while the backend changes. Proposal: a small client in this repository's tests that follows the consumer rules (pull by cursor, keep every entry, never parse the cursor, resend an instruction with the same id) and checks the invariants a consumer relies on: no entry id repeats or changes, the cursor continues, each statement balance equals the previous one plus the entries between. | Open. To decide when CO is written, or in CH if the contract tests want it sooner. |
+| 3 | Whether CL and PE go before LG. | Open. Decide when bootstrap ends. |
+| 4 | Where the results of LG6 are kept. Proposal: in the LG6 spec, with the facts the channel layer relies on repeated in the CH specs that use them. | Open. Decide in the LG roadmap. |
+| 5 | Trust-style accounts and RWT: a consumer may not understand a separate tax entry on its own account. Until decided, such a product pays interest net of tax in one entry, or pays none. See the consumer document, section 8. | Open. Decide in PE. |
+
+## 8. Later candidates
+
+Listed in [../overview.md](../overview.md), section 7.
