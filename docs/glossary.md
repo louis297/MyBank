@@ -1,0 +1,181 @@
+---
+title: Glossary
+status: draft
+language: en
+created: 2026-12-16
+updated: 2026-12-16
+related:
+  - docs/README.md
+  - docs/consumers/mywealth.md
+---
+
+# Glossary
+
+The terms every document, commit and identifier in this repository uses. One row per term: what it means, and what it is **not**.
+
+- A term that is missing is added in the same change that first needs it.
+- Many of these terms are fixed before the design that will fill them in. When an ADR or a spec sharpens a meaning, the row is updated in that change.
+- Other systems have their own words. The bank does not adopt them. The mapping from MyWealth's words to these is in [consumers/mywealth.md](consumers/mywealth.md).
+
+## The system and its parts
+
+| Term | Meaning | Is not |
+|---|---|---|
+| Core | The system of record for customers, accounts and the ledger: products, postings, interest, EOD. | The channel layer or the payments module. Not a host either: the core is a set of modules. |
+| New core | The core built in this repository (`Core.*`). | Fineract. |
+| Legacy core | The core being migrated away from. Here it is an Apache Fineract instance. | Old code in this repository. |
+| Fineract | Apache Fineract, an open-source core banking system, run from its pinned official image as the legacy core. | Part of this system. It is someone else's: not forked, not patched, and its database is not written to. |
+| Channel layer | The bank's outward API for corporate customers, with its own store. It is the long-lived integration layer. | A stateless gateway, and not part of the core. |
+| Channel store | The channel layer's own storage: statement entries, sequence numbers, statement balances, payment ids, idempotency records, credentials. | A cache of the backend. It is the system of record for what has been served to clients. |
+| Payments module | The module that takes payment instructions, keeps them idempotent, sends them through clearing and handles returns. | Part of the core. The core only keeps accounts and records postings. |
+| Backend | A core as the channel layer and the payments module see it, behind the backend port. There are two: the Fineract adapter and the new core. | A database. |
+| Backend port | The interface the channel layer defines for what it needs from a core. It is the anti-corruption layer between the two. | Fineract's API, or the new core's internal interfaces. |
+| Fineract adapter | The implementation of the backend port that talks to Fineract. Temporary: it is deleted after cutover. | The legacy tooling in `legacy/`. |
+| Module | A part of the system with a boundary kept in code by project references, for example `Core.Domain` or `Channels`. | A process. Several modules run in one host. |
+| Host | A running process. There are two: `bank-api` and `bank-worker`. | A project or a module. |
+| Legacy tooling | The tools in `legacy/` that run and fill Fineract: the compose file, reference data, the generator, the control reports. | Part of the bank. It references nothing under `src/`. |
+| Migration tool | The command that extracts from the legacy core, transforms, packages and loads into the new core. It runs and exits. | A schema tool. See "Migration". |
+| Schema script | A numbered SQL file in `database/schema/`. The set of them is the truth about the database schema. | An EF migration. |
+| Schema applicator | The tool that applies schema scripts in order, each one once. | The migration tool. |
+
+## Customers and accounts
+
+| Term | Meaning | Is not |
+|---|---|---|
+| Customer | A person or organisation that holds accounts at the bank. | A user of some other system. The bank does not know whose money a corporate customer holds. |
+| Corporate customer | A customer that uses the channel layer's API, with its own credential. | A tenant. The bank has no tenants. |
+| Credential | What a corporate customer presents to the channel layer. Issued by the bank, one per corporate customer, and bound to the accounts it may use. | Shared between customers, or stored in git. |
+| Account | A current or savings account (CASA) held by a customer, in one currency. | A GL account, and not a loan. |
+| Account number | The identifier of an account in the form the market uses. For New Zealand: `BB-bbbb-AAAAAAA-SSS`. | An internal key, and not an IBAN. |
+| Product | The set of parameters an account runs under: interest rates and tiers, day count, tax treatment, fees. | An account. Many accounts share one product. |
+| Balance | The sum of all postings to an account up to a given value date. | The available balance, and not the statement balance. |
+| Available balance | The balance less holds, plus any overdraft limit. It is what a debit is checked against. | The balance. |
+| Hold | An amount set aside on an account. It lowers the available balance. | A posting. A hold moves no money. |
+| Account freeze | A restriction on one account that blocks debits, or all activity. | The freeze window of a cutover. |
+| Dormant account | An account with no customer activity for the period its product sets. | A closed account. |
+| Closed account | An account that accepts no more postings. | Deleted. Its history stays. |
+
+## Ledger
+
+| Term | Meaning | Is not |
+|---|---|---|
+| Ledger | The append-only record of every posting: the GL and the subledger together. | A table of balances. Balances are derived from postings. |
+| Posting | One balanced set of posting lines, recorded as a whole. Debits equal credits for each currency. It is never updated or deleted. | A statement entry, a payment instruction, or a Fineract transaction. |
+| Posting line | One debit or one credit of an amount in one currency, against one GL account and, where it applies, one account. | A posting. A line does not balance alone. |
+| GL | The general ledger: the bank's own books, by GL account. | The subledger. |
+| GL account | An account in the bank's chart of accounts, for example customer deposits or interest expense. | A customer's account. |
+| Subledger | The per-account detail behind a GL account. The sum of the accounts' balances must equal that GL account's balance. | A second set of books that can drift from the GL. |
+| Trial balance | The list of every GL account's balance on a date. Total debits equal total credits, for each currency. | Proof that each posting was right, only that the books balance. |
+| Reversal | A new posting that cancels an earlier one. | An update or a delete. |
+| Back-dated posting | A posting whose value date is before the business date it is booked on. | A change to history. It is appended like any other posting. |
+| Value date | The business date from which a posting counts for balance and interest. On a statement entry it is a bank business date, with no time-zone conversion. | The booking date, and not a UTC date. |
+| Booking date | The business date on which a posting was recorded. | The value date, and not the system time. |
+| Settlement account | A GL account that holds money on its way through clearing. | A customer's account. |
+| Migration transit account | A GL account that opening postings are booked against during a migration. Its balance is zero when the migration is complete. | A place for differences to stay. |
+
+## Time
+
+| Term | Meaning | Is not |
+|---|---|---|
+| Business date | The bank's current working day. It moves only when EOD closes a day. It follows the New Zealand calendar. | The system time. The two differ after midnight, during an outage, and under fast-forward. |
+| System time | The instant on the clock, in UTC. Used for timestamps and time-outs. | The business date. |
+| Clock | The abstraction through which business code reads the business date and the system time. | The operating system's clock. Business code never reads that directly. |
+| EOD | End of day: the batch that closes one business date and opens the next. One run closes exactly one business date. | A job tied to midnight. |
+| Catch-up | Running the EODs that were missed during an outage, one per business date, in order. | One combined run, or a skip to today. |
+| Fast-forward | Moving the business date faster than the calendar, in tests and local runs. | Allowed while a real consumer is connected. |
+
+## Interest and tax
+
+| Term | Meaning | Is not |
+|---|---|---|
+| Accrual | Interest earned for a day and recorded, not yet paid to the account. | Money the customer can spend. |
+| Interest payment | The posting that pays accrued interest into the account. | The accrual. |
+| Day count | The convention for turning an annual rate into a day's interest, for example actual/365. | A count of business dates. |
+| RWT | Resident withholding tax: New Zealand tax withheld from interest at the customer's rate and reported to Inland Revenue. | A fee. |
+| DCS | The New Zealand Depositor Compensation Scheme. It needs a single view of each customer's deposits. | Part of the generic kernel. It is a New Zealand edge feature. |
+
+## Statements
+
+| Term | Meaning | Is not |
+|---|---|---|
+| Statement feed | The incremental JSON API from which a corporate customer pulls the statement entries after a cursor. | The end-of-day statement, and not a push. |
+| Statement entry | One line of an account's statement feed, kept in the channel store. Once served it never changes. | A posting. An entry is the channel layer's record; a posting is the core's. |
+| Entry id | The id the channel layer gives a statement entry. Unique for ever and never changed, across any change of backend. | The sequence number, and not the backend's id for the same event. |
+| Sequence number | The position of a statement entry in its account's feed. It only grows, per account, and has no gaps. | Shown to clients as a number. Clients see a cursor. |
+| Cursor | The opaque string a client gets with each page and sends back to get the next. | Something a client may parse or build. |
+| Statement balance | The balance of an account as at one sequence number, added up by the channel layer in its own order. | The backend's running balance, and not the available balance. |
+| Source reference | What a statement entry came from in the backend. It changes when the backend changes; the entry id does not. | Shown to clients. |
+| Intake | The step in which the channel layer reads new activity from a backend and appends statement entries. | A pass-through. Intake never rewrites an entry already stored. |
+| Backend balance check | The comparison, after each intake, of the statement balance with the backend's balance for the account. On a difference the channel layer stops serving new entries for that account and raises an alert. | A reconciliation done by the customer. |
+| End-of-day statement | The formal statement for one business date, as a camt.053 XML document. | The statement feed. |
+
+## Payments
+
+| Term | Meaning | Is not |
+|---|---|---|
+| Payment instruction | A corporate customer's request to pay money out of its account. It lives in the payments module. | A posting, and not proof that the money has left. |
+| Instruction id | The id the customer gives a payment instruction. It is the idempotency key and is echoed as the end-to-end id. | The payment id. |
+| Idempotency record | What the bank keeps so that the same instruction id with the same content always gets the first answer. | A cache that may expire while the customer can still retry. |
+| Payment id | The id the bank gives a payment instruction when it answers. | The instruction id. |
+| End-to-end id | The customer's own reference for a payment, carried unchanged to the statement entry the payment produces. | Created or changed by the bank. |
+| Accepted | The bank's answer that it has taken a payment instruction. Every accepted instruction ends in at least one statement entry. | Paid. Whether the money left is told by the statement feed. |
+| Rejected | The bank's answer that it will not carry out a payment instruction, with a reason. Nothing is posted. | A failed call. A failed call has no answer, and the customer retries it. |
+| Outward payment | Money leaving an account to an account elsewhere. It shows as a debit entry. | An internal transfer between two accounts of the bank. |
+| Inward payment | Money arriving in an account from elsewhere. It shows as a credit entry. | |
+| Return | A statement entry that sends back an earlier entry. It carries a return of and a return reason. | A reversal. A return is a new movement of money; a reversal cancels a posting. |
+| Return of | On a statement entry, the entry id of the entry it returns. | The end-to-end id. |
+| Returned outward payment | An outward payment that came back, for example because the receiving bank refused it. It shows as a credit entry whose return of is the payment's debit entry. | A rejected instruction. A rejection happens before anything is posted. |
+| Return of an inward payment | An operation by which a corporate customer sends an inward payment back to its payer, naming the credit entry. The bank finds the payer. | An ordinary payment instruction. It has no payee. |
+| Recall | A debit that takes back an inward payment at the request of the payer's bank. Its return of is the original credit entry. | Started by the customer. |
+| Simulated clearing | The bank's stand-in for interbank clearing: settlement windows, inward payments injected by an operator, returns. | A real clearing house, and not any simulator another system uses. |
+| Settlement window | One of the fixed times in a business date at which simulated clearing settles a batch. | Real-time payment. |
+
+## Outward contract
+
+| Term | Meaning | Is not |
+|---|---|---|
+| Outward contract | The routes and wire shapes the channel layer offers, kept in `docs/contracts/` with a version. | The backend port, which is internal. |
+| Contract test | A test that checks the channel layer against the outward contract. The same tests run against every backend that exists. | A test of one backend's internals. |
+| Consumer | An outside system that uses the outward contract as a corporate customer. | Part of this repository. |
+| Reference consumer | A small client in this repository's tests that behaves as a careful consumer does: it pulls by cursor, keeps what it gets, and checks that ids never repeat and balances add up. Proposed in the roadmap map; not yet decided. | MyWealth, or a copy of it. |
+
+## Migration and cutover
+
+| Term | Meaning | Is not |
+|---|---|---|
+| Migration | Moving customers, accounts, balances and history from the legacy core to the new core. | A schema change. Schema changes are schema scripts. |
+| Extract | Reading a consistent snapshot from the legacy core, taken after it has closed a business date. | A read while the legacy core is still posting. |
+| Transform | Turning extracted data into the new core's shape, by the mapping spec and the cleansing rules. | |
+| Load | Bringing a package into the new core through postings against the migration transit account. A batch loads once. | Writing rows straight into ledger tables. |
+| Mapping spec | The document that says, field by field, how legacy data becomes new-core data. | |
+| Data profiling | Measuring what the legacy data really contains before the mapping is written. | |
+| Cleansing rule | A stated rule for what to do with one kind of dirty data. | A silent fix. |
+| Dirty data | Legacy data the new core would not have produced: duplicates, missing fields, impossible states, rules that differ. Put there on purpose, to practise. | A bug in the generator. |
+| Package | What one migration batch delivers: data files and a control file. | A database connection. Nothing writes to the target's tables from outside. |
+| Control file | The file in a package with the batch number, each data file's hash, and the control totals. | |
+| Control totals | Counts and sums for a batch, taken from the legacy core's own GL and reports by a path independent of the migration tool. | Computed from the extracted data. That would only prove the transfer. |
+| Control report | A report in the legacy tooling that reads counts, sums and the trial balance from Fineract itself. The source of control totals. | Part of the migration tool. |
+| Migration reconciliation | The layered comparison after a load: counts, totals, balance per account, trial balance, accrued interest. | The backend balance check. |
+| Mock run | A full migration rehearsal, run locally with one command, as many times as needed. | The real migration. |
+| Parallel run | Running the legacy core and the new core forward from the same migrated state for several business dates and comparing interest, tax and balances per account. | A comparison of balances on migration day only. |
+| Cutover | The switch of the channel layer's backend from the legacy core to the new core. | The load. Data can be loaded and checked before the switch. |
+| Freeze window | The time during a cutover in which the legacy core takes no new business. | An account freeze. |
+| Delta | The changes in the legacy core between the extract and the cutover. | |
+| Go/no-go checkpoint | A point in the runbook where stated checks must all pass before the next step. | A judgement call. |
+| Point of no return | The moment after which a cutover cannot be rolled back: a consumer has pulled entries served from the new core. From then on problems are fixed forward. | |
+| Rollback | Restoring the bank's own database to the backup taken before the migration. | A reset of any other system's data. |
+| Big bang | A migration of all accounts in one batch and one freeze window. | |
+| Coexistence | A period in which some accounts are on the new core and the rest on the legacy core, with the channel layer routing by account. | |
+
+## How work is organised
+
+| Term | Meaning | Is not |
+|---|---|---|
+| Roadmap | One piece of work that ends in a closing demo. One is open at a time. | A phase. That word is not used. |
+| Item | One unit of a roadmap, with a prefix id such as `LG1`. One item becomes one spec. | A task list entry of any size. |
+| Spec | The document for one item, in `docs/features/`. When `accepted` it is the build contract. | A roadmap, or an ADR. |
+| ADR | A recorded decision on a direction or rule that holds across roadmaps. | The place for tables, columns or routes. |
+| Rule | One numbered row (`R1`) in a spec's rules table. | |
+| Behaviour | One unit of test-first work from a spec: its happy path and its refusals together. It becomes a red commit and a green commit. | A single test. |
+| Closing demo | The demonstration that ends a roadmap. | Optional. |
+| Landed | Said of a spec whose behaviour commits are all in and whose tests pass. | A document status. |
