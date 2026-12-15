@@ -1,0 +1,180 @@
+---
+title: MyBank documentation
+status: draft
+language: en
+created: 2026-12-16
+updated: 2026-12-16
+related:
+  - docs/glossary.md
+  - docs/overview.md
+  - docs/roadmaps/README.md
+  - docs/adr/README.md
+---
+
+# MyBank documentation
+
+MyBank is a demo core banking system. This folder is its only formal documentation. It says how the documents are organised, what state each one is in, and what work is open now.
+
+Read in this order: this file → [glossary](glossary.md) → the open roadmap → the spec of the item being built → ADRs only when a spec points to one. [overview.md](overview.md) is background for a first read.
+
+## Current work
+
+- **Stage:** bootstrap. No roadmap is open yet.
+- **Open roadmap:** none.
+- **Open spec:** none. There is nothing to implement.
+- **Now:** the six foundation ADRs listed in [adr/README.md](adr/README.md), written and accepted one at a time.
+- **Next:** the solution skeleton (projects, AppHost, test projects, CI, the architecture test for the module references), then the first roadmap, Legacy bank (LG). See [roadmaps/README.md](roadmaps/README.md).
+- **Recently landed:** none.
+
+This section is updated in the same change that opens or closes a roadmap, accepts a spec, or lands one.
+
+## Layout
+
+```
+docs/
+├── README.md        this file: conventions and current work
+├── glossary.md      the terms every other document uses
+├── overview.md      what the system is, its scope, the directions already settled
+├── adr/             decisions that hold across roadmaps
+├── roadmaps/        the plan of work, one roadmap open at a time
+├── features/        one spec per roadmap item
+├── contracts/       the outward contract: API descriptions and example payloads
+└── consumers/       what each outside system needs from the bank
+```
+
+| Folder | Holds | File name | Status it normally has |
+|---|---|---|---|
+| `adr/` | One decision per file, plus `README.md` as the index | `NNNN-short-title.md`, numbered in order of writing | `draft` → `review` → `accepted` |
+| `roadmaps/` | One file per roadmap, plus `README.md` as the map of all roadmaps | `<prefix>-short-title.md`, for example `lg-legacy-bank.md` | `note` |
+| `features/` | One spec per roadmap item | `<item id>-short-title.md`, for example `lg1-fineract-local.md` | `draft` → `review` → `accepted` |
+| `contracts/` | The machine-readable contract and its examples | Fixed by the ADR on the form of the outward contract | Versioned by the contract's own version, not by `status` |
+| `consumers/` | One file per outside system | `<system>.md` | `note` |
+
+A folder is created when its first file lands. A new top-level folder under `docs/` needs a row in this table in the same change.
+
+`features/` and `contracts/` are empty during bootstrap.
+
+## Front matter
+
+Every Markdown file under `docs/` starts with this block:
+
+```yaml
+---
+title: Clock and business date
+status: draft
+language: en
+created: 2026-12-16
+updated: 2026-12-16
+related:
+  - docs/glossary.md
+  - docs/adr/0001-modules-and-hosts.md
+---
+```
+
+| Field | Rule |
+|---|---|
+| `title` | The same text as the first heading. |
+| `status` | One of the four values below. |
+| `language` | Always `en`. |
+| `created` | The date the file was first committed, `yyyy-MM-dd`. Never changes. |
+| `updated` | The date of the last change to the meaning of the document. A typo fix does not move it. |
+| `related` | Paths from the repository root to the documents this one depends on or changes. May be empty. |
+
+## Status
+
+| Status | Meaning | Build contract? |
+|---|---|---|
+| `note` | Background, a map, an input, or an idea. Roadmaps and consumer documents are notes. | No |
+| `draft` | Being written. May change in any way. | No |
+| `review` | The author thinks it is complete. Waiting for the user to read it. | No |
+| `accepted` | Agreed. Code is built from it, and code that disagrees with it is wrong. | Yes |
+
+- Only the user moves a document to `accepted`.
+- "Landed" is not a status. A spec is landed when all of its behaviour commits are in and its tests pass. That is recorded in the roadmap's tracking table and under "Current work" above.
+- An `accepted` spec that turns out to be wrong is corrected in the same change as the code, and the user is told.
+- An `accepted` ADR is not rewritten. A change is added under its "Amendments" heading with a date.
+
+## Kinds of document
+
+### Roadmap
+
+A roadmap is one piece of work that ends in a demonstration. Only one is open at a time. It is written when it opens, not before: its items depend on what the previous roadmap taught. The map of all roadmaps, their order and their closing demos is [roadmaps/README.md](roadmaps/README.md).
+
+Sections, in this order:
+
+1. **Assessment**: is this one piece of work, and are its prerequisites in place?
+2. **Starting point**: what exists today.
+3. **Goal**: what will exist at the end, and the closing demo that proves it.
+4. **Principles**: the few rules that shape every item.
+5. **Items**: each with a prefix id (`LG1`, `LG2`). One item becomes one spec.
+6. **Not doing**: what is left out on purpose, and where it goes instead.
+7. **Decisions and questions**: what was decided while writing, and what is still open.
+8. **Order and tracking**: the order of the items and a table of their state (not started, spec draft, spec accepted, landed).
+9. **Documents each item will change**: existing ADRs, specs, contracts and glossary entries.
+
+A roadmap is closed when its closing demo has been shown. Without the demo it is not closed.
+
+### Spec
+
+A spec describes one roadmap item fully enough to build it test-first. It lives in `features/`.
+
+Sections, in this order:
+
+1. **Summary**: what the item adds, in a few lines.
+2. **Rules**: a table with one rule per row. Each rule has an id (`R1`, `R2`) that never changes and is never reused.
+3. **Domain types**: the types and the invariants they keep.
+4. **Tables**: the schema this item adds or changes.
+5. **Routes and wire shapes**: only for items that touch an API. The contract itself is in `contracts/`; the spec points to it.
+6. **Test list**: the tests to write, grouped by rule.
+7. **Behaviour commits**: the ordered list of behaviours. Each becomes a red commit and a green commit.
+
+Sections that do not apply are left out, not left empty.
+
+### ADR
+
+An ADR settles a direction or a rule that more than one roadmap relies on. It does not define tables, columns or routes; those are fixed in specs.
+
+Sections: **Context**, **Decision** (numbered points, so other documents can cite them), **Consequences**, **Alternatives considered**, **Amendments**.
+
+The index and the list of ADRs still to be written are in [adr/README.md](adr/README.md).
+
+### Contract
+
+`contracts/` holds the outward contract of the channel layer: the API description and example requests and responses. It is the source of truth for routes and wire shapes. A change to a route or a wire shape starts there, with its version and its contract tests, before any handler changes. The file layout and the versioning rules are set by the ADR on the form of the outward contract.
+
+### Consumer document
+
+A consumer document records what one outside system needs from the bank and how it behaves as a client. It is an input to roadmaps, not a design: the bank may choose different routes and field names, as long as the behaviour the document lists is met. It names the version of the other system it was written from (a commit id) and is updated when that system changes.
+
+The only one so far is [consumers/mywealth.md](consumers/mywealth.md).
+
+### Glossary
+
+[glossary.md](glossary.md) has one row per term: the term, what it means, and what it is **not**. The last column matters: banking has many words that are easy to confuse (balance and available balance, posting and statement entry).
+
+## Writing rules
+
+- Everything is in English.
+- Use the glossary's terms. When no term fits, add one to the glossary in the same change.
+- Do not use the word "phase". Work is divided into roadmaps and items.
+- Cite a rule as `<item id> R<n>` (`CH3 R4`), an ADR point as `ADR <number> point <n>` (`ADR 0003 point 2`).
+- Link to other documents with relative links. Do not link or refer to anything outside the repository's tracked files: other clones do not have it.
+- Dates are `yyyy-MM-dd`.
+- A document states what is true now. The history of how it got there belongs in git, or in an ADR's "Alternatives considered".
+- Say what is decided and what is only proposed. A suggestion is marked as one.
+
+## Working with outside systems
+
+The bank's corporate customers are other systems, built and run elsewhere. The first one expected is MyWealth. These rules keep the bank independent of all of them.
+
+1. **The bank owns the contract.** A contract change lands in this repository first, with a version, and stays backward compatible within a major version. A consumer adapts afterwards, in its own repository.
+2. **No shared code.** This repository references no consumer's code, types or tables and publishes no library for them. A consumer that wants fixed responses for its own tests copies the examples from `contracts/` and notes the contract version.
+3. **The bank is built and tested alone.** No build, test or demo in this repository needs a consumer to be running. A run with a real consumer end to end is manual, belongs to no one's CI, and is the consumer's work to set up.
+4. **Systems connect by explicit configuration**: a base URL and a credential. They are not placed in one AppHost and do not find each other by service discovery.
+5. **The bank issues the credentials**, one per corporate customer. They are configuration on both sides and never enter git.
+6. **The business date is not fast-forwarded while a real consumer is connected.** Fast-forward is for the bank's own tests and local runs.
+7. **A consumer's needs are written down, not assumed.** They go into `consumers/<system>.md`, with the commit of the consumer they were read from. Work in this repository never changes a consumer's repository.
+
+## Changing these conventions
+
+A change to this file is a docs change like any other: one commit, and the user accepts it. When a convention changes, existing documents are brought into line in the same change or listed here as exceptions.
