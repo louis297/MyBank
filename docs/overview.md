@@ -84,6 +84,7 @@ Each row was decided in discussion before the repository started. "Fixed by" nam
 | .NET. The project practises the domain and the method, not a language. The legacy core is Java, which keeps "two systems share no code" honest. | ADR 0001 |
 | Aspire inside the system only: the bank has its own AppHost for local runs. Aspire is a development tool and a telemetry viewer, not a runtime dependency. Outside systems connect by explicit configuration, never through a shared AppHost or service discovery. | ADR 0001 |
 | Two hosts. `bank-api` runs the core, the channel layer and the payments module as modules of one process. `bank-worker` runs EOD, payment sending, simulated clearing batches and intake. The migration tool is a command that runs and exits. | ADR 0001 |
+| A modular monolith. The system is divided by what each part of the bank does, not by technical layer, and is deployed together. The new core is one module made of core projects, with the ledger at the bottom. | ADR 0001 |
 | Module boundaries are kept in code by project references and checked by an architecture test from the first day. After cutover, deleting the Fineract adapter and `legacy/` must need no change in `Core.*`. | ADR 0001 |
 | The schema is a set of numbered SQL scripts applied by a schema applicator. No EF migrations. | ADR 0002 |
 | Telemetry goes out over OTLP to a configured endpoint. | With the first item that needs it |

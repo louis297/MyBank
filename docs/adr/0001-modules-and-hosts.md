@@ -21,38 +21,42 @@ The bank is made of parts with different lifetimes:
 - The Fineract adapter and the legacy tooling are temporary. They are deleted after cutover.
 - The new core is built here. Until the Migration roadmap it is not behind the channel layer at all.
 
-Three facts shape the decision:
+Four facts shape the decision:
 
 - **The first backend is someone else's system, reached over HTTP.** Whatever stands between the channel layer and a core cannot assume a shared process, a shared database or a shared transaction. If it is designed for Fineract first, the new core fits behind it; the other way round it would not.
 - **Memory on the VPS is short.** A process costs memory; a project does not. The parts therefore run in two hosts, and their boundaries have to be kept by something other than a process boundary.
 - **A boundary inside one process wears away unless something checks it.** The check has to exist before the first line of business code.
+- **The new core grows by what the business does, not by technical layer.** Ledger, accounts, products, interest, tax, EOD: each addition is a new thing the bank does, and two large roadmaps add them. The rules that matter most (the ledger only appends, every posting balances for each currency, the subledger agrees with the GL) belong to the ledger, and are kept by a posting and its database transaction together. Projects cut by layer would put walls where nothing presses, and none around the ledger.
 
-This ADR settles which projects exist and what each may reference, where the backend port lives and who uses it, how the modules share one database, how they talk to each other inside a process, and three smaller choices: the root namespace, the test framework and the language of the legacy tooling.
+This ADR settles the shape of the system, which projects exist and what each may reference, how a module and the new core are divided inside, where the backend port lives and who uses it, how the modules share one database, how they talk to each other inside a process, and three smaller choices: the root namespace, the test framework and the language of the legacy tooling.
 
 It does not settle the database engine, the schema applicator or how tests get a database (ADR 0002), the shape of the clock (ADR 0003), the money type (ADR 0004), or the split of data between the channel layer and the payments module (ADR 0005).
 
 ## Decision
 
+### Shape
+
+1. The system is a **modular monolith**. It is divided first into modules, by what each part of the bank does: the new core, the channel layer, the payments module, the adapters. It is not divided first into technical layers. The modules are composed into two hosts and deployed together. A module's boundary is its project references, its public interface and its module schema, and tests check all three. No module is a service: modules do not reach each other over a network.
+
 ### Platform and names
 
-1. The system is written in C# on .NET. Every project targets the same long-term support release (.NET 10 at the time of writing), set once in a shared build file. Moving to a later release is one change for all projects.
-2. The root namespace is `MyBank`. A project under `src/` lives in `src/<short name>/`, and its project file and assembly are named `MyBank.<short name>`. Documents use the short name. `Core.*` means every project whose short name starts with `Core.`.
-3. The two hosts are named `bank-api` and `bank-worker`. That name is used wherever the process is named outside code: the AppHost resource, the container, the telemetry service name. Their projects are `BankApi` and `BankWorker`.
+2. The system is written in C# on .NET. Every project targets the same long-term support release (.NET 10 at the time of writing), set once in a shared build file. Moving to a later release is one change for all projects.
+3. The root namespace is `MyBank`. A project under `src/` lives in `src/<short name>/`, and its project file and assembly are named `MyBank.<short name>`. Documents use the short name. `Core.*` means every project whose short name starts with `Core.`.
+4. The two hosts are named `bank-api` and `bank-worker`. That name is used wherever the process is named outside code: the AppHost resource, the container, the telemetry service name. Their projects are `BankApi` and `BankWorker`.
 
 ### Projects and references
 
-4. The projects under `src/`, and what each may reference:
+5. The projects under `src/`, and what each may reference:
 
    | Project | Holds | May reference | Created |
    |---|---|---|---|
    | `Primitives` | The small value types and abstractions every module needs: money and currency (ADR 0004), the business date and the clock (ADR 0003). No business rules and no I/O. | Nothing | Skeleton |
    | `Platform` | Technical building blocks with no business meaning, shared by modules: database connection plumbing, the mechanics of the outbox. | `Primitives` | With its first content |
-   | `Core.Domain` | The new core's domain model: customers, accounts, the ledger, products. | `Primitives` | Skeleton |
-   | `Core.Application` | The new core's use cases, including EOD. The new core's public interface. The interfaces for the persistence it needs. | `Core.Domain`, `Primitives` | Skeleton |
-   | `Core.Infrastructure` | The new core's persistence, over the `core` module schema. | `Core.Application`, `Core.Domain`, `Primitives`, `Platform` | Skeleton |
+   | `Core.Ledger` | The new core's ledger: GL accounts, postings and posting lines, balances, the trial balance. Its tables in the `core` module schema. | `Primitives`, `Platform` | Skeleton |
+   | `Core.Accounts` | The new core's customers and accounts: account number rules, account states, holds, account freezes. Its tables in the `core` module schema. | `Core.Ledger`, `Primitives`, `Platform` | Skeleton |
    | `Backends.Port` | The backend port: interfaces, and the types they carry. | `Primitives` | Skeleton |
    | `Backends.Fineract` | The Fineract adapter. | `Backends.Port`, `Primitives` | Skeleton |
-   | `Backends.NewCore` | The new-core adapter: the backend port, implemented by calls to the new core. | `Backends.Port`, `Core.Application`, `Core.Domain`, `Primitives` | MG1 |
+   | `Backends.NewCore` | The new-core adapter: the backend port, implemented by calls to the new core. | `Backends.Port`, `Core.Accounts`, `Core.Ledger`, `Primitives` | MG1 |
    | `Payments` | The payments module: payment instructions, idempotency records, simulated clearing, returns, and its store over the `payments` module schema. | `Backends.Port`, `Primitives`, `Platform` | Skeleton |
    | `Channels` | The channel layer: the routes of the outward contract, the channel store over the `channels` module schema, intake, the backend balance check. | `Payments`, `Backends.Port`, `Primitives`, `Platform` | Skeleton |
    | `BankApi` | The host `bank-api`. | Any project above the hosts, and `ServiceDefaults` | Skeleton |
@@ -61,62 +65,78 @@ It does not settle the database engine, the schema applicator or how tests get a
    | `ServiceDefaults` | The defaults every host starts with: telemetry, health checks. | Nothing | Skeleton |
    | `AppHost` | The Aspire AppHost for local runs. | `BankApi`, `BankWorker` | Skeleton |
 
-5. The table is an allow-list. A reference that is not in it is forbidden. A new project, or a new allowed reference, is added by an amendment to this ADR in the same change as the architecture test (point 33).
-6. `Core.*` references none of `Channels`, `Payments`, `Backends.Port`, `Backends.Fineract`, `Backends.NewCore`, `Migration`. The new core does not know that a channel layer, a payments module or a backend port exists.
-7. `Channels` and `Payments` reference no `Core.*` project and no adapter. They see a core only as the backend port.
-8. Only `Backends.Fineract`, the extract part of `Migration`, and `legacy/` know anything about Fineract: its names, its ids, its wire shapes, its tables. No project references `Backends.Fineract` except the hosts, which only compose it, and `Migration`, for its extract part.
-9. Nothing references a host or `Migration`. They are the places where modules are composed, and nothing else.
-10. `Primitives` and `Core.Domain` use no package at run time, only the base class library.
-11. The test of these boundaries: after cutover, deleting `Backends.Fineract` and `legacy/` needs no change in `Core.*`, `Channels` or `Payments`. What changes is host composition and configuration.
+6. The table is an allow-list. A reference that is not in it is forbidden. A new project, or a new allowed reference, is added by an amendment to this ADR in the same change as the architecture test (point 44).
+7. `Core.*` references none of `Channels`, `Payments`, `Backends.Port`, `Backends.Fineract`, `Backends.NewCore`, `Migration`. The new core does not know that a channel layer, a payments module or a backend port exists.
+8. `Channels` and `Payments` reference no `Core.*` project and no adapter. They see a core only as the backend port.
+9. Only `Backends.Fineract`, the extract part of `Migration`, and `legacy/` know anything about Fineract: its names, its ids, its wire shapes, its tables. No project references `Backends.Fineract` except the hosts, which only compose it, and `Migration`, for its extract part.
+10. Nothing references a host or `Migration`. They are the places where modules are composed, and nothing else.
+11. `Primitives` uses no package at run time, only the base class library.
+12. The test of these boundaries: after cutover, deleting `Backends.Fineract` and `legacy/` needs no change in `Core.*`, `Channels` or `Payments`. What changes is host composition and configuration.
+
+### Inside a module
+
+13. A module is not divided into layer projects. There is no domain project, application project or infrastructure project, for the new core or for any other module. Inside a project, code is arranged by what it does, and the code that reads and writes the database sits with the use case it serves.
+14. A project that holds business rules keeps its domain code in a namespace named `Domain` (for example `MyBank.Core.Ledger.Domain`). Domain code is the types and the calculation that need no I/O: that a posting balances, the interest for a day, the tax on an amount, the check digits of an account number. Code in a `Domain` namespace uses only the base class library, `Primitives`, and the `Domain` namespaces of the projects its own project may reference. It reaches no database, file or network, and reads no clock but the one handed to it.
+15. A module does not put an interface in front of its own persistence only so that a test can replace it. A use case is tested against a database (ADR 0002 says how tests get one); domain code is tested without one. An interface is written where there is more than one implementation, as with the backend port.
+
+### The new core
+
+16. The new core is one module made of several core projects. It has one module schema, `core`. To the rest of the system it has one public interface: the public types of its core projects.
+17. The core projects are divided by what the bank does, with the ledger at the bottom. References between them go one way, as the table of point 5 says: `Core.Accounts` references `Core.Ledger`, and `Core.Ledger` references no core project. No core project references one that is built on it.
+18. `Core.Ledger` is the only code that writes a posting. It refers to an account by its id alone and knows nothing of customers, products, account states or holds. It refuses a posting only for a reason of bookkeeping: the posting does not balance for each currency, or names a GL account that does not exist.
+19. `Core.Accounts` decides whether a posting to an account is allowed: the account's state, an account freeze, the available balance. Everything outside `Core.Ledger` that posts to an account does so through `Core.Accounts`. A posting that touches only GL accounts may go to `Core.Ledger` directly.
+20. Each table in the `core` module schema belongs to one core project. Only that project reads and writes it. Another core project asks through the owner's public interface. The owner offers reads over many accounts at once, so that a batch such as EOD does not go account by account.
+21. A database transaction may span core projects. A use case in one core project calls another's public interface inside its own transaction, and the called code joins it: the check of the available balance and the posting it allows are one transaction. This is within point 35, because the module is the new core as a whole. How a transaction is carried from one core project to the next is fixed by the first spec that needs it, with the plumbing in `Platform`.
+22. Products, accrual, interest payment, tax and EOD have no project yet. Their projects, and the direction of the references between them and `Core.Accounts`, are decided when the Products and EOD roadmap is written, and are added by amendment.
 
 ### Hosts
 
-12. There are two hosts. Both compose the same modules; they differ in what they run.
+23. There are two hosts. Both compose the same modules; they differ in what they run.
     - `bank-api` serves HTTP: the routes of the outward contract, and any internal operator route a spec adds. An operator route is not part of the outward contract. `bank-api` starts no scheduled or background work.
     - `bank-worker` runs all scheduled and background work: EOD, intake, the sending of payments, simulated clearing, delivery from the outbox. It serves no route except its health checks.
-13. A host holds no business logic. It reads configuration, composes the modules, chooses the backend behind the backend port, and starts what the modules provide. The routes of the outward contract are implemented in `Channels`, not in `BankApi`.
-14. The hosts do not call each other. They share the database. Work passes from one to the other as rows: a module writes them in `bank-api` and the same module picks them up in `bank-worker`.
-15. Each host runs as one instance. Work that must not run twice at once (EOD for a business date, intake for an account) is made safe in the database by its own spec. It does not rely on there being one instance.
-16. The migration tool is a command that runs and exits. It is not a host.
-17. Which backend is behind the backend port is configuration, read when a host composes its modules. A backend is switched as a whole: the channel layer and the payments module never use different backends for the same account.
+24. A host holds no business logic. It reads configuration, composes the modules, chooses the backend behind the backend port, and starts what the modules provide. The routes of the outward contract are implemented in `Channels`, not in `BankApi`.
+25. The hosts do not call each other. They share the database. Work passes from one to the other as rows: a module writes them in `bank-api` and the same module picks them up in `bank-worker`.
+26. Each host runs as one instance. Work that must not run twice at once (EOD for a business date, intake for an account) is made safe in the database by its own spec. It does not rely on there being one instance.
+27. The migration tool is a command that runs and exits. It is not a host.
+28. Which backend is behind the backend port is configuration, read when a host composes its modules. A backend is switched as a whole: the channel layer and the payments module never use different backends for the same account.
 
 ### The backend port
 
-18. The backend port lives in its own project, `Backends.Port`. It does not live in `Channels`, in `Payments` or in `Core.*`.
-19. The payments module reaches a core through the same backend port as the channel layer. The port is a small set of interfaces grouped by need: reading activity and balances, for intake and the backend balance check; booking, for the payments module. Every backend implements all of them. The interfaces themselves are fixed by the specs that first need them.
-20. The backend port carries the bank's own types, named with the glossary's terms. No Fineract name, id format or wire shape appears on it. It is the anti-corruption layer.
-21. Nothing spans the backend port: no database transaction, no shared table, no object with behaviour. Code written against the port must be correct when the backend is another system that can be slow or unreachable, because the first backend is one. The new-core adapter runs in the same process, and its callers get no shortcut for that.
+29. The backend port lives in its own project, `Backends.Port`. It does not live in `Channels`, in `Payments` or in `Core.*`.
+30. The payments module reaches a core through the same backend port as the channel layer. The port is a small set of interfaces grouped by need: reading activity and balances, for intake and the backend balance check; booking, for the payments module. Every backend implements all of them. The interfaces themselves are fixed by the specs that first need them.
+31. The backend port carries the bank's own types, named with the glossary's terms. No Fineract name, id format or wire shape appears on it. It is the anti-corruption layer.
+32. Nothing spans the backend port: no database transaction, no shared table, no object with behaviour. Code written against the port must be correct when the backend is another system that can be slow or unreachable, because the first backend is one. The new-core adapter runs in the same process, and its callers get no shortcut for that.
 
 ### The database
 
-22. The bank has one database. Each module that keeps data has its own module schema in it: `core`, `channels`, `payments`. The engine, the database name and the schema scripts are ADR 0002's.
-23. A module reads and writes only its own module schema. No query, join, view or foreign key crosses from one module schema to another. One module refers to another's record by an id, held as a plain value.
-24. A database transaction belongs to one module. It never spans two module schemas.
-25. What a module needs from another it asks for in code, through a public interface or the backend port, never from the other's tables. In particular, intake and the backend balance check reach the new core through the backend port and do not read the `core` module schema; and the migration tool loads data through each module's public interface.
+33. The bank has one database. Each module that keeps data has its own module schema in it: `core`, `channels`, `payments`. The engine, the database name and the schema scripts are ADR 0002's.
+34. A module reads and writes only its own module schema. No query, join, view or foreign key crosses from one module schema to another. One module refers to another's record by an id, held as a plain value.
+35. A database transaction belongs to one module. It never spans two module schemas.
+36. What a module needs from another it asks for in code, through a public interface or the backend port, never from the other's tables. In particular, intake and the backend balance check reach the new core through the backend port and do not read the `core` module schema; and the migration tool loads data through each module's public interface.
 
 ### How modules talk inside a process
 
-26. A module's public interface is its public types. Everything else in the module is internal. The new core's public interface is in `Core.Application`.
-27. A module that needs an answer now makes a direct call, in process, through a public interface or the backend port. Calls follow the references of point 4: `Channels` calls `Payments`; `Channels` and `Payments` call the backend port; an adapter calls its core. There is no HTTP and no messaging between modules.
-28. Against the direction of the references a module does not call; it publishes an internal event. The event types are part of the publisher's public interface. The publisher does not know who listens. A listener is always a module that may reference the publisher.
-29. Internal events go through an outbox. The event is written to the publisher's own module schema in the same transaction as the change it reports, and is delivered afterwards, in `bank-worker`, to handlers in the process. Delivery is at least once, so a handler is idempotent. There is no message broker.
-30. The outbox is built by the first item that needs an internal event, not by the skeleton. Internal events never leave the system and are not part of the outward contract.
+37. A module's public interface is its public types. Everything else in the module is internal. The new core's public interface is that of point 16.
+38. A module that needs an answer now makes a direct call, in process, through a public interface or the backend port. Calls follow the references of point 5: `Channels` calls `Payments`; `Channels` and `Payments` call the backend port; an adapter calls its core. Core projects call each other the same way, in the direction of point 17. There is no HTTP and no messaging between modules.
+39. Against the direction of the references a module does not call; it publishes an internal event. The event types are part of the publisher's public interface. The publisher does not know who listens. A listener is always a module that may reference the publisher.
+40. Internal events go through an outbox. The event is written to the publisher's own module schema in the same transaction as the change it reports, and is delivered afterwards, in `bank-worker`, to handlers in the process. Delivery is at least once, so a handler is idempotent. There is no message broker.
+41. The outbox is built by the first item that needs an internal event, not by the skeleton. Internal events never leave the system and are not part of the outward contract.
 
 ### Aspire
 
-31. The AppHost is for local runs only. It starts the two hosts and the bank's database. It is not deployed: on the VPS the hosts run as containers. A host therefore starts from plain configuration, with no AppHost present.
-32. Only `AppHost`, `ServiceDefaults` and the two host projects reference Aspire packages. Modules do not. No consumer is ever placed in the AppHost. The Fineract adapter reaches Fineract through a configured base URL and credential, like any connection to a system the bank does not own; what starts the Fineract container locally is decided in LG1.
+42. The AppHost is for local runs only. It starts the two hosts and the bank's database. It is not deployed: on the VPS the hosts run as containers. A host therefore starts from plain configuration, with no AppHost present.
+43. Only `AppHost`, `ServiceDefaults` and the two host projects reference Aspire packages. Modules do not. No consumer is ever placed in the AppHost. The Fineract adapter reaches Fineract through a configured base URL and credential, like any connection to a system the bank does not own; what starts the Fineract container locally is decided in LG1.
 
 ### Tests
 
-33. An architecture test exists from the solution skeleton on, in `Architecture.Tests`. It checks the project references declared under `src/` against the allow-list of point 4, the package rules of points 10 and 32, and that nothing under `src/` or `tests/` refers to `legacy/`. It fails on a project that is not in the table.
-34. The test framework is NUnit, for every test project.
-35. Test projects live in `tests/` and are named `<short name>.Tests`: one for each project under `src/` that has logic, created with its first test. Two belong to no single project: `Architecture.Tests`, and `Contract.Tests` for the contract tests of the outward contract. A test project may reference anything under `src/`; nothing under `src/` references a test project.
+44. An architecture test exists from the solution skeleton on, in `Architecture.Tests`. It checks the project references declared under `src/` against the allow-list of point 5, the package rules of points 11 and 43, the rule for `Domain` namespaces of point 14, and that nothing under `src/` or `tests/` refers to `legacy/`. It fails on a project that is not in the table.
+45. The test framework is NUnit, for every test project.
+46. Test projects live in `tests/` and are named `<short name>.Tests`: one for each project under `src/` that has logic, created with its first test. Two belong to no single project: `Architecture.Tests`, and `Contract.Tests` for the contract tests of the outward contract. A test project may reference anything under `src/`; nothing under `src/` references a test project.
 
 ### Legacy tooling
 
-36. The legacy tooling is written in .NET. It has its own solution under `legacy/`, its own tests under `legacy/`, and the root namespace `MyBank.Legacy`.
-37. There is no reference between `legacy/` and `src/` or `tests/`, in either direction. That includes `Primitives`. The legacy tooling reaches Fineract only through Fineract's API or its database, and shares no code with the Fineract adapter or the migration tool.
+47. The legacy tooling is written in .NET. It has its own solution under `legacy/`, its own tests under `legacy/`, and the root namespace `MyBank.Legacy`.
+48. There is no reference between `legacy/` and `src/` or `tests/`, in either direction. That includes `Primitives`. The legacy tooling reaches Fineract only through Fineract's API or its database, and shares no code with the Fineract adapter or the migration tool.
 
 ## Consequences
 
@@ -124,33 +144,45 @@ What this gives:
 
 - Cutover is a change of composition. The channel layer and the payments module are the same code before and after, and the Fineract adapter can be deleted without touching them or the new core.
 - The new core is designed for its own domain. Nothing in it is shaped by the outward contract or by Fineract.
+- The ledger has a wall around it. Products, interest and tax, the parts that will change most, can reach a posting only through the public interface of `Core.Ledger`.
+- A change to one thing the new core does is made in one project, not in three.
 - The backend balance check compares two things that came by two paths: the statement balance from the `channels` module schema, and the backend's balance asked for through the backend port. With the new core as the backend this stays true, because the channel layer may not read the `core` module schema.
 - A package for the migration, a backup and a rollback each cover a known set of module schemas.
 - A module could later move to its own process or database, since nothing crosses a module schema. That is not planned.
 
 What it costs:
 
-- Twelve projects at the skeleton, several of them nearly empty at first.
+- Eleven projects at the skeleton, several of them nearly empty at first.
 - The new core is reached through an adapter and a mapping even though it is in the same process.
 - No transaction covers two modules, or a module and a backend. Every flow that crosses one (accepting a payment instruction and booking it, for example) needs explicit states and steps that are safe to repeat. This would be needed for Fineract in any case.
-- Anything that wants data from two module schemas gets it in code, not with a join.
+- Anything that wants data from two module schemas gets it in code, not with a join. The same holds between the tables of two core projects.
+- The compiler does not keep domain code free of I/O. The `Domain` namespace rule and the architecture test do.
+- Use cases are tested against a database. Those tests are slower than tests against a stand-in for persistence, and they need the database of ADR 0002 from the first use case on.
+- A type that one core project offers to another is public, so the new-core adapter, the hosts and the migration tool see it too. Nothing separates "public inside the new core" from "public to the system".
+- The public interface of `Core.Ledger` is costly to change once other core projects are built on it. The spec that first builds it has to get it nearly right.
 - Code that talks to Fineract is written more than once: in the Fineract adapter, and again in the legacy tooling. That is the price of control totals that come from an independent path.
 
 What is left open or is weaker than it looks:
 
 - The backend port is first shaped by Fineract alone. MG1 may have to change it when the new-core adapter arrives.
-- The architecture test checks references. It cannot check point 23 (no module reads another's tables); ADR 0002 says how that is checked. It cannot check that a project "knows nothing about Fineract" beyond its references and packages.
+- The architecture test checks references and the `Domain` namespace rule. It cannot check point 34 (no module reads another's tables) or point 20 (no core project reads another's tables); ADR 0002 says how those are checked. It cannot check point 19 (a posting to an account goes through `Core.Accounts`), because a reference to `Core.Ledger` is allowed for postings that touch only GL accounts. It cannot check that a project "knows nothing about Fineract" beyond its references and packages.
 - "The extract part of `Migration`" is not yet a thing a test can see. The MG roadmap decides whether it is a project of its own or a namespace, and adds the check.
-- A reference that is declared but unused does not appear in the compiled assembly. The architecture test therefore reads the project files, not only the assemblies.
-- The schema applicator is not in the table of point 4. ADR 0002 decides whether it is a project or part of one, and adds it here by amendment.
-- `Channels` and `Payments` are one project each. If one grows layers of its own, it is split by amendment.
+- A reference that is declared but unused does not appear in the compiled assembly. The architecture test therefore reads the project files for references. The `Domain` namespace rule is about types, so for that it reads the assemblies.
+- The schema applicator is not in the table of point 5. ADR 0002 decides whether it is a project or part of one, and adds it here by amendment.
+- `Channels` and `Payments` are one project each. If one grows parts that need a wall between them, it is split by amendment, by what the parts do and not by layer.
+- The new core is two projects only until the Products and EOD roadmap (point 22). An account runs under a product and interest is worked out from accounts, so the direction between the two is not obvious; it is better drawn when that work is in view.
+- Where the business date is kept and moved before EOD has a project is for ADR 0003 to say. If that needs a project, it is added here by amendment.
 
 ## Alternatives considered
 
-- **The backend port inside `Channels`.** This is what "the interface the channel layer defines" suggests. The payments module also needs a core, so it would have to reference `Channels` for the port, which turns the direction of point 27 round, or define a second port. Rejected.
+- **The backend port inside `Channels`.** This is what "the interface the channel layer defines" suggests. The payments module also needs a core, so it would have to reference `Channels` for the port, which turns the direction of point 38 round, or define a second port. Rejected.
 - **A second port for the payments module.** Each consumer of a core would own exactly what it needs. But there would be two anti-corruption layers to switch at cutover, and a moment at which statements come from one core and payments are booked in the other. Rejected: a backend is switched as a whole.
-- **The port in `Core.Application`, or the channel layer calling the new core directly.** Fewer projects and no mapping. The new core would then be shaped by the channel layer, and the Fineract adapter would implement an interface of the new core. Rejected: it breaks point 6 and the test of point 11.
-- **One `Infrastructure` project for all persistence.** One project would see every table, and nothing would stand behind point 23. Rejected in favour of persistence inside each module.
+- **The port in the new core, or the channel layer calling the new core directly.** Fewer projects and no mapping. The new core would then be shaped by the channel layer, and the Fineract adapter would implement an interface of the new core. Rejected: it breaks point 7 and the test of point 12.
+- **One `Infrastructure` project for all persistence.** One project would see every table, and nothing would stand behind point 34. Rejected in favour of persistence inside each module.
+- **The new core as three layer projects: domain, application, infrastructure.** The usual clean-architecture layout, and what an earlier text of this ADR had. The new core grows by what the bank does, so every addition would touch all three projects, and the architecture test would guard a line that is seldom under pressure while nothing guarded the ledger. The ledger's rules are kept by a posting and its transaction together, which that layout puts on two sides of an interface. EOD works on all accounts at once, which fits badly behind an interface that loads one object at a time. The database engine will not be replaced, so the interface would exist for tests alone. Rejected in favour of projects by what the bank does, with domain code kept apart by namespace (points 13 to 15).
+- **The new core as one project.** The simplest. Nothing would stand between product code and the posting tables. Rejected: the wall around the ledger is the one worth having from the first day.
+- **Each core project a module of its own, with its own module schema and no shared transaction.** The same rules inside the new core as between modules. Paying interest would then be a change to the accrual and a posting in two transactions, with states and repeatable steps between them, inside one core. Rejected: it adds the cost of point 35 where nothing is gained, since the core projects are replaced together or not at all.
+- **Projects for products, interest and EOD now.** The table would be complete. The direction of the references between accounts and products would be fixed before any of that work is understood. Rejected for now (point 22).
 - **One schema for all tables, with reads across modules allowed.** A statement feed could be a query over postings. That makes the channel store a view of the core: it cannot work for Fineract, served entries would change when the core changes, and the backend balance check would compare a thing with itself. Rejected.
 - **One database for each module.** The strongest boundary. It costs memory and operations on a small VPS, and a backup or a rollback of several databases has to be made consistent. A module schema gives most of the benefit. Rejected for now.
 - **One process for each module.** The boundary would be kept by the network. It costs memory that the VPS does not have and adds failure modes between parts that gain nothing from it in a demo. Rejected.

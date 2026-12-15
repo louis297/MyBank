@@ -21,8 +21,10 @@ The terms every document, commit and identifier in this repository uses. One row
 
 | Term | Meaning | Is not |
 |---|---|---|
-| Core | The system of record for customers, accounts and the ledger: products, postings, interest, EOD. | The channel layer or the payments module. Not a host either: the core is a set of modules. |
-| New core | The core built in this repository (`Core.*`). | Fineract. |
+| Modular monolith | The shape of this system: modules divided by what each part of the bank does, with boundaries kept in code and in the database, composed into two hosts and deployed together. | Microservices: modules do not reach each other over a network. Not a layered monolith either: the first division is by module, not by technical layer. |
+| Core | The system of record for customers, accounts and the ledger: products, postings, interest, EOD. | The channel layer or the payments module. Not a host either. |
+| New core | The core built in this repository: one module, made of the core projects (`Core.*`). | Fineract. |
+| Core project | One of the projects that make up the new core, for example `Core.Ledger` or `Core.Accounts`. Core projects share the `core` module schema and may share a database transaction. References between them go one way, with the ledger at the bottom. | A module. The module is the new core as a whole. Not a layer: core projects are divided by what the bank does. |
 | Legacy core | The core being migrated away from. Here it is an Apache Fineract instance. | Old code in this repository. |
 | Fineract | Apache Fineract, an open-source core banking system, run from its pinned official image as the legacy core. | Part of this system. It is someone else's: not forked, not patched, and its database is not written to. |
 | Channel layer | The bank's outward API for corporate customers, with its own store. It is the long-lived integration layer. | A stateless gateway, and not part of the core. |
@@ -32,13 +34,14 @@ The terms every document, commit and identifier in this repository uses. One row
 | Backend port | The interfaces through which the channel layer and the payments module reach a core, in the bank's own terms. It has a project of its own (`Backends.Port`) and is the anti-corruption layer in front of a core. | Fineract's API, or the new core's public interface. Not owned by the channel layer or by a core. |
 | Fineract adapter | The implementation of the backend port that talks to Fineract. Temporary: it is deleted after cutover. | The legacy tooling in `legacy/`. |
 | New-core adapter | The implementation of the backend port that calls the new core in the same process (`Backends.NewCore`). | Part of the new core. The new core does not know the backend port exists. |
-| Module | A part of the system with a boundary kept in code by project references, for example `Core.Domain` or `Channels`. | A process. Several modules run in one host. |
+| Module | A part of the system, divided off by what it does, with a public interface and a boundary kept in code by project references: the new core, the channel layer, the payments module, an adapter. A module that keeps data has its own module schema. Most modules are one project; the new core is several. | A process. Several modules run in one host. Not a technical layer. |
 | Module schema | The named schema in the bank's database that holds one module's tables: `core`, `channels`, `payments`. Only its module reads or writes it. | The database schema as a whole, which is the set of schema scripts. |
 | Public interface | The public types of a module: what another module may call or listen to. Everything else in the module is internal. | The outward contract, and not the backend port. |
+| Domain code | The types and the calculation in a project that hold business rules and need no I/O, kept in that project's `Domain` namespace. | A project. There is no domain project, and no application or infrastructure project. |
 | Internal event | A fact one module publishes for modules that reference it, delivered inside the system through the outbox. | Part of the outward contract. Nothing is pushed to a consumer. |
 | Outbox | The record of internal events a module writes in its own module schema, in the same transaction as the change each event reports, for delivery afterwards. Delivery is at least once. | A message broker, and not an idempotency record. |
 | Host | A running process. There are two: `bank-api` and `bank-worker`. | A project or a module. |
-| Architecture test | The test that checks the references between projects against the allow-list in the ADR on modules and hosts. | A test of behaviour. |
+| Architecture test | The test that checks the references between projects against the allow-list in the ADR on modules and hosts, and that domain code does no I/O. | A test of behaviour. |
 | Legacy tooling | The tools in `legacy/` that run and fill Fineract: the compose file, reference data, the generator, the control reports. | Part of the bank. It references nothing under `src/`. |
 | Migration tool | The command that extracts from the legacy core, transforms, packages and loads into the new core. It runs and exits. | A schema tool. See "Migration". |
 | Schema script | A numbered SQL file in `database/schema/`. The set of them is the truth about the database schema. | An EF migration. |

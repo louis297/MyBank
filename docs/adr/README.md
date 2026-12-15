@@ -39,6 +39,7 @@ These six are needed by every roadmap, so they are decided once, during bootstra
 
 Agreed:
 
+- The system is a modular monolith: divided by what each part of the bank does, not by technical layer, and deployed together.
 - Two hosts, `bank-api` and `bank-worker`. The core, the channel layer and the payments module are modules of one process. The migration tool is a command that runs and exits.
 - `Core.*` references none of `Channels`, `Payments`, `Backends.Fineract`, `Migration`. Only `Backends.Fineract`, the extract part of `Migration`, and `legacy/` know about Fineract. `legacy/` references nothing under `src/`.
 - The test of the boundary: after cutover, deleting `Backends.Fineract` and `legacy/` needs no change in `Core.*`.
@@ -47,7 +48,7 @@ Agreed:
 
 To answer:
 
-- The list of projects and what each may reference.
+- The list of projects and what each may reference; how a module, and the new core in particular, is divided inside.
 - Where the backend port lives, and whether the payments module reaches a core through the same port as the channel layer.
 - Whether modules share one database schema or have one each, and whether one module may read another's tables.
 - How modules talk inside the process (direct calls through interfaces, an outbox for events).
