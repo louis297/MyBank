@@ -1,0 +1,166 @@
+---
+title: "Consumer: MyWealth"
+status: note
+language: en
+created: 2026-12-16
+updated: 2026-12-16
+related:
+  - docs/README.md
+  - docs/glossary.md
+  - docs/roadmaps/README.md
+---
+
+# Consumer: MyWealth
+
+What MyWealth needs from the bank as a corporate customer, and how it behaves as a client.
+
+- **Source:** MyWealthV2 at commit `de70dfd8` (2026-12-16). MyWealthV2's own documentation is the authority. When its bank port or the related specs change, this file and the commit id are updated.
+- **Standing:** an input to the Channel layer roadmap, not a design of the bank. The bank may choose its own routes and field names; MyWealth's adapter translates. The **behaviour** below must be met.
+- **Boundary:** MyWealth is a separate project. Its adapter for this bank, its configuration and any change to its port are its own work, in its own repository. Nothing in this repository is built or tested against it.
+
+This file uses MyWealth's words where it describes MyWealth. Section 9 maps them to the bank's glossary.
+
+## 1. Who MyWealth is
+
+- A wealth management platform with many tenants. Each tenant (a wealth management firm) has one trust account per currency, which MyWealth calls a client money account. All of its clients' cash is in it. Today the currencies are NZD and USD.
+- It does three things with the bank: pulls the statement lines of a trust account; pays out of a trust account (client withdrawals, net settlement with a broker); and returns an inward payment it cannot identify to its payer.
+- Once a day it compares the bank's balance with the client cash in its own books (its bank reconciliation). The result is `Agreed` or a list of differences.
+
+To the bank a trust account is an ordinary account of a corporate customer, on its own product. The bank does not know whose money is in it.
+
+## 2. How it talks to the bank
+
+These are MyWealth's rules. The bank has to fit them.
+
+1. **Pull only.** A MyWealth worker comes on a timer, every minute by default (configurable from 1 to 60 minutes). The bank pushes nothing; MyWealth has no inbound interface.
+2. **The cursor is an opaque string.** The bank returns one with every page. MyWealth stores it as it is, sends it back next time, and never parses it.
+3. **A line's id is unique for ever.** The bank gives every statement line an id that never repeats and never changes on that connection. MyWealth uses (connection, id) as a unique key and refuses a repeated line.
+4. **A page's lines and its new cursor are stored together.** So the bank may safely send a page again. A line that has been sent must not change.
+5. **Payments are idempotent.** Each payment carries an instruction id. When the outcome is unknown (time-out, lost response) MyWealth sends the same content again with the same id. The bank must give the same answer as the first time and must not pay twice. The same id with different content is an error.
+6. **A payment's outcome comes from the statement.** The call's answer says only accepted or rejected. Whether the money left, MyWealth learns only from a line on the statement. It has no status query.
+7. **An unreachable bank is a normal state.** Calls time out (10 seconds by default). On failure MyWealth stores nothing, leaves the cursor where it was, and comes again on the next tick. So when something is wrong the bank must return an error. **It must not return an empty page and must not advance the cursor.**
+8. **One credential per connection**, issued by the bank and held in MyWealth's configuration.
+
+## 3. What it needs on a statement line
+
+| Field | Requirement |
+|---|---|
+| id | 1 to 100 characters. See section 2, rule 3. |
+| value date | A date, `yyyy-MM-dd`. MyWealth reads it as a UTC date. |
+| direction | Credit or debit. |
+| amount | Greater than zero, at most 4 decimal places, a JSON number (not a string). |
+| currency | Must equal the account's currency. |
+| counterparty name and account | The payer on a credit, the payee on a debit. The account is given in full; MyWealth masks it and keeps the last four characters. A name over 140 characters is cut. |
+| reference | Free text, cut at 140. A client making a deposit writes a deposit reference here, and MyWealth matches the line to a client account by it. The bank must not parse or validate it. |
+| end-to-end id | On a debit, the instruction id MyWealth sent with the payment. MyWealth parses it as a GUID. At most 100 characters. |
+| return of | The id of the line this line returns. At most 100 characters. |
+| return reason | Text, cut at 140. |
+| kind | An ordinary payment in or out, or interest the bank paid or charged on this account itself. |
+
+If one line lacks a field or is malformed, MyWealth refuses the **whole page** and stays at its cursor until the bank puts it right.
+
+Each page also needs:
+
+- **A new cursor** and **whether there is more**. A cursor is returned even when there are no new lines.
+- **A balance**: the bank's balance for the account after the last line up to that cursor. Every line counts once. At most 4 decimal places. It may be negative. MyWealth never computes this figure from the lines; its reconciliation uses the figure the bank gives.
+
+## 4. The lines it recognises
+
+MyWealth classifies a line by its direction, its return of and its end-to-end id.
+
+| Line | Meaning to MyWealth |
+|---|---|
+| Credit, no return of | An inward payment. Matched to a client account by the reference; put into suspense when nothing matches. |
+| Debit, end-to-end id is an instruction id it sent | A payment it made has been paid. |
+| Credit, return of points to the debit line of a payment | Its payment came back (refused by the receiving bank, for example). |
+| Debit, return of points to the credit line of an inward payment, no end-to-end id | An inward payment was recalled or dishonoured by the payer's bank. |
+| A line of kind interest | Interest the bank paid on the trust account itself. MyWealth does not book it; its reconciliation lists it as a known difference. |
+| Any other debit | Unrecognised. Goes into suspense for a person to handle. |
+
+## 5. Payments
+
+A request has: the trust account's number; an instruction id (a GUID); an amount (greater than zero, at most 4 decimal places); a currency; a reference (at most 18 characters); and one of:
+
+- a payee: full account number and name (1 to 140 characters); or
+- a return of: the id of the inward payment's line to send back, **with no payee**. MyWealth does not have the payer's full account number. The bank must find the original payer itself.
+
+The answer is one of:
+
+- accepted, with the bank's payment id;
+- rejected, with a reason. The reasons MyWealth knows: invalid account, account closed, insufficient funds, refused, and return target not found. Any other reason is treated as "refused";
+- the call itself fails (section 6). MyWealth sends it again with the same instruction id.
+
+## 6. How it reads failures
+
+Today's adapter classifies by HTTP status. A new adapter may do it another way, but the bank must make these cases distinguishable.
+
+| Case | MyWealth's class | Afterwards |
+|---|---|---|
+| Cannot connect | Unreachable | Retries on the next tick. |
+| Time-out | Timed out | The same. |
+| Wrong credential | Unauthorised | The same; a person must act. |
+| Bank temporarily unavailable | Unavailable | The same. |
+| Account not known | Unknown account | The same; a person must act. |
+| Anything else, or an answer it cannot read | Bad response | The same. |
+
+## 7. The wire shape of its simulator bank (for reference)
+
+This is the simulated bank MyWealth connects to today. It is a smallest shape that works. The bank does not have to copy it, and does not know that simulator exists.
+
+```
+GET  /party/bank/accounts/{accountNumber}/statement-lines?after={cursor}&limit={1..100}
+  header X-Api-Key
+  200 { "items": [ { "id", "valueDate", "direction": "Credit"|"Debit", "amount", "currency",
+                     "payerName", "payerAccount", "reference",
+                     "endToEndId", "returnOf", "returnReason", "kind": "Interest" } ],
+        "cursor", "hasMore", "balance" }
+  400 cursor not understood   401 credential   404 unknown account   503 unavailable
+
+POST /party/bank/accounts/{accountNumber}/payments
+  { "instructionId", "amount", "currency", "reference",
+    "payee": { "accountNumber", "name" } }        or "returnOf" in place of "payee"
+  200 { "paymentId", "status": "Accepted" }
+  200 { "paymentId", "status": "Rejected", "reason" }
+  same instructionId, same content → the first answer; different content → 409
+```
+
+## 8. Known gaps
+
+Where MyWealth's bank port assumes its simulator and differs from ISO 20022 or from what a real bank does. "Who acts" is the suggested resolution, not a decision. Only the rows marked **Bank** ask anything of this repository; the others are MyWealth's to settle and are listed so that the bank's contract does not make them harder.
+
+| What the port needs | The gap | Who acts |
+|---|---|---|
+| Every page carries the balance as at its cursor. | camt.053 is an end-of-day statement with a balance per day; camt.054 has no balance. | **Bank.** The channel store keeps a statement balance for each sequence number. |
+| Incremental pull, every minute by default. | An end-of-day statement is not enough. | **Bank.** A JSON statement feed; camt.053 is offered separately. |
+| Returning an inward payment gives only the line's id and no payee. MyWealth keeps only a masked payer account. | A pain.001 cannot be built from that; pacs.004 is an interbank message. | **Bank.** The channel API has an operation "return this inward payment", by entry id. |
+| One send call with an immediate answer of accepted or rejected. Later outcomes come only from statement lines. No status query. | pain.002 has no consumer. A payment accepted, then refused in a settlement window without ever being debited, would stay "accepted" in MyWealth for ever. | **Bank.** An accepted instruction is debited at once (or held, then debited), and every accepted instruction ends in a line. A clearing failure is a credit line with a return of. |
+| The end-to-end id echoes the instruction id, and MyWealth parses it as a GUID. | The pain `EndToEndId` is at most 35 characters; a GUID with hyphens is 36. | MyWealth's adapter sends the 32-character form without hyphens. **Bank:** echo it unchanged. |
+| Only two kinds of line: ordinary and interest. | Once the bank withholds RWT, interest on a trust account brings a tax debit line MyWealth does not know. | Open. Until MyWealth decides, the **bank** pays this product's interest net in one line, or pays none. |
+| A rejected payment has one of five fixed reasons. | A bank uses ISO reason codes, of which there are many more. | MyWealth's adapter maps them to the five; unknown ones become "refused". |
+| Its configuration accepts only the simulator adapter, and a credential is a single API key. | The bank intends one credential per corporate customer, as OAuth2 client credentials or mTLS. | MyWealth: a new adapter name and credential shape. |
+| The value date is read as a UTC date. | The bank's business date follows New Zealand time. Around the New Zealand day boundary the two differ by a day. | **Bank:** the contract states that a value date is a bank business date with no time-zone conversion. Whether MyWealth changes is its decision. |
+
+The four that shape the bank's design most:
+
+- **The balance on each page is aligned with the cursor.** An end-of-day statement cannot give that; the channel layer keeps balances by its own sequence.
+- **Every accepted payment ends in a line.** A clearing failure appears as a credit line with a return of.
+- **Returning an inward payment is an operation on an entry id**, not an ordinary payment.
+- **Interest on a trust account and RWT**: net, or none, until decided.
+
+## 9. Vocabulary
+
+Each side keeps its own glossary. They are not merged.
+
+| MyWealth says | The bank says | Note |
+|---|---|---|
+| Client money account, trust account | An account of a corporate customer | Nothing special to the bank; only the product differs. |
+| Tenant | Corporate customer | One tenant is one customer of the bank, with its own credential. |
+| Bank connection | A corporate customer's credential and the accounts it may use | |
+| Bank statement line | Statement entry | A record in the channel store, not a posting of the core. |
+| Outside id | Entry id | Issued by the channel layer. |
+| Statement balance | Statement balance | The balance as at one sequence number. |
+| Outgoing payment | Payment instruction | In the payments module. |
+| Instruction id | Instruction id | The idempotency key, and also the end-to-end id. |
+| Deposit reference | Part of an entry's reference text | The bank does not know it exists. |
+| Customer (a client of the wealth firm) | Not visible | The bank does not know whose money is in a trust account. |
+| Simulator | Nothing | The bank does not know it exists. The bank's simulated clearing is something else. |
