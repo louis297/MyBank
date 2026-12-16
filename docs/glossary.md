@@ -28,7 +28,7 @@ The terms every document, commit and identifier in this repository uses. One row
 | Legacy core | The core being migrated away from. Here it is an Apache Fineract instance. | Old code in this repository. |
 | Fineract | Apache Fineract, an open-source core banking system, run from its pinned official image as the legacy core. | Part of this system. It is someone else's: not forked, not patched, and its database is not written to. |
 | Channel layer | The bank's outward API for corporate customers, with its own store. It is the long-lived integration layer. | A stateless gateway, and not part of the core. |
-| Channel store | The channel layer's own storage: statement entries, sequence numbers, statement balances, payment ids, idempotency records, credentials. | A cache of the backend. It is the system of record for what has been served to clients. |
+| Channel store | The channel layer's own storage, in the `channels` module schema: statement entries with their entry ids, sequence numbers and statement balances; for each feed its intake position, its serving limit and the results of its backend balance checks; corporate customers' credentials and the accounts each may use. | A cache of the backend. It is the system of record for what has been served to clients. Not the payments module's store either, which keeps payment instructions, payment ids and idempotency records. |
 | Payments module | The module that takes payment instructions, keeps them idempotent, sends them through clearing and handles returns. | Part of the core. The core only keeps accounts and records postings. |
 | Backend | A core as the channel layer and the payments module see it, behind the backend port. There are two: Fineract, through the Fineract adapter, and the new core, through the new-core adapter. | A database. |
 | Backend port | The interfaces through which the channel layer and the payments module reach a core, in the bank's own terms. It has a project of its own (`Backends.Port`) and is the anti-corruption layer in front of a core. | Fineract's API, or the new core's public interface. Not owned by the channel layer or by a core. |
@@ -135,15 +135,18 @@ The terms every document, commit and identifier in this repository uses. One row
 
 | Term | Meaning | Is not |
 |---|---|---|
-| Statement feed | The incremental JSON API from which a corporate customer pulls the statement entries after a cursor. | The end-of-day statement, and not a push. |
-| Statement entry | One line of an account's statement feed, kept in the channel store. Once served it never changes. | A posting. An entry is the channel layer's record; a posting is the core's. |
-| Entry id | The id the channel layer gives a statement entry. Unique for ever and never changed, across any change of backend. | The sequence number, and not the backend's id for the same event. |
-| Sequence number | The position of a statement entry in its account's feed. It only grows, per account, and has no gaps. | Shown to clients as a number. Clients see a cursor. |
-| Cursor | The opaque string a client gets with each page and sends back to get the next. | Something a client may parse or build. |
-| Statement balance | The balance of an account as at one sequence number, added up by the channel layer in its own order. | The backend's running balance, and not the available balance. |
-| Source reference | What a statement entry came from in the backend. It changes when the backend changes; the entry id does not. | Shown to clients. |
-| Intake | The step in which the channel layer reads new activity from a backend and appends statement entries. | A pass-through. Intake never rewrites an entry already stored. |
-| Backend balance check | The comparison, after each intake, of the statement balance with the backend's balance for the account. On a difference the channel layer stops serving new entries for that account and raises an alert. | A reconciliation done by the customer. |
+| Statement feed | The incremental JSON API from which a corporate customer pulls the statement entries after a cursor. An account's feed is its statement entries in the order of their sequence numbers. It is answered from the channel store alone. | The end-of-day statement, and not a push. |
+| Statement entry | One line of an account's feed, kept in the channel store. Intake makes it from one piece of a backend's activity. It never changes and is never deleted once it is in the store, served or not. | A posting. An entry is the channel layer's record; a posting is the core's. |
+| Entry id | The id the channel layer gives a statement entry when it appends it. Unique among all entries of all accounts, for ever, and never changed, across any change of backend. It carries no meaning. | The sequence number, and not the backend's id for the same event. |
+| Sequence number | The position of a statement entry in its account's feed. The first is 1. It only grows, per account, and has no gaps. | Shown to clients as a number. Clients see a cursor. |
+| Cursor | The opaque string a client gets with each page and sends back to get the next. It stands for a place in one feed, just after one entry or at the start, and it never expires. | Something a client may parse or build. Not a right to read a feed: that comes from the credential. Not the intake position. |
+| Statement balance | The balance of an account's feed as at one sequence number: the feed's starting balance, plus the credits and less the debits of its entries up to there. The channel layer adds it up in its own order and stores it with the entry. | The backend's running balance, and not the available balance. |
+| Source reference | What a statement entry came from: the backend, and that backend's own id for the activity. After a change of backend new entries name the new backend; no entry id changes. | Shown to clients. Not the booking reference, which the bank issues. |
+| Intake | The work, done in `bank-worker`, in which the channel layer reads a backend's new activity for one feed and appends statement entries. Each piece of activity becomes exactly one entry, and none is skipped. | A pass-through. Intake never rewrites an entry already stored. |
+| Intake position | How far intake has read in a backend's activity for one feed. The backend's adapter makes it; the channel store keeps it and does not read it. | A cursor, which is a client's place in a feed. Not a sequence number. |
+| Backend balance check | The comparison, at the end of each intake run, of the feed's last statement balance with the backend's balance for the account. The serving limit moves only when the two are equal. On a difference the feed is stopped and an alert is raised. | A reconciliation done by the customer. It has no tolerance. |
+| Serving limit | The highest sequence number of a feed that may be served: the feed's last sequence number at the last backend balance check that agreed. Entries after it are in the channel store and are not served yet. | The feed's last sequence number. |
+| Stopped feed | A feed whose intake found a difference in the backend balance check, or met activity it could not take in. Entries up to the serving limit are still served; a request for what comes after gets an error. It starts again when a check agrees. | A feed that is only behind, because intake has not run yet or the backend cannot be reached. That is not an error. Never shown as an empty page. |
 | End-of-day statement | The formal statement for one business date, as a camt.053 XML document. | The statement feed. |
 
 ## Payments
@@ -151,12 +154,13 @@ The terms every document, commit and identifier in this repository uses. One row
 | Term | Meaning | Is not |
 |---|---|---|
 | Payment instruction | A corporate customer's request to pay money out of its account. It lives in the payments module. | A posting, and not proof that the money has left. |
-| Instruction id | The id the customer gives a payment instruction. It is the idempotency key and is echoed as the end-to-end id. | The payment id. |
-| Idempotency record | What the bank keeps so that the same instruction id with the same content always gets the first answer. | A cache that may expire while the customer can still retry. |
-| Payment id | The id the bank gives a payment instruction when it answers. | The instruction id. |
+| Instruction id | The id the customer gives a payment instruction, unique for that corporate customer. It is the idempotency key and is echoed as the end-to-end id. An answer, accepted or rejected, uses it up. | The payment id. |
+| Idempotency record | A payment instruction's instruction id, its content as received and its first answer, kept by the payments module so that the same instruction id with the same content always gets the first answer. It is written before the bank acts on the instruction and is never deleted. | A cache that may expire while the customer can still retry. Not a stored copy of a response, and not kept by the channel layer. |
+| Payment id | The id the payments module gives a payment instruction when it first records it. Every answer carries it, a rejection too. | The instruction id, and not a booking reference. |
+| Booking reference | The id the payments module gives each booking it asks a backend to make, recorded before the call. The backend makes the booking once however often it is asked, and gives the reference back with the activity. That is how intake finds the payment behind a statement entry. | The payment id: one payment instruction can have several bookings. Not the source reference, and never shown to a client. |
 | End-to-end id | The customer's own reference for a payment, carried unchanged to the statement entry the payment produces. | Created or changed by the bank. |
 | Accepted | The bank's answer that it has taken a payment instruction. Every accepted instruction ends in at least one statement entry. | Paid. Whether the money left is told by the statement feed. |
-| Rejected | The bank's answer that it will not carry out a payment instruction, with a reason. Nothing is posted. | A failed call. A failed call has no answer, and the customer retries it. |
+| Rejected | The bank's answer that it will not carry out a payment instruction, with a reason. Nothing is posted. The answer is kept: the same instruction id gets it again. | A failed call. A failed call has no answer, and the customer retries it. |
 | Outward payment | Money leaving an account to an account elsewhere. It shows as a debit entry. | An internal transfer between two accounts of the bank. |
 | Inward payment | Money arriving in an account from elsewhere. It shows as a credit entry. | |
 | Return | A statement entry that sends back an earlier entry. It carries a return of and a return reason. | A reversal. A return is a new movement of money; a reversal cancels a posting. |
