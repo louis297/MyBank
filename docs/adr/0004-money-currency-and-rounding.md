@@ -1,0 +1,198 @@
+---
+title: Money, currency and rounding
+status: review
+language: en
+created: 2026-12-17
+updated: 2026-12-17
+related:
+  - docs/README.md
+  - docs/glossary.md
+  - docs/overview.md
+  - docs/adr/README.md
+  - docs/adr/0001-modules-and-hosts.md
+  - docs/adr/0002-database-and-schema-management.md
+  - docs/adr/0003-clock-and-business-date.md
+  - docs/consumers/mywealth.md
+---
+
+# Money, currency and rounding
+
+## Context
+
+Every part of the bank handles amounts: a posting line, a balance, a hold, a statement entry, a payment instruction, a day's interest, a tax amount. Amounts pass between modules, through the backend port, into the database and out to consumers. If each place had its own idea of what an amount is, the bank's figures would not agree with each other.
+
+Two things were agreed before this ADR. The ledger is multi-currency from the first day: every posting balances for each currency, and nothing converts between currencies ([../overview.md](../overview.md), sections 3 and 4.4). And the first consumer sends and expects amounts with at most four decimal places, as JSON numbers ([../consumers/mywealth.md](../consumers/mywealth.md), sections 3 and 5).
+
+Seven facts shape the decision:
+
+- **Binary floating point cannot hold a cent.** `0.10` has no exact form in a `double`. Sums of such values drift, and a ledger whose postings must balance exactly cannot be built on them.
+- **A currency has a smallest unit, and it is not the same for every currency.** ISO 4217 gives NZD and USD two decimal places, the yen none, and the Kuwaiti dinar three. Nothing smaller can be paid: no clearing system and no other bank takes a fraction of a cent. (In New Zealand, cash is rounded to ten cents at the till. That is a rule for cash, and this bank handles none.)
+- **A day's interest is usually smaller than the smallest unit.** NZD 100.00 at 3% a year earns 0.0082 a day. Rounded to a cent each day, that is 0.01 a day and 3.65 a year, where 3.00 is owed. So a calculation needs more decimal places than money has, and the place where the rounding is done decides what a customer is paid.
+- **Rounded amounts do not add up.** The sum of rounded amounts is not the rounding of their sum. The ledger allows no tolerance: every posting balances, and the subledger agrees with the GL, to the last minor unit. So a rounding difference must either be made impossible or be given a place.
+- **The bank's figures are checked from outside, to the cent.** The closing demo of the Products and EOD roadmap compares a year of interest and RWT with a hand calculation. The parallel run compares every account with Fineract. A consumer adds its statement entries up against the statement balance. The rules must be few, the same everywhere, simple enough to repeat on a spreadsheet, and must give the same result on any machine.
+- **An amount the bank is given is not the bank's to change.** A customer's payment instruction, a transaction read from a backend, a line of a migration package: to round one of these is to change someone's money without telling them.
+- **Amounts cross boundaries that have different habits.** A JSON number is decimal text, but many readers turn it into binary floating point, and so do most generated clients. Fineract's API gives amounts as JSON numbers. Text written by a program depends on the machine's culture: a decimal point in one place is a decimal comma in another.
+
+This ADR settles which currencies the system can represent, and their decimal places; the types for an amount, in code and in the database; what happens to an amount with too many decimal places; the amounts a calculation works with before rounding; the rounding mode, and the places where rounding is done; where a rounding difference goes; and how an amount is written on the wire.
+
+It does not settle any table or the shape of a posting (CL3), which currencies the bank keeps accounts in (CL2, CL3), rates, tiers, day count and the interest formula (PE1, PE2), how accrual is recorded (PE2), the rules of RWT (PE4), the field names of an amount on the outward contract (ADR 0006, CH1), Fineract's own currency settings (LG2), or how Fineract rounds (LG6, MG8).
+
+## Decision
+
+### Currency
+
+1. A currency is named by its ISO 4217 alphabetic code: three capital letters (`NZD`, `USD`). The code is matched exactly. Numeric codes and currency symbols are not used anywhere.
+2. The type is `Currency`, in `Primitives`. It carries the code and the number of decimal places of the currency's **minor unit**, as ISO 4217 gives it. A `Currency` can be made only for a code in a table that `Primitives` holds in code. The table is not in the database and not in configuration: how many decimal places a currency has is a fact about the world, the same in every module and every environment, and the channel layer and the payments module need it without asking a core.
+3. The table starts with four currencies:
+
+   | Code | Decimal places | Why it is in the table |
+   |---|---|---|
+   | `NZD` | 2 | The bank's home currency. |
+   | `USD` | 2 | Foreign-currency accounts. The first consumer has one. |
+   | `JPY` | 0 | So that tests cover a currency with no decimal places. |
+   | `KWD` | 3 | So that tests cover a currency with three. |
+
+   A currency is added by a change to this table in code. The amount columns of point 12 hold four decimal places, so a currency with more cannot be added without an amendment.
+4. Being in the table means only that the system can represent the currency. Which currencies a core keeps accounts and GL balances in is reference data of that core (CL2 and CL3 for the new core, LG2 for Fineract).
+5. Nothing converts between currencies. There is no exchange rate, no base currency and no total across currencies. A figure that covers several currencies is given once for each: the trial balance, for example. An account is in one currency for its whole life.
+
+### Money
+
+6. The type is `Money`, in `Primitives`: an amount and a `Currency`. The amount is a .NET `decimal`. `Money` holds only whole minor units. Making one from an amount with more decimal places than its currency has fails; it does not round. Zeros at the end do not count: 10.5000 is a valid amount of NZD, and it is the same money as 10.50.
+7. `Money` may be negative, zero or positive: a balance can be negative. Whether a given field may be zero or negative is for its spec. The amount of a movement (a posting line, a statement entry, a payment instruction) is greater than zero, and its direction is told beside it.
+8. `Money` can be added to, subtracted from and compared with money of the same currency, and it can be negated. Doing any of these across two currencies is a programming error and throws. It is never answered by a conversion. There is no implicit conversion between `Money` and `decimal`, and `Money` has no multiplication or division that gives `Money`: money times a factor is an unrounded amount (point 20).
+9. `Money` holds at most 15 digits before the decimal point, in code as in the database. An operation whose result would be larger fails.
+10. Every amount in business code is a `Money` or an unrounded amount (point 19), never a bare `decimal`: in a module's public interface, on the backend port, in an internal event, in domain code. No amount, rate or other factor in the calculation of an amount is ever a `double` or a `float`. A rate is a `decimal`.
+11. `Primitives` is the only code that turns an amount into text or reads one from text. It does so in the invariant culture, in one form (point 34). The culture of the machine or of a request never changes how an amount is read or written.
+
+### Amounts in the database
+
+12. Money is stored as an amount and a currency. An amount column is `decimal(19,4)`, for every currency: an amount of NZD is stored with two decimal places that are always zero. A currency column is `char(3)` with the binary collation `Latin1_General_100_BIN2`.
+13. Every stored amount can be read together with its currency inside its own module schema. The currency is a column of the same row, or of the row that the amount's row belongs to (an account, for example). The table's spec says which. A currency is never implied by configuration or by a default.
+14. A schema script uses no `float`, `real`, `money` or `smallmoney` column. A rate is a `decimal` column whose precision and scale are set by its spec.
+15. The mapping of `Currency`, `Money` and the unrounded amount to columns is written once, in `Platform`, and every `DbContext` uses it. The database does not know a currency's decimal places: `decimal(19,4)` accepts 10.0050 for NZD. Only the types keep such an amount out.
+
+### Amounts the bank is given
+
+16. An amount that reaches a module from outside it is taken exactly as it is, or refused. It is never rounded, cut or padded. It is refused when it has more decimal places than its currency (zeros at the end aside), when its currency is not in the table of point 3, or when its currency is not the currency of the account it is for.
+17. What "refused" means depends on where the amount came from:
+    - In a request on the outward contract, the request is refused. ADR 0006 and CH1 say with which error.
+    - In an answer from a backend, the adapter fails for that item and does not repair it. CH2 says what intake does then. A backend that hands over a fraction of a cent has to be understood, not smoothed over.
+    - In a migration package, a stated cleansing rule decides (MG6). There is no silent fix.
+18. Only the code that calculated an amount may round it (points 23 to 25).
+
+### Unrounded amounts
+
+19. The type is `UnroundedAmount`, in `Primitives`: an amount and a `Currency`, kept to exactly eight decimal places, whatever the currency. It is the result of a calculation: a day's interest, an account's accrued interest. In the database it is a `decimal(23,8)` column, with its currency as in point 13.
+20. An unrounded amount can be added to, subtracted from and compared with one of the same currency. Money times a `decimal` factor gives an unrounded amount, and money can be widened to one exactly. The only way back to money is rounding (point 23).
+21. A calculation of an amount is carried out in `decimal`. Its intermediate values are not rounded. Its result is rounded to eight decimal places, half away from zero, as its last step. The spec that defines a calculation writes the formula in the order in which it is computed, multiplying before dividing, so that the same inputs give the same result everywhere.
+22. An unrounded amount is never posted, paid, held, put on a statement entry or shown to a consumer. The ledger takes only `Money`.
+
+### Rounding
+
+23. **Rounding** turns an unrounded amount into money: to the nearest minor unit of its currency, with a half going **away from zero**. 0.125 becomes 0.13, and −0.125 becomes −0.13. There is one mode, for every currency, and for interest the bank pays as for interest it charges. It is what a person does by hand and what a spreadsheet's `ROUND` does.
+24. A spec may name another mode for one amount when a rule from outside the bank requires it: tax law, for a tax amount. It says so in the rule that defines the amount.
+25. Rounding is an operation of `UnroundedAmount`, in `Primitives`, and it names its mode in code. No default of the language or of a library is relied on: .NET's own default is half to even. No other code rounds an amount, and no SQL does (`ROUND`, or a cast to a smaller scale): a business rule is not moved into SQL (ADR 0002 point 23).
+
+### Where rounding is done
+
+26. **Round once, as late as possible.** A day's interest for an account is an unrounded amount. It is added, unrounded, to the account's accrued interest, which is also unrounded. Nothing is rounded until interest becomes money: the interest payment is the accrued interest, rounded.
+27. After an interest payment the account's accrued interest starts again from zero. The **rounding difference**, which is at most half a minor unit and can go either way, is dropped. It was never in the ledger, so nothing has to be posted for it. Each interest payment is therefore right to within half a minor unit, however many days it covers and however small the balance.
+28. PE2 decides whether accrued interest is posted to the GL before it is paid. If it is, what is posted is money, and for each account the GL follows the rounded running total: the amount posted for a day is the account's accrued interest, rounded, after that day, less the same figure for the day before. On any day the GL then differs from an account's unrounded accrued interest by at most half a minor unit, and the interest payment clears it exactly.
+29. **Rounding is done for each account**, which is the level at which money is owed. A total over accounts is a sum of rounded amounts, never the rounding of a sum. So a total always agrees with its details, and the GL with the subledger.
+30. **A tax amount is worked out from money.** RWT is calculated from an interest payment, which is money, and is rounded once for each interest payment. What the customer receives is the interest less the tax, by subtraction. Tax is never worked out from a day's accrual. A total reported to Inland Revenue is a sum of these amounts. The rules are for PE4.
+31. **Money is split without a difference.** When an amount of money has to be divided into parts, the parts are money and add up to the whole exactly. `Money` has no division. `Primitives` has an operation that shares an amount out by weights, and the spec that uses it says which part gets an odd minor unit.
+
+### Rounding differences
+
+32. The bank has no GL account for rounding differences, and no posting exists only to make two figures agree. By points 26 to 31 no difference reaches the ledger: the difference of an interest payment is dropped before anything is posted, a tax amount and the net amount add up by subtraction, the parts of a split add up by construction, and a total is a sum of its details.
+33. A spec that finds a case in which a difference cannot be avoided names the GL account for it in its own rules, and this ADR is amended.
+
+### On the wire
+
+34. On the outward contract an amount is a JSON **string** of decimal text: an optional minus sign, digits, and, when the currency has decimal places, a point and exactly that many digits. `"10.50"` is an amount of NZD, and `"1050"` an amount of JPY. There is no exponent, no separator of thousands, no plus sign, no space, and no leading zero other than a single one before the point.
+35. The currency is always written beside the amount, as its code. It is never implied by the account or the route. ADR 0006 and CH1 fix the field names and how the two are grouped.
+36. What the bank writes is always in the form of point 34. What it reads may have fewer decimal places, or more when the extra digits are zeros: `"10.5"` and `"10.5000"` are both NZD 10.50. `"10.505"` in NZD is refused (point 16), and so is a JSON number in place of the string. Two amounts are the same when their values and currencies are the same, however they were written. This is what "the same content" means for an idempotency record.
+37. The first consumer expects a JSON number with at most four decimal places. The bank never writes more decimal places than the currency has, which is two for NZD and USD, so it stays within the four. A string in place of a number is a difference of wire shape, and the consumer's adapter translates it (rule 1 of "Working with outside systems" in [../README.md](../README.md)).
+38. Where the bank reads JSON that someone else designed, as with Fineract's API, the adapter reads the text of a number as a decimal, exactly, and never through binary floating point. Point 16 then applies.
+
+### Checks and building
+
+39. The architecture test checks points 10 and 25. In every project under `src/` except `Primitives`, it fails on a conversion between `decimal` and `double` or `float`, and on a call to a rounding method of the base class library that takes a `decimal` (`Math.Round`, `decimal.Round`, `decimal.Floor`, `decimal.Ceiling`, `decimal.Truncate` and the like). The full list is kept with the test.
+40. The script tests of ADR 0002 point 31 check point 14. The test that compares each `DbContext`'s model with the database also checks that every column mapped from `Money`, `Currency` or `UnroundedAmount` has the type of point 12 or point 19.
+41. The tests of `Primitives` use currencies with no, two and three decimal places. A test of a rule about amounts does not assume two.
+42. `Currency` and `Money` are built by the first spec that carries an amount: CH2 or CL3, whichever is built first. `UnroundedAmount` and rounding are built by PE2, and the split of point 31 by the first spec that needs it.
+
+### Changes to other documents
+
+43. When this ADR is accepted, these change in the same commit. An ADR that has been accepted by then is changed by amendment, otherwise in its text.
+    - In the table of ADR 0001 point 5, the `Primitives` row names "money, currency, the unrounded amount and rounding (ADR 0004)" in place of "money and currency (ADR 0004)". The `Platform` row gains the mapping of these types to columns.
+    - The architecture test of ADR 0001 point 44 also makes the checks of point 39.
+    - ADR 0002 point 8 gains an exception to "text is stored as `nvarchar`": a currency code is `char(3)` in the binary collation (point 12).
+    - The script tests of ADR 0002 point 31 also make the checks of point 40.
+    - Section 8 of [../consumers/mywealth.md](../consumers/mywealth.md) gains a row: the consumer's port has an amount as a JSON number with at most four decimal places; the bank writes a string with the currency's decimal places and refuses a payment instruction with a fraction of a cent. The consumer's adapter translates, and sends whole cents.
+
+## Consequences
+
+What this gives:
+
+- A posting balances exactly or it does not balance. No comparison of amounts anywhere has a tolerance.
+- An amount cannot lose its currency, and two currencies cannot be added by accident. The mistake throws in the first test that reaches it.
+- An interest payment differs from the unrounded interest by at most half a minor unit, for a balance of any size over a period of any length.
+- There is no rounding account to explain or to reconcile. The GL agrees with the subledger to the last minor unit, and so does every total with its details.
+- A year of interest can be repeated on a spreadsheet: eight decimal places a day, added up, rounded once at each payment.
+- An amount that a customer or a backend gave is never changed. What does not fit is refused where it enters, with a reason.
+- A new currency with no, two, three or four decimal places is one row in a table in code. No column and no rule changes.
+- The same inputs give the same amounts on any machine and in any culture.
+
+What it costs:
+
+- There are two types for an amount, and a reader has to know which one a figure is. Going from one to the other is always a deliberate step.
+- There are no shortcuts in arithmetic. Money times a rate is not money, and code that wants it to be has to say when it rounds.
+- An amount takes 9 bytes and its currency 3. An unrounded amount takes 13. Most amounts are stored with two decimal places that are never used.
+- Accrued interest is a figure outside the ledger. It has to be kept for each account, migrated, and reconciled on its own. The GL never shows a fraction of a minor unit.
+- At each interest payment up to half a minor unit goes unpaid or is overpaid. Over many accounts and periods the two even out, but nothing makes them cancel for one account.
+- Adding a currency is a code change and a deploy.
+- The first consumer's adapter has to turn amounts from strings into numbers and back. A payment instruction with a fraction of a cent is refused where the consumer may have expected it to be accepted.
+- A backend amount that does not fit stops the adapter for that item. That is deliberate, and it is more work than rounding would be.
+- The architecture test forbids the rounding methods outside `Primitives`, harmless uses included.
+
+What is left open or is weaker than it looks:
+
+- The database cannot tell a valid amount from one with too many decimal places for its currency (point 15). A value written past the types, by hand or by a mistake in a mapping, is found only when code reads it back.
+- The driver may cut or round a `decimal` that has more decimal places than its column, without an error (from memory, not from its documentation). The types make sure that no such value reaches it. The spec that first stores an amount checks what the driver does.
+- The architecture test finds named members. It cannot find arithmetic done on a bare `decimal`, or a format string that rounds (`"F2"`). Review catches those.
+- The mode for RWT is the mode of point 23 unless Inland Revenue's own rule says otherwise. That rule has not been read. PE4 reads it, and names another mode by point 24 if it must.
+- Eight decimal places were chosen with room to spare, not derived. Rounding a day's interest to eight places is wrong by at most 0.000000005. Over ten years of days that is less than 0.00002, far below half a minor unit even for a currency with three decimal places.
+- `decimal` itself cuts a quotient at 28 significant digits. That is far finer than the eight decimal places kept, and it is the same on every machine. Fineract computes in Java, by other rules.
+- What is believed about Fineract, from memory and not from its documentation: each currency has a number of decimal places and an "in multiples of" setting, and interest is rounded half to even by default. LG2 and LG6 verify it. Every difference this makes in the parallel run is written down as an allowed difference, or is a defect (MG8).
+- Whether a GL account holds one currency or a balance for each currency is for CL3. Either fits point 5.
+- Whether an interest payment that rounds to zero is posted, what happens to accrued interest when an account closes between payments, and interest the bank charges are for PE2.
+- How a negative balance is written on the wire, by a minus sign or by a field that tells the direction, is for ADR 0006. Point 34 allows the sign.
+- ISO 4217 is revised from time to time. A change to the decimal places of a currency in use would be a migration of data, not an edit to the table.
+
+## Alternatives considered
+
+- **`double`.** Every language has it and JSON readers default to it. It cannot hold 0.10 exactly, so sums drift and nothing balances. Ruled out before this ADR.
+- **An integer count of minor units**, in code and in the database. Exact and small, and what card payment APIs use. But an amount cannot be read without its currency's decimal places, a mistake in them is wrong by a factor of 100 without any error, and a table cannot be read by eye. Unrounded amounts would still need a fraction. Rejected.
+- **SQL Server's `money` type.** Eight bytes and four decimal places. It carries no currency, and it loses precision in multiplication and division inside SQL. Rejected.
+- **A column scale for each currency**: `decimal(19,2)` for NZD. One table holds rows in several currencies, so a column cannot have the scale of one of them. Rejected.
+- **A bare `decimal`, with the currency known from context.** Less code. Nothing would stop NZD being added to USD, or a day's interest being posted unrounded. Rejected.
+- **A library for money (NodaMoney and others).** `Primitives` uses no package (ADR 0001 point 11), and the types needed here are small. Rejected.
+- **Currencies in a database table, or in configuration.** A currency could be added without a deploy. But each module schema would need its own copy (ADR 0001 point 34), and the decimal places of a currency could then differ between modules or environments by mistake. Which currencies a core offers is reference data. What a currency is, is not. Rejected.
+- **The whole ISO 4217 list in code.** About 180 rows, most of them currencies that no test has ever seen. Not pursued: a row is added when a currency is wanted.
+- **Accounts kept to four decimal places**, because the first consumer allows four. An account could then hold NZD 0.0001, which no payment can move and no other bank can receive. Rejected.
+- **Rounding or cutting an amount that has too many decimal places when it comes in.** Friendlier to a careless client. The customer's books and the bank's would then differ by a fraction, with no error on either side to say so. Rejected.
+- **Rounding each day's accrual to the minor unit.** Everything would be money and everything could be posted each day. The error is up to half a minor unit for each account each day: for NZD 100.00 at 3% it turns 3.00 a year into 3.65. Rejected.
+- **Unrounded amounts in the ledger**: postings with eight decimal places. The GL would show accrual exactly. But the ledger would hold amounts that no payment can settle, and each interest payment would leave a difference that needs a GL account. Rejected.
+- **Carrying the rounding difference into the next interest period.** What an account is paid over its whole life would then be right to half a minor unit, not only each payment. Accrued interest would never return to zero, it could start a period below zero, and each account would differ from Fineract by a standing fraction in the parallel run. Rejected.
+- **Half to even (banker's rounding).** It has no bias over many halves, and it is .NET's default. With eight decimal places a half almost never occurs in interest. In tax it does: 0.60 of interest at 17.5% is 0.105. There a person and a spreadsheet give 0.11, and half to even gives 0.10. Rejected, subject to Inland Revenue's rule (point 24).
+- **Always rounding toward zero.** Simple, and never pays more than is owed. It is against the customer every time. Rejected.
+- **A GL account for rounding differences.** Usual where differences cannot be avoided, in foreign exchange above all. Here they can be avoided, and such an account is also a place where other errors hide. Rejected (point 33 leaves the door open).
+- **Fewer or more decimal places for unrounded amounts.** Four are too few: the error over a year can pass half a cent. Six would do for a year of a currency with two decimal places, and are thin for one with three over several years. The full precision of `decimal` would make a result depend on the order of operations and impossible to repeat on a spreadsheet. Eight were chosen.
+- **Amounts as JSON numbers on the outward contract.** It is what the first consumer has today, and what Fineract does. The text of a number is exact. But readers and generated clients turn it into binary floating point, writers drop the zeros at the end or use an exponent, and an API description cannot say how many decimal places a number has, where it can give a pattern for a string. Banking APIs in JSON that take their fields from ISO 20022 commonly use a string (from memory; CH1 checks it). Rejected. The cost is one conversion in each consumer's adapter.
+- **Integer minor units on the wire.** The same objection as in code: a reader has to know the currency's decimal places, and is wrong by a factor of 100 if it does not. Rejected.
+
+## Amendments
+
+None.

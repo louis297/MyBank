@@ -41,7 +41,7 @@ The terms every document, commit and identifier in this repository uses. One row
 | Internal event | A fact one module publishes for modules that reference it, delivered inside the system through the outbox. | Part of the outward contract. Nothing is pushed to a consumer. |
 | Outbox | The record of internal events a module writes in its own module schema, in the same transaction as the change each event reports, for delivery afterwards. Delivery is at least once. | A message broker, and not an idempotency record. |
 | Host | A running process. There are two: `bank-api` and `bank-worker`. | A project or a module. |
-| Architecture test | The test that checks the references between projects against the allow-list in the ADR on modules and hosts, that domain code does no I/O, that no project maps, or names in SQL, a table the project does not own, and that business code does not read the operating system's clock. | A test of behaviour. |
+| Architecture test | The test that checks the references between projects against the allow-list in the ADR on modules and hosts, that domain code does no I/O, that no project maps, or names in SQL, a table the project does not own, that business code does not read the operating system's clock, and that it neither puts an amount through binary floating point nor rounds one outside `Primitives`. | A test of behaviour. |
 | Legacy tooling | The tools in `legacy/` that run and fill Fineract: the compose file, reference data, the generator, the control reports. | Part of the bank. It references nothing under `src/`. |
 | Migration tool | The command that extracts from the legacy core, transforms, packages and loads into the new core. It runs and exits. | A schema tool. See "Migration". |
 
@@ -92,6 +92,17 @@ The terms every document, commit and identifier in this repository uses. One row
 | Settlement account | A GL account that holds money on its way through clearing. | A customer's account. |
 | Migration transit account | A GL account that opening postings are booked against during a migration. Its balance is zero when the migration is complete. | A place for differences to stay. |
 
+## Money
+
+| Term | Meaning | Is not |
+|---|---|---|
+| Currency | A currency the system can represent, named by its ISO 4217 code (`NZD`, `USD`) and carrying the decimal places of its minor unit. Every amount is in exactly one. | Something the bank converts. There is no exchange rate, no base currency and no total across currencies. |
+| Minor unit | The smallest amount of a currency that can be posted or paid: one cent for NZD and USD. Its number of decimal places comes from ISO 4217. | The same for every currency. The yen has no decimal places. |
+| Money | An amount in one currency, in whole minor units. Every posting line, balance, hold, statement entry and payment instruction holds money. | An unrounded amount, and never a bare number without its currency. |
+| Unrounded amount | An amount in one currency kept to eight decimal places: the result of a calculation, such as a day's interest or an account's accrued interest. | Money. It is never posted, paid or shown to a consumer, and it becomes money only by rounding. |
+| Rounding | Turning an unrounded amount into money: to the nearest minor unit, with a half going away from zero. Only the code that calculated an amount rounds it, once, as late as possible. | Something done to an amount the bank was given. Such an amount is taken as it is or refused. |
+| Rounding difference | What a rounding leaves out: the unrounded amount less the money it became, at most half a minor unit either way. It is dropped before anything is posted. | A posting. The bank has no GL account for rounding differences. |
+
 ## Time
 
 | Term | Meaning | Is not |
@@ -114,8 +125,8 @@ The terms every document, commit and identifier in this repository uses. One row
 
 | Term | Meaning | Is not |
 |---|---|---|
-| Accrual | Interest earned for a day and recorded, not yet paid to the account. | Money the customer can spend. |
-| Interest payment | The posting that pays accrued interest into the account. | The accrual. |
+| Accrual | Interest earned for a day and recorded, not yet paid to the account. It is an unrounded amount, and so is an account's accrued interest, the sum of its accruals since the last interest payment. | Money the customer can spend. |
+| Interest payment | The posting that pays accrued interest into the account: the accrued interest, rounded to money. | The accrual. |
 | Day count | The convention for turning an annual rate into a day's interest, for example actual/365. | A count of business dates. |
 | RWT | Resident withholding tax: New Zealand tax withheld from interest at the customer's rate and reported to Inland Revenue. | A fee. |
 | DCS | The New Zealand Depositor Compensation Scheme. It needs a single view of each customer's deposits. | Part of the generic kernel. It is a New Zealand edge feature. |

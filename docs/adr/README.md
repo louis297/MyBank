@@ -25,7 +25,7 @@ The index of ADRs, and the list of those still to be written. What an ADR is and
 | 0001 | Modules and hosts | `review` | [0001-modules-and-hosts.md](0001-modules-and-hosts.md) |
 | 0002 | Database and schema management | `review` | [0002-database-and-schema-management.md](0002-database-and-schema-management.md) |
 | 0003 | Clock and business date | `review` | [0003-clock-and-business-date.md](0003-clock-and-business-date.md) |
-| 0004 | Money, currency and rounding | Not written | |
+| 0004 | Money, currency and rounding | `review` | [0004-money-currency-and-rounding.md](0004-money-currency-and-rounding.md) |
 | 0005 | The channel layer owns its store | Not written | |
 | 0006 | Form of the outward contract | Not written | |
 
