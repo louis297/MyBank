@@ -41,7 +41,7 @@ The terms every document, commit and identifier in this repository uses. One row
 | Internal event | A fact one module publishes for modules that reference it, delivered inside the system through the outbox. | Part of the outward contract. Nothing is pushed to a consumer. |
 | Outbox | The record of internal events a module writes in its own module schema, in the same transaction as the change each event reports, for delivery afterwards. Delivery is at least once. | A message broker, and not an idempotency record. |
 | Host | A running process. There are two: `bank-api` and `bank-worker`. | A project or a module. |
-| Architecture test | The test that checks the references between projects against the allow-list in the ADR on modules and hosts, that domain code does no I/O, and that no project's SQL names a table the project does not own. | A test of behaviour. |
+| Architecture test | The test that checks the references between projects against the allow-list in the ADR on modules and hosts, that domain code does no I/O, and that no project maps, or names in SQL, a table the project does not own. | A test of behaviour. |
 | Legacy tooling | The tools in `legacy/` that run and fill Fineract: the compose file, reference data, the generator, the control reports. | Part of the bank. It references nothing under `src/`. |
 | Migration tool | The command that extracts from the legacy core, transforms, packages and loads into the new core. It runs and exits. | A schema tool. See "Migration". |
 

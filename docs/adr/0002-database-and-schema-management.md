@@ -101,9 +101,9 @@ It does not settle the types for money (ADR 0004) or for dates and times (ADR 00
 
 ### How code reaches the database
 
-22. Modules reach the database through ADO.NET (`Microsoft.Data.SqlClient`) and Dapper. SQL is written by hand. EF Core is not used.
-23. SQL is a constant string in the code that runs it, beside the use case it serves (ADR 0001 point 13). Values are always passed as parameters. A schema, table or column name is never built at run time.
-24. The plumbing is in `Platform`: opening a connection as a module login, and carrying one transaction from one core project to the next (ADR 0001 point 21). A transaction belongs to one connection. The bank uses no distributed transaction.
+22. Modules reach the database through EF Core, on `Microsoft.Data.SqlClient`. Each project that owns tables (point 16) has one `DbContext`, which maps only that project's tables, in its module schema. The model describes the tables that the schema scripts create; it never creates or changes them. There are no EF migrations, and neither `EnsureCreated` nor `EnsureDeleted` is called.
+23. Ordinary reads and writes use LINQ. Work that is set-based or needs an explicit lock (EOD over every account, taking the next sequence number, for example) is written by hand in SQL and run through EF Core (`FromSql`, `SqlQuery`, `ExecuteSql`). Hand-written SQL is a constant string in the code that runs it, beside the use case it serves (ADR 0001 point 13). Values are always passed as parameters. A schema, table or column name is never built at run time. Lazy loading is off: a query loads what it needs.
+24. The plumbing is in `Platform`: opening a connection as a module login, and carrying one connection and one transaction from one core project's `DbContext` to the next (ADR 0001 point 21). A transaction belongs to one connection. The bank uses no distributed transaction.
 
 ### How tests get a database
 
@@ -113,12 +113,12 @@ It does not settle the types for money (ADR 0004) or for dates and times (ADR 00
 28. Each test project's run gets a database of its own, named with the prefix `MyBankTest_` and a unique suffix. Its tests create their own data with fresh ids and look only at that data, so they can run in any order and at the same time. A test that needs a database to itself (one that acts on every account, or moves the business date) asks for a fresh one.
 29. Tests connect as the module logins, as the hosts do. Only the test fixtures and the schema applicator connect as the owner login. No rows are deleted between tests, and no test wraps a use case in a transaction that is rolled back afterwards.
 30. When a run ends, the databases it created are dropped, and a container it started is removed.
-31. The scripts have tests of their own. One applies every script to an empty database, then runs the applicator again and expects no change. Another reads the script files, without a database, and checks the rules of points 14 to 17.
+31. The scripts have tests of their own. One applies every script to an empty database, then runs the applicator again and expects no change. Another reads the script files, without a database, and checks the rules of points 14 to 17. A third compares each `DbContext`'s model with the database the scripts built: every mapped table and column exists, with a matching type, length and nullability.
 
 ### How the module boundaries are checked
 
 32. The database keeps points 34 and 35 of ADR 0001. A module login has no right outside its own module schema, so a query that reaches into another module schema fails. A transaction cannot span two module schemas, because that would need two logins, and so two connections (point 24). Every test against a database checks this, because tests connect as module logins (point 29).
-33. The architecture test checks ADR 0001 point 20. It reads from the schema scripts which project owns each table (point 16), reads the string literals in each project's source, and fails when a project's SQL names a table that the project does not own. Because names in SQL are qualified by their schema (point 17) and SQL is constant (point 23), this is a match on text. It also catches a reference across module schemas in code that no test runs.
+33. The architecture test checks ADR 0001 point 20. It reads from the schema scripts which project owns each table (point 16). It then fails when a project's `DbContext` maps a table that the project does not own, or when a string literal in the project's source names one in hand-written SQL. Because names in SQL are qualified by their schema (point 17) and hand-written SQL is constant (point 23), the second part is a match on text. Both parts also catch a reference across module schemas in code that no test runs.
 34. The script tests of point 31 check the foreign-key rules of point 17.
 
 ### Backup, restore and reset
@@ -144,12 +144,14 @@ What this gives:
 - One backup covers every module schema at the same moment, so a restore is consistent across modules.
 - The bank can leave the shared instance with a backup, a restore and new connection strings (point 6).
 - The schema is reviewed as SQL: the same SQL that runs.
+- Ordinary reads and writes need no hand-written SQL and no hand-written mapping. The ownership check of point 33 reads the EF Core model, not text, for everything but hand-written SQL.
 
 What it costs:
 
 - Four logins on the instance, and one connection string per module in each host and command. Provisioning needs an administrator of the instance, once per instance.
 - SQL Server is heavy for tests. The image is large, a container needs 2 GB of memory or more, and it takes seconds to start. If several test projects run at the same time without a shared server (point 26), each starts its own container, which can use up a machine's memory.
-- SQL, and the mapping of rows to types, are written by hand. A mistake in SQL shows only when a test runs it against the database.
+- Each table is described twice: in its schema script and in the EF Core model. The two are kept in step by hand, and the test of point 31 finds where they differ.
+- A mistake in hand-written SQL shows only when a test runs it against the database.
 - A mistake in a script on `master` stays in history as two scripts: the mistake and its correction.
 - A deploy stops the bank while the backup and the scripts run.
 - On the shared instance the bank competes with other systems for memory, disk and `tempdb`. It stops whenever the instance is restarted or upgraded. An administrator of the instance can read the bank's data. EOD is best run away from the other systems' busy times; when EOD runs is for ADR 0003.
@@ -158,8 +160,8 @@ What it costs:
 
 What is left open or is weaker than it looks:
 
-- The check of ADR 0001 point 20 reads text. It holds only because SQL is constant (point 23). Code that breaks that rule escapes the check, and only review catches it.
-- Rights cannot keep core projects apart, because they share one login and one transaction (ADR 0001 point 21). Only the text check of point 33 keeps point 20 of ADR 0001.
+- For hand-written SQL, the check of ADR 0001 point 20 reads text. It holds only because that SQL is constant (point 23). Code that breaks that rule escapes the check, and only review catches it.
+- Rights cannot keep core projects apart, because they share one login and one transaction (ADR 0001 point 21). Only the check of point 33 keeps point 20 of ADR 0001.
 - The version and edition of the instance on the VPS are assumed, not checked: version 2022 or later. They are to be confirmed before CO1, and the pinned image of point 3 follows them.
 - Where backup files are kept is for CO1. On a shared instance the instance writes them into its own file system, so they have to be copied out.
 - Suggestion: a host could check when it starts that the database's journal matches the scripts of its build, and refuse to start if not. This would need the module logins to be able to read the journal. To be decided with the solution skeleton.
@@ -172,7 +174,8 @@ What is left open or is weaker than it looks:
 - **One login for all modules.** Fewer passwords, and one connection string. But nothing in the database would stop a query that crosses module schemas, a transaction that spans two, or an update to a posting. Only a scan of the source would, and only of the code it can read. Rejected.
 - **Contained database users instead of logins.** They put no object on the instance at all. But they need a setting on the whole instance (contained database authentication), and the bank does not own the instance. Rejected.
 - **A schema of its own for each core project.** Rights would not keep them apart either: core projects share a transaction (ADR 0001 point 21), so they share a connection and a login. ADR 0001 point 16 gives the new core one module schema. Not pursued.
-- **EF Core over the schema scripts.** Typed queries, less mapping code and change tracking, with the scripts still the truth. But there would be a model to keep in step with the scripts by hand, and change tracking does little for tables that only append. The work that matters most here is either set-based (EOD over every account, intake, a migration load) or needs explicit locks (sequence numbers, idempotency records), and EF Core needs raw SQL for both anyway. Either would work. Hand-written SQL keeps one language for the schema and the queries. Rejected.
+- **Hand-written SQL everywhere, mapped by Dapper.** There would be no table mapping to keep in step with the scripts. But every query, down to the simplest read or insert, would be written by hand, and its results still need types to land in: a model of the tables in all but name. What Dapper saves is only the mapping of tables and columns, and the test of point 31 checks that. Rejected.
+- **Plain ADO.NET, with no library.** No package, and full control. All the mapping between rows and types would be written by hand. Rejected.
 - **EF Core migrations or `EnsureCreated`.** The schema would follow a C# model. The DDL would be generated, not written and reviewed, and there would be no place for rights. Ruled out before this ADR.
 - **DbUp, Flyway or another ready-made applicator.** DbUp does most of point 20, but it records a script by its name only, so a changed script goes unnoticed, and it does no provisioning. Flyway checks hashes, but it is a Java tool: a second toolchain for one job. The applicator is small enough to write here. Rejected.
 - **Applying scripts when a host starts.** One step fewer in a deploy. But every host would need the right to change the schema, which undoes point 13, and two hosts starting at once would race. Rejected.
