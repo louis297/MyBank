@@ -1,0 +1,188 @@
+---
+title: Database and schema management
+status: review
+language: en
+created: 2026-12-17
+updated: 2026-12-17
+related:
+  - docs/README.md
+  - docs/glossary.md
+  - docs/overview.md
+  - docs/adr/README.md
+  - docs/adr/0001-modules-and-hosts.md
+---
+
+# Database and schema management
+
+## Context
+
+ADR 0001 gave the bank one database, with a module schema for each module that keeps data (`core`, `channels`, `payments`), and three rules about it: a module reads and writes only its own module schema (ADR 0001 point 34); a database transaction never spans two module schemas (ADR 0001 point 35); inside the new core, each table belongs to one core project (ADR 0001 point 20). It left to this ADR the engine, how the schema is built and changed, how tests get a database, where the schema applicator lives, and how those three rules are checked.
+
+Two things were agreed before this ADR (see [../overview.md](../overview.md), sections 4.1 and 6): the schema is a set of numbered SQL scripts in `database/schema/`, applied by a schema applicator, with no EF migrations, `EnsureCreated` or `EnsureDeleted`; and backup, restore and reset touch only the bank's own database.
+
+Six facts shape the decision:
+
+- **Memory on the VPS is short, and a SQL Server instance already runs there** for other systems. A second database server would cost memory the VPS does not have. A database on the existing instance costs almost nothing.
+- **The ledger's rules are the ones that must never break.** It only appends, and every posting balances. Code keeps both. The database can also keep the first, if the login the code connects as is not allowed to update or delete a posting.
+- **A boundary that nothing checks wears away** (ADR 0001, Context). Points 34 and 35 of ADR 0001 are about the database, so the database is the best place to check them.
+- **Use cases are tested against a database** from the first use case on (ADR 0001 point 15). Those tests are only worth having if the database is the one that runs on the VPS: the same engine, the same scripts, the same rights.
+- **The VPS is treated as production** ([../overview.md](../overview.md), section 4.7). Its database is never reset. The way back is a backup.
+- **Fineract's database is not the bank's.** Nothing in this ADR applies to it. LG1 decides how it is backed up.
+
+This ADR settles the engine and where it runs; the database's name and settings; the logins and their rights; the rules for schema scripts; the schema applicator; how code reaches the database; how tests get a database; how points 20, 34 and 35 of ADR 0001 are checked; and backup, restore and reset.
+
+It does not settle the types for money (ADR 0004) or for dates and times (ADR 0003), any table (specs), or the backup schedule on the VPS (CO1).
+
+## Decision
+
+### Engine
+
+1. The bank's database runs on **SQL Server 2022 or later**. Schema scripts and code use no feature added after SQL Server 2022.
+2. They also use no feature that the Express edition lacks, so the edition of an instance does not matter to the bank. In particular there are no SQL Server Agent jobs: scheduled work belongs to `bank-worker` (ADR 0001 point 23).
+3. Locally and in tests, SQL Server runs from its official Linux container image. The image is pinned once in the repository to the same major version as the instance on the VPS.
+
+### Where the database runs
+
+4. The bank has one database, named `MyBank`, both on the local machine and on the VPS. Databases made for tests have other names (point 28).
+5. On the VPS, `MyBank` is on the SQL Server instance that already runs there for other systems. The bank does not start, configure or upgrade that instance. It reaches the instance through configured connection strings, like any service it does not own.
+6. On any instance, the bank adds its own database and logins (point 9) and nothing else. It changes no setting of the whole instance, and uses no cross-database query, linked server or other object outside its database. So the bank can move to an instance of its own: restore a backup there, provision its logins, and change its connection strings.
+7. Locally, the AppHost starts a SQL Server container for the bank alone, with a data volume, so that the local database survives a restart. No other system uses this container. Before it starts the hosts, the AppHost runs the schema applicator (point 19) to completion, first provisioning and then applying.
+
+### Database settings
+
+8. These are set when the database is created (point 12), not by schema scripts:
+   - **Collation `Latin1_General_100_CI_AS_SC`**, named explicitly so that the database does not take the instance's default. Text is stored as `nvarchar`. A column holding an identifier that must match exactly, such as one a client supplies, declares the binary collation `Latin1_General_100_BIN2` in its script.
+   - **`READ_COMMITTED_SNAPSHOT` on.** A read does not wait for a writer: it sees the last committed version of a row. Sometimes code must read the latest row and stop others from changing it until it commits, for example to take the next sequence number. Such code takes an explicit lock, and the spec that needs one says so.
+   - **Recovery model `SIMPLE`.** A restore returns the database to a full backup. There is no restore to a point in time.
+
+### Logins and rights
+
+9. The bank has four logins on an instance. Their names are fixed. Their passwords are configuration and never enter git. `mybank_owner` is the **owner login**. The other three are **module logins**.
+
+   | Login | Who connects as it | Rights |
+   |---|---|---|
+   | `mybank_owner` | The schema applicator, backup and restore | Owner of `MyBank`. No right in any other database, and no server role. |
+   | `mybank_core` | The new core | Read and write in the `core` module schema only. |
+   | `mybank_channels` | The channel layer | Read and write in the `channels` module schema only. |
+   | `mybank_payments` | The payments module | Read and write in the `payments` module schema only. |
+
+10. A module connects only as its own module login, with a connection string of its own. So a host or a command has one connection string for each module it composes. A module login cannot create, alter or drop anything. Neither a host nor the migration tool has the owner login's password.
+11. Rights are granted by schema scripts, to one database role per module schema, and each module login is a member of its module's role. A role may read and write anywhere in its module schema. A schema script names roles, never logins.
+12. **Provisioning** creates the database with the settings of point 8, creates the four logins, and makes the owner login the owner of the database. It creates only what is missing: it drops and replaces nothing. It is the only step that needs an administrator of the instance. Locally and in tests it runs automatically, with the container's administrator. On the VPS it is run once, by hand, with an administrator credential that the bank does not keep in its configuration. The steps are in the CO1 runbook.
+13. Some tables are append-only by their spec: postings, posting lines and statement entries, for example. The script that creates such a table also denies update and delete on it to its module's role (`DENY`). So the ledger only appends because the database refuses anything else, not only because no code tries.
+
+### Schema scripts
+
+14. Schema scripts are in `database/schema/`, named `NNNN_short_title.sql`: a number of four digits, then a short title in lower case with underscores. Numbers start at `0001` and have no gaps and no repeats. A new script takes the next free number. If two branches take the same number, the branch that reaches `master` second renumbers its script before it merges.
+15. A script on `master` never changes. Its text, name and number stay as they are, and it is never deleted. A mistake in it is put right by a new script. Before a script reaches `master` it may change; a local database that applied the earlier text is then reset (point 37).
+16. The first line of a script names its owner: `-- owner: <owner>`. The owner is either the project whose tables the script creates or changes (`Core.Ledger`, `Core.Accounts`, `Channels`, `Payments`), or `database` for the objects that belong to no project: the module schemas and their roles. A script touches only its owner's objects. A table's owner never changes.
+17. In a script:
+    - Every name is qualified by its schema. No module object is in `dbo`. `dbo` holds only the schema journal (point 20).
+    - Tables and columns are named in PascalCase, and table names are singular (`core.PostingLine`). Every constraint and index is named explicitly, by its kind, its table and what it covers (`PK_PostingLine`, `FK_PostingLine_Posting`, `IX_PostingLine_AccountId`), so that a later script can refer to it by name.
+    - No foreign key crosses module schemas (ADR 0001 point 34). Inside `core`, a foreign key follows the direction of ADR 0001 point 17: it may point from a table of `Core.Accounts` to a table of `Core.Ledger`, never the other way.
+    - There are no stored procedures, functions or triggers. Business rules are code (ADR 0001 point 14). The database helps keep them only through keys, constraints and rights. A view reads only its owner's tables.
+    - No default, computed column or other expression reads the server's clock (`GETDATE()`, `SYSUTCDATETIME()` and the like). Dates and times come from the clock (ADR 0003), as values the code passes in.
+    - `IDENTITY` and `SEQUENCE` can leave gaps, so neither is used for a number that must have none, such as a sequence number.
+    - There is no `USE`, no database or instance setting, and no statement that SQL Server refuses inside a transaction.
+    - A script may insert the reference data that code needs in order to run. It never inserts, changes or deletes business data: postings, accounts, statement entries, payment instructions. Only the module that owns business data writes it.
+18. There are no down scripts. A schema change is undone by a new script, or by restoring the backup taken before the change was applied (point 36).
+
+### The schema applicator
+
+19. The schema applicator is a project of its own, `SchemaApplicator`. It is a command that runs and exits, like the migration tool. Its assembly carries the scripts of `database/schema/`, so a build applies exactly the scripts it was built with. It references nothing under `src/`.
+20. It does two jobs: provisioning (point 12), with an administrator's connection string; and applying, as the owner login. Applying works as follows:
+    - It keeps a **schema journal**: a table in `dbo` with one row for each script applied, holding the number, the name, a hash of the text, and when the script was applied. Line endings do not count toward the hash.
+    - Before it applies anything, it compares the scripts with the journal. It stops, having applied nothing, if a number repeats or is missing, if the journal names a script that the build does not have, or if a script's hash differs from the one in the journal.
+    - It applies each new script in order, in one transaction together with the script's journal row. A script is split into batches at each line that holds only `GO`. If a script fails, its transaction rolls back, no later script runs, and the command exits with an error.
+    - It holds a lock in the database while it works, so two runs cannot interleave.
+    - When no script is new it changes nothing, so it is safe to run at any time.
+    - Last, it makes sure that each module login has a user in the database and that the user is a member of its module's role.
+21. Only the schema applicator changes the schema: not a host, not the migration tool, not a test. The hosts do not run the applicator when they start. On the VPS a deploy stops both hosts, takes a backup, runs the applicator, and starts the new build. So a script has to work only with the build it ships in, not with the build before it. While the hosts are stopped the bank is unavailable, and a consumer treats that as a normal state.
+
+### How code reaches the database
+
+22. Modules reach the database through ADO.NET (`Microsoft.Data.SqlClient`) and Dapper. SQL is written by hand. EF Core is not used.
+23. SQL is a constant string in the code that runs it, beside the use case it serves (ADR 0001 point 13). Values are always passed as parameters. A schema, table or column name is never built at run time.
+24. The plumbing is in `Platform`: opening a connection as a module login, and carrying one transaction from one core project to the next (ADR 0001 point 21). A transaction belongs to one connection. The bank uses no distributed transaction.
+
+### How tests get a database
+
+25. A test that needs a database gets SQL Server, of the pinned version, provisioned and with every schema script applied by the schema applicator. No other engine, in-memory provider or stand-in for the database is used.
+26. By default, a test project starts one SQL Server container for its run, with Testcontainers. Instead, the environment variable `MYBANK_TEST_SQLSERVER` can hold a connection string, with an administrator's credential, to a SQL Server used only for tests. A test project then uses that server and starts no container. CI starts one such server for the whole run and sets the variable, so that all test projects share it.
+27. The code for this is in `Testing` (`MyBank.Testing`), a library under `tests/` that test projects reference. It is not a test project and holds no tests.
+28. Each test project's run gets a database of its own, named with the prefix `MyBankTest_` and a unique suffix. Its tests create their own data with fresh ids and look only at that data, so they can run in any order and at the same time. A test that needs a database to itself (one that acts on every account, or moves the business date) asks for a fresh one.
+29. Tests connect as the module logins, as the hosts do. Only the test fixtures and the schema applicator connect as the owner login. No rows are deleted between tests, and no test wraps a use case in a transaction that is rolled back afterwards.
+30. When a run ends, the databases it created are dropped, and a container it started is removed.
+31. The scripts have tests of their own. One applies every script to an empty database, then runs the applicator again and expects no change. Another reads the script files, without a database, and checks the rules of points 14 to 17.
+
+### How the module boundaries are checked
+
+32. The database keeps points 34 and 35 of ADR 0001. A module login has no right outside its own module schema, so a query that reaches into another module schema fails. A transaction cannot span two module schemas, because that would need two logins, and so two connections (point 24). Every test against a database checks this, because tests connect as module logins (point 29).
+33. The architecture test checks ADR 0001 point 20. It reads from the schema scripts which project owns each table (point 16), reads the string literals in each project's source, and fails when a project's SQL names a table that the project does not own. Because names in SQL are qualified by their schema (point 17) and SQL is constant (point 23), this is a match on text. It also catches a reference across module schemas in code that no test runs.
+34. The script tests of point 31 check the foreign-key rules of point 17.
+
+### Backup, restore and reset
+
+35. Backup and restore act on the whole of `MyBank` at once. They never act on one module schema alone, on another database, or on the instance. They connect as the owner login, which, as the owner of `MyBank`, can back up and restore it and no other database.
+36. On the VPS, a full backup is taken before every deploy (point 21) and before the real migration. Rollback is a restore of that backup ([../overview.md](../overview.md), section 4.7). The backup schedule, how long backups are kept, and where they are stored are decided in CO1.
+37. A **reset** drops `MyBank` and builds it again by provisioning and applying. It is done only on the local machine. The database on the VPS is never reset.
+
+### Changes to ADR 0001
+
+38. When this ADR is accepted, ADR 0001 changes in the same commit: by amendment if ADR 0001 has been accepted by then, otherwise in its text.
+    - The table of ADR 0001 point 5 gains a row: `SchemaApplicator`, which holds the schema applicator and the schema scripts it carries, may reference nothing, and is created with the skeleton. `AppHost` may also reference `SchemaApplicator`, so that it can run it before the hosts (point 7).
+    - The architecture test of ADR 0001 point 44 also makes the check of point 33.
+    - ADR 0001 point 46 gains the `Testing` library of point 27. Nothing under `src/` references it.
+
+## Consequences
+
+What this gives:
+
+- The database itself keeps three of the rules that matter most: no module touches another's tables (ADR 0001 point 34), no transaction spans two modules (ADR 0001 point 35), and no append-only table is updated or deleted. Code that breaks one of them fails in a test against the database, as it would on the VPS.
+- Tests run the same database as the VPS: the same engine and version, the same scripts applied by the same applicator, and the same logins.
+- The journal shows which scripts a database has. Because each script's hash is in the journal, a changed script cannot slip through.
+- One backup covers every module schema at the same moment, so a restore is consistent across modules.
+- The bank can leave the shared instance with a backup, a restore and new connection strings (point 6).
+- The schema is reviewed as SQL: the same SQL that runs.
+
+What it costs:
+
+- Four logins on the instance, and one connection string per module in each host and command. Provisioning needs an administrator of the instance, once per instance.
+- SQL Server is heavy for tests. The image is large, a container needs 2 GB of memory or more, and it takes seconds to start. If several test projects run at the same time without a shared server (point 26), each starts its own container, which can use up a machine's memory.
+- SQL, and the mapping of rows to types, are written by hand. A mistake in SQL shows only when a test runs it against the database.
+- A mistake in a script on `master` stays in history as two scripts: the mistake and its correction.
+- A deploy stops the bank while the backup and the scripts run.
+- On the shared instance the bank competes with other systems for memory, disk and `tempdb`. It stops whenever the instance is restarted or upgraded. An administrator of the instance can read the bank's data. EOD is best run away from the other systems' busy times; when EOD runs is for ADR 0003.
+- `tempdb` uses the instance's collation, which may differ from the database's. A temporary table therefore states the collation of its text columns (`COLLATE DATABASE_DEFAULT`).
+- With the `SIMPLE` recovery model, a failed disk loses everything since the last full backup.
+
+What is left open or is weaker than it looks:
+
+- The check of ADR 0001 point 20 reads text. It holds only because SQL is constant (point 23). Code that breaks that rule escapes the check, and only review catches it.
+- Rights cannot keep core projects apart, because they share one login and one transaction (ADR 0001 point 21). Only the text check of point 33 keeps point 20 of ADR 0001.
+- The version and edition of the instance on the VPS are assumed, not checked: version 2022 or later. They are to be confirmed before CO1, and the pinned image of point 3 follows them.
+- Where backup files are kept is for CO1. On a shared instance the instance writes them into its own file system, so they have to be copied out.
+- Suggestion: a host could check when it starts that the database's journal matches the scripts of its build, and refuse to start if not. This would need the module logins to be able to read the journal. To be decided with the solution skeleton.
+- The MG roadmap decides how the migration tool's load records which batches it has seen.
+
+## Alternatives considered
+
+- **PostgreSQL.** It is lighter than SQL Server (about 100 to 300 MB of memory against about 2 GB), quicker to start in tests, and runs all DDL in transactions, and a fresh test database can be copied from a template in a moment. On the VPS, though, it would be a second database server beside the SQL Server instance already there, with its own memory, upgrades and backups. SQL Server is also the engine already known. Rejected. What PostgreSQL would have saved is listed under Consequences.
+- **An instance of the bank's own on the VPS.** The cleanest separation: nothing shared, and no one else's maintenance. It costs about 1.5 to 2 GB more memory, which the VPS does not have. Rejected for now. Point 6 keeps the move possible.
+- **One login for all modules.** Fewer passwords, and one connection string. But nothing in the database would stop a query that crosses module schemas, a transaction that spans two, or an update to a posting. Only a scan of the source would, and only of the code it can read. Rejected.
+- **Contained database users instead of logins.** They put no object on the instance at all. But they need a setting on the whole instance (contained database authentication), and the bank does not own the instance. Rejected.
+- **A schema of its own for each core project.** Rights would not keep them apart either: core projects share a transaction (ADR 0001 point 21), so they share a connection and a login. ADR 0001 point 16 gives the new core one module schema. Not pursued.
+- **EF Core over the schema scripts.** Typed queries, less mapping code and change tracking, with the scripts still the truth. But there would be a model to keep in step with the scripts by hand, and change tracking does little for tables that only append. The work that matters most here is either set-based (EOD over every account, intake, a migration load) or needs explicit locks (sequence numbers, idempotency records), and EF Core needs raw SQL for both anyway. Either would work. Hand-written SQL keeps one language for the schema and the queries. Rejected.
+- **EF Core migrations or `EnsureCreated`.** The schema would follow a C# model. The DDL would be generated, not written and reviewed, and there would be no place for rights. Ruled out before this ADR.
+- **DbUp, Flyway or another ready-made applicator.** DbUp does most of point 20, but it records a script by its name only, so a changed script goes unnoticed, and it does no provisioning. Flyway checks hashes, but it is a Java tool: a second toolchain for one job. The applicator is small enough to write here. Rejected.
+- **Applying scripts when a host starts.** One step fewer in a deploy. But every host would need the right to change the schema, which undoes point 13, and two hosts starting at once would race. Rejected.
+- **Down scripts.** They are seldom run, so they are seldom right, and a down script that drops a column loses its data. Restoring the backup taken before the deploy is the tested way back. Rejected.
+- **Schema changes that old and new builds can both run with (expand and contract).** These are needed when two builds run at once, for a deploy without downtime. Here a deploy stops both hosts, and a consumer treats an unavailable bank as normal. Expand and contract would cost two scripts and two deploys for many changes. Rejected for now.
+- **SQLite or an in-memory provider in tests.** Faster, but they have no module schemas, no rights, a different dialect of SQL and different locking. Tests would pass against something that never runs. Rejected.
+- **One test database, cleaned between tests** by deleting rows or with a tool such as Respawn. Cleaning needs the right to delete from append-only tables, tests would have to run one at a time, and it hides what a use case left behind. Rejected.
+- **Each test inside a transaction that is rolled back.** Use cases commit their own transactions, and modules connect as different logins, so there is no single transaction to roll back. It would also hide what a commit does. Rejected.
+- **The full recovery model, with log backups.** It allows a restore to any point in time. But it needs log backups on a schedule, or the log grows until the disk is full. A demo with no real money needs only the backup taken before a deploy or a migration. Rejected for now.
+
+## Amendments
+
+None.

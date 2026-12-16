@@ -3,7 +3,7 @@ title: Glossary
 status: draft
 language: en
 created: 2026-12-16
-updated: 2026-12-16
+updated: 2026-12-17
 related:
   - docs/README.md
   - docs/consumers/mywealth.md
@@ -35,17 +35,27 @@ The terms every document, commit and identifier in this repository uses. One row
 | Fineract adapter | The implementation of the backend port that talks to Fineract. Temporary: it is deleted after cutover. | The legacy tooling in `legacy/`. |
 | New-core adapter | The implementation of the backend port that calls the new core in the same process (`Backends.NewCore`). | Part of the new core. The new core does not know the backend port exists. |
 | Module | A part of the system, divided off by what it does, with a public interface and a boundary kept in code by project references: the new core, the channel layer, the payments module, an adapter. A module that keeps data has its own module schema. Most modules are one project; the new core is several. | A process. Several modules run in one host. Not a technical layer. |
-| Module schema | The named schema in the bank's database that holds one module's tables: `core`, `channels`, `payments`. Only its module reads or writes it. | The database schema as a whole, which is the set of schema scripts. |
+| Module schema | The named schema in the bank's database that holds one module's tables: `core`, `channels`, `payments`. Only its module reads or writes it, connecting as its module login. | The database schema as a whole, which is the set of schema scripts. |
 | Public interface | The public types of a module: what another module may call or listen to. Everything else in the module is internal. | The outward contract, and not the backend port. |
 | Domain code | The types and the calculation in a project that hold business rules and need no I/O, kept in that project's `Domain` namespace. | A project. There is no domain project, and no application or infrastructure project. |
 | Internal event | A fact one module publishes for modules that reference it, delivered inside the system through the outbox. | Part of the outward contract. Nothing is pushed to a consumer. |
 | Outbox | The record of internal events a module writes in its own module schema, in the same transaction as the change each event reports, for delivery afterwards. Delivery is at least once. | A message broker, and not an idempotency record. |
 | Host | A running process. There are two: `bank-api` and `bank-worker`. | A project or a module. |
-| Architecture test | The test that checks the references between projects against the allow-list in the ADR on modules and hosts, and that domain code does no I/O. | A test of behaviour. |
+| Architecture test | The test that checks the references between projects against the allow-list in the ADR on modules and hosts, that domain code does no I/O, and that no project's SQL names a table the project does not own. | A test of behaviour. |
 | Legacy tooling | The tools in `legacy/` that run and fill Fineract: the compose file, reference data, the generator, the control reports. | Part of the bank. It references nothing under `src/`. |
 | Migration tool | The command that extracts from the legacy core, transforms, packages and loads into the new core. It runs and exits. | A schema tool. See "Migration". |
-| Schema script | A numbered SQL file in `database/schema/`. The set of them is the truth about the database schema. | An EF migration. |
-| Schema applicator | The tool that applies schema scripts in order, each one once. | The migration tool. |
+
+## Database
+
+| Term | Meaning | Is not |
+|---|---|---|
+| Schema script | A numbered SQL file in `database/schema/`, owned by one project or by the database as a whole. The set of them is the truth about the database schema. Once on `master` it never changes. | An EF migration, and not a fix to business data. |
+| Schema applicator | The command (`SchemaApplicator`) that provisions the bank's database and applies schema scripts in order, each one once, refusing a script that has changed since it was applied. | The migration tool. Not run by a host. |
+| Schema journal | The table in which the schema applicator records each schema script it has applied, with a hash of its text. | The outbox, and not a record of business data. |
+| Provisioning | Creating the bank's database, with its settings, and the bank's logins on a SQL Server instance. The only step that needs an administrator of the instance. | Applying schema scripts. |
+| Owner login | The login that owns the bank's database (`mybank_owner`). The schema applicator, backup and restore connect as it. | A login a host uses, or an administrator of the instance. |
+| Module login | The login a module connects to the database as. It may read and write only in its own module schema, and may not change the schema. | The owner login, and not a credential of a corporate customer. |
+| Reset | Dropping the bank's database on the local machine and building it again from the schema scripts. | A rollback. The database on the VPS is never reset. |
 
 ## Customers and accounts
 
