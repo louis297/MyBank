@@ -175,8 +175,18 @@ The terms every document, commit and identifier in this repository uses. One row
 
 | Term | Meaning | Is not |
 |---|---|---|
-| Outward contract | The routes and wire shapes the channel layer offers, kept in `docs/contracts/` with a version. | The backend port, which is internal. |
-| Contract test | A test that checks the channel layer against the outward contract. The same tests run against every backend that exists. | A test of one backend's internals. |
+| Outward contract | The routes and wire shapes the channel layer offers, kept in `docs/contracts/` with a version. Every one of its routes has a path that begins with `/v<major>/`. | The backend port, which is internal. Not an operator route or a health check. |
+| Contract description | The OpenAPI document that describes one major version of the outward contract, in `docs/contracts/v<major>/openapi.yaml`. It is written by hand, before the code, and says what each field means as well as its type. | Generated from code, and no code is generated from it. Not a spec: it has no `status`. |
+| Contract example | A file beside the contract description that holds one request body or one response body, valid under the description. A consumer may copy it for its own tests. | A test. The contract tests check the examples. |
+| Contract version | The version of the outward contract, `MAJOR.MINOR.PATCH`. It is described when it is in the contract description, and has landed when the spec that brought it has landed. | The version of a build, and not a document `status`. |
+| Major version | The first number of the contract version, and the first part of every route's path (`/v1/`). It moves only for a breaking change. What a client holds (entry ids, cursors, payment ids, idempotency records) is good under every major version. | A copy of the bank. Two major versions read the same stores. |
+| Breaking change | A change to the outward contract that a client built for an earlier version, and keeping the rules for clients, could notice: something removed or renamed, a meaning changed, a request refused that was accepted, a promise about a response made weaker. It needs a new major version. | A compatible change: a new route, a new field, a new value of an open enumeration, a new error kind. |
+| Result | A response with status `200`: the bank did all of what the route is for, and the body is its whole answer. A rejection and an empty page are results. | An error. |
+| Error | A response with a `4xx` or `5xx` status and a problem details body: the bank did not answer. It carries nothing of a result, and it does not say that nothing happened. | A rejection, which is an answer. Never an empty page. |
+| Error kind | The fixed word in an error that says which case it is (`unknownCursor`, `unavailable`). With the status, it is all a client decides by. | The text of an error, which is for a person and may change. |
+| Failure | What a client holds when it has neither a result nor an error: no response, a time-out, a response it cannot read. It treats a failure as an error, stores nothing and comes again. | A result. Never read as an empty page. |
+| Open enumeration | An enumeration in a response that may gain a value in a minor version. The contract description says what a client does with a value it does not know. A closed enumeration gains a value only with a new major version. | An enumeration in a request. There the bank refuses a value it does not know. |
+| Contract test | A test that checks the channel layer against the outward contract, over HTTP. It reads and writes JSON by the contract description, not through the channel layer's own types. The same tests run against every backend that exists. | A test of one backend's internals. |
 | Consumer | An outside system that uses the outward contract as a corporate customer. | Part of this repository. |
 | Reference consumer | A small client in this repository's tests that behaves as a careful consumer does: it pulls by cursor, keeps what it gets, and checks that ids never repeat and balances add up. Proposed in the roadmap map; not yet decided. | MyWealth, or a copy of it. |
 

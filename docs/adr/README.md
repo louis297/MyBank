@@ -27,7 +27,7 @@ The index of ADRs, and the list of those still to be written. What an ADR is and
 | 0003 | Clock and business date | `review` | [0003-clock-and-business-date.md](0003-clock-and-business-date.md) |
 | 0004 | Money, currency and rounding | `review` | [0004-money-currency-and-rounding.md](0004-money-currency-and-rounding.md) |
 | 0005 | The channel layer owns its store | `review` | [0005-the-channel-layer-owns-its-store.md](0005-the-channel-layer-owns-its-store.md) |
-| 0006 | Form of the outward contract | Not written | |
+| 0006 | Form of the outward contract | `review` | [0006-form-of-the-outward-contract.md](0006-form-of-the-outward-contract.md) |
 
 A row gets its file link and its status when the ADR is first committed.
 
