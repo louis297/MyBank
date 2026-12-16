@@ -41,7 +41,7 @@ The terms every document, commit and identifier in this repository uses. One row
 | Internal event | A fact one module publishes for modules that reference it, delivered inside the system through the outbox. | Part of the outward contract. Nothing is pushed to a consumer. |
 | Outbox | The record of internal events a module writes in its own module schema, in the same transaction as the change each event reports, for delivery afterwards. Delivery is at least once. | A message broker, and not an idempotency record. |
 | Host | A running process. There are two: `bank-api` and `bank-worker`. | A project or a module. |
-| Architecture test | The test that checks the references between projects against the allow-list in the ADR on modules and hosts, that domain code does no I/O, and that no project maps, or names in SQL, a table the project does not own. | A test of behaviour. |
+| Architecture test | The test that checks the references between projects against the allow-list in the ADR on modules and hosts, that domain code does no I/O, that no project maps, or names in SQL, a table the project does not own, and that business code does not read the operating system's clock. | A test of behaviour. |
 | Legacy tooling | The tools in `legacy/` that run and fill Fineract: the compose file, reference data, the generator, the control reports. | Part of the bank. It references nothing under `src/`. |
 | Migration tool | The command that extracts from the legacy core, transforms, packages and loads into the new core. It runs and exits. | A schema tool. See "Migration". |
 
@@ -88,7 +88,7 @@ The terms every document, commit and identifier in this repository uses. One row
 | Reversal | A new posting that cancels an earlier one. | An update or a delete. |
 | Back-dated posting | A posting whose value date is before the business date it is booked on. | A change to history. It is appended like any other posting. |
 | Value date | The business date from which a posting counts for balance and interest. On a statement entry it is a bank business date, with no time-zone conversion. | The booking date, and not a UTC date. |
-| Booking date | The business date on which a posting was recorded. | The value date, and not the system time. |
+| Booking date | The business date on which a posting was recorded. The ledger sets it; no caller passes it in. | The value date, and not the system time. |
 | Settlement account | A GL account that holds money on its way through clearing. | A customer's account. |
 | Migration transit account | A GL account that opening postings are booked against during a migration. Its balance is zero when the migration is complete. | A place for differences to stay. |
 
@@ -96,12 +96,19 @@ The terms every document, commit and identifier in this repository uses. One row
 
 | Term | Meaning | Is not |
 |---|---|---|
-| Business date | The bank's current working day. It moves only when EOD closes a day. It follows the New Zealand calendar. | The system time. The two differ after midnight, during an outage, and under fast-forward. |
-| System time | The instant on the clock, in UTC. Used for timestamps and time-outs. | The business date. |
-| Clock | The abstraction through which business code reads the business date and the system time. | The operating system's clock. Business code never reads that directly. |
-| EOD | End of day: the batch that closes one business date and opens the next. One run closes exactly one business date. | A job tied to midnight. |
-| Catch-up | Running the EODs that were missed during an outage, one per business date, in order. | One combined run, or a skip to today. |
-| Fast-forward | Moving the business date faster than the calendar, in tests and local runs. | Allowed while a real consumer is connected. |
+| Business date | A core's current day of business: a calendar date with no time of day and no time zone. Every calendar day is one, weekends and public holidays included. It is open, or closing while EOD runs on it, and it moves only when EOD finishes. Each core keeps its own; the bank's business date is that of the backend in use. On the real calendar it follows the New Zealand date and is never ahead of it. | The system time. The two differ after midnight, during an outage, and under fast-forward. Not a working day either. |
+| System time | The instant on the clock, in UTC. Used for timestamps, time-outs and schedules. | The business date. No booking date or value date is worked out from it, and it never decides the order of records. |
+| Clock | The two things through which business code reads time: .NET's `TimeProvider`, handed in by the host, for the system time; and the core that keeps it, for the business date (the ledger inside the new core, the backend port outside it). | One interface. Not the operating system's clock either: business code never reads that directly. |
+| Bank's time zone | The time zone in which the bank's calendar days begin and end: `Pacific/Auckland`. One configured value. | The time zone of a server or of a consumer. System time is in UTC. |
+| Working day | A business date on which a given activity takes place, by a calendar that the activity's spec names. Simulated clearing may have one, for example. | A business date. Every calendar day is a business date. |
+| EOD | End of day: the batch that closes one business date and opens the next. One run closes exactly one business date. On the real calendar `bank-worker` starts it when the business date is due. | A job tied to midnight, or one started from outside the bank. |
+| Closing | The state of a business date from the moment EOD starts on it until EOD has finished. The new core takes no change from outside EOD while its business date is closing. | Closed. A closed business date is in the past and is never opened again. |
+| Calendar mode | Whether a core's database is on the real calendar or in fast-forward. It is chosen when the core's first business date is set, and never changes. | A setting of a host. It belongs to the database. |
+| Real calendar | The calendar mode in which a business date can close only when it is due. The VPS is always on it. | Fast-forward. |
+| Due | Said of a business date, on the real calendar, once the system time has reached the EOD start time on the calendar day after it, in the bank's time zone. A business date that is due takes no new business, and EOD runs for it. | Closing. A date can be due before EOD has started on it. |
+| EOD start time | The time of day, in the bank's time zone, at which the business date of the day before becomes due. Configuration, `00:00` by default. | A promise that EOD runs at that time. EOD runs once the date is due and `bank-worker` is up. |
+| Catch-up | Running the EODs that were missed during an outage, one per business date, in order. The new core takes no new business until it is done. | One combined run, or a skip to today. |
+| Fast-forward | The calendar mode in which a business date closes when a test or an operator asks, without waiting for the calendar. Used in tests and local runs. | A change to the system time, which stays real. Not possible on the VPS, and not allowed while a real consumer is connected. |
 
 ## Interest and tax
 
