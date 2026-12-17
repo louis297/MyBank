@@ -178,7 +178,7 @@ It does not settle any route, any list of fields, or the shape and size of a pag
     | `unavailable` | `503` | The bank cannot answer now: something it needs cannot be reached, or the business date is not taking business (ADR 0003 point 33). | May succeed later. |
 
     Where HTTP has a more exact `4xx` status for a request that breaks HTTP's own rules, such as a media type that the route does not take, CH1 may use it with the kind `invalidRequest`.
-44. The error kind is an open enumeration (point 59). A spec that needs a new kind adds it by a contract change, with a status that keeps point 42. A case never moves from one kind or one status to another inside a major version (point 17).
+44. The error kind is an open enumeration (point 59). A spec that needs a new kind adds it by a contract change, with a status that keeps point 42. A limit on how often a client may call, if one is ever needed, is such a kind: it passes by itself, so its status is `503`, not `429`, and the response carries a `Retry-After` header. A case never moves from one kind or one status to another inside a major version (point 17).
 45. The credential is checked before anything of the request is read: the account, the cursor, the body. A request with no good credential gets `unauthenticated` whatever else is wrong with it, and learns nothing more.
 
 ### Names
@@ -256,7 +256,6 @@ What is left open or is weaker than it looks:
 - ISO 20022's own names and code sets are not in this repository and cannot be linked from it. The description quotes the name of each element it uses. CH1 takes them from the message definitions.
 - Which characters a text may hold is for CH1. A name with a macron must pass.
 - How an account is named in a path or a body is for CH1. A New Zealand account number is written with hyphens and may one day be another market's.
-- The contract has no limit on how often a client may call. If one is ever needed, it does not fit point 42 as it stands, because the usual status for it is a `4xx` that passes by itself. It would be an amendment.
 - Point 42 holds for what the bank writes. A proxy in front of the bank may answer with a status of its own choice. Point 38 covers a response with no error body. CO1 keeps a proxy from writing one that looks like the bank's.
 - Whether a page carries the system time of the feed's last check that agreed (ADR 0005, Consequences) is still for CH3. If it does, it is an instant in the form of point 54.
 - The end-of-day statement as camt.053 (CH8) is an XML document. The values of points 50 to 60 do not apply inside it. Its route, its errors and its credential are those of this ADR.
