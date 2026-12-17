@@ -132,7 +132,16 @@ It does not settle any table or the fields of a statement entry (CH2), the inter
 
 42. An instruction id is unique for one corporate customer. It is not unique for one account or one credential. The same id from another corporate customer is another instruction.
 43. The payments module records an instruction before it acts on it. One transaction in the `payments` module schema writes the corporate customer, the instruction id, the content as received and a new payment id. Only after that is anything asked of a backend. A request that is refused with an error before this point, a malformed one for example, leaves no record.
-44. The **idempotency record** is that record together with the instruction's first answer. It is part of the payment instruction. It is not a cache beside it, and it is not a stored copy of a response.
+44. The **idempotency record** is that record together with the instruction's first answer. It is part of the payment instruction. It is not a cache beside it, and it is not a stored copy of a response. It is one of several ways in which the bank makes a repeat harmless, each for its own kind of repeat:
+
+    | A repeat of | Made harmless by | Where |
+    |---|---|---|
+    | A payment instruction, or a return of an inward payment, that a client sends again | The idempotency record, found by the instruction id | Payments module (points 42 to 50) |
+    | A booking that the payments module asks of a backend again | The booking reference, booked once behind the port | Payments module and the backend (point 47) |
+    | Activity that intake reads again | The source reference, unique within a feed | Channel store (point 20) |
+    | An internal event delivered again | A handler that is idempotent | Each module (ADR 0001 point 40) |
+    | A page of EOD that runs again | A unique key on what the page writes | New core (ADR 0002 point 43) |
+    | A migration batch loaded again | Its batch number, refused once seen | Migration tool ([../overview.md](../overview.md), section 4.7) |
 45. An answer is accepted, or rejected with a reason. It is recorded once and never changes. Either answer uses up the instruction id. After a rejection the same instruction id gets the same rejection, whatever has changed since, and a customer who wants to try again sends a new instruction id. An error is not an answer, and it is not recorded as one.
 46. When an instruction id arrives that the corporate customer has used before:
 
@@ -146,7 +155,7 @@ It does not settle any table or the fields of a statement entry (CH2), the inter
 47. Each booking that the payments module asks of a backend carries a booking reference, which is recorded in the `payments` module schema before the call. Behind the port, a booking reference is booked once, however many times it is asked for: a repeated request gets the outcome of the first. So a booking whose outcome is unknown is simply asked for again. The activity that intake later reads gives the booking reference back.
 48. The answer is given in the request that brings the instruction, in `bank-api`. After the record of point 43, the payments module asks the backend to book the debit, with its booking reference (point 47), and answers by the outcome: accepted when the debit is booked, rejected with a reason when the backend refuses it for a business reason, such as a lack of funds. An accepted instruction is debited at once; no hold is placed first. When the backend cannot be reached, or cannot take a change for a while (ADR 0003 point 35), the request gets an error that means "try again later" (`unavailable`, ADR 0006 point 43), and the record stays without an answer. A resend goes on from the record (point 46). `bank-worker` sends accepted payments on through clearing (CH5), and brings to an answer an instruction that has been left without one; CH4 says after how long. An instruction is never left half done, and never done twice.
 49. **Idempotency records are kept for ever.** They are never deleted and never expire. The bank cannot know when a customer has stopped retrying, and a record that has expired turns a late retry into a second payment.
-50. What was received and what was answered are written once. The tables that hold them are append-only by rights, like statement entries (ADR 0002 point 13). The state of an instruction as it moves through clearing is kept apart from them (CH4).
+50. What was received and what was answered are written once. They are two records, each inserted once: an answer is never a change to the record of what was received. An answer is keyed by its payment id, so that the database itself refuses a second answer. The tables that hold them are append-only by rights, like statement entries (ADR 0002 point 13). The state of an instruction as it moves through clearing is kept apart from them (CH4).
 
 ### A change of backend
 
