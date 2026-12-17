@@ -116,7 +116,7 @@ It does not settle any table or the fields of a statement entry (CH2), the inter
 
 32. A page holds the entries after the client's cursor, in the order of their sequence numbers, with none left out, as far as the serving limit and the size of a page allow. It comes with a new cursor (point 36) and the statement balance as at that cursor. The balance is always the store's. It is never the backend's balance.
 33. When there is no entry between the cursor and the serving limit, and the feed is not stopped, the client gets an empty page: a cursor for the same place, and the balance there. This is all an empty page ever means: nothing more has been taken in and checked.
-34. When the feed is stopped, the entries up to the serving limit are served as always. A request that starts at the serving limit gets an error that means "the bank cannot answer for this account now; try again later" (`feedStopped`, ADR 0006 point 43). It never gets an empty page, and its cursor does not move. A stopped feed is the feed of one account. Every other feed is served as usual.
+34. When the feed is stopped, the entries up to the serving limit are served as always. A request that starts at the serving limit gets an error that means "the bank cannot answer for this account now; try again later" (`feedStopped`, ADR 0006 point 43). It never gets an empty page, and its cursor does not move. A stopped feed is the feed of one account. Every other feed is served as usual. A stopped feed does not stop payment instructions on its account: it is about what the bank reports, not about the money.
 35. Intake that is behind, or a backend that cannot be reached, is not an error. The client gets what the store has. Every feed is always a little behind its backend, by the interval between two runs.
 
 ### Cursors
@@ -144,7 +144,7 @@ It does not settle any table or the fields of a statement entry (CH2), the inter
 
     "The same content" compares what the fields mean, not their text (ADR 0004 point 36). CH4 lists the fields. When two requests with the same instruction id arrive at once, only one of them writes the record, and the other is handled as a resend.
 47. Each booking that the payments module asks of a backend carries a booking reference, which is recorded in the `payments` module schema before the call. Behind the port, a booking reference is booked once, however many times it is asked for: a repeated request gets the outcome of the first. So a booking whose outcome is unknown is simply asked for again. The activity that intake later reads gives the booking reference back.
-48. An instruction that was recorded and has no answer is not left so. CH4 says how it is brought to an answer. It is never left half done, and never done twice.
+48. The answer is given in the request that brings the instruction, in `bank-api`. After the record of point 43, the payments module asks the backend to book the debit, with its booking reference (point 47), and answers by the outcome: accepted when the debit is booked, rejected with a reason when the backend refuses it for a business reason, such as a lack of funds. An accepted instruction is debited at once; no hold is placed first. When the backend cannot be reached, or cannot take a change for a while (ADR 0003 point 35), the request gets an error that means "try again later" (`unavailable`, ADR 0006 point 43), and the record stays without an answer. A resend goes on from the record (point 46). `bank-worker` sends accepted payments on through clearing (CH5), and brings to an answer an instruction that has been left without one; CH4 says after how long. An instruction is never left half done, and never done twice.
 49. **Idempotency records are kept for ever.** They are never deleted and never expire. The bank cannot know when a customer has stopped retrying, and a record that has expired turns a late retry into a second payment.
 50. What was received and what was answered are written once. The tables that hold them are append-only by rights, like statement entries (ADR 0002 point 13). The state of an instruction as it moves through clearing is kept apart from them (CH4).
 
@@ -204,12 +204,10 @@ What is left open or is weaker than it looks:
 - An intake position that is a point in a backend's numbering can miss activity that the backend numbered early and committed late. The check would catch that too, and the feed would stop. CH2 makes the Fineract adapter's position safe against it.
 - If a backend cannot give activity and balance as one consistent picture, the check will sometimes find a difference that is not there. The feed then stops, and starts again by itself at the next run that agrees. CH2 says how the Fineract adapter avoids this.
 - The form of an entry that corrects a fault of the store, and who may append one, is for CH2. It is the only entry with no backend activity behind it, so it has to be rare and plain to see.
-- Whether a stopped feed also stops payment instructions on its account is for CH4. Nothing here requires it.
 - Whether a feed may start partway through an account's history, with a starting balance that is not zero, is for CH2.
 - A client cannot tell a quiet account from a backend that has been out of reach for an hour (point 35). Suggestion: a page also carries the system time of the feed's last check that agreed. To be decided in CH3, with ADR 0006.
 - In coexistence, some feeds are fed by one backend and some by the other. A feed has one backend at a time, so points 51 to 55 apply to each feed alone. Routing is for CX2.
 - How an alert reaches a person, and what the bank reports about its feeds (how many are stopped, the time of the last agreed check), is for CH2 and CH7.
-- If CH4 holds the money first and debits later, the hold has no entry, and the feed shows nothing until the debit.
 - The reference consumer proposed in [../roadmaps/README.md](../roadmaps/README.md), section 7, would check the invariants of point 58 from outside, over a long run. It is still undecided.
 
 ## Alternatives considered

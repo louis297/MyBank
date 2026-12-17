@@ -10,6 +10,7 @@ related:
   - docs/roadmaps/README.md
   - docs/adr/0004-money-currency-and-rounding.md
   - docs/adr/0006-form-of-the-outward-contract.md
+  - docs/adr/0005-the-channel-layer-owns-its-store.md
 ---
 
 # Consumer: MyWealth
@@ -135,7 +136,7 @@ Where MyWealth's bank port assumes its simulator and differs from ISO 20022 or f
 | Every page carries the balance as at its cursor. | camt.053 is an end-of-day statement with a balance per day; camt.054 has no balance. | **Bank.** The channel store keeps a statement balance for each sequence number. |
 | Incremental pull, every minute by default. | An end-of-day statement is not enough. | **Bank.** A JSON statement feed; camt.053 is offered separately. |
 | Returning an inward payment gives only the line's id and no payee. MyWealth keeps only a masked payer account. | A pain.001 cannot be built from that; pacs.004 is an interbank message. | **Bank.** The channel API has an operation "return this inward payment", by entry id. |
-| One send call with an immediate answer of accepted or rejected. Later outcomes come only from statement lines. No status query. | pain.002 has no consumer. A payment accepted, then refused in a settlement window without ever being debited, would stay "accepted" in MyWealth for ever. | **Bank.** An accepted instruction is debited at once (or held, then debited), and every accepted instruction ends in a line. A clearing failure is a credit line with a return of. |
+| One send call with an immediate answer of accepted or rejected. Later outcomes come only from statement lines. No status query. | pain.002 has no consumer. A payment accepted, then refused in a settlement window without ever being debited, would stay "accepted" in MyWealth for ever. | **Bank.** An accepted instruction is debited at once, and every accepted instruction ends in a line (ADR 0005 point 48). A clearing failure is a credit line with a return of. |
 | The end-to-end id echoes the instruction id, and MyWealth parses it as a GUID. | The pain `EndToEndId` is at most 35 characters; a GUID with hyphens is 36. | MyWealth's adapter sends the 32-character form without hyphens. **Bank:** echo it unchanged. |
 | Only two kinds of line: ordinary and interest. | Once the bank withholds RWT, interest on a trust account brings a tax debit line MyWealth does not know. | Open. Until MyWealth decides, the **bank** pays this product's interest net in one line, or pays none. |
 | A rejected payment has one of five fixed reasons. | A bank uses ISO reason codes, of which there are many more. | MyWealth's adapter maps them to the five; unknown ones become "refused". |
