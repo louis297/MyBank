@@ -127,7 +127,7 @@ The behaviour a first consumer needs is in [../consumers/mywealth.md](../consume
 - **Integration before the new core.** The largest unknown is whether the channel layer can meet a consumer's contract on top of a core it does not control. That is tested first. The new core is not needed behind the channel layer until the migration.
 - **See the legacy core before designing the new one.** After LG and CH, the shape of Fineract's data and behaviour is known, and the mapping will be easier.
 - **The cost:** the backend port is first shaped by Fineract alone. MG1 may have to change it when the second backend arrives. That is part of what a strangler migration practises.
-- **What may move:** CL and PE depend only on bootstrap. They may be done before LG if the domain work is wanted first. What may not move: LG before CH; CH and PE before MG; MG before CO; CO before CX.
+- **What may move:** CL and PE depend only on bootstrap. They could be done before LG; it was decided not to (section 7, question 3). What may not move: LG before CH; CH and PE before MG; MG before CO; CO before CX.
 
 ## 6. Outside systems
 
@@ -150,7 +150,7 @@ If MyWealth is connected, its own daily bank reconciliation is a further, indepe
 |---|---|---|
 | 1 | The connection work on MyWealth's side is not part of this repository's roadmaps. | Decided 2026-12-16. |
 | 2 | **Reference consumer.** CO and CX need something that stays connected while the backend changes. Proposal: a small client in this repository's tests that follows the consumer rules (pull by cursor, keep every entry, never parse the cursor, resend an instruction with the same id) and checks the invariants a consumer relies on: no entry id repeats or changes, the cursor continues, each statement balance equals the previous one plus the entries between. | Open. To decide when CO is written, or in CH if the contract tests want it sooner. |
-| 3 | Whether CL and PE go before LG. | Open. Decide when bootstrap ends. |
+| 3 | Whether CL and PE go before LG. | Decided 2026-12-18: no. LG comes first, then CH. Fineract is the channel layer's first backend as well as the source of the migration, and what is believed about it (ADR 0003, ADR 0004, ADR 0005) is checked before the channel layer is built on it. |
 | 4 | Where the results of LG6 are kept. Proposal: in the LG6 spec, with the facts the channel layer relies on repeated in the CH specs that use them. | Open. Decide in the LG roadmap. |
 | 5 | Trust-style accounts and RWT: a consumer may not understand a separate tax entry on its own account. Until decided, such a product pays interest net of tax in one entry, or pays none. See the consumer document, section 8. | Open. Decide in PE. |
 
