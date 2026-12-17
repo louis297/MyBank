@@ -13,6 +13,7 @@ related:
   - docs/adr/0003-clock-and-business-date.md
   - docs/adr/0004-money-currency-and-rounding.md
   - docs/adr/0005-the-channel-layer-owns-its-store.md
+  - docs/adr/0006-form-of-the-outward-contract.md
 ---
 
 # Database and schema management
@@ -54,7 +55,7 @@ It does not settle the types for money (ADR 0004) or for dates and times (ADR 00
 ### Database settings
 
 8. These are set when the database is created (point 12), not by schema scripts:
-   - **Collation `Latin1_General_100_CI_AS_SC`**, named explicitly so that the database does not take the instance's default. Text is stored as `nvarchar`, except a currency code, which is `char(3)` in the binary collation (ADR 0004 point 12). A column holding an identifier that must match exactly, such as one a client supplies, declares the binary collation `Latin1_General_100_BIN2` in its script.
+   - **Collation `Latin1_General_100_CI_AS_SC`**, named explicitly so that the database does not take the instance's default. Text is stored as `nvarchar`, except a currency code, which is `char(3)` in the binary collation (ADR 0004 point 12). A column holding an identifier that must match exactly, such as one a client supplies, declares the binary collation `Latin1_General_100_BIN2` in its script. `nvarchar(n)` counts UTF-16 code units, and a character outside the basic plane takes two, so a column for a text of at most n characters, counted as ADR 0006 point 58 counts them, is `nvarchar(2n)`.
    - **`READ_COMMITTED_SNAPSHOT` on.** A read does not wait for a writer: it sees the last committed version of a row. Sometimes code must read the latest row and stop others from changing it until it commits, for example to take the next sequence number. Such code takes an explicit lock (points 39 and 41), and the spec that needs one says so.
    - **`ALLOW_SNAPSHOT_ISOLATION` on.** A read that needs one consistent picture over several statements can then run in a `SNAPSHOT` transaction (point 40).
    - **Recovery model `SIMPLE`.** A restore returns the database to a full backup. There is no restore to a point in time.
