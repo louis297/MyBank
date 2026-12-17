@@ -10,6 +10,7 @@ related:
   - docs/overview.md
   - docs/adr/README.md
   - docs/adr/0002-database-and-schema-management.md
+  - docs/adr/0003-clock-and-business-date.md
 ---
 
 # Modules and hosts
@@ -51,9 +52,9 @@ It does not settle the database engine, the schema applicator or how tests get a
 
    | Project | Holds | May reference | Created |
    |---|---|---|---|
-   | `Primitives` | The small value types and abstractions every module needs: money and currency (ADR 0004), the business date and the clock (ADR 0003). No business rules and no I/O. | Nothing | Skeleton |
+   | `Primitives` | The small value types and abstractions every module needs: money and currency (ADR 0004), the business date type and the bank's time zone (ADR 0003). No business rules and no I/O. | Nothing | Skeleton |
    | `Platform` | Technical building blocks with no business meaning, shared by modules: database connection plumbing, the mechanics of the outbox. | `Primitives` | With its first content |
-   | `Core.Ledger` | The new core's ledger: GL accounts, postings and posting lines, balances, the trial balance. Its tables in the `core` module schema. | `Primitives`, `Platform` | Skeleton |
+   | `Core.Ledger` | The new core's ledger: GL accounts, postings and posting lines, balances, the trial balance; the new core's business date, its state, its history and its calendar mode (ADR 0003 point 20). Its tables in the `core` module schema. | `Primitives`, `Platform` | Skeleton |
    | `Core.Accounts` | The new core's customers and accounts: account number rules, account states, holds, account freezes. Its tables in the `core` module schema. | `Core.Ledger`, `Primitives`, `Platform` | Skeleton |
    | `Backends.Port` | The backend port: interfaces, and the types they carry. | `Primitives` | Skeleton |
    | `Backends.Fineract` | The Fineract adapter. | `Backends.Port`, `Primitives` | Skeleton |
@@ -85,7 +86,7 @@ It does not settle the database engine, the schema applicator or how tests get a
 
 16. The new core is one module made of several core projects. It has one module schema, `core`. To the rest of the system it has one public interface: the public types of its core projects.
 17. The core projects are divided by what the bank does, with the ledger at the bottom. References between them go one way, as the table of point 5 says: `Core.Accounts` references `Core.Ledger`, and `Core.Ledger` references no core project. No core project references one that is built on it.
-18. `Core.Ledger` is the only code that writes a posting. It refers to an account by its id alone and knows nothing of customers, products, account states or holds. It refuses a posting only for a reason of bookkeeping: the posting does not balance for each currency, or names a GL account that does not exist.
+18. `Core.Ledger` is the only code that writes a posting. It refers to an account by its id alone and knows nothing of customers, products, account states or holds. It refuses a posting only for a reason of bookkeeping: the posting does not balance for each currency, names a GL account that does not exist, or comes when the business date is not taking business (ADR 0003 point 33).
 19. `Core.Accounts` decides whether a posting to an account is allowed: the account's state, an account freeze, the available balance. Everything outside `Core.Ledger` that posts to an account does so through `Core.Accounts`. A posting that touches only GL accounts may go to `Core.Ledger` directly.
 20. Each table in the `core` module schema belongs to one core project. Only that project reads and writes it. Another core project asks through the owner's public interface. The owner offers reads over many accounts at once, so that a batch such as EOD does not go account by account.
 21. A database transaction may span core projects. A use case in one core project calls another's public interface inside its own transaction, and the called code joins it: the check of the available balance and the posting it allows are one transaction. This is within point 35, because the module is the new core as a whole. How a transaction is carried from one core project to the next is fixed by the first spec that needs it, with the plumbing in `Platform`.
@@ -131,7 +132,7 @@ It does not settle the database engine, the schema applicator or how tests get a
 
 ### Tests
 
-44. An architecture test exists from the solution skeleton on, in `Architecture.Tests`. It checks the project references declared under `src/` against the allow-list of point 5, the package rules of points 11 and 43, the rule for `Domain` namespaces of point 14, and that nothing under `src/` or `tests/` refers to `legacy/`. It also checks that a project maps and names only tables it owns (ADR 0002 point 33). It fails on a project that is not in the table.
+44. An architecture test exists from the solution skeleton on, in `Architecture.Tests`. It checks the project references declared under `src/` against the allow-list of point 5, the package rules of points 11 and 43, the rule for `Domain` namespaces of point 14, and that nothing under `src/` or `tests/` refers to `legacy/`. It also checks that a project maps and names only tables it owns (ADR 0002 point 33), and that nothing reads the operating system's clock or the database server's clock (ADR 0003 points 7 and 9). It fails on a project that is not in the table.
 45. The test framework is NUnit, for every test project.
 46. Test projects live in `tests/` and are named `<short name>.Tests`: one for each project under `src/` that has logic, created with its first test. Two belong to no single project: `Architecture.Tests`, and `Contract.Tests` for the contract tests of the outward contract. `Testing` (`MyBank.Testing`) is a library under `tests/`, not a test project: it gives test projects a database (ADR 0002 point 27). A test project may reference anything under `src/`; nothing under `src/` references a test project or `Testing`.
 
@@ -172,7 +173,6 @@ What is left open or is weaker than it looks:
 - A reference that is declared but unused does not appear in the compiled assembly. The architecture test therefore reads the project files for references. The `Domain` namespace rule is about types, so for that it reads the assemblies.
 - `Channels` and `Payments` are one project each. If one grows parts that need a wall between them, it is split by amendment, by what the parts do and not by layer.
 - The new core is two projects only until the Products and EOD roadmap (point 22). An account runs under a product and interest is worked out from accounts, so the direction between the two is not obvious; it is better drawn when that work is in view.
-- Where the business date is kept and moved before EOD has a project is for ADR 0003 to say. If that needs a project, it is added here by amendment.
 
 ## Alternatives considered
 

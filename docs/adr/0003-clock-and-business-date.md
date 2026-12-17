@@ -3,7 +3,7 @@ title: Clock and business date
 status: review
 language: en
 created: 2026-12-17
-updated: 2026-12-17
+updated: 2026-12-18
 related:
   - docs/README.md
   - docs/glossary.md
@@ -116,15 +116,6 @@ It does not settle the steps of EOD or how a run is resumed (PE3), the rules for
 
 39. Domain code is given dates and instants as values, or a clock that the caller hands to it (ADR 0001 point 14). A test of a use case sets up both kinds of time: a `TimeProvider` that it controls, and a database whose first business date its fixture has set. No test waits for real time to pass.
 40. A shared test database (ADR 0002 point 28) is in fast-forward with a fixed first business date, and the tests that share it never close a date. A test that closes a business date asks for a fresh database.
-
-### Changes to ADR 0001 and ADR 0002
-
-41. When this ADR is accepted, ADR 0001 and ADR 0002 change in the same commit: by amendment where one has been accepted by then, otherwise in its text.
-    - In the table of ADR 0001 point 5, the `Primitives` row names "the business date type and the bank's time zone (ADR 0003)" in place of "the business date and the clock (ADR 0003)". The `Core.Ledger` row gains the business date, its state, its history and the calendar mode.
-    - ADR 0001 point 18 gains one more reason of bookkeeping for which the ledger refuses a posting: the business date is not taking business (point 33).
-    - The architecture test of ADR 0001 point 44 also makes the checks of points 7 and 9.
-    - The last note under "What is left open" in ADR 0001, on where the business date is kept, is answered by point 20: no project is added.
-    - The script tests of ADR 0002 point 31 also check the column types of points 8 and 14.
 
 ## Consequences
 
