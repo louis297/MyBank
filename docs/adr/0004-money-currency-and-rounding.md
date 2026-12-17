@@ -14,6 +14,7 @@ related:
   - docs/adr/0003-clock-and-business-date.md
   - docs/consumers/mywealth.md
   - docs/adr/0005-the-channel-layer-owns-its-store.md
+  - docs/adr/0006-form-of-the-outward-contract.md
 ---
 
 # Money, currency and rounding
@@ -77,7 +78,7 @@ It does not settle any table or the shape of a posting (CL3), which currencies t
 
 16. An amount that reaches a module from outside it is taken exactly as it is, or refused. It is never rounded, cut or padded. It is refused when it has more decimal places than its currency (zeros at the end aside), when its currency is not in the table of point 3, or when its currency is not the currency of the account it is for.
 17. What "refused" means depends on where the amount came from:
-    - In a request on the outward contract, the request is refused. ADR 0006 and CH1 say with which error.
+    - In a request on the outward contract, the request is refused with the error kind `invalidRequest` (ADR 0006 point 43).
     - In an answer from a backend, the adapter fails for that item and does not repair it. Intake then stops at that item, and the feed stops (ADR 0005 point 21). A backend that hands over a fraction of a cent has to be understood, not smoothed over.
     - In a migration package, a stated cleansing rule decides (MG6). There is no silent fix.
 18. Only the code that calculated an amount may round it (points 23 to 25).
@@ -111,8 +112,8 @@ It does not settle any table or the shape of a posting (CL3), which currencies t
 
 ### On the wire
 
-34. On the outward contract an amount is a JSON **string** of decimal text: an optional minus sign, digits, and, when the currency has decimal places, a point and exactly that many digits. `"10.50"` is an amount of NZD, and `"1050"` an amount of JPY. There is no exponent, no separator of thousands, no plus sign, no space, and no leading zero other than a single one before the point.
-35. The currency is always written beside the amount, as its code. It is never implied by the account or the route. ADR 0006 and CH1 fix the field names and how the two are grouped.
+34. On the outward contract an amount is a JSON **string** of decimal text: an optional minus sign, digits, and, when the currency has decimal places, a point and exactly that many digits. `"10.50"` is an amount of NZD, and `"1050"` an amount of JPY. There is no exponent, no separator of thousands, no plus sign, no space, and no leading zero other than a single one before the point. A balance carries its own sign, and zero is never written with one (ADR 0006 point 56).
+35. The currency is always written beside the amount, as its code. It is never implied by the account or the route. An amount and its currency are one object (ADR 0006 point 55); CH1 names the fields that hold it.
 36. What the bank writes is always in the form of point 34. What it reads may have fewer decimal places, or more when the extra digits are zeros: `"10.5"` and `"10.5000"` are both NZD 10.50. `"10.505"` in NZD is refused (point 16), and so is a JSON number in place of the string. Two amounts are the same when their values and currencies are the same, however they were written. This is what "the same content" means for an idempotency record.
 37. The first consumer expects a JSON number with at most four decimal places. The bank never writes more decimal places than the currency has, which is two for NZD and USD, so it stays within the four. A string in place of a number is a difference of wire shape, and the consumer's adapter translates it (rule 1 of "Working with outside systems" in [../README.md](../README.md)).
 38. Where the bank reads JSON that someone else designed, as with Fineract's API, the adapter reads the text of a number as a decimal, exactly, and never through binary floating point. Point 16 then applies.
@@ -160,7 +161,6 @@ What is left open or is weaker than it looks:
 - What is believed about Fineract, from memory and not from its documentation: each currency has a number of decimal places and an "in multiples of" setting, and interest is rounded half to even by default. LG2 and LG6 verify it. Every difference this makes in the parallel run is written down as an allowed difference, or is a defect (MG8).
 - Whether a GL account holds one currency or a balance for each currency is for CL3. Either fits point 5.
 - Whether an interest payment that rounds to zero is posted, what happens to accrued interest when an account closes between payments, and interest the bank charges are for PE2.
-- How a negative balance is written on the wire, by a minus sign or by a field that tells the direction, is for ADR 0006. Point 34 allows the sign.
 - ISO 4217 is revised from time to time. A change to the decimal places of a currency in use would be a migration of data, not an edit to the table.
 
 ## Alternatives considered

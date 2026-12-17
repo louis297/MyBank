@@ -3,7 +3,7 @@ title: Form of the outward contract
 status: review
 language: en
 created: 2026-12-17
-updated: 2026-12-17
+updated: 2026-12-18
 related:
   - docs/README.md
   - docs/glossary.md
@@ -220,15 +220,6 @@ It does not settle any route, any list of fields, or the shape and size of a pag
 68. The contract tests read and write JSON by the description, not through the wire types of `Channels`. If they shared those types, a field renamed by mistake would be renamed on both sides and the tests would still pass.
 69. A contract change is made in this order: the description, its examples, the version and the changelog, with the spec (point 14); then the contract tests, which fail; then the handler.
 70. CH1 builds the frame: the description with what every route shares (the error, the amount, how a credential is presented), the examples of the error kinds, the version header, and `Contract.Tests`. Each later CH item adds its routes by a contract change of its own.
-
-### Changes to other documents
-
-71. When this ADR is accepted, these change in the same commit. An ADR that has been accepted by then is changed by amendment, otherwise in its text.
-    - In [../README.md](../README.md), the row for `contracts/` in the layout table and the section "Contract" name this ADR. The section "Consumer document" gains: once a consumer is connected, its document names the major version it uses (point 21).
-    - ADR 0003 point 19 gains a pointer to points 53 and 54.
-    - ADR 0004 point 17 gains a pointer to `invalidRequest` (point 43). Its point 35 gains a pointer to point 55, and its note on a negative balance a pointer to point 56.
-    - ADR 0005 point 7 gains a pointer to points 50 and 51, and its points 34, 40 and 46 a pointer to the error kinds of point 43.
-    - Section 8 of [../consumers/mywealth.md](../consumers/mywealth.md) gains the differences of wire shape that this ADR adds for the consumer's adapter: an amount is an object with a string and a currency; a balance is such an object too; an error is told by its kind.
 
 ## Consequences
 

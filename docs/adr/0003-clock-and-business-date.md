@@ -11,6 +11,7 @@ related:
   - docs/adr/README.md
   - docs/adr/0001-modules-and-hosts.md
   - docs/adr/0002-database-and-schema-management.md
+  - docs/adr/0006-form-of-the-outward-contract.md
 ---
 
 # Clock and business date
@@ -68,7 +69,7 @@ It does not settle the steps of EOD or how a run is resumed (PE3), the rules for
 16. **A business date belongs to a core.** Each core keeps and moves its own. The bank's business date is the business date of the backend in use.
 17. The channel layer and the payments module keep no business date of their own, and never work one out. When they need the current one, they ask the backend through the backend port. The dates on the activity they read through the port (booking date, value date) are the ones the backend recorded, and they are passed on unchanged.
 18. The bank never moves another system's business date. Fineract's is moved by Fineract's own jobs, which the legacy tooling runs (LG4). The Fineract adapter only reports it.
-19. Every date on the outward contract is a business date, as the backend recorded it, with no time-zone conversion. How it is written is for ADR 0006.
+19. Every date on the outward contract is a business date, as the backend recorded it, with no time-zone conversion. It is written as ADR 0006 point 53 says, and an instant as point 54 says.
 
 ### The new core's business date
 

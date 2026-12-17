@@ -15,6 +15,7 @@ related:
   - docs/adr/0004-money-currency-and-rounding.md
   - docs/consumers/mywealth.md
   - docs/roadmaps/README.md
+  - docs/adr/0006-form-of-the-outward-contract.md
 ---
 
 # The channel layer owns its store
@@ -76,7 +77,7 @@ It does not settle any table or the fields of a statement entry (CH2), the inter
    | Booking reference | The payments module | Before each booking it asks a backend to make | One for each booking: an instruction that is debited and later comes back has two. Never shown to a client. |
    | Source reference | The backend's adapter | With each piece of activity it gives to intake | It names the backend, and that backend's own id for the activity. Only the adapter of that backend can read the second part. Unique within a feed. Never shown to a client. |
 
-7. An entry id, a payment id and an instruction id are matched exactly and as a whole (ADR 0002 point 8). Their form and greatest length are for ADR 0006 and CH1.
+7. An entry id, a payment id and an instruction id are matched exactly and as a whole (ADR 0002 point 8). Their form and greatest length are in ADR 0006 points 50 and 51.
 8. The end-to-end id on a statement entry is the instruction id as the client sent it, unchanged.
 
 ### The feed
@@ -115,7 +116,7 @@ It does not settle any table or the fields of a statement entry (CH2), the inter
 
 32. A page holds the entries after the client's cursor, in the order of their sequence numbers, with none left out, as far as the serving limit and the size of a page allow. It comes with a new cursor (point 36) and the statement balance as at that cursor. The balance is always the store's. It is never the backend's balance.
 33. When there is no entry between the cursor and the serving limit, and the feed is not stopped, the client gets an empty page: a cursor for the same place, and the balance there. This is all an empty page ever means: nothing more has been taken in and checked.
-34. When the feed is stopped, the entries up to the serving limit are served as always. A request that starts at the serving limit gets an error that means "the bank cannot answer for this account now; try again later". It never gets an empty page, and its cursor does not move. A stopped feed is the feed of one account. Every other feed is served as usual.
+34. When the feed is stopped, the entries up to the serving limit are served as always. A request that starts at the serving limit gets an error that means "the bank cannot answer for this account now; try again later" (`feedStopped`, ADR 0006 point 43). It never gets an empty page, and its cursor does not move. A stopped feed is the feed of one account. Every other feed is served as usual.
 35. Intake that is behind, or a backend that cannot be reached, is not an error. The client gets what the store has. Every feed is always a little behind its backend, by the interval between two runs.
 
 ### Cursors
@@ -124,7 +125,7 @@ It does not settle any table or the fields of a statement entry (CH2), the inter
 37. A request with no cursor starts at the start of the feed.
 38. A cursor never expires. Any cursor the bank has issued for a feed is good for as long as the feed exists. It survives a change of backend. It also survives a change in the form of a cursor: code that reads cursors reads every earlier form.
 39. A cursor grants nothing. The right to read a feed comes from the credential (CH7), and a cursor is checked only after that right. So a cursor needs no secret and no signature. A client that made one up would get entries it may read anyway, or the error of point 40.
-40. A cursor is **unknown** when the bank cannot read it, when it is for another feed than the one asked for, or when the store does not hold, within the serving limit, the entry it names at the sequence number it names. An unknown cursor gets an error that says so, and that is not worth sending again: the same request will get the same error. The bank does not guess. It does not start from the beginning, it does not treat the cursor as the end of the feed, and it does not return an empty page.
+40. A cursor is **unknown** when the bank cannot read it, when it is for another feed than the one asked for, or when the store does not hold, within the serving limit, the entry it names at the sequence number it names. An unknown cursor gets an error that says so (`unknownCursor`, ADR 0006 point 43), and that is not worth sending again: the same request will get the same error. The bank does not guess. It does not start from the beginning, it does not treat the cursor as the end of the feed, and it does not return an empty page.
 41. The same cursor always leads to the same entries in the same order. A later request may be given more of them, never other ones. So a page can be asked for again.
 
 ### Payment instructions and the idempotency record
@@ -139,7 +140,7 @@ It does not settle any table or the fields of a statement entry (CH2), the inter
     |---|---|---|
     | An answer | The same | The first answer, with the same payment id. Nothing is done again. |
     | No answer yet | The same | The bank goes on from the record and answers. It does not start a second payment. |
-    | Anything | Different | An error. The record does not change. |
+    | Anything | Different | An error (`instructionIdReused`, ADR 0006 point 43). The record does not change. |
 
     "The same content" compares what the fields mean, not their text (ADR 0004 point 36). CH4 lists the fields. When two requests with the same instruction id arrive at once, only one of them writes the record, and the other is handled as a resend.
 47. Each booking that the payments module asks of a backend carries a booking reference, which is recorded in the `payments` module schema before the call. Behind the port, a booking reference is booked once, however many times it is asked for: a repeated request gets the outcome of the first. So a booking whose outcome is unknown is simply asked for again. The activity that intake later reads gives the booking reference back.

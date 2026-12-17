@@ -9,6 +9,7 @@ related:
   - docs/overview.md
   - docs/roadmaps/README.md
   - docs/adr/README.md
+  - docs/adr/0006-form-of-the-outward-contract.md
 ---
 
 # MyBank documentation
@@ -47,7 +48,7 @@ docs/
 | `adr/` | One decision per file, plus `README.md` as the index | `NNNN-short-title.md`, numbered in order of writing | `draft` → `review` → `accepted` |
 | `roadmaps/` | One file per roadmap, plus `README.md` as the map of all roadmaps | `<prefix>-short-title.md`, for example `lg-legacy-bank.md` | `note` |
 | `features/` | One spec per roadmap item | `<item id>-short-title.md`, for example `lg1-fineract-local.md` | `draft` → `review` → `accepted` |
-| `contracts/` | The machine-readable contract and its examples | Fixed by the ADR on the form of the outward contract | Versioned by the contract's own version, not by `status` |
+| `contracts/` | The machine-readable contract and its examples | Fixed by [ADR 0006](adr/0006-form-of-the-outward-contract.md) | Versioned by the contract's own version, not by `status` |
 | `consumers/` | One file per outside system | `<system>.md` | `note` |
 
 A folder is created when its first file lands. A new top-level folder under `docs/` needs a row in this table in the same change.
@@ -140,11 +141,11 @@ The index and the list of ADRs still to be written are in [adr/README.md](adr/RE
 
 ### Contract
 
-`contracts/` holds the outward contract of the channel layer: the API description and example requests and responses. It is the source of truth for routes and wire shapes. A change to a route or a wire shape starts there, with its version and its contract tests, before any handler changes. The file layout and the versioning rules are set by the ADR on the form of the outward contract.
+`contracts/` holds the outward contract of the channel layer: the API description and example requests and responses. It is the source of truth for routes and wire shapes. A change to a route or a wire shape starts there, with its version and its contract tests, before any handler changes. The file layout and the versioning rules are set by [ADR 0006](adr/0006-form-of-the-outward-contract.md).
 
 ### Consumer document
 
-A consumer document records what one outside system needs from the bank and how it behaves as a client. It is an input to roadmaps, not a design: the bank may choose different routes and field names, as long as the behaviour the document lists is met. It names the version of the other system it was written from (a commit id) and is updated when that system changes.
+A consumer document records what one outside system needs from the bank and how it behaves as a client. It is an input to roadmaps, not a design: the bank may choose different routes and field names, as long as the behaviour the document lists is met. It names the version of the other system it was written from (a commit id) and is updated when that system changes. Once a consumer is connected, its document also names the major version of the outward contract it uses (ADR 0006 point 21).
 
 The only one so far is [consumers/mywealth.md](consumers/mywealth.md).
 
