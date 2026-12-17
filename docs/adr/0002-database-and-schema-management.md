@@ -3,7 +3,7 @@ title: Database and schema management
 status: review
 language: en
 created: 2026-12-17
-updated: 2026-12-17
+updated: 2026-12-18
 related:
   - docs/README.md
   - docs/glossary.md
@@ -126,13 +126,6 @@ It does not settle the types for money (ADR 0004) or for dates and times (ADR 00
 35. Backup and restore act on the whole of `MyBank` at once. They never act on one module schema alone, on another database, or on the instance. They connect as the owner login, which, as the owner of `MyBank`, can back up and restore it and no other database.
 36. On the VPS, a full backup is taken before every deploy (point 21) and before the real migration. Rollback is a restore of that backup ([../overview.md](../overview.md), section 4.7). The backup schedule, how long backups are kept, and where they are stored are decided in CO1.
 37. A **reset** drops `MyBank` and builds it again by provisioning and applying. It is done only on the local machine. The database on the VPS is never reset.
-
-### Changes to ADR 0001
-
-38. When this ADR is accepted, ADR 0001 changes in the same commit: by amendment if ADR 0001 has been accepted by then, otherwise in its text.
-    - The table of ADR 0001 point 5 gains a row: `SchemaApplicator`, which holds the schema applicator and the schema scripts it carries, may reference nothing, and is created with the skeleton. `AppHost` may also reference `SchemaApplicator`, so that it can run it before the hosts (point 7).
-    - The architecture test of ADR 0001 point 44 also makes the check of point 33.
-    - ADR 0001 point 46 gains the `Testing` library of point 27. Nothing under `src/` references it.
 
 ## Consequences
 

@@ -3,12 +3,13 @@ title: Modules and hosts
 status: review
 language: en
 created: 2026-12-16
-updated: 2026-12-16
+updated: 2026-12-18
 related:
   - docs/README.md
   - docs/glossary.md
   - docs/overview.md
   - docs/adr/README.md
+  - docs/adr/0002-database-and-schema-management.md
 ---
 
 # Modules and hosts
@@ -62,8 +63,9 @@ It does not settle the database engine, the schema applicator or how tests get a
    | `BankApi` | The host `bank-api`. | Any project above the hosts, and `ServiceDefaults` | Skeleton |
    | `BankWorker` | The host `bank-worker`. | Any project above the hosts, and `ServiceDefaults` | Skeleton |
    | `Migration` | The migration tool. | Any project above the hosts, and `ServiceDefaults` | MG roadmap |
+   | `SchemaApplicator` | The schema applicator, and the schema scripts it carries (ADR 0002). | Nothing | Skeleton |
    | `ServiceDefaults` | The defaults every host starts with: telemetry, health checks. | Nothing | Skeleton |
-   | `AppHost` | The Aspire AppHost for local runs. | `BankApi`, `BankWorker` | Skeleton |
+   | `AppHost` | The Aspire AppHost for local runs. | `BankApi`, `BankWorker`, `SchemaApplicator` (to run it before the hosts, ADR 0002 point 7) | Skeleton |
 
 6. The table is an allow-list. A reference that is not in it is forbidden. A new project, or a new allowed reference, is added by an amendment to this ADR in the same change as the architecture test (point 44).
 7. `Core.*` references none of `Channels`, `Payments`, `Backends.Port`, `Backends.Fineract`, `Backends.NewCore`, `Migration`. The new core does not know that a channel layer, a payments module or a backend port exists.
@@ -129,9 +131,9 @@ It does not settle the database engine, the schema applicator or how tests get a
 
 ### Tests
 
-44. An architecture test exists from the solution skeleton on, in `Architecture.Tests`. It checks the project references declared under `src/` against the allow-list of point 5, the package rules of points 11 and 43, the rule for `Domain` namespaces of point 14, and that nothing under `src/` or `tests/` refers to `legacy/`. It fails on a project that is not in the table.
+44. An architecture test exists from the solution skeleton on, in `Architecture.Tests`. It checks the project references declared under `src/` against the allow-list of point 5, the package rules of points 11 and 43, the rule for `Domain` namespaces of point 14, and that nothing under `src/` or `tests/` refers to `legacy/`. It also checks that a project maps and names only tables it owns (ADR 0002 point 33). It fails on a project that is not in the table.
 45. The test framework is NUnit, for every test project.
-46. Test projects live in `tests/` and are named `<short name>.Tests`: one for each project under `src/` that has logic, created with its first test. Two belong to no single project: `Architecture.Tests`, and `Contract.Tests` for the contract tests of the outward contract. A test project may reference anything under `src/`; nothing under `src/` references a test project.
+46. Test projects live in `tests/` and are named `<short name>.Tests`: one for each project under `src/` that has logic, created with its first test. Two belong to no single project: `Architecture.Tests`, and `Contract.Tests` for the contract tests of the outward contract. `Testing` (`MyBank.Testing`) is a library under `tests/`, not a test project: it gives test projects a database (ADR 0002 point 27). A test project may reference anything under `src/`; nothing under `src/` references a test project or `Testing`.
 
 ### Legacy tooling
 
@@ -152,7 +154,7 @@ What this gives:
 
 What it costs:
 
-- Eleven projects at the skeleton, several of them nearly empty at first.
+- Twelve projects at the skeleton, several of them nearly empty at first.
 - The new core is reached through an adapter and a mapping even though it is in the same process.
 - No transaction covers two modules, or a module and a backend. Every flow that crosses one (accepting a payment instruction and booking it, for example) needs explicit states and steps that are safe to repeat. This would be needed for Fineract in any case.
 - Anything that wants data from two module schemas gets it in code, not with a join. The same holds between the tables of two core projects.
@@ -168,7 +170,6 @@ What is left open or is weaker than it looks:
 - The architecture test checks references and the `Domain` namespace rule. It cannot check point 34 (no module reads another's tables) or point 20 (no core project reads another's tables); ADR 0002 says how those are checked. It cannot check point 19 (a posting to an account goes through `Core.Accounts`), because a reference to `Core.Ledger` is allowed for postings that touch only GL accounts. It cannot check that a project "knows nothing about Fineract" beyond its references and packages.
 - "The extract part of `Migration`" is not yet a thing a test can see. The MG roadmap decides whether it is a project of its own or a namespace, and adds the check.
 - A reference that is declared but unused does not appear in the compiled assembly. The architecture test therefore reads the project files for references. The `Domain` namespace rule is about types, so for that it reads the assemblies.
-- The schema applicator is not in the table of point 5. ADR 0002 decides whether it is a project or part of one, and adds it here by amendment.
 - `Channels` and `Payments` are one project each. If one grows parts that need a wall between them, it is split by amendment, by what the parts do and not by layer.
 - The new core is two projects only until the Products and EOD roadmap (point 22). An account runs under a product and interest is worked out from accounts, so the direction between the two is not obvious; it is better drawn when that work is in view.
 - Where the business date is kept and moved before EOD has a project is for ADR 0003 to say. If that needs a project, it is added here by amendment.
