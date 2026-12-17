@@ -73,6 +73,7 @@ Deposit side only.
 | Loans | Last, or never. |
 | Cards, AML monitoring, open banking, a real clearing house | Candidates for later roadmaps. |
 | Changes to any consumer | A consumer adapts to the bank in its own repository. |
+| A front end for customers (internet or mobile banking) | The bank's customers are corporate systems, and they reach it through the outward contract. |
 
 ## 4. Settled directions
 
@@ -223,3 +224,4 @@ Each could become a roadmap after the ones in the map:
 - Payment status query, or pain.002.
 - A second market, to test the generic kernel.
 - AML transaction monitoring, cards, loans.
+- An operator console: a front end for the bank's own staff, showing the business date and EOD, stopped feeds and their differences, and the trial balance, and letting them inject an inward payment. It calls only operator routes and changes no ADR. It runs on the local machine or a private network only. Until then, operator routes are called from their API description, `.http` files or `curl`, and the bank's state is read from the Aspire Dashboard and the health checks.
