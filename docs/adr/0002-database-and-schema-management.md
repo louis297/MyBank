@@ -43,7 +43,7 @@ It does not settle the types for money (ADR 0004) or for dates and times (ADR 00
 
 1. The bank's database runs on **SQL Server 2022 or later**. Schema scripts and code use no feature added after SQL Server 2022.
 2. They also use no feature that the Express edition lacks, so the edition of an instance does not matter to the bank. In particular there are no SQL Server Agent jobs: scheduled work belongs to `bank-worker` (ADR 0001 point 23).
-3. Locally and in tests, SQL Server runs from its official Linux container image. The image is pinned once in the repository to the same major version as the instance on the VPS.
+3. Locally and in tests, SQL Server runs from its official Linux container image. The image is pinned once in the repository to the same major version as the instance on the VPS: `mcr.microsoft.com/mssql/server:2022-latest`, the image that instance runs from.
 
 ### Where the database runs
 
@@ -173,7 +173,7 @@ What is left open or is weaker than it looks:
 
 - For hand-written SQL, the check of ADR 0001 point 20 reads text. It holds only because that SQL is constant (point 23). Code that breaks that rule escapes the check, and only review catches it.
 - Rights cannot keep core projects apart, because they share one login and one transaction (ADR 0001 point 21). Only the check of point 33 keeps point 20 of ADR 0001.
-- The version and edition of the instance on the VPS are assumed, not checked: version 2022 or later. They are to be confirmed before CO1, and the pinned image of point 3 follows them.
+- The instance on the VPS runs from `mcr.microsoft.com/mssql/server:2022-latest`, so it is SQL Server 2022. Its edition is not checked; point 2 makes it not matter. The tag follows the cumulative updates of SQL Server 2022, so a test may run on a later update than the VPS. Nothing in the bank depends on an update within 2022.
 - Where backup files are kept is for CO1. On a shared instance the instance writes them into its own file system, so they have to be copied out.
 - Suggestion: if a full run grows past a minute or two, a run makes one template database with every script applied, backs it up once, and restores it under a new name for each fresh database, in place of provisioning and applying each time. To be decided when it is needed.
 - The MG roadmap decides how the migration tool's load records which batches it has seen.
