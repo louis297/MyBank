@@ -42,7 +42,7 @@ Read order: `docs/README.md` → glossary → the open roadmap → the item's sp
 - **Fineract is someone else's system.** Run it from the pinned official image. Do not fork it, patch it, or write to its database, except in the one spec that injects bad data on purpose.
 - **The ledger only appends.** A posting is never updated or deleted. A correction is a new posting. Every posting balances per currency.
 - **No system clock in business code.** Read the business date and the time through the clock abstraction (see the clock and business date ADR in `docs/adr/`).
-- **The channel layer owns what it has sent.** Statement entry ids, sequence numbers, payment ids and idempotency records live in the channel layer's store, not in a backend. A record that was served to a client never changes.
+- **The channel layer owns what it has sent.** Statement entry ids, sequence numbers and statement balances live in the channel store; payment ids and idempotency records live in the payments module's store. None of them lives only in a backend. A record that was served to a client never changes.
 - **The outward contract comes first.** A change to a route or a wire shape starts in `docs/contracts/`, with its version and its contract tests, before any handler changes.
 - **MyWealthV2 is another system.** This repo references no MyWealthV2 code, type, or table, and shares no library with it. What MyWealth needs from the bank is written in `docs/consumers/mywealth.md`. Do not change this repo to fit MyWealth beyond what that doc and an accepted spec say.
 
