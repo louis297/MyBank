@@ -3,7 +3,7 @@ title: Map of roadmaps
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-16
+updated: 2026-12-18
 related:
   - docs/README.md
   - docs/overview.md
@@ -30,7 +30,7 @@ The structure of a roadmap file is in [../README.md](../README.md). Which roadma
 Done once, before the first roadmap opens:
 
 1. `docs/README.md`, the glossary, this map.
-2. The six foundation ADRs in [../adr/README.md](../adr/README.md), one at a time.
+2. The six foundation ADRs in [../adr/README.md](../adr/README.md), written and changed as one set.
 3. The solution skeleton: projects, AppHost, test projects, CI, and the architecture test for the module references.
 
 ## 3. The roadmaps

@@ -3,7 +3,7 @@ title: Architecture decision records
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-17
+updated: 2026-12-18
 related:
   - docs/README.md
   - docs/overview.md
@@ -16,7 +16,8 @@ The index of ADRs, and the list of those still to be written. What an ADR is and
 - An ADR settles a direction or a rule. Tables, columns and routes are fixed in specs.
 - Files are named `NNNN-short-title.md`. A number is given when the file is first committed and is never reused.
 - An `accepted` ADR is not rewritten. Changes go under its "Amendments" heading, with a date.
-- One ADR is written and accepted at a time.
+- The six foundation ADRs (0001 to 0006) depend on each other, so they are written and changed as one set. While they are in `review`, a change that one of them makes to another is made in the other's text, not as an amendment. They are accepted when the set is stable: together or in batches, in any order.
+- Every later ADR is written and accepted one at a time.
 
 ## Index
 
@@ -33,7 +34,7 @@ A row gets its file link and its status when the ADR is first committed.
 
 ## Foundation ADRs: what each must settle
 
-These six are needed by every roadmap, so they are decided once, during bootstrap, in this order. The notes list what is already agreed (from [../overview.md](../overview.md)) and what the ADR has to answer.
+These six are needed by every roadmap, so they are decided once, during bootstrap, as one set. The notes list what is already agreed (from [../overview.md](../overview.md)) and what the ADR has to answer.
 
 ### 0001 Modules and hosts
 

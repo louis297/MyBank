@@ -3,7 +3,7 @@ title: MyBank documentation
 status: draft
 language: en
 created: 2026-12-16
-updated: 2026-12-16
+updated: 2026-12-18
 related:
   - docs/glossary.md
   - docs/overview.md
@@ -22,7 +22,7 @@ Read in this order: this file → [glossary](glossary.md) → the open roadmap �
 - **Stage:** bootstrap. No roadmap is open yet.
 - **Open roadmap:** none.
 - **Open spec:** none. There is nothing to implement.
-- **Now:** the six foundation ADRs listed in [adr/README.md](adr/README.md), written and accepted one at a time.
+- **Now:** the six foundation ADRs listed in [adr/README.md](adr/README.md), written and changed as one set, and accepted when the set is stable.
 - **Next:** the solution skeleton (projects, AppHost, test projects, CI, the architecture test for the module references), then the first roadmap, Legacy bank (LG). See [roadmaps/README.md](roadmaps/README.md).
 - **Recently landed:** none.
 
