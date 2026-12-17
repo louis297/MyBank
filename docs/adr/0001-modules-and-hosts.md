@@ -63,9 +63,9 @@ It does not settle the database engine, the schema applicator or how tests get a
    | `Backends.NewCore` | The new-core adapter: the backend port, implemented by calls to the new core. | `Backends.Port`, `Core.Accounts`, `Core.Ledger`, `Primitives` | MG1 |
    | `Payments` | The payments module: payment instructions, idempotency records, simulated clearing, returns, and its store over the `payments` module schema. | `Backends.Port`, `Primitives`, `Platform` | Skeleton |
    | `Channels` | The channel layer: the routes of the outward contract, the channel store over the `channels` module schema, intake, the backend balance check. | `Payments`, `Backends.Port`, `Primitives`, `Platform` | Skeleton |
-   | `BankApi` | The host `bank-api`. | Any project above the hosts, and `ServiceDefaults` | Skeleton |
-   | `BankWorker` | The host `bank-worker`. | Any project above the hosts, and `ServiceDefaults` | Skeleton |
-   | `Migration` | The migration tool. | Any project above the hosts, and `ServiceDefaults` | MG roadmap |
+   | `BankApi` | The host `bank-api`. | Any project above the hosts, `ServiceDefaults`, and `SchemaApplicator` (only to read its scripts, ADR 0002 point 21) | Skeleton |
+   | `BankWorker` | The host `bank-worker`. | Any project above the hosts, `ServiceDefaults`, and `SchemaApplicator` (only to read its scripts, ADR 0002 point 21) | Skeleton |
+   | `Migration` | The migration tool. | Any project above the hosts, `ServiceDefaults`, and `SchemaApplicator` (only to read its scripts, ADR 0002 point 21) | MG roadmap |
    | `SchemaApplicator` | The schema applicator, and the schema scripts it carries (ADR 0002). | Nothing | Skeleton |
    | `ServiceDefaults` | The defaults every host starts with: telemetry, health checks. | Nothing | Skeleton |
    | `AppHost` | The Aspire AppHost for local runs. | `BankApi`, `BankWorker`, `SchemaApplicator` (to run it before the hosts, ADR 0002 point 7) | Skeleton |

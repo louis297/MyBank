@@ -67,12 +67,12 @@ It does not settle the types for money (ADR 0004) or for dates and times (ADR 00
    | Login | Who connects as it | Rights |
    |---|---|---|
    | `mybank_owner` | The schema applicator, backup and restore | Owner of `MyBank`. No right in any other database, and no server role. |
-   | `mybank_core` | The new core | Read and write in the `core` module schema only. |
-   | `mybank_channels` | The channel layer | Read and write in the `channels` module schema only. |
-   | `mybank_payments` | The payments module | Read and write in the `payments` module schema only. |
+   | `mybank_core` | The new core | Read and write in the `core` module schema only, and read the schema journal (point 21). |
+   | `mybank_channels` | The channel layer | Read and write in the `channels` module schema only, and read the schema journal (point 21). |
+   | `mybank_payments` | The payments module | Read and write in the `payments` module schema only, and read the schema journal (point 21). |
 
 10. A module connects only as its own module login, with a connection string of its own. So a host or a command has one connection string for each module it composes. A module login cannot create, alter or drop anything. Neither a host nor the migration tool has the owner login's password.
-11. Rights are granted by schema scripts, to one database role per module schema, and each module login is a member of its module's role. A role may read and write anywhere in its module schema. A schema script names roles, never logins.
+11. Rights are granted by schema scripts, to one database role per module schema, and each module login is a member of its module's role. A role may read and write anywhere in its module schema. A schema script names roles, never logins. One more role may read the schema journal and nothing else in `dbo`, and every module login is a member of it (point 21). That is the only right a module login has outside its own module schema.
 12. **Provisioning** creates the database with the settings of point 8, creates the four logins, and makes the owner login the owner of the database. It creates only what is missing: it drops and replaces nothing. It is the only step that needs an administrator of the instance. Locally and in tests it runs automatically, with the container's administrator. On the VPS it is run once, by hand, with an administrator credential that the bank does not keep in its configuration. The steps are in the CO1 runbook.
 13. Some tables are append-only by their spec: postings, posting lines, statement entries, and the records of what a payment instruction was and what it was answered (ADR 0005 point 50), for example. The script that creates such a table also denies update and delete on it to its module's role (`DENY`). So the ledger only appends because the database refuses anything else, not only because no code tries.
 
@@ -101,8 +101,8 @@ It does not settle the types for money (ADR 0004) or for dates and times (ADR 00
     - It applies each new script in order, in one transaction together with the script's journal row. A script is split into batches at each line that holds only `GO`. If a script fails, its transaction rolls back, no later script runs, and the command exits with an error.
     - It holds a lock in the database while it works, so two runs cannot interleave.
     - When no script is new it changes nothing, so it is safe to run at any time.
-    - Last, it makes sure that each module login has a user in the database and that the user is a member of its module's role.
-21. Only the schema applicator changes the schema: not a host, not the migration tool, not a test. The hosts do not run the applicator when they start. On the VPS a deploy stops both hosts, takes a backup, runs the applicator, and starts the new build. So a script has to work only with the build it ships in, not with the build before it. While the hosts are stopped the bank is unavailable, and a consumer treats that as a normal state.
+    - Last, it makes sure that each module login has a user in the database, and that the user is a member of its module's role and of the role that may read the schema journal.
+21. Only the schema applicator changes the schema: not a host, not the migration tool, not a test. The hosts do not run the applicator when they start. On the VPS a deploy stops both hosts, takes a backup, runs the applicator, and starts the new build. So a script has to work only with the build it ships in, not with the build before it. While the hosts are stopped the bank is unavailable, and a consumer treats that as a normal state. Each host, and the migration tool, checks when it starts that the schema journal names exactly the scripts its build carries, with the same hashes, and does not start if it does not. For this it references `SchemaApplicator` and uses it only to read the scripts.
 
 ### How code reaches the database
 
@@ -124,7 +124,7 @@ It does not settle the types for money (ADR 0004) or for dates and times (ADR 00
 
 ### How the module boundaries are checked
 
-32. The database keeps points 34 and 35 of ADR 0001. A module login has no right outside its own module schema, so a query that reaches into another module schema fails. A transaction cannot span two module schemas, because that would need two logins, and so two connections (point 24). Every test against a database checks this, because tests connect as module logins (point 29).
+32. The database keeps points 34 and 35 of ADR 0001. A module login has no right outside its own module schema but to read the schema journal (point 11), so a query that reaches into another module schema fails. A transaction cannot span two module schemas, because that would need two logins, and so two connections (point 24). Every test against a database checks this, because tests connect as module logins (point 29).
 33. The architecture test checks ADR 0001 point 20. It reads from the schema scripts which project owns each table (point 16). It then fails when a project's `DbContext` maps a table that the project does not own, or when a string literal in the project's source names one in hand-written SQL. Because names in SQL are qualified by their schema (point 17) and hand-written SQL is constant (point 23), the second part is a match on text. Both parts also catch a reference across module schemas in code that no test runs.
 34. The script tests of point 31 check the foreign-key rules of point 17.
 
@@ -176,7 +176,6 @@ What is left open or is weaker than it looks:
 - The version and edition of the instance on the VPS are assumed, not checked: version 2022 or later. They are to be confirmed before CO1, and the pinned image of point 3 follows them.
 - Where backup files are kept is for CO1. On a shared instance the instance writes them into its own file system, so they have to be copied out.
 - Suggestion: if a full run grows past a minute or two, a run makes one template database with every script applied, backs it up once, and restores it under a new name for each fresh database, in place of provisioning and applying each time. To be decided when it is needed.
-- Suggestion: a host could check when it starts that the database's journal matches the scripts of its build, and refuse to start if not. This would need the module logins to be able to read the journal. To be decided with the solution skeleton.
 - The MG roadmap decides how the migration tool's load records which batches it has seen.
 
 ## Alternatives considered

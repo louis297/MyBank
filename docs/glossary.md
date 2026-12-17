@@ -54,7 +54,7 @@ The terms every document, commit and identifier in this repository uses. One row
 | Schema journal | The table in which the schema applicator records each schema script it has applied, with a hash of its text. | The outbox, and not a record of business data. |
 | Provisioning | Creating the bank's database, with its settings, and the bank's logins on a SQL Server instance. The only step that needs an administrator of the instance. | Applying schema scripts. |
 | Owner login | The login that owns the bank's database (`mybank_owner`). The schema applicator, backup and restore connect as it. | A login a host uses, or an administrator of the instance. |
-| Module login | The login a module connects to the database as. It may read and write only in its own module schema, and may not change the schema. | The owner login, and not a credential of a corporate customer. |
+| Module login | The login a module connects to the database as. It may read and write only in its own module schema, may read the schema journal, and may not change the schema. | The owner login, and not a credential of a corporate customer. |
 | Reset | Dropping the bank's database on the local machine and building it again from the schema scripts. | A rollback. The database on the VPS is never reset. |
 
 ## Customers and accounts

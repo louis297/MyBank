@@ -118,6 +118,10 @@ It does not settle the steps of EOD or how a run is resumed (PE3), the rules for
 39. Domain code is given dates and instants as values, or a clock that the caller hands to it (ADR 0001 point 14). A test of a use case sets up both kinds of time: a `TimeProvider` that it controls, and a database whose first business date its fixture has set. No test waits for real time to pass.
 40. A shared test database (ADR 0002 point 28) is in fast-forward with a fixed first business date, and the tests that share it never close a date. A test that closes a business date asks for a fresh database.
 
+### Reporting
+
+41. Each host reports, in its health check and its telemetry, the business date of the backend in use and its state. For the new core it also reports the calendar mode and, on the real calendar, how many days the business date is behind the New Zealand date.
+
 ## Consequences
 
 What this gives:
@@ -153,7 +157,6 @@ What is left open or is weaker than it looks:
 - How a close is asked for in a local run in fast-forward (an operator route, a command) is for the spec that builds it. Whatever asks, the ledger's rule decides.
 - The EOD start time on the VPS is chosen in CO1, away from the busy times of the other systems on the shared instance (ADR 0002, Consequences). Nothing in the design depends on its value. The interval of point 31 is for PE3.
 - Which days are working days, for the activities that need to know, is for PE1 and CH5. New Zealand has regional public holidays as well as national ones.
-- Suggestion: a host reports the business date, its state, the calendar mode, and how many days the business date is behind the New Zealand date, in its health check and its telemetry. To be decided with PE3.
 
 ## Alternatives considered
 
