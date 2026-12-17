@@ -11,6 +11,7 @@ related:
   - docs/adr/README.md
   - docs/adr/0001-modules-and-hosts.md
   - docs/adr/0003-clock-and-business-date.md
+  - docs/adr/0004-money-currency-and-rounding.md
 ---
 
 # Database and schema management
@@ -52,7 +53,7 @@ It does not settle the types for money (ADR 0004) or for dates and times (ADR 00
 ### Database settings
 
 8. These are set when the database is created (point 12), not by schema scripts:
-   - **Collation `Latin1_General_100_CI_AS_SC`**, named explicitly so that the database does not take the instance's default. Text is stored as `nvarchar`. A column holding an identifier that must match exactly, such as one a client supplies, declares the binary collation `Latin1_General_100_BIN2` in its script.
+   - **Collation `Latin1_General_100_CI_AS_SC`**, named explicitly so that the database does not take the instance's default. Text is stored as `nvarchar`, except a currency code, which is `char(3)` in the binary collation (ADR 0004 point 12). A column holding an identifier that must match exactly, such as one a client supplies, declares the binary collation `Latin1_General_100_BIN2` in its script.
    - **`READ_COMMITTED_SNAPSHOT` on.** A read does not wait for a writer: it sees the last committed version of a row. Sometimes code must read the latest row and stop others from changing it until it commits, for example to take the next sequence number. Such code takes an explicit lock, and the spec that needs one says so.
    - **Recovery model `SIMPLE`.** A restore returns the database to a full backup. There is no restore to a point in time.
 
@@ -114,7 +115,7 @@ It does not settle the types for money (ADR 0004) or for dates and times (ADR 00
 28. Each test project's run gets a database of its own, named with the prefix `MyBankTest_` and a unique suffix. Its tests create their own data with fresh ids and look only at that data, so they can run in any order and at the same time. A test that needs a database to itself (one that acts on every account, or moves the business date) asks for a fresh one.
 29. Tests connect as the module logins, as the hosts do. Only the test fixtures and the schema applicator connect as the owner login. No rows are deleted between tests, and no test wraps a use case in a transaction that is rolled back afterwards.
 30. When a run ends, the databases it created are dropped, and a container it started is removed.
-31. The scripts have tests of their own. One applies every script to an empty database, then runs the applicator again and expects no change. Another reads the script files, without a database, and checks the rules of points 14 to 17 and the column types for dates and instants (ADR 0003 points 8 and 14). A third compares each `DbContext`'s model with the database the scripts built: every mapped table and column exists, with a matching type, length and nullability.
+31. The scripts have tests of their own. One applies every script to an empty database, then runs the applicator again and expects no change. Another reads the script files, without a database, and checks the rules of points 14 to 17 and the column types for dates and instants (ADR 0003 points 8 and 14). A third compares each `DbContext`'s model with the database the scripts built: every mapped table and column exists, with a matching type, length and nullability. The script tests also make the checks on amounts of ADR 0004 point 40.
 
 ### How the module boundaries are checked
 

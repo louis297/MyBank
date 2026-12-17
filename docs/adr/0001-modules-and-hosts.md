@@ -11,6 +11,7 @@ related:
   - docs/adr/README.md
   - docs/adr/0002-database-and-schema-management.md
   - docs/adr/0003-clock-and-business-date.md
+  - docs/adr/0004-money-currency-and-rounding.md
 ---
 
 # Modules and hosts
@@ -52,8 +53,8 @@ It does not settle the database engine, the schema applicator or how tests get a
 
    | Project | Holds | May reference | Created |
    |---|---|---|---|
-   | `Primitives` | The small value types and abstractions every module needs: money and currency (ADR 0004), the business date type and the bank's time zone (ADR 0003). No business rules and no I/O. | Nothing | Skeleton |
-   | `Platform` | Technical building blocks with no business meaning, shared by modules: database connection plumbing, the mechanics of the outbox. | `Primitives` | With its first content |
+   | `Primitives` | The small value types and abstractions every module needs: money, currency, the unrounded amount and rounding (ADR 0004), the business date type and the bank's time zone (ADR 0003). No business rules and no I/O. | Nothing | Skeleton |
+   | `Platform` | Technical building blocks with no business meaning, shared by modules: database connection plumbing, the mapping of money, currency and the unrounded amount to columns (ADR 0004 point 15), the mechanics of the outbox. | `Primitives` | With its first content |
    | `Core.Ledger` | The new core's ledger: GL accounts, postings and posting lines, balances, the trial balance; the new core's business date, its state, its history and its calendar mode (ADR 0003 point 20). Its tables in the `core` module schema. | `Primitives`, `Platform` | Skeleton |
    | `Core.Accounts` | The new core's customers and accounts: account number rules, account states, holds, account freezes. Its tables in the `core` module schema. | `Core.Ledger`, `Primitives`, `Platform` | Skeleton |
    | `Backends.Port` | The backend port: interfaces, and the types they carry. | `Primitives` | Skeleton |
@@ -132,7 +133,7 @@ It does not settle the database engine, the schema applicator or how tests get a
 
 ### Tests
 
-44. An architecture test exists from the solution skeleton on, in `Architecture.Tests`. It checks the project references declared under `src/` against the allow-list of point 5, the package rules of points 11 and 43, the rule for `Domain` namespaces of point 14, and that nothing under `src/` or `tests/` refers to `legacy/`. It also checks that a project maps and names only tables it owns (ADR 0002 point 33), and that nothing reads the operating system's clock or the database server's clock (ADR 0003 points 7 and 9). It fails on a project that is not in the table.
+44. An architecture test exists from the solution skeleton on, in `Architecture.Tests`. It checks the project references declared under `src/` against the allow-list of point 5, the package rules of points 11 and 43, the rule for `Domain` namespaces of point 14, and that nothing under `src/` or `tests/` refers to `legacy/`. It also checks that a project maps and names only tables it owns (ADR 0002 point 33), that nothing reads the operating system's clock or the database server's clock (ADR 0003 points 7 and 9), and that no code outside `Primitives` converts an amount to binary floating point or rounds it (ADR 0004 point 39). It fails on a project that is not in the table.
 45. The test framework is NUnit, for every test project.
 46. Test projects live in `tests/` and are named `<short name>.Tests`: one for each project under `src/` that has logic, created with its first test. Two belong to no single project: `Architecture.Tests`, and `Contract.Tests` for the contract tests of the outward contract. `Testing` (`MyBank.Testing`) is a library under `tests/`, not a test project: it gives test projects a database (ADR 0002 point 27). A test project may reference anything under `src/`; nothing under `src/` references a test project or `Testing`.
 

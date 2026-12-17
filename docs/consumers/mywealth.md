@@ -3,11 +3,12 @@ title: "Consumer: MyWealth"
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-16
+updated: 2026-12-18
 related:
   - docs/README.md
   - docs/glossary.md
   - docs/roadmaps/README.md
+  - docs/adr/0004-money-currency-and-rounding.md
 ---
 
 # Consumer: MyWealth
@@ -138,6 +139,7 @@ Where MyWealth's bank port assumes its simulator and differs from ISO 20022 or f
 | Only two kinds of line: ordinary and interest. | Once the bank withholds RWT, interest on a trust account brings a tax debit line MyWealth does not know. | Open. Until MyWealth decides, the **bank** pays this product's interest net in one line, or pays none. |
 | A rejected payment has one of five fixed reasons. | A bank uses ISO reason codes, of which there are many more. | MyWealth's adapter maps them to the five; unknown ones become "refused". |
 | Its configuration accepts only the simulator adapter, and a credential is a single API key. | The bank intends one credential per corporate customer, as OAuth2 client credentials or mTLS. | MyWealth: a new adapter name and credential shape. |
+| Amounts are JSON numbers with at most four decimal places. | The bank writes an amount as a string with exactly its currency's decimal places (two for NZD and USD), and refuses a payment instruction with a fraction of a minor unit (ADR 0004 points 16 and 34). | MyWealth's adapter translates between the string and a number, and sends whole cents. |
 | The value date is read as a UTC date. | The bank's business date follows New Zealand time. Around the New Zealand day boundary the two differ by a day. | **Bank:** the contract states that a value date is a bank business date with no time-zone conversion. Whether MyWealth changes is its decision. |
 
 The four that shape the bank's design most:

@@ -3,7 +3,7 @@ title: Money, currency and rounding
 status: review
 language: en
 created: 2026-12-17
-updated: 2026-12-17
+updated: 2026-12-18
 related:
   - docs/README.md
   - docs/glossary.md
@@ -122,15 +122,6 @@ It does not settle any table or the shape of a posting (CL3), which currencies t
 40. The script tests of ADR 0002 point 31 check point 14. The test that compares each `DbContext`'s model with the database also checks that every column mapped from `Money`, `Currency` or `UnroundedAmount` has the type of point 12 or point 19.
 41. The tests of `Primitives` use currencies with no, two and three decimal places. A test of a rule about amounts does not assume two.
 42. `Currency` and `Money` are built by the first spec that carries an amount: CH2 or CL3, whichever is built first. `UnroundedAmount` and rounding are built by PE2, and the split of point 31 by the first spec that needs it.
-
-### Changes to other documents
-
-43. When this ADR is accepted, these change in the same commit. An ADR that has been accepted by then is changed by amendment, otherwise in its text.
-    - In the table of ADR 0001 point 5, the `Primitives` row names "money, currency, the unrounded amount and rounding (ADR 0004)" in place of "money and currency (ADR 0004)". The `Platform` row gains the mapping of these types to columns.
-    - The architecture test of ADR 0001 point 44 also makes the checks of point 39.
-    - ADR 0002 point 8 gains an exception to "text is stored as `nvarchar`": a currency code is `char(3)` in the binary collation (point 12).
-    - The script tests of ADR 0002 point 31 also make the checks of point 40.
-    - Section 8 of [../consumers/mywealth.md](../consumers/mywealth.md) gains a row: the consumer's port has an amount as a JSON number with at most four decimal places; the bank writes a string with the currency's decimal places and refuses a payment instruction with a fraction of a cent. The consumer's adapter translates, and sends whole cents.
 
 ## Consequences
 
