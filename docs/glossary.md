@@ -3,7 +3,7 @@ title: Glossary
 status: draft
 language: en
 created: 2026-12-16
-updated: 2026-12-17
+updated: 2026-12-18
 related:
   - docs/README.md
   - docs/consumers/mywealth.md
@@ -113,6 +113,7 @@ The terms every document, commit and identifier in this repository uses. One row
 | Bank's time zone | The time zone in which the bank's calendar days begin and end: `Pacific/Auckland`. One configured value. | The time zone of a server or of a consumer. System time is in UTC. |
 | Working day | A business date on which a given activity takes place, by a calendar that the activity's spec names. Simulated clearing may have one, for example. | A business date. Every calendar day is a business date. |
 | EOD | End of day: the batch that closes one business date and opens the next. One run closes exactly one business date. On the real calendar `bank-worker` starts it when the business date is due. | A job tied to midnight, or one started from outside the bank. |
+| Business date lock | The application lock that guards the new core's business date. Every change to the new core takes it in shared mode, so changes do not wait for each other. A change of the business date's state (EOD starting on a date, EOD closing it) takes it in exclusive mode, for that change only. It is released when its transaction ends. | A lock held for the length of EOD. While a date is closing, its state keeps business out, not the lock. |
 | Closing | The state of a business date from the moment EOD starts on it until EOD has finished. The new core takes no change from outside EOD while its business date is closing. | Closed. A closed business date is in the past and is never opened again. |
 | Calendar mode | Whether a core's database is on the real calendar or in fast-forward. It is chosen when the core's first business date is set, and never changes. | A setting of a host. It belongs to the database. |
 | Real calendar | The calendar mode in which a business date can close only when it is due. The VPS is always on it. | Fast-forward. |

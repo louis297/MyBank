@@ -55,7 +55,8 @@ It does not settle the types for money (ADR 0004) or for dates and times (ADR 00
 
 8. These are set when the database is created (point 12), not by schema scripts:
    - **Collation `Latin1_General_100_CI_AS_SC`**, named explicitly so that the database does not take the instance's default. Text is stored as `nvarchar`, except a currency code, which is `char(3)` in the binary collation (ADR 0004 point 12). A column holding an identifier that must match exactly, such as one a client supplies, declares the binary collation `Latin1_General_100_BIN2` in its script.
-   - **`READ_COMMITTED_SNAPSHOT` on.** A read does not wait for a writer: it sees the last committed version of a row. Sometimes code must read the latest row and stop others from changing it until it commits, for example to take the next sequence number. Such code takes an explicit lock, and the spec that needs one says so.
+   - **`READ_COMMITTED_SNAPSHOT` on.** A read does not wait for a writer: it sees the last committed version of a row. Sometimes code must read the latest row and stop others from changing it until it commits, for example to take the next sequence number. Such code takes an explicit lock (points 39 and 41), and the spec that needs one says so.
+   - **`ALLOW_SNAPSHOT_ISOLATION` on.** A read that needs one consistent picture over several statements can then run in a `SNAPSHOT` transaction (point 40).
    - **Recovery model `SIMPLE`.** A restore returns the database to a full backup. There is no restore to a point in time.
 
 ### Logins and rights
@@ -130,6 +131,15 @@ It does not settle the types for money (ADR 0004) or for dates and times (ADR 00
 36. On the VPS, a full backup is taken before every deploy (point 21) and before the real migration. Rollback is a restore of that backup ([../overview.md](../overview.md), section 4.7). The backup schedule, how long backups are kept, and where they are stored are decided in CO1.
 37. A **reset** drops `MyBank` and builds it again by provisioning and applying. It is done only on the local machine. The database on the VPS is never reset.
 
+### Transactions and locks
+
+38. A transaction holds only reads, writes and calculation, and is kept short. Nothing inside it calls another system, the backend port or the network, or waits for anything else (ADR 0001 point 32). Work that crosses to another system is done in steps, each in its own transaction and each safe to repeat: record what is to be done; make the call, with a key that makes it idempotent; record the outcome.
+39. Transactions run at `READ COMMITTED`, which point 8 turns into reads of the last committed version. Code that reads a row in order to write on the strength of what it read takes an update lock (`UPDLOCK`) on that row in the same transaction, so that a second writer waits until the first has committed. The check of an account's available balance and the debit it allows are made this way (ADR 0001 point 19): two debits to one account are made one after the other, and they cannot both pass a check against the same balance. Debits to different accounts do not wait for each other. Taking the next sequence number is another such case.
+40. A read that needs one consistent picture across several statements, such as the trial balance or the comparison of the subledger with the GL, is one statement or runs in a `SNAPSHOT` transaction.
+41. Locks are taken in one order: the business date lock (ADR 0003 point 22) first, then accounts in ascending order of their ids, then anything else. Two transfers in opposite directions between the same two accounts then wait for each other and do not deadlock.
+42. When SQL Server ends a transaction as the victim of a deadlock, or a lock is not granted within its time-out, the use case is run again from its start, up to a small fixed number of times. That is safe because nothing in the transaction reached outside the database (point 38) and nothing was committed. If it still fails, the caller gets an answer that means "try again later". This is part of the plumbing in `Platform` (point 24).
+43. Work over many accounts, EOD above all, is not one transaction. It works in pages, each in its own transaction, and what a page writes has a unique key (an account and a business date, for a day's interest), so that a run that stops and starts again does nothing twice. PE3 fixes the steps.
+
 ## Consequences
 
 What this gives:
@@ -144,6 +154,7 @@ What this gives:
 
 What it costs:
 
+- Two debits to one account wait for each other (point 39). A deadlock or a lock time-out costs a second run of the use case (point 42).
 - Four logins on the instance, and one connection string per module in each host and command. Provisioning needs an administrator of the instance, once per instance.
 - SQL Server is heavy for tests. The image is large, a container needs 2 GB of memory or more, and it takes seconds to start. If several test projects run at the same time without a shared server (point 26), each starts its own container, which can use up a machine's memory.
 - Each table is described twice: in its schema script and in the EF Core model. The two are kept in step by hand, and the test of point 31 finds where they differ.
