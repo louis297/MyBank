@@ -12,6 +12,7 @@ related:
   - docs/adr/0002-database-and-schema-management.md
   - docs/adr/0003-clock-and-business-date.md
   - docs/adr/0004-money-currency-and-rounding.md
+  - docs/adr/0005-the-channel-layer-owns-its-store.md
 ---
 
 # Modules and hosts
@@ -107,7 +108,7 @@ It does not settle the database engine, the schema applicator or how tests get a
 ### The backend port
 
 29. The backend port lives in its own project, `Backends.Port`. It does not live in `Channels`, in `Payments` or in `Core.*`.
-30. The payments module reaches a core through the same backend port as the channel layer. The port is a small set of interfaces grouped by need: reading activity and balances, for intake and the backend balance check; booking, for the payments module. Every backend implements all of them. The interfaces themselves are fixed by the specs that first need them.
+30. The payments module reaches a core through the same backend port as the channel layer. The port is a small set of interfaces grouped by need: reading activity and balances, for intake and the backend balance check; booking, for the payments module. Every backend implements all of them. What every backend must be able to do behind the port is in ADR 0005 points 18, 22, 28 and 47. The interfaces themselves are fixed by the specs that first need them.
 31. The backend port carries the bank's own types, named with the glossary's terms. No Fineract name, id format or wire shape appears on it. It is the anti-corruption layer.
 32. Nothing spans the backend port: no database transaction, no shared table, no object with behaviour. Code written against the port must be correct when the backend is another system that can be slow or unreachable, because the first backend is one. The new-core adapter runs in the same process, and its callers get no shortcut for that.
 

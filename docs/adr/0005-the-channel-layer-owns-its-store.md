@@ -3,7 +3,7 @@ title: The channel layer owns its store
 status: review
 language: en
 created: 2026-12-17
-updated: 2026-12-17
+updated: 2026-12-18
 related:
   - docs/README.md
   - docs/glossary.md
@@ -167,15 +167,6 @@ It does not settle any table or the fields of a statement entry (CH2), the inter
     - Intake is tested against canned activity in the port's terms: a page that arrives twice, a run stopped after each of its steps, an undoing, a back-dated movement, an item that cannot be taken in, a balance that differs.
     - The contract tests, which run against every backend, check what a consumer relies on: no entry id repeats or changes; the statement balance of a page is that of the page before it plus the entries between; a page asked for again is the same page; an unknown cursor gets its error; a stopped feed gets its error and no empty page; the same instruction id gets the same answer.
 59. CH2 builds the channel store, intake, the backend balance check and the serving limit. CH3 builds the feed and its cursors. CH4 builds payment instructions, the idempotency record and the booking reference. CO2 builds the change of backend.
-
-### Changes to other documents
-
-60. When this ADR is accepted, these change in the same commit. An ADR that has been accepted by then is changed by amendment, otherwise in its text.
-    - Section 4.5 of [../overview.md](../overview.md) says "The cursor is the sequence number". It becomes: a cursor names a place in a feed by its sequence number and entry id (point 36). The same section lists, under payment instructions, "the entries each produced". It becomes: the entries a payment produced are found in the channel store by its booking references (point 4).
-    - ADR 0001 point 30 gains a pointer to points 18, 22, 28 and 47, which say what every backend must be able to do behind the port.
-    - The examples of append-only tables in ADR 0002 point 13 gain the records of point 50.
-    - ADR 0004 point 17 says that CH2 decides what intake does with an amount it cannot take. It gains a pointer to point 21.
-    - The boundary rule "The channel layer owns what it has sent" in `CLAUDE.md` names the payments module's store beside the channel layer's (point 2).
 
 ## Consequences
 

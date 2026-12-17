@@ -3,12 +3,13 @@ title: Overview
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-16
+updated: 2026-12-18
 related:
   - docs/README.md
   - docs/glossary.md
   - docs/roadmaps/README.md
   - docs/adr/README.md
+  - docs/adr/0005-the-channel-layer-owns-its-store.md
 ---
 
 # Overview
@@ -134,9 +135,9 @@ Statement entry ids, cursors, payment instructions and idempotency keys belong t
 
 What the store holds:
 
-- **Statement entries**: a sequence number that only grows, per account; an entry id the channel layer issues; a source reference into the backend. The cursor is the sequence number.
+- **Statement entries**: a sequence number that only grows, per account; an entry id the channel layer issues; a source reference into the backend. A cursor names a place in a feed by a sequence number and the entry id at it (ADR 0005 point 36).
 - **A statement balance for each sequence number**, added up in the channel layer's own order, not taken from a backend's running balance.
-- **Payment instructions**: idempotency key, payment id, state, the entries each produced.
+- **Payment instructions**: idempotency key, payment id, state, and the booking references of the bookings each asked for. The entries a payment produced are found in the channel store by its booking references (ADR 0005 point 4).
 - **Returns**: which entry returns which, by entry id.
 
 What follows:

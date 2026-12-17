@@ -12,6 +12,7 @@ related:
   - docs/adr/0001-modules-and-hosts.md
   - docs/adr/0003-clock-and-business-date.md
   - docs/adr/0004-money-currency-and-rounding.md
+  - docs/adr/0005-the-channel-layer-owns-its-store.md
 ---
 
 # Database and schema management
@@ -71,7 +72,7 @@ It does not settle the types for money (ADR 0004) or for dates and times (ADR 00
 10. A module connects only as its own module login, with a connection string of its own. So a host or a command has one connection string for each module it composes. A module login cannot create, alter or drop anything. Neither a host nor the migration tool has the owner login's password.
 11. Rights are granted by schema scripts, to one database role per module schema, and each module login is a member of its module's role. A role may read and write anywhere in its module schema. A schema script names roles, never logins.
 12. **Provisioning** creates the database with the settings of point 8, creates the four logins, and makes the owner login the owner of the database. It creates only what is missing: it drops and replaces nothing. It is the only step that needs an administrator of the instance. Locally and in tests it runs automatically, with the container's administrator. On the VPS it is run once, by hand, with an administrator credential that the bank does not keep in its configuration. The steps are in the CO1 runbook.
-13. Some tables are append-only by their spec: postings, posting lines and statement entries, for example. The script that creates such a table also denies update and delete on it to its module's role (`DENY`). So the ledger only appends because the database refuses anything else, not only because no code tries.
+13. Some tables are append-only by their spec: postings, posting lines, statement entries, and the records of what a payment instruction was and what it was answered (ADR 0005 point 50), for example. The script that creates such a table also denies update and delete on it to its module's role (`DENY`). So the ledger only appends because the database refuses anything else, not only because no code tries.
 
 ### Schema scripts
 

@@ -13,6 +13,7 @@ related:
   - docs/adr/0002-database-and-schema-management.md
   - docs/adr/0003-clock-and-business-date.md
   - docs/consumers/mywealth.md
+  - docs/adr/0005-the-channel-layer-owns-its-store.md
 ---
 
 # Money, currency and rounding
@@ -77,7 +78,7 @@ It does not settle any table or the shape of a posting (CL3), which currencies t
 16. An amount that reaches a module from outside it is taken exactly as it is, or refused. It is never rounded, cut or padded. It is refused when it has more decimal places than its currency (zeros at the end aside), when its currency is not in the table of point 3, or when its currency is not the currency of the account it is for.
 17. What "refused" means depends on where the amount came from:
     - In a request on the outward contract, the request is refused. ADR 0006 and CH1 say with which error.
-    - In an answer from a backend, the adapter fails for that item and does not repair it. CH2 says what intake does then. A backend that hands over a fraction of a cent has to be understood, not smoothed over.
+    - In an answer from a backend, the adapter fails for that item and does not repair it. Intake then stops at that item, and the feed stops (ADR 0005 point 21). A backend that hands over a fraction of a cent has to be understood, not smoothed over.
     - In a migration package, a stated cleansing rule decides (MG6). There is no silent fix.
 18. Only the code that calculated an amount may round it (points 23 to 25).
 
