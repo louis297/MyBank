@@ -13,6 +13,8 @@ public static class ArchitectureChecks
             .. SolutionCheck.Run(scan),
             .. ProjectLayoutCheck.Run(scan),
             .. TargetFrameworkCheck.Run(scan),
+            .. ReferenceDeclarationCheck.Run(scan),
+            .. AllowedReferenceCheck.Run(scan),
         ];
     }
 }

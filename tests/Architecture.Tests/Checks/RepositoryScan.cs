@@ -138,6 +138,10 @@ public static class RepositoryPaths
         string.Equals(fullPath, folder, StringComparison.Ordinal)
         || fullPath.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.Ordinal);
 
+    /// <summary>Splits an MSBuild list at ';' and drops empty pieces.</summary>
+    public static IEnumerable<string> SplitList(string value) =>
+        value.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+
     /// <summary>Reads a piece of a file as a path from <paramref name="folder"/>, with '/' and '\' both as separators.</summary>
     public static string? Resolve(string folder, string piece)
     {
