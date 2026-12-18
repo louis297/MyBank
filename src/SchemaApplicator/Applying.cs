@@ -37,6 +37,13 @@ public static class Applying
         await using var connection = await SqlServer.Open(ownerConnectionString, database: null, cancellationToken);
         var report = new Report();
 
+        var limit = lockLimit ?? DefaultLockLimit;
+        if (!await SqlServer.TakeLock(connection, LockResource, limit, cancellationToken))
+        {
+            throw new SchemaApplicatorException(
+                $"another run held the applying lock on the database for more than {limit.TotalSeconds:0.###} seconds; nothing was changed");
+        }
+
         var journal = await ReadJournal(connection, cancellationToken);
         var problems = Check(scripts, journal);
         if (problems.Count > 0)
