@@ -5,6 +5,9 @@
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
   <ItemGroup>
+    <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.2" />
+    <PackageVersion Include="Aspire.Hosting.SqlServer" Version="17.0.2" />
     <!-- Pinned past the release Microsoft.Data.SqlClient 8.0.0 asks for, which has a known vulnerability. -->
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="8.0.0" />

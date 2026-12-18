@@ -11,6 +11,7 @@
     <Project Path="src/ServiceDefaults/MyBank.ServiceDefaults.csproj" />
     <Project Path="src/BankApi/MyBank.BankApi.csproj" />
     <Project Path="src/BankWorker/MyBank.BankWorker.csproj" />
+    <Project Path="src/AppHost/MyBank.AppHost.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Architecture.Tests/MyBank.Architecture.Tests.csproj" />
