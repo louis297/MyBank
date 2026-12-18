@@ -52,7 +52,7 @@ The items are decided when the roadmap is written. These lists only show where t
 ### LG: Legacy bank
 
 - LG1 Fineract running locally: compose file, pinned version, restart on boot, database backup. The image name, version and start-up settings are checked against Fineract's own documentation.
-- LG2 Reference data: currencies, chart of accounts, deposit products, how a New Zealand account number is held in Fineract.
+- LG2 Reference data: currencies, chart of accounts, deposit products, how a New Zealand account number is held in Fineract. Fineract sets decimal places for each deposit product, not for each currency, so every product is given the decimal places of its currency (ADR 0004 point 3). With any other setting Fineract would hand the channel layer amounts that it refuses.
 - LG3 The generator: customers, accounts and daily business from a seed, including the corporate accounts (NZD and USD) a consumer will use.
 - LG4 Advancing the business date: running Fineract's own end-of-day jobs, many days in a row.
 - LG5 Independent control reports: counts, sums and the trial balance from Fineract's own GL and reports. These are the later source of control totals.
