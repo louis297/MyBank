@@ -23,9 +23,9 @@ Read in this order: this file → [glossary](glossary.md) → the open roadmap �
 
 - **Stage:** bootstrap.
 - **Open roadmap:** [SK: Solution skeleton](roadmaps/sk-solution-skeleton.md). Its items are agreed. The choices it leaves open are made in its specs.
-- **Open spec:** none. There is nothing to implement.
+- **Open spec:** [SK1](features/sk1-solution-and-reference-checks.md), in `review`. It is not accepted, so there is nothing to implement.
 - **Now:** the six foundation ADRs listed in [adr/README.md](adr/README.md), written and changed as one set, and accepted when the set is stable. The SK specs may be written meanwhile. None is accepted before the ADRs it cites.
-- **Next:** the SK1 spec. After SK closes, the Legacy bank roadmap (LG). See [roadmaps/README.md](roadmaps/README.md).
+- **Next:** the user reads the SK1 spec; ADR 0001 is accepted before it. After SK closes, the Legacy bank roadmap (LG). See [roadmaps/README.md](roadmaps/README.md).
 - **Recently landed:** none.
 
 This section is updated in the same change that opens or closes a roadmap, accepts a spec, or lands one.
@@ -54,7 +54,7 @@ docs/
 
 A folder is created when its first file lands. A new top-level folder under `docs/` needs a row in this table in the same change.
 
-`features/` is empty until the first SK spec is written. `contracts/` is empty until CH1.
+`contracts/` is empty until CH1.
 
 ## Front matter
 

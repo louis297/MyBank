@@ -13,6 +13,7 @@ related:
   - docs/adr/0002-database-and-schema-management.md
   - docs/adr/0003-clock-and-business-date.md
   - docs/adr/0004-money-currency-and-rounding.md
+  - docs/features/sk1-solution-and-reference-checks.md
 ---
 
 # SK: Solution skeleton
@@ -140,8 +141,8 @@ The lists of members that ADR 0003 point 7 and ADR 0004 point 39 call "kept with
 | 3 | **Where each check of the architecture test is built.** ADR 0001 point 44 lists every check and says the test exists "from the solution skeleton on". The checks on project files are built in SK1 and the checks on code in SK4. The check of table ownership (ADR 0002 point 33) is built with the first table, because until then there is no script with a table and no `DbContext`. ADR 0001 point 44 and ADR 0002 point 33 say so. | Decided 2026-12-18. |
 | 4 | **SK4 inside SK, or later.** The code checks could wait for the first business code (CH2 or CL1). They are built in SK: ADR 0001 point 44 asks for them from the skeleton on, and the first business spec should not also carry the reading of code. | Decided 2026-12-18. |
 | 5 | **References of an empty project.** None. A reference is declared in the change that first uses it, the hosts' references to the modules included. The checks are proved by principle 4, not by the references the real solution happens to have. | Decided 2026-12-18. |
-| 6 | **Build files.** The file that pins the SDK, the shared properties (nullable reference types on, warnings as errors), central package versions, and the format of the solution file. | Open. The SK1 spec decides. |
-| 7 | **CI.** GitHub Actions, since the repository is hosted on GitHub; one workflow, on every push and pull request; SQL Server as a container of the job (ADR 0002 point 26). **`master` takes no change that CI has not passed.** That is kept by a setting of the repository, outside git, which the user switches on once SK1's workflow exists. The SK1 spec says what the setting requires. | Decided 2026-12-18. |
+| 6 | **Build files.** The file that pins the SDK, the shared properties (nullable reference types on, warnings as errors), central package versions, and the format of the solution file. | Decided in the SK1 spec: SK1 R1 and R3 to R5. |
+| 7 | **CI.** GitHub Actions, since the repository is hosted on GitHub; one workflow, on every push and pull request; SQL Server as a container of the job (ADR 0002 point 26). **`master` takes no change that CI has not passed.** That is kept by a setting of the repository, outside git, which the user switches on once SK1's workflow exists. SK1 R11 and R12 say what the workflow runs and what the setting requires. | Decided 2026-12-18. |
 | 8 | **How the architecture test reads code.** ADR 0001 says it reads project files for references and assemblies for the `Domain` rule. For a clock member or a string literal it can read the compiled assemblies or the source. | Open. The SK4 spec decides. |
 | 9 | **The schema journal and the first script.** The schema applicator creates the journal itself, before the first script, and script `0001` creates the module schemas and the roles, the journal reader among them. | Decided 2026-12-18. The SK2 spec fixes the details. |
 | 10 | **Reset.** A verb of the schema applicator that needs the administrator's connection string. The VPS configuration never holds one (ADR 0002 point 12), so a reset cannot be run there by a wrong setting alone. | Decided 2026-12-18. The SK2 spec fixes the details. |
@@ -162,7 +163,7 @@ A spec is written when the item before it is close to landed, except that the SK
 
 | Item | Spec | State |
 |---|---|---|
-| SK1 Solution, projects and the reference checks | Not written | Not started |
+| SK1 Solution, projects and the reference checks | [sk1-solution-and-reference-checks.md](../features/sk1-solution-and-reference-checks.md), in `review` | Spec draft |
 | SK2 Schema applicator and the test database | Not written | Not started |
 | SK3 Hosts and the local run | Not written | Not started |
 | SK4 The code checks of the architecture test | Not written | Not started |
@@ -173,9 +174,9 @@ States: not started, spec draft, spec accepted, landed.
 
 | Item | Document | Change |
 |---|---|---|
-| SK1 | [../adr/0001-modules-and-hosts.md](../adr/0001-modules-and-hosts.md) | Point 44, if row 3 of section 7 is agreed. Point 5, only if a project turns out not to be created here. |
-| SK1 | Root `README.md` | How to build and how to run the tests. |
-| SK2 | [../adr/0002-database-and-schema-management.md](../adr/0002-database-and-schema-management.md) | Point 33, if row 3 of section 7 is agreed. Whatever building the applicator and `Testing` shows to be wrong or missing in points 12, 19 to 21 and 25 to 31. |
+| SK1 | [../adr/0001-modules-and-hosts.md](../adr/0001-modules-and-hosts.md) | Point 5, only if a project turns out not to be created here. |
+| SK1 | Root `README.md`, `CLAUDE.md` | How to build and how to run the tests. The working rule that `master` is reached only through a pull request CI has passed (SK1 R12). |
+| SK2 | [../adr/0002-database-and-schema-management.md](../adr/0002-database-and-schema-management.md) | Whatever building the applicator and `Testing` shows to be wrong or missing in points 12, 19 to 21 and 25 to 31. |
 | SK2 | Root `README.md` | The test server, `MYBANK_TEST_SQLSERVER`, and the tmpfs image. |
 | SK3 | [../overview.md](../overview.md) | Section 4.1, the row on telemetry; section 6, the row on local ports. |
 | SK3 | Root `README.md` | How to start the bank locally, the local ports, how to reset the database. |
