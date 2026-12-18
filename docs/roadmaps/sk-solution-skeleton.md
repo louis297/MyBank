@@ -30,7 +30,7 @@ The rows of section 7 marked "Open" are small choices. Each is made in the spec 
 
 **Are the prerequisites in place?** Not yet.
 
-- The six foundation ADRs are in `review`. A spec is not `accepted` before the ADRs it relies on (section 7, row 2). SK1 relies on ADR 0001; SK2 and SK3 on ADR 0001 and ADR 0002; SK4 on ADR 0001, ADR 0003 and ADR 0004. Nothing here relies on ADR 0005 or ADR 0006.
+- ADR 0001 is `accepted`. The other five foundation ADRs are in `review`. A spec is not `accepted` before the ADRs it relies on (section 7, row 2). SK1 relies on ADR 0001; SK2 and SK3 on ADR 0001 and ADR 0002; SK4 on ADR 0001, ADR 0003 and ADR 0004. Nothing here relies on ADR 0005 or ADR 0006.
 - The roadmap and its specs can be written while the ADRs are in `review`. What a spec finds wrong in an ADR is put right in the ADR's own text. Until SK closes that holds for an `accepted` ADR too (section 7, row 18).
 - A machine that builds and tests the skeleton needs the .NET SDK of ADR 0001 point 2 and Docker, and nothing else.
 

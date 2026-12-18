@@ -1,6 +1,6 @@
 ---
 title: Modules and hosts
-status: review
+status: accepted
 language: en
 created: 2026-12-16
 updated: 2026-12-18
