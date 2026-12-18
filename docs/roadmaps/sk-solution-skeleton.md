@@ -29,10 +29,10 @@ The rows of section 7 marked "Open" are small choices. Each is made in the spec 
 
 **Why a roadmap and not a plain step of bootstrap.** The skeleton holds code with logic: the schema applicator, the architecture test, the library that gives tests a database, the check a host makes when it starts. That code is built test-first, and test-first work is built from an `accepted` spec. A spec belongs to an item, and an item to a roadmap. The foundation ADRs say what the skeleton must contain. They do not say where one piece stops and the next begins, in what order, or which tests prove it.
 
-**Are the prerequisites in place?** Not yet.
+**Are the prerequisites in place?** Yes.
 
-- ADR 0001 is `accepted`. The other five foundation ADRs are in `review`. A spec is not `accepted` before the ADRs it relies on (section 7, row 2). SK1 relies on ADR 0001; SK2 on ADR 0001 and ADR 0002, and on ADR 0003 point 8 and ADR 0004 point 14 for the column types its script tests forbid; SK3 on ADR 0001 and ADR 0002; SK4 on ADR 0001, ADR 0003 and ADR 0004. Nothing here relies on ADR 0005 or ADR 0006.
-- The roadmap and its specs can be written while the ADRs are in `review`. What a spec finds wrong in an ADR is put right in the ADR's own text. Until SK closes that holds for an `accepted` ADR too (section 7, row 18).
+- The six foundation ADRs are `accepted`. A spec is not `accepted` before the ADRs it relies on (section 7, row 2). SK1 relies on ADR 0001; SK2 on ADR 0001 and ADR 0002, and on ADR 0003 point 8 and ADR 0004 point 14 for the column types its script tests forbid; SK3 on ADR 0001 and ADR 0002; SK4 on ADR 0001, ADR 0003 and ADR 0004. Nothing here relies on ADR 0005 or ADR 0006.
+- What a spec finds wrong in an ADR is put right in the ADR's own text. Until SK closes that holds for an `accepted` ADR (section 7, row 18).
 - A machine that builds and tests the skeleton needs the .NET SDK of ADR 0001 point 2 and Docker, and nothing else.
 
 ## 2. Starting point
@@ -138,7 +138,7 @@ The lists of members that ADR 0003 point 7 and ADR 0004 point 39 call "kept with
 | # | Topic | State |
 |---|---|---|
 | 1 | The solution skeleton is planned as a roadmap, with the prefix `SK`, though it is part of bootstrap. | Decided 2026-12-18. |
-| 2 | **What must be accepted first.** A spec is not `accepted` before each ADR it cites is `accepted`. So ADR 0001 comes before SK1, ADR 0002 before SK2 and SK3, ADR 0003 and ADR 0004 before SK2 and SK4. SK2 cites the last two for single points only (SK2 R37 and R38), and that counts. ADR 0005 and ADR 0006 can follow later. | Decided 2026-12-18. |
+| 2 | **What must be accepted first.** A spec is not `accepted` before each ADR it cites is `accepted`. So ADR 0001 comes before SK1, ADR 0002 before SK2 and SK3, ADR 0003 and ADR 0004 before SK2 and SK4. SK2 cites the last two for single points only (SK2 R37 and R38), and that counts. All six are `accepted`. | Decided 2026-12-18. |
 | 3 | **Where each check of the architecture test is built.** ADR 0001 point 44 lists every check and says the test exists "from the solution skeleton on". The checks on project files are built in SK1 and the checks on code in SK4. The check of table ownership (ADR 0002 point 33) is built with the first table, because until then there is no script with a table and no `DbContext`. ADR 0001 point 44 and ADR 0002 point 33 say so. | Decided 2026-12-18. |
 | 4 | **SK4 inside SK, or later.** The code checks could wait for the first business code (CH2 or CL1). They are built in SK: ADR 0001 point 44 asks for them from the skeleton on, and the first business spec should not also carry the reading of code. | Decided 2026-12-18. |
 | 5 | **References of an empty project.** None. A reference is declared in the change that first uses it, the hosts' references to the modules included. The checks are proved by principle 4, not by the references the real solution happens to have. | Decided 2026-12-18. |
@@ -158,7 +158,7 @@ The lists of members that ADR 0003 point 7 and ADR 0004 point 39 call "kept with
 
 ## 8. Order and tracking
 
-SK1, then SK2, then SK3. SK2 needs the solution of SK1. SK3 needs the schema applicator of SK2. SK4 needs only SK1 and can be built at any point after it; it is last because ADR 0003 and ADR 0004 may be accepted later than ADR 0001 and ADR 0002.
+SK1, then SK2, then SK3. SK2 needs the solution of SK1. SK3 needs the schema applicator of SK2. SK4 needs only SK1 and can be built at any point after it; it is placed last.
 
 A spec is written when the item before it is close to landed, except that the SK1 spec is written first and the SK2 spec may be written while SK1 is built.
 

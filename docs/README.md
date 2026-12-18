@@ -24,8 +24,8 @@ Read in this order: this file → [glossary](glossary.md) → the open roadmap �
 - **Stage:** bootstrap.
 - **Open roadmap:** [SK: Solution skeleton](roadmaps/sk-solution-skeleton.md). Its items are agreed. The choices it leaves open are made in its specs.
 - **Open spec:** [SK2](features/sk2-schema-applicator-and-test-database.md), in `review`. It is not accepted, so there is nothing to implement.
-- **Now:** the six foundation ADRs listed in [adr/README.md](adr/README.md), written and changed as one set. ADR 0001 is `accepted`; the other five are in `review`. The SK specs may be written meanwhile. None is accepted before the ADRs it cites.
-- **Next:** the user switches on the ruleset on `master` that SK1 R12 asks for, now that `build-and-test` has passed. Then the user reads the SK2 spec; ADR 0002 is accepted before it. After SK closes, the Legacy bank roadmap (LG). See [roadmaps/README.md](roadmaps/README.md).
+- **Now:** the SK2 spec, waiting for the user to read it. The six foundation ADRs listed in [adr/README.md](adr/README.md) are all `accepted`, so every ADR an SK spec cites is in place.
+- **Next:** the user switches on the ruleset on `master` that SK1 R12 asks for, now that `build-and-test` has passed. Once the SK2 spec is accepted, SK2 is built. After SK closes, the Legacy bank roadmap (LG). See [roadmaps/README.md](roadmaps/README.md).
 - **Recently landed:** [SK1](features/sk1-solution-and-reference-checks.md), the solution, the empty module projects, the architecture test's checks on project files, and CI.
 
 This section is updated in the same change that opens or closes a roadmap, accepts a spec, or lands one.
