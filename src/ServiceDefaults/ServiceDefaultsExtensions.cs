@@ -25,6 +25,7 @@ public static class ServiceDefaultsExtensions
                 timeout: DatabaseHealthCheck.Limit));
         }
 
+        Telemetry.Add(builder, serviceName);
         return builder;
     }
 
