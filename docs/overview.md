@@ -3,7 +3,7 @@ title: Overview
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-18
+updated: 2026-12-19
 related:
   - docs/README.md
   - docs/glossary.md
@@ -89,7 +89,7 @@ Each row was decided in discussion before the repository started. "Fixed by" nam
 | A modular monolith. The system is divided by what each part of the bank does, not by technical layer, and is deployed together. The new core is one module made of core projects, with the ledger at the bottom. | ADR 0001 |
 | Module boundaries are kept in code by project references and checked by an architecture test from the first day. After cutover, deleting the Fineract adapter and `legacy/` must need no change in `Core.*`. | ADR 0001 |
 | The schema is a set of numbered SQL scripts applied by a schema applicator. No EF migrations. | ADR 0002 |
-| Telemetry goes out over OTLP to a configured endpoint. | With the first item that needs it |
+| Telemetry goes out over OTLP to a configured endpoint. | SK3 |
 
 ### 4.2 Region: generic kernel, New Zealand at the edge
 
@@ -211,7 +211,7 @@ Fineract runs only on the local machine; its data is migrated to the new core on
 | Root namespace and database name | Follow the repository name. | ADR 0001, ADR 0002 |
 | Test framework | NUnit | ADR 0001 |
 | Language of the legacy tooling | .NET. It reaches Fineract only through its API or its database. | ADR 0001 |
-| Local ports | A fixed range, written in the root `README.md`. | With the solution skeleton |
+| Local ports | A fixed range, written in the root `README.md`: `14400` to `14499`. | SK3 |
 
 ## 7. Later candidates
 

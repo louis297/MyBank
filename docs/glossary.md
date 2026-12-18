@@ -3,7 +3,7 @@ title: Glossary
 status: draft
 language: en
 created: 2026-12-16
-updated: 2026-12-18
+updated: 2026-12-19
 related:
   - docs/README.md
   - docs/consumers/mywealth.md
@@ -41,6 +41,9 @@ The terms every document, commit and identifier in this repository uses. One row
 | Internal event | A fact one module publishes for modules that reference it, delivered inside the system through the outbox. | Part of the outward contract. Nothing is pushed to a consumer. |
 | Outbox | The record of internal events a module writes in its own module schema, in the same transaction as the change each event reports, for delivery afterwards. Delivery is at least once. | A message broker, and not an idempotency record. |
 | Host | A running process. There are two: `bank-api` and `bank-worker`. | A project or a module. |
+| AppHost | The program (`AppHost`) that starts the local run: a SQL Server container, then the schema applicator, then the two hosts. A development tool. | A host, in spite of its name. It is never deployed, and a host needs no AppHost in order to start. |
+| Local run | The bank on a developer's machine, started by the AppHost, with a SQL Server container and a database `MyBank` of its own. | A test run, which uses a test server. Not the VPS. |
+| Health check | A route of a host that says whether the host can do its work now: `/alive` for the process, `/health` for what the host depends on. | Part of the outward contract. Not the start-up check, which is made once, before the host listens. |
 | Architecture test | The test that checks the references between projects against the allow-list in the ADR on modules and hosts, that domain code does no I/O, that no project maps, or names in SQL, a table the project does not own, that business code does not read the operating system's clock, and that it neither puts an amount through binary floating point nor rounds one outside `Primitives`. | A test of behaviour. |
 | Legacy tooling | The tools in `legacy/` that run and fill Fineract: the compose file, reference data, the generator, the control reports. | Part of the bank. It references nothing under `src/`. |
 | Migration tool | The command that extracts from the legacy core, transforms, packages and loads into the new core. It runs and exits. | A schema tool. See "Migration". |
@@ -52,6 +55,7 @@ The terms every document, commit and identifier in this repository uses. One row
 | Schema script | A numbered SQL file in `database/schema/`, owned by one project or by the database as a whole. The set of them is the truth about the database schema. Once on `master` it never changes. | An EF migration, and not a fix to business data. |
 | Schema applicator | The command (`SchemaApplicator`) that provisions the bank's database and applies schema scripts in order, each one once, refusing a script that has changed since it was applied. | The migration tool. Not run by a host. |
 | Schema journal | The table in which the schema applicator records each schema script it has applied, with a hash of its text. | The outbox, and not a record of business data. |
+| Start-up check | The check a host, and the migration tool, makes before it starts: the schema journal names exactly the schema scripts its build carries, with the same hashes. A host that finds a difference does not start. | Applying. The check changes nothing. Not a health check either. |
 | Provisioning | Creating the bank's database, with its settings, and the bank's logins on a SQL Server instance. The only step that needs an administrator of the instance. | Applying schema scripts. |
 | Owner login | The login that owns the bank's database (`mybank_owner`). The schema applicator, backup and restore connect as it. | A login a host uses, or an administrator of the instance. |
 | Module login | The login a module connects to the database as. It may read and write only in its own module schema, may read the schema journal, and may not change the schema. | The owner login, and not a credential of a corporate customer. |

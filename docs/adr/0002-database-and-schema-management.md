@@ -3,7 +3,7 @@ title: Database and schema management
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-18
+updated: 2026-12-19
 related:
   - docs/README.md
   - docs/glossary.md
@@ -50,7 +50,7 @@ It does not settle the types for money (ADR 0004) or for dates and times (ADR 00
 4. The bank has one database, named `MyBank`, both on the local machine and on the VPS. Databases made for tests have other names (point 28).
 5. On the VPS, `MyBank` is on the SQL Server instance that already runs there for other systems. The bank does not start, configure or upgrade that instance. It reaches the instance through configured connection strings, like any service it does not own.
 6. On any instance, the bank adds its own database and logins (point 9) and nothing else. It changes no setting of the whole instance, and uses no cross-database query, linked server or other object outside its database. So the bank can move to an instance of its own: restore a backup there, provision its logins, and change its connection strings.
-7. Locally, the AppHost starts a SQL Server container for the bank alone, with a data volume, so that the local database survives a restart. No other system uses this container. Before it starts the hosts, the AppHost runs the schema applicator (point 19) to completion, first provisioning and then applying.
+7. Locally, the AppHost starts a SQL Server container for the bank alone, with a data volume, so that the local database survives a restart, and with the limit on its memory that a test server has (point 26). No other system uses this container. Before it starts the hosts, the AppHost runs the schema applicator (point 19) to completion, first provisioning and then applying. When it is asked for a reset (point 37), it runs the applicator's reset in their place. The passwords of the container's administrator and of the four logins are made at random on the developer's machine and kept there, outside the repository.
 
 ### Database settings
 
@@ -71,7 +71,7 @@ It does not settle the types for money (ADR 0004) or for dates and times (ADR 00
    | `mybank_channels` | The channel layer | Read and write in the `channels` module schema only, and read the schema journal (point 21). |
    | `mybank_payments` | The payments module | Read and write in the `payments` module schema only, and read the schema journal (point 21). |
 
-10. A module connects only as its own module login, with a connection string of its own. So a host or a command has one connection string for each module it composes. A module login cannot create, alter or drop anything. Neither a host nor the migration tool has the owner login's password.
+10. A module connects only as its own module login, with a connection string of its own. So a host or a command has one connection string for each module it composes. Both hosts compose the same modules (ADR 0001 point 23), so both hold the same three, from the solution skeleton on: until a module is composed, its connection string serves the start-up check (point 21) and the host's health check. A module login cannot create, alter or drop anything. Neither a host nor the migration tool has the owner login's password or an administrator's: a host that finds either connection string in its configuration does not start.
 11. Rights are granted by schema scripts, to one database role per module schema, and each module login is a member of its module's role. A role may read and write anywhere in its module schema. A schema script names roles, never logins, and a script owned by a project grants and denies only to its own module's role. One more role may read the schema journal and nothing else in `dbo`, and every module login is a member of it (point 21). That is the only right a module login has outside its own module schema.
 12. **Provisioning** creates the database with the settings of point 8, creates the four logins, and makes the owner login the owner of the database. It creates only what is missing: it drops and replaces nothing. A database that already exists is checked and not changed: if a setting of point 8 or its owner differs, provisioning stops and says which. It is the only step that needs an administrator of the instance. Locally and in tests it runs automatically, with the container's administrator. On the VPS it is run once, by hand, with an administrator credential that the bank does not keep in its configuration. The steps are in the CO1 runbook.
 13. Some tables are append-only by their spec: postings, posting lines, statement entries, and the records of what a payment instruction was and what it was answered (ADR 0005 point 50), for example. The script that creates such a table also denies update and delete on it to its module's role (`DENY`). So the ledger only appends because the database refuses anything else, not only because no code tries.
@@ -103,7 +103,7 @@ It does not settle the types for money (ADR 0004) or for dates and times (ADR 00
     - It holds a lock in the database while it works, so two runs cannot interleave.
     - When no script is new it changes nothing, so it is safe to run at any time.
     - Last, it makes sure that each module login has a user in the database, and that the user is a member of its module's role and of the role that may read the schema journal.
-21. Only the schema applicator changes the schema: not a host, not the migration tool, not a test. The hosts do not run the applicator when they start. On the VPS a deploy stops both hosts, takes a backup, runs the applicator, and starts the new build. So a script has to work only with the build it ships in, not with the build before it. While the hosts are stopped the bank is unavailable, and a consumer treats that as a normal state. Each host, and the migration tool, checks when it starts that the schema journal names exactly the scripts its build carries, with the same hashes, and does not start if it does not. For this it references `SchemaApplicator` and uses it only to read the scripts.
+21. Only the schema applicator changes the schema: not a host, not the migration tool, not a test. The hosts do not run the applicator when they start. On the VPS a deploy stops both hosts, takes a backup, runs the applicator, and starts the new build. So a script has to work only with the build it ships in, not with the build before it. While the hosts are stopped the bank is unavailable, and a consumer treats that as a normal state. Each host, and the migration tool, makes a **start-up check**: before it starts, it compares the schema journal with the scripts its build carries, and it does not start unless the journal names exactly those scripts, with the same hashes. The check is part of `SchemaApplicator`, which knows the journal and carries the scripts. A host references `SchemaApplicator` for this check and uses nothing else of it. The check reads the journal as each module login the host holds (point 10), and changes nothing.
 
 ### How code reaches the database
 
