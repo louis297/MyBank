@@ -1,0 +1,136 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text.Json;
+using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Logging;
+using MyBank.ServiceDefaults.Tests.Support;
+using MyBank.Testing;
+
+namespace MyBank.ServiceDefaults.Tests;
+
+/// <summary>SK3 R7 and R8: the two health checks, and the database checks behind /health.</summary>
+public sealed class HealthCheckTests
+{
+    private static readonly string[] CheckNames = ["database:core", "database:channels", "database:payments"];
+
+    [Test]
+    public async Task Health_answers_200_with_three_healthy_checks_in_order_as_json_and_not_to_be_stored()
+    {
+        var database = await TestRun.SharedDatabase();
+        await using var program = await SmallProgram.Start("test-host", Strings(database));
+
+        using var response = await program.Client.GetAsync("/health");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(response.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/json"));
+        Assert.That(response.Headers.GetValues("Cache-Control"), Is.EqualTo(new[] { "no-store" }));
+        var body = await Body(response);
+        Assert.That(body.Status, Is.EqualTo("healthy"));
+        Assert.That(body.Checks, Is.EqualTo(CheckNames.Select(name => (name, "healthy"))));
+    }
+
+    [Test]
+    public async Task Alive_answers_200_healthy_with_no_check()
+    {
+        var database = await TestRun.SharedDatabase();
+        await using var program = await SmallProgram.Start("test-host", Strings(database));
+
+        using var response = await program.Client.GetAsync("/alive");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(response.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/json"));
+        Assert.That(response.Headers.GetValues("Cache-Control"), Is.EqualTo(new[] { "no-store" }));
+        var body = await Body(response);
+        Assert.That(body.Status, Is.EqualTo("healthy"));
+        Assert.That(body.Checks, Is.Empty);
+    }
+
+    [Test]
+    public async Task With_a_wrong_password_for_payments_health_answers_503_and_only_that_check_is_unhealthy()
+    {
+        var database = await TestRun.SharedDatabase();
+        const string wrongPassword = "WrongPassword123";
+        var payments = new SqlConnectionStringBuilder(database.Payments) { Password = wrongPassword }.ConnectionString;
+        await using var program = await SmallProgram.Start(
+            "test-host", SmallProgram.ModuleConnectionStrings(database.Core, database.Channels, payments));
+
+        using var response = await program.Client.GetAsync("/health");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+        var text = await response.Content.ReadAsStringAsync();
+        var body = Parse(text);
+        Assert.That(body.Status, Is.EqualTo("unhealthy"));
+        Assert.That(body.Checks, Is.EqualTo(new[]
+        {
+            ("database:core", "healthy"),
+            ("database:channels", "healthy"),
+            ("database:payments", "unhealthy"),
+        }));
+        AssertHoldsNothingElse(text);
+        Assert.That(text, Does.Not.Contain("mybank_").And.Not.Contain(wrongPassword).And.Not.Contain("18456"));
+        Assert.That(
+            program.Logs.Entries.Where(entry => entry.Level == LogLevel.Warning).Select(entry => entry.Message),
+            Has.Some.Contain("database:payments").And.Contain("18456"));
+    }
+
+    [Test]
+    public async Task With_a_server_that_does_not_answer_health_answers_503_with_three_unhealthy_checks_and_alive_still_200()
+    {
+        var port = FreeLoopbackPort();
+        await using var program = await SmallProgram.Start(
+            "test-host", SmallProgram.ModuleConnectionStrings(At(port, "mybank_core"), At(port, "mybank_channels"), At(port, "mybank_payments")));
+
+        using var health = await program.Client.GetAsync("/health");
+        using var alive = await program.Client.GetAsync("/alive");
+
+        Assert.That(health.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+        var body = await Body(health);
+        Assert.That(body.Status, Is.EqualTo("unhealthy"));
+        Assert.That(body.Checks, Is.EqualTo(CheckNames.Select(name => (name, "unhealthy"))));
+        Assert.That(alive.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+    }
+
+    private static Dictionary<string, string?> Strings(TestDatabase database) =>
+        SmallProgram.ModuleConnectionStrings(database.Core, database.Channels, database.Payments);
+
+    private static async Task<(string Status, IReadOnlyList<(string Name, string Status)> Checks)> Body(HttpResponseMessage response) =>
+        Parse(await response.Content.ReadAsStringAsync());
+
+    private static (string Status, IReadOnlyList<(string Name, string Status)> Checks) Parse(string text)
+    {
+        using var document = JsonDocument.Parse(text);
+        var root = document.RootElement;
+        var checks = root.GetProperty("checks").EnumerateArray()
+            .Select(check => (check.GetProperty("name").GetString()!, check.GetProperty("status").GetString()!))
+            .ToList();
+        return (root.GetProperty("status").GetString()!, checks);
+    }
+
+    /// <summary>The body has the fields of the wire shape and no other.</summary>
+    private static void AssertHoldsNothingElse(string text)
+    {
+        using var document = JsonDocument.Parse(text);
+        var root = document.RootElement;
+        Assert.That(root.EnumerateObject().Select(property => property.Name), Is.EquivalentTo(new[] { "status", "checks" }));
+        foreach (var check in root.GetProperty("checks").EnumerateArray())
+        {
+            Assert.That(check.EnumerateObject().Select(property => property.Name), Is.EquivalentTo(new[] { "name", "status" }));
+        }
+    }
+
+    private static string At(int port, string login) => new SqlConnectionStringBuilder
+    {
+        DataSource = $"tcp:127.0.0.1,{port}",
+        InitialCatalog = "MyBank",
+        UserID = login,
+        Password = "NotARealPassword1",
+        TrustServerCertificate = true,
+    }.ConnectionString;
+
+    private static int FreeLoopbackPort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+}
