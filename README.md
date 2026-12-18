@@ -6,7 +6,7 @@ A demo core banking system, built in the open to practise three things:
 2. **Integration**: a long-lived channel layer that serves corporate customers a statement feed and accepts payment instructions, contract-first.
 3. **Data migration**: moving from a legacy core that someone else designed ([Apache Fineract](https://fineract.apache.org/)) to a new core, and cutting over while a connected consumer keeps working.
 
-> **Status: bootstrap.** The solution skeleton is being built: the solution, its empty module projects, the architecture test, the schema applicator and the test database exist, with no business code yet. The design is in [`docs/`](docs/README.md); after the skeleton comes the first roadmap.
+> **Status: bootstrap.** The solution skeleton is being built: the solution, its empty module projects, the architecture test, the schema applicator, the test database, the two hosts and the AppHost that starts the bank locally exist, with no business code yet. The design is in [`docs/`](docs/README.md); after the skeleton comes the first roadmap.
 
 ## Build and test
 
@@ -36,6 +36,57 @@ tests/test-server/remove.sh                                      # remove it, an
 With `MYBANK_TEST_SQLSERVER_TMPFS=1` set when the container is made, `start.sh` builds an image of its own that keeps all of the server's files in memory, on a tmpfs of at most 8 GB, so that tests do not write their databases to the disk. Microsoft does not support this: it is for test data on a developer's machine only, and everything in it is lost when the container stops. CI never uses it.
 
 The SQL Server image is named once, in [`database/sqlserver-image`](database/sqlserver-image). The schema scripts are in [`database/schema/`](database/schema).
+
+## Run the bank locally
+
+You need the .NET SDK and Docker. The AppHost (`src/AppHost`) is an Aspire AppHost: `dotnet run` hands it to the Aspire CLI, which brings the dashboard. An `aspire` on your `PATH` of the same Aspire release as the AppHost's packages is used; without one, the build fetches that release through `dnx`.
+
+```sh
+dotnet run --project src/AppHost               # start the bank
+dotnet run --project src/AppHost -- --reset    # start it with the database dropped and built again
+```
+
+The AppHost starts, in order: `sqlserver`, a SQL Server container with the volume `mybank-sqlserver-data`; `schema-provision` and `schema-apply`, the schema applicator; then `bank-api` and `bank-worker`, once the schema steps have exited with `0`. When a step fails, nothing after it starts. Stopping the AppHost (Ctrl+C) removes the container and keeps the volume.
+
+Everything the local run starts listens on the loopback interface, over plain HTTP where it speaks HTTP:
+
+| Port | Who listens |
+|---|---|
+| `14400` | The Aspire dashboard |
+| `14401` | The dashboard's OTLP endpoint, where the hosts send their telemetry |
+| `14402` | The AppHost's resource service, which the dashboard reads |
+| `14410` | `bank-api` |
+| `14411` | `bank-worker` |
+| `14433` | The SQL Server of the local run |
+
+**The dashboard** is at <http://localhost:14400>. To sign in, open the link with a token that the AppHost prints when it starts (`aspire ps` prints it again). Each host answers `GET /alive` and `GET /health` at its port.
+
+**Reset.** `--reset` drops the database `MyBank` and builds it again from the schema scripts, and keeps the logins and their passwords. To throw everything away, stop the AppHost and remove the volume; the next start provisions an empty server:
+
+```sh
+docker volume rm mybank-sqlserver-data
+```
+
+**Local passwords.** The administrator's password and those of the four logins are made at random on the first start, and kept outside the repository in the secrets store that Aspire keeps for the AppHost: `~/.aspire/secrets/<UserSecretsId>/Development.json`, where the id is the one in `src/AppHost/MyBank.AppHost.csproj`. To read one:
+
+```sh
+aspire secret list --apphost src/AppHost
+aspire secret get Parameters:mybank-core-password --apphost src/AppHost
+```
+
+The keys are `Parameters:sqlserver-sa-password` (the administrator, `sa`) and `Parameters:mybank-owner-password`, `-core-`, `-channels-` and `-payments-`. If the store is lost, the logins in the volume keep the old passwords and the schema steps or the hosts fail to sign in: remove the volume, and the next start provisions the server with new ones.
+
+### A host without the AppHost
+
+A host starts from its configuration alone: environment variables, command-line arguments, and the `appsettings.json` of its own build output. It needs:
+
+| Variable | Holds |
+|---|---|
+| `ConnectionStrings__Core`, `ConnectionStrings__Channels`, `ConnectionStrings__Payments` | One connection string for each module login (`mybank_core`, `mybank_channels`, `mybank_payments`), each with its password, all three to the same database. |
+| `ASPNETCORE_URLS` | Where to listen, over plain HTTP, for example `http://127.0.0.1:14410`. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` (optional) | Where to send telemetry over OTLP, with `OTEL_EXPORTER_OTLP_PROTOCOL` and `OTEL_EXPORTER_OTLP_HEADERS` if needed. Without it, the host sends none. |
+
+A host never holds the owner's or the administrator's connection string (`ConnectionStrings__Owner`, `ConnectionStrings__Admin`). Before it listens, it checks that the schema journal names exactly the scripts its build carries. It exits with `2` when its configuration is wrong, with `1` when the check refuses or it cannot start, and with `0` when it is asked to stop.
 
 ## How it fits together
 
