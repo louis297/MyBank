@@ -69,6 +69,16 @@ public sealed class OwnNames : IAsyncDisposable
         CREATE ROLE schema_journal_reader;
         """);
 
+    /// <summary>Resets the test's database, building it with the full set.</summary>
+    public Task<Report> Reset() =>
+        SchemaApplicator.Reset.RunAsync(Administrator, Owner, Logins, Passwords, Scripts.FullSet(), FixedTime.Example);
+
+    /// <summary>The test's four logins, each with its security id and when it was made and last changed.</summary>
+    public Task<IReadOnlyList<string>> LoginsOnTheServer() => Sql.Rows(Administrator, $"""
+        SELECT name, sid, create_date, modify_date FROM sys.server_principals
+        WHERE name LIKE 'mybanktest[_]{Suffix}[_]%' ORDER BY name
+        """);
+
     /// <summary>Provisions, and applies the full set.</summary>
     public async Task<Report> ProvisionAndApplyTheFullSet()
     {
