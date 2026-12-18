@@ -8,11 +8,16 @@
     <Project Path="src/Payments/MyBank.Payments.csproj" />
     <Project Path="src/Channels/MyBank.Channels.csproj" />
     <Project Path="src/SchemaApplicator/MyBank.SchemaApplicator.csproj" />
+    <Project Path="src/ServiceDefaults/MyBank.ServiceDefaults.csproj" />
+    <Project Path="src/BankApi/MyBank.BankApi.csproj" />
+    <Project Path="src/BankWorker/MyBank.BankWorker.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Architecture.Tests/MyBank.Architecture.Tests.csproj" />
     <Project Path="tests/Testing/MyBank.Testing.csproj" />
     <Project Path="tests/SchemaApplicator.Tests/MyBank.SchemaApplicator.Tests.csproj" />
     <Project Path="tests/Testing.Tests/MyBank.Testing.Tests.csproj" />
+    <Project Path="tests/ServiceDefaults.Tests/MyBank.ServiceDefaults.Tests.csproj" />
+    <Project Path="tests/Hosts.Tests/MyBank.Hosts.Tests.csproj" />
   </Folder>
 </Solution>
