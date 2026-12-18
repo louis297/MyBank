@@ -1,6 +1,6 @@
 ---
 title: "SK2: Schema applicator and the test database"
-status: review
+status: accepted
 language: en
 created: 2026-12-18
 updated: 2026-12-18
