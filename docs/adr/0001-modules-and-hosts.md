@@ -134,7 +134,10 @@ It does not settle the database engine, the schema applicator or how tests get a
 
 ### Tests
 
-44. An architecture test exists from the solution skeleton on, in `Architecture.Tests`. It checks the project references declared under `src/` against the allow-list of point 5, the package rules of points 11 and 43, the rule for `Domain` namespaces of point 14, and that nothing under `src/` or `tests/` refers to `legacy/`. It also checks that a project maps and names only tables it owns (ADR 0002 point 33), that nothing reads the operating system's clock or the database server's clock (ADR 0003 points 7 and 9), and that no code outside `Primitives` converts an amount to binary floating point or rounds it (ADR 0004 point 39). It fails on a project that is not in the table.
+44. An architecture test exists from the solution skeleton on, in `Architecture.Tests`. It is built in three parts.
+    - From SK1 it reads project files. It checks the project references declared under `src/` against the allow-list of point 5, and the package rules of points 11 and 43. It checks point 48 in both directions: nothing under `src/` or `tests/` refers to `legacy/`, and nothing under `legacy/` refers to `src/` or `tests/`. It fails on a project under `src/` that is not in the table.
+    - From SK4 it reads code. It checks the rule for `Domain` namespaces of point 14, that nothing reads the operating system's clock or the database server's clock (ADR 0003 points 7 and 9), and that no code outside `Primitives` converts an amount to binary floating point or rounds it (ADR 0004 point 39).
+    - From the first spec that adds a table, it checks that a project maps and names only tables it owns (ADR 0002 point 33). Before that there is no table to own.
 45. The test framework is NUnit, for every test project.
 46. Test projects live in `tests/` and are named `<short name>.Tests`: one for each project under `src/` that has logic, created with its first test. Two belong to no single project: `Architecture.Tests`, and `Contract.Tests` for the contract tests of the outward contract. `Testing` (`MyBank.Testing`) is a library under `tests/`, not a test project: it gives test projects a database (ADR 0002 point 27). A test project may reference anything under `src/`; nothing under `src/` references a test project or `Testing`.
 
