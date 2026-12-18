@@ -54,6 +54,28 @@ public sealed class OwnNames : IAsyncDisposable
 
     public Task<Report> Provision() => Provisioning.RunAsync(Administrator, Database, Logins, Passwords);
 
+    /// <summary>Applies a set as the owner login, with a clock of the test's own.</summary>
+    public Task<Report> Apply(ScriptSet scripts, TimeProvider? time = null, TimeSpan? lockLimit = null) =>
+        Applying.RunAsync(Owner, scripts, Logins, time ?? FixedTime.Example, lockLimit);
+
+    /// <summary>
+    /// Creates, as the owner login, the four roles that the first script creates (R19). A test that applies a
+    /// set without the first script calls this first, so that applying has roles for the module logins (R17).
+    /// </summary>
+    public Task CreateRoles() => Sql.Execute(Owner, """
+        CREATE ROLE core_module;
+        CREATE ROLE channels_module;
+        CREATE ROLE payments_module;
+        CREATE ROLE schema_journal_reader;
+        """);
+
+    /// <summary>Provisions, and creates the four roles: where every test of applying the small set starts.</summary>
+    public async Task ProvisionForTheSmallSet()
+    {
+        await Provision();
+        await CreateRoles();
+    }
+
     public async ValueTask DisposeAsync()
     {
         SqlConnection.ClearAllPools();
