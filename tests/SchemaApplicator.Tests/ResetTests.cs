@@ -27,7 +27,7 @@ public sealed class ResetTests
     {
         await using var names = await OwnNames.Make();
         await names.ProvisionAndApplyTheFullSet();
-        await using var open = new SqlConnection(new SqlConnectionStringBuilder(names.Core) { Pooling = false }.ConnectionString);
+        await using var open = new SqlConnection(new SqlConnectionStringBuilder(names.Core) { Pooling = false, ConnectRetryCount = 0 }.ConnectionString);
         await open.OpenAsync();
 
         await names.Reset();
