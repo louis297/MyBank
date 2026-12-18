@@ -8,6 +8,7 @@ related:
   - docs/glossary.md
   - docs/overview.md
   - docs/roadmaps/README.md
+  - docs/roadmaps/sk-solution-skeleton.md
   - docs/adr/README.md
   - docs/adr/0006-form-of-the-outward-contract.md
 ---
@@ -20,12 +21,12 @@ Read in this order: this file → [glossary](glossary.md) → the open roadmap �
 
 ## Current work
 
-- **Stage:** bootstrap. No roadmap is open yet.
-- **Open roadmap:** none.
-- **Open spec:** none. There is nothing to implement.
-- **Now:** the six foundation ADRs listed in [adr/README.md](adr/README.md), written and changed as one set, and accepted when the set is stable.
-- **Next:** the solution skeleton (projects, AppHost, test projects, CI, the architecture test for the module references), then the first roadmap, Legacy bank (LG). See [roadmaps/README.md](roadmaps/README.md).
-- **Recently landed:** none.
+- **Stage:** bootstrap.
+- **Open roadmap:** [SK: Solution skeleton](roadmaps/sk-solution-skeleton.md). Its items are agreed. The choices it leaves open are made in its specs.
+- **Open spec:** none. The SK2 spec is not written yet.
+- **Now:** the six foundation ADRs listed in [adr/README.md](adr/README.md), written and changed as one set. ADR 0001 is `accepted`; the other five are in `review`. The SK specs may be written meanwhile. None is accepted before the ADRs it cites.
+- **Next:** the user switches on the ruleset on `master` that SK1 R12 asks for, now that `build-and-test` has passed. Then the SK2 spec; ADR 0002 is accepted before it. After SK closes, the Legacy bank roadmap (LG). See [roadmaps/README.md](roadmaps/README.md).
+- **Recently landed:** [SK1](features/sk1-solution-and-reference-checks.md), the solution, the empty module projects, the architecture test's checks on project files, and CI.
 
 This section is updated in the same change that opens or closes a roadmap, accepts a spec, or lands one.
 
@@ -53,7 +54,7 @@ docs/
 
 A folder is created when its first file lands. A new top-level folder under `docs/` needs a row in this table in the same change.
 
-`features/` and `contracts/` are empty during bootstrap.
+`contracts/` is empty until CH1.
 
 ## Front matter
 
@@ -93,7 +94,7 @@ related:
 - Only the user moves a document to `accepted`.
 - "Landed" is not a status. A spec is landed when all of its behaviour commits are in and its tests pass. That is recorded in the roadmap's tracking table and under "Current work" above.
 - An `accepted` spec that turns out to be wrong is corrected in the same change as the code, and the user is told.
-- An `accepted` ADR is not rewritten. A change is added under its "Amendments" heading with a date.
+- An `accepted` ADR is not rewritten. A change is added under its "Amendments" heading with a date. This begins when the SK roadmap closes. Until then the project is young, and an ADR is changed in its own text whether it is `accepted` or not.
 
 ## Kinds of document
 

@@ -9,6 +9,7 @@ related:
   - docs/overview.md
   - docs/adr/README.md
   - docs/consumers/mywealth.md
+  - docs/roadmaps/sk-solution-skeleton.md
 ---
 
 # Map of roadmaps
@@ -25,18 +26,21 @@ The structure of a roadmap file is in [../README.md](../README.md). Which roadma
 - Observability, credentials and security, and deployment are not roadmaps. Each piece lands with the item that first needs it.
 - Every roadmap here is built, tested and shown without any outside system running. See section 6.
 
-## 2. Bootstrap (not a roadmap)
+## 2. Bootstrap
 
-Done once, before the first roadmap opens:
+Done once, before the Legacy bank roadmap opens:
 
 1. `docs/README.md`, the glossary, this map.
 2. The six foundation ADRs in [../adr/README.md](../adr/README.md), written and changed as one set.
 3. The solution skeleton: projects, AppHost, test projects, CI, and the architecture test for the module references.
 
+Steps 1 and 2 are documents and are not a roadmap. Step 3 is code, built test-first from specs, so it is planned as a small roadmap of its own: [SK](sk-solution-skeleton.md).
+
 ## 3. The roadmaps
 
 | Order | Roadmap | Prefix | Depends on | Closing demo | Size |
 |---|---|---|---|---|---|
+| 0 | Solution skeleton | SK | The foundation ADRs | A fresh clone builds and passes every test with one command, and CI agrees. One command starts the database, the schema applicator and both hosts. A forbidden reference, a read of the system clock, a changed schema script and a module login that creates a table are each refused. | Small |
 | 1 | Legacy bank | LG | Bootstrap | One command rebuilds the same Fineract bank from an empty database, with corporate accounts in NZD and USD and several days of business. | Small |
 | 2 | Channel layer | CH | LG | Against the bank with Fineract behind it: an inward payment, an outward payment, a returned outward payment, a return of an inward payment, and the backend going away and coming back. | Large |
 | 3 | Core ledger | CL | Bootstrap | Open accounts, post, reverse, back-date. The trial balance balances and the subledger agrees with the GL. | Large |
@@ -49,17 +53,30 @@ Done once, before the first roadmap opens:
 
 The items are decided when the roadmap is written. These lists only show where the boundaries are.
 
+### SK: Solution skeleton
+
+Written: [sk-solution-skeleton.md](sk-solution-skeleton.md).
+
+- SK1 Solution, projects and the reference checks of the architecture test; CI.
+- SK2 Schema applicator and the test database.
+- SK3 Hosts and the local run.
+- SK4 The code checks of the architecture test.
+
 ### LG: Legacy bank
 
 - LG1 Fineract running locally: compose file, pinned version, restart on boot, database backup. The image name, version and start-up settings are checked against Fineract's own documentation.
-- LG2 Reference data: currencies, chart of accounts, deposit products, how a New Zealand account number is held in Fineract.
+- LG2 Reference data: currencies, chart of accounts, deposit products, how a New Zealand account number is held in Fineract. Fineract sets decimal places for each deposit product, not for each currency, so every product is given the decimal places of its currency (ADR 0004 point 3). With any other setting Fineract would hand the channel layer amounts that it refuses.
 - LG3 The generator: customers, accounts and daily business from a seed, including the corporate accounts (NZD and USD) a consumer will use.
-- LG4 Advancing the business date: running Fineract's own end-of-day jobs, many days in a row.
+- LG4 Advancing the business date: running Fineract's own end-of-day jobs, many days in a row. As seen on Fineract 1.16.1, its business date is switched off at first, it can be moved back or by many days, and Fineract's scheduler starts the jobs at midnight by the system time whatever the business date is. So the tooling probably switches the business date on, stops the scheduler, and for each day moves the date by one and runs the jobs itself. The LG4 spec decides.
 - LG5 Independent control reports: counts, sums and the trial balance from Fineract's own GL and reports. These are the later source of control totals.
-- LG6 Verifying Fineract's behaviour. What is believed now comes from memory, not from its source or documentation:
-  - Does undoing a savings transaction mark the original as reversed and recompute running balances, or book a second transaction? Does a back-dated transaction recompute balances?
-  - Does a savings account have a state of "interest accrued, not yet posted"?
-  - What idempotency does the API offer (`Idempotency-Key`), and do transactions carry an external id?
+- LG6 Verifying Fineract's behaviour, on the legacy bank's own data. An informal check of Fineract 1.16.1, through its API, gave first answers. Those that an ADR relies on are in ADR 0003, ADR 0004 and ADR 0005, under "What is left open". LG6 repeats each of these and writes it down:
+  - Undoing a savings transaction marks the original as reversed, adds no transaction, and recomputes the later running balances. A back-dated transaction recomputes them too, and one that falls before an interest posting has that posting undone and made anew.
+  - Fineract also has a `reverse` command, which adds a transaction that names the original. In both tries it left a wrong balance after the next interest posting: the added transaction came to count as a movement of its own. Until LG6 has explained this, the legacy tooling undoes and never reverses.
+  - A savings account shows interest earned and not yet posted, as a figure rounded to the product's decimal places. Accrual transactions under accrual accounting were not tried.
+  - The API takes an `Idempotency-Key`, and a savings transaction carries an external id that is unique among all savings transactions.
+  - A hold is listed among an account's transactions, and the running balance beside it has the hold taken off. The account's balance has not.
+  - A refusal for a business reason and a failure of another kind can have the same HTTP status. They are told apart by Fineract's error code. Concurrent writes to one account can fail with a conflict that asks the caller to try again.
+  - Still to answer: why interest at an exact half was rounded up; whether the transactions of one account always become visible in the order of their ids; whether a transfer between accounts can carry an external id; how withholding tax is rounded.
 
 Dirty data is not made here. It belongs to the Migration roadmap, which is when it is known which kinds are needed.
 

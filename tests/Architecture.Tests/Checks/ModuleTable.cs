@@ -1,0 +1,48 @@
+namespace MyBank.Architecture.Tests;
+
+/// <summary>One row of the table in ADR 0001 point 5: a project under src/ and what it may reference.</summary>
+public sealed record ModuleRow(string ShortName, IReadOnlyList<string> MayReference);
+
+/// <summary>
+/// The table of ADR 0001 point 5, written out as data, all fifteen rows. A project that does not exist yet
+/// is here all the same. A change to the table is made in ADR 0001 and here in the same change.
+/// </summary>
+public static class ModuleTable
+{
+    // "Any project above the hosts": the nine rows above BankApi.
+    private static readonly string[] AboveTheHosts =
+    [
+        "Primitives", "Platform", "Core.Ledger", "Core.Accounts", "Backends.Port",
+        "Backends.Fineract", "Backends.NewCore", "Payments", "Channels",
+    ];
+
+    private static readonly string[] ForAHost = [.. AboveTheHosts, "ServiceDefaults", "SchemaApplicator"];
+
+    public static IReadOnlyList<ModuleRow> Rows { get; } =
+    [
+        new("Primitives", []),
+        new("Platform", ["Primitives"]),
+        new("Core.Ledger", ["Primitives", "Platform"]),
+        new("Core.Accounts", ["Core.Ledger", "Primitives", "Platform"]),
+        new("Backends.Port", ["Primitives"]),
+        new("Backends.Fineract", ["Backends.Port", "Primitives"]),
+        new("Backends.NewCore", ["Backends.Port", "Core.Accounts", "Core.Ledger", "Primitives"]),
+        new("Payments", ["Backends.Port", "Primitives", "Platform"]),
+        new("Channels", ["Payments", "Backends.Port", "Primitives", "Platform"]),
+        new("BankApi", ForAHost),
+        new("BankWorker", ForAHost),
+        new("Migration", ForAHost),
+        new("SchemaApplicator", []),
+        new("ServiceDefaults", []),
+        new("AppHost", ["BankApi", "BankWorker", "SchemaApplicator"]),
+    ];
+
+    /// <summary>The only projects in which an Aspire package or SDK may appear (ADR 0001 point 43).</summary>
+    public static IReadOnlyList<string> MayUseAspire { get; } = ["AppHost", "ServiceDefaults", "BankApi", "BankWorker"];
+
+    /// <summary>The projects that declare no package at all (ADR 0001 point 11).</summary>
+    public static IReadOnlyList<string> DeclareNoPackage { get; } = ["Primitives"];
+
+    public static ModuleRow? Find(string shortName) =>
+        Rows.FirstOrDefault(row => string.Equals(row.ShortName, shortName, StringComparison.Ordinal));
+}

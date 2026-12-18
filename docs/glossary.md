@@ -230,4 +230,5 @@ The terms every document, commit and identifier in this repository uses. One row
 | Rule | One numbered row (`R1`) in a spec's rules table. | |
 | Behaviour | One unit of test-first work from a spec: its happy path and its refusals together. It becomes a red commit and a green commit. | A single test. |
 | Closing demo | The demonstration that ends a roadmap. | Optional. |
+| Solution skeleton | What exists before any business behaviour: the solution and its projects, the architecture test, the schema applicator, a database for tests, two hosts that start, and CI. The SK roadmap builds it. | A module, or anything with a business rule. It holds no domain type, no table of business data and no route of the outward contract. |
 | Landed | Said of a spec whose behaviour commits are all in and whose tests pass. | A document status. |

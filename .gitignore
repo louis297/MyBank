@@ -1,2 +1,7 @@
 # Informal notes and discussions (Chinese or English). Formal docs live in docs/.
 local_docs/
+
+# Build output
+bin/
+obj/
+TestResults/
