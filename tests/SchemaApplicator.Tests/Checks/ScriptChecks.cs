@@ -6,5 +6,23 @@ namespace MyBank.SchemaApplicator.Tests.Checks;
 /// </summary>
 public static class ScriptChecks
 {
-    public static IReadOnlyList<ScriptFailure> Run(string folder) => throw new NotImplementedException();
+    public static IReadOnlyList<ScriptFailure> Run(string folder)
+    {
+        var failures = new List<ScriptFailure>();
+        failures.AddRange(FolderCheck.Run(folder));
+
+        foreach (var path in Directory.GetFiles(folder, "*.sql").Order(StringComparer.Ordinal))
+        {
+            var script = ParsedScript.Read(path);
+            failures.AddRange(script.Failures);
+            if (script.Tree is null)
+            {
+                continue;
+            }
+
+            failures.AddRange(StatementCheck.Run(script));
+        }
+
+        return failures;
+    }
 }
