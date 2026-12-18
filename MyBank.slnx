@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Primitives/MyBank.Primitives.csproj" />
+    <Project Path="src/Core.Ledger/MyBank.Core.Ledger.csproj" />
+    <Project Path="src/Core.Accounts/MyBank.Core.Accounts.csproj" />
+    <Project Path="src/Backends.Port/MyBank.Backends.Port.csproj" />
+    <Project Path="src/Backends.Fineract/MyBank.Backends.Fineract.csproj" />
+    <Project Path="src/Payments/MyBank.Payments.csproj" />
+    <Project Path="src/Channels/MyBank.Channels.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Architecture.Tests/MyBank.Architecture.Tests.csproj" />
+  </Folder>
+</Solution>
