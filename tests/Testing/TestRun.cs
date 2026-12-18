@@ -25,7 +25,13 @@ public static class TestRun
         }
     }
 
-    /// <summary>Ends the run: removes a container it started.</summary>
+    /// <summary>The run's shared test database (SK2 R26).</summary>
+    public static Task<TestDatabase> SharedDatabase() => throw new NotImplementedException();
+
+    /// <summary>A fresh test database for one test, dropped when the test lets it go (SK2 R26).</summary>
+    public static Task<TestDatabase> FreshDatabase(bool empty = false) => throw new NotImplementedException();
+
+    /// <summary>Ends the run: drops every database it made that still exists, and removes a container it started.</summary>
     public static async Task End()
     {
         await Gate.WaitAsync();

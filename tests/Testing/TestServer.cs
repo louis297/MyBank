@@ -38,6 +38,15 @@ public sealed class TestServer : IAsyncDisposable
     /// <summary>The id of the container this server started, or null when it came from the variable.</summary>
     public string? ContainerId => _container?.Id;
 
+    /// <summary>
+    /// A connection string that is the administrator's with the user, the password and the database replaced,
+    /// and every other setting kept (SK2 R25).
+    /// </summary>
+    public string ConnectionStringFor(string user, string password, string database) => throw new NotImplementedException();
+
+    /// <summary>The passwords of the four logins on this server (SK2 R25).</summary>
+    public SchemaApplicator.LoginPasswords LoginPasswords => throw new NotImplementedException();
+
     /// <summary>True when a run given this value of the variable starts a container of its own.</summary>
     public static bool StartsContainer(string? variableValue) => string.IsNullOrEmpty(variableValue);
 
