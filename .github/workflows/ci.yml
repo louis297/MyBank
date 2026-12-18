@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: build-and-test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the commit
+        uses: actions/checkout@v7
+
+      - name: Install the SDK that global.json names
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # Warnings are errors (Directory.Build.props), so a build that warns fails here.
+      - name: Build and run every test
+        run: dotnet test
