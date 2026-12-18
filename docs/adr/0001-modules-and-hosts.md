@@ -3,7 +3,7 @@ title: Modules and hosts
 status: accepted
 language: en
 created: 2026-12-16
-updated: 2026-12-18
+updated: 2026-12-19
 related:
   - docs/README.md
   - docs/glossary.md
@@ -63,9 +63,9 @@ It does not settle the database engine, the schema applicator or how tests get a
    | `Backends.NewCore` | The new-core adapter: the backend port, implemented by calls to the new core. | `Backends.Port`, `Core.Accounts`, `Core.Ledger`, `Primitives` | MG1 |
    | `Payments` | The payments module: payment instructions, idempotency records, simulated clearing, returns, and its store over the `payments` module schema. | `Backends.Port`, `Primitives`, `Platform` | Skeleton |
    | `Channels` | The channel layer: the routes of the outward contract, the channel store over the `channels` module schema, intake, the backend balance check. | `Payments`, `Backends.Port`, `Primitives`, `Platform` | Skeleton |
-   | `BankApi` | The host `bank-api`. | Any project above the hosts, `ServiceDefaults`, and `SchemaApplicator` (only to read its scripts, ADR 0002 point 21) | Skeleton |
-   | `BankWorker` | The host `bank-worker`. | Any project above the hosts, `ServiceDefaults`, and `SchemaApplicator` (only to read its scripts, ADR 0002 point 21) | Skeleton |
-   | `Migration` | The migration tool. | Any project above the hosts, `ServiceDefaults`, and `SchemaApplicator` (only to read its scripts, ADR 0002 point 21) | MG roadmap |
+   | `BankApi` | The host `bank-api`. | Any project above the hosts, `ServiceDefaults`, and `SchemaApplicator` (only for the start-up check, ADR 0002 point 21) | Skeleton |
+   | `BankWorker` | The host `bank-worker`. | Any project above the hosts, `ServiceDefaults`, and `SchemaApplicator` (only for the start-up check, ADR 0002 point 21) | Skeleton |
+   | `Migration` | The migration tool. | Any project above the hosts, `ServiceDefaults`, and `SchemaApplicator` (only for the start-up check, ADR 0002 point 21) | MG roadmap |
    | `SchemaApplicator` | The schema applicator, and the schema scripts it carries (ADR 0002). | Nothing | Skeleton |
    | `ServiceDefaults` | The defaults every host starts with: telemetry, health checks. | Nothing | Skeleton |
    | `AppHost` | The Aspire AppHost for local runs. | `BankApi`, `BankWorker`, `SchemaApplicator` (to run it before the hosts, ADR 0002 point 7) | Skeleton |
@@ -97,7 +97,7 @@ It does not settle the database engine, the schema applicator or how tests get a
 ### Hosts
 
 23. There are two hosts. Both compose the same modules; they differ in what they run.
-    - `bank-api` serves HTTP: the routes of the outward contract, and any internal operator route a spec adds. An operator route is not part of the outward contract. `bank-api` starts no scheduled or background work.
+    - `bank-api` serves HTTP: the routes of the outward contract, any internal operator route a spec adds, and its health checks. Neither an operator route nor a health check is part of the outward contract. `bank-api` starts no scheduled or background work.
     - `bank-worker` runs all scheduled and background work: EOD, intake, the sending of payments, simulated clearing, delivery from the outbox. It serves no route except its health checks.
 24. A host holds no business logic. It reads configuration, composes the modules, chooses the backend behind the backend port, and starts what the modules provide. The routes of the outward contract are implemented in `Channels`, not in `BankApi`.
 25. The hosts do not call each other. They share the database. Work passes from one to the other as rows: a module writes them in `bank-api` and the same module picks them up in `bank-worker`.
@@ -139,7 +139,7 @@ It does not settle the database engine, the schema applicator or how tests get a
     - From SK4 it reads code. It checks the rule for `Domain` namespaces of point 14, that nothing reads the operating system's clock or the database server's clock (ADR 0003 points 7 and 9), and that no code outside `Primitives` converts an amount to binary floating point or rounds it (ADR 0004 point 39).
     - From the first spec that adds a table, it checks that a project maps and names only tables it owns (ADR 0002 point 33). Before that there is no table to own.
 45. The test framework is NUnit, for every test project.
-46. Test projects live in `tests/` and are named `<short name>.Tests`: one for each project under `src/` that has logic, created with its first test. Two belong to no single project: `Architecture.Tests`, and `Contract.Tests` for the contract tests of the outward contract. `Testing` (`MyBank.Testing`) is a library under `tests/`, not a test project: it gives test projects a database (ADR 0002 point 27). Its own tests are in `Testing.Tests`. A test project may reference anything under `src/`; nothing under `src/` references a test project or `Testing`.
+46. Test projects live in `tests/` and are named `<short name>.Tests`: one for each project under `src/` that has logic, created with its first test. Three belong to no single project: `Architecture.Tests`; `Hosts.Tests`, which starts each host as a process and tests what both do alike; and `Contract.Tests` for the contract tests of the outward contract. `Testing` (`MyBank.Testing`) is a library under `tests/`, not a test project: it gives test projects a database (ADR 0002 point 27). Its own tests are in `Testing.Tests`. A test project may reference anything under `src/`; nothing under `src/` references a test project or `Testing`.
 
 ### Legacy tooling
 

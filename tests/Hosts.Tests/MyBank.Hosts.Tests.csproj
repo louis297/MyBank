@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../Testing/MyBank.Testing.csproj" />
+  </ItemGroup>
+
+  <!-- The hosts are built before the tests, and each is started from its own build output, never from this project's. -->
+  <ItemGroup>
+    <HostProject Include="../../src/BankApi/MyBank.BankApi.csproj" HostName="bank-api" />
+    <HostProject Include="../../src/BankWorker/MyBank.BankWorker.csproj" HostName="bank-worker" />
+    <ProjectReference Include="@(HostProject)" ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="NUnit3TestAdapter" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="NUnit.Framework" />
+  </ItemGroup>
+
+  <!-- The OTLP endpoint the tests listen on, shared with ServiceDefaults.Tests. -->
+  <ItemGroup>
+    <Compile Include="../ServiceDefaults.Tests/Support/OtlpReceiver.cs" Link="Support/OtlpReceiver.cs" />
+  </ItemGroup>
+
+  <!-- Records where each host's built assembly is, as assembly metadata "host:<name>". -->
+  <Target Name="RecordHostAssemblies" BeforeTargets="GetAssemblyAttributes">
+    <MSBuild Projects="@(HostProject)" Targets="GetTargetPath">
+      <Output TaskParameter="TargetOutputs" ItemName="_HostAssembly" />
+    </MSBuild>
+    <ItemGroup>
+      <AssemblyMetadata Include="host:%(_HostAssembly.HostName)" Value="%(_HostAssembly.FullPath)" />
+    </ItemGroup>
+  </Target>
+
+</Project>
