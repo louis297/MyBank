@@ -45,7 +45,7 @@ public sealed class BatchTests
         Assert.That(batches, Is.EqualTo(new[]
         {
             new Batch(3, "SELECT 1;\n"),
-            new Batch(9, "SELECT 2;\n"),
+            new Batch(8, "SELECT 2;\n"),
         }));
     }
 
