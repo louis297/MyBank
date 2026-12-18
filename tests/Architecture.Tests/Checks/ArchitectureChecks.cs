@@ -4,5 +4,15 @@ namespace MyBank.Architecture.Tests;
 public static class ArchitectureChecks
 {
     /// <summary>Runs every check on the repository at <paramref name="root"/> and returns every failure found.</summary>
-    public static IReadOnlyList<Failure> All(string root) => [];
+    public static IReadOnlyList<Failure> All(string root)
+    {
+        var scan = RepositoryScan.Read(root);
+
+        return
+        [
+            .. SolutionCheck.Run(scan),
+            .. ProjectLayoutCheck.Run(scan),
+            .. TargetFrameworkCheck.Run(scan),
+        ];
+    }
 }
