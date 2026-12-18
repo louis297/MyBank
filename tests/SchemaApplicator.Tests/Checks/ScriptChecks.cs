@@ -10,6 +10,7 @@ public static class ScriptChecks
     {
         var failures = new List<ScriptFailure>();
         failures.AddRange(FolderCheck.Run(folder));
+        var ownership = new Ownership();
 
         foreach (var path in Directory.GetFiles(folder, "*.sql").Order(StringComparer.Ordinal))
         {
@@ -20,7 +21,11 @@ public static class ScriptChecks
                 continue;
             }
 
-            failures.AddRange(StatementCheck.Run(script));
+            var model = ScriptModel.Of(script.Tree);
+            failures.AddRange(StatementCheck.Run(script)
+                .Concat(NameCheck.Run(script, model))
+                .Concat(ownership.Run(script, model))
+                .OrderBy(failure => failure.Line));
         }
 
         return failures;
