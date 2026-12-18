@@ -10,6 +10,7 @@ public static class Sql
         await using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync();
         await using var command = new SqlCommand(query, connection);
-        return await command.ExecuteScalarAsync();
+        var value = await command.ExecuteScalarAsync();
+        return value is DBNull ? null : value;
     }
 }

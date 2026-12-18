@@ -1,3 +1,7 @@
+using System.Security.Cryptography;
+using Microsoft.Data.SqlClient;
+using MyBank.SchemaApplicator;
+
 namespace MyBank.Testing;
 
 /// <summary>
@@ -9,13 +13,105 @@ public sealed class TestDatabases(TestServer server) : IAsyncDisposable
 {
     public const string NamePrefix = "MyBankTest_";
 
+    private readonly SemaphoreSlim _sharedGate = new(1, 1);
+    private readonly Lock _madeGate = new();
+    private readonly List<TestDatabase> _made = [];
+    private TestDatabase? _shared;
+
     public TestServer Server { get; } = server;
 
     /// <summary>The run's shared test database, the same every time it is asked for.</summary>
-    public Task<TestDatabase> Shared() => throw new NotImplementedException();
+    public async Task<TestDatabase> Shared()
+    {
+        await _sharedGate.WaitAsync();
+        try
+        {
+            return _shared ??= await Make(empty: false, release: _ => ValueTask.CompletedTask);
+        }
+        finally
+        {
+            _sharedGate.Release();
+        }
+    }
 
     /// <summary>A database of the test's own, dropped when the test lets it go.</summary>
-    public Task<TestDatabase> Fresh(bool empty = false) => throw new NotImplementedException();
+    public Task<TestDatabase> Fresh(bool empty = false) => Make(empty, release: Drop);
 
-    public ValueTask DisposeAsync() => throw new NotImplementedException();
+    /// <summary>Drops every database this run made that still exists.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        List<TestDatabase> made;
+        lock (_madeGate)
+        {
+            made = [.. _made];
+            _made.Clear();
+        }
+
+        foreach (var database in made)
+        {
+            await DropIfExists(database);
+        }
+
+        _shared = null;
+    }
+
+    private async Task<TestDatabase> Make(bool empty, Func<TestDatabase, ValueTask> release)
+    {
+        var name = NamePrefix + Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
+        var logins = Logins.Real;
+        var passwords = Server.LoginPasswords;
+        var database = new TestDatabase(
+            name,
+            Server.ConnectionStringFor(logins.Owner, passwords.Owner, name),
+            Server.ConnectionStringFor(logins.Core, passwords.Core, name),
+            Server.ConnectionStringFor(logins.Channels, passwords.Channels, name),
+            Server.ConnectionStringFor(logins.Payments, passwords.Payments, name),
+            release);
+
+        lock (_madeGate)
+        {
+            _made.Add(database);
+        }
+
+        await Provisioning.RunAsync(Server.AdministratorConnectionString, name, logins, passwords);
+        if (!empty)
+        {
+            await Applying.RunAsync(database.Owner, ScriptSet.Carried, logins, TimeProvider.System);
+        }
+
+        return database;
+    }
+
+    private async ValueTask Drop(TestDatabase database)
+    {
+        lock (_madeGate)
+        {
+            _made.Remove(database);
+        }
+
+        await DropIfExists(database);
+    }
+
+    private async Task DropIfExists(TestDatabase database)
+    {
+        foreach (var connectionString in new[] { database.Owner, database.Core, database.Channels, database.Payments })
+        {
+            using var pooled = new SqlConnection(connectionString);
+            SqlConnection.ClearPool(pooled);
+        }
+
+        await using var connection = new SqlConnection(Server.AdministratorConnectionString);
+        await connection.OpenAsync();
+        await using var command = new SqlCommand("""
+            IF DB_ID(@name) IS NOT NULL
+            BEGIN
+                DECLARE @drop nvarchar(max) =
+                    N'ALTER DATABASE ' + QUOTENAME(@name) + N' SET SINGLE_USER WITH ROLLBACK IMMEDIATE; ' +
+                    N'DROP DATABASE ' + QUOTENAME(@name) + N';';
+                EXEC sys.sp_executesql @drop;
+            END
+            """, connection);
+        command.Parameters.AddWithValue("@name", database.Name);
+        await command.ExecuteNonQueryAsync();
+    }
 }

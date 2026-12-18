@@ -8,6 +8,7 @@ public static class TestRun
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static TestServer? _server;
+    private static TestDatabases? _databases;
 
     /// <summary>The run's test server, got on first use and the same after.</summary>
     public static async Task<TestServer> Server()
@@ -25,11 +26,25 @@ public static class TestRun
         }
     }
 
+    private static async Task<TestDatabases> Databases()
+    {
+        var server = await Server();
+        await Gate.WaitAsync();
+        try
+        {
+            return _databases ??= new TestDatabases(server);
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
     /// <summary>The run's shared test database (SK2 R26).</summary>
-    public static Task<TestDatabase> SharedDatabase() => throw new NotImplementedException();
+    public static async Task<TestDatabase> SharedDatabase() => await (await Databases()).Shared();
 
     /// <summary>A fresh test database for one test, dropped when the test lets it go (SK2 R26).</summary>
-    public static Task<TestDatabase> FreshDatabase(bool empty = false) => throw new NotImplementedException();
+    public static async Task<TestDatabase> FreshDatabase(bool empty = false) => await (await Databases()).Fresh(empty);
 
     /// <summary>Ends the run: drops every database it made that still exists, and removes a container it started.</summary>
     public static async Task End()
@@ -37,6 +52,12 @@ public static class TestRun
         await Gate.WaitAsync();
         try
         {
+            if (_databases is not null)
+            {
+                await _databases.DisposeAsync();
+                _databases = null;
+            }
+
             if (_server is not null)
             {
                 await _server.DisposeAsync();

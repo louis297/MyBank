@@ -42,10 +42,17 @@ public sealed class TestServer : IAsyncDisposable
     /// A connection string that is the administrator's with the user, the password and the database replaced,
     /// and every other setting kept (SK2 R25).
     /// </summary>
-    public string ConnectionStringFor(string user, string password, string database) => throw new NotImplementedException();
+    public string ConnectionStringFor(string user, string password, string database) =>
+        new SqlConnectionStringBuilder(AdministratorConnectionString)
+        {
+            UserID = user,
+            Password = password,
+            InitialCatalog = database,
+        }.ConnectionString;
 
     /// <summary>The passwords of the four logins on this server (SK2 R25).</summary>
-    public SchemaApplicator.LoginPasswords LoginPasswords => throw new NotImplementedException();
+    public SchemaApplicator.LoginPasswords LoginPasswords =>
+        TestPasswords.For(new SqlConnectionStringBuilder(AdministratorConnectionString).Password);
 
     /// <summary>True when a run given this value of the variable starts a container of its own.</summary>
     public static bool StartsContainer(string? variableValue) => string.IsNullOrEmpty(variableValue);

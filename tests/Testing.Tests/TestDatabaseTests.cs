@@ -67,8 +67,11 @@ public sealed class TestDatabaseTests
         Assert.That(shared.Name, Does.Match("^MyBankTest_[0-9a-z]+$"));
         Assert.That(
             await Sql.Scalar(admin, $"""
-                SELECT CONCAT(collation_name, ' ', is_read_committed_snapshot_on, ' ', snapshot_isolation_state_desc, ' ',
-                              recovery_model_desc, ' ', SUSER_SNAME(owner_sid))
+                SELECT CONCAT(CAST(collation_name AS nvarchar(128)) COLLATE DATABASE_DEFAULT, N' ',
+                              is_read_committed_snapshot_on, N' ',
+                              CAST(snapshot_isolation_state_desc AS nvarchar(60)) COLLATE DATABASE_DEFAULT, N' ',
+                              CAST(recovery_model_desc AS nvarchar(60)) COLLATE DATABASE_DEFAULT, N' ',
+                              CAST(SUSER_SNAME(owner_sid) AS nvarchar(128)) COLLATE DATABASE_DEFAULT)
                 FROM sys.databases WHERE name = N'{shared.Name}'
                 """),
             Is.EqualTo("Latin1_General_100_CI_AS_SC 1 ON SIMPLE mybank_owner"));
