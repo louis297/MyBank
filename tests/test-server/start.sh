@@ -18,13 +18,22 @@ if ! docker container inspect "$name" >/dev/null 2>&1; then
   port="${MYBANK_TEST_SQLSERVER_PORT:-14330}"
   # SQL Server's policy wants upper and lower case letters, digits and a symbol.
   password="Aa1!$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')"
+  run_image="$image"
+  storage=()
+  if [ "${MYBANK_TEST_SQLSERVER_TMPFS:-}" = "1" ]; then
+    # The pinned image with a library that lets SQL Server keep its files on tmpfs, at most 8 GB (SK2 R29).
+    run_image="mybank-test-sqlserver-tmpfs:local"
+    docker build --quiet --build-arg "SQLSERVER_IMAGE=$image" --tag "$run_image" "$here/tmpfs" >/dev/null
+    storage=(--mount "type=tmpfs,destination=/var/opt/mssql,tmpfs-size=8g,tmpfs-mode=1777")
+  fi
   docker run --detach --name "$name" \
     --env ACCEPT_EULA=Y \
     --env "MSSQL_SA_PASSWORD=$password" \
     --env MSSQL_MEMORY_LIMIT_MB=4096 \
     --publish "127.0.0.1:$port:1433" \
     --restart unless-stopped \
-    "$image" >/dev/null
+    "${storage[@]}" \
+    "$run_image" >/dev/null
 elif [ "$(docker container inspect --format '{{.State.Running}}' "$name")" != "true" ]; then
   docker start "$name" >/dev/null
 fi
