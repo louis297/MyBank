@@ -22,7 +22,7 @@ Read in this order: this file → [glossary](glossary.md) → the open roadmap �
 ## Current work
 
 - **Stage:** bootstrap.
-- **Open roadmap:** [SK: Solution skeleton](roadmaps/sk-solution-skeleton.md). It is a first text: its items and the proposals in its section 7 wait for the user.
+- **Open roadmap:** [SK: Solution skeleton](roadmaps/sk-solution-skeleton.md). Its items are agreed. The choices it leaves open are made in its specs.
 - **Open spec:** none. There is nothing to implement.
 - **Now:** the six foundation ADRs listed in [adr/README.md](adr/README.md), written and changed as one set, and accepted when the set is stable. The SK specs may be written meanwhile. None is accepted before the ADRs it cites.
 - **Next:** the SK1 spec. After SK closes, the Legacy bank roadmap (LG). See [roadmaps/README.md](roadmaps/README.md).
@@ -94,7 +94,7 @@ related:
 - Only the user moves a document to `accepted`.
 - "Landed" is not a status. A spec is landed when all of its behaviour commits are in and its tests pass. That is recorded in the roadmap's tracking table and under "Current work" above.
 - An `accepted` spec that turns out to be wrong is corrected in the same change as the code, and the user is told.
-- An `accepted` ADR is not rewritten. A change is added under its "Amendments" heading with a date.
+- An `accepted` ADR is not rewritten. A change is added under its "Amendments" heading with a date. This begins when the SK roadmap closes. Until then the project is young, and an ADR is changed in its own text whether it is `accepted` or not.
 
 ## Kinds of document
 

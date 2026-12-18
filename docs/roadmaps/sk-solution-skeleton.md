@@ -19,7 +19,7 @@ related:
 
 The last step of bootstrap, planned as a roadmap. It builds what the first business spec needs before it can write its first test: a solution that builds, the checks that guard the module boundaries, a database for tests, and two hosts that start.
 
-This file is a first text. Every row in section 7 that says "Proposed" or "Open" waits for the user.
+The rows of section 7 marked "Open" are small choices. Each is made in the spec the row names.
 
 ## 1. Assessment
 
@@ -30,7 +30,7 @@ This file is a first text. Every row in section 7 that says "Proposed" or "Open"
 **Are the prerequisites in place?** Not yet.
 
 - The six foundation ADRs are in `review`. A spec is not `accepted` before the ADRs it relies on (section 7, row 2). SK1 relies on ADR 0001; SK2 and SK3 on ADR 0001 and ADR 0002; SK4 on ADR 0001, ADR 0003 and ADR 0004. Nothing here relies on ADR 0005 or ADR 0006.
-- The roadmap and its specs can be written while the ADRs are in `review`. That is the better order: what the specs find wrong in an ADR is then put right in the ADR's own text, not by an amendment.
+- The roadmap and its specs can be written while the ADRs are in `review`. What a spec finds wrong in an ADR is put right in the ADR's own text. Until SK closes that holds for an `accepted` ADR too (section 7, row 18).
 - A machine that builds and tests the skeleton needs the .NET SDK of ADR 0001 point 2 and Docker, and nothing else.
 
 ## 2. Starting point
@@ -63,7 +63,7 @@ At the end, a spec of the next roadmap can start with a failing test and nothing
 4. **A check is proved against a case made to break it.** The real solution breaks no rule, so it cannot show that a check works. Each check of the architecture test and of the script tests has a small case, kept with the tests, that breaks the rule, and the test of the check expects it to be caught.
 5. **Nothing is built before it is needed.** An empty project stays empty. A project declares a reference when code first uses it. `Platform`, the outbox and every type in `Primitives` wait for the item that first needs them.
 6. **One path to a database.** Tests, the local run and, later, the VPS all get their database from the same schema applicator and the same scripts (ADR 0002 point 25). The skeleton adds no second way.
-7. **A mistake found in an ADR is fixed in the ADR**, in the same change as the spec or the code that found it: in its text while it is in `review`, under "Amendments" once it is `accepted`.
+7. **A mistake found in an ADR is fixed in the ADR's text**, in the same change as the spec or the code that found it. While SK is open the project is young, and an ADR is changed in its own text whether it is `accepted` or not. Amendments begin when SK closes (section 7, row 18).
 
 ## 5. Items
 
@@ -136,22 +136,23 @@ The lists of members that ADR 0003 point 7 and ADR 0004 point 39 call "kept with
 | # | Topic | State |
 |---|---|---|
 | 1 | The solution skeleton is planned as a roadmap, with the prefix `SK`, though it is part of bootstrap. | Decided 2026-12-18. |
-| 2 | **What must be accepted first.** A spec is not `accepted` before each ADR it cites is `accepted`. So ADR 0001 comes before SK1, ADR 0002 before SK2 and SK3, ADR 0003 and ADR 0004 before SK4. ADR 0005 and ADR 0006 can follow later. | Proposed. |
-| 3 | **Where each check of the architecture test is built.** ADR 0001 point 44 lists every check and says the test exists "from the solution skeleton on". Proposal: the checks on project files in SK1; the checks on code in SK4; the check of table ownership (ADR 0002 point 33) with the first table, because until then there is no script with a table and no `DbContext`. If agreed, ADR 0001 point 44 and ADR 0002 point 33 say so in their text. The other choice is to build the ownership check in SK4 too, against a made-up table. | Proposed. |
-| 4 | **SK4 inside SK, or later.** The code checks could wait for the first business code (CH2 or CL1). Proposal: build them in SK. ADR 0001 point 44 asks for them from the skeleton on, and the first business spec should not also carry the reading of code. | Proposed. |
-| 5 | **References of an empty project.** Proposal: none. A reference is declared in the change that first uses it, the hosts' references to the modules included. The checks are proved by principle 4, not by the references the real solution happens to have. | Proposed. |
+| 2 | **What must be accepted first.** A spec is not `accepted` before each ADR it cites is `accepted`. So ADR 0001 comes before SK1, ADR 0002 before SK2 and SK3, ADR 0003 and ADR 0004 before SK4. ADR 0005 and ADR 0006 can follow later. | Decided 2026-12-18. |
+| 3 | **Where each check of the architecture test is built.** ADR 0001 point 44 lists every check and says the test exists "from the solution skeleton on". The checks on project files are built in SK1 and the checks on code in SK4. The check of table ownership (ADR 0002 point 33) is built with the first table, because until then there is no script with a table and no `DbContext`. ADR 0001 point 44 and ADR 0002 point 33 say so. | Decided 2026-12-18. |
+| 4 | **SK4 inside SK, or later.** The code checks could wait for the first business code (CH2 or CL1). They are built in SK: ADR 0001 point 44 asks for them from the skeleton on, and the first business spec should not also carry the reading of code. | Decided 2026-12-18. |
+| 5 | **References of an empty project.** None. A reference is declared in the change that first uses it, the hosts' references to the modules included. The checks are proved by principle 4, not by the references the real solution happens to have. | Decided 2026-12-18. |
 | 6 | **Build files.** The file that pins the SDK, the shared properties (nullable reference types on, warnings as errors), central package versions, and the format of the solution file. | Open. The SK1 spec decides. |
-| 7 | **CI.** Proposal: GitHub Actions, since the repository is hosted on GitHub; one workflow, on every push and pull request; SQL Server as a container of the job (ADR 0002 point 26). Whether `master` refuses a change that CI has not passed is a setting of the repository, outside git. | Proposed. The setting is the user's to decide. |
+| 7 | **CI.** GitHub Actions, since the repository is hosted on GitHub; one workflow, on every push and pull request; SQL Server as a container of the job (ADR 0002 point 26). **`master` takes no change that CI has not passed.** That is kept by a setting of the repository, outside git, which the user switches on once SK1's workflow exists. The SK1 spec says what the setting requires. | Decided 2026-12-18. |
 | 8 | **How the architecture test reads code.** ADR 0001 says it reads project files for references and assemblies for the `Domain` rule. For a clock member or a string literal it can read the compiled assemblies or the source. | Open. The SK4 spec decides. |
-| 9 | **The schema journal and the first script.** Proposal: the schema applicator creates the journal itself, before the first script, and script `0001` creates the module schemas and the roles, the journal reader among them. | Proposed. The SK2 spec decides. |
-| 10 | **Reset.** Proposal: a verb of the schema applicator that needs the administrator's connection string. The VPS configuration never holds one (ADR 0002 point 12), so a reset cannot be run there by a wrong setting alone. | Proposed. The SK2 spec decides. |
-| 11 | **The tmpfs image.** It serves only a developer's machine, and the test suite is small until PE. Proposal: build it in SK2 all the same, as the last behaviour, because the kept test server is set up there. It can move to a later item without changing the closing demo. | Proposed. |
+| 9 | **The schema journal and the first script.** The schema applicator creates the journal itself, before the first script, and script `0001` creates the module schemas and the roles, the journal reader among them. | Decided 2026-12-18. The SK2 spec fixes the details. |
+| 10 | **Reset.** A verb of the schema applicator that needs the administrator's connection string. The VPS configuration never holds one (ADR 0002 point 12), so a reset cannot be run there by a wrong setting alone. | Decided 2026-12-18. The SK2 spec fixes the details. |
+| 11 | **The tmpfs image.** It serves only a developer's machine, and the test suite is small until PE. It is built in SK2 all the same, as the last behaviour, because the kept test server is set up there. It can move to a later item without changing the closing demo. | Decided 2026-12-18. |
 | 12 | **Which login a host uses for the start-up check, and what "does not start" looks like** (the exit code, what is logged). A host with no module composed still has to read the journal. | Open. The SK3 spec decides. |
-| 13 | **What a health check says before there is a backend.** Proposal: the process is up, and the database answers for each module login the host holds. The business date joins later (ADR 0003 point 41). | Proposed. The SK3 spec decides. |
+| 13 | **What a health check says before there is a backend.** The process is up, and the database answers for each module login the host holds. The business date joins later (ADR 0003 point 41). | Decided 2026-12-18. The SK3 spec fixes the details. |
 | 14 | **Local passwords.** The four logins and the container's administrator need passwords on a developer's machine, and none may enter git (ADR 0002 point 9). | Open. The SK3 spec decides. |
 | 15 | **The range of local ports.** | Open. The SK3 spec decides, and the root `README.md` records it. |
-| 16 | **Telemetry.** [overview.md](../overview.md), section 4.1, leaves OTLP to "the first item that needs it". Proposal: that item is SK3, because `ServiceDefaults` is created there and the Aspire dashboard reads OTLP. | Proposed. |
-| 17 | **The `legacy/` solution** is created by LG1, not here. SK1 only checks that nothing refers to `legacy/`. | Proposed. |
+| 16 | **Telemetry.** [overview.md](../overview.md), section 4.1, leaves OTLP to "the first item that needs it". That item is SK3, because `ServiceDefaults` is created there and the Aspire dashboard reads OTLP. | Decided 2026-12-18. |
+| 17 | **The `legacy/` solution** is created by LG1, not here. SK1 only checks that nothing under `src/` or `tests/` refers to `legacy/`, and nothing under `legacy/` to them. | Decided 2026-12-18. |
+| 18 | **Changing an ADR while SK is open.** The project is young. Until SK closes, a change to an ADR is made in the ADR's own text, whether it is `accepted` or not, and no amendment is written. | Decided 2026-12-18. [../README.md](../README.md) and [../adr/README.md](../adr/README.md) say so. |
 
 ## 8. Order and tracking
 
