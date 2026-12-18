@@ -13,6 +13,9 @@ public static class Applying
     /// <summary>How long a run waits for another applying run on the same database, unless given another limit.</summary>
     public static readonly TimeSpan DefaultLockLimit = TimeSpan.FromSeconds(60);
 
+    /// <summary>The application lock in the database that keeps two applying runs apart (SK2 R15).</summary>
+    internal const string LockResource = "MyBank.SchemaApplicator.Applying";
+
     private const string CreateJournal = """
         CREATE TABLE dbo.SchemaJournal
         (
