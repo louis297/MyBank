@@ -20,7 +20,42 @@ public sealed class ScriptSet : IReadOnlyList<Script>
     /// Why the set is not in order: one entry for each name of the wrong form, each missing number and each
     /// repeated number. Empty when the set is in order.
     /// </summary>
-    public IReadOnlyList<string> OrderProblems() => throw new NotImplementedException();
+    public IReadOnlyList<string> OrderProblems()
+    {
+        var problems = _scripts
+            .Where(script => script.Number is null)
+            .Select(script => $"{script.FileName} is not a name of the form NNNN_short_title.sql")
+            .ToList();
+
+        var byNumber = _scripts
+            .Where(script => script.Number is not null)
+            .GroupBy(script => script.Number!.Value)
+            .OrderBy(group => group.Key)
+            .ToList();
+        var highest = byNumber.Count == 0 ? 0 : byNumber[^1].Key;
+
+        for (var number = 1; number <= highest; number++)
+        {
+            if (byNumber.All(group => group.Key != number))
+            {
+                problems.Add($"no script is numbered {number}");
+            }
+        }
+
+        foreach (var group in byNumber)
+        {
+            if (group.Key < 1)
+            {
+                problems.Add($"{string.Join(", ", group.Select(script => script.FileName))} is numbered {group.Key}; numbers start at 1");
+            }
+            else if (group.Count() > 1)
+            {
+                problems.Add($"two or more scripts are numbered {group.Key}: {string.Join(", ", group.Select(script => script.FileName))}");
+            }
+        }
+
+        return problems;
+    }
 
     public IEnumerator<Script> GetEnumerator() => _scripts.GetEnumerator();
 
