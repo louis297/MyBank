@@ -8,6 +8,7 @@ related:
   - docs/glossary.md
   - docs/overview.md
   - docs/roadmaps/README.md
+  - docs/roadmaps/sk-solution-skeleton.md
   - docs/adr/README.md
   - docs/adr/0006-form-of-the-outward-contract.md
 ---
@@ -20,11 +21,11 @@ Read in this order: this file → [glossary](glossary.md) → the open roadmap �
 
 ## Current work
 
-- **Stage:** bootstrap. No roadmap is open yet.
-- **Open roadmap:** none.
+- **Stage:** bootstrap.
+- **Open roadmap:** [SK: Solution skeleton](roadmaps/sk-solution-skeleton.md). It is a first text: its items and the proposals in its section 7 wait for the user.
 - **Open spec:** none. There is nothing to implement.
-- **Now:** the six foundation ADRs listed in [adr/README.md](adr/README.md), written and changed as one set, and accepted when the set is stable.
-- **Next:** the solution skeleton (projects, AppHost, test projects, CI, the architecture test for the module references), then the first roadmap, Legacy bank (LG). See [roadmaps/README.md](roadmaps/README.md).
+- **Now:** the six foundation ADRs listed in [adr/README.md](adr/README.md), written and changed as one set, and accepted when the set is stable. The SK specs may be written meanwhile. None is accepted before the ADRs it cites.
+- **Next:** the SK1 spec. After SK closes, the Legacy bank roadmap (LG). See [roadmaps/README.md](roadmaps/README.md).
 - **Recently landed:** none.
 
 This section is updated in the same change that opens or closes a roadmap, accepts a spec, or lands one.
@@ -53,7 +54,7 @@ docs/
 
 A folder is created when its first file lands. A new top-level folder under `docs/` needs a row in this table in the same change.
 
-`features/` and `contracts/` are empty during bootstrap.
+`features/` is empty until the first SK spec is written. `contracts/` is empty until CH1.
 
 ## Front matter
 

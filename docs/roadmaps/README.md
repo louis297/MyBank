@@ -9,6 +9,7 @@ related:
   - docs/overview.md
   - docs/adr/README.md
   - docs/consumers/mywealth.md
+  - docs/roadmaps/sk-solution-skeleton.md
 ---
 
 # Map of roadmaps
@@ -25,18 +26,21 @@ The structure of a roadmap file is in [../README.md](../README.md). Which roadma
 - Observability, credentials and security, and deployment are not roadmaps. Each piece lands with the item that first needs it.
 - Every roadmap here is built, tested and shown without any outside system running. See section 6.
 
-## 2. Bootstrap (not a roadmap)
+## 2. Bootstrap
 
-Done once, before the first roadmap opens:
+Done once, before the Legacy bank roadmap opens:
 
 1. `docs/README.md`, the glossary, this map.
 2. The six foundation ADRs in [../adr/README.md](../adr/README.md), written and changed as one set.
 3. The solution skeleton: projects, AppHost, test projects, CI, and the architecture test for the module references.
 
+Steps 1 and 2 are documents and are not a roadmap. Step 3 is code, built test-first from specs, so it is planned as a small roadmap of its own: [SK](sk-solution-skeleton.md).
+
 ## 3. The roadmaps
 
 | Order | Roadmap | Prefix | Depends on | Closing demo | Size |
 |---|---|---|---|---|---|
+| 0 | Solution skeleton | SK | The foundation ADRs | A fresh clone builds and passes every test with one command, and CI agrees. One command starts the database, the schema applicator and both hosts. A forbidden reference, a read of the system clock, a changed schema script and a module login that creates a table are each refused. | Small |
 | 1 | Legacy bank | LG | Bootstrap | One command rebuilds the same Fineract bank from an empty database, with corporate accounts in NZD and USD and several days of business. | Small |
 | 2 | Channel layer | CH | LG | Against the bank with Fineract behind it: an inward payment, an outward payment, a returned outward payment, a return of an inward payment, and the backend going away and coming back. | Large |
 | 3 | Core ledger | CL | Bootstrap | Open accounts, post, reverse, back-date. The trial balance balances and the subledger agrees with the GL. | Large |
@@ -48,6 +52,15 @@ Done once, before the first roadmap opens:
 ## 4. What each roadmap probably contains
 
 The items are decided when the roadmap is written. These lists only show where the boundaries are.
+
+### SK: Solution skeleton
+
+Written: [sk-solution-skeleton.md](sk-solution-skeleton.md).
+
+- SK1 Solution, projects and the reference checks of the architecture test; CI.
+- SK2 Schema applicator and the test database.
+- SK3 Hosts and the local run.
+- SK4 The code checks of the architecture test.
 
 ### LG: Legacy bank
 
