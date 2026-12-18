@@ -56,10 +56,14 @@ The items are decided when the roadmap is written. These lists only show where t
 - LG3 The generator: customers, accounts and daily business from a seed, including the corporate accounts (NZD and USD) a consumer will use.
 - LG4 Advancing the business date: running Fineract's own end-of-day jobs, many days in a row. As seen on Fineract 1.16.1, its business date is switched off at first, it can be moved back or by many days, and Fineract's scheduler starts the jobs at midnight by the system time whatever the business date is. So the tooling probably switches the business date on, stops the scheduler, and for each day moves the date by one and runs the jobs itself. The LG4 spec decides.
 - LG5 Independent control reports: counts, sums and the trial balance from Fineract's own GL and reports. These are the later source of control totals.
-- LG6 Verifying Fineract's behaviour. What is believed now comes from memory, not from its source or documentation:
-  - Does undoing a savings transaction mark the original as reversed and recompute running balances, or book a second transaction? Does a back-dated transaction recompute balances?
-  - Does a savings account have a state of "interest accrued, not yet posted"?
-  - What idempotency does the API offer (`Idempotency-Key`), and do transactions carry an external id?
+- LG6 Verifying Fineract's behaviour, on the legacy bank's own data. An informal check of Fineract 1.16.1, through its API, gave first answers. Those that an ADR relies on are in ADR 0003, ADR 0004 and ADR 0005, under "What is left open". LG6 repeats each of these and writes it down:
+  - Undoing a savings transaction marks the original as reversed, adds no transaction, and recomputes the later running balances. A back-dated transaction recomputes them too, and one that falls before an interest posting has that posting undone and made anew.
+  - Fineract also has a `reverse` command, which adds a transaction that names the original. In both tries it left a wrong balance after the next interest posting: the added transaction came to count as a movement of its own. Until LG6 has explained this, the legacy tooling undoes and never reverses.
+  - A savings account shows interest earned and not yet posted, as a figure rounded to the product's decimal places. Accrual transactions under accrual accounting were not tried.
+  - The API takes an `Idempotency-Key`, and a savings transaction carries an external id that is unique among all savings transactions.
+  - A hold is listed among an account's transactions, and the running balance beside it has the hold taken off. The account's balance has not.
+  - A refusal for a business reason and a failure of another kind can have the same HTTP status. They are told apart by Fineract's error code. Concurrent writes to one account can fail with a conflict that asks the caller to try again.
+  - Still to answer: why interest at an exact half was rounded up; whether the transactions of one account always become visible in the order of their ids; whether a transfer between accounts can carry an external id; how withholding tax is rounded.
 
 Dirty data is not made here. It belongs to the Migration roadmap, which is when it is known which kinds are needed.
 
