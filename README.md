@@ -6,7 +6,18 @@ A demo core banking system, built in the open to practise three things:
 2. **Integration**: a long-lived channel layer that serves corporate customers a statement feed and accepts payment instructions, contract-first.
 3. **Data migration**: moving from a legacy core that someone else designed ([Apache Fineract](https://fineract.apache.org/)) to a new core, and cutting over while a connected consumer keeps working.
 
-> **Status: bootstrap.** There is no code yet. The design is being written in [`docs/`](docs/README.md); the foundation ADRs come first, then the solution skeleton, then the first roadmap.
+> **Status: bootstrap.** The solution skeleton is being built: the solution, its empty module projects and the architecture test exist, with no business code yet. The design is in [`docs/`](docs/README.md); after the skeleton comes the first roadmap.
+
+## Build and test
+
+You need the .NET SDK that [`global.json`](global.json) names (.NET 10; a later .NET 10 SDK is accepted). At the repository root:
+
+```sh
+dotnet build   # build every project; warnings are errors
+dotnet test    # build, then run every test project
+```
+
+CI runs `dotnet test` on every push and pull request (`.github/workflows/ci.yml`, job `build-and-test`). Changes reach `master` only through a pull request whose `build-and-test` run has passed.
 
 ## How it fits together
 

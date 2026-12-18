@@ -57,6 +57,8 @@ Create a git commit after every discrete step of work. Do not batch steps into o
 - If a step produced no file changes, skip the commit.
 - Do not amend, rebase, or rewrite history unless the user explicitly asks.
 
+**`master` only through a pull request.** Work on a branch, never directly on `master`. A change reaches `master` through a pull request, merged only after the `build-and-test` CI job has passed on its last commit. Never merge a pull request whose run failed or has not finished.
+
 A spec lists its **behaviour** commits. Split each behaviour into a red commit and a green commit, plus a refactor commit if the refactor changed files. The tree must **compile** after every commit.
 
 ## Test-first
