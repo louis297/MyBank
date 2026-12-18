@@ -40,19 +40,116 @@ public static class StartupCheck
     /// Checks the connection strings of a host's configuration, each with its name as configuration gives it,
     /// then the journal against the set.
     /// </summary>
-    public static Task<StartupCheckOutcome> RunAsync(
+    public static async Task<StartupCheckOutcome> RunAsync(
         IEnumerable<KeyValuePair<string, string?>> connectionStrings,
         ScriptSet scripts,
         CancellationToken cancellationToken = default)
     {
-        var problems = ConfigurationProblems([.. connectionStrings], out _);
-        if (problems.Count > 0)
+        var configurationProblems = ConfigurationProblems([.. connectionStrings], out var modules);
+        if (configurationProblems.Count > 0)
         {
-            return Task.FromResult(new StartupCheckOutcome(StartupCheckResult.ConfigurationWrong, problems));
+            return new StartupCheckOutcome(StartupCheckResult.ConfigurationWrong, configurationProblems);
         }
 
-        return Task.FromResult(new StartupCheckOutcome(StartupCheckResult.Passed, []));
+        var orderProblems = scripts.OrderProblems();
+        if (orderProblems.Count > 0)
+        {
+            return new StartupCheckOutcome(
+                StartupCheckResult.Refused,
+                [.. orderProblems.Select(problem => $"the script set is not in order: {problem}")]);
+        }
+
+        // Every difference once, in the order it was first seen, however many logins saw it (SK3 R4).
+        var problems = new List<string>();
+        void Add(string problem)
+        {
+            if (!problems.Contains(problem, StringComparer.Ordinal))
+            {
+                problems.Add(problem);
+            }
+        }
+
+        foreach (var module in modules)
+        {
+            IReadOnlyList<JournalRow> journal;
+            try
+            {
+                journal = await ReadJournal(module, cancellationToken);
+            }
+            catch (SqlException error)
+            {
+                Add(Scrub(
+                    $"{module.Login} could not read the schema journal: SQL Server error {error.Number}: {error.Message}",
+                    modules));
+                continue;
+            }
+
+            foreach (var difference in Differences(scripts, journal))
+            {
+                Add(difference);
+            }
+        }
+
+        return problems.Count == 0
+            ? new StartupCheckOutcome(StartupCheckResult.Passed, [])
+            : new StartupCheckOutcome(StartupCheckResult.Refused, problems);
     }
+
+    /// <summary>SK3 R3: every row of the journal, read as one module login.</summary>
+    private static async Task<IReadOnlyList<JournalRow>> ReadJournal(ModuleConnection module, CancellationToken cancellationToken)
+    {
+        await using var connection = await SqlServer.Open(module.ConnectionString, database: null, cancellationToken);
+        await using var command = SqlServer.Command(connection, "SELECT Number, Name, Hash FROM dbo.SchemaJournal ORDER BY Number");
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var rows = new List<JournalRow>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            rows.Add(new JournalRow(reader.GetInt32(0), reader.GetString(1), (byte[])reader.GetValue(2)));
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// SK3 R4: the journal names exactly the scripts of the set, one row for each with the same number, file name
+    /// and hash, and no other row. One line for each thing that differs.
+    /// </summary>
+    private static IEnumerable<string> Differences(ScriptSet scripts, IReadOnlyList<JournalRow> journal)
+    {
+        var rows = journal.ToDictionary(row => row.Number);
+        foreach (var script in scripts.OrderBy(script => script.Number))
+        {
+            var number = script.Number!.Value;
+            if (!rows.TryGetValue(number, out var row))
+            {
+                yield return $"{script.FileName} is a script of this build, and the schema journal has no row for it";
+            }
+            else if (!string.Equals(row.Name, script.FileName, StringComparison.Ordinal))
+            {
+                yield return $"script {number}: the schema journal holds the name {row.Name}, this build holds {script.FileName}";
+            }
+            else if (!row.Hash.AsSpan().SequenceEqual(script.Hash))
+            {
+                yield return $"{script.FileName}: the schema journal holds the hash {Convert.ToHexString(row.Hash)}, this build holds {Convert.ToHexString(script.Hash)}";
+            }
+        }
+
+        var numbers = scripts.Select(script => script.Number!.Value).ToHashSet();
+        foreach (var row in journal.Where(row => !numbers.Contains(row.Number)))
+        {
+            yield return $"the schema journal holds {row.Name}, numbered {row.Number}, and this build has no script of that number";
+        }
+    }
+
+    /// <summary>A message with every password and connection string of the module connection strings taken out (SK3 R5).</summary>
+    private static string Scrub(string message, IReadOnlyList<ModuleConnection> modules) =>
+        modules
+            .SelectMany(module => new[] { module.ConnectionString, module.Password })
+            .Where(secret => secret.Length > 0)
+            .OrderByDescending(secret => secret.Length)
+            .Aggregate(message, (text, secret) => text.Replace(secret, "***", StringComparison.Ordinal));
+
+    private sealed record JournalRow(int Number, string Name, byte[] Hash);
 
     /// <summary>
     /// SK3 R2: every problem with the connection strings, found without connecting. Gives back the three module
