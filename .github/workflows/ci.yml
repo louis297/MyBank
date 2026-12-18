@@ -20,6 +20,16 @@ jobs:
         with:
           global-json-file: global.json
 
+      # One test server for the whole run, shared by every test project (SK2 R30). Never on tmpfs.
+      - name: Start the test server
+        run: |
+          connection_string="$(tests/test-server/start.sh)"
+          password="${connection_string#*Password=}"
+          password="${password%%;*}"
+          echo "::add-mask::$password"
+          echo "::add-mask::$connection_string"
+          echo "MYBANK_TEST_SQLSERVER=$connection_string" >> "$GITHUB_ENV"
+
       # Warnings are errors (Directory.Build.props), so a build that warns fails here.
       - name: Build and run every test
         run: dotnet test

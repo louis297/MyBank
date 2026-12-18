@@ -16,7 +16,7 @@ The index of ADRs, and the list of those still to be written. What an ADR is and
 - An ADR settles a direction or a rule. Tables, columns and routes are fixed in specs.
 - Files are named `NNNN-short-title.md`. A number is given when the file is first committed and is never reused.
 - An `accepted` ADR is not rewritten. Changes go under its "Amendments" heading, with a date.
-- The six foundation ADRs (0001 to 0006) depend on each other, so they are written and changed as one set. While they are in `review`, a change that one of them makes to another is made in the other's text, not as an amendment. They are accepted when the set is stable: together or in batches, in any order.
+- The six foundation ADRs (0001 to 0006) depend on each other, so they were written and are changed as one set. All six are `accepted`. A change that one of them makes to another is made in the other's text.
 - Until the SK roadmap closes, an `accepted` ADR is also changed in its own text, and no amendment is written. Amendments begin when SK closes.
 - Every later ADR is written and accepted one at a time.
 
@@ -25,11 +25,11 @@ The index of ADRs, and the list of those still to be written. What an ADR is and
 | No. | Title | Status | File |
 |---|---|---|---|
 | 0001 | Modules and hosts | `accepted` | [0001-modules-and-hosts.md](0001-modules-and-hosts.md) |
-| 0002 | Database and schema management | `review` | [0002-database-and-schema-management.md](0002-database-and-schema-management.md) |
-| 0003 | Clock and business date | `review` | [0003-clock-and-business-date.md](0003-clock-and-business-date.md) |
-| 0004 | Money, currency and rounding | `review` | [0004-money-currency-and-rounding.md](0004-money-currency-and-rounding.md) |
-| 0005 | The channel layer owns its store | `review` | [0005-the-channel-layer-owns-its-store.md](0005-the-channel-layer-owns-its-store.md) |
-| 0006 | Form of the outward contract | `review` | [0006-form-of-the-outward-contract.md](0006-form-of-the-outward-contract.md) |
+| 0002 | Database and schema management | `accepted` | [0002-database-and-schema-management.md](0002-database-and-schema-management.md) |
+| 0003 | Clock and business date | `accepted` | [0003-clock-and-business-date.md](0003-clock-and-business-date.md) |
+| 0004 | Money, currency and rounding | `accepted` | [0004-money-currency-and-rounding.md](0004-money-currency-and-rounding.md) |
+| 0005 | The channel layer owns its store | `accepted` | [0005-the-channel-layer-owns-its-store.md](0005-the-channel-layer-owns-its-store.md) |
+| 0006 | Form of the outward contract | `accepted` | [0006-form-of-the-outward-contract.md](0006-form-of-the-outward-contract.md) |
 
 A row gets its file link and its status when the ADR is first committed.
 

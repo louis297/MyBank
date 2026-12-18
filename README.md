@@ -6,18 +6,36 @@ A demo core banking system, built in the open to practise three things:
 2. **Integration**: a long-lived channel layer that serves corporate customers a statement feed and accepts payment instructions, contract-first.
 3. **Data migration**: moving from a legacy core that someone else designed ([Apache Fineract](https://fineract.apache.org/)) to a new core, and cutting over while a connected consumer keeps working.
 
-> **Status: bootstrap.** The solution skeleton is being built: the solution, its empty module projects and the architecture test exist, with no business code yet. The design is in [`docs/`](docs/README.md); after the skeleton comes the first roadmap.
+> **Status: bootstrap.** The solution skeleton is being built: the solution, its empty module projects, the architecture test, the schema applicator and the test database exist, with no business code yet. The design is in [`docs/`](docs/README.md); after the skeleton comes the first roadmap.
 
 ## Build and test
 
-You need the .NET SDK that [`global.json`](global.json) names (.NET 10; a later .NET 10 SDK is accepted). At the repository root:
+You need the .NET SDK that [`global.json`](global.json) names (.NET 10; a later .NET 10 SDK is accepted), and Docker: tests that need a database run against SQL Server in a container. At the repository root:
 
 ```sh
 dotnet build   # build every project; warnings are errors
 dotnet test    # build, then run every test project
 ```
 
-CI runs `dotnet test` on every push and pull request (`.github/workflows/ci.yml`, job `build-and-test`). Changes reach `master` only through a pull request whose `build-and-test` run has passed.
+CI runs `dotnet test` on every push and pull request (`.github/workflows/ci.yml`, job `build-and-test`), against one test server that `tests/test-server/start.sh` starts for the run. Changes reach `master` only through a pull request whose `build-and-test` run has passed.
+
+### The test server
+
+Tests get SQL Server from the environment variable `MYBANK_TEST_SQLSERVER`, a connection string with an administrator's credential, to a server used only for tests. When it is not set, each test project that needs a database starts one SQL Server container of its own for its run, and removes it at the end: a full run then starts more than one container and waits for each to start.
+
+To keep one test server running between runs instead:
+
+```sh
+export MYBANK_TEST_SQLSERVER="$(tests/test-server/start.sh)"   # make or start it; prints its connection string
+dotnet test
+tests/test-server/remove.sh                                      # remove it, and every database in it
+```
+
+`start.sh` makes the container `mybank-test-sqlserver` the first time, with a random administrator's password, and publishes it on `127.0.0.1` at port `14330`, or at `MYBANK_TEST_SQLSERVER_PORT` if that is set. It comes back after a reboot. Run `start.sh` again in a new shell to get the same connection string. A run that is killed leaves its `MyBankTest_` databases behind until the server is removed.
+
+With `MYBANK_TEST_SQLSERVER_TMPFS=1` set when the container is made, `start.sh` builds an image of its own that keeps all of the server's files in memory, on a tmpfs of at most 8 GB, so that tests do not write their databases to the disk. Microsoft does not support this: it is for test data on a developer's machine only, and everything in it is lost when the container stops. CI never uses it.
+
+The SQL Server image is named once, in [`database/sqlserver-image`](database/sqlserver-image). The schema scripts are in [`database/schema/`](database/schema).
 
 ## How it fits together
 

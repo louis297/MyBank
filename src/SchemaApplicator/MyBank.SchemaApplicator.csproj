@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+  </ItemGroup>
+
+  <!-- SK2 R2: the assembly carries every schema script, under its file name and byte for byte. -->
+  <ItemGroup>
+    <EmbeddedResource Include="../../database/schema/*" LogicalName="schema/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MyBank.SchemaApplicator.Tests" />
+  </ItemGroup>
+
+</Project>

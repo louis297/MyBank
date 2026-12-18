@@ -7,8 +7,12 @@
     <Project Path="src/Backends.Fineract/MyBank.Backends.Fineract.csproj" />
     <Project Path="src/Payments/MyBank.Payments.csproj" />
     <Project Path="src/Channels/MyBank.Channels.csproj" />
+    <Project Path="src/SchemaApplicator/MyBank.SchemaApplicator.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Architecture.Tests/MyBank.Architecture.Tests.csproj" />
+    <Project Path="tests/Testing/MyBank.Testing.csproj" />
+    <Project Path="tests/SchemaApplicator.Tests/MyBank.SchemaApplicator.Tests.csproj" />
+    <Project Path="tests/Testing.Tests/MyBank.Testing.Tests.csproj" />
   </Folder>
 </Solution>

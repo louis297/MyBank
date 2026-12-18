@@ -1,6 +1,6 @@
 ---
 title: Form of the outward contract
-status: review
+status: accepted
 language: en
 created: 2026-12-17
 updated: 2026-12-18

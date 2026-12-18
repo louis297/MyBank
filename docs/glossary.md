@@ -56,6 +56,8 @@ The terms every document, commit and identifier in this repository uses. One row
 | Owner login | The login that owns the bank's database (`mybank_owner`). The schema applicator, backup and restore connect as it. | A login a host uses, or an administrator of the instance. |
 | Module login | The login a module connects to the database as. It may read and write only in its own module schema, may read the schema journal, and may not change the schema. | The owner login, and not a credential of a corporate customer. |
 | Reset | Dropping the bank's database on the local machine and building it again from the schema scripts. | A rollback. The database on the VPS is never reset. |
+| Test server | The SQL Server that one run of a test project uses, holding nothing but test databases: the one named by `MYBANK_TEST_SQLSERVER`, or a container the run starts for itself. | The SQL Server of the local run, which the AppHost starts. Not the instance on the VPS. |
+| Test database | A database on a test server, made for one test project's run or for one test, provisioned and built by the schema applicator, and dropped afterwards. Its name begins with `MyBankTest_`. | `MyBank`. It is never cleaned and used again. |
 
 ## Customers and accounts
 

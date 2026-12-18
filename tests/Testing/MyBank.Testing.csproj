@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/SchemaApplicator/MyBank.SchemaApplicator.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+    <PackageReference Include="Testcontainers.MsSql" />
+  </ItemGroup>
+
+  <!-- SK2 R24: the one place where the SQL Server image is named. -->
+  <ItemGroup>
+    <EmbeddedResource Include="../../database/sqlserver-image" LogicalName="sqlserver-image" />
+  </ItemGroup>
+
+</Project>
