@@ -12,6 +12,9 @@ public sealed class ScriptSet : IReadOnlyList<Script>
         _scripts = [.. scripts];
     }
 
+    /// <summary>The scripts the assembly carries: the files of database/schema/, in the order of their names (SK2 R2).</summary>
+    public static ScriptSet Carried => throw new NotImplementedException();
+
     public int Count => _scripts.Count;
 
     public Script this[int index] => _scripts[index];

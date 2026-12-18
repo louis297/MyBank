@@ -22,4 +22,18 @@ public static class Scripts
         Of("0004_fourth.sql", "-- owner: database\nCREATE TABLE dbo.SmallFourth (Id int NOT NULL);\n");
 
     public static ScriptSet SmallSet(params Script[] more) => new([.. Small, .. more]);
+
+    /// <summary>
+    /// The full set (SK2, Test list): the real first script and four scripts, one for each project that owns
+    /// tables, that break no rule of R32 to R38 and use everything those rules allow.
+    /// </summary>
+    public static IReadOnlyList<Script> Full =>
+    [
+        ScriptSet.Carried[0],
+        .. Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "Cases", "FullSet"), "*.sql")
+            .Order(StringComparer.Ordinal)
+            .Select(path => new Script(Path.GetFileName(path), File.ReadAllBytes(path))),
+    ];
+
+    public static ScriptSet FullSet() => new(Full);
 }

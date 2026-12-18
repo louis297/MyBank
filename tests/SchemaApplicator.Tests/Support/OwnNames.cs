@@ -69,6 +69,13 @@ public sealed class OwnNames : IAsyncDisposable
         CREATE ROLE schema_journal_reader;
         """);
 
+    /// <summary>Provisions, and applies the full set.</summary>
+    public async Task<Report> ProvisionAndApplyTheFullSet()
+    {
+        await Provision();
+        return await Apply(Scripts.FullSet());
+    }
+
     /// <summary>Provisions, and creates the four roles: where every test of applying the small set starts.</summary>
     public async Task ProvisionForTheSmallSet()
     {

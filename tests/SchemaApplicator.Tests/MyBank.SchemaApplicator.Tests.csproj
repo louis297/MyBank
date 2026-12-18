@@ -17,4 +17,9 @@
     <Using Include="NUnit.Framework" />
   </ItemGroup>
 
+  <!-- Case sets (SK2, Test list), kept beside the tests and never in database/schema/. -->
+  <ItemGroup>
+    <None Include="Cases/**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
