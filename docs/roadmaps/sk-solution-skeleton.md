@@ -14,6 +14,7 @@ related:
   - docs/adr/0003-clock-and-business-date.md
   - docs/adr/0004-money-currency-and-rounding.md
   - docs/features/sk1-solution-and-reference-checks.md
+  - docs/features/sk2-schema-applicator-and-test-database.md
 ---
 
 # SK: Solution skeleton
@@ -144,13 +145,13 @@ The lists of members that ADR 0003 point 7 and ADR 0004 point 39 call "kept with
 | 6 | **Build files.** The file that pins the SDK, the shared properties (nullable reference types on, warnings as errors), central package versions, and the format of the solution file. | Decided in the SK1 spec: SK1 R1 and R3 to R5. |
 | 7 | **CI.** GitHub Actions, since the repository is hosted on GitHub; one workflow, on every push and pull request; SQL Server as a container of the job (ADR 0002 point 26). **`master` takes no change that CI has not passed.** That is kept by a setting of the repository, outside git, which the user switches on once SK1's workflow exists. SK1 R11 and R12 say what the workflow runs and what the setting requires. | Decided 2026-12-18. |
 | 8 | **How the architecture test reads code.** ADR 0001 says it reads project files for references and assemblies for the `Domain` rule. For a clock member or a string literal it can read the compiled assemblies or the source. | Open. The SK4 spec decides. |
-| 9 | **The schema journal and the first script.** The schema applicator creates the journal itself, before the first script, and script `0001` creates the module schemas and the roles, the journal reader among them. | Decided 2026-12-18. The SK2 spec fixes the details. |
-| 10 | **Reset.** A verb of the schema applicator that needs the administrator's connection string. The VPS configuration never holds one (ADR 0002 point 12), so a reset cannot be run there by a wrong setting alone. | Decided 2026-12-18. The SK2 spec fixes the details. |
-| 11 | **The tmpfs image.** It serves only a developer's machine, and the test suite is small until PE. It is built in SK2 all the same, as the last behaviour, because the kept test server is set up there. It can move to a later item without changing the closing demo. | Decided 2026-12-18. |
+| 9 | **The schema journal and the first script.** The schema applicator creates the journal itself, before the first script, and script `0001` creates the module schemas and the roles, the journal reader among them. | Decided 2026-12-18. SK2 R11 and R19 fix the details. |
+| 10 | **Reset.** A verb of the schema applicator that needs the administrator's connection string. The VPS configuration never holds one (ADR 0002 point 12), so a reset cannot be run there by a wrong setting alone. | Decided 2026-12-18. SK2 R4 and R21 fix the details. |
+| 11 | **The tmpfs image.** It serves only a developer's machine, and the test suite is small until PE. It is built in SK2 all the same, as the last behaviour, because the kept test server is set up there. It can move to a later item without changing the closing demo. | Decided 2026-12-18. SK2 R28 and R29 fix the details. |
 | 12 | **Which login a host uses for the start-up check, and what "does not start" looks like** (the exit code, what is logged). A host with no module composed still has to read the journal. | Open. The SK3 spec decides. |
 | 13 | **What a health check says before there is a backend.** The process is up, and the database answers for each module login the host holds. The business date joins later (ADR 0003 point 41). | Decided 2026-12-18. The SK3 spec fixes the details. |
 | 14 | **Local passwords.** The four logins and the container's administrator need passwords on a developer's machine, and none may enter git (ADR 0002 point 9). | Open. The SK3 spec decides. |
-| 15 | **The range of local ports.** | Open. The SK3 spec decides, and the root `README.md` records it. |
+| 15 | **The range of local ports.** The test server of a developer's machine has a port of its own, `14330` (SK2 R28). The range leaves it out. | Open. The SK3 spec decides, and the root `README.md` records it. |
 | 16 | **Telemetry.** [overview.md](../overview.md), section 4.1, leaves OTLP to "the first item that needs it". That item is SK3, because `ServiceDefaults` is created there and the Aspire dashboard reads OTLP. | Decided 2026-12-18. |
 | 17 | **The `legacy/` solution** is created by LG1, not here. SK1 only checks that nothing under `src/` or `tests/` refers to `legacy/`, and nothing under `legacy/` to them. | Decided 2026-12-18. |
 | 18 | **Changing an ADR while SK is open.** The project is young. Until SK closes, a change to an ADR is made in the ADR's own text, whether it is `accepted` or not, and no amendment is written. | Decided 2026-12-18. [../README.md](../README.md) and [../adr/README.md](../adr/README.md) say so. |
@@ -164,7 +165,7 @@ A spec is written when the item before it is close to landed, except that the SK
 | Item | Spec | State |
 |---|---|---|
 | SK1 Solution, projects and the reference checks | [sk1-solution-and-reference-checks.md](../features/sk1-solution-and-reference-checks.md), `accepted` | Landed |
-| SK2 Schema applicator and the test database | Not written | Not started |
+| SK2 Schema applicator and the test database | [sk2-schema-applicator-and-test-database.md](../features/sk2-schema-applicator-and-test-database.md), in `review` | Spec draft |
 | SK3 Hosts and the local run | Not written | Not started |
 | SK4 The code checks of the architecture test | Not written | Not started |
 
@@ -176,7 +177,8 @@ States: not started, spec draft, spec accepted, landed.
 |---|---|---|
 | SK1 | [../adr/0001-modules-and-hosts.md](../adr/0001-modules-and-hosts.md) | Point 5, only if a project turns out not to be created here. |
 | SK1 | Root `README.md`, `CLAUDE.md` | How to build and how to run the tests. The working rule that `master` is reached only through a pull request CI has passed (SK1 R12). |
-| SK2 | [../adr/0002-database-and-schema-management.md](../adr/0002-database-and-schema-management.md) | Whatever building the applicator and `Testing` shows to be wrong or missing in points 12, 19 to 21 and 25 to 31. |
+| SK2 | [../adr/0002-database-and-schema-management.md](../adr/0002-database-and-schema-management.md) | Points 11, 12, 17, 29 and 30, with the spec. Then whatever building the applicator and `Testing` shows to be wrong or missing in points 12, 19 to 21 and 25 to 31. |
+| SK2 | [../adr/0001-modules-and-hosts.md](../adr/0001-modules-and-hosts.md) | Point 46: `Testing.Tests`. |
 | SK2 | Root `README.md` | The test server, `MYBANK_TEST_SQLSERVER`, and the tmpfs image. |
 | SK3 | [../overview.md](../overview.md) | Section 4.1, the row on telemetry; section 6, the row on local ports. |
 | SK3 | Root `README.md` | How to start the bank locally, the local ports, how to reset the database. |

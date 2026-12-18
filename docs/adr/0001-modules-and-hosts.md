@@ -139,7 +139,7 @@ It does not settle the database engine, the schema applicator or how tests get a
     - From SK4 it reads code. It checks the rule for `Domain` namespaces of point 14, that nothing reads the operating system's clock or the database server's clock (ADR 0003 points 7 and 9), and that no code outside `Primitives` converts an amount to binary floating point or rounds it (ADR 0004 point 39).
     - From the first spec that adds a table, it checks that a project maps and names only tables it owns (ADR 0002 point 33). Before that there is no table to own.
 45. The test framework is NUnit, for every test project.
-46. Test projects live in `tests/` and are named `<short name>.Tests`: one for each project under `src/` that has logic, created with its first test. Two belong to no single project: `Architecture.Tests`, and `Contract.Tests` for the contract tests of the outward contract. `Testing` (`MyBank.Testing`) is a library under `tests/`, not a test project: it gives test projects a database (ADR 0002 point 27). A test project may reference anything under `src/`; nothing under `src/` references a test project or `Testing`.
+46. Test projects live in `tests/` and are named `<short name>.Tests`: one for each project under `src/` that has logic, created with its first test. Two belong to no single project: `Architecture.Tests`, and `Contract.Tests` for the contract tests of the outward contract. `Testing` (`MyBank.Testing`) is a library under `tests/`, not a test project: it gives test projects a database (ADR 0002 point 27). Its own tests are in `Testing.Tests`. A test project may reference anything under `src/`; nothing under `src/` references a test project or `Testing`.
 
 ### Legacy tooling
 
