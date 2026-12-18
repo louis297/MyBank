@@ -1,6 +1,6 @@
 ---
 title: "SK1: Solution, projects and the reference checks"
-status: review
+status: accepted
 language: en
 created: 2026-12-18
 updated: 2026-12-18
