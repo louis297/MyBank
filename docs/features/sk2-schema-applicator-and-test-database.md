@@ -3,7 +3,7 @@ title: "SK2: Schema applicator and the test database"
 status: accepted
 language: en
 created: 2026-12-18
-updated: 2026-12-18
+updated: 2026-12-19
 related:
   - docs/README.md
   - docs/glossary.md
@@ -222,7 +222,7 @@ Tests are in two projects. `SchemaApplicator.Tests` holds the tests of the appli
 
 **Case sets.** A check is proved against a case made to break it (SK roadmap, principle 4). A case is a script set that the test writes in code or keeps as files beside the tests. No case is kept in `database/schema/`.
 
-- **The small set**: three scripts, each creating one table. The tests of applying use it and change it.
+- **The small set**: three scripts, each creating one table. The tests of applying use it and change it. It creates no role, and applying gives each module login its role memberships (R17), so a test that applies it first creates the four roles of R19 as the owner login.
 - **The full set**: five scripts that break no rule of R32 to R38 and use everything those rules allow. `0001` is the text of the real first script. `0002`, owned by `Core.Ledger`, creates a table with a primary key, a unique constraint, a check, a default and an index, and columns of the types `date`, `datetimeoffset` and `decimal`. `0003`, owned by `Core.Accounts`, creates a table with a foreign key to the table of `0002`, and a view over its own table. `0004`, owned by `Channels`, creates a table and denies update and delete on it to `channels_module`. `0005`, owned by `Payments`, creates a table and inserts two rows of reference data. A case of the script tests changes one thing in the full set, and its test expects exactly the failures listed for it and no other.
 
 ### R2, R3 Scripts and script sets

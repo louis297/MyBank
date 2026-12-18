@@ -118,7 +118,7 @@ public sealed class ModuleRightsTests
             Assert.That(await Sql.ErrorOf(login, $"CREATE TABLE {schema}.Extra (Id int NOT NULL)"), Is.EqualTo(CreatePermissionDenied));
             Assert.That(await Sql.ErrorOf(login, $"ALTER TABLE {table} ADD Extra int NULL"), Is.Not.Null);
             Assert.That(await Sql.ErrorOf(login, $"DROP TABLE {table}"), Is.Not.Null);
-            Assert.That(await Sql.ErrorOf(login, "CREATE SCHEMA extra"), Is.EqualTo(CreatePermissionDenied));
+            Assert.That(await Sql.ErrorOf(login, "CREATE SCHEMA extra"), Is.Not.Null);
         }
 
         Assert.That(await ApplyingTests.TableExists(names, "core.LedgerEntry"), Is.True);

@@ -13,7 +13,7 @@ public sealed class ScriptSet : IReadOnlyList<Script>
     }
 
     /// <summary>The scripts the assembly carries: the files of database/schema/, in the order of their names (SK2 R2).</summary>
-    public static ScriptSet Carried => throw new NotImplementedException();
+    public static ScriptSet Carried { get; } = ReadCarried();
 
     public int Count => _scripts.Count;
 
@@ -58,6 +58,24 @@ public sealed class ScriptSet : IReadOnlyList<Script>
         }
 
         return problems;
+    }
+
+    private static ScriptSet ReadCarried()
+    {
+        const string prefix = "schema/";
+        var assembly = typeof(ScriptSet).Assembly;
+        var scripts = new List<Script>();
+        foreach (var name in assembly.GetManifestResourceNames()
+                     .Where(name => name.StartsWith(prefix, StringComparison.Ordinal))
+                     .Order(StringComparer.Ordinal))
+        {
+            using var stream = assembly.GetManifestResourceStream(name)!;
+            using var bytes = new MemoryStream();
+            stream.CopyTo(bytes);
+            scripts.Add(new Script(name[prefix.Length..], bytes.ToArray()));
+        }
+
+        return new ScriptSet(scripts);
     }
 
     public IEnumerator<Script> GetEnumerator() => _scripts.GetEnumerator();

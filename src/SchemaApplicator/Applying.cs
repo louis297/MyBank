@@ -16,6 +16,12 @@ public static class Applying
     /// <summary>The application lock in the database that keeps two applying runs apart (SK2 R15).</summary>
     internal const string LockResource = "MyBank.SchemaApplicator.Applying";
 
+    /// <summary>The role every module login is a member of, which may read the schema journal (SK2 R19).</summary>
+    private const string JournalReader = "schema_journal_reader";
+
+    /// <summary>SQL Server's error when CREATE USER names a login the server does not have.</summary>
+    private const int NoSuchLogin = 15007;
+
     private const string CreateJournal = """
         CREATE TABLE dbo.SchemaJournal
         (
@@ -65,6 +71,7 @@ public static class Applying
             report.Add($"applied {script.FileName}");
         }
 
+        report.AddRange(await EnsureUsers(connection, logins, cancellationToken));
         return report;
     }
 
@@ -147,6 +154,65 @@ public static class Applying
         }
 
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// SK2 R17: each module login has a user named as the login, a member of its module's role and of
+    /// schema_journal_reader. Creates only what is missing. Fails, naming each login, when the server lacks one.
+    /// </summary>
+    private static async Task<IReadOnlyList<string>> EnsureUsers(SqlConnection connection, Logins logins, CancellationToken cancellationToken)
+    {
+        var entries = new List<string>();
+        var missing = new List<string>();
+        var modules = new[]
+        {
+            (Login: logins.Core, Role: "core_module"),
+            (Login: logins.Channels, Role: "channels_module"),
+            (Login: logins.Payments, Role: "payments_module"),
+        };
+
+        foreach (var (login, role) in modules)
+        {
+            var userExists = await SqlServer.Scalar(
+                connection, "SELECT 1 FROM sys.database_principals WHERE name = @name AND type = 'S'", cancellationToken, ("@name", login));
+            if (userExists is null)
+            {
+                try
+                {
+                    await SqlServer.Execute(connection, $"CREATE USER {SqlServer.Quote(login)} FOR LOGIN {SqlServer.Quote(login)}", cancellationToken);
+                }
+                catch (SqlException error) when (error.Number == NoSuchLogin)
+                {
+                    missing.Add(login);
+                    continue;
+                }
+
+                entries.Add($"created the user {login}");
+            }
+
+            foreach (var memberOf in new[] { role, JournalReader })
+            {
+                var isMember = await SqlServer.Scalar(connection, """
+                    SELECT 1 FROM sys.database_role_members
+                    WHERE role_principal_id = DATABASE_PRINCIPAL_ID(@role) AND member_principal_id = DATABASE_PRINCIPAL_ID(@member)
+                    """, cancellationToken, ("@role", memberOf), ("@member", login));
+                if (isMember is null)
+                {
+                    await SqlServer.Execute(
+                        connection, $"ALTER ROLE {SqlServer.Quote(memberOf)} ADD MEMBER {SqlServer.Quote(login)}", cancellationToken);
+                    entries.Add($"added {login} to {memberOf}");
+                }
+            }
+        }
+
+        if (missing.Count > 0)
+        {
+            throw new SchemaApplicatorException(missing
+                .Select(login => $"the server has no login {login}, so it has no user in the database; the scripts applied stay applied")
+                .ToList());
+        }
+
+        return entries;
     }
 
     private static async Task RollBack(SqlTransaction transaction)
