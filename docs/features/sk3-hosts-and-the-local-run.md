@@ -1,6 +1,6 @@
 ---
 title: "SK3: Hosts and the local run"
-status: review
+status: accepted
 language: en
 created: 2026-12-19
 updated: 2026-12-19

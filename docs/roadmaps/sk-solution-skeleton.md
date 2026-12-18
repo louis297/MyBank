@@ -168,7 +168,7 @@ A spec is written when the item before it is close to landed, except that the SK
 |---|---|---|
 | SK1 Solution, projects and the reference checks | [sk1-solution-and-reference-checks.md](../features/sk1-solution-and-reference-checks.md), `accepted` | Landed |
 | SK2 Schema applicator and the test database | [sk2-schema-applicator-and-test-database.md](../features/sk2-schema-applicator-and-test-database.md), `accepted` | Landed |
-| SK3 Hosts and the local run | [sk3-hosts-and-the-local-run.md](../features/sk3-hosts-and-the-local-run.md), in `review` | Spec draft |
+| SK3 Hosts and the local run | [sk3-hosts-and-the-local-run.md](../features/sk3-hosts-and-the-local-run.md), `accepted` | Spec accepted |
 | SK4 The code checks of the architecture test | Not written | Not started |
 
 States: not started, spec draft, spec accepted, landed.

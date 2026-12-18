@@ -23,9 +23,9 @@ Read in this order: this file → [glossary](glossary.md) → the open roadmap �
 
 - **Stage:** bootstrap.
 - **Open roadmap:** [SK: Solution skeleton](roadmaps/sk-solution-skeleton.md). Its items are agreed. The choices it leaves open are made in its specs.
-- **Open spec:** [SK3](features/sk3-hosts-and-the-local-run.md), in `review`. It is not accepted, so there is nothing to implement.
-- **Now:** SK2 has landed. The SK3 spec, the hosts and the local run, is written and waits for the user to read it.
-- **Next:** the user reads the SK3 spec. Then SK3 is built, then SK4. After SK closes, the Legacy bank roadmap (LG). See [roadmaps/README.md](roadmaps/README.md).
+- **Open spec:** [SK3](features/sk3-hosts-and-the-local-run.md), `accepted`.
+- **Now:** SK3, the hosts and the local run, is being built.
+- **Next:** SK4. After SK closes, the Legacy bank roadmap (LG). See [roadmaps/README.md](roadmaps/README.md).
 - **Recently landed:** [SK2](features/sk2-schema-applicator-and-test-database.md), the schema applicator (provision, apply, reset), the schema journal and the first schema script, `Testing` and the test server, the script tests, and the CI step that starts a test server. Before it, [SK1](features/sk1-solution-and-reference-checks.md), the solution, the empty module projects, the architecture test's checks on project files, and CI.
 
 This section is updated in the same change that opens or closes a roadmap, accepts a spec, or lands one.
