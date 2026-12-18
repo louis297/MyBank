@@ -25,6 +25,7 @@ public static class ScriptChecks
             failures.AddRange(StatementCheck.Run(script)
                 .Concat(NameCheck.Run(script, model))
                 .Concat(ownership.Run(script, model))
+                .Concat(TypeAndClockCheck.Run(script))
                 .OrderBy(failure => failure.Line));
         }
 
