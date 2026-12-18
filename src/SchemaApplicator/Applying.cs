@@ -35,6 +35,12 @@ public static class Applying
         var report = new Report();
 
         var journal = await ReadJournal(connection, cancellationToken);
+        var problems = Check(scripts, journal);
+        if (problems.Count > 0)
+        {
+            throw new SchemaApplicatorException(problems);
+        }
+
         var highest = journal.Count == 0 ? 0 : journal.Max(row => row.Number);
         var newScripts = scripts.Where(script => script.Number > highest).OrderBy(script => script.Number).ToList();
 
@@ -50,6 +56,53 @@ public static class Applying
         }
 
         return report;
+    }
+
+    /// <summary>
+    /// SK2 R12: the set is in order, and the journal is its beginning: rows for the scripts numbered 1 to k, each
+    /// with the same file name and hash. Gives back one line for each thing that differs.
+    /// </summary>
+    private static List<string> Check(ScriptSet scripts, IReadOnlyList<JournalRow> journal)
+    {
+        var problems = scripts.OrderProblems().Select(problem => $"the script set is not in order: {problem}").ToList();
+
+        var byNumber = scripts.Where(script => script.Number is not null)
+            .GroupBy(script => script.Number!.Value)
+            .ToDictionary(group => group.Key, group => group.First());
+        var rows = journal.ToDictionary(row => row.Number);
+        var highest = journal.Count == 0 ? 0 : journal.Max(row => row.Number);
+
+        for (var number = 1; number <= highest; number++)
+        {
+            byNumber.TryGetValue(number, out var script);
+            if (!rows.TryGetValue(number, out var row))
+            {
+                problems.Add(
+                    $"the journal has no row numbered {number}, though it has rows above it; the set holds {script?.FileName ?? "no script of that number"}");
+                continue;
+            }
+
+            if (script is null)
+            {
+                problems.Add($"the journal holds {row.Name}, numbered {number}, and the set has no script of that number");
+            }
+            else if (!string.Equals(script.FileName, row.Name, StringComparison.Ordinal))
+            {
+                problems.Add($"script {number}: the journal holds the name {row.Name}, the set holds {script.FileName}");
+            }
+            else if (!script.Hash.AsSpan().SequenceEqual(row.Hash))
+            {
+                problems.Add(
+                    $"{script.FileName}: the journal holds the hash {Convert.ToHexString(row.Hash)}, the set holds {Convert.ToHexString(script.Hash)}");
+            }
+        }
+
+        foreach (var row in journal.Where(row => row.Number < 1))
+        {
+            problems.Add($"the journal holds {row.Name}, numbered {row.Number}, which no script can have");
+        }
+
+        return problems;
     }
 
     private static async Task ApplyOne(SqlConnection connection, Script script, TimeProvider time, CancellationToken cancellationToken)
