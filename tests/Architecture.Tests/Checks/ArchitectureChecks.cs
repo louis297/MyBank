@@ -15,6 +15,7 @@ public static class ArchitectureChecks
             .. TargetFrameworkCheck.Run(scan),
             .. ReferenceDeclarationCheck.Run(scan),
             .. AllowedReferenceCheck.Run(scan),
+            .. PackageCheck.Run(scan),
         ];
     }
 }
