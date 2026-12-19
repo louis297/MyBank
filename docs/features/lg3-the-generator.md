@@ -1,6 +1,6 @@
 ---
 title: "LG3: The generator"
-status: draft
+status: accepted
 language: en
 created: 2026-12-20
 updated: 2026-12-20
