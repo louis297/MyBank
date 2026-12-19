@@ -9,8 +9,8 @@ public sealed record Currency(string Code, int DecimalPlaces);
 /// </summary>
 public static class CurrencyTable
 {
-    public static IReadOnlyList<Currency> All { get; } = [];
+    public static IReadOnlyList<Currency> All { get; } = [new("NZD", 2), new("USD", 2)];
 
     /// <summary>The currency of that code, or null when the code is not in the table.</summary>
-    public static Currency? Find(string code) => null;
+    public static Currency? Find(string code) => All.SingleOrDefault(currency => currency.Code == code);
 }
