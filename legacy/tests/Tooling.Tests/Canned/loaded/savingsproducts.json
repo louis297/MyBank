@@ -1,94 +1,5 @@
 [
   {
-    "id": 1,
-    "name": "Savings account (NZD)",
-    "shortName": "SNZD",
-    "currency": {
-      "code": "NZD",
-      "name": "New Zealand Dollar",
-      "decimalPlaces": 2,
-      "nameCode": "currency.NZD",
-      "displayLabel": "New Zealand Dollar [NZD]"
-    },
-    "nominalAnnualInterestRate": 3.65,
-    "interestCompoundingPeriodType": {
-      "id": 4,
-      "code": "savings.interest.period.savingsCompoundingInterestPeriodType.monthly",
-      "value": "Monthly"
-    },
-    "interestPostingPeriodType": {
-      "id": 4,
-      "code": "savings.interest.posting.period.savingsPostingInterestPeriodType.monthly",
-      "value": "Monthly"
-    },
-    "interestCalculationType": {
-      "id": 1,
-      "code": "savingsInterestCalculationType.dailybalance",
-      "value": "Daily Balance"
-    },
-    "interestCalculationDaysInYearType": {
-      "id": 365,
-      "code": "savingsInterestCalculationDaysInYearType.days365",
-      "value": "365 Days"
-    },
-    "withdrawalFeeForTransfers": false,
-    "allowOverdraft": false,
-    "enforceMinRequiredBalance": false,
-    "accountingRule": {
-      "id": 2,
-      "code": "accountingRuleType.cash",
-      "value": "CASH BASED"
-    },
-    "withHoldTax": true,
-    "isDormancyTrackingActive": false,
-    "lienAllowed": false
-  },
-  {
-    "id": 2,
-    "name": "Savings account (USD)",
-    "shortName": "SUSD",
-    "currency": {
-      "code": "USD",
-      "name": "US Dollar",
-      "decimalPlaces": 2,
-      "displaySymbol": "$",
-      "nameCode": "currency.USD",
-      "displayLabel": "US Dollar ($)"
-    },
-    "nominalAnnualInterestRate": 1.825,
-    "interestCompoundingPeriodType": {
-      "id": 4,
-      "code": "savings.interest.period.savingsCompoundingInterestPeriodType.monthly",
-      "value": "Monthly"
-    },
-    "interestPostingPeriodType": {
-      "id": 4,
-      "code": "savings.interest.posting.period.savingsPostingInterestPeriodType.monthly",
-      "value": "Monthly"
-    },
-    "interestCalculationType": {
-      "id": 1,
-      "code": "savingsInterestCalculationType.dailybalance",
-      "value": "Daily Balance"
-    },
-    "interestCalculationDaysInYearType": {
-      "id": 365,
-      "code": "savingsInterestCalculationDaysInYearType.days365",
-      "value": "365 Days"
-    },
-    "withdrawalFeeForTransfers": false,
-    "allowOverdraft": false,
-    "enforceMinRequiredBalance": false,
-    "accountingRule": {
-      "id": 2,
-      "code": "accountingRuleType.cash",
-      "value": "CASH BASED"
-    },
-    "withHoldTax": true,
-    "isDormancyTrackingActive": false,
-    "lienAllowed": false
-  },
-  {
     "id": 3,
     "name": "Corporate account (NZD)",
     "shortName": "CNZD",
@@ -122,15 +33,73 @@
     },
     "withdrawalFeeForTransfers": false,
     "allowOverdraft": false,
+    "overdraftLimit": 0.0,
+    "minRequiredBalance": 0.0,
     "enforceMinRequiredBalance": false,
+    "maxAllowedLienLimit": 0.0,
+    "lienAllowed": false,
+    "nominalAnnualInterestRateOverdraft": 0.0,
+    "minOverdraftForInterestCalculation": 0.0,
+    "withHoldTax": false,
     "accountingRule": {
       "id": 2,
       "code": "accountingRuleType.cash",
       "value": "CASH BASED"
     },
-    "withHoldTax": false,
-    "isDormancyTrackingActive": false,
-    "lienAllowed": false
+    "isDormancyTrackingActive": false
+  },
+  {
+    "id": 1,
+    "name": "Savings account (NZD)",
+    "shortName": "SNZD",
+    "currency": {
+      "code": "NZD",
+      "name": "New Zealand Dollar",
+      "decimalPlaces": 2,
+      "nameCode": "currency.NZD",
+      "displayLabel": "New Zealand Dollar [NZD]"
+    },
+    "nominalAnnualInterestRate": 3.65,
+    "interestCompoundingPeriodType": {
+      "id": 4,
+      "code": "savings.interest.period.savingsCompoundingInterestPeriodType.monthly",
+      "value": "Monthly"
+    },
+    "interestPostingPeriodType": {
+      "id": 4,
+      "code": "savings.interest.posting.period.savingsPostingInterestPeriodType.monthly",
+      "value": "Monthly"
+    },
+    "interestCalculationType": {
+      "id": 1,
+      "code": "savingsInterestCalculationType.dailybalance",
+      "value": "Daily Balance"
+    },
+    "interestCalculationDaysInYearType": {
+      "id": 365,
+      "code": "savingsInterestCalculationDaysInYearType.days365",
+      "value": "365 Days"
+    },
+    "withdrawalFeeForTransfers": false,
+    "allowOverdraft": false,
+    "overdraftLimit": 0.0,
+    "minRequiredBalance": 0.0,
+    "enforceMinRequiredBalance": false,
+    "maxAllowedLienLimit": 0.0,
+    "lienAllowed": false,
+    "nominalAnnualInterestRateOverdraft": 0.0,
+    "minOverdraftForInterestCalculation": 0.0,
+    "withHoldTax": true,
+    "taxGroup": {
+      "id": 1,
+      "name": "Withholding tax (NZD)"
+    },
+    "accountingRule": {
+      "id": 2,
+      "code": "accountingRuleType.cash",
+      "value": "CASH BASED"
+    },
+    "isDormancyTrackingActive": false
   },
   {
     "id": 4,
@@ -167,14 +136,73 @@
     },
     "withdrawalFeeForTransfers": false,
     "allowOverdraft": false,
+    "overdraftLimit": 0.0,
+    "minRequiredBalance": 0.0,
     "enforceMinRequiredBalance": false,
+    "maxAllowedLienLimit": 0.0,
+    "lienAllowed": false,
+    "nominalAnnualInterestRateOverdraft": 0.0,
+    "minOverdraftForInterestCalculation": 0.0,
+    "withHoldTax": false,
     "accountingRule": {
       "id": 2,
       "code": "accountingRuleType.cash",
       "value": "CASH BASED"
     },
-    "withHoldTax": false,
-    "isDormancyTrackingActive": false,
-    "lienAllowed": false
+    "isDormancyTrackingActive": false
+  },
+  {
+    "id": 2,
+    "name": "Savings account (USD)",
+    "shortName": "SUSD",
+    "currency": {
+      "code": "USD",
+      "name": "US Dollar",
+      "decimalPlaces": 2,
+      "displaySymbol": "$",
+      "nameCode": "currency.USD",
+      "displayLabel": "US Dollar ($)"
+    },
+    "nominalAnnualInterestRate": 1.825,
+    "interestCompoundingPeriodType": {
+      "id": 4,
+      "code": "savings.interest.period.savingsCompoundingInterestPeriodType.monthly",
+      "value": "Monthly"
+    },
+    "interestPostingPeriodType": {
+      "id": 4,
+      "code": "savings.interest.posting.period.savingsPostingInterestPeriodType.monthly",
+      "value": "Monthly"
+    },
+    "interestCalculationType": {
+      "id": 1,
+      "code": "savingsInterestCalculationType.dailybalance",
+      "value": "Daily Balance"
+    },
+    "interestCalculationDaysInYearType": {
+      "id": 365,
+      "code": "savingsInterestCalculationDaysInYearType.days365",
+      "value": "365 Days"
+    },
+    "withdrawalFeeForTransfers": false,
+    "allowOverdraft": false,
+    "overdraftLimit": 0.0,
+    "minRequiredBalance": 0.0,
+    "enforceMinRequiredBalance": false,
+    "maxAllowedLienLimit": 0.0,
+    "lienAllowed": false,
+    "nominalAnnualInterestRateOverdraft": 0.0,
+    "minOverdraftForInterestCalculation": 0.0,
+    "withHoldTax": true,
+    "taxGroup": {
+      "id": 2,
+      "name": "Withholding tax (USD)"
+    },
+    "accountingRule": {
+      "id": 2,
+      "code": "accountingRuleType.cash",
+      "value": "CASH BASED"
+    },
+    "isDormancyTrackingActive": false
   }
 ]

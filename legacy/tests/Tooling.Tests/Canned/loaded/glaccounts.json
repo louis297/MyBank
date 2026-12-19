@@ -15,154 +15,8 @@
       "code": "accountUsage.detail",
       "value": "DETAIL"
     },
+    "description": "",
     "nameDecorated": "Settlement (NZD)",
-    "tagId": {
-      "id": 0
-    }
-  },
-  {
-    "id": 2,
-    "name": "Not used, asset (NZD)",
-    "glCode": "1900-NZD",
-    "disabled": false,
-    "manualEntriesAllowed": false,
-    "type": {
-      "id": 1,
-      "code": "accountType.asset",
-      "value": "ASSET"
-    },
-    "usage": {
-      "id": 1,
-      "code": "accountUsage.detail",
-      "value": "DETAIL"
-    },
-    "nameDecorated": "Not used, asset (NZD)",
-    "tagId": {
-      "id": 0
-    }
-  },
-  {
-    "id": 3,
-    "name": "Customer deposits (NZD)",
-    "glCode": "2010-NZD",
-    "disabled": false,
-    "manualEntriesAllowed": false,
-    "type": {
-      "id": 2,
-      "code": "accountType.liability",
-      "value": "LIABILITY"
-    },
-    "usage": {
-      "id": 1,
-      "code": "accountUsage.detail",
-      "value": "DETAIL"
-    },
-    "nameDecorated": "Customer deposits (NZD)",
-    "tagId": {
-      "id": 0
-    }
-  },
-  {
-    "id": 4,
-    "name": "Withholding tax payable (NZD)",
-    "glCode": "2030-NZD",
-    "disabled": false,
-    "manualEntriesAllowed": false,
-    "type": {
-      "id": 2,
-      "code": "accountType.liability",
-      "value": "LIABILITY"
-    },
-    "usage": {
-      "id": 1,
-      "code": "accountUsage.detail",
-      "value": "DETAIL"
-    },
-    "nameDecorated": "Withholding tax payable (NZD)",
-    "tagId": {
-      "id": 0
-    }
-  },
-  {
-    "id": 5,
-    "name": "Not used, liability (NZD)",
-    "glCode": "2900-NZD",
-    "disabled": false,
-    "manualEntriesAllowed": false,
-    "type": {
-      "id": 2,
-      "code": "accountType.liability",
-      "value": "LIABILITY"
-    },
-    "usage": {
-      "id": 1,
-      "code": "accountUsage.detail",
-      "value": "DETAIL"
-    },
-    "nameDecorated": "Not used, liability (NZD)",
-    "tagId": {
-      "id": 0
-    }
-  },
-  {
-    "id": 6,
-    "name": "Not used, income (NZD)",
-    "glCode": "4900-NZD",
-    "disabled": false,
-    "manualEntriesAllowed": false,
-    "type": {
-      "id": 4,
-      "code": "accountType.income",
-      "value": "INCOME"
-    },
-    "usage": {
-      "id": 1,
-      "code": "accountUsage.detail",
-      "value": "DETAIL"
-    },
-    "nameDecorated": "Not used, income (NZD)",
-    "tagId": {
-      "id": 0
-    }
-  },
-  {
-    "id": 7,
-    "name": "Interest expense (NZD)",
-    "glCode": "5010-NZD",
-    "disabled": false,
-    "manualEntriesAllowed": false,
-    "type": {
-      "id": 5,
-      "code": "accountType.expense",
-      "value": "EXPENSE"
-    },
-    "usage": {
-      "id": 1,
-      "code": "accountUsage.detail",
-      "value": "DETAIL"
-    },
-    "nameDecorated": "Interest expense (NZD)",
-    "tagId": {
-      "id": 0
-    }
-  },
-  {
-    "id": 8,
-    "name": "Not used, expense (NZD)",
-    "glCode": "5900-NZD",
-    "disabled": false,
-    "manualEntriesAllowed": false,
-    "type": {
-      "id": 5,
-      "code": "accountType.expense",
-      "value": "EXPENSE"
-    },
-    "usage": {
-      "id": 1,
-      "code": "accountUsage.detail",
-      "value": "DETAIL"
-    },
-    "nameDecorated": "Not used, expense (NZD)",
     "tagId": {
       "id": 0
     }
@@ -183,7 +37,30 @@
       "code": "accountUsage.detail",
       "value": "DETAIL"
     },
+    "description": "",
     "nameDecorated": "Settlement (USD)",
+    "tagId": {
+      "id": 0
+    }
+  },
+  {
+    "id": 2,
+    "name": "Not used, asset (NZD)",
+    "glCode": "1900-NZD",
+    "disabled": false,
+    "manualEntriesAllowed": false,
+    "type": {
+      "id": 1,
+      "code": "accountType.asset",
+      "value": "ASSET"
+    },
+    "usage": {
+      "id": 1,
+      "code": "accountUsage.detail",
+      "value": "DETAIL"
+    },
+    "description": "",
+    "nameDecorated": "Not used, asset (NZD)",
     "tagId": {
       "id": 0
     }
@@ -204,7 +81,30 @@
       "code": "accountUsage.detail",
       "value": "DETAIL"
     },
+    "description": "",
     "nameDecorated": "Not used, asset (USD)",
+    "tagId": {
+      "id": 0
+    }
+  },
+  {
+    "id": 3,
+    "name": "Customer deposits (NZD)",
+    "glCode": "2010-NZD",
+    "disabled": false,
+    "manualEntriesAllowed": false,
+    "type": {
+      "id": 2,
+      "code": "accountType.liability",
+      "value": "LIABILITY"
+    },
+    "usage": {
+      "id": 1,
+      "code": "accountUsage.detail",
+      "value": "DETAIL"
+    },
+    "description": "",
+    "nameDecorated": "Customer deposits (NZD)",
     "tagId": {
       "id": 0
     }
@@ -225,7 +125,30 @@
       "code": "accountUsage.detail",
       "value": "DETAIL"
     },
+    "description": "",
     "nameDecorated": "Customer deposits (USD)",
+    "tagId": {
+      "id": 0
+    }
+  },
+  {
+    "id": 4,
+    "name": "Withholding tax payable (NZD)",
+    "glCode": "2030-NZD",
+    "disabled": false,
+    "manualEntriesAllowed": false,
+    "type": {
+      "id": 2,
+      "code": "accountType.liability",
+      "value": "LIABILITY"
+    },
+    "usage": {
+      "id": 1,
+      "code": "accountUsage.detail",
+      "value": "DETAIL"
+    },
+    "description": "",
+    "nameDecorated": "Withholding tax payable (NZD)",
     "tagId": {
       "id": 0
     }
@@ -246,7 +169,30 @@
       "code": "accountUsage.detail",
       "value": "DETAIL"
     },
+    "description": "",
     "nameDecorated": "Withholding tax payable (USD)",
+    "tagId": {
+      "id": 0
+    }
+  },
+  {
+    "id": 5,
+    "name": "Not used, liability (NZD)",
+    "glCode": "2900-NZD",
+    "disabled": false,
+    "manualEntriesAllowed": false,
+    "type": {
+      "id": 2,
+      "code": "accountType.liability",
+      "value": "LIABILITY"
+    },
+    "usage": {
+      "id": 1,
+      "code": "accountUsage.detail",
+      "value": "DETAIL"
+    },
+    "description": "",
+    "nameDecorated": "Not used, liability (NZD)",
     "tagId": {
       "id": 0
     }
@@ -267,7 +213,30 @@
       "code": "accountUsage.detail",
       "value": "DETAIL"
     },
+    "description": "",
     "nameDecorated": "Not used, liability (USD)",
+    "tagId": {
+      "id": 0
+    }
+  },
+  {
+    "id": 6,
+    "name": "Not used, income (NZD)",
+    "glCode": "4900-NZD",
+    "disabled": false,
+    "manualEntriesAllowed": false,
+    "type": {
+      "id": 4,
+      "code": "accountType.income",
+      "value": "INCOME"
+    },
+    "usage": {
+      "id": 1,
+      "code": "accountUsage.detail",
+      "value": "DETAIL"
+    },
+    "description": "",
+    "nameDecorated": "Not used, income (NZD)",
     "tagId": {
       "id": 0
     }
@@ -288,7 +257,30 @@
       "code": "accountUsage.detail",
       "value": "DETAIL"
     },
+    "description": "",
     "nameDecorated": "Not used, income (USD)",
+    "tagId": {
+      "id": 0
+    }
+  },
+  {
+    "id": 7,
+    "name": "Interest expense (NZD)",
+    "glCode": "5010-NZD",
+    "disabled": false,
+    "manualEntriesAllowed": false,
+    "type": {
+      "id": 5,
+      "code": "accountType.expense",
+      "value": "EXPENSE"
+    },
+    "usage": {
+      "id": 1,
+      "code": "accountUsage.detail",
+      "value": "DETAIL"
+    },
+    "description": "",
+    "nameDecorated": "Interest expense (NZD)",
     "tagId": {
       "id": 0
     }
@@ -309,7 +301,30 @@
       "code": "accountUsage.detail",
       "value": "DETAIL"
     },
+    "description": "",
     "nameDecorated": "Interest expense (USD)",
+    "tagId": {
+      "id": 0
+    }
+  },
+  {
+    "id": 8,
+    "name": "Not used, expense (NZD)",
+    "glCode": "5900-NZD",
+    "disabled": false,
+    "manualEntriesAllowed": false,
+    "type": {
+      "id": 5,
+      "code": "accountType.expense",
+      "value": "EXPENSE"
+    },
+    "usage": {
+      "id": 1,
+      "code": "accountUsage.detail",
+      "value": "DETAIL"
+    },
+    "description": "",
+    "nameDecorated": "Not used, expense (NZD)",
     "tagId": {
       "id": 0
     }
@@ -330,6 +345,7 @@
       "code": "accountUsage.detail",
       "value": "DETAIL"
     },
+    "description": "",
     "nameDecorated": "Not used, expense (USD)",
     "tagId": {
       "id": 0

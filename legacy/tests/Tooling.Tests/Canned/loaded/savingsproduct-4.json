@@ -33,40 +33,29 @@
   },
   "withdrawalFeeForTransfers": false,
   "allowOverdraft": false,
+  "overdraftLimit": 0.0,
+  "minRequiredBalance": 0.0,
   "enforceMinRequiredBalance": false,
+  "maxAllowedLienLimit": 0.0,
+  "lienAllowed": false,
+  "nominalAnnualInterestRateOverdraft": 0.0,
+  "minOverdraftForInterestCalculation": 0.0,
+  "withHoldTax": false,
   "accountingRule": {
     "id": 2,
     "code": "accountingRuleType.cash",
     "value": "CASH BASED"
   },
-  "withHoldTax": false,
-  "isDormancyTrackingActive": false,
-  "lienAllowed": false,
   "accountingMappings": {
     "savingsReferenceAccount": {
       "id": 9,
       "name": "Settlement (USD)",
       "glCode": "1010-USD"
     },
-    "savingsControlAccount": {
-      "id": 11,
-      "name": "Customer deposits (USD)",
-      "glCode": "2010-USD"
-    },
-    "interestOnSavingsAccount": {
-      "id": 15,
-      "name": "Interest expense (USD)",
-      "glCode": "5010-USD"
-    },
     "overdraftPortfolioControl": {
       "id": 10,
       "name": "Not used, asset (USD)",
       "glCode": "1900-USD"
-    },
-    "transfersInSuspenseAccount": {
-      "id": 13,
-      "name": "Not used, liability (USD)",
-      "glCode": "2900-USD"
     },
     "incomeFromFeeAccount": {
       "id": 14,
@@ -83,11 +72,27 @@
       "name": "Not used, income (USD)",
       "glCode": "4900-USD"
     },
+    "interestOnSavingsAccount": {
+      "id": 15,
+      "name": "Interest expense (USD)",
+      "glCode": "5010-USD"
+    },
     "writeOffAccount": {
       "id": 16,
       "name": "Not used, expense (USD)",
       "glCode": "5900-USD"
+    },
+    "savingsControlAccount": {
+      "id": 11,
+      "name": "Customer deposits (USD)",
+      "glCode": "2010-USD"
+    },
+    "transfersInSuspenseAccount": {
+      "id": 13,
+      "name": "Not used, liability (USD)",
+      "glCode": "2900-USD"
     }
   },
-  "charges": []
+  "charges": [],
+  "isDormancyTrackingActive": false
 }

@@ -32,18 +32,22 @@
   },
   "withdrawalFeeForTransfers": false,
   "allowOverdraft": false,
+  "overdraftLimit": 0.0,
+  "minRequiredBalance": 0.0,
   "enforceMinRequiredBalance": false,
+  "maxAllowedLienLimit": 0.0,
+  "lienAllowed": false,
+  "nominalAnnualInterestRateOverdraft": 0.0,
+  "minOverdraftForInterestCalculation": 0.0,
+  "withHoldTax": true,
+  "taxGroup": {
+    "id": 1,
+    "name": "Withholding tax (NZD)"
+  },
   "accountingRule": {
     "id": 2,
     "code": "accountingRuleType.cash",
     "value": "CASH BASED"
-  },
-  "withHoldTax": true,
-  "isDormancyTrackingActive": false,
-  "lienAllowed": false,
-  "taxGroup": {
-    "id": 1,
-    "name": "Withholding tax (NZD)"
   },
   "accountingMappings": {
     "savingsReferenceAccount": {
@@ -51,25 +55,10 @@
       "name": "Settlement (NZD)",
       "glCode": "1010-NZD"
     },
-    "savingsControlAccount": {
-      "id": 3,
-      "name": "Customer deposits (NZD)",
-      "glCode": "2010-NZD"
-    },
-    "interestOnSavingsAccount": {
-      "id": 7,
-      "name": "Interest expense (NZD)",
-      "glCode": "5010-NZD"
-    },
     "overdraftPortfolioControl": {
       "id": 2,
       "name": "Not used, asset (NZD)",
       "glCode": "1900-NZD"
-    },
-    "transfersInSuspenseAccount": {
-      "id": 5,
-      "name": "Not used, liability (NZD)",
-      "glCode": "2900-NZD"
     },
     "incomeFromFeeAccount": {
       "id": 6,
@@ -86,11 +75,27 @@
       "name": "Not used, income (NZD)",
       "glCode": "4900-NZD"
     },
+    "interestOnSavingsAccount": {
+      "id": 7,
+      "name": "Interest expense (NZD)",
+      "glCode": "5010-NZD"
+    },
     "writeOffAccount": {
       "id": 8,
       "name": "Not used, expense (NZD)",
       "glCode": "5900-NZD"
+    },
+    "savingsControlAccount": {
+      "id": 3,
+      "name": "Customer deposits (NZD)",
+      "glCode": "2010-NZD"
+    },
+    "transfersInSuspenseAccount": {
+      "id": 5,
+      "name": "Not used, liability (NZD)",
+      "glCode": "2900-NZD"
     }
   },
-  "charges": []
+  "charges": [],
+  "isDormancyTrackingActive": false
 }
