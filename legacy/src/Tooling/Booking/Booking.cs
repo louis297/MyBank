@@ -28,12 +28,30 @@ public static class Booking
         var date = await ReadBusinessDate(client);
         var products = await ReadProducts(client);
         var paymentType = await ReadPaymentType(client);
+        if (date < input.FirstBusinessDate)
+        {
+            throw Refused($"Fineract's business date, {Text(date)}, is before the first business date of the bank, {Text(input.FirstBusinessDate)}.");
+        }
+
+        var missing = ReferenceData.Products.Select(product => product.ShortName).Where(name => !products.ContainsKey(name)).ToArray();
+        if (missing.Length > 0)
+        {
+            throw Refused($"Fineract holds no product {string.Join(" and no product ", missing)}. load comes first: it loads the reference data.");
+        }
+
+        if (paymentType is not { } paymentTypeId)
+        {
+            throw Refused($"Fineract holds no payment type named {PaymentTypeName}, which every deposit and withdrawal names. Its image brings one.");
+        }
 
         var plans = Generator.Plans(input).TakeWhile(plan => plan.Date <= date).ToList();
-        var booking = new Book(client, products, paymentType, output);
-        if (LastStepBefore(plans.Take(plans.Count - 1)) is { } before)
+        var booking = new Book(client, products, paymentTypeId, output);
+        if (LastStepBefore(plans.Take(plans.Count - 1)) is { } before
+            && await booking.Look(before.Step, before.Date) != StepState.AsPlanned)
         {
-            await booking.Look(before.Step, before.Date);
+            throw Refused(
+                $"The business date {Text(before.Date)} was not booked: Fineract does not hold its last step, {before.Step.Line}. " +
+                "book books one business date after the other, and a bank that book built has none left out.");
         }
 
         await booking.Carry(plans[^1]);
@@ -44,25 +62,40 @@ public static class Booking
     public static (DateOnly Date, Step Step)? LastStepBefore(IEnumerable<Plan> plansBefore) =>
         plansBefore.LastOrDefault(plan => plan.Steps.Count > 0) is { } plan ? (plan.Date, plan.Steps[^1]) : null;
 
+    /// <summary>R22: a refusal before anything is written.</summary>
+    private static ToolingException Refused(string why) => new($"{why} Nothing was written.");
+
+    /// <summary>R22: Fineract's business date. A Fineract that has none is refused: book never sets or moves it.</summary>
     private static async Task<DateOnly> ReadBusinessDate(FineractClient client)
     {
         var dates = await Get(client, "/businessdate");
-        var entry = dates.EnumerateArray().First(entry => Json.Text(entry, "type") == "BUSINESS_DATE");
-        return Json.Date(entry, "date")!.Value;
+        var entry = dates.ValueKind == JsonValueKind.Array
+            ? dates.EnumerateArray().FirstOrDefault(entry => Json.Text(entry, "type") == "BUSINESS_DATE")
+            : default;
+        return Json.Date(entry, "date")
+            ?? throw Refused("Fineract has no business date. book books the business date Fineract has, and never sets or moves one.");
     }
 
     private static async Task<Dictionary<string, long>> ReadProducts(FineractClient client)
     {
         var products = await Get(client, "/savingsproducts");
+        if (products.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
         return products.EnumerateArray()
             .Where(product => Json.Text(product, "shortName") is not null && Json.Long(product, "id") is not null)
             .ToDictionary(product => Json.Text(product, "shortName")!, product => Json.Long(product, "id")!.Value);
     }
 
-    private static async Task<long> ReadPaymentType(FineractClient client)
+    private static async Task<long?> ReadPaymentType(FineractClient client)
     {
         var types = await Get(client, "/paymenttypes");
-        return Json.Long(types.EnumerateArray().First(type => Json.Text(type, "name") == PaymentTypeName), "id")!.Value;
+        return types.ValueKind == JsonValueKind.Array
+            && types.EnumerateArray().FirstOrDefault(type => Json.Text(type, "name") == PaymentTypeName) is { ValueKind: JsonValueKind.Object } found
+                ? Json.Long(found, "id")
+                : null;
     }
 
     private static async Task<JsonElement> Get(FineractClient client, string path) =>
