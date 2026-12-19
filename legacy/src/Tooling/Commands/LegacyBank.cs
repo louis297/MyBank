@@ -33,8 +33,15 @@ public sealed class LegacyBank
     /// <summary>How many things were changed.</summary>
     public int Changes { get; private set; }
 
-    /// <summary>Compose with the store's database password, made first if the store lacks it.</summary>
-    public Compose Compose => new(_context.Docker, _context.LegacyFolder, Store.Get(PasswordName.Database));
+    /// <summary>
+    /// What Compose is handed for the database password when the store has none (R20). The compose file refuses
+    /// an empty value. Only a verb that makes the passwords first (R23) starts a container.
+    /// </summary>
+    private const string NoPassword = "not-used-without-a-password-store";
+
+    /// <summary>Compose with the store's database password. Makes no password.</summary>
+    public Compose Compose =>
+        new(_context.Docker, _context.LegacyFolder, Store.Find(PasswordName.Database) ?? NoPassword);
 
     /// <summary>Makes the passwords the store lacks (R12, R23).</summary>
     public void MakePasswords()

@@ -12,12 +12,6 @@ public static class Command
     public const int Failed = 1;
     public const int Wrong = 2;
 
-    /// <summary>
-    /// What <c>stop</c> and <c>remove</c> hand Compose for the database password when the store has none (R20). The
-    /// compose file refuses an empty value, and neither verb starts a container, so the value is never used.
-    /// </summary>
-    private const string NoPassword = "not-used-to-stop-or-remove";
-
     private static readonly string[] VerbsWithFolder = ["backup", "restore"];
     private static readonly string[] VerbsAlone = ["stop", "remove"];
 
@@ -81,12 +75,6 @@ public static class Command
         return arguments.Count > expected ? $"One argument too many: {arguments[expected]}." : null;
     }
 
-    private static Compose ComposeWithoutMakingPasswords(ToolingContext context)
-    {
-        var store = new PasswordStore(context.StorePath, context.Random);
-        return new Compose(context.Docker, context.LegacyFolder, store.Find(PasswordName.Database) ?? NoPassword);
-    }
-
     /// <summary>R22: the database server, Fineract, the credential, in this order.</summary>
     private static async Task Start(ToolingContext context)
     {
@@ -111,13 +99,13 @@ public static class Command
 
     private static async Task Stop(ToolingContext context)
     {
-        await ComposeWithoutMakingPasswords(context).Require("Stopping the containers", "stop");
+        await new LegacyBank(context).Compose.Require("Stopping the containers", "stop");
         await context.Output.WriteLineAsync("Stopped the containers of Fineract and its database. The volume and the password store stay.");
     }
 
     private static async Task Remove(ToolingContext context)
     {
-        await ComposeWithoutMakingPasswords(context).Require("Removing the legacy bank", "down", "--volumes");
+        await new LegacyBank(context).Compose.Require("Removing the legacy bank", "down", "--volumes");
         await context.Output.WriteLineAsync("Removed the containers, the network and the volume mybank-fineract-db-data. The password store stays.");
     }
 }
