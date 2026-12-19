@@ -46,9 +46,91 @@ public sealed record AccountNumber
     /// <summary>The suffix, three digits.</summary>
     public string Suffix { get; }
 
-    /// <summary>Reads the text of R20. No other spelling is read.</summary>
-    public static AccountNumberReading Read(string? text) => new(null, AccountNumberProblem.Form, "Not built yet.");
+    /// <summary>R22: the legacy bank's bank number.</summary>
+    public const string LegacyBankNumber = "99";
+
+    /// <summary>R22: the legacy bank's one branch, which stands for Fineract's one office.</summary>
+    public const string LegacyBranchNumber = "0001";
+
+    /// <summary>R21: the lowest base the legacy bank does not issue. A real bank weighs such a base otherwise.</summary>
+    public const int FirstBaseNotIssued = 990000;
+
+    /// <summary>R21: the weight of each of the sixteen digits, in their order.</summary>
+    private static readonly int[] Weights = [0, 0, 6, 3, 7, 9, 0, 10, 5, 8, 4, 2, 1, 0, 0, 0];
+
+    /// <summary>R20: the length of the text, and where its hyphens are.</summary>
+    private const int TextLength = 19;
+
+    private static readonly int[] Hyphens = [2, 7, 15];
+
+    /// <summary>
+    /// Reads the text of R20. No other spelling is read. The form is checked first, then the base (R21), then the
+    /// check digits (R21), then the bank and branch numbers (R22).
+    /// </summary>
+    public static AccountNumberReading Read(string? text)
+    {
+        if (text is null || !HasForm(text))
+        {
+            return Refused(AccountNumberProblem.Form, "The text is not of the form BB-bbbb-AAAAAAA-SSS: sixteen digits with a hyphen after the second, the sixth and the thirteenth.");
+        }
+
+        var bank = text[..2];
+        var branch = text[3..7];
+        var @base = text[8..15];
+        var suffix = text[16..];
+        if (int.Parse(@base, System.Globalization.CultureInfo.InvariantCulture) >= FirstBaseNotIssued)
+        {
+            return Refused(AccountNumberProblem.BaseTooHigh, $"The base {@base} is 0990000 or more, which the legacy bank does not issue.");
+        }
+
+        if (!PassesCheck(bank + branch + @base + suffix))
+        {
+            return Refused(AccountNumberProblem.Check, $"{text} does not pass the check of its digits.");
+        }
+
+        if (bank != LegacyBankNumber || branch != LegacyBranchNumber)
+        {
+            return Refused(AccountNumberProblem.NotLegacyBank, $"{text} is not an account of the legacy bank, whose bank number is {LegacyBankNumber} and branch {LegacyBranchNumber}.");
+        }
+
+        return new AccountNumberReading(new AccountNumber(bank, branch, @base, suffix), null, null);
+    }
 
     /// <summary>The text of R20.</summary>
-    public override string ToString() => string.Empty;
+    public override string ToString() => $"{Bank}-{Branch}-{Base}-{Suffix}";
+
+    private static bool HasForm(string text)
+    {
+        if (text.Length != TextLength)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < text.Length; index++)
+        {
+            var hyphen = Hyphens.Contains(index);
+            if (hyphen ? text[index] != '-' : text[index] is < '0' or > '9')
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>R21: the sum of each digit times its weight divides by 11.</summary>
+    private static bool PassesCheck(string digits) => WeightedSum(digits) % 11 == 0;
+
+    private static int WeightedSum(string digits)
+    {
+        var sum = 0;
+        for (var index = 0; index < digits.Length; index++)
+        {
+            sum += (digits[index] - '0') * Weights[index];
+        }
+
+        return sum;
+    }
+
+    private static AccountNumberReading Refused(AccountNumberProblem problem, string reason) => new(null, problem, reason);
 }
