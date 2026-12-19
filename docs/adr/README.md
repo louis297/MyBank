@@ -3,7 +3,7 @@ title: Architecture decision records
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-18
+updated: 2026-12-19
 related:
   - docs/README.md
   - docs/overview.md
@@ -33,104 +33,21 @@ The index of ADRs, and the list of those still to be written. What an ADR is and
 
 A row gets its file link and its status when the ADR is first committed.
 
-## Foundation ADRs: what each must settle
+## Still to be written
 
-These six are needed by every roadmap, so they are decided once, during bootstrap, as one set. The notes list what is already agreed (from [../overview.md](../overview.md)) and what the ADR has to answer.
+None by name. An ADR is written when a roadmap meets a direction or a rule that more than one roadmap relies on.
 
-### 0001 Modules and hosts
+One change is expected already, as an amendment and not as a new ADR: the projects for products, accrual, interest payment, tax and EOD, when the Products and EOD roadmap is written (ADR 0001 point 22).
 
-Agreed:
+## Foundation ADRs: what each settles
 
-- The system is a modular monolith: divided by what each part of the bank does, not by technical layer, and deployed together.
-- Two hosts, `bank-api` and `bank-worker`. The core, the channel layer and the payments module are modules of one process. The migration tool is a command that runs and exits.
-- `Core.*` references none of `Channels`, `Payments`, `Backends.Fineract`, `Migration`. Only `Backends.Fineract`, the extract part of `Migration`, and `legacy/` know about Fineract. `legacy/` references nothing under `src/`.
-- The test of the boundary: after cutover, deleting `Backends.Fineract` and `legacy/` needs no change in `Core.*`.
-- An architecture test checks assembly references from the first day.
-- Aspire is used inside the system only.
+These six are needed by every roadmap, so they were decided once, during bootstrap, as one set. What was agreed before them is in [../overview.md](../overview.md), section 4. Each ADR says in its own Context what it settles and what it does not. The table is a short guide to that.
 
-To answer:
-
-- The list of projects and what each may reference; how a module, and the new core in particular, is divided inside.
-- Where the backend port lives, and whether the payments module reaches a core through the same port as the channel layer.
-- Whether modules share one database schema or have one each, and whether one module may read another's tables.
-- How modules talk inside the process (direct calls through interfaces, an outbox for events).
-- Root namespace; test framework (NUnit is suggested); language of the legacy tooling (.NET is suggested).
-
-### 0002 Database and schema management
-
-Agreed:
-
-- Numbered SQL scripts in `database/schema/`, applied by a schema applicator. No EF migrations, no `EnsureCreated`, no `EnsureDeleted`.
-- Backup, restore and reset touch only the bank's own database.
-
-To answer:
-
-- The engine: SQL Server (suggested) or PostgreSQL.
-- On the VPS, whether the bank's database sits on an instance shared with other systems, with its own database and login.
-- Database name; how scripts are numbered and whether a committed script may ever change.
-- How tests get a database.
-
-### 0003 Clock and business date
-
-Agreed:
-
-- Business code never reads the system clock. Business date and system time come through the clock.
-- The business date follows the New Zealand calendar and moves only when EOD closes a day.
-- Fast-forward in tests and local runs; the real calendar on the VPS.
-- EOD catches up after an outage: one run per missed business date, in order.
-- A value date on the outward contract is a bank business date with no time-zone conversion.
-
-To answer:
-
-- The shape of the clock abstraction and where the business date is stored.
-- What starts EOD on the VPS and at what time; which activity is allowed while EOD runs.
-- Which business date a request gets when it arrives between midnight and EOD.
-- How fast-forward is switched on, and how it is made impossible on the VPS.
-- Holidays and weekends: whether a non-working day is a business date.
-
-### 0004 Money, currency and rounding
-
-Agreed:
-
-- The ledger is multi-currency from the first day. Every posting balances for each currency. Nothing converts between currencies.
-- A first consumer sends and expects amounts with up to four decimal places, as JSON numbers.
-
-To answer:
-
-- The money type: decimal precision and scale in code and in the database.
-- Decimal places per currency, and what happens to an amount with more.
-- Rounding: the mode, and where it is applied (each accrual, each interest payment, each tax amount).
-- Where a rounding difference goes.
-- How amounts are written on the wire.
-
-### 0005 The channel layer owns its store
-
-Agreed (the full reasoning is in [../overview.md](../overview.md), section 4.5):
-
-- Entry ids, sequence numbers, cursors, statement balances, payment ids and idempotency records live in the channel layer's store and the payments module, not in a backend.
-- A record served to a client never changes. A backend's change of history becomes new entries at the end of the feed.
-- The statement balance is added up in the channel layer's own order. After each intake it is compared with the backend's balance; on a difference the account's feed stops and an alert is raised.
-
-To answer:
-
-- The exact split of data between the channel layer and the payments module.
-- What intake guarantees: order, exactly-once, what happens to a half-finished run.
-- What a cursor is, and what an unknown or damaged cursor gets.
-- How long idempotency records are kept.
-- What "stop serving new entries" looks like to a client.
-
-### 0006 Form of the outward contract
-
-Agreed:
-
-- JSON over HTTP, with field names and meanings taken from ISO 20022. Pull only.
-- The contract is written first, in `docs/contracts/`, with a version, and kept by contract tests that run against every backend.
-- An error is always told apart from an empty result. When the bank cannot answer, it returns an error; it never returns an empty page and never moves a cursor.
-
-To answer:
-
-- The description format (OpenAPI is suggested) and the file layout under `docs/contracts/`.
-- Versioning: where the version appears, what counts as a breaking change, how long an old version is served.
-- The error model: the shape of an error, the list of error kinds, which are safe to retry.
-- Conventions for ids, dates, amounts, enumerations and unknown fields.
-- How authentication appears in the contract (the mechanism itself is chosen in the CH roadmap).
+| ADR | Settles | Leaves to |
+|---|---|---|
+| 0001 Modules and hosts | The shape of the system, a modular monolith. The projects and what each may reference. How a module and the new core are divided inside. Where the backend port lives and who uses it. How the modules share one database and how they talk inside a process. The two hosts. The root namespace, the test framework and the language of the legacy tooling. | The projects for products, interest, tax and EOD (PE roadmap). What "the extract part of `Migration`" is (MG roadmap). |
+| 0002 Database and schema management | The engine and where it runs. The database's name and settings. The logins and their rights. The rules for schema scripts, and the schema applicator. How code reaches the database, and how tests get one. How the module boundaries are checked. Backup, restore and reset. Transactions and locks. | The backup schedule on the VPS and the provisioning steps there (CO1). How a load records the batches it has seen (MG roadmap). |
+| 0003 Clock and business date | The two kinds of time and how code reads each. The types for dates and instants. The bank's time zone. That every calendar day is a business date. Which part of the system keeps the business date, how it moves, and what the bank accepts while it moves. What starts EOD on the real calendar, and when. Catch-up. Fast-forward, and why it is impossible on the VPS. | The steps of EOD (PE3). The rules for a posting's value date (CL3, CL4). Calendars of working days (PE1, CH5). The EOD start time on the VPS (CO1). How Fineract keeps its business date (LG4, LG6). |
+| 0004 Money, currency and rounding | The currencies the system can represent and their decimal places. The types for an amount, in code and in the database. What happens to an amount with too many decimal places. Unrounded amounts, the rounding mode and where rounding is done. Where a rounding difference goes. How an amount is written on the wire. | The shape of a posting (CL3). Which currencies the bank keeps accounts in (CL2, CL3). Rates, tiers, day count and the interest formula (PE1, PE2). The rules of RWT (PE4). How Fineract rounds (LG6, MG8). |
+| 0005 The channel layer owns its store | Which module keeps which record. The ids the bank issues. What a feed, a sequence number and a statement balance are, and that none of them changes. What intake guarantees. The backend balance check and the serving limit. What a client sees when a feed has stopped. What a cursor is. The idempotency record and how long it is kept. What a change of backend changes. | The fields of a statement entry and the interfaces of the backend port (CH2, CH4). The size of a page and the form of a cursor (CH3). The states of a payment instruction and the rules of clearing (CH4 to CH6). Credentials (CH7). How the two stores are moved in a migration (CO2). Routing by account (CX2). |
+| 0006 Form of the outward contract | The format of the contract description and the layout of `docs/contracts/`. The contract version and what breaks a client. What a client must tolerate and what the bank refuses. The conventions of HTTP. Results, errors and error kinds. How fields are named and what they take from ISO 20022. How ids, cursors, dates, amounts, text and enumerations are written. How authentication appears. How the contract tests keep all of it. | Every route and list of fields (CH1, CH3, CH4, CH6). The mechanism of a credential (CH7). The end-of-day statement as camt.053 XML (CH8). The base URL and where TLS ends (CO1). |
