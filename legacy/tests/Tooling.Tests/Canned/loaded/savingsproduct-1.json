@@ -1,0 +1,101 @@
+{
+  "id": 1,
+  "name": "Savings account (NZD)",
+  "shortName": "SNZD",
+  "currency": {
+    "code": "NZD",
+    "name": "New Zealand Dollar",
+    "decimalPlaces": 2,
+    "nameCode": "currency.NZD",
+    "displayLabel": "New Zealand Dollar [NZD]"
+  },
+  "nominalAnnualInterestRate": 3.65,
+  "interestCompoundingPeriodType": {
+    "id": 4,
+    "code": "savings.interest.period.savingsCompoundingInterestPeriodType.monthly",
+    "value": "Monthly"
+  },
+  "interestPostingPeriodType": {
+    "id": 4,
+    "code": "savings.interest.posting.period.savingsPostingInterestPeriodType.monthly",
+    "value": "Monthly"
+  },
+  "interestCalculationType": {
+    "id": 1,
+    "code": "savingsInterestCalculationType.dailybalance",
+    "value": "Daily Balance"
+  },
+  "interestCalculationDaysInYearType": {
+    "id": 365,
+    "code": "savingsInterestCalculationDaysInYearType.days365",
+    "value": "365 Days"
+  },
+  "withdrawalFeeForTransfers": false,
+  "allowOverdraft": false,
+  "overdraftLimit": 0.0,
+  "minRequiredBalance": 0.0,
+  "enforceMinRequiredBalance": false,
+  "maxAllowedLienLimit": 0.0,
+  "lienAllowed": false,
+  "nominalAnnualInterestRateOverdraft": 0.0,
+  "minOverdraftForInterestCalculation": 0.0,
+  "withHoldTax": true,
+  "taxGroup": {
+    "id": 1,
+    "name": "Withholding tax (NZD)"
+  },
+  "accountingRule": {
+    "id": 2,
+    "code": "accountingRuleType.cash",
+    "value": "CASH BASED"
+  },
+  "accountingMappings": {
+    "savingsReferenceAccount": {
+      "id": 1,
+      "name": "Settlement (NZD)",
+      "glCode": "1010-NZD"
+    },
+    "overdraftPortfolioControl": {
+      "id": 2,
+      "name": "Not used, asset (NZD)",
+      "glCode": "1900-NZD"
+    },
+    "incomeFromFeeAccount": {
+      "id": 6,
+      "name": "Not used, income (NZD)",
+      "glCode": "4900-NZD"
+    },
+    "incomeFromPenaltyAccount": {
+      "id": 6,
+      "name": "Not used, income (NZD)",
+      "glCode": "4900-NZD"
+    },
+    "incomeFromInterest": {
+      "id": 6,
+      "name": "Not used, income (NZD)",
+      "glCode": "4900-NZD"
+    },
+    "interestOnSavingsAccount": {
+      "id": 7,
+      "name": "Interest expense (NZD)",
+      "glCode": "5010-NZD"
+    },
+    "writeOffAccount": {
+      "id": 8,
+      "name": "Not used, expense (NZD)",
+      "glCode": "5900-NZD"
+    },
+    "savingsControlAccount": {
+      "id": 3,
+      "name": "Customer deposits (NZD)",
+      "glCode": "2010-NZD"
+    },
+    "transfersInSuspenseAccount": {
+      "id": 5,
+      "name": "Not used, liability (NZD)",
+      "glCode": "2900-NZD"
+    }
+  },
+  "charges": [],
+  "isDormancyTrackingActive": false
+}

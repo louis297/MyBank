@@ -1,0 +1,82 @@
+[
+  {
+    "id": 1,
+    "name": "Withholding tax (NZD)",
+    "taxAssociations": [
+      {
+        "id": 1,
+        "taxComponent": {
+          "id": 1,
+          "name": "Withholding tax 17.5% (NZD)",
+          "percentage": 17.5,
+          "creditAccountType": {
+            "id": 3,
+            "code": "accountType.equity",
+            "value": "accountType.equity"
+          },
+          "creditAccount": {
+            "id": 4,
+            "name": "Withholding tax payable (NZD)",
+            "glCode": "2030-NZD",
+            "disabled": false,
+            "manualEntriesAllowed": false,
+            "type": {
+              "id": 2,
+              "code": "accountType.liability",
+              "value": "accountType.liability"
+            },
+            "usage": {
+              "id": 1,
+              "code": "accountUsage.detail",
+              "value": "accountUsage.detail"
+            },
+            "description": "",
+            "nameDecorated": "Withholding tax payable (NZD)"
+          },
+          "startDate": "2009-01-01"
+        },
+        "startDate": "2009-01-01"
+      }
+    ]
+  },
+  {
+    "id": 2,
+    "name": "Withholding tax (USD)",
+    "taxAssociations": [
+      {
+        "id": 2,
+        "taxComponent": {
+          "id": 2,
+          "name": "Withholding tax 17.5% (USD)",
+          "percentage": 17.5,
+          "creditAccountType": {
+            "id": 3,
+            "code": "accountType.equity",
+            "value": "accountType.equity"
+          },
+          "creditAccount": {
+            "id": 12,
+            "name": "Withholding tax payable (USD)",
+            "glCode": "2030-USD",
+            "disabled": false,
+            "manualEntriesAllowed": false,
+            "type": {
+              "id": 2,
+              "code": "accountType.liability",
+              "value": "accountType.liability"
+            },
+            "usage": {
+              "id": 1,
+              "code": "accountUsage.detail",
+              "value": "accountUsage.detail"
+            },
+            "description": "",
+            "nameDecorated": "Withholding tax payable (USD)"
+          },
+          "startDate": "2009-01-01"
+        },
+        "startDate": "2009-01-01"
+      }
+    ]
+  }
+]

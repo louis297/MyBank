@@ -3,7 +3,7 @@ title: "LG: Legacy bank"
 status: note
 language: en
 created: 2026-12-19
-updated: 2026-12-19
+updated: 2026-12-20
 related:
   - docs/README.md
   - docs/glossary.md
@@ -18,11 +18,12 @@ related:
   - docs/features/sk1-solution-and-reference-checks.md
   - docs/features/sk3-hosts-and-the-local-run.md
   - docs/features/lg1-fineract-running-locally.md
+  - docs/features/lg2-reference-data.md
 ---
 
 # LG: Legacy bank
 
-**Open since 2026-12-19.** LG1 has landed. No other spec is written yet.
+**Open since 2026-12-19.** LG1 and LG2 have landed. No other spec is written yet.
 
 The first roadmap after bootstrap. It builds the bank that exists before the new core does: a Fineract instance, run from its official image and filled by the legacy tooling with reference data, customers, accounts and business. One command rebuilds it from nothing. The channel layer is then built on top of it (CH), and the migration takes its data (MG).
 
@@ -130,6 +131,7 @@ At the end there is a legacy bank that anyone can rebuild, that has a history, t
 - Fineract's own scheduler stopped, so that nothing runs at midnight by the system time.
 - One step: run Fineract's end-of-day jobs for the current business date, in an order the spec fixes, wait for each and check how it ended, then move the business date on by one day. The step refuses to move the date back, or on by more than one day.
 - Which jobs belong to the step, and what a failed job leaves behind.
+- What posts interest. As seen while the LG2 spec was written, Fineract's job "Post Interest For Savings" posts nothing for a product with cash accounting and still ends as a success, and for other products it withholds no tax. The command `postInterest` on one account posted the interest and withheld the tax. If the products have cash accounting (section 7, row 9), the step cannot leave interest to the job.
 - What it means that Fineract "has closed a business date". Fineract has no closing for savings accounts, and the glossary's extract waits for one. The step defines it.
 - The command of the closing demo, which puts LG1 to LG4 together: remove, start, load the reference data, then for each business date the generator's plan and the step.
 
@@ -146,8 +148,9 @@ At the end there is a legacy bank that anyone can rebuild, that has a history, t
 
 - Every observation of the informal check that an ADR or a later item relies on, made again by a check (principle 8). The list is in [README.md](README.md), section 4.
 - The questions the informal check left: why interest at an exact half was rounded up; whether the transactions of one account always become visible in the order of their ids; whether a transfer between accounts can carry an external id; how withholding tax is rounded.
-- What it did not try: savings under accrual accounting; a repeat of a request whose first try is still running; what the "in multiples of" setting does to interest.
-- The two things that looked like defects: the `reverse` command, and the rounding at an exact half. How far LG6 goes in explaining them is section 7, row 14.
+- What it did not try: a repeat of a request whose first try is still running; what the "in multiples of" setting does to interest.
+- What was seen while the LG2 spec was written, and is listed there under "What this spec takes from Fineract as seen": that accrual accounting leaves each day's rounding in the GL; what the job "Post Interest For Savings" does and does not do; that withholding tax is rounded half to even; what Fineract does not enforce of a product, a GL account and a tax group; that a transfer between accounts is refused until a GL account is named for it; and how an account is found by its external id.
+- The things that looked like defects: the `reverse` command, the rounding at an exact half, and the job "Post Interest For Savings" under cash accounting. How far LG6 goes in explaining them is section 7, row 14.
 - The rules for anyone who writes to Fineract, as far as the observations give them: what the generator, the Fineract adapter and MG6 must do and must never do. That the tooling undoes and never reverses is the first.
 - The amendments to ADR 0003, ADR 0004 and ADR 0005: what was "seen in an informal check" becomes verified, or is corrected.
 
@@ -180,15 +183,15 @@ At the end there is a legacy bank that anyone can rebuild, that has a history, t
 | 6 | **What starts Fineract locally** (ADR 0001 point 43). The compose file under `legacy/`, through a command of the tooling. Not the AppHost: no file outside `legacy/` may name a path into it (SK1 R9), and deleting `legacy/` after cutover must leave the AppHost as it is. | Decided 2026-12-19. LG1 R11 and R22 fix the details. |
 | 7 | **Ports and HTTPS.** SK3 R19 says that what this repository starts on a developer's machine listens in the range `14400` to `14499`, on the loopback interface, over plain HTTP. Fineract's image serves HTTPS with a certificate it signs itself. The official image takes both the switch and the port from its environment, and was seen to serve plain HTTP with them. So HTTPS is switched off, Fineract's API listens at `14480`, and SK3 R19 gets no exception. | Decided in the LG1 spec: LG1 R8 and R9. |
 | 8 | **How the tooling reaches Fineract.** ADR 0001 point 48 allows Fineract's API or its database. In LG it is the API alone. A control report may read the database only for a figure that the API cannot give, and the spec names the figure. | Decided 2026-12-19. LG5 decides whether any figure needs it. |
-| 9 | **Cash or accrual accounting for the deposit products.** Under cash accounting Fineract's GL sees interest only when it is posted, and interest earned and not yet posted is a figure Fineract works out, outside its books. Under accrual accounting it is in the GL every day, as it will be in the new core, and the two trial balances can be compared in the migration. The informal check did not try accrual accounting. Suggestion: LG2 tries accrual first and falls back to cash if Fineract 1.16.1 does not carry it cleanly. | Open. Decide in LG2. |
+| 9 | **Cash or accrual accounting for the deposit products.** Under cash accounting Fineract's GL sees interest only when it is posted, and interest earned and not yet posted is a figure Fineract works out, outside its books. Under accrual accounting it is in the GL every day, as it will be in the new core, and the two trial balances can be compared in the migration. The informal check did not try accrual accounting. Suggestion: LG2 tries accrual first and falls back to cash if Fineract 1.16.1 does not carry it cleanly. | Decided in LG2: cash (LG2 R9). Accrual accounting was tried: Fineract rounds each day's accrual to the product's decimal places, and the interest posting does not clear what the rounding left, so the GL drifts for good. |
 | 10 | **Interest on the corporate customers' product.** It pays none in the legacy bank. With withholding tax Fineract books interest and tax as two transactions, which a first consumer may not understand ([README.md](README.md), section 7, question 5). That question stays open for PE; this row only keeps LG and CH clear of it. | Decided 2026-12-19. |
-| 11 | **The New Zealand account number in Fineract.** Whether it is Fineract's own account number or an external id of the account, and which bank and branch numbers the legacy bank uses. The numbers must not belong to a real bank. CL2 uses the same ones, because a migrated account keeps its number. | Open. Decide in LG2. |
+| 11 | **The New Zealand account number in Fineract.** Whether it is Fineract's own account number or an external id of the account, and which bank and branch numbers the legacy bank uses. The numbers must not belong to a real bank. CL2 uses the same ones, because a migrated account keeps its number. | Decided in LG2: the external id of the account, the bank number `99` and one branch, `0001` (LG2 R20 to R25). |
 | 12 | **The size of the bank and the length of a rebuild.** Fineract's API sets the speed. Suggestion: a default bank that rebuilds in about ten minutes and covers five to six weeks of business dates, so that it crosses a month end; a larger one by configuration, for MG. | Open. Decide in LG3 and LG4. |
 | 13 | **The first business date of the legacy bank.** A fixed date in configuration, in the past. Nothing ties Fineract's business date to the real calendar until a consumer is connected ([../README.md](../README.md), "Working with outside systems", rule 6). | Open. Decide in LG4. |
 | 14 | **How far LG6 goes with behaviour it cannot explain.** Fineract's source may be read; reading is not forking. LG6 need not explain a defect in order to close. It must say what was seen, on which version, and which rule keeps the bank safe from it: the tooling never reverses; a rounding difference is an allowed difference for MG8 to list. | Decided 2026-12-19. |
 | 15 | **Where the checks of LG6 write.** On accounts each check opens for itself, never on the generator's. After a run of the checks the bank is not the baseline (principle 2). | Decided 2026-12-19. |
 | 16 | **Local credentials of Fineract.** The official image starts with a user and a password that everyone knows. The tooling makes two passwords at random on the first start, for Fineract's database and for its API user, and keeps them in a file outside the repository, as the AppHost does for the bank's database (SK3 R18). It replaces the password of every user the image brings: there are three, and two of them may do everything. | Decided in the LG1 spec: LG1 R12 to R14 and R25. |
-| 17 | **Withholding tax in the legacy bank.** Suggestion: the interest-bearing products of ordinary customers withhold tax at one rate, so that LG6 can say how Fineract rounds it and MG8 has something to compare with RWT. | Open. Decide in LG2. |
+| 17 | **Withholding tax in the legacy bank.** Suggestion: the interest-bearing products of ordinary customers withhold tax at one rate, so that LG6 can say how Fineract rounds it and MG8 has something to compare with RWT. | Decided in LG2: 17.5% on the two savings products (LG2 R6). |
 | 18 | **Which Fineract.** 1.16.1, the version the informal check was made on, pinned by digest: the tag was seen to be pushed again after its release. | Decided 2026-12-19. LG1 R6 fixes the digests of both images. |
 
 ## 8. Order and tracking
@@ -202,7 +205,7 @@ A spec is written when the item before it is close to landed. The LG1 spec is wr
 | Item | Spec | State |
 |---|---|---|
 | LG1 Fineract running locally | [lg1-fineract-running-locally.md](../features/lg1-fineract-running-locally.md), `accepted` | Landed |
-| LG2 Reference data | Not written | Not started |
+| LG2 Reference data | [lg2-reference-data.md](../features/lg2-reference-data.md), `accepted` | Landed |
 | LG3 The generator | Not written | Not started |
 | LG4 Advancing the business date | Not written | Not started |
 | LG5 Control reports | Not written | Not started |
@@ -224,6 +227,8 @@ A change to an `accepted` ADR is an amendment (principle 9).
 | LG1 | Root `README.md` | A pointer to `legacy/README.md`; the port. |
 | LG1 | [../glossary.md](../glossary.md) | With the spec: the term "live check". |
 | LG2 | [../adr/0004-money-currency-and-rounding.md](../adr/0004-money-currency-and-rounding.md) | "What is left open": the decimal places of the legacy bank's products, as built. |
+| LG2 | [../features/lg1-fineract-running-locally.md](../features/lg1-fineract-running-locally.md) | R19 and R33: the verb `load`. |
+| LG2 | [../glossary.md](../glossary.md) | With the spec: the term "reference data". |
 | LG4 | [../adr/0003-clock-and-business-date.md](../adr/0003-clock-and-business-date.md) | Point 18 says Fineract's business date is moved by Fineract's own jobs. If the tooling moves it through the API, the point is amended. "What is left open": how Fineract keeps its business date, as verified. |
 | LG4 | [../glossary.md](../glossary.md) | Extract: what "closed a business date" means for Fineract. |
 | LG6 | [../adr/0003-clock-and-business-date.md](../adr/0003-clock-and-business-date.md), [../adr/0004-money-currency-and-rounding.md](../adr/0004-money-currency-and-rounding.md), [../adr/0005-the-channel-layer-owns-its-store.md](../adr/0005-the-channel-layer-owns-its-store.md) | "What is left open": each observation of the informal check is verified or corrected, and points to its rule in the LG6 spec. |

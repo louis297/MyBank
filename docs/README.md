@@ -3,7 +3,7 @@ title: MyBank documentation
 status: draft
 language: en
 created: 2026-12-16
-updated: 2026-12-19
+updated: 2026-12-20
 related:
   - docs/glossary.md
   - docs/overview.md
@@ -24,10 +24,10 @@ Read in this order: this file → [glossary](glossary.md) → the open roadmap �
 
 - **Stage:** bootstrap is done.
 - **Open roadmap:** [LG: Legacy bank](roadmaps/lg-legacy-bank.md), open since 2026-12-19. [SK: Solution skeleton](roadmaps/sk-solution-skeleton.md) closed on the same day.
-- **Open spec:** none. LG1 has landed.
+- **Open spec:** none. LG2 has landed.
 - **Now:** nothing is being built. Two of LG1's steps shown by hand, which restart Docker (steps 7 and 9), wait for the user.
-- **Next:** the LG2 spec, reference data. See [roadmaps/README.md](roadmaps/README.md) for the roadmaps after LG.
-- **Recently landed:** [LG1](features/lg1-fineract-running-locally.md), Fineract running locally: the legacy tooling's solution under `legacy/`, the compose file of Fineract 1.16.1 and PostgreSQL 18.3, the local password store, the client of Fineract's API, the command with `start`, `stop`, `remove`, `backup` and `restore`, and the live checks. Before it, [SK4](features/sk4-code-checks-of-the-architecture-test.md), the architecture test's checks on code: what domain code may name, no read of the operating system's clock, no function of the database server's clock in a literal, and no conversion of a decimal to binary floating point and no rounding outside `Primitives`. Before it, [SK3](features/sk3-hosts-and-the-local-run.md), the start-up check, `ServiceDefaults` with the health checks and telemetry, the hosts `bank-api` and `bank-worker`, and the AppHost that starts the bank locally; [SK2](features/sk2-schema-applicator-and-test-database.md), the schema applicator, the schema journal and the first schema script, `Testing` and the test server, and the script tests; and [SK1](features/sk1-solution-and-reference-checks.md), the solution, the module projects, the architecture test's checks on project files, and CI.
+- **Next:** the LG3 spec, the generator. See [roadmaps/README.md](roadmaps/README.md) for the roadmaps after LG.
+- **Recently landed:** [LG2](features/lg2-reference-data.md), reference data: the legacy bank's reference data written once in `Tooling` (two currencies, sixteen GL accounts, withholding tax, four products with cash accounting, and the settings the bank relies on), the verb `load` that puts it into Fineract and changes nothing on a second run, the account number `AccountNumber`, and the live checks. Before it, [LG1](features/lg1-fineract-running-locally.md), Fineract running locally: the legacy tooling's solution under `legacy/`, the compose file of Fineract 1.16.1 and PostgreSQL 18.3, the local password store, the client of Fineract's API, the command with `start`, `stop`, `remove`, `backup` and `restore`, and the live checks. Before it, [SK4](features/sk4-code-checks-of-the-architecture-test.md), the architecture test's checks on code: what domain code may name, no read of the operating system's clock, no function of the database server's clock in a literal, and no conversion of a decimal to binary floating point and no rounding outside `Primitives`. Before it, [SK3](features/sk3-hosts-and-the-local-run.md), the start-up check, `ServiceDefaults` with the health checks and telemetry, the hosts `bank-api` and `bank-worker`, and the AppHost that starts the bank locally; [SK2](features/sk2-schema-applicator-and-test-database.md), the schema applicator, the schema journal and the first schema script, `Testing` and the test server, and the script tests; and [SK1](features/sk1-solution-and-reference-checks.md), the solution, the module projects, the architecture test's checks on project files, and CI.
 
 This section is updated in the same change that opens or closes a roadmap, accepts a spec, or lands one.
 
