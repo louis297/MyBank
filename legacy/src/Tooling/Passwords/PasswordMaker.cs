@@ -28,5 +28,39 @@ public static class PasswordMaker
 {
     public const int Length = 24;
 
-    public static string Make(IRandomSource random) => string.Empty;
+    private const string Upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    private const string Lower = "abcdefghijklmnopqrstuvwxyz";
+    private const string Digits = "0123456789";
+    private const string Dash = "-";
+    private const string Letters = Upper + Lower;
+    private const string All = Letters + Digits + Dash;
+
+    private static readonly string[] Kinds = [Upper, Lower, Digits, Dash];
+
+    /// <summary>
+    /// Draws characters one by one, each from the allowed characters less the one before it, so no two in a row
+    /// are equal whatever the source gives. A password that lacks a kind is thrown away and drawn again.
+    /// </summary>
+    public static string Make(IRandomSource random)
+    {
+        var password = new char[Length];
+        while (true)
+        {
+            for (var i = 0; i < Length; i++)
+            {
+                var pool = i == 0 ? Letters : All;
+                if (i > 0)
+                {
+                    pool = pool.Replace(password[i - 1].ToString(), string.Empty, StringComparison.Ordinal);
+                }
+
+                password[i] = pool[random.Next(pool.Length)];
+            }
+
+            if (Kinds.All(kind => password.Any(kind.Contains)))
+            {
+                return new string(password);
+            }
+        }
+    }
 }
