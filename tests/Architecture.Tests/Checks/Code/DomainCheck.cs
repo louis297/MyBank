@@ -3,8 +3,9 @@ using Mono.Cecil;
 namespace MyBank.Architecture.Tests;
 
 /// <summary>
-/// SK4 R3: domain code names only a type of the base class library, a type of Primitives, domain code of any
-/// project, and a type the compiler wrote into its own assembly (ADR 0001 point 14).
+/// SK4 R3 and R4 (ADR 0001 point 14). R3: domain code names only a type of the base class library, a type of
+/// Primitives, domain code of any project, and a type the compiler wrote into its own assembly. R4: of the base
+/// class library, it names no type that the table "I/O" lists.
 /// </summary>
 public static class DomainCheck
 {
@@ -20,7 +21,7 @@ public static class DomainCheck
 
     private static bool MayName(ProjectAssembly project, TypeReference type, TypeKinds kinds) => kinds.OriginOf(type) switch
     {
-        TypeOrigin.BaseClassLibrary => true,
+        TypeOrigin.BaseClassLibrary => !IoTable.Lists(type),
         TypeOrigin.OwnAssembly => project.ShortName == Primitives
             || TypeKinds.IsDomainCode(type)
             || (type.Resolve() is { } definition && TypeKinds.IsCompilerWritten(definition)),
