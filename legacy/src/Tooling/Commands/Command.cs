@@ -43,6 +43,9 @@ public static class Command
                 case "remove":
                     await Remove(context);
                     break;
+                case "backup":
+                    await Backup.Run(context, arguments[1]);
+                    break;
                 default:
                     throw new ToolingException($"The verb {arguments[0]} is not built yet.");
             }

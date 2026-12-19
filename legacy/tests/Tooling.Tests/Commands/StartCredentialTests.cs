@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace MyBank.Legacy.Tooling.Tests;
 
 /// <summary>LG1 R22, R25, R26: <c>start</c>, the credential, and a second start.</summary>
-public sealed class StartCredentialTests : StartFixture
+public sealed class StartCredentialTests : LegacyBankFixture
 {
     private const string ImageCredential = "password";
     private const string BaseAddress = "http://127.0.0.1:14480/fineract-provider/api/v1";

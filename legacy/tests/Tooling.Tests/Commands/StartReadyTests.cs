@@ -1,7 +1,7 @@
 namespace MyBank.Legacy.Tooling.Tests;
 
 /// <summary>LG1 R24: <c>start</c>, Fineract is ready.</summary>
-public sealed class StartReadyTests : StartFixture
+public sealed class StartReadyTests : LegacyBankFixture
 {
     [Test]
     public async Task Start_asks_Compose_to_start_fineract_after_the_database_server()

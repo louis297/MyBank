@@ -1,7 +1,7 @@
 namespace MyBank.Legacy.Tooling.Tests;
 
 /// <summary>LG1 R22, R23: <c>start</c>, the database server.</summary>
-public sealed class StartDatabaseTests : StartFixture
+public sealed class StartDatabaseTests : LegacyBankFixture
 {
     [Test]
     public async Task A_first_start_makes_both_passwords_starts_db_and_creates_both_databases_in_order()
