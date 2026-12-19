@@ -86,6 +86,13 @@ public sealed class TypeKinds
     /// </summary>
     public static string NameOf(TypeReference type) => FileTypePrefix.Replace(type.FullName.Replace('/', '+'), string.Empty);
 
+    /// <summary>The name a failure gives the type whose code it is: the assembly, for the module's own type.</summary>
+    public static string OwnerName(TypeDefinition owner) => IsModuleType(owner) ? "the assembly" : NameOf(owner);
+
+    /// <summary>Whether a type is <c>&lt;Module&gt;</c>, the type every module holds for code of no type.</summary>
+    public static bool IsModuleType(TypeDefinition type) =>
+        type.DeclaringType is null && type.Namespace.Length == 0 && type.Name == "<Module>";
+
     /// <summary>
     /// Whether the compiler made a type of its own: for a lambda, an iterator, an async method, an anonymous type,
     /// or what it embeds in the assembly.

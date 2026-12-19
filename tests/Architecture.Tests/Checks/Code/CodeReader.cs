@@ -54,6 +54,12 @@ public sealed class ModuleCode
             code.ReadType(type);
         }
 
+        // The attributes of the assembly and of its module are code of no type: they are given to the module's
+        // own type, <Module>, which a failure names as the assembly.
+        var moduleType = module.Types.First(TypeKinds.IsModuleType);
+        code.ReadAttributes(moduleType, module.Assembly.CustomAttributes);
+        code.ReadAttributes(moduleType, module.CustomAttributes);
+
         return code;
     }
 

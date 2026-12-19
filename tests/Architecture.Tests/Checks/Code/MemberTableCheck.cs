@@ -21,6 +21,6 @@ public static class MemberTableCheck
             : from use in code.Members
               where table.Any(rule => rule.Matches(use.Member))
               select new CodeFailure(
-                  project.File, TypeKinds.NameOf(use.Owner), MemberNames.Display(use.Member), adrPoint,
+                  project.File, TypeKinds.OwnerName(use.Owner), MemberNames.Display(use.Member), adrPoint,
                   use.Place.Source, use.Place.Line);
 }

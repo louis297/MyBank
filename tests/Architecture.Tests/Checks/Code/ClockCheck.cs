@@ -62,5 +62,5 @@ public static class ClockCheck
     }
 
     private static CodeFailure Failure(ProjectAssembly project, TypeDefinition owner, string thing, Place place) =>
-        new(project.File, TypeKinds.NameOf(owner), thing, Adr0003.Point(7), place.Source, place.Line);
+        new(project.File, TypeKinds.OwnerName(owner), thing, Adr0003.Point(7), place.Source, place.Line);
 }

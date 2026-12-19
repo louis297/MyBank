@@ -16,7 +16,7 @@ public static class DomainCheck
         from use in code.Types
         where TypeKinds.IsDomainCode(use.Owner) && !MayName(project, use.Type, kinds)
         select new CodeFailure(
-            project.File, TypeKinds.NameOf(use.Owner), TypeKinds.NameOf(use.Type), Adr0001.Point(14),
+            project.File, TypeKinds.OwnerName(use.Owner), TypeKinds.NameOf(use.Type), Adr0001.Point(14),
             use.Place.Source, use.Place.Line);
 
     private static bool MayName(ProjectAssembly project, TypeReference type, TypeKinds kinds) => kinds.OriginOf(type) switch

@@ -22,5 +22,5 @@ public static class ServerClockLiteralCheck
         from pattern in Patterns
         where pattern.Pattern.IsMatch(use.Text)
         select new CodeFailure(
-            project.File, TypeKinds.NameOf(use.Owner), pattern.Name, Adr0003.Point(9), use.Place.Source, use.Place.Line);
+            project.File, TypeKinds.OwnerName(use.Owner), pattern.Name, Adr0003.Point(9), use.Place.Source, use.Place.Line);
 }
