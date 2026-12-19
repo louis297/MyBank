@@ -136,6 +136,7 @@ public sealed class ScriptFileAndStatementTests
     [TestCase("ALTER DATABASE CURRENT SET RECOVERY FULL;", "ALTER DATABASE")]
     [TestCase("EXEC sp_rename N'payments.PaymentKind.Name', N'Title', N'COLUMN';", "EXECUTE")]
     [TestCase("EXECUTE (N'SELECT 1');", "EXECUTE")]
+    [TestCase("INSERT INTO payments.PaymentKind (Code, Name) EXEC (N'SELECT N''A'', N''B''');", "EXECUTE")]
     public void A_statement_a_script_does_not_hold_is_a_failure(string statement, string named)
     {
         using var scripts = Full().Append(Kinds, $"GO\n{statement}\n");
@@ -179,6 +180,18 @@ public sealed class ScriptFileAndStatementTests
         Assert.That(scripts.Failures(), Is.EqualTo(new[]
         {
             new ScriptFailure(First, scripts.LineOf(First, "ALTER ROLE"), "the statement ALTER ROLE ADD MEMBER", Point11),
+        }));
+    }
+
+    [TestCase("ALTER SERVER ROLE sysadmin ADD MEMBER SomeLogin;", "ALTER SERVER ROLE ADD MEMBER")]
+    [TestCase("ALTER SERVER ROLE sysadmin DROP MEMBER SomeLogin;", "ALTER SERVER ROLE DROP MEMBER")]
+    public void A_change_to_the_members_of_a_server_role_is_a_failure(string statement, string named)
+    {
+        using var scripts = Full().Append(First, $"{statement}\n");
+
+        Assert.That(scripts.Failures(), Is.EqualTo(new[]
+        {
+            new ScriptFailure(First, scripts.LineOf(First, "ALTER SERVER ROLE"), $"the statement {named}", Point11),
         }));
     }
 
