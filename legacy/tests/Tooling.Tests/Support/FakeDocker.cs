@@ -31,6 +31,16 @@ public sealed class FakeDocker : IDocker
 
     public IEnumerable<string> ComposeCalls => _calls.Select(call => call.Compose);
 
+    /// <summary>Forgets the calls recorded so far, after checking what holds of each.</summary>
+    public void Forget()
+    {
+        Forgotten.AddRange(_calls);
+        _calls.Clear();
+    }
+
+    /// <summary>The calls <see cref="Forget"/> took away.</summary>
+    public List<DockerCall> Forgotten { get; } = [];
+
     public Task<DockerResult> Run(IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> environment, byte[]? input = null)
     {
         if (Missing)

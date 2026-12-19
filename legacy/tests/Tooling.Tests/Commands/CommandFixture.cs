@@ -55,7 +55,7 @@ public abstract class CommandFixture
                 Secrets.Add(Store.Get(PasswordName.Api));
             }
 
-            foreach (var call in Docker.Calls)
+            foreach (var call in Docker.Forgotten.Concat(Docker.Calls))
             {
                 Assert.That(call.Environment.Keys, Is.SupersetOf(new[] { "MYBANK_LEGACY_DB_PASSWORD", "MYBANK_LEGACY_FINERACT_PORT" }), call.ToString());
                 Assert.That(call.Environment["MYBANK_LEGACY_FINERACT_PORT"], Is.EqualTo("14480"));
