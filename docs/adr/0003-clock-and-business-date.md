@@ -3,7 +3,7 @@ title: Clock and business date
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-18
+updated: 2026-12-19
 related:
   - docs/README.md
   - docs/glossary.md
@@ -51,9 +51,9 @@ It does not settle the steps of EOD or how a run is resumed (PE3), the rules for
 ### System time
 
 6. Business code reads the system time only through .NET's `TimeProvider`, which is handed to it. Delays, timers and time-outs in business code go through the same `TimeProvider`. A host, or the migration tool, registers `TimeProvider.System` when it composes its modules (ADR 0001 point 24). That is the only place where business code is given the operating system's clock.
-7. The architecture test checks point 6. In every project under `src/` except the hosts, `Migration`, `ServiceDefaults`, `AppHost` and `SchemaApplicator`, it fails on a reference to a member that reads the operating system's clock or the machine's time zone: `DateTime.Now`, `DateTime.UtcNow`, `DateTime.Today`, `DateTimeOffset.Now`, `DateTimeOffset.UtcNow`, `TimeProvider.System`, `TimeZoneInfo.Local`, `Stopwatch`, and the delays and timers that take no `TimeProvider`. The full list is kept with the test.
+7. The architecture test checks point 6, and that the machine's time zone is not used (point 8). In every project under `src/` except the hosts, `Migration`, `ServiceDefaults`, `AppHost` and `SchemaApplicator`, it fails on a reference to a member that reads the operating system's clock or the machine's time zone: `DateTime.Now`, `DateTime.UtcNow`, `DateTime.Today`, `DateTimeOffset.Now`, `DateTimeOffset.UtcNow`, `TimeProvider.System`, `TimeZoneInfo.Local`, `Stopwatch`, and the delays, timers and time-outs that take no `TimeProvider`. It also fails on a type of such a project that derives from `TimeProvider`: a `TimeProvider` reads the operating system's clock wherever a member is not overridden, and business code is handed one and makes none. The full list is kept with the test, and is written out in the SK4 spec.
 8. An instant is a `DateTimeOffset` with offset zero in code. In the database it is a `datetimeoffset` column, also with offset zero. A schema script uses no date-and-time type that carries no offset (`datetime`, `datetime2`, `smalldatetime`). The machine's own time zone is never used: a host behaves the same whatever zone its machine is set to.
-9. No SQL reads the database server's clock. ADR 0002 point 17 says so for schema scripts. The same holds for hand-written SQL in code (ADR 0002 point 23), and the architecture test fails on a string literal that names such a function (`GETDATE`, `SYSUTCDATETIME` and the like). Every instant in the database was passed in by code, as a value.
+9. No SQL reads the database server's clock. ADR 0002 point 17 says so for schema scripts. The same holds for hand-written SQL in code (ADR 0002 point 23), and the architecture test fails on a string literal that names such a function (`GETDATE`, `SYSUTCDATETIME` and the like), in any project under `src/`. The names are the ones the script tests refuse in a schema script. A LINQ query that reads `DateTime.UtcNow` or one of its like is turned into such a function by EF Core, with no literal; the check of point 7 finds that read. Every instant in the database was passed in by code, as a value.
 10. In a running host the system time is always the real time. Nothing shifts it or simulates it, in any environment. Only a test replaces `TimeProvider`, inside its own process.
 
 ### The bank's time zone

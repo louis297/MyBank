@@ -1,7 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!--
+    Every project under src/ is built before the tests (SK4 R2). The pattern takes in a new project with no change
+    here. No assembly of theirs comes into this project: the code checks read each one from its own build output.
+  -->
   <ItemGroup>
+    <CheckedProject Include="../../src/**/*.csproj" />
+    <ProjectReference Include="@(CheckedProject)" ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Mono.Cecil" />
     <PackageReference Include="NUnit" />
     <PackageReference Include="NUnit.Analyzers" PrivateAssets="all" />
     <PackageReference Include="NUnit3TestAdapter" />
@@ -10,5 +21,15 @@
   <ItemGroup>
     <Using Include="NUnit.Framework" />
   </ItemGroup>
+
+  <!-- Records where each project's built assembly is, as assembly metadata "project:<full path of the project file>". -->
+  <Target Name="RecordProjectAssemblies" BeforeTargets="GetAssemblyAttributes">
+    <MSBuild Projects="@(CheckedProject)" Targets="GetTargetPath">
+      <Output TaskParameter="TargetOutputs" ItemName="_ProjectAssembly" />
+    </MSBuild>
+    <ItemGroup>
+      <AssemblyMetadata Include="project:%(_ProjectAssembly.MSBuildSourceProjectFile)" Value="%(_ProjectAssembly.FullPath)" />
+    </ItemGroup>
+  </Target>
 
 </Project>

@@ -16,6 +16,7 @@ related:
   - docs/features/sk1-solution-and-reference-checks.md
   - docs/features/sk2-schema-applicator-and-test-database.md
   - docs/features/sk3-hosts-and-the-local-run.md
+  - docs/features/sk4-code-checks-of-the-architecture-test.md
 ---
 
 # SK: Solution skeleton
@@ -32,7 +33,7 @@ The rows of section 7 marked "Open" are small choices. Each is made in the spec 
 
 **Are the prerequisites in place?** Yes.
 
-- The six foundation ADRs are `accepted`. A spec is not `accepted` before the ADRs it relies on (section 7, row 2). SK1 relies on ADR 0001; SK2 on ADR 0001 and ADR 0002, and on ADR 0003 point 8 and ADR 0004 point 14 for the column types its script tests forbid; SK3 on ADR 0001 and ADR 0002; SK4 on ADR 0001, ADR 0003 and ADR 0004. Nothing here relies on ADR 0005 or ADR 0006.
+- The six foundation ADRs are `accepted`. A spec is not `accepted` before the ADRs it relies on (section 7, row 2). SK1 relies on ADR 0001; SK2 on ADR 0001 and ADR 0002, and on ADR 0003 point 8 and ADR 0004 point 14 for the column types its script tests forbid; SK3 on ADR 0001 and ADR 0002; SK4 on ADR 0001, ADR 0003 and ADR 0004, and on ADR 0002 points 17 and 23 for the SQL its check of literals is about. Nothing here relies on ADR 0005 or ADR 0006.
 - What a spec finds wrong in an ADR is put right in the ADR's own text. Until SK closes that holds for an `accepted` ADR (section 7, row 18).
 - A machine that builds and tests the skeleton needs the .NET SDK of ADR 0001 point 2 and Docker, and nothing else.
 
@@ -108,14 +109,14 @@ At the end, a spec of the next roadmap can start with a failing test and nothing
 
 ### SK4 The code checks of the architecture test
 
-The checks of the architecture test that read code and not project files. Each is proved against a case made to break it (principle 4).
+The checks of the architecture test that read code and not project files. They read the compiled assembly of each project, which `Architecture.Tests` builds first. Each is proved against a case made to break it (principle 4): a few source files that the test compiles when it runs.
 
-- The rule for `Domain` namespaces (ADR 0001 point 14).
-- No read of the operating system's clock or the machine's time zone, in the projects ADR 0003 point 7 names.
+- The rule for `Domain` namespaces (ADR 0001 point 14): what domain code may name, and that it names nothing of the base class library that does I/O.
+- No read of the operating system's clock or the machine's time zone, and no type that derives from `TimeProvider`, in the projects ADR 0003 point 7 names.
 - No string literal that names a function of the database server's clock (ADR 0003 point 9).
-- No conversion between `decimal` and binary floating point, and no call to a rounding method, outside `Primitives` (ADR 0004 point 39).
+- No conversion between `decimal` and binary floating point, and no call to a rounding method, outside `Primitives` (ADR 0004 point 39). A conversion of a `decimal` to an integer type counts as rounding.
 
-The lists of members that ADR 0003 point 7 and ADR 0004 point 39 call "kept with the test" are written here.
+The lists of members that ADR 0003 point 7 and ADR 0004 point 39 call "kept with the test" are written in the spec, and kept in `Architecture.Tests` as data.
 
 ## 6. Not doing
 
@@ -146,7 +147,7 @@ The lists of members that ADR 0003 point 7 and ADR 0004 point 39 call "kept with
 | 5 | **References of an empty project.** None. A reference is declared in the change that first uses it, the hosts' references to the modules included. The checks are proved by principle 4, not by the references the real solution happens to have. | Decided 2026-12-18. |
 | 6 | **Build files.** The file that pins the SDK, the shared properties (nullable reference types on, warnings as errors), central package versions, and the format of the solution file. | Decided in the SK1 spec: SK1 R1 and R3 to R5. |
 | 7 | **CI.** GitHub Actions, since the repository is hosted on GitHub; one workflow, on every push and pull request; SQL Server as a container of the job (ADR 0002 point 26). **`master` takes no change that CI has not passed.** That is kept by a setting of the repository, outside git, which the user switches on once SK1's workflow exists. SK1 R11 and R12 say what the workflow runs and what the setting requires. | Decided 2026-12-18. |
-| 8 | **How the architecture test reads code.** ADR 0001 says it reads project files for references and assemblies for the `Domain` rule. For a clock member or a string literal it can read the compiled assemblies or the source. | Open. The SK4 spec decides. |
+| 8 | **How the architecture test reads code.** ADR 0001 says it reads project files for references and assemblies for the `Domain` rule. Every code check reads the compiled assemblies, and none the source: an assembly holds what the compiler bound, so a `using static`, an alias or a query that EF Core translates hides nothing. `Architecture.Tests` builds every project under `src/` before it runs, and a failure names the source file and the line from the symbols. | Decided in the SK4 spec: SK4 R1, R2 and R11. |
 | 9 | **The schema journal and the first script.** The schema applicator creates the journal itself, before the first script, and script `0001` creates the module schemas and the roles, the journal reader among them. | Decided 2026-12-18. SK2 R11 and R19 fix the details. |
 | 10 | **Reset.** A verb of the schema applicator that needs the administrator's connection string. The VPS configuration never holds one (ADR 0002 point 12), so a reset cannot be run there by a wrong setting alone. | Decided 2026-12-18. SK2 R4 and R21 fix the details. |
 | 11 | **The tmpfs image.** It serves only a developer's machine, and the test suite is small until PE. It is built in SK2 all the same, as the last behaviour, because the kept test server is set up there. It can move to a later item without changing the closing demo. | Decided 2026-12-18. SK2 R28 and R29 fix the details. |
@@ -169,7 +170,7 @@ A spec is written when the item before it is close to landed, except that the SK
 | SK1 Solution, projects and the reference checks | [sk1-solution-and-reference-checks.md](../features/sk1-solution-and-reference-checks.md), `accepted` | Landed |
 | SK2 Schema applicator and the test database | [sk2-schema-applicator-and-test-database.md](../features/sk2-schema-applicator-and-test-database.md), `accepted` | Landed |
 | SK3 Hosts and the local run | [sk3-hosts-and-the-local-run.md](../features/sk3-hosts-and-the-local-run.md), `accepted` | Landed |
-| SK4 The code checks of the architecture test | Not written | Not started |
+| SK4 The code checks of the architecture test | [sk4-code-checks-of-the-architecture-test.md](../features/sk4-code-checks-of-the-architecture-test.md), `accepted` | Landed |
 
 States: not started, spec draft, spec accepted, landed.
 
@@ -186,7 +187,8 @@ States: not started, spec draft, spec accepted, landed.
 | SK3 | [../adr/0002-database-and-schema-management.md](../adr/0002-database-and-schema-management.md) | With the spec: point 7, the local container's memory limit, the reset and the local passwords; point 10, the connection strings a host holds and those it refuses; point 21, the start-up check. Then whatever building the hosts and the AppHost shows to be wrong or missing in points 7, 10 and 21. |
 | SK3 | [../overview.md](../overview.md) | Section 4.1, the row on telemetry; section 6, the row on local ports. |
 | SK3 | Root `README.md` | How to start the bank locally, the local ports, how to reset the database. |
-| SK4 | [../adr/0003-clock-and-business-date.md](../adr/0003-clock-and-business-date.md), [../adr/0004-money-currency-and-rounding.md](../adr/0004-money-currency-and-rounding.md) | Points 7 and 9, and point 39, if the lists kept with the test differ from the examples those points give. |
+| SK4 | [../adr/0001-modules-and-hosts.md](../adr/0001-modules-and-hosts.md) | With the spec: point 14, a namespace below `Domain`, the `Domain` namespaces of a project's own, and the list of what the base class library offers that domain code may not name; point 44, that the code checks read compiled assemblies. |
+| SK4 | [../adr/0003-clock-and-business-date.md](../adr/0003-clock-and-business-date.md), [../adr/0004-money-currency-and-rounding.md](../adr/0004-money-currency-and-rounding.md) | With the spec: ADR 0003 point 7, time-outs, and a type that derives from `TimeProvider`; point 9, which projects are checked and what EF Core does with a clock read in a query; ADR 0004 point 39, `Half`, and the conversion of a `decimal` to an integer type. Then points 7 and 9, and point 39, whenever a list kept with the test moves away from what those points say (SK4 R10). |
 | Each item | [../README.md](../README.md), this file | "Current work", and the table of section 8, when a spec is accepted and when it lands. |
 | Each item | [../glossary.md](../glossary.md) | Any term a spec needs and the glossary lacks. |
 | Closing | [../README.md](../README.md), [README.md](README.md) | SK is closed; bootstrap is done; LG opens. |

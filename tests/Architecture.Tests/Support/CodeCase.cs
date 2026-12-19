@@ -1,0 +1,185 @@
+namespace MyBank.Architecture.Tests;
+
+/// <summary>
+/// A case for the code checks (SK4, "Cases"): the clean set, plus what a test adds to it. It is compiled into a
+/// temporary folder that also holds a project file under src/ for each project, and the record of where each
+/// project's assembly is. Only the assemblies the case changes are compiled again; the others are the clean
+/// set's, compiled once for the whole run.
+/// </summary>
+public sealed class CodeCase : IDisposable
+{
+    private static readonly Lazy<CleanBuild> CleanAssemblies = new(CleanBuild.Compile);
+
+    private readonly Dictionary<string, List<(string Path, string Text)>> _added = new(StringComparer.Ordinal);
+    private readonly List<string> _addedOrder = [];
+    private readonly List<string> _projectFilesOnly = [];
+    private readonly HashSet<string> _recordedWithoutFile = new(StringComparer.Ordinal);
+    private readonly List<string> _written = [];
+    private bool _withSymbols = true;
+
+    private CodeCase()
+    {
+    }
+
+    /// <summary>The clean set, with nothing added.</summary>
+    public static CodeCase Clean() => new();
+
+    /// <summary>Adds a source file to a project, at src/&lt;project&gt;/Case.cs.</summary>
+    public CodeCase Add(string project, string source) => Add(project, $"src/{project}/Case.cs", source);
+
+    /// <summary>
+    /// Adds a source file to a project, at <paramref name="path"/> from the case's root. A project the clean set
+    /// does not have is created.
+    /// </summary>
+    public CodeCase Add(string project, string path, string source)
+    {
+        if (!_added.TryGetValue(project, out var sources))
+        {
+            sources = [];
+            _added.Add(project, sources);
+            _addedOrder.Add(project);
+        }
+
+        sources.Add((path, source));
+        return this;
+    }
+
+    /// <summary>The projects the case changes are compiled with no symbols beside their assemblies.</summary>
+    public CodeCase WithoutSymbols()
+    {
+        _withSymbols = false;
+        return this;
+    }
+
+    /// <summary>Writes a project file under src/ for which nothing is compiled and no assembly is recorded.</summary>
+    public CodeCase AddProjectFile(string project)
+    {
+        _projectFilesOnly.Add(project);
+        return this;
+    }
+
+    /// <summary>Records an assembly for the project at a path where no file is.</summary>
+    public CodeCase RecordWithoutFile(string project)
+    {
+        _recordedWithoutFile.Add(project);
+        return this;
+    }
+
+    /// <summary>
+    /// Compiles the case into a new temporary folder. Returns the folder, which stands for the repository root,
+    /// and the record of each project's assembly.
+    /// </summary>
+    public (string Root, IReadOnlyDictionary<string, string> Record) Build()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "mybank-code-" + Guid.NewGuid().ToString("N"));
+        _written.Add(root);
+        Directory.CreateDirectory(root);
+
+        var clean = CleanAssemblies.Value;
+        var assemblies = CleanSet.Assemblies
+            .Concat(_addedOrder
+                .Where(name => CleanSet.Assemblies.All(assembly => assembly.Name != name))
+                .Select(name => new CaseAssembly(name, IsProject: true, [])))
+            .ToList();
+
+        var compiled = new List<string>();
+        var record = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var assembly in assemblies)
+        {
+            string path;
+            if (_added.TryGetValue(assembly.Name, out var added))
+            {
+                var sources = assembly.Sources.Concat(added)
+                    .Select(source => new CaseSource(Path.Combine(root, source.Path), source.Text));
+                path = CaseCompiler.Compile(
+                    assembly.AssemblyName, sources, compiled, Path.Combine(root, "bin", assembly.AssemblyName), _withSymbols);
+            }
+            else
+            {
+                path = clean.Paths[assembly.Name];
+            }
+
+            compiled.Add(path);
+            if (assembly.IsProject)
+            {
+                WriteProjectFile(root, assembly.Name);
+                record[CaseTree.Src(assembly.Name)] = path;
+            }
+        }
+
+        foreach (var project in _projectFilesOnly)
+        {
+            WriteProjectFile(root, project);
+        }
+
+        foreach (var project in _recordedWithoutFile)
+        {
+            record[CaseTree.Src(project)] = Path.Combine(root, "bin", "missing", $"MyBank.{project}.dll");
+        }
+
+        return (root, record);
+    }
+
+    /// <summary>Compiles the case and runs every code check on it. Failures come without source file and line.</summary>
+    public IReadOnlyList<CodeFailure> Failures() => FailuresWithPlaces().Select(failure => failure.WithoutPlace()).ToList();
+
+    /// <summary>Compiles the case and runs every code check on it.</summary>
+    public IReadOnlyList<CodeFailure> FailuresWithPlaces()
+    {
+        var (root, record) = Build();
+        return CodeChecks.All(root, record);
+    }
+
+    public void Dispose()
+    {
+        foreach (var root in _written.Where(Directory.Exists))
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>Deletes the clean set's assemblies, if they were compiled. Called once, when the run ends.</summary>
+    internal static void DeleteCleanAssemblies()
+    {
+        if (CleanAssemblies.IsValueCreated && Directory.Exists(CleanAssemblies.Value.Root))
+        {
+            Directory.Delete(CleanAssemblies.Value.Root, recursive: true);
+        }
+    }
+
+    private static void WriteProjectFile(string root, string project)
+    {
+        var path = Path.Combine(root, CaseTree.Src(project));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, "<Project Sdk=\"Microsoft.NET.Sdk\">\n</Project>\n");
+    }
+
+    /// <summary>The clean set, compiled once into a temporary folder of its own.</summary>
+    private sealed record CleanBuild(string Root, IReadOnlyDictionary<string, string> Paths)
+    {
+        public static CleanBuild Compile()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "mybank-clean-" + Guid.NewGuid().ToString("N"));
+            var paths = new Dictionary<string, string>(StringComparer.Ordinal);
+            var compiled = new List<string>();
+            foreach (var assembly in CleanSet.Assemblies)
+            {
+                var sources = assembly.Sources.Select(source => new CaseSource(Path.Combine(root, source.Path), source.Text));
+                var path = CaseCompiler.Compile(
+                    assembly.AssemblyName, sources, compiled, Path.Combine(root, "bin", assembly.AssemblyName));
+                compiled.Add(path);
+                paths.Add(assembly.Name, path);
+            }
+
+            return new CleanBuild(root, paths);
+        }
+    }
+}
+
+/// <summary>Deletes what the cases of the run left behind, once every test has run.</summary>
+[SetUpFixture]
+public sealed class CodeCaseCleanup
+{
+    [OneTimeTearDown]
+    public void DeleteCleanAssemblies() => CodeCase.DeleteCleanAssemblies();
+}

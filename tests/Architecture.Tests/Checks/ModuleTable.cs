@@ -9,8 +9,8 @@ public sealed record ModuleRow(string ShortName, IReadOnlyList<string> MayRefere
 /// </summary>
 public static class ModuleTable
 {
-    // "Any project above the hosts": the nine rows above BankApi.
-    private static readonly string[] AboveTheHosts =
+    /// <summary>"Any project above the hosts": the nine rows above BankApi.</summary>
+    public static IReadOnlyList<string> AboveTheHosts { get; } =
     [
         "Primitives", "Platform", "Core.Ledger", "Core.Accounts", "Backends.Port",
         "Backends.Fineract", "Backends.NewCore", "Payments", "Channels",
