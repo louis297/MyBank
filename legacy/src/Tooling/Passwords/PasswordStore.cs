@@ -53,6 +53,9 @@ public sealed class PasswordStore
         return password;
     }
 
+    /// <summary>The password of that name, or null when the file or the password is missing. Makes nothing.</summary>
+    public string? Find(PasswordName name) => Read().GetValueOrDefault(name);
+
     private Dictionary<PasswordName, string> Read()
     {
         var held = new Dictionary<PasswordName, string>();
