@@ -23,9 +23,9 @@ Read in this order: this file → [glossary](glossary.md) → the open roadmap �
 
 - **Stage:** bootstrap.
 - **Open roadmap:** [SK: Solution skeleton](roadmaps/sk-solution-skeleton.md). Its items are agreed. The choices it leaves open are made in its specs.
-- **Open spec:** [SK4](features/sk4-code-checks-of-the-architecture-test.md), in `review`. It is not accepted, so there is nothing to implement.
-- **Now:** SK3 has landed. The SK4 spec, the code checks of the architecture test, is written and waits for the user to read it.
-- **Next:** the user reads the SK4 spec. Then SK4 is built, and SK closes with its closing demo. After SK closes, the Legacy bank roadmap (LG). See [roadmaps/README.md](roadmaps/README.md).
+- **Open spec:** [SK4](features/sk4-code-checks-of-the-architecture-test.md), `accepted`.
+- **Now:** SK4, the code checks of the architecture test, is being built.
+- **Next:** SK closes with its closing demo. After SK closes, the Legacy bank roadmap (LG). See [roadmaps/README.md](roadmaps/README.md).
 - **Recently landed:** [SK3](features/sk3-hosts-and-the-local-run.md), the start-up check, `ServiceDefaults` with the health checks and telemetry, the hosts `bank-api` and `bank-worker`, and the AppHost that starts the bank locally. Before it, [SK2](features/sk2-schema-applicator-and-test-database.md), the schema applicator, the schema journal and the first schema script, `Testing` and the test server, and the script tests; and [SK1](features/sk1-solution-and-reference-checks.md), the solution, the module projects, the architecture test's checks on project files, and CI.
 
 This section is updated in the same change that opens or closes a roadmap, accepts a spec, or lands one.

@@ -1,6 +1,6 @@
 ---
 title: "SK4: The code checks of the architecture test"
-status: review
+status: accepted
 language: en
 created: 2026-12-19
 updated: 2026-12-19
