@@ -4,7 +4,8 @@ namespace MyBank.Architecture.Tests;
 public sealed record ProjectAssembly(string File, string ShortName, string AssemblyPath);
 
 /// <summary>
-/// SK4 R2: every project file under src/ has an assembly recorded by the build, and that assembly is on disk.
+/// SK4 R2: every project file under src/ has an assembly recorded by the build, and that assembly is on disk; and
+/// every assembly a check needs to read can be found.
 /// </summary>
 public static class AssemblyCheck
 {
@@ -34,4 +35,12 @@ public static class AssemblyCheck
 
         return (failures, assemblies);
     }
+
+    /// <summary>The failures for the assemblies a project's code needs a check to read and that cannot be found.</summary>
+    public static IEnumerable<CodeFailure> Unresolved(ProjectAssembly project, ModuleCode code) =>
+        code.Unresolved.Select(use => Unresolved(project, use.Owner, use.Assembly));
+
+    /// <summary>An assembly that the code of <paramref name="owner"/> needs a check to read, and that cannot be found.</summary>
+    public static CodeFailure Unresolved(ProjectAssembly project, Mono.Cecil.TypeDefinition owner, string assembly) =>
+        new(project.File, TypeKinds.OwnerName(owner), $"the assembly {assembly}, which cannot be found", Adr0001.Point(44));
 }
