@@ -48,6 +48,23 @@ public sealed class Ownership
             }
         }
 
+        if (isProject)
+        {
+            // Objects that are not tables or views: a sequence, a synonym and what it stands for, a type. A table
+            // or a view is checked below, and the table a foreign key points to by R36.
+            var checkedElsewhere = model.Tables.Select(use => use.Table)
+                .Concat(ForeignKeyTargets(model))
+                .Select(name => (name.Shown, name.Line))
+                .ToHashSet();
+            var others = model.Names.Where(name =>
+                name.Schema is not null && !name.IsIn("dbo") && !name.IsIn(ownSchema!)
+                && !checkedElsewhere.Contains((name.Shown, name.Line)));
+            foreach (var name in others)
+            {
+                Fail(name.Line, $"the name {name.Shown}; a script of {owner} names objects in {ownSchema} only", Points.Adr0002(16));
+            }
+        }
+
         foreach (var use in model.Tables.Where(use => use.Table.Schema is not null && !use.Table.IsIn("dbo")))
         {
             var table = use.Table;
@@ -96,6 +113,13 @@ public sealed class Ownership
 
         return failures;
     }
+
+    private static IEnumerable<ObjectName> ForeignKeyTargets(ScriptModel model) =>
+        model.Definitions
+            .SelectMany(elements => elements.Definition.TableConstraints
+                .Concat(elements.Definition.ColumnDefinitions.SelectMany(column => column.Constraints)))
+            .OfType<ForeignKeyConstraintDefinition>()
+            .Select(key => ObjectName.From(key.ReferenceTableName));
 
     /// <summary>SK2 R36: a foreign key stays in its table's schema, and inside core it never points from Core.Ledger to Core.Accounts.</summary>
     private IEnumerable<ScriptFailure> ForeignKeys(ParsedScript script, ScriptModel model)
