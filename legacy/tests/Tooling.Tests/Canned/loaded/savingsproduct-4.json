@@ -1,0 +1,93 @@
+{
+  "id": 4,
+  "name": "Corporate account (USD)",
+  "shortName": "CUSD",
+  "currency": {
+    "code": "USD",
+    "name": "US Dollar",
+    "decimalPlaces": 2,
+    "displaySymbol": "$",
+    "nameCode": "currency.USD",
+    "displayLabel": "US Dollar ($)"
+  },
+  "nominalAnnualInterestRate": 0.0,
+  "interestCompoundingPeriodType": {
+    "id": 4,
+    "code": "savings.interest.period.savingsCompoundingInterestPeriodType.monthly",
+    "value": "Monthly"
+  },
+  "interestPostingPeriodType": {
+    "id": 4,
+    "code": "savings.interest.posting.period.savingsPostingInterestPeriodType.monthly",
+    "value": "Monthly"
+  },
+  "interestCalculationType": {
+    "id": 1,
+    "code": "savingsInterestCalculationType.dailybalance",
+    "value": "Daily Balance"
+  },
+  "interestCalculationDaysInYearType": {
+    "id": 365,
+    "code": "savingsInterestCalculationDaysInYearType.days365",
+    "value": "365 Days"
+  },
+  "withdrawalFeeForTransfers": false,
+  "allowOverdraft": false,
+  "enforceMinRequiredBalance": false,
+  "accountingRule": {
+    "id": 2,
+    "code": "accountingRuleType.cash",
+    "value": "CASH BASED"
+  },
+  "withHoldTax": false,
+  "isDormancyTrackingActive": false,
+  "lienAllowed": false,
+  "accountingMappings": {
+    "savingsReferenceAccount": {
+      "id": 9,
+      "name": "Settlement (USD)",
+      "glCode": "1010-USD"
+    },
+    "savingsControlAccount": {
+      "id": 11,
+      "name": "Customer deposits (USD)",
+      "glCode": "2010-USD"
+    },
+    "interestOnSavingsAccount": {
+      "id": 15,
+      "name": "Interest expense (USD)",
+      "glCode": "5010-USD"
+    },
+    "overdraftPortfolioControl": {
+      "id": 10,
+      "name": "Not used, asset (USD)",
+      "glCode": "1900-USD"
+    },
+    "transfersInSuspenseAccount": {
+      "id": 13,
+      "name": "Not used, liability (USD)",
+      "glCode": "2900-USD"
+    },
+    "incomeFromFeeAccount": {
+      "id": 14,
+      "name": "Not used, income (USD)",
+      "glCode": "4900-USD"
+    },
+    "incomeFromPenaltyAccount": {
+      "id": 14,
+      "name": "Not used, income (USD)",
+      "glCode": "4900-USD"
+    },
+    "incomeFromInterest": {
+      "id": 14,
+      "name": "Not used, income (USD)",
+      "glCode": "4900-USD"
+    },
+    "writeOffAccount": {
+      "id": 16,
+      "name": "Not used, expense (USD)",
+      "glCode": "5900-USD"
+    }
+  },
+  "charges": []
+}

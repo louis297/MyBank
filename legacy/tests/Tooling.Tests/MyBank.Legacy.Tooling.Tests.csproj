@@ -17,7 +17,7 @@
 
   <!-- The canned responses of Fineract (LG1, "Test list"). -->
   <ItemGroup>
-    <None Include="Canned/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Canned/**/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

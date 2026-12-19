@@ -1,0 +1,34 @@
+[
+  {
+    "id": 1,
+    "name": "Withholding tax 17.5% (NZD)",
+    "percentage": 17.5,
+    "creditAccountType": {
+      "id": 3,
+      "code": "accountType.equity",
+      "value": "accountType.equity"
+    },
+    "creditAccount": {
+      "id": 4,
+      "name": "Withholding tax payable (NZD)",
+      "glCode": "2030-NZD"
+    },
+    "startDate": "2009-01-01"
+  },
+  {
+    "id": 2,
+    "name": "Withholding tax 17.5% (USD)",
+    "percentage": 17.5,
+    "creditAccountType": {
+      "id": 3,
+      "code": "accountType.equity",
+      "value": "accountType.equity"
+    },
+    "creditAccount": {
+      "id": 12,
+      "name": "Withholding tax payable (USD)",
+      "glCode": "2030-USD"
+    },
+    "startDate": "2009-01-01"
+  }
+]

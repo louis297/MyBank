@@ -1,0 +1,37 @@
+{
+  "selectedCurrencyOptions": [
+    {
+      "code": "USD",
+      "name": "US Dollar",
+      "decimalPlaces": 2,
+      "displaySymbol": "$",
+      "nameCode": "currency.USD",
+      "displayLabel": "US Dollar ($)"
+    }
+  ],
+  "currencyOptions": [
+    {
+      "code": "AUD",
+      "name": "Australian Dollar",
+      "decimalPlaces": 2,
+      "displaySymbol": "A$",
+      "nameCode": "currency.AUD",
+      "displayLabel": "Australian Dollar (A$)"
+    },
+    {
+      "code": "EUR",
+      "name": "Euro",
+      "decimalPlaces": 2,
+      "displaySymbol": "€",
+      "nameCode": "currency.EUR",
+      "displayLabel": "Euro (€)"
+    },
+    {
+      "code": "NZD",
+      "name": "New Zealand Dollar",
+      "decimalPlaces": 2,
+      "nameCode": "currency.NZD",
+      "displayLabel": "New Zealand Dollar [NZD]"
+    }
+  ]
+}
