@@ -18,8 +18,8 @@ public sealed class CaseTree : IDisposable
     /// <summary>
     /// The full tree: all fifteen projects of ADR 0001 point 5, each declaring every reference the table allows
     /// it; Architecture.Tests and Testing under tests/; the three shared build files at the root; a solution
-    /// that lists every project. The hosts and ServiceDefaults declare an Aspire package, and AppHost also uses
-    /// an Aspire SDK.
+    /// that lists every project. ServiceDefaults and AppHost declare an Aspire package, and AppHost also uses an
+    /// Aspire SDK.
     /// </summary>
     public static CaseTree Full()
     {
@@ -34,8 +34,6 @@ public sealed class CaseTree : IDisposable
             }
         }
 
-        tree.Project(Src("BankApi")).Items.Add(Package("Aspire.Microsoft.Data.SqlClient"));
-        tree.Project(Src("BankWorker")).Items.Add(Package("Aspire.Microsoft.Data.SqlClient"));
         tree.Project(Src("ServiceDefaults")).Items.Add(Package("Aspire.Hosting.ServiceDefaults"));
         tree.Project(Src("AppHost")).Items.Add(Package("Aspire.Hosting.SqlServer"));
         tree.Project(Src("AppHost")).Sdk = $"Aspire.AppHost.Sdk/{AspireVersion}";

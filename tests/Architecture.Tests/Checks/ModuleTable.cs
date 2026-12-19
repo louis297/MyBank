@@ -34,11 +34,11 @@ public static class ModuleTable
         new("Migration", ForAHost),
         new("SchemaApplicator", []),
         new("ServiceDefaults", []),
-        new("AppHost", ["BankApi", "BankWorker", "SchemaApplicator"]),
+        new("AppHost", []),
     ];
 
     /// <summary>The only projects in which an Aspire package or SDK may appear (ADR 0001 point 43).</summary>
-    public static IReadOnlyList<string> MayUseAspire { get; } = ["AppHost", "ServiceDefaults", "BankApi", "BankWorker"];
+    public static IReadOnlyList<string> MayUseAspire { get; } = ["AppHost", "ServiceDefaults"];
 
     /// <summary>The projects that declare no package at all (ADR 0001 point 11).</summary>
     public static IReadOnlyList<string> DeclareNoPackage { get; } = ["Primitives"];

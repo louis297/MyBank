@@ -2,7 +2,7 @@ namespace MyBank.Architecture.Tests;
 
 /// <summary>
 /// SK1 R8: Primitives declares no package (ADR 0001 point 11). A package whose id begins with "Aspire.", and an
-/// SDK whose name does, appear only in AppHost, ServiceDefaults, BankApi and BankWorker (ADR 0001 point 43).
+/// SDK whose name does, appear only in AppHost and ServiceDefaults (ADR 0001 point 43).
 /// Applies to every project file under src/ and tests/.
 /// </summary>
 public static class PackageCheck
