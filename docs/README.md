@@ -23,10 +23,10 @@ Read in this order: this file → [glossary](glossary.md) → the open roadmap �
 
 - **Stage:** bootstrap.
 - **Open roadmap:** [SK: Solution skeleton](roadmaps/sk-solution-skeleton.md). Its items are agreed. The choices it leaves open are made in its specs.
-- **Open spec:** [SK4](features/sk4-code-checks-of-the-architecture-test.md), `accepted`.
-- **Now:** SK4, the code checks of the architecture test, is being built.
-- **Next:** SK closes with its closing demo. After SK closes, the Legacy bank roadmap (LG). See [roadmaps/README.md](roadmaps/README.md).
-- **Recently landed:** [SK3](features/sk3-hosts-and-the-local-run.md), the start-up check, `ServiceDefaults` with the health checks and telemetry, the hosts `bank-api` and `bank-worker`, and the AppHost that starts the bank locally. Before it, [SK2](features/sk2-schema-applicator-and-test-database.md), the schema applicator, the schema journal and the first schema script, `Testing` and the test server, and the script tests; and [SK1](features/sk1-solution-and-reference-checks.md), the solution, the module projects, the architecture test's checks on project files, and CI.
+- **Open spec:** none. Every item of SK has landed.
+- **Now:** SK4 has landed. SK waits for its closing demo.
+- **Next:** the closing demo of SK. After SK closes, the Legacy bank roadmap (LG). See [roadmaps/README.md](roadmaps/README.md).
+- **Recently landed:** [SK4](features/sk4-code-checks-of-the-architecture-test.md), the architecture test's checks on code: what domain code may name, no read of the operating system's clock, no function of the database server's clock in a literal, and no conversion of a decimal to binary floating point and no rounding outside `Primitives`. Before it, [SK3](features/sk3-hosts-and-the-local-run.md), the start-up check, `ServiceDefaults` with the health checks and telemetry, the hosts `bank-api` and `bank-worker`, and the AppHost that starts the bank locally; [SK2](features/sk2-schema-applicator-and-test-database.md), the schema applicator, the schema journal and the first schema script, `Testing` and the test server, and the script tests; and [SK1](features/sk1-solution-and-reference-checks.md), the solution, the module projects, the architecture test's checks on project files, and CI.
 
 This section is updated in the same change that opens or closes a roadmap, accepts a spec, or lands one.
 
