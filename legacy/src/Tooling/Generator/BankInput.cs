@@ -1,0 +1,38 @@
+namespace MyBank.Legacy.Tooling;
+
+/// <summary>
+/// LG3 R1, R2: the input of a bank: the seed, the first business date, and the number of ordinary customers opened
+/// on it. It exists only with values inside the limits of R1. The default bank is one value of it, written once.
+/// </summary>
+public sealed record BankInput
+{
+    /// <summary>R1: the earliest first business date, the date of LG2 R6.</summary>
+    public static readonly DateOnly EarliestFirstBusinessDate = new(2009, 1, 1);
+
+    /// <summary>R1: the most ordinary customers on the first business date.</summary>
+    public const int MostCustomers = 20_000;
+
+    private BankInput(int seed, DateOnly firstBusinessDate, int customers)
+    {
+        Seed = seed;
+        FirstBusinessDate = firstBusinessDate;
+        Customers = customers;
+    }
+
+    public int Seed { get; }
+
+    public DateOnly FirstBusinessDate { get; }
+
+    public int Customers { get; }
+
+    /// <summary>R2: the default bank, the one the command plans and books.</summary>
+    public static BankInput Default { get; } = new(1, new DateOnly(2026, 11, 1), 100);
+
+    /// <summary>The input of these values, or null when one is outside the limits of R1.</summary>
+    public static BankInput? Create(long seed, DateOnly firstBusinessDate, int customers) =>
+        seed is >= 0 and <= int.MaxValue
+        && firstBusinessDate >= EarliestFirstBusinessDate
+        && customers is >= 1 and <= MostCustomers
+            ? new BankInput((int)seed, firstBusinessDate, customers)
+            : null;
+}

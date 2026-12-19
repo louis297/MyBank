@@ -3,7 +3,7 @@ title: Glossary
 status: draft
 language: en
 created: 2026-12-16
-updated: 2026-12-19
+updated: 2026-12-20
 related:
   - docs/README.md
   - docs/consumers/mywealth.md
@@ -50,6 +50,7 @@ The terms every document, commit and identifier in this repository uses. One row
 | Legacy bank | The bank as it is before the migration: Fineract, with the reference data, customers, accounts and business that the legacy tooling put into it. The LG roadmap builds it. | The legacy core alone, which is the software. Not the new core, and not a second bank beside this one. |
 | Reference data | What a core must hold before the first customer or account is opened: the currencies it keeps accounts in, its chart of accounts, its products, its tax settings, and the settings of the core itself. For the legacy bank the legacy tooling loads it into Fineract (LG2). | A customer, an account or a transaction. Not the configuration of a host. Not the table of currencies the system can represent, which is code (the ADR on money). |
 | Generator | The part of the legacy tooling that makes the legacy bank's customers, accounts and daily business from a seed, and books them through Fineract's API. The same seed gives the same business. | The migration tool, and not a source of dirty data. It books only what an ordinary day holds. |
+| Generator reference | The text by which the generator names one step of its plan, such as `GEN-20261101-00042`. A transaction the generator books carries it in Fineract, as its external id. | A booking reference, which the payments module issues. Not shown to a client. |
 | Baseline | The legacy bank as one command of the legacy tooling builds it from an empty Fineract, for a given seed. It can be built again at any time and comes out the same. | A data set that is kept. Once anything but that command has written to Fineract, what is there is no longer the baseline. |
 | Live check | A test of the legacy tooling that runs against a real Fineract, named by an environment variable. Without the variable it is skipped, and the test run says so. | Part of CI: no automated run needs a Fineract. Not a test against canned responses, which is how the tooling's calls are tested everywhere else. |
 | Migration tool | The command that extracts from the legacy core, transforms, packages and loads into the new core. It runs and exits. | A schema tool. See "Migration". |
@@ -74,6 +75,7 @@ The terms every document, commit and identifier in this repository uses. One row
 | Term | Meaning | Is not |
 |---|---|---|
 | Customer | A person or organisation that holds accounts at the bank. | A user of some other system. The bank does not know whose money a corporate customer holds. |
+| Customer number | The identifier a core gives a customer. In the legacy bank the generator makes it (`C000001`), and Fineract holds it as the customer's external id. | An account number: one customer can hold several accounts. Not Fineract's own id of the customer, which is not the same in two builds of the legacy bank. |
 | Corporate customer | A customer that uses the channel layer's API, with its own credential. | A tenant. The bank has no tenants. |
 | Credential | What a corporate customer presents to the channel layer. Issued by the bank, one per corporate customer, and bound to the accounts it may use. | Shared between customers, or stored in git. |
 | Account | A current or savings account (CASA) held by a customer, in one currency. | A GL account, and not a loan. |

@@ -1,0 +1,128 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+
+namespace MyBank.Legacy.Tooling.Tests;
+
+/// <summary>
+/// What the tests of <c>book</c> share (LG3, "Test list"): a password store with the api password, and a stand-in
+/// for Fineract that holds a bank. After each test it checks what holds in every test of <c>book</c>: no two requests
+/// were under way at once (R24), and no request carried an <c>Idempotency-Key</c> (R30).
+/// </summary>
+public abstract class BookFixture : CommandFixture
+{
+    public static readonly DateOnly First = new(2026, 11, 1);
+
+    public static readonly string[] Reads = ["GET /businessdate", "GET /savingsproducts", "GET /paymenttypes"];
+
+    protected FakeBank Bank { get; private set; } = null!;
+
+    [SetUp]
+    public void MakeStoreAndBank()
+    {
+        Store.Get(PasswordName.Api);
+        Bank = new FakeBank(Network);
+    }
+
+    [TearDown]
+    public void OneRequestAtATimeAndNoIdempotencyKey()
+    {
+        Assert.That(Bank.MostInFlight, Is.LessThanOrEqualTo(1));
+        Assert.That(Network.Sent.Where(sent => sent.Header("Idempotency-Key") is not null), Is.Empty);
+    }
+
+    protected Task<int> Book() => Run("book");
+
+    /// <summary>The default bank's plans, one after the other, from the first business date to <paramref name="date"/>.</summary>
+    public static IReadOnlyList<Plan> PlansTo(DateOnly date) =>
+        [.. Banks.PlansOf(BankInput.Default).TakeWhile(plan => plan.Date <= date)];
+
+    /// <summary>The default bank's plan of a date.</summary>
+    public static Plan PlanOf(DateOnly date) => Banks.PlansOf(BankInput.Default).Single(plan => plan.Date == date);
+
+    /// <summary>Holds every plan before <paramref name="date"/> and sets the business date to it.</summary>
+    protected void HoldsBefore(DateOnly date)
+    {
+        Bank.Holds(PlansTo(date.AddDays(-1)));
+        Bank.BusinessDate = date;
+    }
+
+    public static string Text(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    public static string Account(Step step) => $"/savingsaccounts/external-id/{step.Account!.Number}";
+
+    public static string Search(string account, DateOnly date) =>
+        $"{account}/transactions/search?fromDate={Text(date)}&toDate={Text(date)}&dateFormat=yyyy-MM-dd&locale=en&limit=200";
+
+    /// <summary>The write that carries out a transaction step, a closing, or one of the requests that open an account.</summary>
+    public static string WriteOf(Step step) => step.Kind switch
+    {
+        StepKind.Deposit => $"POST {Account(step)}/transactions?command=deposit",
+        StepKind.Withdrawal => $"POST {Account(step)}/transactions?command=withdrawal",
+        StepKind.Hold => $"POST {Account(step)}/transactions?command=holdAmount",
+        StepKind.Release => $"POST {Account(step)}/transactions/external-id/{step.HoldReference}?command=releaseAmount",
+        StepKind.Close => $"POST {Account(step)}?command=close",
+        _ => throw new ArgumentOutOfRangeException(nameof(step)),
+    };
+
+    /// <summary>The look of R25 at one step, as the requests it sends, when it knows no id of the step's customer.</summary>
+    public static IEnumerable<string> LookOf(Step step, DateOnly date) => step.Kind switch
+    {
+        StepKind.OpenCustomer => [$"GET /clients/external-id/{step.Customer!.Number}"],
+        StepKind.OpenAccount => [$"GET /clients/external-id/{step.Account!.Customer.Number}", $"GET {Account(step)}"],
+        StepKind.Close => [$"GET {Account(step)}"],
+        _ => [$"GET {Search(Account(step), date)}"],
+    };
+
+    /// <summary>
+    /// The requests <c>book</c> sends after the reads of R22 and the look of R23, for a plan of which Fineract holds
+    /// nothing while it holds every plan before it: the plan's own looks and writes, in its order.
+    /// </summary>
+    public static IEnumerable<string> RequestsOf(Plan plan)
+    {
+        var opened = new HashSet<string>();
+        var customers = new HashSet<string>();
+        var searched = new HashSet<string>();
+        foreach (var step in plan.Steps)
+        {
+            switch (step.Kind)
+            {
+                case StepKind.OpenCustomer:
+                    customers.Add(step.Customer!.Number);
+                    yield return $"GET /clients/external-id/{step.Customer.Number}";
+                    yield return "POST /clients";
+                    break;
+                case StepKind.OpenAccount:
+                    if (!customers.Contains(step.Account!.Customer.Number))
+                    {
+                        yield return $"GET /clients/external-id/{step.Account.Customer.Number}";
+                    }
+
+                    opened.Add(step.Account.Number.ToString());
+                    yield return $"GET {Account(step)}";
+                    yield return "POST /savingsaccounts";
+                    yield return $"POST {Account(step)}?command=approve";
+                    yield return $"POST {Account(step)}?command=activate";
+                    break;
+                case StepKind.Close:
+                    yield return $"GET {Account(step)}";
+                    yield return WriteOf(step);
+                    break;
+                default:
+                    var number = step.Account!.Number.ToString();
+                    if (!opened.Contains(number) && searched.Add(number))
+                    {
+                        yield return $"GET {Search(Account(step), plan.Date)}";
+                    }
+
+                    yield return WriteOf(step);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>The body of a request, as JSON.</summary>
+    public static JsonNode? Body(SentRequest sent) => sent.Body is null ? null : JsonNode.Parse(sent.Body);
+
+    /// <summary>The writes of a run that are not reads, as method and path.</summary>
+    protected IEnumerable<string> WriteRequests => Bank.Requests.Where(request => !request.StartsWith("GET ", StringComparison.Ordinal));
+}
