@@ -3,7 +3,7 @@ title: "LG1: Fineract running locally"
 status: accepted
 language: en
 created: 2026-12-19
-updated: 2026-12-19
+updated: 2026-12-20
 related:
   - docs/README.md
   - docs/glossary.md
@@ -14,6 +14,7 @@ related:
   - docs/adr/0003-clock-and-business-date.md
   - docs/features/sk1-solution-and-reference-checks.md
   - docs/features/sk3-hosts-and-the-local-run.md
+  - docs/features/lg2-reference-data.md
 ---
 
 # LG1: Fineract running locally
@@ -124,7 +125,7 @@ Words used below.
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R19 | **The command** is run as `dotnet run --project legacy/src/Tooling -- <verb>`. Its verbs are `start`, `stop`, `remove`, `backup <folder>` and `restore <folder>`. It exits with `0` when the verb was carried out, with `1` when it failed or was refused, and with `2` when the arguments are wrong, in which case it asked nothing of Docker or Fineract and wrote no file. On standard output it writes one line for each thing it did, or one line saying that nothing was changed. On standard error it writes why it stopped. It needs the .NET SDK and Docker with Compose. | LG roadmap, item LG1; SK2 R6 | Tests |
+| R19 | **The command** is run as `dotnet run --project legacy/src/Tooling -- <verb>`. Its verbs are `start`, `stop`, `remove`, `load` ([LG2](lg2-reference-data.md) R11), `backup <folder>` and `restore <folder>`. It exits with `0` when the verb was carried out, with `1` when it failed or was refused, and with `2` when the arguments are wrong, in which case it asked nothing of Docker or Fineract and wrote no file. On standard output it writes one line for each thing it did, or one line saying that nothing was changed. On standard error it writes why it stopped. It needs the .NET SDK and Docker with Compose. | LG roadmap, item LG1; SK2 R6 | Tests |
 | R20 | **Where the command finds things.** It finds the folder `legacy/` by walking up from its own assembly to the folder that holds `MyBank.Legacy.slnx`, and uses the compose file there. It reads no configuration file and no environment variable of its own. It hands Compose the two values of R11 with every call. `stop` and `remove` work when the password store is lost or was never made, and make no password. When Docker is missing or does not answer, the command says so and exits with `1`. | LG roadmap, section 7 row 6 | Tests; by hand |
 | R21 | **Time and chance.** The tooling waits and measures a time limit through a `TimeProvider` that it is handed. The command hands in `TimeProvider.System`. It reads no clock for any other purpose: nothing it writes, a backup's manifest included, holds a time. It draws a random number only to make a password. Neither a time limit nor a local password is part of the bank, so principle 3 of the roadmap is kept: nothing LG1 puts into Fineract depends on the clock, and nothing but a password depends on chance. | LG roadmap, principle 3 | Tests; review |
 

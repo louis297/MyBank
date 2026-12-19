@@ -61,7 +61,7 @@ public sealed class LoadTests : LoadFixture
         Assert.That(Fineract.Writes, Is.Not.Empty);
         Assert.That(Fineract.Requests, Has.None.Contains("/businessdate"));
         var allowed = new[] { "PUT /configurations/name/enable-business-date", "PUT /currencies", "POST /glaccounts", "POST /taxes/component", "POST /taxes/group", "POST /savingsproducts" };
-        Assert.That(Fineract.Requests.Where(request => !request.StartsWith("GET ", StringComparison.Ordinal)), Is.SubsetOf(allowed));
+        Assert.That(Fineract.Requests.Where(request => !request.StartsWith("GET ", StringComparison.Ordinal)).Distinct(), Is.SubsetOf(allowed));
     }
 
     [Test]
