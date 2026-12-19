@@ -9,6 +9,9 @@ related:
   - docs/glossary.md
   - docs/roadmaps/README.md
   - docs/adr/README.md
+  - docs/adr/0001-modules-and-hosts.md
+  - docs/adr/0002-database-and-schema-management.md
+  - docs/adr/0003-clock-and-business-date.md
   - docs/adr/0005-the-channel-layer-owns-its-store.md
 ---
 
@@ -77,7 +80,7 @@ Deposit side only.
 
 ## 4. Settled directions
 
-Each row was decided in discussion before the repository started. "Fixed by" names the document that will make it binding.
+Each row was decided in discussion before the repository started. "Fixed by" names the document that makes it binding. The six foundation ADRs are `accepted`, so their rows bind now. A row that names a roadmap or an item not yet written is a direction and not yet a contract.
 
 ### 4.1 Technology
 
@@ -88,8 +91,9 @@ Each row was decided in discussion before the repository started. "Fixed by" nam
 | Two hosts. `bank-api` runs the core, the channel layer and the payments module as modules of one process. `bank-worker` runs EOD, payment sending, simulated clearing batches and intake. The migration tool is a command that runs and exits. | ADR 0001 |
 | A modular monolith. The system is divided by what each part of the bank does, not by technical layer, and is deployed together. The new core is one module made of core projects, with the ledger at the bottom. | ADR 0001 |
 | Module boundaries are kept in code by project references and checked by an architecture test from the first day. After cutover, deleting the Fineract adapter and `legacy/` must need no change in `Core.*`. | ADR 0001 |
+| SQL Server. One database, `MyBank`, with a module schema for each module that keeps data. On the VPS it is on the instance that already runs there for other systems, with logins of the bank's own. | ADR 0001, ADR 0002 |
 | The schema is a set of numbered SQL scripts applied by a schema applicator. No EF migrations. | ADR 0002 |
-| Telemetry goes out over OTLP to a configured endpoint. | SK3 |
+| Telemetry goes out over OTLP to a configured endpoint. When a consumer sends its telemetry to the same viewer, one payment can be followed from the consumer's call to the bank's posting. | SK3; the viewer on the VPS in CO1 |
 
 ### 4.2 Region: generic kernel, New Zealand at the edge
 
@@ -145,7 +149,7 @@ What follows:
 
 - Changing the backend changes no entry id and no cursor. No id mapping table is needed; only the source references change.
 - Business in flight across a cutover has a home: an instruction accepted before and paid after; an instruction resent with the same instruction id after; a return, after, of an entry served before.
-- **A backend may change its history; the feed may only append.** Fineract can undo a transaction and can take a transaction dated in the past (exact behaviour to be verified in the LG roadmap). Intake turns an undo into a new entry in the opposite direction whose return of is the original, and a back-dated transaction into a new last entry with a value date in the past. An entry already served never changes.
+- **A backend may change its history; the feed may only append.** Fineract can undo a transaction and can take a transaction dated in the past. As first seen on Fineract 1.16.1, an undo marks the original in place and adds no transaction, and both make Fineract work out later running balances again; LG6 repeats the check. Intake turns an undo into a new entry in the opposite direction whose return of is the original, and a back-dated transaction into a new last entry with a value date in the past. An entry already served never changes.
 
 What it costs:
 
@@ -169,29 +173,58 @@ The legacy core is someone else's design on purpose: a legacy system designed by
 - **Differences in meaning** (more realistic, done first): made over time through Fineract's API. Product parameters changed midway, back-dated transactions, undone transactions, one person with several customer numbers, free-text addresses, interest rules that differ from the new core's.
 - **States that should not exist**: negative balances with no overdraft, and the like. Fineract's API refuses these, so they are written into its database directly, as the last step, after which its business date is not advanced. This is the one place where Fineract's database is written to.
 
+The kinds wanted, to be chosen in MG6: duplicate customers and missing fields; a negative balance with no overdraft; interest earned and not yet posted; payments in flight, holds and account freezes; dormant accounts, and closed accounts that still hold a balance.
+
 The method to practise:
 
 - Mapping spec, data profiling, cleansing rules.
-- **How much history to migrate**: balances only, balances and recent transactions, or everything. At least: the statement entries already served (they are in the channel store), the starting point interest needs, and whatever must stay retrievable.
+- **How much history to migrate**: balances only, balances and recent transactions, or everything. At least: the statement entries already served (they are in the channel store), the starting point interest needs, and whatever must stay retrievable for as long as the law asks. The last may be a read-only archive outside the new core.
 - **Load path**: opening postings through the posting engine against a migration transit account. Double entry is never suspended, and a zero balance on the transit account shows the migration is complete.
 - **Control totals come from another path**: from Fineract's own GL and reports, never computed by the migration tool from what it extracted.
 - Layered migration reconciliation: counts, totals, balance per account, trial balance, accrued interest.
 - **Parallel run**: matching balances do not prove a correct migration. Both cores run forward from the same migrated state and interest, tax and balances are compared per account. Each allowed difference is written down.
 - A mock run with one command; a cutover runbook with freeze window, delta, go/no-go checkpoints, rollback and the point of no return.
 - The extract takes a consistent snapshot, after Fineract has closed a business date.
-- The migration tool, the generator and the reports are tools that can be rerun, not one-off scripts.
+- The migration tool, the generator and the reports are tools that can be rerun, not one-off scripts. A migration happens once in production and dozens of times here, and the same tools serve the next one: the second set of legacy data in CX, for example.
 
 ### 4.7 Legacy is local, the target is the VPS
 
 Fineract runs only on the local machine; its data is migrated to the new core on the VPS. This mirrors a legacy system in a machine room moving to a new core in the cloud: source and target are not on one network.
 
+- **The local machine is the legacy machine room.** It can stay on around the clock, but its network is not always up. Fineract's database is backed up on a schedule, and Fineract comes back by itself after a restart (LG1).
 - **Rehearsal and the real migration are separate.** Every mock run is local: local Fineract to a local new core. The VPS is treated as production and sees only the real migration.
 - **Delivery is by package, not by a remote database connection.** The database port is not opened to the internet. Each batch is extracted and transformed locally, packed with a control file, copied over SSH with resume, checked by hash on arrival, loaded by a one-off command that refuses a batch number it has seen, then reconciled against the control file.
 - The package carries the channel store's and the payments module's data as well as the core's, so statement history is continuous on the VPS.
 - **Rollback restores only the bank's own database**, from a backup taken before the migration.
 - **The point of no return** is when a consumer has pulled entries served from the new core. The go/no-go checkpoints come before it.
 - **The first real migration is a big bang**: one batch, one freeze window, all accounts. Batches are harder than they look, because the GL is one set of books: each batch needs its own migration transit accounts, transfers between migrated and unmigrated accounts need the two cores to settle with each other, and without a tunnel the two cores cannot reach each other at all.
-- **Coexistence comes later**, with a tunnel from the VPS to the local Fineract and routing by account in the channel layer. It needs a second set of legacy data. When the legacy backend cannot be reached, entries already taken in are still served and new ones appear later; the channel layer never skips a record and never serves an entry that could still change.
+- **Until coexistence, nothing on the VPS depends on the local machine.** A consumer meets the bank with Fineract behind it only on a local machine. On the VPS, a consumer connects after the big bang.
+- **Coexistence comes later**, with a tunnel from the VPS to the local Fineract and routing by account in the channel layer: a migrated account goes to the new core, an unmigrated one through the tunnel to Fineract. It needs a second set of legacy data, for example the deposit book of another bank that was taken over.
+  - The tunnel reconnects by itself and works through NAT and a changing address. Suggestion: Tailscale or WireGuard; an SSH reverse tunnel only with something that restarts it. It exposes Fineract's API and never its database, and that API has a credential of its own.
+  - A batch has three things to settle: its unit (a product, a group of customers or a range of account numbers); the freeze of its accounts in Fineract once they have moved, so that the two cores do not drift apart; and the delta between extract and switch.
+  - What a batch has to prove: the legacy trial balance before it equals the legacy trial balance after it plus the trial balance of what moved to the new core.
+  - When the legacy backend cannot be reached, entries already taken in are still served and new ones appear later; the channel layer never skips a record and never serves an entry that could still change. A payment instruction on an unmigrated account gets an error that means "try again later", and the instruction id makes the resend safe (ADR 0005 point 48). Migrated accounts are not affected. A package transfer resumes, and no load starts before the whole package has passed its hash check.
+  - Change data capture from Fineract's database is extra practice, for after batches work.
+
+### 4.8 The VPS: memory and deployment
+
+Estimates and suggestions from before the repository started. CO1 measures and decides.
+
+A project costs no memory; a process does. The module projects and `ServiceDefaults` are compiled into the hosts, and the AppHost does not run on the VPS. What counts is the hosts that stay up, and the database.
+
+| What runs | Estimated memory |
+|---|---|
+| `bank-api` | 150 to 250 MB |
+| `bank-worker` | 150 to 250 MB |
+| The migration tool, the schema applicator | None between runs. Each is a command that runs and exits. |
+| The bank's database, on the instance already there | Close to none extra. The instance's memory limit may have to rise a little. |
+| A clearing house as a service of its own (a later candidate) | 150 to 250 MB |
+| Fineract with its own database | 1.5 to 2 GB. It never runs on the VPS. |
+
+- **Room.** The VPS has 6 GB of memory and 2 vCPU. As at 2026-12-16 the systems already on it use about 4.2 to 4.7 GB, the SQL Server instance (2 GB) and a telemetry viewer among them. The two hosts fit, but only just. Suggestion: move the VPS to 8 GB when the bank goes live on it.
+- **Ways to save memory.** A memory limit on each container; `DOTNET_GCConserveMemory`; workstation garbage collection for a small host (`DOTNET_gcServer=0`).
+- **Deployment.** The bank is a compose project of its own, one system among others on the VPS. A consumer on the same VPS still reaches it by an explicit base URL and credential.
+- **What the shared instance costs.** EOD competes with the other systems for the instance's memory and disk, so the EOD start time on the VPS is chosen away from their busy times (ADR 0003, "What is left open"). Backup, restore and reset touch only the bank's database (ADR 0002 points 35 to 37). A procedure that resets another system's databases is never used on the bank's.
 
 ## 5. Integration principles
 
@@ -203,15 +236,17 @@ Fineract runs only on the local machine; its data is migrated to the new core on
 - An anti-corruption layer stands between the channel layer and a core. Internal events go through an outbox.
 - The two sides of a reconciliation come from two independent paths. Otherwise a thing is being compared with itself.
 
-## 6. Open before the first roadmap
+## 6. Questions settled during bootstrap
 
-| Question | Suggestion | Settled in |
+These were open when the repository started. Each has its answer now.
+
+| Question | Answer | Settled in |
 |---|---|---|
-| Database engine | SQL Server. On the VPS, a database and a login of the bank's own, possibly on an instance shared with other systems; backup, restore and reset then touch only the bank's database. PostgreSQL is the alternative. | ADR 0002 |
-| Root namespace and database name | Follow the repository name. | ADR 0001, ADR 0002 |
-| Test framework | NUnit | ADR 0001 |
-| Language of the legacy tooling | .NET. It reaches Fineract only through its API or its database. | ADR 0001 |
-| Local ports | A fixed range, written in the root `README.md`: `14400` to `14499`. | SK3 |
+| Database engine | SQL Server 2022 or later. On the VPS, a database and logins of the bank's own, on the instance that already runs there for other systems. Backup, restore and reset touch only the bank's database. PostgreSQL was the alternative. | ADR 0002 points 1, 5 and 35 to 37 |
+| Root namespace and database name | `MyBank` for both. | ADR 0001 point 3, ADR 0002 point 4 |
+| Test framework | NUnit. | ADR 0001 point 45 |
+| Language of the legacy tooling | .NET, in a solution of its own under `legacy/`. It reaches Fineract only through Fineract's API or its database. | ADR 0001 points 47 and 48 |
+| Local ports | The range `14400` to `14499`, written in the root `README.md`. | SK3 R19 |
 
 ## 7. Later candidates
 
