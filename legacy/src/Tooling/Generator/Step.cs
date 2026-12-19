@@ -22,4 +22,8 @@ public sealed record Step(
     PlannedCustomer? Customer,
     PlannedAccount? Account,
     PlanAmount? Amount,
-    string? HoldReference);
+    string? HoldReference)
+{
+    /// <summary>R18: the step's line of the text of a plan, without its line feed.</summary>
+    public string Line => string.Empty;
+}

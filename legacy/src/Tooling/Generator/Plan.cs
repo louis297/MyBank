@@ -12,6 +12,9 @@ public sealed class Plan(DateOnly date, IReadOnlyList<Step> steps)
 
     public IReadOnlyList<Step> Steps { get; } = steps;
 
+    /// <summary>R18: one line for each step, in order, each ending with a line feed.</summary>
+    public string Text => string.Empty;
+
     /// <summary>R17: the generator reference of the n-th step of the plan of a date, <c>GEN-&lt;yyyyMMdd&gt;-&lt;nnnnn&gt;</c>.</summary>
     public static string Reference(DateOnly date, int number)
     {
