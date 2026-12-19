@@ -34,9 +34,24 @@ public abstract class StartFixture : CommandFixture
         return await run;
     }
 
+    /// <summary>The key in the canned sign-in, which is the credential itself.</summary>
+    public const string CannedKey = "bWlmb3M6Q2FubmVkLUtleS05";
+
+    /// <summary>Whether Fineract accepts a sign-in of mifos with this password. By default the store's.</summary>
+    protected Func<string, bool> SignIn { get; set; } = null!;
+
+    /// <summary>What a PUT to /users/{id} gives. By default the canned answer.</summary>
+    protected Func<int, HttpResponseMessage> PutUser { get; set; } = _ => CannedHandler.CannedResponse(200, "user-password-changed");
+
+    /// <summary>The requests sent to Fineract's API, health route left out, as method and path.</summary>
+    protected IEnumerable<string> ApiRequests =>
+        Network.Sent.Where(sent => sent.Uri.ToString() != HealthUri).Select(sent => $"{sent.Method} {sent.Uri.AbsolutePath["/fineract-provider/api/v1".Length..]}");
+
     [SetUp]
     public void Defaults()
     {
+        Secrets.Add(CannedKey);
+        SignIn = password => password == Store.Find(PasswordName.Api);
         var tries = 0;
         Network.Respond = (sent, _) =>
         {
@@ -45,9 +60,26 @@ public abstract class StartFixture : CommandFixture
                 return Task.FromResult(Health(++tries));
             }
 
-            return Task.FromResult(sent.PathAndQuery.EndsWith("/authentication", StringComparison.Ordinal)
-                ? CannedHandler.CannedResponse(200, "authentication-accepted")
-                : CannedHandler.CannedResponse(404, "other-shape-404"));
+            var path = sent.Uri.AbsolutePath;
+            if (sent.Method == "POST" && path.EndsWith("/authentication", StringComparison.Ordinal))
+            {
+                var password = System.Text.Json.Nodes.JsonNode.Parse(sent.Body!)!["password"]!.GetValue<string>();
+                return Task.FromResult(SignIn(password)
+                    ? CannedHandler.CannedResponse(200, "authentication-accepted")
+                    : CannedHandler.CannedResponse(401, "authentication-refused"));
+            }
+
+            if (sent.Method == "GET" && path.EndsWith("/users", StringComparison.Ordinal))
+            {
+                return Task.FromResult(CannedHandler.CannedResponse(200, "users"));
+            }
+
+            if (sent.Method == "PUT" && path.Contains("/users/", StringComparison.Ordinal))
+            {
+                return Task.FromResult(PutUser(int.Parse(path[(path.LastIndexOf('/') + 1)..], System.Globalization.CultureInfo.InvariantCulture)));
+            }
+
+            return Task.FromResult(CannedHandler.CannedResponse(404, "other-shape-404"));
         };
 
         Docker.Respond = call =>
