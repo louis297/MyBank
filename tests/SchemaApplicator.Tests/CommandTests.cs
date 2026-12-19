@@ -181,6 +181,23 @@ public sealed class CommandTests
         Assert.That(await Sql.Scalar(database.Core, "SELECT COUNT(*) FROM dbo.SchemaJournal"), Is.EqualTo(ScriptSet.Carried.Count));
     }
 
+    [Test]
+    public async Task A_failure_that_is_not_of_SQL_Server_exits_with_1_and_names_the_verb()
+    {
+        await using var database = await TestRun.FreshDatabase(empty: true);
+        await Sql.Execute(database.Owner, """
+            CREATE TABLE dbo.SchemaJournal (Number int NOT NULL, Name nvarchar(100) NOT NULL, Hash int NOT NULL);
+            INSERT INTO dbo.SchemaJournal (Number, Name, Hash) VALUES (1, N'0001_module_schemas_and_roles.sql', 7);
+            """);
+        var environment = await Environment(database);
+
+        CommandRun? run = null;
+        Assert.That(async () => run = await Run(["apply"], environment), Throws.Nothing);
+
+        Assert.That(run!.ExitCode, Is.EqualTo(1));
+        Assert.That(run.Error, Does.StartWith("apply failed"));
+    }
+
     /// <summary>The five variables for a test database, as the command reads them.</summary>
     private static async Task<Dictionary<string, string?>> Environment(TestDatabase database)
     {
