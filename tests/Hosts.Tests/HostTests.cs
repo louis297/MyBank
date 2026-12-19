@@ -177,6 +177,18 @@ public sealed class HostTests(string host)
     }
 
     [Test]
+    public async Task Given_a_log_level_it_cannot_read_the_host_exits_with_1_and_says_it_did_not_start()
+    {
+        var variables = NowhereVariables();
+        variables["Logging__LogLevel__Default"] = "Loud";
+        await using var process = Start(variables);
+
+        Assert.That(await process.WaitForExit(), Is.EqualTo(1), process.Output);
+        Assert.That(process.Output, Does.Contain("did not start"));
+        Assert.That(process.Output, Does.Not.Contain("NotARealPassword1").And.Not.Contain(Nowhere));
+    }
+
+    [Test]
     public async Task When_the_database_goes_away_health_answers_503_with_three_unhealthy_checks_and_alive_200()
     {
         var database = await TestRun.FreshDatabase();
