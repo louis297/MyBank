@@ -18,8 +18,8 @@ public sealed class LiveChecks
     private Uri _api = null!;
     private SocketsHttpHandler _network = null!;
 
-    [SetUp]
-    public void FindFineract()
+    /// <summary>The address the variable holds. Without it the check is skipped, with a reason that names it.</summary>
+    public static Uri AddressOrSkip()
     {
         var address = Environment.GetEnvironmentVariable(Variable);
         if (string.IsNullOrWhiteSpace(address))
@@ -27,17 +27,24 @@ public sealed class LiveChecks
             Assert.Ignore($"A live check runs only when {Variable} holds the address Fineract listens at, such as http://127.0.0.1:14480.");
         }
 
-        _origin = new Uri(address!);
+        return new Uri(address!);
+    }
+
+    /// <summary>The password store's api password.</summary>
+    public static string StoreApiPassword() =>
+        new PasswordStore(PasswordStore.DefaultPath(), CryptographicRandom.Instance).Find(PasswordName.Api)
+        ?? throw new InvalidOperationException("The password store has no api password: run start first.");
+
+    [SetUp]
+    public void FindFineract()
+    {
+        _origin = AddressOrSkip();
         _api = new Uri(_origin, "/fineract-provider/api/v1");
         _network = new SocketsHttpHandler();
     }
 
     [TearDown]
     public void Close() => _network?.Dispose();
-
-    private static string StoreApiPassword() =>
-        new PasswordStore(PasswordStore.DefaultPath(), CryptographicRandom.Instance).Find(PasswordName.Api)
-        ?? throw new InvalidOperationException("The password store has no api password: run start first.");
 
     private FineractClient Client(string password) => new(_network, TimeProvider.System, _api, "default", "mifos", password);
 
