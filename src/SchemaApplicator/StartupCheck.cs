@@ -123,12 +123,15 @@ public static class StartupCheck
             if (!rows.TryGetValue(number, out var row))
             {
                 yield return $"{script.FileName} is a script of this build, and the schema journal has no row for it";
+                continue;
             }
-            else if (!string.Equals(row.Name, script.FileName, StringComparison.Ordinal))
+
+            if (!string.Equals(row.Name, script.FileName, StringComparison.Ordinal))
             {
                 yield return $"script {number}: the schema journal holds the name {row.Name}, this build holds {script.FileName}";
             }
-            else if (!row.Hash.AsSpan().SequenceEqual(script.Hash))
+
+            if (!row.Hash.AsSpan().SequenceEqual(script.Hash))
             {
                 yield return $"{script.FileName}: the schema journal holds the hash {Convert.ToHexString(row.Hash)}, this build holds {Convert.ToHexString(script.Hash)}";
             }
