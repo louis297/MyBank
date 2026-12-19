@@ -24,9 +24,9 @@ Read in this order: this file → [glossary](glossary.md) → the open roadmap �
 
 - **Stage:** bootstrap is done.
 - **Open roadmap:** [LG: Legacy bank](roadmaps/lg-legacy-bank.md), open since 2026-12-19. [SK: Solution skeleton](roadmaps/sk-solution-skeleton.md) closed on the same day.
-- **Open spec:** [LG1](features/lg1-fineract-running-locally.md), in `review`. It is not accepted, so there is nothing to implement.
-- **Now:** nothing is being built. The LG1 spec, Fineract running locally, is written and waits for the user to read it.
-- **Next:** the user reads the LG1 spec. Then LG1 is built. See [roadmaps/README.md](roadmaps/README.md) for the roadmaps after LG.
+- **Open spec:** [LG1](features/lg1-fineract-running-locally.md), `accepted`.
+- **Now:** LG1, Fineract running locally, is being built.
+- **Next:** the LG2 spec, reference data, is written when LG1 is close to landed. See [roadmaps/README.md](roadmaps/README.md) for the roadmaps after LG.
 - **Recently landed:** [SK4](features/sk4-code-checks-of-the-architecture-test.md), the architecture test's checks on code: what domain code may name, no read of the operating system's clock, no function of the database server's clock in a literal, and no conversion of a decimal to binary floating point and no rounding outside `Primitives`. Before it, [SK3](features/sk3-hosts-and-the-local-run.md), the start-up check, `ServiceDefaults` with the health checks and telemetry, the hosts `bank-api` and `bank-worker`, and the AppHost that starts the bank locally; [SK2](features/sk2-schema-applicator-and-test-database.md), the schema applicator, the schema journal and the first schema script, `Testing` and the test server, and the script tests; and [SK1](features/sk1-solution-and-reference-checks.md), the solution, the module projects, the architecture test's checks on project files, and CI.
 
 This section is updated in the same change that opens or closes a roadmap, accepts a spec, or lands one.

@@ -1,6 +1,6 @@
 ---
 title: "LG1: Fineract running locally"
-status: review
+status: accepted
 language: en
 created: 2026-12-19
 updated: 2026-12-19

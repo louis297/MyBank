@@ -199,4 +199,4 @@ What is left open or is weaker than it looks:
 
 ## Amendments
 
-None.
+- **2026-12-19, point 43** ([LG1](../features/lg1-fineract-running-locally.md) R11 and R22). The Fineract container is started locally by a command of the legacy tooling, from the compose file `legacy/compose.yaml`, and by nothing else. The AppHost never starts it.
