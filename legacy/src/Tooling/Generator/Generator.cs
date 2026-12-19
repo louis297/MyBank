@@ -41,18 +41,50 @@ public static class Generator
     /// withdrawal with a planned available of zero becomes a deposit; so does a hold when a hold is in place, or when
     /// the planned available is below 1.00. <paramref name="available"/> is in minor units of <paramref name="currency"/>.
     /// </summary>
-    public static StepKind ChooseKind(long drawn, long available, bool holdInPlace, Currency currency) => StepKind.Close;
+    public static StepKind ChooseKind(long drawn, long available, bool holdInPlace, Currency currency) => drawn switch
+    {
+        <= 4 => StepKind.Deposit,
+        <= 8 => available > 0 ? StepKind.Withdrawal : StepKind.Deposit,
+        _ => !holdInPlace && available >= PlanAmount.MinorUnits(currency, 1) ? StepKind.Hold : StepKind.Deposit,
+    };
 
     private static Product ProductOf(string shortName) =>
         ReferenceData.Products.Single(product => product.ShortName == shortName);
 
     private static string Text(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
+    /// <summary>R12's table, in whole units of the account's currency: ordinary, then corporate.</summary>
+    private static class Limits
+    {
+        public const long FirstDeposit = 50;
+        public const long FirstDepositMost = 5_000;
+        public const long CorporateFirstDeposit = 250_000;
+        public static readonly (long Ordinary, long Corporate) DepositLeast = (1, 100);
+        public static readonly (long Ordinary, long Corporate) DepositMost = (5_000, 50_000);
+        public static readonly (long Ordinary, long Corporate) WithdrawalMost = (2_000, 50_000);
+        public static readonly (long Ordinary, long Corporate) HoldMost = (500, 10_000);
+    }
+
+    /// <summary>A hold in place: its amount, the date it is released on, and its reference.</summary>
+    private sealed record HoldInPlace(PlanAmount Amount, DateOnly ReleaseOn, string Reference);
+
+    /// <summary>An account that is open, with its planned balance and the hold in place (R11).</summary>
+    private sealed class Live(PlannedAccount account)
+    {
+        public PlannedAccount Account { get; } = account;
+
+        public long Balance { get; set; }
+
+        public HoldInPlace? Hold { get; set; }
+
+        public long Available => Balance - (Hold?.Amount.Minor ?? 0);
+    }
+
     /// <summary>The bank as it stands after the business dates worked out so far.</summary>
     private sealed class Bank(BankInput input)
     {
         private readonly Dictionary<DateOnly, List<PlannedAccount>> _toOpen = [];
-        private readonly SortedDictionary<string, PlannedAccount> _open = new(StringComparer.Ordinal);
+        private readonly SortedDictionary<string, Live> _open = new(StringComparer.Ordinal);
         private int _nextOrdinal = 1;
 
         private Draw Draw(string name) => new(input.Seed, name);
@@ -60,9 +92,13 @@ public static class Generator
         public Plan Next(DateOnly date)
         {
             var steps = new List<Step>();
+
+            void Add(StepKind kind, PlannedCustomer? customer, PlannedAccount? account, PlanAmount? amount, string? hold) =>
+                steps.Add(new Step(Plan.Reference(date, steps.Count + 1), kind, customer, account, amount, hold));
+
             foreach (var customer in OpenCustomers(date))
             {
-                steps.Add(new Step(string.Empty, StepKind.OpenCustomer, customer, null, null, null));
+                Add(StepKind.OpenCustomer, customer, null, null, null);
                 foreach (var account in AccountsOf(customer))
                 {
                     if (!_toOpen.TryGetValue(account.OpenedOn, out var list))
@@ -78,16 +114,113 @@ public static class Generator
             {
                 foreach (var account in opening)
                 {
-                    _open.Add(account.Number.ToString(), account);
+                    _open.Add(account.Number.ToString(), new Live(account));
                 }
             }
 
-            foreach (var account in _open.Values.Where(account => account.OpenedOn == date))
+            var closed = new List<string>();
+            foreach (var (number, live) in _open)
             {
-                steps.Add(new Step(string.Empty, StepKind.OpenAccount, null, account, null, null));
+                var account = live.Account;
+                if (account.OpenedOn == date)
+                {
+                    Add(StepKind.OpenAccount, null, account, null, null);
+                }
+
+                if (live.Hold is { } held && held.ReleaseOn == date)
+                {
+                    Add(StepKind.Release, null, account, held.Amount, held.Reference);
+                    live.Hold = null;
+                }
+
+                if (account.InUse)
+                {
+                    foreach (var (kind, amount, releaseOn) in Business(live, date))
+                    {
+                        Add(kind, null, account, amount, null);
+                        if (kind == StepKind.Hold)
+                        {
+                            live.Hold = new HoldInPlace(amount, releaseOn!.Value, steps[^1].Reference);
+                        }
+                    }
+                }
+                else if (account.ClosedOn == date)
+                {
+                    Add(StepKind.Close, null, account, null, null);
+                    closed.Add(number);
+                }
+            }
+
+            foreach (var number in closed)
+            {
+                _open.Remove(number);
             }
 
             return new Plan(date, steps);
+        }
+
+        /// <summary>
+        /// R12, R13: the transactions of an account in use on a date, in the order they are drawn. Each moves the
+        /// planned balance as it is drawn, so the next is drawn against what the one before left.
+        /// </summary>
+        private IEnumerable<(StepKind Kind, PlanAmount Amount, DateOnly? ReleaseOn)> Business(Live live, DateOnly date)
+        {
+            var account = live.Account;
+            var currency = account.Currency;
+            var number = account.Number.ToString();
+            long Units(long whole) => PlanAmount.MinorUnits(currency, whole);
+
+            int count;
+            if (!account.Corporate)
+            {
+                if (account.OpenedOn == date)
+                {
+                    var first = Draw($"first-deposit/{number}").Between(Units(Limits.FirstDeposit), Units(Limits.FirstDepositMost));
+                    live.Balance += first;
+                    yield return (StepKind.Deposit, new PlanAmount(first, currency), null);
+                    yield break;
+                }
+
+                count = Draw($"business/{number}/{Text(date)}").OneIn(5) ? 1 : 0;
+            }
+            else
+            {
+                if (account.OpenedOn == date)
+                {
+                    var first = Units(Limits.CorporateFirstDeposit);
+                    live.Balance += first;
+                    yield return (StepKind.Deposit, new PlanAmount(first, currency), null);
+                }
+
+                count = (int)Draw($"transactions/{number}/{Text(date)}").Between(0, 4);
+            }
+
+            long Pick((long Ordinary, long Corporate) pair) => account.Corporate ? pair.Corporate : pair.Ordinary;
+
+            for (var index = 1; index <= count; index++)
+            {
+                var name = $"{number}/{Text(date)}/{index}";
+                var kind = ChooseKind(Draw($"kind/{name}").Between(0, 9), live.Available, live.Hold is not null, currency);
+                var amount = Draw($"amount/{name}");
+                switch (kind)
+                {
+                    case StepKind.Deposit:
+                        var deposit = amount.Between(Units(Pick(Limits.DepositLeast)), Units(Pick(Limits.DepositMost)));
+                        live.Balance += deposit;
+                        yield return (kind, new PlanAmount(deposit, currency), null);
+                        break;
+                    case StepKind.Withdrawal:
+                        var withdrawal = amount.Between(1, Math.Min(live.Available, Units(Pick(Limits.WithdrawalMost))));
+                        live.Balance -= withdrawal;
+                        yield return (kind, new PlanAmount(withdrawal, currency), null);
+                        break;
+                    default:
+                        var hold = amount.Between(Units(1), Math.Min(live.Available, Units(Pick(Limits.HoldMost))));
+                        var releaseOn = date.AddDays((int)Draw($"release-delay/{name}").Between(1, 7));
+                        yield return (kind, new PlanAmount(hold, currency), releaseOn);
+                        break;
+                }
+            }
         }
 
         /// <summary>R5 to R7: the customers opened on a date, in the order of their numbers.</summary>
