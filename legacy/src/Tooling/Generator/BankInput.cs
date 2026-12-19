@@ -26,8 +26,13 @@ public sealed record BankInput
     public int Customers { get; }
 
     /// <summary>R2: the default bank, the one the command plans and books.</summary>
-    public static BankInput Default { get; } = new(0, default, 0);
+    public static BankInput Default { get; } = new(1, new DateOnly(2026, 11, 1), 100);
 
     /// <summary>The input of these values, or null when one is outside the limits of R1.</summary>
-    public static BankInput? Create(long seed, DateOnly firstBusinessDate, int customers) => null;
+    public static BankInput? Create(long seed, DateOnly firstBusinessDate, int customers) =>
+        seed is >= 0 and <= int.MaxValue
+        && firstBusinessDate >= EarliestFirstBusinessDate
+        && customers is >= 1 and <= MostCustomers
+            ? new BankInput((int)seed, firstBusinessDate, customers)
+            : null;
 }
