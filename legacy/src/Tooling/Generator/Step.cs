@@ -25,5 +25,15 @@ public sealed record Step(
     string? HoldReference)
 {
     /// <summary>R18: the step's line of the text of a plan, without its line feed.</summary>
-    public string Line => string.Empty;
+    public string Line => Reference + " " + Kind switch
+    {
+        StepKind.OpenCustomer when Customer!.Kind == CustomerKind.Entity => $"open-customer {Customer.Number} entity {Customer.FullName}",
+        StepKind.OpenCustomer => $"open-customer {Customer!.Number} person {Customer.GivenName} {Customer.FamilyName}",
+        StepKind.OpenAccount => $"open-account {Account!.Number} {Account.Customer.Number} {Account.Product.ShortName}",
+        StepKind.Deposit => $"deposit {Account!.Number} {Amount!.Text} {Amount.Currency.Code}",
+        StepKind.Withdrawal => $"withdrawal {Account!.Number} {Amount!.Text} {Amount.Currency.Code}",
+        StepKind.Hold => $"hold {Account!.Number} {Amount!.Text} {Amount.Currency.Code}",
+        StepKind.Release => $"release {Account!.Number} {HoldReference}",
+        _ => $"close {Account!.Number}",
+    };
 }

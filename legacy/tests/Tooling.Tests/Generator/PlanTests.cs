@@ -13,7 +13,7 @@ public sealed partial class PlanTests
     /// R19: the SHA-256 of the texts of the default bank's first 60 plans, one after the other. A change that moves it
     /// changes the baseline, and is made on purpose, in the commit that changes it here.
     /// </summary>
-    private const string SameBank = "not written yet";
+    private const string SameBank = "76279942ff298bf77ffd6d9e65f6f286c023121a5adaf484695eac38bb68280f";
 
     [GeneratedRegex(@"^GEN-(?<date>[0-9]{8})-[0-9]{5} (open-customer C[0-9]{6} (entity [^ ].*|person [^ ]+ [^ ]+)|open-account 99-0001-[0-9]{7}-[0-9]{3} C[0-9]{6} (SNZD|SUSD|CNZD|CUSD)|(deposit|withdrawal|hold) 99-0001-[0-9]{7}-[0-9]{3} [0-9]+\.[0-9]{2} (NZD|USD)|release 99-0001-[0-9]{7}-[0-9]{3} GEN-[0-9]{8}-[0-9]{5}|close 99-0001-[0-9]{7}-[0-9]{3})$")]
     private static partial Regex LineForm();
