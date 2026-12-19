@@ -17,11 +17,12 @@ related:
   - docs/consumers/mywealth.md
   - docs/features/sk1-solution-and-reference-checks.md
   - docs/features/sk3-hosts-and-the-local-run.md
+  - docs/features/lg1-fineract-running-locally.md
 ---
 
 # LG: Legacy bank
 
-**Open since 2026-12-19.** No spec is written yet.
+**Open since 2026-12-19.** The spec of LG1 is written and in `review`. No other spec is written yet.
 
 The first roadmap after bootstrap. It builds the bank that exists before the new core does: a Fineract instance, run from its official image and filled by the legacy tooling with reference data, customers, accounts and business. One command rebuilds it from nothing. The channel layer is then built on top of it (CH), and the migration takes its data (MG).
 
@@ -81,9 +82,9 @@ At the end there is a legacy bank that anyone can rebuild, that has a history, t
 
 ## 4. Principles
 
-1. **Fineract is someone else's system.** It runs from its pinned official image. It is not forked or patched. In this roadmap the legacy tooling reaches it through its API and nowhere writes to its database. Its database is not read either, unless a spec says which figure Fineract's API cannot give (section 7, row 8).
+1. **Fineract is someone else's system.** It runs from its pinned official image. It is not forked or patched. In this roadmap the legacy tooling reaches it through its API and nowhere writes to its database. Its database is not read either, unless a spec says which figure Fineract's API cannot give (section 7, row 8). Creating Fineract's two databases empty, and dumping and restoring them whole, is the work of running a database server and is not meant here (LG1 R23, R29 and R31).
 2. **The bank is rebuilt, not kept.** The baseline is what one command builds from the seed. Once anything else has written to Fineract (a check of LG6, the Fineract adapter, a hand) it is no longer the baseline, and the way back is to rebuild it or to restore a backup of the baseline. No later work may depend on Fineract data that the command cannot build again.
-3. **The same seed gives the same bank.** The legacy tooling reads no clock and draws no random number that the seed does not fix. Every date it uses follows from the configured first business date. What "the same" covers is section 7, row 3.
+3. **The same seed gives the same bank.** The legacy tooling reads no clock and draws no random number that the seed does not fix. Every date it uses follows from the configured first business date. What "the same" covers is section 7, row 3. A time limit and a local password are not part of the bank: the tooling measures the first by the clock and draws the second at random (LG1 R21).
 4. **The control reports know nothing of the generator.** They read Fineract's own GL and reports. They do not read what the generator planned or logged. A report computed from the generator's own record would only prove that the generator can add up.
 5. **Only the legacy tooling moves Fineract's business date**, one day at a time and never back (ADR 0003 point 18). Fineract allows more than that, so the tooling is what keeps the rule. Fineract's own scheduler does not run.
 6. **Clean business only.** The generator books what a bank's ordinary day holds. Dirty data, and with it undone and back-dated transactions, belongs to MG6. LG6 makes the few it needs in order to look at them, on accounts it opens for itself (section 7, row 15).
@@ -175,9 +176,9 @@ At the end there is a legacy bank that anyone can rebuild, that has a history, t
 | 2 | **Where the results of LG6 are kept** ([README.md](README.md), section 7, question 4). In the LG6 spec: one rule for each observation, in the words "Fineract does …", with the check that proves it in the test list. If a check shows a rule to be wrong, the spec is corrected in the same change, as for any spec. The three ADRs are amended to point to the rules. A CH or MG spec cites the rule (`LG6 R4`) and does not repeat it: a fact written twice drifts. | Decided 2026-12-19. |
 | 3 | **What "the same bank" means.** For the same seed, the same configuration and the same pinned images: the same control report, figure for figure, and the same account number for every account. Not promised: Fineract's own ids, which a retried request can use up, and any timestamp Fineract sets from the system time. | Decided 2026-12-19. LG3 and LG5 fix the details. |
 | 4 | **Baseline and live backend.** Fineract is the source of the migration and also the channel layer's first backend, so its data will be written to by more than the generator. Principle 2 is the answer: the baseline is what can be rebuilt, and everything after it is thrown away by a rebuild. | Decided 2026-12-19. |
-| 5 | **Tests of the legacy tooling, and CI.** Three layers. Logic alone (the plan, the report's arithmetic, the account number). The client and the commands against canned responses in the wire shape Fineract documents. Checks against a real Fineract, switched on by an environment variable that names its base URL, as `MYBANK_TEST_SQLSERVER` does for the test server; without the variable they are skipped and say so. The first two run in CI, in the `build-and-test` job, so that the check `master` requires covers them. The third never runs in CI. SK1 R11 changes with LG1. | Decided 2026-12-19. LG1 fixes the details. |
-| 6 | **What starts Fineract locally** (ADR 0001 point 43). The compose file under `legacy/`, through a command of the tooling. Not the AppHost: no file outside `legacy/` may name a path into it (SK1 R9), and deleting `legacy/` after cutover must leave the AppHost as it is. | Decided 2026-12-19. |
-| 7 | **Ports and HTTPS.** SK3 R19 says that what this repository starts on a developer's machine listens in the range `14400` to `14499`, on the loopback interface, over plain HTTP. Fineract's image serves HTTPS with a certificate it signs itself. Suggestion: switch that off and keep SK3 R19 as it is, if the official image allows it by configuration; otherwise SK3 R19 gets an exception for Fineract. | Open. Decide in LG1. |
+| 5 | **Tests of the legacy tooling, and CI.** Three layers. Logic alone (the plan, the report's arithmetic, the account number). The client and the commands against canned responses in the wire shape Fineract documents. Checks against a real Fineract, switched on by an environment variable that names its base URL, as `MYBANK_TEST_SQLSERVER` does for the test server; without the variable they are skipped and say so. The first two run in CI, in the `build-and-test` job, so that the check `master` requires covers them. The third never runs in CI. SK1 R11 changes with LG1. | Decided 2026-12-19. LG1 R4 and R5 fix the details: the variable is `MYBANK_LEGACY_TEST_FINERACT`, and CI runs `dotnet test` in `legacy/` as one more step of the job. |
+| 6 | **What starts Fineract locally** (ADR 0001 point 43). The compose file under `legacy/`, through a command of the tooling. Not the AppHost: no file outside `legacy/` may name a path into it (SK1 R9), and deleting `legacy/` after cutover must leave the AppHost as it is. | Decided 2026-12-19. LG1 R11 and R22 fix the details. |
+| 7 | **Ports and HTTPS.** SK3 R19 says that what this repository starts on a developer's machine listens in the range `14400` to `14499`, on the loopback interface, over plain HTTP. Fineract's image serves HTTPS with a certificate it signs itself. The official image takes both the switch and the port from its environment, and was seen to serve plain HTTP with them. So HTTPS is switched off, Fineract's API listens at `14480`, and SK3 R19 gets no exception. | Decided in the LG1 spec: LG1 R8 and R9. |
 | 8 | **How the tooling reaches Fineract.** ADR 0001 point 48 allows Fineract's API or its database. In LG it is the API alone. A control report may read the database only for a figure that the API cannot give, and the spec names the figure. | Decided 2026-12-19. LG5 decides whether any figure needs it. |
 | 9 | **Cash or accrual accounting for the deposit products.** Under cash accounting Fineract's GL sees interest only when it is posted, and interest earned and not yet posted is a figure Fineract works out, outside its books. Under accrual accounting it is in the GL every day, as it will be in the new core, and the two trial balances can be compared in the migration. The informal check did not try accrual accounting. Suggestion: LG2 tries accrual first and falls back to cash if Fineract 1.16.1 does not carry it cleanly. | Open. Decide in LG2. |
 | 10 | **Interest on the corporate customers' product.** It pays none in the legacy bank. With withholding tax Fineract books interest and tax as two transactions, which a first consumer may not understand ([README.md](README.md), section 7, question 5). That question stays open for PE; this row only keeps LG and CH clear of it. | Decided 2026-12-19. |
@@ -186,9 +187,9 @@ At the end there is a legacy bank that anyone can rebuild, that has a history, t
 | 13 | **The first business date of the legacy bank.** A fixed date in configuration, in the past. Nothing ties Fineract's business date to the real calendar until a consumer is connected ([../README.md](../README.md), "Working with outside systems", rule 6). | Open. Decide in LG4. |
 | 14 | **How far LG6 goes with behaviour it cannot explain.** Fineract's source may be read; reading is not forking. LG6 need not explain a defect in order to close. It must say what was seen, on which version, and which rule keeps the bank safe from it: the tooling never reverses; a rounding difference is an allowed difference for MG8 to list. | Decided 2026-12-19. |
 | 15 | **Where the checks of LG6 write.** On accounts each check opens for itself, never on the generator's. After a run of the checks the bank is not the baseline (principle 2). | Decided 2026-12-19. |
-| 16 | **Local credentials of Fineract.** The official image starts with a user and a password that everyone knows. Suggestion: the tooling makes passwords at random on the first start and keeps them outside the repository, as the AppHost does for the bank's database (SK3 R18). | Open. Decide in LG1. |
+| 16 | **Local credentials of Fineract.** The official image starts with a user and a password that everyone knows. The tooling makes two passwords at random on the first start, for Fineract's database and for its API user, and keeps them in a file outside the repository, as the AppHost does for the bank's database (SK3 R18). It replaces the password of every user the image brings: there are three, and two of them may do everything. | Decided in the LG1 spec: LG1 R12 to R14 and R25. |
 | 17 | **Withholding tax in the legacy bank.** Suggestion: the interest-bearing products of ordinary customers withhold tax at one rate, so that LG6 can say how Fineract rounds it and MG8 has something to compare with RWT. | Open. Decide in LG2. |
-| 18 | **Which Fineract.** 1.16.1, the version the informal check was made on, pinned by digest: the tag was seen to be pushed again after its release. | Decided 2026-12-19. LG1 fixes the digests of both images. |
+| 18 | **Which Fineract.** 1.16.1, the version the informal check was made on, pinned by digest: the tag was seen to be pushed again after its release. | Decided 2026-12-19. LG1 R6 fixes the digests of both images. |
 
 ## 8. Order and tracking
 
@@ -200,7 +201,7 @@ A spec is written when the item before it is close to landed. The LG1 spec is wr
 
 | Item | Spec | State |
 |---|---|---|
-| LG1 Fineract running locally | Not written | Not started |
+| LG1 Fineract running locally | [lg1-fineract-running-locally.md](../features/lg1-fineract-running-locally.md), in `review` | Spec draft |
 | LG2 Reference data | Not written | Not started |
 | LG3 The generator | Not written | Not started |
 | LG4 Advancing the business date | Not written | Not started |
@@ -219,8 +220,9 @@ A change to an `accepted` ADR is an amendment (principle 9).
 | LG1 | [../adr/0002-database-and-schema-management.md](../adr/0002-database-and-schema-management.md) | Context: where the backup of Fineract's database is decided. |
 | LG1 | [../features/sk1-solution-and-reference-checks.md](../features/sk1-solution-and-reference-checks.md) | R11: CI also builds and tests the legacy tooling. |
 | LG1 | [../features/sk3-hosts-and-the-local-run.md](../features/sk3-hosts-and-the-local-run.md) | R19: Fineract's port in the table, and an exception if Fineract keeps HTTPS (section 7, row 7). |
-| LG1 | [../overview.md](../overview.md) | Section 4.8: the memory Fineract was measured to use. |
+| LG1 | [../overview.md](../overview.md) | Section 4.8: the memory Fineract was measured to use. Section 4.7: Fineract's database is backed up by a command; a schedule comes with the item that first needs one. |
 | LG1 | Root `README.md` | A pointer to `legacy/README.md`; the port. |
+| LG1 | [../glossary.md](../glossary.md) | With the spec: the term "live check". |
 | LG2 | [../adr/0004-money-currency-and-rounding.md](../adr/0004-money-currency-and-rounding.md) | "What is left open": the decimal places of the legacy bank's products, as built. |
 | LG4 | [../adr/0003-clock-and-business-date.md](../adr/0003-clock-and-business-date.md) | Point 18 says Fineract's business date is moved by Fineract's own jobs. If the tooling moves it through the API, the point is amended. "What is left open": how Fineract keeps its business date, as verified. |
 | LG4 | [../glossary.md](../glossary.md) | Extract: what "closed a business date" means for Fineract. |
