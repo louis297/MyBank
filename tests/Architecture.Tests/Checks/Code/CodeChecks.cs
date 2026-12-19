@@ -22,6 +22,7 @@ public static class CodeChecks
             found.AddRange(DomainCheck.Run(assembly, code, kinds));
             found.AddRange(ClockCheck.Run(assembly, code));
             found.AddRange(ServerClockLiteralCheck.Run(assembly, code));
+            found.AddRange(MemberTableCheck.Conversions(assembly, code));
         }
 
         return found.Distinct().ToList();
