@@ -23,7 +23,7 @@ public sealed class ResponseReaderTests
 
         var answer = (Answer)result;
         Assert.That(answer.Body.GetArrayLength(), Is.EqualTo(3));
-        Assert.That(answer.Body[0].GetProperty("username").GetString(), Is.EqualTo("mifos"));
+        Assert.That(answer.Body[0].GetProperty("username").GetString(), Is.EqualTo("interopUser"));
     }
 
     [Test]

@@ -52,7 +52,7 @@ public sealed class StartCredentialTests : LegacyBankFixture
         Assert.That(exit, Is.EqualTo(Command.Done), Error.ToString());
         Assert.That(ApiRequests, Is.EqualTo(new[]
         {
-            "POST /authentication", "POST /authentication", "GET /users", "PUT /users/2", "PUT /users/3", "PUT /users/1", "POST /authentication",
+            "POST /authentication", "POST /authentication", "GET /users", "PUT /users/3", "PUT /users/2", "PUT /users/1", "POST /authentication",
         }));
 
         var api = Store.Find(PasswordName.Api)!;
