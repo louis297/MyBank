@@ -16,8 +16,8 @@ The index of ADRs, and the list of those still to be written. What an ADR is and
 - An ADR settles a direction or a rule. Tables, columns and routes are fixed in specs.
 - Files are named `NNNN-short-title.md`. A number is given when the file is first committed and is never reused.
 - An `accepted` ADR is not rewritten. Changes go under its "Amendments" heading, with a date.
-- The six foundation ADRs (0001 to 0006) depend on each other, so they were written and are changed as one set. All six are `accepted`. A change that one of them makes to another is made in the other's text.
-- Until the SK roadmap closes, an `accepted` ADR is also changed in its own text, and no amendment is written. Amendments begin when SK closes.
+- The six foundation ADRs (0001 to 0006) depend on each other, so they were written and are changed as one set. All six are `accepted`. A change that one of them makes to another is made in the other, under its own "Amendments".
+- Until the SK roadmap closed, on 2026-12-19, an `accepted` ADR was also changed in its own text, and no amendment was written. Amendments begin from that date.
 - Every later ADR is written and accepted one at a time.
 
 ## Index

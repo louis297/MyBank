@@ -21,6 +21,8 @@ related:
 
 # SK: Solution skeleton
 
+**Closed on 2026-12-19.** Every item has landed, bootstrap is done, and the next roadmap to open is the Legacy bank (LG).
+
 The last step of bootstrap, planned as a roadmap. It builds what the first business spec needs before it can write its first test: a solution that builds, the checks that guard the module boundaries, a database for tests, and two hosts that start.
 
 The rows of section 7 marked "Open" are small choices. Each is made in the spec the row names.
@@ -174,6 +176,8 @@ A spec is written when the item before it is close to landed, except that the SK
 
 States: not started, spec draft, spec accepted, landed.
 
+SK closed on 2026-12-19. From that date a change to an `accepted` ADR is an amendment (section 7, row 18).
+
 ## 9. Documents each item will change
 
 | Item | Document | Change |
@@ -191,4 +195,4 @@ States: not started, spec draft, spec accepted, landed.
 | SK4 | [../adr/0003-clock-and-business-date.md](../adr/0003-clock-and-business-date.md), [../adr/0004-money-currency-and-rounding.md](../adr/0004-money-currency-and-rounding.md) | With the spec: ADR 0003 point 7, time-outs, and a type that derives from `TimeProvider`; point 9, which projects are checked and what EF Core does with a clock read in a query; ADR 0004 point 39, `Half`, and the conversion of a `decimal` to an integer type. Then points 7 and 9, and point 39, whenever a list kept with the test moves away from what those points say (SK4 R10). |
 | Each item | [../README.md](../README.md), this file | "Current work", and the table of section 8, when a spec is accepted and when it lands. |
 | Each item | [../glossary.md](../glossary.md) | Any term a spec needs and the glossary lacks. |
-| Closing | [../README.md](../README.md), [README.md](README.md) | SK is closed; bootstrap is done; LG opens. |
+| Closing | [../README.md](../README.md), [README.md](README.md), [../adr/README.md](../adr/README.md) | SK is closed; bootstrap is done; LG is next. |

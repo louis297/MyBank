@@ -29,7 +29,7 @@ The structure of a roadmap file is in [../README.md](../README.md). Which roadma
 
 ## 2. Bootstrap
 
-Done once, before the Legacy bank roadmap opens:
+Done once, before the Legacy bank roadmap opens. It is finished: SK closed on 2026-12-19.
 
 1. `docs/README.md`, the glossary, this map.
 2. The six foundation ADRs in [../adr/README.md](../adr/README.md), written and changed as one set.
@@ -56,7 +56,7 @@ The items are decided when the roadmap is written. These lists only show where t
 
 ### SK: Solution skeleton
 
-Written: [sk-solution-skeleton.md](sk-solution-skeleton.md).
+Written: [sk-solution-skeleton.md](sk-solution-skeleton.md). Closed on 2026-12-19.
 
 - SK1 Solution, projects and the reference checks of the architecture test; CI.
 - SK2 Schema applicator and the test database.
