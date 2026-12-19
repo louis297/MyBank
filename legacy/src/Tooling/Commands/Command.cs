@@ -34,6 +34,9 @@ public static class Command
         {
             switch (arguments[0])
             {
+                case "start":
+                    await Start(context);
+                    break;
                 case "stop":
                     await Stop(context);
                     break;
@@ -79,6 +82,15 @@ public static class Command
     {
         var store = new PasswordStore(context.StorePath, context.Random);
         return new Compose(context.Docker, context.LegacyFolder, store.Find(PasswordName.Database) ?? NoPassword);
+    }
+
+    /// <summary>R22: the database server, Fineract, the credential, in this order.</summary>
+    private static async Task Start(ToolingContext context)
+    {
+        var bank = new LegacyBank(context);
+        bank.MakePasswords();
+        await bank.StartDatabaseServer(createDatabases: true);
+        throw new ToolingException("Starting Fineract is not built yet.");
     }
 
     private static async Task Stop(ToolingContext context)
