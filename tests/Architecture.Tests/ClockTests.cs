@@ -108,6 +108,15 @@ public sealed class ClockTests
         Assert.That(code.Failures(), Is.EquivalentTo(new[] { Clock("Core.Ledger", $"{Ledger}.Fake", "System.TimeProvider") }));
     }
 
+    [Test]
+    public void A_type_of_the_table_in_an_attribute_of_the_assembly_is_a_failure_of_the_assembly()
+    {
+        using var code = CodeCase.Clean().Add(
+            "Core.Ledger", $"{Usings}\n\n[assembly: DebuggerDisplay(\"clock\", Target = typeof(Stopwatch))]\n");
+
+        Assert.That(code.Failures(), Is.EquivalentTo(new[] { Clock("Core.Ledger", "the assembly", "System.Diagnostics.Stopwatch") }));
+    }
+
     [TestCase("public Func<DateTime> A() => () => DateTime.UtcNow;")]
     [TestCase("public async Task<DateTime> A() { await Task.Yield(); return DateTime.UtcNow; }")]
     [TestCase("public IEnumerable<DateTime> A() { yield return DateTime.UtcNow; }")]
