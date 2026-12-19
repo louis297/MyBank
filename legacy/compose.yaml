@@ -1,0 +1,91 @@
+# The legacy core: Fineract 1.16.1 and its PostgreSQL (LG1 R6 to R11).
+#
+# Started by the legacy tooling's command, and by nothing else:
+#   dotnet run --project legacy/src/Tooling -- start
+# The command hands Compose the two values below. Without them Compose refuses, and no default is given.
+#
+# Taken from Fineract 1.16.1's own docker-compose.yml and config/docker/{compose,env}/, with these differences:
+#   - the published images, pinned by digest (their compose file builds `fineract:latest` locally);
+#   - the database role is `fineract`, with the password of the local password store;
+#   - the tenant's time zone is Pacific/Auckland (ADR 0003 point 11);
+#   - plain HTTP on port 8080, published on the loopback interface only;
+#   - the Spring profile `test` is not on, and there is no remote-debug agent;
+#   - no file of the repository is mounted; the tooling creates the two databases itself (LG1 R23).
+
+name: mybank-legacy
+
+services:
+  db:
+    # postgres:18.3, the version Fineract 1.16.1's own compose file uses.
+    image: postgres@sha256:7e32e9833a6fb1c92c32552794cb6ed569d51b445a54907d35fc112ef39684db
+    container_name: mybank-fineract-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: fineract
+      POSTGRES_PASSWORD: ${MYBANK_LEGACY_DB_PASSWORD:?is handed in by the legacy tooling}
+    volumes:
+      # The postgres image keeps its files under /var/lib/postgresql/<major>/ from version 18 on.
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-d", "postgres", "-U", "fineract"]
+      interval: 2s
+      timeout: 10s
+      retries: 60
+    mem_limit: 1g
+
+  fineract:
+    # apache/fineract:1.16.1. The tag was pushed again after its release, so the digest is the pin.
+    image: apache/fineract@sha256:697eb36d4ff4f5b7c3b86766c03303cb4ebd1bf35611e3a390297f3af84bac60
+    container_name: mybank-fineract
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${MYBANK_LEGACY_FINERACT_PORT:?is handed in by the legacy tooling}:8080"
+    tmpfs:
+      - /tmp:rw,nosuid,size=256m
+    environment:
+      FINERACT_NODE_ID: "1"
+      # The connection pool of the tenants database
+      FINERACT_HIKARI_DRIVER_SOURCE_CLASS_NAME: org.postgresql.Driver
+      FINERACT_HIKARI_JDBC_URL: jdbc:postgresql://db:5432/fineract_tenants
+      FINERACT_HIKARI_USERNAME: fineract
+      FINERACT_HIKARI_PASSWORD: ${MYBANK_LEGACY_DB_PASSWORD:?is handed in by the legacy tooling}
+      FINERACT_HIKARI_MINIMUM_IDLE: "3"
+      FINERACT_HIKARI_MAXIMUM_POOL_SIZE: "10"
+      FINERACT_HIKARI_IDLE_TIMEOUT: "60000"
+      FINERACT_HIKARI_CONNECTION_TIMEOUT: "20000"
+      FINERACT_HIKARI_TEST_QUERY: SELECT 1
+      FINERACT_HIKARI_AUTO_COMMIT: "true"
+      # The one tenant
+      FINERACT_DEFAULT_TENANTDB_HOSTNAME: db
+      FINERACT_DEFAULT_TENANTDB_PORT: "5432"
+      FINERACT_DEFAULT_TENANTDB_UID: fineract
+      FINERACT_DEFAULT_TENANTDB_PWD: ${MYBANK_LEGACY_DB_PASSWORD:?is handed in by the legacy tooling}
+      FINERACT_DEFAULT_TENANTDB_CONN_PARAMS: ""
+      FINERACT_DEFAULT_TENANTDB_TIMEZONE: Pacific/Auckland
+      FINERACT_DEFAULT_TENANTDB_IDENTIFIER: default
+      FINERACT_DEFAULT_TENANTDB_NAME: fineract_default
+      FINERACT_DEFAULT_TENANTDB_DESCRIPTION: MyBank legacy core
+      # The server: plain HTTP, and only the health and info management routes
+      FINERACT_SERVER_SSL_ENABLED: "false"
+      FINERACT_SERVER_PORT: "8080"
+      FINERACT_MANAGEMENT_ENDPOINT_WEB_EXPOSURE_INCLUDE: health,info
+      FINERACT_REMOTE_JOB_MESSAGE_HANDLER_SPRING_EVENTS_ENABLED: "true"
+      FINERACT_CONTENT_FILESYSTEM_ROOT_FOLDER: /tmp
+      JAVA_TOOL_OPTIONS: >-
+        -Xmx1G -XX:+UseContainerSupport -XX:+UseStringDeduplication
+        --add-exports=java.naming/com.sun.jndi.ldap=ALL-UNNAMED
+        --add-opens=java.base/java.lang=ALL-UNNAMED
+        --add-opens=java.base/java.lang.invoke=ALL-UNNAMED
+        --add-opens=java.base/java.io=ALL-UNNAMED
+        --add-opens=java.base/java.security=ALL-UNNAMED
+        --add-opens=java.base/java.util=ALL-UNNAMED
+        --add-opens=java.management/javax.management=ALL-UNNAMED
+        --add-opens=java.naming/javax.naming=ALL-UNNAMED
+    mem_limit: 2g
+
+volumes:
+  db-data:
+    name: mybank-fineract-db-data
