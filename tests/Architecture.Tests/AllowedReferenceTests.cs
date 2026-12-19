@@ -26,6 +26,9 @@ public sealed class AllowedReferenceTests
     [TestCase("BankApi", "BankWorker")]
     [TestCase("SchemaApplicator", "Primitives")]
     [TestCase("ServiceDefaults", "Primitives")]
+    [TestCase("AppHost", "BankApi")]
+    [TestCase("AppHost", "BankWorker")]
+    [TestCase("AppHost", "SchemaApplicator")]
     public void A_reference_the_table_does_not_allow_is_a_failure(string from, string to)
     {
         using var tree = Full();

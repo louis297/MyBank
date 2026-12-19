@@ -92,6 +92,11 @@ public static class Program
             await error.WriteLineAsync(configuration.Scrub($"{verb} failed with SQL Server error {failure.Number}: {failure.Message}"));
             return Refused;
         }
+        catch (Exception failure)
+        {
+            await error.WriteLineAsync(configuration.Scrub($"{verb} failed: {failure.Message}"));
+            return Refused;
+        }
     }
 
     /// <summary>Reads and checks the configuration a verb needs (SK2 R4 and R5), before anything connects.</summary>

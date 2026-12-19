@@ -14,7 +14,7 @@ public static class CodeChecks
         var found = new List<CodeFailure>(failures);
 
         var kinds = new TypeKinds(assemblies);
-        using var reading = new AssemblyReading(assemblies);
+        using var reading = new AssemblyReading(assemblies, scan.Root);
         foreach (var assembly in assemblies)
         {
             using var module = reading.Open(assembly);
@@ -24,6 +24,7 @@ public static class CodeChecks
             found.AddRange(ServerClockLiteralCheck.Run(assembly, code));
             found.AddRange(MemberTableCheck.Conversions(assembly, code));
             found.AddRange(MemberTableCheck.Rounding(assembly, code));
+            found.AddRange(AssemblyCheck.Unresolved(assembly, code));
         }
 
         return found.Distinct().ToList();

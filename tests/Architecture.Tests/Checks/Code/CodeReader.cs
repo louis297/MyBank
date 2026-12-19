@@ -18,6 +18,9 @@ public sealed record TypeUse(TypeDefinition Owner, TypeReference Type, bool AsDe
 /// <summary>A member named by a method body of <paramref name="Owner"/> (SK4, "names a member").</summary>
 public sealed record MemberUse(TypeDefinition Owner, MemberReference Member, Place Place);
 
+/// <summary>An assembly that the code of <paramref name="Owner"/> needs a check to read, and that cannot be found (SK4 R2).</summary>
+public sealed record UnresolvedUse(TypeDefinition Owner, string Assembly);
+
 /// <summary>A string the assembly holds as a constant, in the code of <paramref name="Owner"/> (SK4, "literal").</summary>
 public sealed record LiteralUse(TypeDefinition Owner, string Text, Place Place);
 
@@ -43,6 +46,8 @@ public sealed class ModuleCode
 
     public List<LiteralUse> Literals { get; } = [];
 
+    public List<UnresolvedUse> Unresolved { get; } = [];
+
     /// <summary>Every type of the assembly that the source wrote: not one the compiler made.</summary>
     public IEnumerable<TypeDefinition> SourceTypes => Module.GetTypes().Where(type => !TypeKinds.IsCompilerWritten(type));
 
@@ -53,6 +58,12 @@ public sealed class ModuleCode
         {
             code.ReadType(type);
         }
+
+        // The attributes of the assembly and of its module are code of no type: they are given to the module's
+        // own type, <Module>, which a failure names as the assembly.
+        var moduleType = module.Types.First(TypeKinds.IsModuleType);
+        code.ReadAttributes(moduleType, module.Assembly.CustomAttributes);
+        code.ReadAttributes(moduleType, module.CustomAttributes);
 
         return code;
     }
@@ -152,6 +163,11 @@ public sealed class ModuleCode
         {
             NameType(owner, variable.VariableType, firstUse.GetValueOrDefault(variable.Index, Place.None));
         }
+
+        foreach (var handler in method.Body.ExceptionHandlers.Where(handler => handler.CatchType is not null))
+        {
+            NameType(owner, handler.CatchType, places.Of(handler.HandlerStart));
+        }
     }
 
     private void NameMember(TypeDefinition owner, MemberReference member, Place place)
@@ -240,9 +256,10 @@ public sealed class ModuleCode
                     .Concat(attribute.Properties.Select(named => named.Argument))
                     .ToList();
             }
-            catch (AssemblyResolutionException)
+            catch (AssemblyResolutionException failure)
             {
                 // The arguments name an enum of an assembly that cannot be found, so its size is not known.
+                Unresolved.Add(new UnresolvedUse(owner, failure.AssemblyReference.Name));
                 continue;
             }
 

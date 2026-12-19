@@ -19,6 +19,20 @@ public sealed class ProjectLayoutTests
     }
 
     [Test]
+    public void A_project_with_two_things_wrong_gives_a_failure_for_each()
+    {
+        const string project = "src/Reporting/Reporting.csproj";
+        using var tree = Full();
+        tree.AddProject(project);
+
+        Assert.That(tree.Failures(), Is.EquivalentTo(new[]
+        {
+            new Failure(project, "a project file that is not named MyBank.Reporting.csproj after its folder", "ADR 0001 point 3"),
+            new Failure(project, "a project named Reporting, which is not in the table", "ADR 0001 point 44"),
+        }));
+    }
+
+    [Test]
     public void A_file_name_that_does_not_match_its_folder_is_a_failure()
     {
         const string project = "src/Channels/Channels.csproj";

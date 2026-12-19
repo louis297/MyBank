@@ -48,17 +48,17 @@ Words used below.
 - A **project** is a project under `src/`, known by its short name (ADR 0001 point 3). Its **assembly** is what the build makes of it, `MyBank.<short name>.dll`, with its symbols (`MyBank.<short name>.pdb`) beside it.
 - **The projects above the hosts** are the nine rows above `BankApi` in the table of ADR 0001 point 5, as in SK1 R7: `Primitives`, `Platform`, `Core.Ledger`, `Core.Accounts`, `Backends.Port`, `Backends.Fineract`, `Backends.NewCore`, `Payments` and `Channels`.
 - **The base class library** is the assemblies of the .NET shared framework `Microsoft.NETCore.App`: what every project has without declaring anything. The shared framework of ASP.NET Core is not part of it, and neither is any package.
-- The **code** of a type is everything the assembly holds for it: its declaration, its members, their bodies, and the types nested in it. Code that the compiler moved into a type of its own (a lambda, an iterator, an `async` method) is code of the type the source wrote it in.
+- The **code** of a type is everything the assembly holds for it: its declaration, its members, their bodies, and the types nested in it. Code that the compiler moved into a type of its own (a lambda, an iterator, an `async` method) is code of the type the source wrote it in. A `file` type is a type the source wrote, though the compiler gives it a name of its own in the assembly; a failure names it by the name the source gave it.
 - Code **names a type** when the type appears anywhere in it: as a base type or an interface, in a generic constraint or a generic argument, in an attribute, as the type of a field, a property, a parameter, a result or a local, in a cast or a `typeof`, or as the type that declares a member the code names.
 - Code **names a member** when a method body refers to it: a call, a read or a write of a property or a field, the making of an object, a method turned into a delegate, a member inside an expression tree.
-- A **literal** is a string that the assembly holds as a constant: one that a method body loads, the value of a `const` field, or a string argument of an attribute.
+- A **literal** is a string that the assembly holds as a constant: one that a method body loads, the value of a `const` field, or a string argument of an attribute, of a type or a member or of the assembly or its module.
 - **Domain code** is every type whose namespace has a segment named `Domain`: `MyBank.Core.Ledger.Domain`, `MyBank.Core.Ledger.Domain.Postings`, `MyBank.Channels.Intake.Domain`. The segment is compared exactly: `Domains` and `DomainEvents` are not it.
 - **Binary floating point** is `double`, `float` and `Half`. An **integer type** is `sbyte`, `byte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `nint`, `nuint`, `char`, `Int128`, `UInt128` or `BigInteger`.
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
 | R1 | **How code is read.** The code checks read the assembly of a project, and never its source. So a check sees what the compiler bound: a `using static`, an alias, a global using or `var` hides nothing from it, and a name in a comment or in `nameof` is not a use. A check reads the symbols as well, when they are there, to say where a thing was found (R11). | SK roadmap, section 7 row 8; ADR 0001 point 44 | Architecture test |
-| R2 | **The assemblies read.** `Architecture.Tests` builds every project before its own tests run. Its project file names the projects by a pattern, so that a new project needs no change to it. The reference takes no assembly into the test project, as the reference of `Hosts.Tests` to the hosts takes none, and the build records where each project's assembly is. The architecture test reads each assembly from the project's own build output. A project file under `src/` (SK1 R2) with no recorded assembly, or with one that is not on disk, is a failure that names the project. So a run of `Architecture.Tests` alone reads no assembly that is older than its source. | ADR 0001 point 44 | Architecture test; the build |
+| R2 | **The assemblies read.** `Architecture.Tests` builds every project before its own tests run. Its project file names the projects by a pattern, so that a new project needs no change to it. The reference takes no assembly into the test project, as the reference of `Hosts.Tests` to the hosts takes none, and the build records where each project's assembly is. The architecture test reads each assembly from the project's own build output. A project file under `src/` (SK1 R2) with no recorded assembly, or with one that is not on disk, is a failure that names the project. So a run of `Architecture.Tests` alone reads no assembly that is older than its source. When a check needs an assembly a project's code refers to (to follow a base type, or to read an attribute's argument that is an `enum`), it looks for it in the build output of every project, in the packages each project's restore records (`obj/project.assets.json`), in the base class library, and in the other shared frameworks of the same .NET release (ASP.NET Core). An assembly a check needs and cannot find is a failure that names the type whose code needs it, the assembly, and ADR 0001 point 44: a check never passes because it could not look. | ADR 0001 point 44 | Architecture test; the build |
 | R3 | **What domain code may name.** In every project, domain code names only: a type of the base class library; a type of `Primitives`; domain code, of its own project or of another; and a type the compiler wrote into the project's own assembly. Every other type it names is a failure: a type of its own project that is not domain code; a type of another project that is not domain code and is not in `Primitives`, `Platform` included; a type of any other assembly, such as a package or the shared framework of ASP.NET Core. Which other projects a project can see at all is SK1 R7's. | ADR 0001 point 14 | Architecture test |
 | R4 | **Domain code and I/O.** Domain code names no type of the base class library that the table "I/O" lists. Code that is not domain code is not held to R3 or R4. That domain code reads no clock is R5's, for the projects R5 covers. | ADR 0001 point 14 | Architecture test |
 | R5 | **The operating system's clock.** In each of the projects above the hosts, code names no member that the table "The clock" lists, and no type that it lists whole. No type of such a project derives from `TimeProvider`: a `TimeProvider` reads the operating system's clock wherever a member is not overridden, and business code is handed one and makes none. The other six projects (`BankApi`, `BankWorker`, `Migration`, `ServiceDefaults`, `AppHost`, `SchemaApplicator`) are not checked. | ADR 0003 points 6, 7 and 8 | Architecture test |
@@ -67,7 +67,7 @@ Words used below.
 | R8 | **Rounding.** In every project except `Primitives`, code names no member that the table "Rounding" lists. A conversion of a `decimal` to an integer type is in the table: it cuts the fraction, or rounds a half to even, without saying so. | ADR 0004 points 25 and 39 | Architecture test |
 | R9 | **A member is matched by what it is, not by how it is written.** A table names a member by the type that declares it, its name and, where the table says so, the types it takes or gives back. A property is matched by a read of it. A type listed whole is matched wherever code names it (a field of the type and a `typeof` included), and so is any member of it. | Needed by R4, R5, R7 and R8 | Architecture test |
 | R10 | **The lists are data.** The four tables below and the names of R6 are written in `Architecture.Tests` as data, and nowhere under `src/`. A change to a list is made here and in that data in the same change. When a change takes a list away from what ADR 0003 point 7 or ADR 0004 point 39 says, the ADR is changed too. | ADR 0003 point 7, ADR 0004 point 39; SK roadmap, section 5 | Review |
-| R11 | **Failures, and the real repository.** A broken rule is reported as a failure in the form of SK1 R10. It names the project's file by its path from the root, what was found, and the ADR point: ADR 0001 point 14 for R3 and R4, ADR 0003 point 7 for R5, ADR 0003 point 9 for R6, ADR 0004 point 10 for R7, ADR 0004 point 25 for R8, ADR 0001 point 44 for R2. What was found names the type whose code it is, by its full name, and the thing found: the type or the member, written with its declaring type (`System.DateTime.UtcNow`), or the name of R6. For code in a method body it also names the source file, by its path from the root, and the line, when the symbols give them. A check reports every failure it finds. The same thing found twice on one line of one type is one failure. The architecture test runs every check of this spec on the real repository, beside those of SK1, and expects no failure. | ADR 0001 point 44; SK1 R10 | Architecture test |
+| R11 | **Failures, and the real repository.** A broken rule is reported as a failure in the form of SK1 R10. It names the project's file by its path from the root, what was found, and the ADR point: ADR 0001 point 14 for R3 and R4, ADR 0003 point 7 for R5, ADR 0003 point 9 for R6, ADR 0004 point 10 for R7, ADR 0004 point 25 for R8, ADR 0001 point 44 for R2. What was found names the type whose code it is, by its full name (for an attribute of the assembly or of its module, which is code of no type, it names the assembly instead), and the thing found: the type or the member, written with its declaring type (`System.DateTime.UtcNow`), or the name of R6. For code in a method body it also names the source file, by its path from the root, and the line, when the symbols give them. A check reports every failure it finds. The same thing found twice on one line of one type is one failure. The architecture test runs every check of this spec on the real repository, beside those of SK1, and expects no failure. | ADR 0001 point 44; SK1 R10 | Architecture test |
 
 ### I/O (R4)
 
@@ -176,6 +176,9 @@ The clean set:
 - `nameof(DateTime.UtcNow)` in `Core.Ledger`, and a comment that names `DateTime.UtcNow`, are not failures.
 - Given the project files of the clean set and one more, `src/Payments/MyBank.Payments.csproj`, for which no assembly is recorded, there is one failure. It names that project file and ADR 0001 point 44.
 - The same when an assembly is recorded and its file is not on disk.
+- A type of `Core.Ledger` that derives from a type of `Some.Package` that derives from `TimeProvider` is a failure of R5: the check finds `Some.Package` through the restore's record of packages.
+- The same with no record of packages is a failure that names the type, the assembly `Some.Package` and ADR 0001 point 44.
+- A type of `Channels` that derives from a type of ASP.NET Core is not a failure.
 
 ### R3 What domain code may name
 
@@ -187,6 +190,7 @@ Each of these, added to the clean set, is a failure that names the domain type, 
 - A domain type with an attribute that is a type of `Some.Package`.
 - A domain type with a field of `List<T>`, where `T` is a type of `Some.Package`.
 - A domain type that names a type of `Some.Package` only inside a lambda. The failure names the domain type, not the type the compiler made for the lambda.
+- A domain type whose method names a `file` type of `Core.Ledger` that is not domain code (R3).
 - A type nested in a domain type, with a field of a type that is not domain code.
 - A type in `MyBank.Core.Ledger.Domain.Postings`, and a type in `MyBank.Channels.Intake.Domain`, each with such a field.
 
@@ -198,8 +202,8 @@ These are not failures:
 
 ### R4 Domain code and I/O
 
-- A domain type that names each of these is a failure, one case each: `System.IO.File`, `System.IO.Stream`, `System.IO.Compression.GZipStream`, `System.Net.Http.HttpClient`, `System.Net.IPAddress`, `System.Data.Common.DbConnection`, `System.Console`, `System.Diagnostics.Process`.
-- The same eight in a type of `Core.Ledger` that is not domain code are not failures.
+- A domain type that names each of these is a failure, one case each: `System.IO.File`, `System.IO.Stream`, `System.IO.Compression.GZipStream`, `System.Net.Http.HttpClient`, `System.Net.IPAddress`, `System.Data.Common.DbConnection`, `System.Console`, `System.Diagnostics.Process`, and `System.IO.IOException` named only by a `catch` clause.
+- The same nine in a type of `Core.Ledger` that is not domain code are not failures.
 - A domain type that names `System.Text.StringBuilder`, `System.Threading.Tasks.Task` and `System.Diagnostics.Debug` is not a failure. Neither is a domain type with an iterator, for which the compiler names `System.Environment`.
 
 ### R5 The operating system's clock
@@ -215,7 +219,8 @@ Each of these, added to a type of `Core.Ledger` that is not domain code, is a fa
 - `Thread.Sleep(100)`; `Thread.Sleep(timeSpan)`.
 - `new CancellationTokenSource(100)`; `new CancellationTokenSource(timeSpan)`; `source.CancelAfter(100)`; `source.CancelAfter(timeSpan)`.
 - `new PeriodicTimer(timeSpan)`; `new System.Threading.Timer(callback)`; a field of the type `System.Timers.Timer`.
-- A type that derives from `TimeProvider` and overrides nothing. A type that derives from it and overrides `GetUtcNow`.
+- A type that derives from `TimeProvider` and overrides nothing. A type that derives from it and overrides `GetUtcNow`. A `file` type that derives from it.
+- `typeof(Stopwatch)` as an argument of an attribute of the assembly. The failure names the assembly in place of a type.
 
 The forms a read can take, each a failure:
 
@@ -243,6 +248,7 @@ Each of these, added to the clean set, is a failure that names the type, the nam
 - `select sysutcdatetime()`, in lower case.
 - The literal as the value of a `const` field that nothing uses.
 - The literal as an argument of an attribute.
+- The literal as an argument of an attribute of the assembly, and of an attribute of the module. The failure names the assembly in place of a type.
 - `$"SELECT Id FROM core.Posting WHERE AccountId = {accountId} AND At < GETDATE()"`: the name is in the fixed text of an interpolated string.
 - `"SELECT GET" + "DATE()"`: two constants that the compiler joins.
 - The literal in `SchemaApplicator`, in `BankApi` and in `Primitives`: every project is checked.

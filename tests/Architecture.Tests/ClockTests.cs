@@ -99,12 +99,22 @@ public sealed class ClockTests
     }
 
     [TestCase("public sealed class Fake : TimeProvider { }")]
+    [TestCase("file sealed class Fake : TimeProvider { }")]
     [TestCase("public sealed class Fake : TimeProvider { public override DateTimeOffset GetUtcNow() => default; }")]
     public void A_type_that_derives_from_TimeProvider_is_a_failure(string declarations)
     {
         using var code = CodeCase.Clean().Add("Core.Ledger", File(Ledger, declarations));
 
         Assert.That(code.Failures(), Is.EquivalentTo(new[] { Clock("Core.Ledger", $"{Ledger}.Fake", "System.TimeProvider") }));
+    }
+
+    [Test]
+    public void A_type_of_the_table_in_an_attribute_of_the_assembly_is_a_failure_of_the_assembly()
+    {
+        using var code = CodeCase.Clean().Add(
+            "Core.Ledger", $"{Usings}\n\n[assembly: DebuggerDisplay(\"clock\", Target = typeof(Stopwatch))]\n");
+
+        Assert.That(code.Failures(), Is.EquivalentTo(new[] { Clock("Core.Ledger", "the assembly", "System.Diagnostics.Stopwatch") }));
     }
 
     [TestCase("public Func<DateTime> A() => () => DateTime.UtcNow;")]

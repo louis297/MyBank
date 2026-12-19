@@ -34,6 +34,18 @@ public sealed class ServerClockLiteralTests
         Assert.That(code.Failures(), Is.EquivalentTo(new[] { ServerClock("Channels", "GETDATE") }));
     }
 
+    [TestCase("[assembly: System.Reflection.AssemblyMetadata(\"query\", \"SELECT GETDATE()\")]")]
+    [TestCase("[module: System.ComponentModel.Description(\"SELECT GETDATE()\")]")]
+    public void A_literal_in_an_attribute_of_the_assembly_or_its_module_is_a_failure_of_the_assembly(string attribute)
+    {
+        using var code = CodeCase.Clean().Add("Channels", $"{Usings}\n\n{attribute}\n");
+
+        Assert.That(code.Failures(), Is.EquivalentTo(new[]
+        {
+            new CodeFailure(Src("Channels"), "the assembly", "GETDATE", "ADR 0003 point 9"),
+        }));
+    }
+
     [TestCase("SchemaApplicator")]
     [TestCase("BankApi")]
     [TestCase("Primitives")]

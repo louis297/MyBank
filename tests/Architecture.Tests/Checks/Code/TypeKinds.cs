@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Mono.Cecil;
 
 namespace MyBank.Architecture.Tests;
@@ -24,6 +25,12 @@ public sealed class TypeKinds
     private const string CompilerGenerated = "System.Runtime.CompilerServices.CompilerGeneratedAttribute";
     private const string Embedded = "Microsoft.CodeAnalysis.EmbeddedAttribute";
     private const string DomainSegment = "Domain";
+
+    /// <summary>
+    /// The part the compiler puts before the name of a <c>file</c> type: the file's name in angle brackets, then
+    /// <c>F</c>, a checksum of the file and two underscores.
+    /// </summary>
+    private static readonly Regex FileTypePrefix = new(@"<[^<>]*>F[0-9A-Fa-f]+__", RegexOptions.CultureInvariant);
 
     private static readonly Lazy<HashSet<string>> BaseClassLibraryNames = new(() =>
         Directory.EnumerateFiles(CaseCompiler.BaseClassLibraryFolder, "*.dll")
@@ -73,15 +80,25 @@ public sealed class TypeKinds
     public static bool IsDomainCode(TypeReference type) =>
         NamespaceOf(type).Split('.').Contains(DomainSegment, StringComparer.Ordinal);
 
-    /// <summary>A type's full name, with '+' between a nested type and the type it is in.</summary>
-    public static string NameOf(TypeReference type) => type.FullName.Replace('/', '+');
+    /// <summary>
+    /// A type's full name, with '+' between a nested type and the type it is in, and a <c>file</c> type by the name
+    /// the source gave it.
+    /// </summary>
+    public static string NameOf(TypeReference type) => FileTypePrefix.Replace(type.FullName.Replace('/', '+'), string.Empty);
+
+    /// <summary>The name a failure gives the type whose code it is: the assembly, for the module's own type.</summary>
+    public static string OwnerName(TypeDefinition owner) => IsModuleType(owner) ? "the assembly" : NameOf(owner);
+
+    /// <summary>Whether a type is <c>&lt;Module&gt;</c>, the type every module holds for code of no type.</summary>
+    public static bool IsModuleType(TypeDefinition type) =>
+        type.DeclaringType is null && type.Namespace.Length == 0 && type.Name == "<Module>";
 
     /// <summary>
     /// Whether the compiler made a type of its own: for a lambda, an iterator, an async method, an anonymous type,
     /// or what it embeds in the assembly.
     /// </summary>
     public static bool IsCompilerGenerated(TypeDefinition type) =>
-        type.Name.StartsWith('<')
+        (type.Name.StartsWith('<') && !FileTypePrefix.IsMatch(type.Name))
         || type.CustomAttributes.Any(attribute =>
             attribute.AttributeType.FullName is CompilerGenerated or Embedded);
 

@@ -16,6 +16,7 @@ public sealed class DomainIoTests
         new object[] { "public void Use(System.Data.Common.DbConnection connection) { }", "System.Data.Common.DbConnection" },
         new object[] { "public void Say() => Console.WriteLine(\"hello\");", "System.Console" },
         new object[] { "public int Id() => System.Diagnostics.Process.GetCurrentProcess().Id;", "System.Diagnostics.Process" },
+        new object[] { "public int Read() { try { return 1; } catch (System.IO.IOException) { return 0; } }", "System.IO.IOException" },
     ];
 
     [TestCaseSource(nameof(IoUses))]

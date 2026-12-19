@@ -81,6 +81,21 @@ public sealed class StartupCheckJournalTests
     }
 
     [Test]
+    public async Task A_row_whose_name_and_hash_both_differ_gives_two_problems()
+    {
+        await using var database = await TestRun.FreshDatabase();
+        var first = ScriptSet.Carried[0];
+        var renamedAndChanged = new Script("0001_another_name.sql", Changed(first).Bytes);
+
+        var outcome = await Check(database, new ScriptSet([renamedAndChanged, .. ScriptSet.Carried.Skip(1)]));
+
+        Assert.That(outcome.Result, Is.EqualTo(StartupCheckResult.Refused));
+        Assert.That(outcome.Problems, Has.Count.EqualTo(2));
+        Assert.That(outcome.Problems, Has.Some.Contain(first.FileName).And.Contain(renamedAndChanged.FileName));
+        Assert.That(outcome.Problems, Has.Some.Contain("hash"));
+    }
+
+    [Test]
     public async Task Two_differences_are_both_reported()
     {
         await using var database = await TestRun.FreshDatabase();

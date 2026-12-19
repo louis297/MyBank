@@ -26,9 +26,17 @@ public static class ClockCheck
             yield return Failure(project, use.Owner, TypeKinds.NameOf(use.Type), use.Place);
         }
 
-        foreach (var type in code.SourceTypes.Where(DerivesFromTimeProvider))
+        foreach (var type in code.SourceTypes)
         {
-            yield return Failure(project, type, ClockTable.TimeProviderType, Place.None);
+            var (derives, unresolved) = DerivesFromTimeProvider(type);
+            if (derives)
+            {
+                yield return Failure(project, type, ClockTable.TimeProviderType, Place.None);
+            }
+            else if (unresolved is not null)
+            {
+                yield return AssemblyCheck.Unresolved(project, type, unresolved);
+            }
         }
     }
 
@@ -39,28 +47,40 @@ public static class ClockCheck
     private static bool IsRefusedWhole(TypeReference type) =>
         ClockTable.WholeTypes.Contains(TypeKinds.NameOf(type), StringComparer.Ordinal);
 
-    private static bool DerivesFromTimeProvider(TypeDefinition type)
+    /// <summary>
+    /// Whether a type derives from TimeProvider, through any chain of base types; or, when a base type's assembly
+    /// cannot be found, the name of that assembly.
+    /// </summary>
+    private static (bool Derives, string? Unresolved) DerivesFromTimeProvider(TypeDefinition type)
     {
         for (var baseType = type.BaseType; baseType is not null;)
         {
             if (MemberNames.ElementName(baseType) == ClockTable.TimeProviderType)
             {
-                return true;
+                return (true, null);
             }
 
+            TypeDefinition? resolved;
             try
             {
-                baseType = baseType.Resolve()?.BaseType;
+                resolved = baseType.Resolve();
             }
-            catch (AssemblyResolutionException)
+            catch (AssemblyResolutionException failure)
             {
-                return false;
+                return (false, failure.AssemblyReference.Name);
             }
+
+            if (resolved is null)
+            {
+                return (false, TypeKinds.AssemblyOf(baseType) ?? baseType.Module.Assembly.Name.Name);
+            }
+
+            baseType = resolved.BaseType;
         }
 
-        return false;
+        return (false, null);
     }
 
     private static CodeFailure Failure(ProjectAssembly project, TypeDefinition owner, string thing, Place place) =>
-        new(project.File, TypeKinds.NameOf(owner), thing, Adr0003.Point(7), place.Source, place.Line);
+        new(project.File, TypeKinds.OwnerName(owner), thing, Adr0003.Point(7), place.Source, place.Line);
 }
