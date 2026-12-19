@@ -48,7 +48,7 @@ dotnet run --project src/AppHost -- --reset    # start it with the database drop
 
 The AppHost starts, in order: `sqlserver`, a SQL Server container with the volume `mybank-sqlserver-data`; `schema-provision` and `schema-apply`, the schema applicator; then `bank-api` and `bank-worker`, once the schema steps have exited with `0`. When a step fails, nothing after it starts. Stopping the AppHost (Ctrl+C) removes the container and keeps the volume.
 
-Everything the local run starts listens on the loopback interface, over plain HTTP where it speaks HTTP:
+The local run uses ports from the range `14400` to `14499`, and nothing else; a later item that needs a port takes it from this range and adds it here. The test server of `tests/test-server/` is outside the range, at `14330`. Everything the local run starts listens on the loopback interface, over plain HTTP where it speaks HTTP:
 
 | Port | Who listens |
 |---|---|
