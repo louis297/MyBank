@@ -21,11 +21,11 @@ Read in this order: this file → [glossary](glossary.md) → the open roadmap �
 
 ## Current work
 
-- **Stage:** bootstrap.
-- **Open roadmap:** [SK: Solution skeleton](roadmaps/sk-solution-skeleton.md). Its items are agreed. The choices it leaves open are made in its specs.
-- **Open spec:** none. Every item of SK has landed.
-- **Now:** SK4 has landed. SK waits for its closing demo.
-- **Next:** the closing demo of SK. After SK closes, the Legacy bank roadmap (LG). See [roadmaps/README.md](roadmaps/README.md).
+- **Stage:** bootstrap is done.
+- **Open roadmap:** none. [SK: Solution skeleton](roadmaps/sk-solution-skeleton.md) closed on 2026-12-19.
+- **Open spec:** none.
+- **Now:** nothing is being built.
+- **Next:** the Legacy bank roadmap (LG). Its roadmap file is written when it opens. See [roadmaps/README.md](roadmaps/README.md).
 - **Recently landed:** [SK4](features/sk4-code-checks-of-the-architecture-test.md), the architecture test's checks on code: what domain code may name, no read of the operating system's clock, no function of the database server's clock in a literal, and no conversion of a decimal to binary floating point and no rounding outside `Primitives`. Before it, [SK3](features/sk3-hosts-and-the-local-run.md), the start-up check, `ServiceDefaults` with the health checks and telemetry, the hosts `bank-api` and `bank-worker`, and the AppHost that starts the bank locally; [SK2](features/sk2-schema-applicator-and-test-database.md), the schema applicator, the schema journal and the first schema script, `Testing` and the test server, and the script tests; and [SK1](features/sk1-solution-and-reference-checks.md), the solution, the module projects, the architecture test's checks on project files, and CI.
 
 This section is updated in the same change that opens or closes a roadmap, accepts a spec, or lands one.
@@ -94,7 +94,7 @@ related:
 - Only the user moves a document to `accepted`.
 - "Landed" is not a status. A spec is landed when all of its behaviour commits are in and its tests pass. That is recorded in the roadmap's tracking table and under "Current work" above.
 - An `accepted` spec that turns out to be wrong is corrected in the same change as the code, and the user is told.
-- An `accepted` ADR is not rewritten. A change is added under its "Amendments" heading with a date. This begins when the SK roadmap closes. Until then the project is young, and an ADR is changed in its own text whether it is `accepted` or not.
+- An `accepted` ADR is not rewritten. A change is added under its "Amendments" heading with a date. Until the SK roadmap closed, on 2026-12-19, the project was young, and an ADR was changed in its own text whether it was `accepted` or not. Amendments begin from that date.
 
 ## Kinds of document
 

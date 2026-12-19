@@ -3,11 +3,12 @@ title: Map of roadmaps
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-18
+updated: 2026-12-19
 related:
   - docs/README.md
   - docs/overview.md
   - docs/adr/README.md
+  - docs/adr/0005-the-channel-layer-owns-its-store.md
   - docs/consumers/mywealth.md
   - docs/roadmaps/sk-solution-skeleton.md
 ---
@@ -28,7 +29,7 @@ The structure of a roadmap file is in [../README.md](../README.md). Which roadma
 
 ## 2. Bootstrap
 
-Done once, before the Legacy bank roadmap opens:
+Done once, before the Legacy bank roadmap opens. It is finished: SK closed on 2026-12-19.
 
 1. `docs/README.md`, the glossary, this map.
 2. The six foundation ADRs in [../adr/README.md](../adr/README.md), written and changed as one set.
@@ -55,7 +56,7 @@ The items are decided when the roadmap is written. These lists only show where t
 
 ### SK: Solution skeleton
 
-Written: [sk-solution-skeleton.md](sk-solution-skeleton.md).
+Written: [sk-solution-skeleton.md](sk-solution-skeleton.md). Closed on 2026-12-19.
 
 - SK1 Solution, projects and the reference checks of the architecture test; CI.
 - SK2 Schema applicator and the test database.
@@ -64,7 +65,7 @@ Written: [sk-solution-skeleton.md](sk-solution-skeleton.md).
 
 ### LG: Legacy bank
 
-- LG1 Fineract running locally: compose file, pinned version, restart on boot, database backup. The image name, version and start-up settings are checked against Fineract's own documentation.
+- LG1 Fineract running locally: compose file, pinned version, restart on boot, database backup. The image name, version and start-up settings are checked against Fineract's own documentation. As seen on Fineract 1.16.1, the tag of the official image was pushed again after its release, so the image is probably pinned by digest; and the image carries only the PostgreSQL driver, so Fineract's own database is PostgreSQL. The LG1 spec decides.
 - LG2 Reference data: currencies, chart of accounts, deposit products, how a New Zealand account number is held in Fineract. Fineract sets decimal places for each deposit product, not for each currency, so every product is given the decimal places of its currency (ADR 0004 point 3). With any other setting Fineract would hand the channel layer amounts that it refuses.
 - LG3 The generator: customers, accounts and daily business from a seed, including the corporate accounts (NZD and USD) a consumer will use.
 - LG4 Advancing the business date: running Fineract's own end-of-day jobs, many days in a row. As seen on Fineract 1.16.1, its business date is switched off at first, it can be moved back or by many days, and Fineract's scheduler starts the jobs at midnight by the system time whatever the business date is. So the tooling probably switches the business date on, stops the scheduler, and for each day moves the date by one and runs the jobs itself. The LG4 spec decides.
@@ -132,12 +133,14 @@ The behaviour a first consumer needs is in [../consumers/mywealth.md](../consume
 
 ### CX: Coexistence
 
-- CX1 The tunnel, and a separate credential for Fineract's API. Only the API port is exposed, never Fineract's database.
+- CX1 The tunnel, and a separate credential for Fineract's API. The tunnel reconnects by itself. Only the API port is exposed, never Fineract's database.
 - CX2 The channel layer routes by account to the new core or the legacy core.
 - CX3 Accounts each core holds for the other, and transfers between a migrated and an unmigrated account.
-- CX4 Migration in batches: the unit of a batch, the freeze, the delta, a migration transit account per batch.
-- CX5 Rehearsing a network outage.
+- CX4 Migration in batches: the unit of a batch, the freeze, the delta, a migration transit account per batch, and the proof by trial balance that a batch is complete.
+- CX5 Rehearsing a network outage: what the statement feed, a payment instruction and a package transfer do while the legacy core cannot be reached.
 - CX6 Change data capture from Fineract's database (extra practice).
+
+What coexistence has to settle is outlined in [../overview.md](../overview.md), section 4.7.
 
 ## 5. Why this order
 
@@ -160,6 +163,8 @@ What that means for the roadmaps above:
 | CX | The same stand-in. |
 
 If MyWealth is connected, its own daily bank reconciliation is a further, independent check on a cutover. It is welcome and it is not required.
+
+Two rehearsals are a consumer's to run, against a bank on a local machine: the bank out of reach, and the bank's database reset under a connected consumer, which then holds a cursor that names an entry the store does not have. What the bank answers in the second is ADR 0005 points 56 and 57.
 
 ## 7. Decisions and questions
 
