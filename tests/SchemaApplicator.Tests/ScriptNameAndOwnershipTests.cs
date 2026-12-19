@@ -111,6 +111,24 @@ public sealed class ScriptNameAndOwnershipTests
     }
 
     [Test]
+    public void A_script_of_Core_Ledger_that_creates_a_sequence_in_payments_is_a_failure()
+    {
+        using var scripts = Full().Append(Ledger, "CREATE SEQUENCE payments.Numbers AS int START WITH 1;\n");
+
+        AssertOne(scripts, Ledger, "CREATE SEQUENCE payments.Numbers",
+            "the name payments.Numbers; a script of Core.Ledger names objects in core only", Point16);
+    }
+
+    [Test]
+    public void A_script_of_Core_Ledger_with_a_synonym_for_a_table_of_payments_is_a_failure()
+    {
+        using var scripts = Full().Append(Ledger, "CREATE SYNONYM core.Kinds FOR payments.PaymentKind;\n");
+
+        AssertOne(scripts, Ledger, "CREATE SYNONYM core.Kinds",
+            "the name payments.PaymentKind; a script of Core.Ledger names objects in core only", Point16);
+    }
+
+    [Test]
     public void A_script_of_Core_Ledger_that_creates_a_schema_is_a_failure()
     {
         using var scripts = Full().Append(Ledger, "GO\nCREATE SCHEMA ledger;\nGO\n");
