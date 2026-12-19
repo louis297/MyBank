@@ -169,12 +169,17 @@ public sealed class TestDatabaseTests
         return rows;
     }
 
+    /// <summary>
+    /// Each of the four logins as its name, its sid and when it was created: a login made again would differ.
+    /// Not modify_date: SQL Server changes it when a login fails or succeeds after a failure (the bad password
+    /// count), and other test projects on the same server log in with a wrong password on purpose.
+    /// </summary>
     private static async Task<IReadOnlyList<string>> Logins(string admin)
     {
         await using var connection = new SqlConnection(admin);
         await connection.OpenAsync();
         await using var command = new SqlCommand("""
-            SELECT CONCAT(name, ' ', CONVERT(varchar(30), create_date, 126), ' ', CONVERT(varchar(30), modify_date, 126))
+            SELECT CONCAT(name, ' ', CONVERT(varchar(100), sid, 2), ' ', CONVERT(varchar(30), create_date, 126))
             FROM sys.server_principals WHERE name IN (N'mybank_owner', N'mybank_core', N'mybank_channels', N'mybank_payments')
             ORDER BY name
             """, connection);
