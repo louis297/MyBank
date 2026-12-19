@@ -31,6 +31,13 @@ public sealed record PlanAmount
         }
     }
 
+    /// <summary>
+    /// LG3 R26: the amount as a decimal with the decimal places of its currency, so that it is written as
+    /// <c>250000.00</c> and not <c>250000</c>.
+    /// </summary>
+    public decimal ToDecimal() => new(
+        unchecked((int)(uint)(Minor & 0xFFFF_FFFF)), (int)(Minor >> 32), 0, false, (byte)Currency.DecimalPlaces);
+
     /// <summary>A number of whole units of a currency, in its minor units.</summary>
     public static long MinorUnits(Currency currency, long whole)
     {
