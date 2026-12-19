@@ -63,5 +63,16 @@ public sealed record PlannedCustomer
     /// R9: the serial of the customer with the n-th customer number: the n-th serial, counted from <c>000000</c>, that
     /// gives an account number. Refused above <see cref="MostCustomers"/>.
     /// </summary>
-    public static int SerialOf(int ordinal) => 0;
+    public static int SerialOf(int ordinal)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(ordinal, 1);
+        var serials = Serials.Value;
+        return ordinal <= serials.Length
+            ? serials[ordinal - 1]
+            : throw new ToolingException($"A bank can have {MostCustomers:N0} customers at most: the plan needs one more.");
+    }
+
+    /// <summary>Every serial that gives an account number, in order. The suffix does not change whether one does.</summary>
+    private static readonly Lazy<int[]> Serials = new(() =>
+        [.. Enumerable.Range(0, AccountNumber.LastSerial + 1).Where(serial => AccountNumber.Make(serial, 0) is not null)]);
 }
