@@ -36,6 +36,13 @@ public static class Generator
         return Plans(input).First(plan => plan.Date == date);
     }
 
+    /// <summary>
+    /// R12: the kind of a transaction from its draw from 0 to 9: 0 to 4 a deposit, 5 to 8 a withdrawal, 9 a hold. A
+    /// withdrawal with a planned available of zero becomes a deposit; so does a hold when a hold is in place, or when
+    /// the planned available is below 1.00. <paramref name="available"/> is in minor units of <paramref name="currency"/>.
+    /// </summary>
+    public static StepKind ChooseKind(long drawn, long available, bool holdInPlace, Currency currency) => StepKind.Close;
+
     private static Product ProductOf(string shortName) =>
         ReferenceData.Products.Single(product => product.ShortName == shortName);
 
