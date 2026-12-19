@@ -15,4 +15,9 @@
     <Using Include="NUnit.Framework" />
   </ItemGroup>
 
+  <!-- The canned responses of Fineract (LG1, "Test list"). -->
+  <ItemGroup>
+    <None Include="Canned/*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
