@@ -90,7 +90,8 @@ public static class Command
         var bank = new LegacyBank(context);
         bank.MakePasswords();
         await bank.StartDatabaseServer(createDatabases: true);
-        throw new ToolingException("Starting Fineract is not built yet.");
+        await bank.StartFineract();
+        throw new ToolingException("Checking the credential is not built yet.");
     }
 
     private static async Task Stop(ToolingContext context)
