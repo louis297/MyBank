@@ -11,6 +11,9 @@ public static class MemberTableCheck
     public static IEnumerable<CodeFailure> Conversions(ProjectAssembly project, ModuleCode code) =>
         Run(project, code, ConversionTable.Members, Adr0004.Point(10));
 
+    public static IEnumerable<CodeFailure> Rounding(ProjectAssembly project, ModuleCode code) =>
+        Run(project, code, RoundingTable.Members, Adr0004.Point(25));
+
     private static IEnumerable<CodeFailure> Run(
         ProjectAssembly project, ModuleCode code, IReadOnlyList<MemberRule> table, string adrPoint) =>
         project.ShortName == Primitives
