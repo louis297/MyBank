@@ -11,6 +11,7 @@ related:
   - docs/adr/0005-the-channel-layer-owns-its-store.md
   - docs/consumers/mywealth.md
   - docs/roadmaps/sk-solution-skeleton.md
+  - docs/roadmaps/lg-legacy-bank.md
 ---
 
 # Map of roadmaps
@@ -29,7 +30,7 @@ The structure of a roadmap file is in [../README.md](../README.md). Which roadma
 
 ## 2. Bootstrap
 
-Done once, before the Legacy bank roadmap opens. It is finished: SK closed on 2026-12-19.
+Done once, before the Legacy bank roadmap opened. It is finished: SK closed on 2026-12-19.
 
 1. `docs/README.md`, the glossary, this map.
 2. The six foundation ADRs in [../adr/README.md](../adr/README.md), written and changed as one set.
@@ -64,6 +65,8 @@ Written: [sk-solution-skeleton.md](sk-solution-skeleton.md). Closed on 2026-12-1
 - SK4 The code checks of the architecture test.
 
 ### LG: Legacy bank
+
+Written: [lg-legacy-bank.md](lg-legacy-bank.md). Open since 2026-12-19. The list below is from before it was written; where the two differ, the roadmap file holds.
 
 - LG1 Fineract running locally: compose file, pinned version, restart on boot, database backup. The image name, version and start-up settings are checked against Fineract's own documentation. As seen on Fineract 1.16.1, the tag of the official image was pushed again after its release, so the image is probably pinned by digest; and the image carries only the PostgreSQL driver, so Fineract's own database is PostgreSQL. The LG1 spec decides.
 - LG2 Reference data: currencies, chart of accounts, deposit products, how a New Zealand account number is held in Fineract. Fineract sets decimal places for each deposit product, not for each currency, so every product is given the decimal places of its currency (ADR 0004 point 3). With any other setting Fineract would hand the channel layer amounts that it refuses.
@@ -173,7 +176,7 @@ Two rehearsals are a consumer's to run, against a bank on a local machine: the b
 | 1 | The connection work on MyWealth's side is not part of this repository's roadmaps. | Decided 2026-12-16. |
 | 2 | **Reference consumer.** CO and CX need something that stays connected while the backend changes. Proposal: a small client in this repository's tests that follows the consumer rules (pull by cursor, keep every entry, never parse the cursor, resend an instruction with the same id) and checks the invariants a consumer relies on: no entry id repeats or changes, the cursor continues, each statement balance equals the previous one plus the entries between. | Open. To decide when CO is written, or in CH if the contract tests want it sooner. |
 | 3 | Whether CL and PE go before LG. | Decided 2026-12-18: no. LG comes first, then CH. Fineract is the channel layer's first backend as well as the source of the migration, and what is believed about it (ADR 0003, ADR 0004, ADR 0005) is checked before the channel layer is built on it. |
-| 4 | Where the results of LG6 are kept. Proposal: in the LG6 spec, with the facts the channel layer relies on repeated in the CH specs that use them. | Open. Decide in the LG roadmap. |
+| 4 | Where the results of LG6 are kept. Proposal: in the LG6 spec, with the facts the channel layer relies on repeated in the CH specs that use them. | Open. The LG roadmap proposes an answer: [lg-legacy-bank.md](lg-legacy-bank.md), section 7, row 2. |
 | 5 | Trust-style accounts and RWT: a consumer may not understand a separate tax entry on its own account. Until decided, such a product pays interest net of tax in one entry, or pays none. See the consumer document, section 8. | Open. Decide in PE. |
 
 ## 8. Later candidates
