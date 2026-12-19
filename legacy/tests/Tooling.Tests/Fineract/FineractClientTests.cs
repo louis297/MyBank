@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 namespace MyBank.Legacy.Tooling.Tests;
 
 /// <summary>LG1 R15, R18: a request.</summary>
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 public sealed class FineractClientTests
 {
     private const string Password = "Tz4mB-n8Qc2LxVr7Hd9KwE5g";
