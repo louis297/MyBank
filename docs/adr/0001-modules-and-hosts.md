@@ -68,7 +68,7 @@ It does not settle the database engine, the schema applicator or how tests get a
    | `Migration` | The migration tool. | Any project above the hosts, `ServiceDefaults`, and `SchemaApplicator` (only for the start-up check, ADR 0002 point 21) | MG roadmap |
    | `SchemaApplicator` | The schema applicator, and the schema scripts it carries (ADR 0002). | Nothing | Skeleton |
    | `ServiceDefaults` | The defaults every host starts with: telemetry, health checks. | Nothing | Skeleton |
-   | `AppHost` | The Aspire AppHost for local runs. | `BankApi`, `BankWorker`, `SchemaApplicator` (to run it before the hosts, ADR 0002 point 7) | Skeleton |
+   | `AppHost` | The Aspire AppHost for local runs. It runs `BankApi`, `BankWorker` and `SchemaApplicator` (the last before the hosts, ADR 0002 point 7) by the paths of their project files, not by reference. | Nothing | Skeleton |
 
 6. The table is an allow-list. A reference that is not in it is forbidden. A new project, or a new allowed reference, is added by an amendment to this ADR in the same change as the architecture test (point 44).
 7. `Core.*` references none of `Channels`, `Payments`, `Backends.Port`, `Backends.Fineract`, `Backends.NewCore`, `Migration`. The new core does not know that a channel layer, a payments module or a backend port exists.
@@ -130,7 +130,7 @@ It does not settle the database engine, the schema applicator or how tests get a
 ### Aspire
 
 42. The AppHost is for local runs only. It starts the two hosts and the bank's database. It is not deployed: on the VPS the hosts run as containers. A host therefore starts from plain configuration, with no AppHost present.
-43. Only `AppHost`, `ServiceDefaults` and the two host projects reference Aspire packages. Modules do not. No consumer is ever placed in the AppHost. The Fineract adapter reaches Fineract through a configured base URL and credential, like any connection to a system the bank does not own; what starts the Fineract container locally is decided in LG1.
+43. Only `AppHost` and `ServiceDefaults` reference Aspire packages. The hosts do not: a host starts from plain configuration (point 42). Modules do not either. No consumer is ever placed in the AppHost. The Fineract adapter reaches Fineract through a configured base URL and credential, like any connection to a system the bank does not own; what starts the Fineract container locally is decided in LG1.
 
 ### Tests
 

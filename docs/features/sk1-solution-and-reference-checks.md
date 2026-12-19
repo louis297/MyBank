@@ -3,7 +3,7 @@ title: "SK1: Solution, projects and the reference checks"
 status: accepted
 language: en
 created: 2026-12-18
-updated: 2026-12-18
+updated: 2026-12-19
 related:
   - docs/README.md
   - docs/glossary.md
@@ -67,7 +67,7 @@ Two words are used below.
 | R5 | Package versions are kept in `Directory.Packages.props` at the root (central package management). A project file names a package without a version. | SK roadmap, section 7 row 6 | The build |
 | R6 | A reference is declared in a project file and nowhere else. A shared build file holds no `ProjectReference`, `PackageReference` or `GlobalPackageReference`. A project file under `src/` holds no `Import` and no `Reference` item. A condition does not hide an item: the checks count every item in a file, whatever condition it or its group carries. | Needed by R7 and R8: the test reads the files as XML and does not evaluate them | Architecture test |
 | R7 | Every `ProjectReference` in a project under `src/` points to a project that the table of ADR 0001 point 5 allows for it. "Any project above the hosts" means the nine rows above `BankApi`. Anything else fails: a project the table does not allow, a test project, `Testing`, a path outside `src/`, a file that does not exist. | ADR 0001 points 5 to 10, 17 and 46 | Architecture test |
-| R8 | `Primitives` declares no package. A package whose id begins with `Aspire.`, and an SDK whose name begins with `Aspire.`, appear only in `AppHost`, `ServiceDefaults`, `BankApi` and `BankWorker`. | ADR 0001 points 11 and 43 | Architecture test |
+| R8 | `Primitives` declares no package. A package whose id begins with `Aspire.`, and an SDK whose name begins with `Aspire.`, appear only in `AppHost` and `ServiceDefaults`. | ADR 0001 points 11 and 43 | Architecture test |
 | R9 | No project file or shared build file outside `legacy/` names a path that leads into `legacy/`. No project file or shared build file under `legacy/` names a path that leads into `src/` or `tests/`. A path is looked for in every attribute value, and in the text of every element that has no child element. The value is split at `;`, and each piece is read as a path from the file's own folder, with `/` and `\` both taken as separators. | ADR 0001 points 44 and 48 | Architecture test |
 | R10 | A broken rule is reported as a failure that names the file by its path from the root, what was found in it, and the ADR point it breaks. A check reports every failure it finds, not only the first. The architecture test runs every check on the real repository and expects no failure. It finds the root by walking up from its own assembly to the folder that holds `MyBank.slnx`. | ADR 0001 point 44 | Architecture test |
 | R11 | CI is one GitHub Actions workflow, `.github/workflows/ci.yml`, with one job named `build-and-test`, on a Linux runner. It runs on every push to any branch and on every pull request, with no filter on paths. It checks out the commit, installs the SDK that `global.json` names, and runs `dotnet test` at the root. It fails when the build warns or a test fails. | SK roadmap, section 7 row 7 | The workflow's own runs |
@@ -88,7 +88,7 @@ What these checks do not see:
 
 **Cases.** A check is proved against a case made to break it (SK roadmap, principle 4). A case is a small repository tree that the test writes into a temporary folder: a solution file and project files of a few lines each. No case is kept in the repository as a project file, where the build and R1 would meet it.
 
-Every case starts from **the full tree**: all fifteen projects of ADR 0001 point 5, each declaring every reference the table allows it, `Architecture.Tests` and `Testing` under `tests/`, the three shared build files at the root, and a solution that lists them all. In the full tree the hosts and `ServiceDefaults` declare a package whose id begins with `Aspire.`, and `AppHost` uses an SDK whose name does. A case changes one thing in the full tree. Its test expects exactly the failures listed for it, and no other.
+Every case starts from **the full tree**: all fifteen projects of ADR 0001 point 5, each declaring every reference the table allows it, `Architecture.Tests` and `Testing` under `tests/`, the three shared build files at the root, and a solution that lists them all. In the full tree `ServiceDefaults` and `AppHost` declare a package whose id begins with `Aspire.`, and `AppHost` uses an SDK whose name does. A case changes one thing in the full tree. Its test expects exactly the failures listed for it, and no other.
 
 ### R1 The solution
 
@@ -134,7 +134,8 @@ Every case starts from **the full tree**: all fifteen projects of ADR 0001 point
   - `Channels` → `BankApi` (point 10);
   - `BankApi` → `BankWorker` (point 10);
   - `SchemaApplicator` → `Primitives`;
-  - `ServiceDefaults` → `Primitives`.
+  - `ServiceDefaults` → `Primitives`;
+  - `AppHost` → `BankApi`, `AppHost` → `BankWorker` and `AppHost` → `SchemaApplicator` (point 5: the AppHost runs them by path).
 - `Channels` → `tests/Testing` is a failure. So is `Channels` → `tests/Architecture.Tests`.
 - A reference to a project file that does not exist is a failure.
 - A reference written with `\` and the same reference written with `/` are read alike.
@@ -144,7 +145,7 @@ Every case starts from **the full tree**: all fifteen projects of ADR 0001 point
 ### R8 Packages
 
 - A `PackageReference` in `Primitives` is a failure, whatever the package.
-- `Aspire.Microsoft.Data.SqlClient` in `Channels` is a failure. The same package in `BankApi` is not.
+- `Aspire.Microsoft.Data.SqlClient` in `Channels` is a failure, and so is the same package in `BankApi` or in `BankWorker`. The same package in `ServiceDefaults` or in `AppHost` is not.
 - A package whose id does not begin with `Aspire.` in `Channels` is not a failure.
 - `Payments` with an SDK whose name begins with `Aspire.` is a failure.
 

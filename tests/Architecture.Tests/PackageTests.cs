@@ -3,8 +3,7 @@ using static MyBank.Architecture.Tests.CaseTree;
 namespace MyBank.Architecture.Tests;
 
 /// <summary>
-/// SK1 R8: Primitives declares no package. An Aspire package or SDK appears only in AppHost, ServiceDefaults,
-/// BankApi and BankWorker.
+/// SK1 R8: Primitives declares no package. An Aspire package or SDK appears only in AppHost and ServiceDefaults.
 /// </summary>
 public sealed class PackageTests
 {
@@ -47,6 +46,17 @@ public sealed class PackageTests
 
     [TestCase("BankApi")]
     [TestCase("BankWorker")]
+    public void An_aspire_package_in_a_host_is_a_failure(string host)
+    {
+        using var tree = Full();
+        tree.Project(Src(host)).Items.Add(Package("Aspire.Microsoft.Data.SqlClient"));
+
+        Assert.That(tree.Failures(), Is.EquivalentTo(new[]
+        {
+            new Failure(Src(host), "the Aspire package Aspire.Microsoft.Data.SqlClient", "ADR 0001 point 43"),
+        }));
+    }
+
     [TestCase("ServiceDefaults")]
     [TestCase("AppHost")]
     public void An_aspire_package_in_a_project_that_may_use_aspire_is_not_a_failure(string project)
