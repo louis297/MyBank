@@ -18,9 +18,38 @@ public abstract class StartFixture : CommandFixture
     /// <summary>A failure to give back for a call, by its Compose arguments.</summary>
     protected Dictionary<string, DockerResult> Failures { get; } = [];
 
+    public const string HealthUri = "http://127.0.0.1:14480/fineract-provider/actuator/health";
+
+    /// <summary>What the health route gives, try by try. By default UP.</summary>
+    protected Func<int, HttpResponseMessage> Health { get; set; } = _ => CannedHandler.CannedResponse(200, "health-up");
+
+    /// <summary>The requests sent to the health route.</summary>
+    protected IEnumerable<SentRequest> HealthRequests => Network.Sent.Where(sent => sent.Uri.ToString() == HealthUri);
+
+    /// <summary>Runs <c>start</c> and moves the test's time on, two seconds at a time, while it waits.</summary>
+    protected async Task<int> RunStart(TimeSpan? limit = null)
+    {
+        var run = Run("start");
+        await Time.RunUntil(run, TimeSpan.FromSeconds(2), limit ?? TimeSpan.FromSeconds(700));
+        return await run;
+    }
+
     [SetUp]
     public void Defaults()
     {
+        var tries = 0;
+        Network.Respond = (sent, _) =>
+        {
+            if (sent.Uri.ToString() == HealthUri)
+            {
+                return Task.FromResult(Health(++tries));
+            }
+
+            return Task.FromResult(sent.PathAndQuery.EndsWith("/authentication", StringComparison.Ordinal)
+                ? CannedHandler.CannedResponse(200, "authentication-accepted")
+                : CannedHandler.CannedResponse(404, "other-shape-404"));
+        };
+
         Docker.Respond = call =>
         {
             if (Failures.TryGetValue(call.Compose, out var failure))

@@ -59,17 +59,22 @@ public sealed class TestTime : TimeProvider
     }
 
     /// <summary>
-    /// Moves the time on a step at a time, letting the code under test run between steps, until
-    /// <paramref name="done"/> is complete or <paramref name="limit"/> has passed.
+    /// Runs the code under test until <paramref name="done"/> is complete or <paramref name="limit"/> has passed.
+    /// Each time the code waits on a timer that falls due within <paramref name="step"/>, the time is moved on by
+    /// one step. The time never moves while the code is busy, so the time it measures is exact.
     /// </summary>
     public async Task RunUntil(Task done, TimeSpan step, TimeSpan limit)
     {
-        await Settle(done);
         var start = Elapsed;
-        while (!done.IsCompleted && Elapsed - start < limit)
+        while (true)
         {
+            await WaitFor(() => done.IsCompleted || HasTimerWithin(step));
+            if (done.IsCompleted || Elapsed - start >= limit)
+            {
+                return;
+            }
+
             Advance(step);
-            await Settle(done);
         }
     }
 
@@ -78,6 +83,28 @@ public sealed class TestTime : TimeProvider
     {
         for (var i = 0; i < 50 && !done.IsCompleted; i++)
         {
+            await Task.Delay(1);
+        }
+    }
+
+    private bool HasTimerWithin(TimeSpan step)
+    {
+        lock (_gate)
+        {
+            return _timers.Any(timer => timer.Due is { } due && due <= Elapsed + step);
+        }
+    }
+
+    private static async Task WaitFor(Func<bool> condition)
+    {
+        var started = Environment.TickCount64;
+        while (!condition())
+        {
+            if (Environment.TickCount64 - started > 10_000)
+            {
+                throw new InvalidOperationException("The code under test neither finished nor waited on a timer within 10 seconds.");
+            }
+
             await Task.Delay(1);
         }
     }
