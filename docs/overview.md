@@ -191,7 +191,7 @@ The method to practise:
 
 Fineract runs only on the local machine; its data is migrated to the new core on the VPS. This mirrors a legacy system in a machine room moving to a new core in the cloud: source and target are not on one network.
 
-- **The local machine is the legacy machine room.** It can stay on around the clock, but its network is not always up. Fineract's database is backed up on a schedule, and Fineract comes back by itself after a restart (LG1).
+- **The local machine is the legacy machine room.** It can stay on around the clock, but its network is not always up. Fineract comes back by itself after a restart of Docker, and its database is backed up by a command of the legacy tooling (LG1 R10, R29 to R32). A schedule of backups comes with the first item that keeps data in Fineract which no rebuild can make again, which is expected in CX; until then the way back is to rebuild the baseline.
 - **Rehearsal and the real migration are separate.** Every mock run is local: local Fineract to a local new core. The VPS is treated as production and sees only the real migration.
 - **Delivery is by package, not by a remote database connection.** The database port is not opened to the internet. Each batch is extracted and transformed locally, packed with a control file, copied over SSH with resume, checked by hash on arrival, loaded by a one-off command that refuses a batch number it has seen, then reconciled against the control file.
 - The package carries the channel store's and the payments module's data as well as the core's, so statement history is continuous on the VPS.
@@ -219,7 +219,7 @@ A project costs no memory; a process does. The module projects and `ServiceDefau
 | The migration tool, the schema applicator | None between runs. Each is a command that runs and exits. |
 | The bank's database, on the instance already there | Close to none extra. The instance's memory limit may have to rise a little. |
 | A clearing house as a service of its own (a later candidate) | 150 to 250 MB |
-| Fineract with its own database | 1.5 to 2 GB. It never runs on the VPS. |
+| Fineract with its own database | About 1.3 GB, as seen on 2026-12-19 on an empty Fineract 1.16.1: Fineract 1.2 GB, its PostgreSQL 0.1 GB. The containers are limited to 2 GiB and 1 GiB (LG1 R10). It never runs on the VPS. |
 
 - **Room.** The VPS has 6 GB of memory and 2 vCPU. As at 2026-12-16 the systems already on it use about 4.2 to 4.7 GB, the SQL Server instance (2 GB) and a telemetry viewer among them. The two hosts fit, but only just. Suggestion: move the VPS to 8 GB when the bank goes live on it.
 - **Ways to save memory.** A memory limit on each container; `DOTNET_GCConserveMemory`; workstation garbage collection for a small host (`DOTNET_gcServer=0`).

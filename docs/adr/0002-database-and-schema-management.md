@@ -201,4 +201,4 @@ What is left open or is weaker than it looks:
 
 ## Amendments
 
-None.
+- **2026-12-19, Context** ([LG1](../features/lg1-fineract-running-locally.md) R29 to R32). How Fineract's database is backed up is decided: a command of the legacy tooling dumps both of Fineract's databases whole, with a manifest, and restores them whole. A schedule of backups comes with the item that first needs one.

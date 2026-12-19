@@ -6,7 +6,7 @@ A demo core banking system, built in the open to practise three things:
 2. **Integration**: a long-lived channel layer that serves corporate customers a statement feed and accepts payment instructions, contract-first.
 3. **Data migration**: moving from a legacy core that someone else designed ([Apache Fineract](https://fineract.apache.org/)) to a new core, and cutting over while a connected consumer keeps working.
 
-> **Status: bootstrap.** The solution skeleton is being built: the solution, its empty module projects, the architecture test, the schema applicator, the test database, the two hosts and the AppHost that starts the bank locally exist, with no business code yet. The design is in [`docs/`](docs/README.md); after the skeleton comes the first roadmap.
+> **Status: the legacy bank (LG) is being built.** The solution skeleton is done: the solution, its empty module projects, the architecture test, the schema applicator, the test database, the two hosts and the AppHost that starts the bank locally exist, with no business code yet. Fineract, the legacy core, runs locally through the legacy tooling. The design is in [`docs/`](docs/README.md).
 
 ## Build and test
 
@@ -17,7 +17,7 @@ dotnet build   # build every project; warnings are errors
 dotnet test    # build, then run every test project
 ```
 
-CI runs `dotnet test` on every push and pull request (`.github/workflows/ci.yml`, job `build-and-test`), against one test server that `tests/test-server/start.sh` starts for the run. Changes reach `master` only through a pull request whose `build-and-test` run has passed.
+CI runs `dotnet test` on every push and pull request (`.github/workflows/ci.yml`, job `build-and-test`), against one test server that `tests/test-server/start.sh` starts for the run, and then `dotnet test` in `legacy/` for the legacy tooling. Changes reach `master` only through a pull request whose `build-and-test` run has passed.
 
 ### The test server
 
@@ -58,6 +58,7 @@ The local run uses ports from the range `14400` to `14499`, and nothing else; a 
 | `14410` | `bank-api` |
 | `14411` | `bank-worker` |
 | `14433` | The SQL Server of the local run |
+| `14480` | Fineract's API, which the legacy tooling starts, not the AppHost (see below) |
 
 **The dashboard** is at <http://localhost:14400>. To sign in, open the link with a token that the AppHost prints when it starts (`aspire ps` prints it again). Each host answers `GET /alive` and `GET /health` at its port.
 
@@ -87,6 +88,18 @@ A host starts from its configuration alone: environment variables, command-line 
 | `OTEL_EXPORTER_OTLP_ENDPOINT` (optional) | Where to send telemetry over OTLP, with `OTEL_EXPORTER_OTLP_PROTOCOL` and `OTEL_EXPORTER_OTLP_HEADERS` if needed. Without it, the host sends none. |
 
 A host never holds the owner's or the administrator's connection string (`ConnectionStrings__Owner`, `ConnectionStrings__Admin`). Before it listens, it checks that the schema journal names exactly the scripts its build carries. It exits with `2` when its configuration is wrong, with `1` when the check refuses or it cannot start, and with `0` when it is asked to stop.
+
+## Run the legacy bank (Fineract)
+
+The legacy core, Apache Fineract, runs on the local machine from its pinned official image. It is started by the legacy tooling under [`legacy/`](legacy/README.md), which has its own solution and shares nothing with the bank:
+
+```sh
+dotnet run --project legacy/src/Tooling -- start     # bring Fineract up and wait until it is ready
+dotnet run --project legacy/src/Tooling -- stop      # stop it, keeping its data
+dotnet run --project legacy/src/Tooling -- remove    # remove it with its data
+```
+
+Fineract's API is then at <http://127.0.0.1:14480/fineract-provider/api/v1>. Its passwords, backups and tests are described in [`legacy/README.md`](legacy/README.md).
 
 ## How it fits together
 

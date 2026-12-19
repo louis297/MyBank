@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Tooling/MyBank.Legacy.Tooling.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Tooling.Tests/MyBank.Legacy.Tooling.Tests.csproj" />
+  </Folder>
+</Solution>

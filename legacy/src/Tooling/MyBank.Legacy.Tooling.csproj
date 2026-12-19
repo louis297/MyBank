@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- LG1 R3: a console program with no project reference and no package. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MyBank.Legacy.Tooling.Tests" />
+  </ItemGroup>
+
+</Project>

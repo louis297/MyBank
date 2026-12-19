@@ -33,3 +33,8 @@ jobs:
       # Warnings are errors (Directory.Build.props), so a build that warns fails here.
       - name: Build and run every test
         run: dotnet test
+
+      # The legacy tooling's own solution (LG1 R5). No Fineract is started, so its live checks are skipped.
+      - name: Build and run the legacy tooling's tests
+        working-directory: legacy
+        run: dotnet test

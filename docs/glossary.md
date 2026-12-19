@@ -50,6 +50,7 @@ The terms every document, commit and identifier in this repository uses. One row
 | Legacy bank | The bank as it is before the migration: Fineract, with the reference data, customers, accounts and business that the legacy tooling put into it. The LG roadmap builds it. | The legacy core alone, which is the software. Not the new core, and not a second bank beside this one. |
 | Generator | The part of the legacy tooling that makes the legacy bank's customers, accounts and daily business from a seed, and books them through Fineract's API. The same seed gives the same business. | The migration tool, and not a source of dirty data. It books only what an ordinary day holds. |
 | Baseline | The legacy bank as one command of the legacy tooling builds it from an empty Fineract, for a given seed. It can be built again at any time and comes out the same. | A data set that is kept. Once anything but that command has written to Fineract, what is there is no longer the baseline. |
+| Live check | A test of the legacy tooling that runs against a real Fineract, named by an environment variable. Without the variable it is skipped, and the test run says so. | Part of CI: no automated run needs a Fineract. Not a test against canned responses, which is how the tooling's calls are tested everywhere else. |
 | Migration tool | The command that extracts from the legacy core, transforms, packages and loads into the new core. It runs and exits. | A schema tool. See "Migration". |
 
 ## Database
