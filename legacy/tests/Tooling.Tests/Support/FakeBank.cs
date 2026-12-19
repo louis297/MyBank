@@ -1,0 +1,686 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+
+namespace MyBank.Legacy.Tooling.Tests;
+
+/// <summary>
+/// LG3, "Test list": a stand-in for Fineract that holds a bank. It holds a business date, the four products and the
+/// payment type, and the customers, accounts and transactions it was given. It answers every read of the LG3 spec in
+/// the shapes under "Routes and wire shapes", from what it holds, and every write as Fineract 1.16.1 did, and it then
+/// holds what the write made. A test fills it with the plans of business dates, or the first steps of one; it may
+/// change one thing it holds, and make one write end in a refusal or in no response, with or without the write
+/// taking effect. It counts how many requests are under way at once.
+/// </summary>
+public sealed class FakeBank
+{
+    public const string ApiPath = "/fineract-provider/api/v1";
+
+    public const string Deposit = "savingsAccountTransactionType.deposit";
+    public const string Withdrawal = "savingsAccountTransactionType.withdrawal";
+    public const string OnHold = "savingsAccountTransactionType.onHold";
+    public const string Release = "savingsAccountTransactionType.release";
+
+    public sealed class Customer
+    {
+        public long Id { get; set; }
+
+        public required string ExternalId { get; init; }
+
+        public int LegalForm { get; set; }
+
+        public string? FirstName { get; set; }
+
+        public string? LastName { get; set; }
+
+        public string? FullName { get; set; }
+
+        public bool Active { get; set; } = true;
+
+        public DateOnly ActivationDate { get; set; }
+
+        public long OfficeId { get; set; } = 1;
+    }
+
+    public sealed class Account
+    {
+        public long Id { get; set; }
+
+        public required string ExternalId { get; init; }
+
+        public long ClientId { get; set; }
+
+        public long ProductId { get; set; }
+
+        public int Status { get; set; } = 100;
+
+        public DateOnly SubmittedOn { get; set; }
+
+        public DateOnly? ApprovedOn { get; set; }
+
+        public DateOnly? ActivatedOn { get; set; }
+
+        public DateOnly? ClosedOn { get; set; }
+
+        public List<Transaction> Transactions { get; } = [];
+
+        public decimal Balance => Transactions.Where(transaction => !transaction.Reversed).Sum(transaction => transaction.Code switch
+        {
+            Deposit => transaction.Amount,
+            Withdrawal => -transaction.Amount,
+            _ => 0m,
+        });
+
+        public decimal OnHoldAmount => Transactions
+            .Where(transaction => transaction.Code == OnHold && !transaction.Reversed && transaction.ReleaseTransactionId == 0)
+            .Sum(transaction => transaction.Amount);
+    }
+
+    public sealed class Transaction
+    {
+        public long Id { get; set; }
+
+        public required string Code { get; set; }
+
+        public decimal Amount { get; set; }
+
+        public DateOnly Date { get; set; }
+
+        public string? ExternalId { get; set; }
+
+        public bool Reversed { get; set; }
+
+        public long ReleaseTransactionId { get; set; }
+    }
+
+    /// <summary>What a test makes of one write: a response of its own, or no response, with or without effect.</summary>
+    public sealed record Interference(HttpResponseMessage? Response, bool TakesEffect)
+    {
+        public static Interference Refused(int status, string code, string? entry = null) => new(FakeBank.Refusal(status, code, entry), false);
+
+        public static Interference NoResponse(bool takesEffect) => new(null, takesEffect);
+    }
+
+    private readonly CannedHandler _handler;
+    private readonly object _gate = new();
+    private int _inFlight;
+    private long _nextClientId = 501;
+    private long _nextAccountId = 701;
+    private long _nextTransactionId = 901;
+
+    public FakeBank(CannedHandler handler)
+    {
+        _handler = handler;
+        handler.Respond = async (sent, _) =>
+        {
+            lock (_gate)
+            {
+                _inFlight++;
+                MostInFlight = Math.Max(MostInFlight, _inFlight);
+            }
+
+            try
+            {
+                await Task.Yield();
+                return Answer(sent);
+            }
+            finally
+            {
+                lock (_gate)
+                {
+                    _inFlight--;
+                }
+            }
+        };
+    }
+
+    /// <summary>Fineract's business date, or null when it has none.</summary>
+    public DateOnly? BusinessDate { get; set; } = new DateOnly(2026, 11, 1);
+
+    /// <summary>The products, by short name, with ids of the stand-in's own.</summary>
+    public Dictionary<string, long> Products { get; } = new() { ["SNZD"] = 41, ["SUSD"] = 42, ["CNZD"] = 43, ["CUSD"] = 44 };
+
+    /// <summary>The payment types, by name.</summary>
+    public Dictionary<string, long> PaymentTypes { get; } = new() { ["Money Transfer"] = 17 };
+
+    public Dictionary<string, Customer> Customers { get; } = [];
+
+    public Dictionary<string, Account> Accounts { get; } = [];
+
+    /// <summary>A <c>total</c> the search of an account answers in place of the number of its entries.</summary>
+    public Dictionary<string, int> SearchTotals { get; } = [];
+
+    /// <summary>What the test makes of a write, or null for Fineract's own answer.</summary>
+    public Func<SentRequest, Interference?> Interfere { get; set; } = _ => null;
+
+    /// <summary>The most requests that were under way at once.</summary>
+    public int MostInFlight { get; private set; }
+
+    /// <summary>The requests sent, as method and path and query below the base address.</summary>
+    public IReadOnlyList<string> Requests => [.. _handler.Sent.Select(sent => $"{sent.Method} {Below(sent)}")];
+
+    /// <summary>The requests sent that are not a GET.</summary>
+    public IReadOnlyList<SentRequest> Writes => [.. _handler.Sent.Where(sent => sent.Method != "GET")];
+
+    public static string Below(SentRequest sent) => sent.PathAndQuery[ApiPath.Length..];
+
+    /// <summary>Holds every step of these plans, as Fineract would after <c>book</c>.</summary>
+    public void Holds(IEnumerable<Plan> plans)
+    {
+        foreach (var plan in plans)
+        {
+            Holds(plan, plan.Steps.Count);
+        }
+    }
+
+    /// <summary>Holds the first <paramref name="steps"/> steps of a plan, as Fineract would after <c>book</c>.</summary>
+    public void Holds(Plan plan, int steps)
+    {
+        foreach (var step in plan.Steps.Take(steps))
+        {
+            Holds(plan.Date, step);
+        }
+    }
+
+    private void Holds(DateOnly date, Step step)
+    {
+        var amount = step.Amount is { } planned ? Decimal(planned) : 0m;
+        switch (step.Kind)
+        {
+            case StepKind.OpenCustomer:
+                var customer = step.Customer!;
+                AddCustomer(new Customer
+                {
+                    ExternalId = customer.Number,
+                    LegalForm = customer.Kind == CustomerKind.Person ? 1 : 2,
+                    FirstName = customer.GivenName,
+                    LastName = customer.FamilyName,
+                    FullName = customer.FullName,
+                    ActivationDate = date,
+                });
+                break;
+            case StepKind.OpenAccount:
+                var account = step.Account!;
+                AddAccount(new Account
+                {
+                    ExternalId = account.Number.ToString(),
+                    ClientId = Customers[account.Customer.Number].Id,
+                    ProductId = Products[account.Product.ShortName],
+                    Status = 300,
+                    SubmittedOn = date,
+                    ApprovedOn = date,
+                    ActivatedOn = date,
+                });
+                break;
+            case StepKind.Deposit:
+                AddTransaction(AccountOf(step), Deposit, amount, date, step.Reference);
+                break;
+            case StepKind.Withdrawal:
+                AddTransaction(AccountOf(step), Withdrawal, amount, date, step.Reference);
+                break;
+            case StepKind.Hold:
+                AddTransaction(AccountOf(step), OnHold, amount, date, step.Reference);
+                break;
+            case StepKind.Release:
+                ReleaseHold(AccountOf(step), step.HoldReference!, date, step.Reference);
+                break;
+            default:
+                var closed = AccountOf(step);
+                closed.Status = 600;
+                closed.ClosedOn = date;
+                break;
+        }
+    }
+
+    private Account AccountOf(Step step) => Accounts[step.Account!.Number.ToString()];
+
+    /// <summary>A planned amount as the decimal Fineract holds.</summary>
+    public static decimal Decimal(PlanAmount amount) =>
+        amount.Minor / (decimal)PlanAmount.MinorUnits(amount.Currency, 1);
+
+    public Customer AddCustomer(Customer customer)
+    {
+        customer.Id = _nextClientId++;
+        Customers.Add(customer.ExternalId, customer);
+        return customer;
+    }
+
+    public Account AddAccount(Account account)
+    {
+        account.Id = _nextAccountId++;
+        Accounts.Add(account.ExternalId, account);
+        return account;
+    }
+
+    public Transaction AddTransaction(Account account, string code, decimal amount, DateOnly date, string? externalId)
+    {
+        var transaction = new Transaction { Id = _nextTransactionId++, Code = code, Amount = amount, Date = date, ExternalId = externalId };
+        account.Transactions.Add(transaction);
+        return transaction;
+    }
+
+    private void ReleaseHold(Account account, string holdReference, DateOnly date, string? externalId)
+    {
+        var hold = account.Transactions.Single(transaction => transaction.ExternalId == holdReference);
+        var release = AddTransaction(account, Release, hold.Amount, date, externalId);
+        hold.ReleaseTransactionId = release.Id;
+    }
+
+    private bool ExternalIdInUse(string? externalId) =>
+        externalId is not null && Accounts.Values.SelectMany(account => account.Transactions).Any(transaction => transaction.ExternalId == externalId);
+
+    private HttpResponseMessage Answer(SentRequest sent)
+    {
+        var below = Below(sent);
+        var question = below.IndexOf('?', StringComparison.Ordinal);
+        var path = question < 0 ? below : below[..question];
+        var query = question < 0 ? [] : below[(question + 1)..].Split('&').Select(pair => pair.Split('=', 2)).ToDictionary(pair => pair[0], pair => Uri.UnescapeDataString(pair[1]));
+        var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+
+        if (sent.Method == "GET")
+        {
+            lock (_gate)
+            {
+                return Read(parts, query);
+            }
+        }
+
+        if (Interfere(sent) is { } interference)
+        {
+            if (interference.Response is { } response)
+            {
+                return response;
+            }
+
+            if (interference.TakesEffect)
+            {
+                lock (_gate)
+                {
+                    Write(parts, query, JsonNode.Parse(sent.Body!)!.AsObject());
+                }
+            }
+
+            throw new HttpRequestException("The test's connection failed.");
+        }
+
+        lock (_gate)
+        {
+            return Write(parts, query, JsonNode.Parse(sent.Body ?? "{}")!.AsObject());
+        }
+    }
+
+    private HttpResponseMessage Read(string[] parts, Dictionary<string, string> query)
+    {
+        switch (parts)
+        {
+            case ["businessdate"]:
+                var dates = JsonNode.Parse(Canned.Text("bank/businessdate"))!.AsArray();
+                if (BusinessDate is not { } date)
+                {
+                    return Json(200, "[]");
+                }
+
+                dates[0]!["date"] = Date(date);
+                dates[1]!["date"] = Date(date.AddDays(-1));
+                return Json(200, dates.ToJsonString());
+            case ["savingsproducts"]:
+                var products = new JsonArray();
+                foreach (var product in JsonNode.Parse(Canned.Text("loaded/savingsproducts"))!.AsArray())
+                {
+                    if (Products.TryGetValue((string)product!["shortName"]!, out var id))
+                    {
+                        product["id"] = id;
+                        products.Add(JsonNode.Parse(product.ToJsonString()));
+                    }
+                }
+
+                return Json(200, products.ToJsonString());
+            case ["paymenttypes"]:
+                var template = JsonNode.Parse(Canned.Text("bank/paymenttypes"))![0]!;
+                var types = new JsonArray();
+                foreach (var (name, id) in PaymentTypes)
+                {
+                    var type = JsonNode.Parse(template.ToJsonString())!;
+                    type["id"] = id;
+                    type["name"] = name;
+                    type["description"] = name;
+                    types.Add(type);
+                }
+
+                return Json(200, types.ToJsonString());
+            case ["clients", "external-id", var number]:
+                return Customers.TryGetValue(number, out var customer) ? Json(200, CustomerJson(customer)) : NotFound();
+            case ["savingsaccounts", "external-id", var number]:
+                return Accounts.TryGetValue(number, out var account) ? Json(200, AccountJson(account)) : NotFound();
+            case ["savingsaccounts", "external-id", var number, "transactions", "search"]:
+                if (!Accounts.TryGetValue(number, out var searched))
+                {
+                    return NotFound();
+                }
+
+                var from = DateOnly.ParseExact(query["fromDate"], "yyyy-MM-dd", CultureInfo.InvariantCulture);
+                var to = DateOnly.ParseExact(query["toDate"], "yyyy-MM-dd", CultureInfo.InvariantCulture);
+                var limit = query.TryGetValue("limit", out var text) ? int.Parse(text, CultureInfo.InvariantCulture) : 50;
+                var found = searched.Transactions.Where(transaction => transaction.Date >= from && transaction.Date <= to).ToArray();
+                var page = JsonNode.Parse(Canned.Text("bank/search"))!;
+                page["total"] = SearchTotals.TryGetValue(number, out var total) ? total : found.Length;
+                page["content"] = new JsonArray([.. found.Take(limit).Select(transaction => TransactionJson(searched, transaction))]);
+                return Json(200, page.ToJsonString());
+            default:
+                return CannedHandler.CannedResponse(404, "other-shape-404");
+        }
+    }
+
+    private HttpResponseMessage Write(string[] parts, Dictionary<string, string> query, JsonObject body)
+    {
+        query.TryGetValue("command", out var command);
+        switch (parts)
+        {
+            case ["clients"]:
+                var externalId = (string)body["externalId"]!;
+                if (Customers.ContainsKey(externalId))
+                {
+                    return Refusal(403, "error.msg.client.duplicate.externalId");
+                }
+
+                if (BodyDate(body, "activationDate") > BusinessDate)
+                {
+                    return Refusal(400, "validation.msg.validation.errors.exist", "validation.msg.client.activationDate.is.after.business.date");
+                }
+
+                var customer = AddCustomer(new Customer
+                {
+                    ExternalId = externalId,
+                    LegalForm = (int)body["legalFormId"]!,
+                    FirstName = (string?)body["firstname"],
+                    LastName = (string?)body["lastname"],
+                    FullName = (string?)body["fullname"],
+                    Active = (bool)body["active"]!,
+                    ActivationDate = BodyDate(body, "activationDate"),
+                    OfficeId = (long)body["officeId"]!,
+                });
+                return Json(200, $$"""{"officeId":1,"clientId":{{customer.Id}},"resourceId":{{customer.Id}},"resourceExternalId":"{{externalId}}"}""");
+            case ["savingsaccounts"]:
+                var number = (string)body["externalId"]!;
+                if (Accounts.ContainsKey(number))
+                {
+                    return Refusal(403, "error.msg.savingsaccount.unknown.data.integrity.issue");
+                }
+
+                var clientId = (long)body["clientId"]!;
+                if (Customers.Values.All(held => held.Id != clientId))
+                {
+                    return Refusal(404, "error.msg.client.id.invalid");
+                }
+
+                var account = AddAccount(new Account
+                {
+                    ExternalId = number,
+                    ClientId = clientId,
+                    ProductId = (long)body["productId"]!,
+                    SubmittedOn = BodyDate(body, "submittedOnDate"),
+                });
+                return Json(200, $$"""{"officeId":1,"clientId":{{clientId}},"savingsId":{{account.Id}},"resourceId":{{account.Id}},"gsimId":0}""");
+            case ["savingsaccounts", "external-id", var held]:
+                if (!Accounts.TryGetValue(held, out var commanded))
+                {
+                    return NotFound();
+                }
+
+                switch (command)
+                {
+                    case "approve" when commanded.Status == 100:
+                        commanded.Status = 200;
+                        commanded.ApprovedOn = BodyDate(body, "approvedOnDate");
+                        break;
+                    case "approve":
+                        return Refusal(400, "validation.msg.validation.errors.exist", "validation.msg.savingsaccount.approval.not.in.submittedandpendingapproval.state");
+                    case "activate" when commanded.Status == 200:
+                        commanded.Status = 300;
+                        commanded.ActivatedOn = BodyDate(body, "activatedOnDate");
+                        break;
+                    case "activate":
+                        return Refusal(400, "validation.msg.validation.errors.exist", "validation.msg.savingsaccount.activate.not.in.approved.state");
+                    case "close" when commanded.Status == 300 && commanded.Balance == 0:
+                        commanded.Status = 600;
+                        commanded.ClosedOn = BodyDate(body, "closedOnDate");
+                        break;
+                    case "close" when commanded.Status == 300:
+                        return Refusal(403, "validation.msg.domain.rule.violation", "validation.msg.savingsaccount.close.results.in.balance.not.zero");
+                    default:
+                        return Refusal(400, "validation.msg.validation.errors.exist", "validation.msg.savingsaccount.not.in.state");
+                }
+
+                return Json(200, new JsonObject
+                {
+                    ["officeId"] = 1,
+                    ["clientId"] = commanded.ClientId,
+                    ["savingsId"] = commanded.Id,
+                    ["resourceId"] = commanded.Id,
+                    ["changes"] = new JsonObject { ["status"] = new JsonObject { ["id"] = commanded.Status } },
+                }.ToJsonString());
+            case ["savingsaccounts", "external-id", var held, "transactions"]:
+                return Transact(held, command, body);
+            case ["savingsaccounts", "external-id", var held, "transactions", "external-id", var hold] when command == "releaseAmount":
+                if (!Accounts.TryGetValue(held, out var released))
+                {
+                    return NotFound();
+                }
+
+                var holding = released.Transactions.SingleOrDefault(transaction => transaction.ExternalId == hold);
+                if (holding is null)
+                {
+                    return NotFound();
+                }
+
+                if (holding.ReleaseTransactionId != 0)
+                {
+                    return Refusal(403, "validation.msg.domain.rule.violation", "error.msg.saving.account.amount.is.already.released");
+                }
+
+                if (ExternalIdInUse((string?)body["externalId"]))
+                {
+                    return Refusal(403, "error.msg.data.integrity.issue");
+                }
+
+                ReleaseHold(released, hold, BodyDate(body, "transactionDate"), (string?)body["externalId"]);
+                return Json(200, $$"""{"officeId":1,"clientId":{{released.ClientId}},"savingsId":{{released.Id}},"resourceId":{{released.Transactions[^1].Id}}}""");
+            default:
+                return CannedHandler.CannedResponse(404, "other-shape-404");
+        }
+    }
+
+    private HttpResponseMessage Transact(string number, string? command, JsonObject body)
+    {
+        if (!Accounts.TryGetValue(number, out var account))
+        {
+            return NotFound();
+        }
+
+        if (account.Status != 300)
+        {
+            return Refusal(403, "validation.msg.domain.rule.violation", "error.msg.savingsaccount.transaction.account.is.not.active");
+        }
+
+        var externalId = (string?)body["externalId"];
+        var amount = body["transactionAmount"]!.GetValue<decimal>();
+        var date = BodyDate(body, "transactionDate");
+        if (date > BusinessDate)
+        {
+            return Refusal(400, "validation.msg.validation.errors.exist", "validation.msg.savingsaccount.transaction.in.the.future");
+        }
+
+        if (command is "deposit" or "withdrawal" && body["paymentTypeId"] is null)
+        {
+            return Refusal(400, "validation.msg.validation.errors.exist", "validation.msg.paymentTypeId.cannot.be.blank");
+        }
+
+        if (command == "holdAmount" && body["reasonForBlock"] is null)
+        {
+            return Refusal(400, "validation.msg.validation.errors.exist", "validation.msg.reasonForBlock.cannot.be.blank");
+        }
+
+        if (command == "withdrawal" && amount > account.Balance - account.OnHoldAmount)
+        {
+            return Refusal(403, "validation.msg.domain.rule.violation", "error.msg.savingsaccount.transaction.insufficient.account.balance");
+        }
+
+        if (ExternalIdInUse(externalId))
+        {
+            return Refusal(403, "error.msg.data.integrity.issue");
+        }
+
+        var code = command switch
+        {
+            "deposit" => Deposit,
+            "withdrawal" => Withdrawal,
+            "holdAmount" => OnHold,
+            _ => null,
+        };
+        if (code is null)
+        {
+            return CannedHandler.CannedResponse(404, "other-shape-404");
+        }
+
+        var transaction = AddTransaction(account, code, amount, date, externalId);
+        return Json(200, code == OnHold
+            ? $$"""{"officeId":1,"clientId":{{account.ClientId}},"savingsId":{{account.Id}},"resourceId":{{transaction.Id}}}"""
+            : $$$"""{"officeId":1,"clientId":{{{account.ClientId}}},"savingsId":{{{account.Id}}},"resourceId":{{{transaction.Id}}},"changes":{"paymentTypeId":{{{body["paymentTypeId"]}}}}}""");
+    }
+
+    private static DateOnly BodyDate(JsonObject body, string name) =>
+        DateOnly.ParseExact((string)body[name]!, (string)body["dateFormat"]!, CultureInfo.InvariantCulture);
+
+    private static JsonArray Date(DateOnly date) => [date.Year, date.Month, date.Day];
+
+    private static string CustomerJson(Customer customer)
+    {
+        var json = JsonNode.Parse(Canned.Text("bank/client"))!.AsObject();
+        json["id"] = customer.Id;
+        json["accountNo"] = customer.Id.ToString("D9", CultureInfo.InvariantCulture);
+        json["externalId"] = customer.ExternalId;
+        json["active"] = customer.Active;
+        json["status"]!["id"] = customer.Active ? 300 : 100;
+        json["activationDate"] = Date(customer.ActivationDate);
+        json["officeId"] = customer.OfficeId;
+        json["legalForm"]!["id"] = customer.LegalForm;
+        json["legalForm"]!["code"] = customer.LegalForm == 1 ? "legalFormType.person" : "legalFormType.entity";
+        json["legalForm"]!["value"] = customer.LegalForm == 1 ? "Person" : "Entity";
+        json.Remove("firstname");
+        json.Remove("lastname");
+        if (customer.FullName is { } full)
+        {
+            json["fullname"] = full;
+            json["displayName"] = full;
+        }
+        else
+        {
+            json["firstname"] = customer.FirstName;
+            json["lastname"] = customer.LastName;
+            json["displayName"] = $"{customer.FirstName} {customer.LastName}";
+        }
+
+        return json.ToJsonString();
+    }
+
+    private string AccountJson(Account account)
+    {
+        var json = JsonNode.Parse(Canned.Text("bank/savingsaccount"))!.AsObject();
+        var shortName = Products.Single(product => product.Value == account.ProductId).Key;
+        var currency = shortName[1..];
+        json["id"] = account.Id;
+        json["accountNo"] = account.Id.ToString("D9", CultureInfo.InvariantCulture);
+        json["externalId"] = account.ExternalId;
+        json["clientId"] = account.ClientId;
+        json["savingsProductId"] = account.ProductId;
+        json["savingsProductName"] = ReferenceData.Products.Single(product => product.ShortName == shortName).Name;
+        json["status"] = new JsonObject
+        {
+            ["id"] = account.Status,
+            ["code"] = account.Status switch
+            {
+                100 => "savingsAccountStatusType.submitted.and.pending.approval",
+                200 => "savingsAccountStatusType.approved",
+                300 => "savingsAccountStatusType.active",
+                _ => "savingsAccountStatusType.closed",
+            },
+            ["active"] = account.Status == 300,
+            ["closed"] = account.Status == 600,
+        };
+        var timeline = new JsonObject { ["submittedOnDate"] = Date(account.SubmittedOn) };
+        if (account.ApprovedOn is { } approved)
+        {
+            timeline["approvedOnDate"] = Date(approved);
+        }
+
+        if (account.ActivatedOn is { } activated)
+        {
+            timeline["activatedOnDate"] = Date(activated);
+        }
+
+        if (account.ClosedOn is { } closed)
+        {
+            timeline["closedOnDate"] = Date(closed);
+        }
+
+        json["timeline"] = timeline;
+        json["currency"]!["code"] = currency;
+        json["summary"] = new JsonObject
+        {
+            ["accountBalance"] = account.Balance,
+            ["availableBalance"] = account.Balance - account.OnHoldAmount,
+            ["interestNotPosted"] = 0.0m,
+        };
+        return json.ToJsonString();
+    }
+
+    private static JsonNode TransactionJson(Account account, Transaction transaction)
+    {
+        var json = JsonNode.Parse(Canned.Text("bank/transaction"))!.AsObject();
+        json["id"] = transaction.Id;
+        json["transactionType"] = new JsonObject
+        {
+            ["id"] = transaction.Code switch { Deposit => 1, Withdrawal => 2, OnHold => 20, _ => 21 },
+            ["code"] = transaction.Code,
+            ["value"] = transaction.Code[(transaction.Code.IndexOf('.', StringComparison.Ordinal) + 1)..],
+        };
+        json["entryType"] = transaction.Code == Withdrawal ? "DEBIT" : "CREDIT";
+        json["accountId"] = account.Id;
+        json["externalId"] = transaction.ExternalId;
+        json["date"] = Date(transaction.Date);
+        json["submittedOnDate"] = Date(transaction.Date);
+        json["amount"] = JsonNode.Parse(transaction.Amount.ToString("F6", CultureInfo.InvariantCulture));
+        json["reversed"] = transaction.Reversed;
+        json["releaseTransactionId"] = transaction.ReleaseTransactionId;
+        return json;
+    }
+
+    public static HttpResponseMessage Json(int status, string body) =>
+        CannedHandler.Response(status, System.Text.Encoding.UTF8.GetBytes(body));
+
+    public static HttpResponseMessage NotFound() => CannedHandler.CannedResponse(404, "resource-not-found");
+
+    /// <summary>A refusal in Fineract's shape, with its error code and, when given, one entry.</summary>
+    public static HttpResponseMessage Refusal(int status, string code, string? entry = null)
+    {
+        var errors = new JsonArray();
+        if (entry is not null)
+        {
+            errors.Add(new JsonObject
+            {
+                ["developerMessage"] = "Made up for a test.",
+                ["defaultUserMessage"] = "Made up for a test.",
+                ["userMessageGlobalisationCode"] = entry,
+                ["parameterName"] = "id",
+            });
+        }
+
+        return Json(status, new JsonObject
+        {
+            ["developerMessage"] = "Made up for a test.",
+            ["httpStatusCode"] = status.ToString(CultureInfo.InvariantCulture),
+            ["defaultUserMessage"] = "Made up for a test.",
+            ["userMessageGlobalisationCode"] = code,
+            ["errors"] = errors,
+        }.ToJsonString());
+    }
+}

@@ -1,0 +1,8 @@
+{
+  "id": 1, "accountNo": "000000001", "externalId": "99-0001-0000037-000",
+  "clientId": 1, "savingsProductId": 1, "savingsProductName": "Savings account (NZD)",
+  "status": { "id": 300, "code": "savingsAccountStatusType.active", "value": "Active", "active": true, "closed": false },
+  "timeline": { "submittedOnDate": [2026, 11, 1], "approvedOnDate": [2026, 11, 1], "activatedOnDate": [2026, 11, 1] },
+  "currency": { "code": "NZD", "name": "New Zealand Dollar", "decimalPlaces": 2 },
+  "summary": { "accountBalance": 1200.0, "availableBalance": 1000.0, "interestNotPosted": 0.12 }
+}

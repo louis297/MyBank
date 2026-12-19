@@ -1,0 +1,8 @@
+{
+  "id": 4,
+  "transactionType": { "id": 2, "code": "savingsAccountTransactionType.withdrawal", "value": "Withdrawal" },
+  "entryType": "DEBIT", "accountId": 1, "externalId": "GEN-20261101-00002",
+  "date": [2026, 11, 1], "submittedOnDate": [2026, 11, 1],
+  "amount": 34.560000, "runningBalance": 1200.000000,
+  "reversed": false, "releaseTransactionId": 0
+}

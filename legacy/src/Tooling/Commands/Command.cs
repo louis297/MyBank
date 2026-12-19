@@ -4,7 +4,7 @@ namespace MyBank.Legacy.Tooling;
 
 /// <summary>
 /// LG1 R19: the command, with the verbs <c>start</c>, <c>stop</c>, <c>remove</c>, <c>load</c> (LG2 R11),
-/// <c>plan &lt;business date&gt;</c> (LG3 R20), <c>backup &lt;folder&gt;</c> and <c>restore &lt;folder&gt;</c>. It exits with 0 when the verb was carried out, 1 when it failed or was refused,
+/// <c>plan &lt;business date&gt;</c> (LG3 R20), <c>book</c> (LG3 R21), <c>backup &lt;folder&gt;</c> and <c>restore &lt;folder&gt;</c>. It exits with 0 when the verb was carried out, 1 when it failed or was refused,
 /// and 2 when the arguments are wrong. It writes a line to standard output for each thing it did, and to standard
 /// error why it stopped.
 /// </summary>
@@ -15,7 +15,7 @@ public static class Command
     public const int Wrong = 2;
 
     private static readonly string[] VerbsWithFolder = ["backup", "restore"];
-    private static readonly string[] VerbsAlone = ["stop", "remove", "load"];
+    private static readonly string[] VerbsAlone = ["stop", "remove", "load", "book"];
     private const string PlanVerb = "plan";
     private const string DateFormat = "yyyy-MM-dd";
 
@@ -43,6 +43,9 @@ public static class Command
                     break;
                 case "load":
                     await Load(context);
+                    break;
+                case "book":
+                    await Book(context);
                     break;
                 case PlanVerb:
                     await context.Output.WriteAsync(Generator.PlanOf(BankInput.Default, ReadDate(arguments[1])!.Value).Text);
@@ -166,6 +169,25 @@ public static class Command
         if (changes == 0)
         {
             await context.Output.WriteLineAsync("Nothing was changed.");
+        }
+    }
+
+    /// <summary>
+    /// LG3 R21: carries out the plan of Fineract's business date. It starts nothing, makes no password, loads no
+    /// reference data and moves no business date.
+    /// </summary>
+    private static async Task Book(ToolingContext context)
+    {
+        var bank = new LegacyBank(context);
+        var api = bank.Store.Find(PasswordName.Api)
+            ?? throw new ToolingException($"The password store {bank.Store.Path} has no api password. start comes first: it makes the password and brings Fineract up.");
+        try
+        {
+            await Booking.Run(bank.Client(api), BankInput.Default, context.Output);
+        }
+        catch (FineractFailure failure) when (failure.Kind == FailureKind.Unreachable)
+        {
+            throw new ToolingException($"{failure.Message} start comes first: it brings Fineract up.", failure);
         }
     }
 

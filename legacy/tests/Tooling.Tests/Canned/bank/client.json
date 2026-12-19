@@ -1,0 +1,8 @@
+{
+  "id": 1, "accountNo": "000000001", "externalId": "C000004",
+  "status": { "id": 300, "code": "clientStatusType.active", "value": "Active" },
+  "active": true, "activationDate": [2026, 11, 1],
+  "firstname": "Olivia", "lastname": "Smith", "displayName": "Olivia Smith",
+  "officeId": 1, "officeName": "Head Office",
+  "legalForm": { "id": 1, "code": "legalFormType.person", "value": "Person" }
+}
