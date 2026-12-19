@@ -16,6 +16,8 @@ public sealed class CodeCase : IDisposable
     private readonly HashSet<string> _recordedWithoutFile = new(StringComparer.Ordinal);
     private readonly List<string> _written = [];
     private bool _withSymbols = true;
+    private bool _withPackageAssets = true;
+    private bool _withAspNetCore;
 
     private CodeCase()
     {
@@ -51,6 +53,23 @@ public sealed class CodeCase : IDisposable
         return this;
     }
 
+    /// <summary>
+    /// No project of the case has a record of its packages (obj/project.assets.json), so the assemblies that stand
+    /// for packages cannot be found through one.
+    /// </summary>
+    public CodeCase WithoutPackageAssets()
+    {
+        _withPackageAssets = false;
+        return this;
+    }
+
+    /// <summary>The projects the case changes are compiled against the shared framework of ASP.NET Core as well.</summary>
+    public CodeCase WithAspNetCore()
+    {
+        _withAspNetCore = true;
+        return this;
+    }
+
     /// <summary>Writes a project file under src/ for which nothing is compiled and no assembly is recorded.</summary>
     public CodeCase AddProjectFile(string project)
     {
@@ -83,6 +102,7 @@ public sealed class CodeCase : IDisposable
             .ToList();
 
         var compiled = new List<string>();
+        var assemblyPaths = new Dictionary<string, string>(StringComparer.Ordinal);
         var record = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var assembly in assemblies)
         {
@@ -91,8 +111,11 @@ public sealed class CodeCase : IDisposable
             {
                 var sources = assembly.Sources.Concat(added)
                     .Select(source => new CaseSource(Path.Combine(root, source.Path), source.Text));
+                var references = _withAspNetCore
+                    ? compiled.Concat(CaseCompiler.ManagedAssemblies(SharedFrameworks.Folder("Microsoft.AspNetCore.App")))
+                    : compiled;
                 path = CaseCompiler.Compile(
-                    assembly.AssemblyName, sources, compiled, Path.Combine(root, "bin", assembly.AssemblyName), _withSymbols);
+                    assembly.AssemblyName, sources, references, Path.Combine(root, "bin", assembly.AssemblyName), _withSymbols);
             }
             else
             {
@@ -100,6 +123,7 @@ public sealed class CodeCase : IDisposable
             }
 
             compiled.Add(path);
+            assemblyPaths[assembly.Name] = path;
             if (assembly.IsProject)
             {
                 WriteProjectFile(root, assembly.Name);
@@ -110,6 +134,15 @@ public sealed class CodeCase : IDisposable
         foreach (var project in _projectFilesOnly)
         {
             WriteProjectFile(root, project);
+        }
+
+        if (_withPackageAssets)
+        {
+            var packages = assemblies.Where(assembly => !assembly.IsProject).Select(assembly => assemblyPaths[assembly.Name]).ToList();
+            foreach (var project in assemblies.Where(assembly => assembly.IsProject))
+            {
+                WritePackageAssets(root, project.Name, packages);
+            }
         }
 
         foreach (var project in _recordedWithoutFile)
@@ -152,6 +185,41 @@ public sealed class CodeCase : IDisposable
         var path = Path.Combine(root, CaseTree.Src(project));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, "<Project Sdk=\"Microsoft.NET.Sdk\">\n</Project>\n");
+    }
+
+    /// <summary>
+    /// Writes what a restore records of a project's packages, in the part the code checks read: each assembly
+    /// that stands for a package is a package whose folder is the assembly's own.
+    /// </summary>
+    private static void WritePackageAssets(string root, string project, IReadOnlyList<string> packages)
+    {
+        var library = (string path) => $"{Path.GetFileNameWithoutExtension(path)}/1.0.0";
+        var assets = new
+        {
+            version = 3,
+            targets = new Dictionary<string, object>
+            {
+                ["net10.0"] = packages.ToDictionary(library, path => (object)new
+                {
+                    type = "package",
+                    compile = new Dictionary<string, object> { [Path.GetFileName(path)] = new { } },
+                    runtime = new Dictionary<string, object> { [Path.GetFileName(path)] = new { } },
+                }),
+            },
+            libraries = packages.ToDictionary(library, path => (object)new
+            {
+                type = "package",
+                path = Path.GetFileName(Path.GetDirectoryName(path)!),
+            }),
+            packageFolders = packages
+                .Select(path => Path.GetDirectoryName(Path.GetDirectoryName(path)!)! + Path.DirectorySeparatorChar)
+                .Distinct()
+                .ToDictionary(folder => folder, _ => (object)new { }),
+        };
+
+        var path = Path.Combine(root, "src", project, "obj", "project.assets.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(assets));
     }
 
     /// <summary>The clean set, compiled once into a temporary folder of its own.</summary>

@@ -17,7 +17,7 @@ public static class CaseCompiler
     private static readonly Lazy<IReadOnlyList<MetadataReference>> BaseClassLibrary = new(ReadBaseClassLibrary);
 
     /// <summary>The folder of the shared framework Microsoft.NETCore.App that this test runs on.</summary>
-    public static string BaseClassLibraryFolder => Path.GetDirectoryName(typeof(object).Assembly.Location)!;
+    public static string BaseClassLibraryFolder => SharedFrameworks.BaseClassLibraryFolder;
 
     /// <summary>
     /// Compiles <paramref name="sources"/> into <c>&lt;assemblyName&gt;.dll</c> in <paramref name="folder"/>, with
@@ -73,9 +73,12 @@ public static class CaseCompiler
         return assemblyPath;
     }
 
+    /// <summary>The assemblies of a folder that hold metadata, by their full paths.</summary>
+    public static IReadOnlyList<string> ManagedAssemblies(string folder) =>
+        Directory.EnumerateFiles(folder, "*.dll").Where(HasMetadata).ToList();
+
     private static IReadOnlyList<MetadataReference> ReadBaseClassLibrary() =>
-        Directory.EnumerateFiles(BaseClassLibraryFolder, "*.dll")
-            .Where(HasMetadata)
+        ManagedAssemblies(BaseClassLibraryFolder)
             .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path))
             .ToList();
 
