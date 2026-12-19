@@ -3,7 +3,7 @@ title: Money, currency and rounding
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-19
+updated: 2026-12-20
 related:
   - docs/README.md
   - docs/glossary.md
@@ -15,6 +15,7 @@ related:
   - docs/consumers/mywealth.md
   - docs/adr/0005-the-channel-layer-owns-its-store.md
   - docs/adr/0006-form-of-the-outward-contract.md
+  - docs/features/lg2-reference-data.md
 ---
 
 # Money, currency and rounding
@@ -187,4 +188,4 @@ What is left open or is weaker than it looks:
 
 ## Amendments
 
-None.
+- **2026-12-20, "What is left open"** ([LG2](../features/lg2-reference-data.md) R8). Each deposit product of the legacy bank has the decimal places of its currency, from the table of point 3: two for NZD and two for USD. Fineract itself would have accepted any number from 0 to 6, and a product in a currency that is not selected. Withholding tax was seen to be rounded to the product's decimal places half to even (interest of 0.60 gave tax of 0.10), where point 23 would give 0.11; LG6 verifies it.

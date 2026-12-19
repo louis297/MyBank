@@ -23,7 +23,7 @@ related:
 
 # LG: Legacy bank
 
-**Open since 2026-12-19.** LG1 has landed. The LG2 spec is accepted and is being built. No other spec is written yet.
+**Open since 2026-12-19.** LG1 and LG2 have landed. No other spec is written yet.
 
 The first roadmap after bootstrap. It builds the bank that exists before the new core does: a Fineract instance, run from its official image and filled by the legacy tooling with reference data, customers, accounts and business. One command rebuilds it from nothing. The channel layer is then built on top of it (CH), and the migration takes its data (MG).
 
@@ -205,7 +205,7 @@ A spec is written when the item before it is close to landed. The LG1 spec is wr
 | Item | Spec | State |
 |---|---|---|
 | LG1 Fineract running locally | [lg1-fineract-running-locally.md](../features/lg1-fineract-running-locally.md), `accepted` | Landed |
-| LG2 Reference data | [lg2-reference-data.md](../features/lg2-reference-data.md), `accepted` | Spec accepted |
+| LG2 Reference data | [lg2-reference-data.md](../features/lg2-reference-data.md), `accepted` | Landed |
 | LG3 The generator | Not written | Not started |
 | LG4 Advancing the business date | Not written | Not started |
 | LG5 Control reports | Not written | Not started |
