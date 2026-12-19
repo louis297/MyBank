@@ -18,6 +18,12 @@ public static class ReferenceLoad
     public static async Task<int> Run(FineractClient client, TextWriter output)
     {
         var reading = await ReferenceReader.Read(client);
+        var refused = reading.Refused.ToArray();
+        if (refused.Length > 0)
+        {
+            throw new ToolingException(Refusal(refused));
+        }
+
         var changes = 0;
 
         void Changed(string line)
@@ -122,6 +128,29 @@ public static class ReferenceLoad
 
         return changes;
     }
+
+    /// <summary>R13: every difference, by piece and field, and the way on.</summary>
+    private static string Refusal(IEnumerable<PieceReading> refused)
+    {
+        var lines = new List<string> { "Fineract holds reference data that differs from the rules. Nothing was written." };
+        lines.AddRange(
+            from piece in refused
+            from difference in piece.Differences
+            select $"{Describe(piece.Kind)} {piece.Key}, {difference}.");
+        lines.Add("The load never changes what exists. remove, start and load give a Fineract the rules fit.");
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    private static string Describe(PieceKind kind) => kind switch
+    {
+        PieceKind.Currencies => "The selection of",
+        PieceKind.Setting => "The setting",
+        PieceKind.WorkingDays or PieceKind.Holidays or PieceKind.Offices => "The",
+        PieceKind.GlAccount => "The GL account",
+        PieceKind.TaxComponent => "The tax component",
+        PieceKind.TaxGroup => "The tax group",
+        _ => "The product",
+    };
 
     private static bool IsMissing(Reading reading, PieceKind kind, string key) => reading[kind, key].State == PieceState.Missing;
 
