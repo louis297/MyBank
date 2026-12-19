@@ -36,6 +36,8 @@ The command exits with `0` when it did what was asked, `1` when it failed or was
 
 A first `start` takes about two and a half minutes, most of it Fineract building its tables. A `start` after `stop` takes about a minute and a half. A `start` on a Fineract that is already up takes a few seconds.
 
+Let the first `start` finish, until its last line is the address of the API. If Fineract is stopped while it builds its tables (by `stop`, a restart of Docker or of the machine), it is left with half its tables and a lock it never releases, and it does not become ready again: its log (`docker logs mybank-fineract`) repeats `Waiting for changelog lock`. Run `remove` and then `start`.
+
 While both containers run, Docker brings them back after a restart of Docker or of the machine, without the tooling. `start` is also the command that waits until Fineract is ready again.
 
 The compose file, [`compose.yaml`](compose.yaml), is started by the tooling and by nothing else. Started by hand, Compose refuses: it needs two values that only the tooling hands it.
