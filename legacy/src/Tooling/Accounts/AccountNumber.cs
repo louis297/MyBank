@@ -106,7 +106,23 @@ public sealed record AccountNumber
     /// R23: the account number whose base is the six digits of <paramref name="serial"/> followed by the one digit
     /// that lets it pass the check, or null when that digit would have to be ten: the caller takes the next serial.
     /// </summary>
-    public static AccountNumber? Make(int serial, int suffix) => null;
+    public static AccountNumber? Make(int serial, int suffix)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(serial);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(serial, LastSerial);
+        ArgumentOutOfRangeException.ThrowIfNegative(suffix);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(suffix, LastSuffix);
+
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        var start = serial.ToString("D6", invariant);
+        var suffixText = suffix.ToString("D3", invariant);
+
+        // The last digit of the base has the weight 1, so it is what the rest leaves short of a multiple of 11.
+        var check = (11 - WeightedSum(LegacyBankNumber + LegacyBranchNumber + start + "0" + suffixText) % 11) % 11;
+        return check == 10
+            ? null
+            : new AccountNumber(LegacyBankNumber, LegacyBranchNumber, start + (char)('0' + check), suffixText);
+    }
 
     /// <summary>The text of R20.</summary>
     public override string ToString() => $"{Bank}-{Branch}-{Base}-{Suffix}";
