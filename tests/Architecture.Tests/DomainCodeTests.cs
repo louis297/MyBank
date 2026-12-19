@@ -11,7 +11,7 @@ public sealed class DomainCodeTests
     [Test]
     public void A_field_of_a_type_of_its_own_project_that_is_not_domain_code_is_a_failure()
     {
-        using var code = CodeCase.Clean().Add("Core.Ledger", Type(LedgerDomain, "public LedgerStore? Store;"));
+        using var code = CodeCase.Clean().Add("Core.Ledger", ModuleType(LedgerDomain, "public LedgerStore? Store;"));
 
         Assert.That(code.Failures(), Is.EquivalentTo(new[]
         {
@@ -22,7 +22,7 @@ public sealed class DomainCodeTests
     [Test]
     public void A_call_to_a_static_method_of_another_project_that_is_not_domain_code_is_a_failure()
     {
-        using var code = CodeCase.Clean().Add("Core.Accounts", Type(
+        using var code = CodeCase.Clean().Add("Core.Accounts", ModuleType(
             "MyBank.Core.Accounts.Domain", "public decimal Sum() => LedgerStore.Numbers(1, 2.0, 3m, 4m);"));
 
         Assert.That(code.Failures(), Is.EquivalentTo(new[]
@@ -34,7 +34,7 @@ public sealed class DomainCodeTests
     [Test]
     public void A_parameter_of_a_type_of_Platform_is_a_failure()
     {
-        using var code = CodeCase.Clean().Add("Core.Ledger", Type(LedgerDomain, "public void Send(Outbox outbox) { }"));
+        using var code = CodeCase.Clean().Add("Core.Ledger", ModuleType(LedgerDomain, "public void Send(Outbox outbox) { }"));
 
         Assert.That(code.Failures(), Is.EquivalentTo(new[]
         {
@@ -45,7 +45,7 @@ public sealed class DomainCodeTests
     [Test]
     public void An_attribute_of_a_package_is_a_failure()
     {
-        using var code = CodeCase.Clean().Add("Core.Ledger", File(LedgerDomain, "[Marker] public sealed class Case { }"));
+        using var code = CodeCase.Clean().Add("Core.Ledger", ModuleFile(LedgerDomain, "[Marker] public sealed class Case { }"));
 
         Assert.That(code.Failures(), Is.EquivalentTo(new[]
         {
@@ -56,7 +56,7 @@ public sealed class DomainCodeTests
     [Test]
     public void A_type_of_a_package_as_a_generic_argument_is_a_failure()
     {
-        using var code = CodeCase.Clean().Add("Core.Ledger", Type(LedgerDomain, "public List<Widget>? Widgets;"));
+        using var code = CodeCase.Clean().Add("Core.Ledger", ModuleType(LedgerDomain, "public List<Widget>? Widgets;"));
 
         Assert.That(code.Failures(), Is.EquivalentTo(new[]
         {
@@ -67,7 +67,7 @@ public sealed class DomainCodeTests
     [Test]
     public void A_type_of_a_package_named_only_inside_a_lambda_is_a_failure_of_the_type_the_source_wrote()
     {
-        using var code = CodeCase.Clean().Add("Core.Ledger", Type(LedgerDomain, "public Func<object> Make() => () => Widget.Make();"));
+        using var code = CodeCase.Clean().Add("Core.Ledger", ModuleType(LedgerDomain, "public Func<object> Make() => () => Widget.Make();"));
 
         Assert.That(code.Failures(), Is.EquivalentTo(new[]
         {
@@ -78,7 +78,7 @@ public sealed class DomainCodeTests
     [Test]
     public void A_type_nested_in_a_domain_type_is_domain_code()
     {
-        using var code = CodeCase.Clean().Add("Core.Ledger", Type(
+        using var code = CodeCase.Clean().Add("Core.Ledger", ModuleType(
             LedgerDomain, "public sealed class Inner { public LedgerStore? Store; }"));
 
         Assert.That(code.Failures(), Is.EquivalentTo(new[]
@@ -90,7 +90,7 @@ public sealed class DomainCodeTests
     [Test]
     public void A_namespace_below_Domain_is_domain_code()
     {
-        using var code = CodeCase.Clean().Add("Core.Ledger", Type(
+        using var code = CodeCase.Clean().Add("Core.Ledger", ModuleType(
             "MyBank.Core.Ledger.Domain.Postings", "public LedgerStore? Store;"));
 
         Assert.That(code.Failures(), Is.EquivalentTo(new[]
@@ -102,7 +102,7 @@ public sealed class DomainCodeTests
     [Test]
     public void A_namespace_with_Domain_in_the_middle_is_domain_code()
     {
-        using var code = CodeCase.Clean().Add("Channels", Type("MyBank.Channels.Intake.Domain", "public Outbox? Outbox;"));
+        using var code = CodeCase.Clean().Add("Channels", ModuleType("MyBank.Channels.Intake.Domain", "public Outbox? Outbox;"));
 
         Assert.That(code.Failures(), Is.EquivalentTo(new[]
         {
@@ -114,7 +114,7 @@ public sealed class DomainCodeTests
     [TestCase("MyBank.Channels.DomainEvents")]
     public void A_namespace_segment_that_only_starts_with_Domain_is_not_domain_code(string ns)
     {
-        using var code = CodeCase.Clean().Add("Channels", Type(ns, "public Widget? Widget;"));
+        using var code = CodeCase.Clean().Add("Channels", ModuleType(ns, "public Widget? Widget;"));
 
         Assert.That(code.Failures(), Is.Empty);
     }
@@ -122,7 +122,7 @@ public sealed class DomainCodeTests
     [Test]
     public void A_type_that_is_not_domain_code_may_name_anything_of_the_clean_set()
     {
-        using var code = CodeCase.Clean().Add("Core.Ledger", Type("MyBank.Core.Ledger", """
+        using var code = CodeCase.Clean().Add("Core.Ledger", ModuleType("MyBank.Core.Ledger", """
             public Widget? Widget;
             public Outbox? Outbox;
             public LedgerStore? Store;
@@ -136,7 +136,7 @@ public sealed class DomainCodeTests
     [Test]
     public void Domain_code_may_name_what_the_compiler_wrote_into_its_assembly()
     {
-        using var code = CodeCase.Clean().Add("Core.Ledger", Type(LedgerDomain, """
+        using var code = CodeCase.Clean().Add("Core.Ledger", ModuleType(LedgerDomain, """
             public static int Code(string name) => name switch
             {
                 "alpha" => 1, "bravo" => 2, "charlie" => 3, "delta" => 4, "echo" => 5,
