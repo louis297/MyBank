@@ -120,6 +120,16 @@ public sealed class CodeCase : IDisposable
         return (root, record);
     }
 
+    /// <summary>Compiles the case and runs every code check on it. Failures come without source file and line.</summary>
+    public IReadOnlyList<CodeFailure> Failures() => FailuresWithPlaces().Select(failure => failure.WithoutPlace()).ToList();
+
+    /// <summary>Compiles the case and runs every code check on it.</summary>
+    public IReadOnlyList<CodeFailure> FailuresWithPlaces()
+    {
+        var (root, record) = Build();
+        return CodeChecks.All(root, record);
+    }
+
     public void Dispose()
     {
         foreach (var root in _written.Where(Directory.Exists))

@@ -2,7 +2,10 @@ using static MyBank.Architecture.Tests.CaseTree;
 
 namespace MyBank.Architecture.Tests;
 
-/// <summary>SK1 R10: every failure is reported, and the real repository has none.</summary>
+/// <summary>
+/// SK1 R10 and SK4 R11: every failure is reported, and the real repository has none, neither in its project
+/// files nor in its code.
+/// </summary>
 public sealed class RepositoryTests
 {
     [Test]
@@ -22,7 +25,10 @@ public sealed class RepositoryTests
     [Test]
     public void The_real_repository_has_no_failure()
     {
-        var failures = ArchitectureChecks.All(RepositoryRoot.Find());
+        var root = RepositoryRoot.Find();
+        var failures = ArchitectureChecks.All(root)
+            .Concat(CodeChecks.All(root, AssemblyRecord.FromTestAssembly(root)).Select(failure => failure.ToFailure()))
+            .ToList();
 
         Assert.That(failures, Is.Empty, string.Join(Environment.NewLine, failures));
     }
