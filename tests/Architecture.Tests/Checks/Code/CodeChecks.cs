@@ -21,6 +21,7 @@ public static class CodeChecks
             var code = ModuleCode.Read(module, scan.Root);
             found.AddRange(DomainCheck.Run(assembly, code, kinds));
             found.AddRange(ClockCheck.Run(assembly, code));
+            found.AddRange(ServerClockLiteralCheck.Run(assembly, code));
         }
 
         return found.Distinct().ToList();
