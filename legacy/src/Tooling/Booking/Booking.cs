@@ -113,7 +113,7 @@ public static class Booking
     {
         private readonly Dictionary<string, long> _clientIds = [];
         private readonly HashSet<string> _opened = [];
-        private readonly Dictionary<string, Dictionary<string, JsonElement>> _searched = [];
+        private readonly Dictionary<string, Dictionary<string, JsonElement>?> _searched = [];
 
         /// <summary>How many steps were carried out.</summary>
         public int Changes { get; private set; }
@@ -124,18 +124,26 @@ public static class Booking
             foreach (var step in plan.Steps)
             {
                 var state = await Look(step, plan.Date);
-                if (state == StepState.AsPlanned)
+                switch (state)
                 {
-                    continue;
+                    case StepState.AsPlanned:
+                        continue;
+                    case StepState.NotBookedBefore:
+                        throw new ToolingException(
+                            $"Fineract does not hold {Describe(step)}, which the plan opened on an earlier business date: an earlier " +
+                            $"business date was not booked. book stopped before {step.Reference} and sent nothing for it.");
                 }
 
-                await CarryOut(step, plan.Date);
+                await CarryOut(step, plan.Date, state);
                 output.WriteLine(step.Line);
                 Changes++;
             }
         }
 
-        /// <summary>R25: whether Fineract holds a step of the plan of <paramref name="date"/>.</summary>
+        /// <summary>
+        /// R25: whether Fineract holds a step of the plan of <paramref name="date"/>. A look sees only what the plan
+        /// names.
+        /// </summary>
         public async Task<StepState> Look(Step step, DateOnly date)
         {
             switch (step.Kind)
@@ -152,15 +160,24 @@ public static class Booking
                 case StepKind.OpenAccount:
                     if (await ClientIdOf(step.Account!.Customer) is null)
                     {
-                        return StepState.Missing;
+                        return step.Account.Customer.OpenedOn < date ? StepState.NotBookedBefore : StepState.Missing;
                     }
 
-                    return await Read(AccountPath(step)) is null ? StepState.Missing : StepState.AsPlanned;
+                    var opened = await Read(AccountPath(step));
+                    return Json.Long(Json.Property(opened, "status"), "id") switch
+                    {
+                        null when opened is null => StepState.Missing,
+                        100 => StepState.Submitted,
+                        200 => StepState.Approved,
+                        _ => StepState.AsPlanned,
+                    };
                 case StepKind.Close:
-                    var account = await Read(AccountPath(step));
-                    return account is { } closing && Json.Long(Json.Property(closing, "status"), "id") == 600
-                        ? StepState.AsPlanned
-                        : StepState.Missing;
+                    if (await Read(AccountPath(step)) is not { } closing)
+                    {
+                        return StepState.NotBookedBefore;
+                    }
+
+                    return Json.Long(Json.Property(closing, "status"), "id") == 600 ? StepState.AsPlanned : StepState.Missing;
                 default:
                     var number = step.Account!.Number.ToString();
                     if (_opened.Contains(number))
@@ -168,26 +185,46 @@ public static class Booking
                         return StepState.Missing;
                     }
 
-                    if (!_searched.TryGetValue(number, out var entries))
+                    if (await Search(step, date) is not { } entries)
                     {
-                        var page = await Read($"{AccountPath(step)}/transactions/search?fromDate={Text(date)}&toDate={Text(date)}&dateFormat={DateFormat}&locale={Locale}&limit={SearchLimit}");
-                        entries = [];
-                        if (page is { } found && Json.Property(found, "content") is { ValueKind: JsonValueKind.Array } content)
-                        {
-                            foreach (var entry in content.EnumerateArray())
-                            {
-                                if (Json.Text(entry, "externalId") is { } reference)
-                                {
-                                    entries.TryAdd(reference, entry);
-                                }
-                            }
-                        }
-
-                        _searched[number] = entries;
+                        return step.Account.OpenedOn < date ? StepState.NotBookedBefore : StepState.Missing;
                     }
 
                     return entries.ContainsKey(step.Reference) ? StepState.AsPlanned : StepState.Missing;
             }
+        }
+
+        /// <summary>
+        /// R25: one search of an account's transactions of a date, for all of its steps of that date: the entries by
+        /// their external ids, or null when Fineract does not hold the account.
+        /// </summary>
+        private async Task<Dictionary<string, JsonElement>?> Search(Step step, DateOnly date)
+        {
+            var number = step.Account!.Number.ToString();
+            if (_searched.TryGetValue(number, out var known))
+            {
+                return known;
+            }
+
+            var page = await Read($"{AccountPath(step)}/transactions/search?fromDate={Text(date)}&toDate={Text(date)}&dateFormat={DateFormat}&locale={Locale}&limit={SearchLimit}");
+            Dictionary<string, JsonElement>? entries = null;
+            if (page is { } found)
+            {
+                entries = [];
+                if (Json.Property(found, "content") is { ValueKind: JsonValueKind.Array } content)
+                {
+                    foreach (var entry in content.EnumerateArray())
+                    {
+                        if (Json.Text(entry, "externalId") is { } reference)
+                        {
+                            entries.TryAdd(reference, entry);
+                        }
+                    }
+                }
+            }
+
+            _searched[number] = entries;
+            return entries;
         }
 
         /// <summary>Fineract's id of a customer, from this run or from a read; null when Fineract does not hold it.</summary>
@@ -208,8 +245,11 @@ public static class Booking
             return id;
         }
 
-        /// <summary>R26: the requests of a step, with the bodies of the spec.</summary>
-        private async Task CarryOut(Step step, DateOnly date)
+        /// <summary>
+        /// R26: the requests of a step, with the bodies of the spec. An account opened in part gets only the requests
+        /// it still lacks.
+        /// </summary>
+        private async Task CarryOut(Step step, DateOnly date, StepState state)
         {
             var day = Text(date);
             switch (step.Kind)
@@ -233,25 +273,34 @@ public static class Booking
                     body["active"] = true;
                     body["activationDate"] = day;
                     body["submittedOnDate"] = day;
-                    var created = await Write("/clients", body);
-                    _clientIds[customer.Number] = Json.Long(created, "clientId") ?? Json.Long(created, "resourceId")!.Value;
+                    var created = await Write(step, "/clients", body);
+                    _clientIds[customer.Number] = Json.Long(created, "clientId") ?? Json.Long(created, "resourceId")
+                        ?? throw Stopped(step, "POST /clients: Fineract's answer names no clientId.", null);
                     break;
                 case StepKind.OpenAccount:
                     var account = step.Account!;
-                    await Write("/savingsaccounts", new JsonObject
+                    if (state == StepState.Missing)
                     {
-                        ["clientId"] = _clientIds[account.Customer.Number],
-                        ["productId"] = products[account.Product.ShortName],
-                        ["externalId"] = account.Number.ToString(),
-                        ["submittedOnDate"] = day,
-                    });
-                    await Write($"{AccountPath(step)}?command=approve", new JsonObject { ["approvedOnDate"] = day });
-                    await Write($"{AccountPath(step)}?command=activate", new JsonObject { ["activatedOnDate"] = day });
+                        await Write(step, "/savingsaccounts", new JsonObject
+                        {
+                            ["clientId"] = _clientIds[account.Customer.Number],
+                            ["productId"] = products[account.Product.ShortName],
+                            ["externalId"] = account.Number.ToString(),
+                            ["submittedOnDate"] = day,
+                        });
+                    }
+
+                    if (state != StepState.Approved)
+                    {
+                        await Write(step, $"{AccountPath(step)}?command=approve", new JsonObject { ["approvedOnDate"] = day });
+                    }
+
+                    await Write(step, $"{AccountPath(step)}?command=activate", new JsonObject { ["activatedOnDate"] = day });
                     _opened.Add(account.Number.ToString());
                     break;
                 case StepKind.Deposit or StepKind.Withdrawal:
                     var command = step.Kind == StepKind.Deposit ? "deposit" : "withdrawal";
-                    await Write($"{AccountPath(step)}/transactions?command={command}", new JsonObject
+                    await Write(step, $"{AccountPath(step)}/transactions?command={command}", new JsonObject
                     {
                         ["transactionDate"] = day,
                         ["transactionAmount"] = step.Amount!.ToDecimal(),
@@ -260,7 +309,7 @@ public static class Booking
                     });
                     break;
                 case StepKind.Hold:
-                    await Write($"{AccountPath(step)}/transactions?command=holdAmount", new JsonObject
+                    await Write(step, $"{AccountPath(step)}/transactions?command=holdAmount", new JsonObject
                     {
                         ["transactionDate"] = day,
                         ["transactionAmount"] = step.Amount!.ToDecimal(),
@@ -269,14 +318,14 @@ public static class Booking
                     });
                     break;
                 case StepKind.Release:
-                    await Write($"{AccountPath(step)}/transactions/external-id/{step.HoldReference}?command=releaseAmount", new JsonObject
+                    await Write(step, $"{AccountPath(step)}/transactions/external-id/{step.HoldReference}?command=releaseAmount", new JsonObject
                     {
                         ["externalId"] = step.Reference,
                         ["transactionDate"] = day,
                     });
                     break;
                 default:
-                    await Write($"{AccountPath(step)}?command=close", new JsonObject { ["closedOnDate"] = day });
+                    await Write(step, $"{AccountPath(step)}?command=close", new JsonObject { ["closedOnDate"] = day });
                     break;
             }
         }
@@ -293,17 +342,44 @@ public static class Booking
                 _ => throw new InvalidOperationException(),
             };
 
-        /// <summary>Sends one write, once, with the date format and locale beside its dates.</summary>
-        private async Task<JsonElement> Write(string path, JsonObject body)
+        /// <summary>
+        /// R28: sends one write, once, with the date format and locale beside its dates. A refusal or a failure stops
+        /// book, which names the step and, for a refusal, Fineract's error codes. It does not try again.
+        /// </summary>
+        private async Task<JsonElement> Write(Step step, string path, JsonObject body)
         {
             body["dateFormat"] = DateFormat;
             body["locale"] = Locale;
-            return await client.Send(HttpMethod.Post, path, body) switch
+            FineractResult result;
+            try
+            {
+                result = await client.Send(HttpMethod.Post, path, body);
+            }
+            catch (FineractFailure failure)
+            {
+                throw Stopped(step, $"{failure.Message} Whether Fineract carried it out is not known: the next book looks.", failure);
+            }
+
+            return result switch
             {
                 Answer answer => answer.Body,
-                Refusal refusal => throw new ToolingException($"POST {path}: {refusal}"),
+                Refusal refusal => throw Stopped(step, $"POST {path}: {refusal}", null),
                 _ => throw new InvalidOperationException(),
             };
         }
+
+        private static ToolingException Stopped(Step step, string why, Exception? inner) => new(
+            $"book stopped at {step.Reference}, {Describe(step)}. {why}{Environment.NewLine}" +
+            "What it booked before stays. The next book finds it and goes on with the rest.",
+            inner);
+
+        /// <summary>A step in words: its kind and the customer number or account number it concerns.</summary>
+        private static string Describe(Step step) => step.Kind switch
+        {
+            StepKind.OpenCustomer => $"the customer {step.Customer!.Number}",
+            StepKind.OpenAccount => $"the account {step.Account!.Number}",
+            StepKind.Close => $"the closing of the account {step.Account!.Number}",
+            _ => $"the account {step.Account!.Number}",
+        };
     }
 }

@@ -181,13 +181,19 @@ public static class Command
         var bank = new LegacyBank(context);
         var api = bank.Store.Find(PasswordName.Api)
             ?? throw new ToolingException($"The password store {bank.Store.Path} has no api password. start comes first: it makes the password and brings Fineract up.");
+        int changes;
         try
         {
-            await Booking.Run(bank.Client(api), BankInput.Default, context.Output);
+            changes = await Booking.Run(bank.Client(api), BankInput.Default, context.Output);
         }
         catch (FineractFailure failure) when (failure.Kind == FailureKind.Unreachable)
         {
             throw new ToolingException($"{failure.Message} start comes first: it brings Fineract up.", failure);
+        }
+
+        if (changes == 0)
+        {
+            await context.Output.WriteLineAsync("Nothing was changed.");
         }
     }
 
