@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Console;
 
 namespace MyBank.ServiceDefaults;
 
@@ -28,7 +29,19 @@ public static class BankHost
         string name,
         Func<IConfiguration, CancellationToken, Task<StartGate>> check)
     {
-        var app = Build(args, name);
+        WebApplication app;
+        try
+        {
+            app = Build(args, name);
+        }
+        catch (Exception error)
+        {
+            // The host's own logging may be what failed, so this one is made apart from its configuration.
+            using var loggers = LoggerFactory.Create(logging => logging.AddSimpleConsole(Console));
+            loggers.CreateLogger(name).LogCritical("{Host} did not start: {Reason}", name, error.Message);
+            return Failed;
+        }
+
         await using (app)
         {
             var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(name);
@@ -67,6 +80,13 @@ public static class BankHost
         }
     }
 
+    /// <summary>How a host writes its log to the console: one line for each entry, with the time.</summary>
+    private static void Console(SimpleConsoleFormatterOptions console)
+    {
+        console.SingleLine = true;
+        console.TimestampFormat = "yyyy-MM-dd'T'HH:mm:ss.fff ";
+    }
+
     /// <summary>
     /// The host from its configuration alone: its own appsettings.json, environment variables and command-line
     /// arguments (SK3 R11). Plain HTTP, where ASPNETCORE_URLS says.
@@ -85,11 +105,7 @@ public static class BankHost
 
         builder.Logging
             .AddConfiguration(builder.Configuration.GetSection("Logging"))
-            .AddSimpleConsole(console =>
-            {
-                console.SingleLine = true;
-                console.TimestampFormat = "yyyy-MM-dd'T'HH:mm:ss.fff ";
-            });
+            .AddSimpleConsole(Console);
 
         builder.WebHost.UseKestrelCore();
 
