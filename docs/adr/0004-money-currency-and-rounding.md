@@ -3,7 +3,7 @@ title: Money, currency and rounding
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-18
+updated: 2026-12-19
 related:
   - docs/README.md
   - docs/glossary.md
@@ -120,7 +120,7 @@ It does not settle any table or the shape of a posting (CL3), which currencies t
 
 ### Checks and building
 
-39. The architecture test checks points 10 and 25. In every project under `src/` except `Primitives`, it fails on a conversion between `decimal` and `double` or `float`, and on a call to a rounding method of the base class library that takes a `decimal` (`Math.Round`, `decimal.Round`, `decimal.Floor`, `decimal.Ceiling`, `decimal.Truncate` and the like). The full list is kept with the test.
+39. The architecture test checks points 10 and 25. In every project under `src/` except `Primitives`, it fails on a conversion between `decimal` and binary floating point (`double`, `float`, `Half`), and on a call to a rounding method of the base class library that takes a `decimal` (`Math.Round`, `decimal.Round`, `decimal.Floor`, `decimal.Ceiling`, `decimal.Truncate` and the like). A conversion of a `decimal` to an integer type counts as rounding: it cuts the fraction, or rounds a half to even, without saying so. The full list is kept with the test, and is written out in the SK4 spec.
 40. The script tests of ADR 0002 point 31 check point 14. The test that compares each `DbContext`'s model with the database also checks that every column mapped from `Money`, `Currency` or `UnroundedAmount` has the type of point 12 or point 19.
 41. The tests of `Primitives` use currencies with no, two and three decimal places. A test of a rule about amounts does not assume two.
 42. `Currency` and `Money` are built by the first spec that carries an amount: CH2 or CL3, whichever is built first. `UnroundedAmount` and rounding are built by PE2, and the split of point 31 by the first spec that needs it.
@@ -148,7 +148,7 @@ What it costs:
 - Adding a currency is a code change and a deploy.
 - The first consumer's adapter has to turn amounts from strings into numbers and back. A payment instruction with a fraction of a cent is refused where the consumer may have expected it to be accepted.
 - A backend amount that does not fit stops the adapter for that item. That is deliberate, and it is more work than rounding would be.
-- The architecture test forbids the rounding methods outside `Primitives`, harmless uses included.
+- The architecture test forbids the rounding methods outside `Primitives`, and the conversion of a `decimal` to an integer, harmless uses included.
 
 What is left open or is weaker than it looks:
 
