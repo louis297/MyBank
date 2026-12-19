@@ -36,7 +36,7 @@ public static class ReferenceLoad
         {
             if (reading[PieceKind.Setting, name] is { State: PieceState.Different, Settable: true })
             {
-                await Write(client, HttpMethod.Put, $"/configurations/name/{name}", new JsonObject { ["enabled"] = true });
+                await Write(client, HttpMethod.Put, $"/configurations/name/{name}", new JsonObject { ["enabled"] = true }, $"the setting {name}");
                 Changed($"Switched on the setting {name}.");
             }
         }
@@ -44,14 +44,14 @@ public static class ReferenceLoad
         if (reading[PieceKind.Currencies, ReferenceReader.CurrenciesKey].State == PieceState.Different)
         {
             var codes = CurrencyTable.All.Select(currency => currency.Code).ToArray();
-            await Write(client, HttpMethod.Put, "/currencies", new JsonObject { ["currencies"] = new JsonArray([.. codes.Select(code => JsonValue.Create(code))]) });
+            await Write(client, HttpMethod.Put, "/currencies", new JsonObject { ["currencies"] = new JsonArray([.. codes.Select(code => JsonValue.Create(code))]) }, "the selection of currencies");
             Changed($"Selected the currencies {string.Join(" and ", codes)}.");
         }
 
         var glIds = Ids(reading, PieceKind.GlAccount);
         foreach (var account in ReferenceData.GlAccounts.Where(account => IsMissing(reading, PieceKind.GlAccount, account.Code)))
         {
-            glIds[account.Code] = await Create(client, "/glaccounts", new JsonObject
+            glIds[account.Code] = await Create(client, "/glaccounts", $"the GL account {account.Code}", new JsonObject
             {
                 ["glCode"] = account.Code,
                 ["name"] = account.Name,
@@ -65,7 +65,7 @@ public static class ReferenceLoad
         var componentIds = Ids(reading, PieceKind.TaxComponent);
         foreach (var component in ReferenceData.TaxComponents.Where(component => IsMissing(reading, PieceKind.TaxComponent, component.Name)))
         {
-            componentIds[component.Name] = await Create(client, "/taxes/component", new JsonObject
+            componentIds[component.Name] = await Create(client, "/taxes/component", $"the tax component {component.Name}", new JsonObject
             {
                 ["name"] = component.Name,
                 ["percentage"] = component.Percentage,
@@ -81,7 +81,7 @@ public static class ReferenceLoad
         var groupIds = Ids(reading, PieceKind.TaxGroup);
         foreach (var group in ReferenceData.TaxGroups.Where(group => IsMissing(reading, PieceKind.TaxGroup, group.Name)))
         {
-            groupIds[group.Name] = await Create(client, "/taxes/group", new JsonObject
+            groupIds[group.Name] = await Create(client, "/taxes/group", $"the tax group {group.Name}", new JsonObject
             {
                 ["name"] = group.Name,
                 ["taxComponents"] = new JsonArray(new JsonObject
@@ -122,7 +122,7 @@ public static class ReferenceLoad
             }
 
             body["locale"] = Locale;
-            await Create(client, "/savingsproducts", body);
+            await Create(client, "/savingsproducts", $"the product {product.ShortName}", body);
             Changed($"Created the product {product.ShortName}, {product.Name}.");
         }
 
@@ -161,19 +161,40 @@ public static class ReferenceLoad
     private static string Date(DateOnly date) => date.ToString(DateFormat, CultureInfo.InvariantCulture);
 
     /// <summary>Sends one create and gives back the id of what it created.</summary>
-    private static async Task<long> Create(FineractClient client, string path, JsonObject body)
+    private static async Task<long> Create(FineractClient client, string path, string piece, JsonObject body)
     {
-        var answer = await Write(client, HttpMethod.Post, path, body);
+        var answer = await Write(client, HttpMethod.Post, path, body, piece);
         return answer.TryGetProperty("resourceId", out var id) && id.ValueKind == JsonValueKind.Number && id.TryGetInt64(out var value)
             ? value
-            : throw new ToolingException($"POST {path}: Fineract's answer names no resourceId.");
+            : throw Stopped(piece, $"POST {path}: Fineract's answer names no resourceId.", null);
     }
 
-    private static async Task<JsonElement> Write(FineractClient client, HttpMethod method, string path, JsonObject body) =>
-        await client.Send(method, path, body) switch
+    /// <summary>
+    /// R15: sends one write, once. A refusal or a failure stops the load and names the piece it was writing and,
+    /// for a refusal, Fineract's error codes. What was created before it stays.
+    /// </summary>
+    private static async Task<JsonElement> Write(FineractClient client, HttpMethod method, string path, JsonObject body, string piece)
+    {
+        FineractResult result;
+        try
+        {
+            result = await client.Send(method, path, body);
+        }
+        catch (FineractFailure failure)
+        {
+            throw Stopped(piece, failure.Message, failure);
+        }
+
+        return result switch
         {
             Answer answer => answer.Body,
-            Refusal refusal => throw new ToolingException($"{method.Method} {path}: {refusal}"),
+            Refusal refusal => throw Stopped(piece, $"{method.Method} {path}: {refusal}", null),
             _ => throw new InvalidOperationException(),
         };
+    }
+
+    private static ToolingException Stopped(string piece, string why, Exception? inner) => new(
+        $"The load stopped while it wrote {piece}. {why}{Environment.NewLine}" +
+        "What it created before stays. The next load finds it and goes on with the rest.",
+        inner);
 }
