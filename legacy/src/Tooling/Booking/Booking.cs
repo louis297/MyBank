@@ -58,6 +58,26 @@ public static class Booking
         return booking.Changes;
     }
 
+    /// <summary>
+    /// R33: the looks of R25 at every step of the plan of Fineract's business date, made by the code of book, which
+    /// write nothing. For the live checks.
+    /// </summary>
+    internal static async Task<IReadOnlyList<(Step Step, StepLook Look)>> LookAt(FineractClient client, BankInput input)
+    {
+        var date = await ReadBusinessDate(client);
+        var products = await ReadProducts(client);
+        var paymentType = await ReadPaymentType(client) ?? 0;
+        var plan = Generator.PlanOf(input, date);
+        var booking = new Book(client, products, paymentType, TextWriter.Null);
+        var looks = new List<(Step, StepLook)>();
+        foreach (var step in plan.Steps)
+        {
+            looks.Add((step, await booking.Look(step, plan.Date)));
+        }
+
+        return looks;
+    }
+
     /// <summary>R23: the last step of the latest plan, of those given, that has a step; null when none has one.</summary>
     public static (DateOnly Date, Step Step)? LastStepBefore(IEnumerable<Plan> plansBefore) =>
         plansBefore.LastOrDefault(plan => plan.Steps.Count > 0) is { } plan ? (plan.Date, plan.Steps[^1]) : null;
@@ -66,7 +86,7 @@ public static class Booking
     private static ToolingException Refused(string why) => new($"{why} Nothing was written.");
 
     /// <summary>R22: Fineract's business date. A Fineract that has none is refused: book never sets or moves it.</summary>
-    private static async Task<DateOnly> ReadBusinessDate(FineractClient client)
+    internal static async Task<DateOnly> ReadBusinessDate(FineractClient client)
     {
         var dates = await Get(client, "/businessdate");
         var entry = dates.ValueKind == JsonValueKind.Array
@@ -76,7 +96,7 @@ public static class Booking
             ?? throw Refused("Fineract has no business date. book books the business date Fineract has, and never sets or moves one.");
     }
 
-    private static async Task<Dictionary<string, long>> ReadProducts(FineractClient client)
+    internal static async Task<Dictionary<string, long>> ReadProducts(FineractClient client)
     {
         var products = await Get(client, "/savingsproducts");
         if (products.ValueKind != JsonValueKind.Array)
@@ -89,7 +109,7 @@ public static class Booking
             .ToDictionary(product => Json.Text(product, "shortName")!, product => Json.Long(product, "id")!.Value);
     }
 
-    private static async Task<long?> ReadPaymentType(FineractClient client)
+    internal static async Task<long?> ReadPaymentType(FineractClient client)
     {
         var types = await Get(client, "/paymenttypes");
         return types.ValueKind == JsonValueKind.Array
