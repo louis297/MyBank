@@ -13,10 +13,13 @@ public static class CodeChecks
         var (failures, assemblies) = AssemblyCheck.Run(scan, record);
         var found = new List<CodeFailure>(failures);
 
+        var kinds = new TypeKinds(assemblies);
         using var reading = new AssemblyReading(assemblies);
         foreach (var assembly in assemblies)
         {
             using var module = reading.Open(assembly);
+            var code = ModuleCode.Read(module, scan.Root);
+            found.AddRange(DomainCheck.Run(assembly, code, kinds));
         }
 
         return found.Distinct().ToList();
