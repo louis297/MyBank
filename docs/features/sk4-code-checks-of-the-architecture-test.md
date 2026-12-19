@@ -199,8 +199,8 @@ These are not failures:
 
 ### R4 Domain code and I/O
 
-- A domain type that names each of these is a failure, one case each: `System.IO.File`, `System.IO.Stream`, `System.IO.Compression.GZipStream`, `System.Net.Http.HttpClient`, `System.Net.IPAddress`, `System.Data.Common.DbConnection`, `System.Console`, `System.Diagnostics.Process`.
-- The same eight in a type of `Core.Ledger` that is not domain code are not failures.
+- A domain type that names each of these is a failure, one case each: `System.IO.File`, `System.IO.Stream`, `System.IO.Compression.GZipStream`, `System.Net.Http.HttpClient`, `System.Net.IPAddress`, `System.Data.Common.DbConnection`, `System.Console`, `System.Diagnostics.Process`, and `System.IO.IOException` named only by a `catch` clause.
+- The same nine in a type of `Core.Ledger` that is not domain code are not failures.
 - A domain type that names `System.Text.StringBuilder`, `System.Threading.Tasks.Task` and `System.Diagnostics.Debug` is not a failure. Neither is a domain type with an iterator, for which the compiler names `System.Environment`.
 
 ### R5 The operating system's clock
