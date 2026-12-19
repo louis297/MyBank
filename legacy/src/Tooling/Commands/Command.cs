@@ -91,7 +91,19 @@ public static class Command
         bank.MakePasswords();
         await bank.StartDatabaseServer(createDatabases: true);
         await bank.StartFineract();
-        throw new ToolingException("Checking the credential is not built yet.");
+        await bank.EnsureCredential();
+        await Finish(context, bank);
+    }
+
+    /// <summary>Writes what was changed, or that nothing was, and then the base address of the API (R22, R26).</summary>
+    private static async Task Finish(ToolingContext context, LegacyBank bank)
+    {
+        if (bank.Changes == 0)
+        {
+            await context.Output.WriteLineAsync("Nothing was changed.");
+        }
+
+        await context.Output.WriteLineAsync(FineractAddress.Api.AbsoluteUri);
     }
 
     private static async Task Stop(ToolingContext context)

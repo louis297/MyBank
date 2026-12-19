@@ -1,16 +1,21 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace MyBank.Legacy.Tooling;
 
 /// <summary>
 /// The steps <c>start</c> and <c>restore</c> share (LG1 R22 to R25): the database server, Fineract, the credential.
-/// Each step that changes something adds a line to <see cref="Changes"/>.
+/// Each step that changes something writes a line to the output as soon as it is done (LG1 R19).
 /// </summary>
 public sealed class LegacyBank
 {
     public static readonly string[] DatabaseNames = ["fineract_tenants", "fineract_default"];
 
     private const string Role = "fineract";
+    private const string ApiUser = "mifos";
+
+    /// <summary>The password Fineract's image gives every user, which everyone knows.</summary>
+    private const string ImagePassword = "password";
 
     private static readonly TimeSpan ReadyInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan ReadyLimit = TimeSpan.FromSeconds(600);
@@ -25,8 +30,8 @@ public sealed class LegacyBank
 
     public PasswordStore Store { get; }
 
-    /// <summary>What was changed, one line each, in order.</summary>
-    public List<string> Changes { get; } = [];
+    /// <summary>How many things were changed.</summary>
+    public int Changes { get; private set; }
 
     /// <summary>Compose with the store's database password, made first if the store lacks it.</summary>
     public Compose Compose => new(_context.Docker, _context.LegacyFolder, Store.Get(PasswordName.Database));
@@ -39,7 +44,7 @@ public sealed class LegacyBank
             if (Store.Find(name) is null)
             {
                 Store.Get(name);
-                Changes.Add($"Made the {name.ToString().ToLowerInvariant()} password and wrote it to {Store.Path}.");
+                Changed($"Made the {name.ToString().ToLowerInvariant()} password and wrote it to {Store.Path}.");
             }
         }
     }
@@ -61,7 +66,7 @@ public sealed class LegacyBank
         foreach (var name in DatabaseNames.Where(name => !present.Contains(name)))
         {
             await Compose.Require($"Creating the database {name}", Exec("createdb", "-U", Role, "-O", Role, name));
-            Changes.Add($"Created the empty database {name}.");
+            Changed($"Created the empty database {name}.");
         }
     }
 
@@ -115,6 +120,103 @@ public sealed class LegacyBank
             return false;
         }
     }
+
+    /// <summary>
+    /// R25: signs in as mifos with the store's api password. When Fineract refuses it and accepts the image's
+    /// credential, the image's passwords are replaced: every other user gets a password made at random and kept
+    /// nowhere, then mifos gets the store's, and a sign-in shows that it holds.
+    /// </summary>
+    public async Task EnsureCredential()
+    {
+        var api = Store.Get(PasswordName.Api);
+        if (await SignsIn(api))
+        {
+            return;
+        }
+
+        if (!await SignsIn(ImagePassword))
+        {
+            throw new ToolingException(
+                "Fineract refused both the password store's api password and the image's. Its data were made with another " +
+                "password store. remove and then start give a Fineract the store fits.");
+        }
+
+        var image = Client(ImagePassword);
+        var users = Answered(await image.Send(HttpMethod.Get, "/users"), "Listing Fineract's users").Body;
+        var mifosId = (int?)null;
+        var kept = new HashSet<string>(StringComparer.Ordinal) { api, Store.Get(PasswordName.Database) };
+        foreach (var user in users.EnumerateArray())
+        {
+            var id = user.GetProperty("id").GetInt32();
+            var name = user.GetProperty("username").GetString();
+            if (name == ApiUser)
+            {
+                mifosId = id;
+                continue;
+            }
+
+            string password;
+            do
+            {
+                password = PasswordMaker.Make(_context.Random);
+            }
+            while (!kept.Add(password));
+
+            await SetPassword(image, id, password, $"Giving the user {name} a new password");
+            Changed($"Gave Fineract's user {name} a password made at random and kept nowhere.");
+        }
+
+        if (mifosId is not { } mifos)
+        {
+            throw new ToolingException($"Fineract lists no user {ApiUser}.");
+        }
+
+        await SetPassword(image, mifos, api, $"Giving the user {ApiUser} the store's api password");
+        if (!await SignsIn(api))
+        {
+            throw new ToolingException($"Fineract refused the store's api password after it was given to {ApiUser}.");
+        }
+
+        Changed($"Gave Fineract's user {ApiUser} the password store's api password.");
+    }
+
+    private void Changed(string line)
+    {
+        _context.Output.WriteLine(line);
+        Changes++;
+    }
+
+    /// <summary>A client of Fineract's API as mifos with the given password.</summary>
+    public FineractClient Client(string password) =>
+        new(_context.Network, _context.Time, FineractAddress.Api, FineractAddress.Tenant, ApiUser, password);
+
+    private async Task<bool> SignsIn(string password)
+    {
+        var body = new JsonObject { ["username"] = ApiUser, ["password"] = password };
+        try
+        {
+            // The answer's body is not kept: it holds the credential.
+            Answered(await Client(password).Send(HttpMethod.Post, "/authentication", body, holdsPassword: true), "Signing in");
+            return true;
+        }
+        catch (FineractFailure failure) when (failure.Kind == FailureKind.CredentialRefused)
+        {
+            return false;
+        }
+    }
+
+    private static async Task SetPassword(FineractClient client, int id, string password, string what)
+    {
+        var body = new JsonObject { ["password"] = password, ["repeatPassword"] = password };
+        Answered(await client.Send(HttpMethod.Put, $"/users/{id}", body, holdsPassword: true), what);
+    }
+
+    private static Answer Answered(FineractResult result, string what) => result switch
+    {
+        Answer answer => answer,
+        Refusal refusal => throw new ToolingException($"{what}: {refusal}"),
+        _ => throw new InvalidOperationException(),
+    };
 
     /// <summary>The names of the databases the server has.</summary>
     public async Task<HashSet<string>> ListDatabases()
