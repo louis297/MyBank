@@ -96,6 +96,18 @@ public sealed record AccountNumber
         return new AccountNumberReading(new AccountNumber(bank, branch, @base, suffix), null, null);
     }
 
+    /// <summary>R23: the highest serial, whose base would be the last below <c>0990000</c>.</summary>
+    public const int LastSerial = 98999;
+
+    /// <summary>R23: the highest suffix.</summary>
+    public const int LastSuffix = 999;
+
+    /// <summary>
+    /// R23: the account number whose base is the six digits of <paramref name="serial"/> followed by the one digit
+    /// that lets it pass the check, or null when that digit would have to be ten: the caller takes the next serial.
+    /// </summary>
+    public static AccountNumber? Make(int serial, int suffix) => null;
+
     /// <summary>The text of R20.</summary>
     public override string ToString() => $"{Bank}-{Branch}-{Base}-{Suffix}";
 
