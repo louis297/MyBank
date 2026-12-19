@@ -47,7 +47,7 @@ public static class Booking
         var plans = Generator.Plans(input).TakeWhile(plan => plan.Date <= date).ToList();
         var booking = new Book(client, products, paymentTypeId, output);
         if (LastStepBefore(plans.Take(plans.Count - 1)) is { } before
-            && await booking.Look(before.Step, before.Date) != StepState.AsPlanned)
+            && (await booking.Look(before.Step, before.Date)).State != StepState.AsPlanned)
         {
             throw Refused(
                 $"The business date {Text(before.Date)} was not booked: Fineract does not hold its last step, {before.Step.Line}. " +
@@ -113,7 +113,7 @@ public static class Booking
     {
         private readonly Dictionary<string, long> _clientIds = [];
         private readonly HashSet<string> _opened = [];
-        private readonly Dictionary<string, Dictionary<string, JsonElement>?> _searched = [];
+        private readonly Dictionary<string, Searched?> _searched = [];
 
         /// <summary>How many steps were carried out.</summary>
         public int Changes { get; private set; }
@@ -123,8 +123,8 @@ public static class Booking
         {
             foreach (var step in plan.Steps)
             {
-                var state = await Look(step, plan.Date);
-                switch (state)
+                var look = await Look(step, plan.Date);
+                switch (look.State)
                 {
                     case StepState.AsPlanned:
                         continue;
@@ -132,73 +132,150 @@ public static class Booking
                         throw new ToolingException(
                             $"Fineract does not hold {Describe(step)}, which the plan opened on an earlier business date: an earlier " +
                             $"business date was not booked. book stopped before {step.Reference} and sent nothing for it.");
+                    case StepState.Different:
+                        var difference = look.Difference!;
+                        throw new ToolingException(
+                            $"Fineract holds something other than the plan at {step.Reference}, {Describe(step)} ({step.Line}). " +
+                            $"{difference.Field}: the plan gives {difference.Ruled}, Fineract holds {difference.Held}.{Environment.NewLine}" +
+                            "book sent nothing more, and never changes, undoes or reverses what Fineract holds. What it booked before " +
+                            "stays. The bank is rebuilt, not kept: remove, start, load and the business dates again.");
                 }
 
-                await CarryOut(step, plan.Date, state);
+                await CarryOut(step, plan.Date, look.State);
                 output.WriteLine(step.Line);
                 Changes++;
             }
         }
 
         /// <summary>
-        /// R25: whether Fineract holds a step of the plan of <paramref name="date"/>. A look sees only what the plan
-        /// names.
+        /// R25: whether Fineract holds a step of the plan of <paramref name="date"/>, by the look of its kind. A look
+        /// sees only what the plan names, and compares the fields of the spec.
         /// </summary>
-        public async Task<StepState> Look(Step step, DateOnly date)
+        public async Task<StepLook> Look(Step step, DateOnly date)
         {
             switch (step.Kind)
             {
                 case StepKind.OpenCustomer:
-                    var customer = await Read($"/clients/external-id/{step.Customer!.Number}");
-                    if (customer is not { } held)
+                    var planned = step.Customer!;
+                    if (await Read($"/clients/external-id/{planned.Number}") is not { } customer)
                     {
-                        return StepState.Missing;
+                        return StepLook.Missing;
                     }
 
-                    _clientIds[step.Customer.Number] = Json.Long(held, "id")!.Value;
-                    return StepState.AsPlanned;
+                    var person = planned.Kind == CustomerKind.Person;
+                    var fields = new Fields(customer);
+                    fields.Long("legalForm.id", person ? 1 : 2);
+                    if (person)
+                    {
+                        fields.Text("firstname", planned.GivenName!);
+                        fields.Text("lastname", planned.FamilyName!);
+                    }
+                    else
+                    {
+                        fields.Text("fullname", planned.FullName!);
+                    }
+
+                    fields.Bool("active", true);
+                    fields.Date("activationDate", date);
+                    fields.Long("officeId", ReferenceData.OfficeId);
+                    if (fields.Found is null && Json.Long(customer, "id") is { } id)
+                    {
+                        _clientIds[planned.Number] = id;
+                    }
+
+                    return fields.Look;
                 case StepKind.OpenAccount:
-                    if (await ClientIdOf(step.Account!.Customer) is null)
+                    if (await ClientIdOf(step.Account!.Customer) is not { } clientId)
                     {
-                        return step.Account.Customer.OpenedOn < date ? StepState.NotBookedBefore : StepState.Missing;
+                        return step.Account.Customer.OpenedOn < date ? StepLook.NotBookedBefore : StepLook.Missing;
                     }
 
-                    var opened = await Read(AccountPath(step));
-                    return Json.Long(Json.Property(opened, "status"), "id") switch
+                    if (await Read(AccountPath(step)) is not { } account)
                     {
-                        null when opened is null => StepState.Missing,
-                        100 => StepState.Submitted,
-                        200 => StepState.Approved,
-                        _ => StepState.AsPlanned,
+                        return StepLook.Missing;
+                    }
+
+                    var opened = new Fields(account);
+                    opened.Long("clientId", clientId);
+                    opened.Long("savingsProductId", products[step.Account.Product.ShortName]);
+                    if (opened.Found is not null)
+                    {
+                        return opened.Look;
+                    }
+
+                    return Json.Long(Json.Property(account, "status"), "id") switch
+                    {
+                        300 => StepLook.AsPlanned,
+                        100 => new StepLook(StepState.Submitted),
+                        200 => new StepLook(StepState.Approved),
+                        _ => Fields.Different("status.id", "300", Json.Held(Json.Property(account, "status"), "id")),
                     };
                 case StepKind.Close:
                     if (await Read(AccountPath(step)) is not { } closing)
                     {
-                        return StepState.NotBookedBefore;
+                        return StepLook.NotBookedBefore;
                     }
 
-                    return Json.Long(Json.Property(closing, "status"), "id") == 600 ? StepState.AsPlanned : StepState.Missing;
+                    var status = Json.Long(Json.Property(closing, "status"), "id");
+                    if (status == 300)
+                    {
+                        return StepLook.Missing;
+                    }
+
+                    var closed = new Fields(closing);
+                    closed.Long("status.id", 600);
+                    closed.Date("timeline.closedOnDate", date);
+                    return closed.Look;
                 default:
                     var number = step.Account!.Number.ToString();
                     if (_opened.Contains(number))
                     {
-                        return StepState.Missing;
+                        return StepLook.Missing;
                     }
 
-                    if (await Search(step, date) is not { } entries)
+                    if (await Search(step, date) is not { } searched)
                     {
-                        return step.Account.OpenedOn < date ? StepState.NotBookedBefore : StepState.Missing;
+                        return step.Account.OpenedOn < date ? StepLook.NotBookedBefore : StepLook.Missing;
                     }
 
-                    return entries.ContainsKey(step.Reference) ? StepState.AsPlanned : StepState.Missing;
+                    if (searched.Total > searched.Entries.Count + searched.WithoutReference)
+                    {
+                        return Fields.Different(
+                            "total",
+                            $"no more than the {(searched.Entries.Count + searched.WithoutReference).ToString(CultureInfo.InvariantCulture)} entries the answer gives",
+                            searched.Total.ToString(CultureInfo.InvariantCulture));
+                    }
+
+                    if (!searched.Entries.TryGetValue(step.Reference, out var entry))
+                    {
+                        return StepLook.Missing;
+                    }
+
+                    var transaction = new Fields(entry);
+                    transaction.Text("transactionType.code", CodeOf(step.Kind));
+                    transaction.Decimal("amount", step.Amount!.ToDecimal(), step.Amount.Text);
+                    transaction.Bool("reversed", false);
+                    return transaction.Look;
             }
         }
 
+        /// <summary>R25: Fineract's code of the transaction a step makes.</summary>
+        private static string CodeOf(StepKind kind) => "savingsAccountTransactionType." + kind switch
+        {
+            StepKind.Deposit => "deposit",
+            StepKind.Withdrawal => "withdrawal",
+            StepKind.Hold => "onHold",
+            _ => "release",
+        };
+
+        /// <summary>What the search of an account's transactions of a date gave.</summary>
+        private sealed record Searched(Dictionary<string, JsonElement> Entries, int WithoutReference, long Total);
+
         /// <summary>
-        /// R25: one search of an account's transactions of a date, for all of its steps of that date: the entries by
-        /// their external ids, or null when Fineract does not hold the account.
+        /// R25: one search of an account's transactions of a date, for all of its steps of that date, or null when
+        /// Fineract does not hold the account.
         /// </summary>
-        private async Task<Dictionary<string, JsonElement>?> Search(Step step, DateOnly date)
+        private async Task<Searched?> Search(Step step, DateOnly date)
         {
             var number = step.Account!.Number.ToString();
             if (_searched.TryGetValue(number, out var known))
@@ -207,24 +284,27 @@ public static class Booking
             }
 
             var page = await Read($"{AccountPath(step)}/transactions/search?fromDate={Text(date)}&toDate={Text(date)}&dateFormat={DateFormat}&locale={Locale}&limit={SearchLimit}");
-            Dictionary<string, JsonElement>? entries = null;
+            Searched? searched = null;
             if (page is { } found)
             {
-                entries = [];
+                var entries = new Dictionary<string, JsonElement>();
+                var without = 0;
                 if (Json.Property(found, "content") is { ValueKind: JsonValueKind.Array } content)
                 {
                     foreach (var entry in content.EnumerateArray())
                     {
-                        if (Json.Text(entry, "externalId") is { } reference)
+                        if (Json.Text(entry, "externalId") is not { } reference || !entries.TryAdd(reference, entry))
                         {
-                            entries.TryAdd(reference, entry);
+                            without++;
                         }
                     }
                 }
+
+                searched = new Searched(entries, without, Json.Long(found, "total") ?? 0);
             }
 
-            _searched[number] = entries;
-            return entries;
+            _searched[number] = searched;
+            return searched;
         }
 
         /// <summary>Fineract's id of a customer, from this run or from a read; null when Fineract does not hold it.</summary>
@@ -381,5 +461,82 @@ public static class Booking
             StepKind.Close => $"the closing of the account {step.Account!.Number}",
             _ => $"the account {step.Account!.Number}",
         };
+    }
+
+    /// <summary>
+    /// The fields of one element of Fineract's answer, compared with what the plan gives in order. The first that
+    /// differs is kept. A field is named by its path, as <c>legalForm.id</c>.
+    /// </summary>
+    private sealed class Fields(JsonElement held)
+    {
+        public Difference? Found { get; private set; }
+
+        /// <summary>As planned when no field differed, different otherwise.</summary>
+        public StepLook Look => Found is null ? StepLook.AsPlanned : new StepLook(StepState.Different, Found);
+
+        public static StepLook Different(string field, string planned, string held) =>
+            new(StepState.Different, new Difference(field, planned, held));
+
+        public void Long(string path, long planned)
+        {
+            var (parent, name) = Find(path);
+            if (Json.Long(parent, name) != planned)
+            {
+                Add(path, planned.ToString(CultureInfo.InvariantCulture), parent, name);
+            }
+        }
+
+        public void Text(string path, string planned)
+        {
+            var (parent, name) = Find(path);
+            if (Json.Text(parent, name) != planned)
+            {
+                Add(path, planned, parent, name);
+            }
+        }
+
+        public void Bool(string path, bool planned)
+        {
+            var (parent, name) = Find(path);
+            if (Json.Bool(parent, name) != planned)
+            {
+                Add(path, planned ? "true" : "false", parent, name);
+            }
+        }
+
+        public void Date(string path, DateOnly planned)
+        {
+            var (parent, name) = Find(path);
+            if (Json.Date(parent, name) != planned)
+            {
+                Add(path, planned.ToString(DateFormat, CultureInfo.InvariantCulture), parent, name);
+            }
+        }
+
+        /// <summary>R26: an amount is read as a decimal from its text, exactly.</summary>
+        public void Decimal(string path, decimal planned, string plannedText)
+        {
+            var (parent, name) = Find(path);
+            if (Json.Decimal(parent, name) != planned)
+            {
+                Add(path, plannedText, parent, name);
+            }
+        }
+
+        private void Add(string path, string planned, JsonElement? parent, string name) =>
+            Found ??= new Difference(path, planned, Json.Held(parent, name));
+
+        /// <summary>The element that holds the last name of the path, and that name.</summary>
+        private (JsonElement? Parent, string Name) Find(string path)
+        {
+            var names = path.Split('.');
+            JsonElement? parent = held;
+            foreach (var name in names[..^1])
+            {
+                parent = Json.Property(parent, name);
+            }
+
+            return (parent, names[^1]);
+        }
     }
 }

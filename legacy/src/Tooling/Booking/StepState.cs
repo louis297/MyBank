@@ -17,4 +17,20 @@ public enum StepState
 
     /// <summary>Fineract does not hold an account or a customer that the plan opened on an earlier business date.</summary>
     NotBookedBefore,
+
+    /// <summary>Fineract holds something under the step's name that is neither missing nor as planned (R27).</summary>
+    Different,
+}
+
+/// <summary>
+/// LG3 R25, R27: the state of a step and, for a different step, the first field that differs, with what the plan
+/// gives and what Fineract holds.
+/// </summary>
+public sealed record StepLook(StepState State, Difference? Difference = null)
+{
+    public static readonly StepLook AsPlanned = new(StepState.AsPlanned);
+
+    public static readonly StepLook Missing = new(StepState.Missing);
+
+    public static readonly StepLook NotBookedBefore = new(StepState.NotBookedBefore);
 }
