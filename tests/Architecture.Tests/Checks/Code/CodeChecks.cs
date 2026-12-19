@@ -7,5 +7,18 @@ public static class CodeChecks
     /// Runs every code check on the repository at <paramref name="root"/>, reading each project's assembly where
     /// <paramref name="record"/> says it is, and returns every failure found.
     /// </summary>
-    public static IReadOnlyList<CodeFailure> All(string root, IReadOnlyDictionary<string, string> record) => [];
+    public static IReadOnlyList<CodeFailure> All(string root, IReadOnlyDictionary<string, string> record)
+    {
+        var scan = RepositoryScan.Read(root);
+        var (failures, assemblies) = AssemblyCheck.Run(scan, record);
+        var found = new List<CodeFailure>(failures);
+
+        using var reading = new AssemblyReading(assemblies);
+        foreach (var assembly in assemblies)
+        {
+            using var module = reading.Open(assembly);
+        }
+
+        return found.Distinct().ToList();
+    }
 }
