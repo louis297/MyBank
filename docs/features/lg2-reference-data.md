@@ -1,9 +1,9 @@
 ---
 title: "LG2: Reference data"
-status: draft
+status: accepted
 language: en
 created: 2026-12-19
-updated: 2026-12-19
+updated: 2026-12-20
 related:
   - docs/README.md
   - docs/glossary.md
@@ -129,7 +129,7 @@ What the load checks and does not change (R10).
 |---|---|---|---|
 | R11 | **The verb.** The command of LG1 R19 gets a sixth verb, `load`, with no argument: `dotnet run --project legacy/src/Tooling -- load`. Its exit codes and its two outputs are those of LG1 R19. It uses the client as LG1 R15 says. It does not start Fineract and makes no password: when Fineract cannot be reached, or the password store has no `api` password, it fails and says that `start` comes first. The load is one operation of the tooling, which the verb calls, so that the command of LG4 can call it too. | LG roadmap, item LG2 | Tests |
 | R12 | **Reading comes first.** The load reads all it needs before it writes anything: `GET /configurations`, `/workingdays`, `/offices`, `/holidays?officeId=1`, `/currencies`, `/glaccounts`, `/taxes/component`, `/taxes/group` and `/savingsproducts`, and `GET /savingsproducts/{id}` for each product it found by its key. From these it says of every piece whether it is as ruled, missing or different. | Principle 2 of the roadmap | Tests |
-| R13 | **A different Fineract is refused.** When a piece is different, the load writes nothing and exits with `1`. It reports every difference, not only the first: the piece by its key, the field, what the rule gives and what Fineract holds. A key that Fineract holds twice is a difference. So is a checked setting of R10 that is not as the image brings it. The load never changes a GL account, a tax component, a tax group or a product that exists: the bank is rebuilt, not kept, and the way on is `remove`, `start` and `load`. | LG roadmap, principle 2 | Tests |
+| R13 | **A different Fineract is refused.** When a piece is different, the load writes nothing and exits with `1`. It reports every difference, not only the first: the piece by its key, the field, what the rule gives and what Fineract holds. A key that Fineract holds twice is a difference. So is a checked setting of R10 that is not as the image brings it. The selection of currencies and `enable-business-date` are not refused when they differ: the load sets them (R14). The load never changes a GL account, a tax component, a tax group or a product that exists: the bank is rebuilt, not kept, and the way on is `remove`, `start` and `load`. | LG roadmap, principle 2 | Tests |
 | R14 | **Writing what is missing.** When nothing is different, the load writes in this order, and only where needed: it switches `enable-business-date` on, if it is off; it selects the two currencies, if the selection is not exactly these two; then it creates each missing GL account, in the order of R3's table, NZD first; each missing tax component; each missing tax group; and each missing product, in the order of R7's table. Each is one request. A piece that is as ruled is sent nothing. The id of a piece that another piece needs is taken from what was read, or from the answer that created it. | LG roadmap, item LG2 | Tests |
 | R15 | **A load that stops.** A refusal or a failure in a request of R14 stops the load. It exits with `1` and says which piece it was writing and, for a refusal, Fineract's error codes. It does not try again (LG1 R18). What it has created stays. The next `load` finds those pieces as ruled and goes on with the rest. | LG roadmap, item LG3: safe to repeat | Tests |
 | R16 | **A second load changes nothing.** On a Fineract in which every piece is as ruled, the load sends no request but those of R12, and writes that nothing was changed. | LG roadmap, item LG2 | Tests; by hand |
