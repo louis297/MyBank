@@ -20,6 +20,35 @@ public sealed class DomainCodeTests
     }
 
     [Test]
+    public void A_file_type_of_its_own_project_that_is_not_domain_code_is_a_failure()
+    {
+        const string source = Usings + """
+
+            namespace MyBank.Core.Ledger.Domain
+            {
+                public sealed class Case
+                {
+                    public int A() => new MyBank.Core.Ledger.Helper().Size;
+                }
+            }
+
+            namespace MyBank.Core.Ledger
+            {
+                file sealed class Helper
+                {
+                    public int Size => 1;
+                }
+            }
+            """;
+        using var code = CodeCase.Clean().Add("Core.Ledger", source);
+
+        Assert.That(code.Failures(), Is.EquivalentTo(new[]
+        {
+            Refused("Core.Ledger", $"{LedgerDomain}.Case", "MyBank.Core.Ledger.Helper"),
+        }));
+    }
+
+    [Test]
     public void A_call_to_a_static_method_of_another_project_that_is_not_domain_code_is_a_failure()
     {
         using var code = CodeCase.Clean().Add("Core.Accounts", ModuleType(

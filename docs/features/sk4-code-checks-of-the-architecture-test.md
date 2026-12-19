@@ -48,7 +48,7 @@ Words used below.
 - A **project** is a project under `src/`, known by its short name (ADR 0001 point 3). Its **assembly** is what the build makes of it, `MyBank.<short name>.dll`, with its symbols (`MyBank.<short name>.pdb`) beside it.
 - **The projects above the hosts** are the nine rows above `BankApi` in the table of ADR 0001 point 5, as in SK1 R7: `Primitives`, `Platform`, `Core.Ledger`, `Core.Accounts`, `Backends.Port`, `Backends.Fineract`, `Backends.NewCore`, `Payments` and `Channels`.
 - **The base class library** is the assemblies of the .NET shared framework `Microsoft.NETCore.App`: what every project has without declaring anything. The shared framework of ASP.NET Core is not part of it, and neither is any package.
-- The **code** of a type is everything the assembly holds for it: its declaration, its members, their bodies, and the types nested in it. Code that the compiler moved into a type of its own (a lambda, an iterator, an `async` method) is code of the type the source wrote it in.
+- The **code** of a type is everything the assembly holds for it: its declaration, its members, their bodies, and the types nested in it. Code that the compiler moved into a type of its own (a lambda, an iterator, an `async` method) is code of the type the source wrote it in. A `file` type is a type the source wrote, though the compiler gives it a name of its own in the assembly; a failure names it by the name the source gave it.
 - Code **names a type** when the type appears anywhere in it: as a base type or an interface, in a generic constraint or a generic argument, in an attribute, as the type of a field, a property, a parameter, a result or a local, in a cast or a `typeof`, or as the type that declares a member the code names.
 - Code **names a member** when a method body refers to it: a call, a read or a write of a property or a field, the making of an object, a method turned into a delegate, a member inside an expression tree.
 - A **literal** is a string that the assembly holds as a constant: one that a method body loads, the value of a `const` field, or a string argument of an attribute.
@@ -187,6 +187,7 @@ Each of these, added to the clean set, is a failure that names the domain type, 
 - A domain type with an attribute that is a type of `Some.Package`.
 - A domain type with a field of `List<T>`, where `T` is a type of `Some.Package`.
 - A domain type that names a type of `Some.Package` only inside a lambda. The failure names the domain type, not the type the compiler made for the lambda.
+- A domain type whose method names a `file` type of `Core.Ledger` that is not domain code (R3).
 - A type nested in a domain type, with a field of a type that is not domain code.
 - A type in `MyBank.Core.Ledger.Domain.Postings`, and a type in `MyBank.Channels.Intake.Domain`, each with such a field.
 
@@ -215,7 +216,7 @@ Each of these, added to a type of `Core.Ledger` that is not domain code, is a fa
 - `Thread.Sleep(100)`; `Thread.Sleep(timeSpan)`.
 - `new CancellationTokenSource(100)`; `new CancellationTokenSource(timeSpan)`; `source.CancelAfter(100)`; `source.CancelAfter(timeSpan)`.
 - `new PeriodicTimer(timeSpan)`; `new System.Threading.Timer(callback)`; a field of the type `System.Timers.Timer`.
-- A type that derives from `TimeProvider` and overrides nothing. A type that derives from it and overrides `GetUtcNow`.
+- A type that derives from `TimeProvider` and overrides nothing. A type that derives from it and overrides `GetUtcNow`. A `file` type that derives from it.
 
 The forms a read can take, each a failure:
 

@@ -99,6 +99,7 @@ public sealed class ClockTests
     }
 
     [TestCase("public sealed class Fake : TimeProvider { }")]
+    [TestCase("file sealed class Fake : TimeProvider { }")]
     [TestCase("public sealed class Fake : TimeProvider { public override DateTimeOffset GetUtcNow() => default; }")]
     public void A_type_that_derives_from_TimeProvider_is_a_failure(string declarations)
     {
