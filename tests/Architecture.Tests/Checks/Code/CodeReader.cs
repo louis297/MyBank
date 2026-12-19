@@ -152,6 +152,11 @@ public sealed class ModuleCode
         {
             NameType(owner, variable.VariableType, firstUse.GetValueOrDefault(variable.Index, Place.None));
         }
+
+        foreach (var handler in method.Body.ExceptionHandlers.Where(handler => handler.CatchType is not null))
+        {
+            NameType(owner, handler.CatchType, places.Of(handler.HandlerStart));
+        }
     }
 
     private void NameMember(TypeDefinition owner, MemberReference member, Place place)
