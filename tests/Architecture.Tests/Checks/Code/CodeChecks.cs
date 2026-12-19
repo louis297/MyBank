@@ -20,6 +20,7 @@ public static class CodeChecks
             using var module = reading.Open(assembly);
             var code = ModuleCode.Read(module, scan.Root);
             found.AddRange(DomainCheck.Run(assembly, code, kinds));
+            found.AddRange(ClockCheck.Run(assembly, code));
         }
 
         return found.Distinct().ToList();
