@@ -41,7 +41,7 @@ It makes the choices the roadmap left to it (LG roadmap, section 7):
 | Row | Choice | Rule |
 |---|---|---|
 | 3 | What "the same bank" means for the generator: the text of every plan. With it the customer numbers, the account numbers, the references and the amounts are the same. | R19 |
-| 12 | The size: 100 ordinary customers on the first business date and three corporate ones, and about 45 steps on a later business date. Booking takes about a minute for the first business date and five to eight seconds for a later one. The stretch stays with LG4. | R2, R32 |
+| 12 | The size: 100 ordinary customers on the first business date and three corporate ones, and about 45 steps on a later business date. Booking was seen to take about two minutes for the first business date and 8 to 12 seconds for a later one. The stretch stays with LG4. | R2, R32 |
 | 13 | The first business date of the default bank, 2026-11-01. The roadmap left it to LG4. It is written here because the generator is the first code that needs one. LG4 sets Fineract's business date to it. | R2 |
 
 LG3 leaves these to later items:
@@ -194,7 +194,7 @@ The requests of each kind of step (R26). Paths are below `/savingsaccounts/exter
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R32 | **How long booking takes.** The plan of the default bank has about 320 steps on the first business date (103 customers, about 108 accounts, and their first deposits) and about 45 on a later one. Fineract sets the speed: on the machine this spec was written on, a write took 70 to 110 milliseconds and a look 25 to 45, and a write to an account grew slower with the account's history, to about 330 milliseconds after 600 transactions. So `book` takes about a minute for the first business date and five to eight seconds for a later one, and six weeks of business dates take five to six minutes. With the two minutes of a first `start`, that leaves the roadmap's ten minutes room for LG4's own work. LG4 fixes the stretch and the whole. These figures are expected, not tested: they are measured by hand when LG3 is built (see the test list), and written into `legacy/README.md`. If a later business date takes more than twice the figure here, the size or the rates of R12 change, by a change to these rules. | LG roadmap, section 7 row 12 | By hand |
+| R32 | **How long booking takes.** The plan of the default bank has 328 steps on the first business date (103 customers, 108 accounts, and their business) and from 23 to 61 on a later one, 44 on average over the first six weeks. Fineract sets the speed. While this spec was written, on a Fineract whose reference data and business date were put there by hand, a write took 70 to 110 milliseconds and a look 25 to 45, and a write to an account grew slower with the account's history, to about 330 milliseconds after 600 transactions. When LG3 was built, on a Fineract that `start` had built and `load` had loaded, on the same machine, every request with a credential took 110 to 190 milliseconds, and the health route, which needs none, 12. Why was not looked into. So `book` took 2 minutes 14 seconds for the first business date and 8 to 12 seconds for a later one of 23 to 34 steps, and six weeks of business dates would take about ten minutes. With the two minutes of a first `start`, that is more than the roadmap's ten minutes for a whole rebuild. LG4 fixes the stretch and the whole, from these figures. They are expected, not tested: they are measured by hand (see the test list), and written into `legacy/README.md`. If a later business date takes more than 16 seconds, twice the figure this rule first gave, the size or the rates of R12 change, by a change to these rules. | LG roadmap, section 7 row 12 | By hand |
 
 ### Live checks and documents
 
@@ -458,7 +458,7 @@ R32, and what the tests above cannot show of `book`, is shown by hand, once, on 
 5. With `MYBANK_LEGACY_TEST_FINERACT` set, the live checks of LG1, LG2 and LG3 run and pass.
 6. The business date is moved to 2026-11-02. `book` is started and stopped by hand before it ends. A second `book` exits with `0`. No line of `plan 2026-11-02` was written twice by the two runs, and the live checks pass again: Fineract holds every step of that plan once.
 7. The business date is moved to 2026-11-03, 2026-11-04 and 2026-11-05, with a `book` after each. The times are noted and written into `legacy/README.md` (R32).
-8. Through Fineract's API, by hand: `C000001` has `99-0001-0000002-000` in NZD and `99-0001-0000002-001` in USD, each active, each with transactions on every business date so far.
+8. Through Fineract's API, by hand: `C000001` has `99-0001-0000002-000` in NZD and `99-0001-0000002-001` in USD, each active, each with the transactions the plans so far give it, and none on a business date whose plan gives it none.
 9. The business date is moved to 2026-11-07, which leaves 2026-11-06 out. `book` exits with `1`, names 2026-11-06, and books nothing.
 10. `remove`. The Fineract of these steps had its business date moved by hand, so it is not a baseline.
 
