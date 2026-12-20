@@ -3,7 +3,7 @@ namespace MyBank.Legacy.Tooling.Tests;
 /// <summary>
 /// What the tests of <c>report</c> share (LG5, "Test list"): those of <c>book</c>, and a stand-in that holds the plans
 /// of the default bank from 2026-11-01 to 2026-11-10, each booked and advanced, with interest and tax of the test's
-/// own making on four accounts, and the business date 2026-11-11.
+/// own making on four accounts, the job ACC_RBAL run since, and the business date 2026-11-11.
 /// After each test it checks what holds in every test of LG5: the handler was sent no request that is not a GET
 /// (R22), and the time did not move: the report waits for nothing.
 /// </summary>
@@ -31,6 +31,8 @@ public abstract class ReportFixture : BookFixture
             Bank.AddTransaction(account, FakeBank.WithholdTax, amounts[index][1], Tenth, null);
             TestInterest.Add((account, amounts[index][0], amounts[index][1]));
         }
+
+        Bank.RunJob();
     }
 
     [TearDown]
