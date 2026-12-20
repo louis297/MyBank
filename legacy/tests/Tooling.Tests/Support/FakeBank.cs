@@ -155,6 +155,52 @@ public sealed class FakeBank
         public string? ErrorMessage { get; set; }
 
         public string? Trigger { get; set; }
+
+        /// <summary>
+        /// How many more reads show a run that was started as running, before it ends; null for a job that runs and
+        /// was not started by a request (it never ends).
+        /// </summary>
+        public int? RemainingReads { get; set; }
+
+        /// <summary>How many times it was started by a request.</summary>
+        public int Started { get; set; }
+    }
+
+    /// <summary>For how many reads a job that is started is shown as running. By default none: it ends at the first read.</summary>
+    public int RunningReads { get; set; }
+
+    /// <summary>How a run that a request started ends, by the business date: its status and error message.</summary>
+    public Func<DateOnly?, (string Status, string? Message)> JobOutcome { get; set; } = _ => ("success", null);
+
+    /// <summary>Makes a job be running already, as if something else had started it. It does not end.</summary>
+    public void RunsAlready(string shortName)
+    {
+        var job = JobNamed(shortName)!;
+        job.Running = true;
+        job.RemainingReads = null;
+    }
+
+    /// <summary>A read of a job that runs: it is shown as running, or it ends now with the next version.</summary>
+    private void ReadRunning(Job job)
+    {
+        if (!job.Running || job.RemainingReads is not { } remaining)
+        {
+            return;
+        }
+
+        if (remaining > 0)
+        {
+            job.RemainingReads = remaining - 1;
+            return;
+        }
+
+        var (status, message) = JobOutcome(BusinessDate);
+        job.Running = false;
+        job.RemainingReads = null;
+        job.Version = (job.Version ?? 0) + 1;
+        job.Status = status;
+        job.ErrorMessage = message;
+        job.Trigger = "application";
     }
 
     /// <summary>One <c>POST /businessdate</c>: the business date the stand-in held when it came, the type and the date asked for.</summary>
@@ -449,9 +495,16 @@ public sealed class FakeBank
                 setting["enabled"] = BusinessDateEnabled;
                 return Json(200, setting.ToJsonString());
             case ["jobs"]:
+                Jobs.ForEach(ReadRunning);
                 return Json(200, new JsonArray([.. Jobs.Select(JobJson)]).ToJsonString());
             case ["jobs", "short-name", var shortName]:
-                return JobNamed(shortName) is { } job ? Json(200, JobJson(job).ToJsonString()) : Json(404, Canned.Text("bank/job-not-found"));
+                if (JobNamed(shortName) is not { } job)
+                {
+                    return Json(404, Canned.Text("bank/job-not-found"));
+                }
+
+                ReadRunning(job);
+                return Json(200, JobJson(job).ToJsonString());
             case ["clients"]:
                 var clientLimit = query.TryGetValue("limit", out var clientText) ? int.Parse(clientText, CultureInfo.InvariantCulture) : 200;
                 return Json(200, new JsonObject
@@ -487,6 +540,16 @@ public sealed class FakeBank
         query.TryGetValue("command", out var command);
         switch (parts)
         {
+            case ["jobs", "short-name", var shortName] when command == "executeJob":
+                if (JobNamed(shortName) is not { } started)
+                {
+                    return Json(404, Canned.Text("bank/job-not-found"));
+                }
+
+                started.Started++;
+                started.Running = true;
+                started.RemainingReads = RunningReads;
+                return CannedHandler.Response(202, []);
             case ["jobs", "short-name", var shortName] when method == "PUT":
                 if (JobNamed(shortName) is not { } switched)
                 {
