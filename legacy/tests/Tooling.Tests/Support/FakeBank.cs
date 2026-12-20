@@ -166,6 +166,12 @@ public sealed class FakeBank
         public int Started { get; set; }
     }
 
+    /// <summary>How many times <c>postInterest</c> was asked of each account, by Fineract's id.</summary>
+    public Dictionary<long, int> InterestRequests { get; } = [];
+
+    /// <summary>The interest postings the stand-in holds: one for each account and date on which Fineract posts interest.</summary>
+    public HashSet<(long Account, DateOnly Date)> InterestPostings { get; } = [];
+
     /// <summary>For how many reads a job that is started is shown as running. By default none: it ends at the first read.</summary>
     public int RunningReads { get; set; }
 
@@ -512,6 +518,17 @@ public sealed class FakeBank
                     ["totalFilteredRecords"] = Customers.Count,
                     ["pageItems"] = new JsonArray([.. Customers.Values.OrderBy(held => held.Id).Take(clientLimit).Select(held => JsonNode.Parse(CustomerJson(held)))]),
                 }.ToJsonString());
+            case ["savingsaccounts"]:
+                var offset = int.Parse(query["offset"], CultureInfo.InvariantCulture);
+                var accountLimit = int.Parse(query["limit"], CultureInfo.InvariantCulture);
+                var ordered = query.GetValueOrDefault("orderBy") == "id" && query.GetValueOrDefault("sortOrder") == "ASC"
+                    ? Accounts.Values.OrderBy(held => held.Id)
+                    : Accounts.Values.OrderByDescending(held => held.ExternalId, StringComparer.Ordinal);
+                return Json(200, new JsonObject
+                {
+                    ["totalFilteredRecords"] = Accounts.Count,
+                    ["pageItems"] = new JsonArray([.. ordered.Skip(offset).Take(accountLimit).Select(held => JsonNode.Parse(AccountJson(held)))]),
+                }.ToJsonString());
             case ["clients", "external-id", var number]:
                 return Customers.TryGetValue(number, out var customer) ? Json(200, CustomerJson(customer)) : NotFound();
             case ["savingsaccounts", "external-id", var number]:
@@ -660,6 +677,20 @@ public sealed class FakeBank
                     ["resourceId"] = commanded.Id,
                     ["changes"] = new JsonObject { ["status"] = new JsonObject { ["id"] = commanded.Status } },
                 }.ToJsonString());
+            case ["savingsaccounts", var id] when command == "postInterest":
+                var posted = Accounts.Values.SingleOrDefault(held => held.Id.ToString(CultureInfo.InvariantCulture) == id);
+                if (posted is null)
+                {
+                    return NotFound();
+                }
+
+                InterestRequests[posted.Id] = InterestRequests.GetValueOrDefault(posted.Id) + 1;
+                if (BusinessDate is { Day: 1 } due && posted.Status == 300 && posted.ActivatedOn < due)
+                {
+                    InterestPostings.Add((posted.Id, due));
+                }
+
+                return Json(200, $$"""{"officeId":1,"clientId":{{posted.ClientId}},"savingsId":{{posted.Id}},"resourceId":{{posted.Id}}}""");
             case ["savingsaccounts", "external-id", var held, "transactions"]:
                 return Transact(held, command, body);
             case ["savingsaccounts", "external-id", var held, "transactions", "external-id", var hold] when command == "releaseAmount":
