@@ -4,7 +4,7 @@ namespace MyBank.Legacy.Tooling;
 
 /// <summary>
 /// LG1 R19: the command, with the verbs <c>start</c>, <c>stop</c>, <c>remove</c>, <c>load</c> (LG2 R11),
-/// <c>plan &lt;business date&gt;</c> (LG3 R20), <c>book</c> (LG3 R21), <c>open</c> (LG4 R3), <c>advance &lt;business date&gt;</c> (LG4 R16), <c>rebuild</c> (LG4 R18), <c>backup &lt;folder&gt;</c> and
+/// <c>plan &lt;business date&gt;</c> (LG3 R20), <c>book</c> (LG3 R21), <c>open</c> (LG4 R3), <c>advance &lt;business date&gt;</c> (LG4 R16), <c>rebuild</c> (LG4 R18), <c>report</c> (LG5 R20), <c>backup &lt;folder&gt;</c> and
 /// <c>restore &lt;folder&gt;</c>. It exits with 0 when the verb was carried out, 1 when it failed or was refused,
 /// and 2 when the arguments are wrong. It writes a line to standard output for each thing it did, and to standard
 /// error why it stopped.
@@ -16,7 +16,7 @@ public static class Command
     public const int Wrong = 2;
 
     private static readonly string[] VerbsWithFolder = ["backup", "restore"];
-    private static readonly string[] VerbsAlone = ["stop", "remove", "load", "book", "open", "rebuild"];
+    private static readonly string[] VerbsAlone = ["stop", "remove", "load", "book", "open", "rebuild", "report"];
     private static readonly string[] VerbsWithDate = ["plan", "advance"];
     private const string DateFormat = "yyyy-MM-dd";
 
@@ -25,7 +25,7 @@ public static class Command
         if (Check(arguments) is { } wrong)
         {
             await context.Error.WriteLineAsync(wrong);
-            await context.Error.WriteLineAsync("Usage: start | stop | remove | load | plan <business date> | book | open | advance <business date> | rebuild | backup <folder> | restore <folder>");
+            await context.Error.WriteLineAsync("Usage: start | stop | remove | load | plan <business date> | book | open | advance <business date> | rebuild | report | backup <folder> | restore <folder>");
             return Wrong;
         }
 
@@ -54,6 +54,8 @@ public static class Command
                 case "rebuild":
                     await Rebuild(context);
                     break;
+                case "report":
+                    return await Report(context);
                 case "plan":
                     await context.Output.WriteAsync(Generator.PlanOf(BankInput.Default, ReadDate(arguments[1])!.Value).Text);
                     break;
@@ -238,23 +240,40 @@ public static class Command
     /// </summary>
     private static async Task WithFineract(ToolingContext context, Func<FineractClient, Task<int>> operation)
     {
+        if (await WithClient(context, operation) == 0)
+        {
+            await context.Output.WriteLineAsync("Nothing was changed.");
+        }
+    }
+
+    /// <summary>
+    /// Runs one operation on the Fineract that <c>start</c> brought up, as mifos with the store's api password.
+    /// Without the password, or when Fineract cannot be reached, it fails and says that <c>start</c> comes first.
+    /// </summary>
+    private static async Task<T> WithClient<T>(ToolingContext context, Func<FineractClient, Task<T>> operation)
+    {
         var bank = new LegacyBank(context);
         var api = bank.Store.Find(PasswordName.Api)
             ?? throw new ToolingException($"The password store {bank.Store.Path} has no api password. start comes first: it makes the password and brings Fineract up.");
-        int changes;
         try
         {
-            changes = await operation(bank.Client(api));
+            return await operation(bank.Client(api));
         }
         catch (FineractFailure failure) when (failure.Kind == FailureKind.Unreachable)
         {
             throw new ToolingException($"{failure.Message} start comes first: it brings Fineract up.", failure);
         }
+    }
 
-        if (changes == 0)
-        {
-            await context.Output.WriteLineAsync("Nothing was changed.");
-        }
+    /// <summary>
+    /// LG5 R20, R21: writes the control report to standard output, and nothing else. The text is written only when
+    /// every read has ended. It starts nothing, makes no password and writes nothing to Fineract.
+    /// </summary>
+    private static async Task<int> Report(ToolingContext context)
+    {
+        var report = await WithClient(context, Reporting.Make);
+        await context.Output.WriteAsync(report.Text);
+        return Done;
     }
 
     private static async Task Stop(ToolingContext context)

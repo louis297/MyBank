@@ -1,0 +1,150 @@
+using System.Text.Json;
+
+namespace MyBank.Legacy.Tooling;
+
+/// <summary>
+/// LG5 R1 to R6: making the control report, one operation of the tooling. It reads Fineract through its API, one
+/// request at a time and every one a GET, and makes the report of what Fineract answered and of nothing else. It
+/// knows nothing of the generator (R2). Fineract's ids are taken from the answers of the same run and written nowhere.
+/// </summary>
+public static class Reporting
+{
+    /// <summary>R6: the most entries a page of a list or of a search is asked for.</summary>
+    public const int PageSize = 200;
+
+    /// <summary>Reads Fineract and makes the report, or refuses it.</summary>
+    public static async Task<ControlReport> Make(FineractClient client) => ControlReport.Make(await Read(client));
+
+    /// <summary>R5: what is read, in this order.</summary>
+    internal static async Task<ReportFigures> Read(FineractClient client)
+    {
+        var asAt = await ReadAsAt(client);
+        var products = await ReadProducts(client);
+        var customers = await ReadPages(client, offset => $"/clients?offset={offset}&limit={PageSize}&orderBy=id&sortOrder=ASC", Lists);
+        var accounts = await ReadPages(client, offset => $"/savingsaccounts?offset={offset}&limit={PageSize}&orderBy=id&sortOrder=ASC", Lists);
+        return new ReportFigures(
+            asAt,
+            [.. customers.Select(ReadCustomer)],
+            [.. accounts.Select(account => ReadAccount(account, products))],
+            [.. ReferenceData.GlAccounts.Select(account => new ReportedGlAccount(account.Code, account.Type))],
+            [],
+            []);
+    }
+
+    /// <summary>
+    /// R3: <c>D</c>, the latest business date Fineract has closed: the date of the entry <c>COB_DATE</c>. A Fineract
+    /// with none is refused.
+    /// </summary>
+    private static async Task<DateOnly> ReadAsAt(FineractClient client)
+    {
+        var dates = await Requests.Get(client, "/businessdate");
+        var entry = dates.ValueKind == JsonValueKind.Array
+            ? dates.EnumerateArray().FirstOrDefault(entry => Json.Text(entry, "type") == "COB_DATE")
+            : default;
+        return Json.Date(entry, "date")
+            ?? throw new ReportRefused(
+                "Fineract has no close-of-business date: it has no business date, and has closed none. open comes first: " +
+                "it sets the first business date. The report is made of the business date Fineract closed last.");
+    }
+
+    /// <summary>R9: the short name of each product, by Fineract's id.</summary>
+    private static async Task<Dictionary<long, string>> ReadProducts(FineractClient client)
+    {
+        var products = await Requests.Get(client, "/savingsproducts");
+        return products.ValueKind != JsonValueKind.Array
+            ? []
+            : products.EnumerateArray()
+                .Where(product => Json.Text(product, "shortName") is not null && Json.Long(product, "id") is not null)
+                .ToDictionary(product => Json.Long(product, "id")!.Value, product => Json.Text(product, "shortName")!);
+    }
+
+    /// <summary>R6: where a page holds its entries and its total, and whether <c>offset</c> counts pages or entries.</summary>
+    private sealed record PageShape(string Entries, string Total, bool OffsetCountsPages);
+
+    private static readonly PageShape Lists = new("pageItems", "totalFilteredRecords", OffsetCountsPages: false);
+
+    /// <summary>
+    /// R6: reads a list page after page until it holds as many entries as the answer's total says. A total that
+    /// changes, a page that brings an entry twice, or one that brings none before the total is reached, means that
+    /// Fineract was written to while it was read.
+    /// </summary>
+    private static async Task<List<JsonElement>> ReadPages(FineractClient client, Func<int, string> pathAt, PageShape shape)
+    {
+        var entries = new List<JsonElement>();
+        var ids = new HashSet<long>();
+        long? total = null;
+        for (var page = 0; ; page++)
+        {
+            var path = pathAt(shape.OffsetCountsPages ? page : page * PageSize);
+            var answer = await Requests.Get(client, path);
+            var pageTotal = Json.Long(answer, shape.Total)
+                ?? throw new ToolingException($"Reading GET {path}: Fineract's answer has no {shape.Total}.");
+            if (total is { } known && known != pageTotal)
+            {
+                throw WrittenWhileRead(path, $"its total was {known} and is now {pageTotal}");
+            }
+
+            total = pageTotal;
+            var items = Json.Property(answer, shape.Entries) is { ValueKind: JsonValueKind.Array } array ? array.EnumerateArray().ToList() : [];
+            foreach (var item in items)
+            {
+                if (Json.Long(item, "id") is { } id && !ids.Add(id))
+                {
+                    throw WrittenWhileRead(path, $"it brought the entry with Fineract's id {id} a second time");
+                }
+
+                entries.Add(item);
+            }
+
+            if (entries.Count >= pageTotal)
+            {
+                return entries;
+            }
+
+            if (items.Count == 0)
+            {
+                throw WrittenWhileRead(path, $"it brought no entry, with {entries.Count} of {pageTotal} read");
+            }
+        }
+    }
+
+    private static ToolingException WrittenWhileRead(string path, string what) => new(
+        $"Reading GET {path}: {what}. Fineract was written to while it was read, and no report was made. " +
+        "The way on is report again, when nothing else writes to Fineract.");
+
+    /// <summary>R8: a customer, by its legal form, its state and its external id.</summary>
+    private static ReportedCustomer ReadCustomer(JsonElement entry) => new(
+        Json.Text(Json.Property(entry, "legalForm"), "code") is { } form ? Without(form, "legalFormType.") : ControlReport.None,
+        Without(Code(entry, "status", $"the customer with Fineract's id {Json.Held(entry, "id")}"), "clientStatusType."),
+        Json.Text(entry, "externalId"));
+
+    /// <summary>R9: an account, by the short name of its product, its currency, its state and its external id.</summary>
+    private static ReportedAccount ReadAccount(JsonElement entry, Dictionary<long, string> products)
+    {
+        var named = Json.Text(entry, "externalId") is { } number ? $"the account {number}" : $"the account with Fineract's id {Json.Held(entry, "id")}";
+        var productId = Json.Long(entry, "savingsProductId");
+        if (productId is not { } id || !products.TryGetValue(id, out var product))
+        {
+            throw new ToolingException($"Fineract lists {named} on the product with Fineract's id {Json.Held(entry, "savingsProductId")}, which GET /savingsproducts does not list.");
+        }
+
+        return new ReportedAccount(
+            Json.Text(entry, "externalId"),
+            product,
+            Json.Text(Json.Property(entry, "currency"), "code") ?? throw new ToolingException($"Fineract lists {named} with no currency."),
+            Without(Code(entry, "status", named), "savingsAccountStatusType."),
+            0m,
+            0m,
+            0m,
+            null,
+            []);
+    }
+
+    /// <summary>The <c>code</c> of a field such as <c>status</c>, which an entry must have.</summary>
+    private static string Code(JsonElement entry, string field, string named) =>
+        Json.Text(Json.Property(entry, field), "code") ?? throw new ToolingException($"Fineract lists {named} with no {field}.");
+
+    /// <summary>A code of Fineract without its beginning, as in <c>active</c> for <c>clientStatusType.active</c>.</summary>
+    private static string Without(string code, string beginning) =>
+        code.StartsWith(beginning, StringComparison.Ordinal) ? code[beginning.Length..] : code;
+}
