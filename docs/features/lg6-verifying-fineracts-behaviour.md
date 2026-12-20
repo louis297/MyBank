@@ -301,7 +301,7 @@ What these rules do not see:
 - **More of `reverse`.** A reverse of a withdrawal with no posting after it, a second reverse, and an undo of a reversed transaction were not tried: nothing sends `reverse` (R54).
 - **An undo of a transfer**, and what the journal shows of one.
 - **Races.** R10 and R31 say what was seen in a few tries on one machine. R51 and R52 cannot be made to happen. None of the four is proof of what Fineract does under load.
-- **A larger bank, and time.** The checks open about 60 accounts and send a few hundred requests. At the speed LG3 saw, a run should take about a minute. It was not timed: the checks do not exist yet.
+- **A larger bank, and time.** The 68 checks open about 70 accounts and send several hundred requests. A run took about two and a half minutes on a baseline, and 2 minutes 19 seconds a second time on the same Fineract (`legacy/README.md`). How the time grows with a larger bank was not tried.
 - **Another Fineract.** Every rule is for the two pinned images (LG1 R6).
 
 ## Routes and wire shapes
