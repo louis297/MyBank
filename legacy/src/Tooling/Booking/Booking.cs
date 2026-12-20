@@ -133,7 +133,7 @@ public static class Booking
     {
         private readonly Dictionary<string, long> _clientIds = [];
         private readonly HashSet<string> _opened = [];
-        private readonly Dictionary<string, Searched?> _searched = [];
+        private readonly Dictionary<(string Number, DateOnly Date), Searched?> _searched = [];
 
         /// <summary>How many steps were carried out.</summary>
         public int Changes { get; private set; }
@@ -293,12 +293,12 @@ public static class Booking
 
         /// <summary>
         /// R25: one search of an account's transactions of a date, for all of its steps of that date, or null when
-        /// Fineract does not hold the account.
+        /// Fineract does not hold the account. Kept by account and date: the look of R23 searches the date before.
         /// </summary>
         private async Task<Searched?> Search(Step step, DateOnly date)
         {
-            var number = step.Account!.Number.ToString();
-            if (_searched.TryGetValue(number, out var known))
+            var key = (step.Account!.Number.ToString(), date);
+            if (_searched.TryGetValue(key, out var known))
             {
                 return known;
             }
@@ -323,7 +323,7 @@ public static class Booking
                 searched = new Searched(entries, without, Json.Long(found, "total") ?? 0);
             }
 
-            _searched[number] = searched;
+            _searched[key] = searched;
             return searched;
         }
 
