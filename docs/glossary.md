@@ -221,7 +221,7 @@ The terms every document, commit and identifier in this repository uses. One row
 | Package | What one migration batch delivers: data files and a control file. | A database connection. Nothing writes to the target's tables from outside. |
 | Control file | The file in a package with the batch number, each data file's hash, and the control totals. | |
 | Control totals | Counts and sums for a batch, taken from the legacy core's own GL and reports by a path independent of the migration tool. | Computed from the extracted data. That would only prove the transfer. |
-| Control report | A report in the legacy tooling that reads counts, sums and the trial balance from Fineract itself. The source of control totals. | Part of the migration tool. |
+| Control report | The text in which the legacy tooling says what Fineract holds as at the business date it last closed: counts, sums and the trial balance, each read from Fineract itself, with checks that they agree with each other (LG5). The source of control totals. | Part of the migration tool. Not made from what the generator planned. Not one of Fineract's own reports, though it reads one. |
 | Migration reconciliation | The layered comparison after a load: counts, totals, balance per account, trial balance, accrued interest. | The backend balance check. |
 | Mock run | A full migration rehearsal, run locally with one command, as many times as needed. | The real migration. |
 | Parallel run | Running the legacy core and the new core forward from the same migrated state for several business dates and comparing interest, tax and balances per account. | A comparison of balances on migration day only. |
