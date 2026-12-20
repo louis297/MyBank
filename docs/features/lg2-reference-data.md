@@ -117,7 +117,7 @@ What the load checks and does not change (R10).
 | What | As the image brings it | Why the bank relies on it |
 |---|---|---|
 | Setting `maker-checker` | Off | A write takes effect at once, with no second person to approve it. |
-| Setting `rounding-mode` | On, with the value `6` | Half to even: how Fineract rounds an amount it is sent, and tax (see below). LG6 says what Fineract rounds and how. |
+| Setting `rounding-mode` | On, with the value `6` | Half to even: how Fineract rounds an amount it is sent, and tax (see below). LG6 says what Fineract rounds and how ([LG6](lg6-verifying-fineracts-behaviour.md) R14 to R16). |
 | Setting `savings-interest-posting-current-period-end` | Off | The interest of a month is dated the first day of the next month. |
 | Setting `allow-backdated-transaction-before-interest-posting` | On | A transaction may be dated before an interest posting. LG6 and MG6 make such transactions. |
 | Setting `enable-auto-generated-external-id` | Off | An account has an external id only when the caller gave it one (R24). |
@@ -190,6 +190,7 @@ What these rules do not see:
 - **A piece beyond these.** A seventeenth GL account, a fifth product, a third tax group: the load does not look for them. Only the selection of currencies is checked for "no other". Once anything but the tooling has written to Fineract it is not the baseline (principle 2).
 - **A product in use.** R13 refuses a product that differs, and cannot say whether accounts were opened under it while it differed.
 - **Interest earned and not yet posted** is not in Fineract's GL (R9). The two trial balances of a migration cannot be compared on it. MG compares accrued interest for each account, as its own layer of the migration reconciliation.
+- **How interest and tax are rounded.** Answered by LG6: both are rounded half to even, a tax that rounds to zero is not booked, and the two halves of tax above that go up, 0.035 and 0.175, are made again by a behaviour check ([LG6](lg6-verifying-fineracts-behaviour.md) R15 and R16).
 - **A year of 366 days.** "365 days in a year" was not tried across a 29 February, in LG6 either. MG8 says what Fineract does then.
 - **"In multiples of".** R8 leaves it unset. Set to 5 on a product made for the purpose, it changed nothing in a deposit, in interest or in tax ([LG6](lg6-verifying-fineracts-behaviour.md) R17).
 - **Who may have which product**, and that a corporate customer has one account in each currency: LG3.
