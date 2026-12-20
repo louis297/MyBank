@@ -79,6 +79,13 @@ public static class Command
             await context.Error.WriteLineAsync(exception.Message);
             return Failed;
         }
+        catch (Exception exception)
+        {
+            // LG1 R19: whatever stops a verb, it exits with 1 and says why in one line; no stack trace.
+            var why = exception.Message.ReplaceLineEndings(" ");
+            await context.Error.WriteLineAsync($"{arguments[0]} failed: {exception.GetType().Name}: {why}");
+            return Failed;
+        }
     }
 
     private static string? Check(IReadOnlyList<string> arguments)
