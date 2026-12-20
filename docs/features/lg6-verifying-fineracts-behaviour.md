@@ -69,7 +69,7 @@ It makes the choices the roadmap left to it (LG roadmap, section 7), and some th
 
 | Row | Choice | Rule |
 |---|---|---|
-| 15 | A check writes only to customers and accounts it opens for itself, whose external ids begin with `CHK-`. Three exceptions are named: two products for checks, and two jobs that a check starts. | R4, R5 |
+| 15 | A check writes only to customers and accounts it opens for itself, whose external ids begin with `CHK-`. Two kinds of exception are named: two products for checks, and two jobs that a check starts. | R4, R5 |
 | 15 | A behaviour check runs only when a second variable, `MYBANK_LEGACY_TEST_FINERACT_WRITES`, says so. | R2 |
 | Principle 5 | No check moves the business date. A check that needs an interest posting opens its account dated in the past, which Fineract allows, and asks for the interest. | R6 |
 | Principle 8 | Eight observations have no check: a check would have to move the business date, change the reference data or win a race. They are marked as seen by hand, with the reason. The principle is reworded to allow that. | R46 to R53 |
@@ -165,7 +165,7 @@ The exact halves of R15. Each account was opened on the date of its one deposit 
 | `K5NZ` | 51.10 | 2026-11-06 | 25 | 0.175 | 0.18 |
 | `K5NZ` | 65.70 | 2026-11-06 | 25 | 0.225 | 0.22 |
 
-Away from a half, `K5NZ` posted 9.90 for 2,409.00 held 30 days and 0.55 for 401.50 held 10 days: both exact.
+Away from a half, `K5NZ` posted 9.90 for 2,409.00 held 30 days and 0.55 for 401.50 held 10 days: both exact. These two were seen by hand, and no check makes them again.
 
 ### Interest
 
@@ -287,7 +287,7 @@ These hold for the legacy tooling, for the Fineract adapter (CH2, CH4) and for M
 |---|---|---|---|
 | R66 | **Documents.** `legacy/README.md` says: what a behaviour check is and that it writes; the second variable; that the checks are run against a baseline and what they leave behind; how to get the baseline back; and how long a run was seen to take. LG1 R4 says that the live checks of LG6 write and need the second variable. The amendments to ADR 0003, ADR 0004 and ADR 0005, and the other changes of the table at the end of this spec, are made when LG6 lands. | LG roadmap, item LG6 and section 9 | Review |
 
-What this spec takes from Fineract as seen. Everything in the rules was seen on 2026-12-20, on the pinned image, through its API, on a baseline that `rebuild` had built: its business date was 2026-12-06. The baseline was backed up with `backup` before the first write. Every write was made on a customer and an account opened for the purpose, dated in the past as R6 says, with three exceptions, each named in its rule: the business date was moved (R46), a GL account was named for transfers (R50), and `calculateInterest` was sent for one account of the generator (R48). The two check products were made, and the jobs `SA_PINT` and `ACC_RBAL` were started, as R5, R22 and R43 say. The requests were sent by hand, by scripts that are not in the repository. Afterwards the baseline was put back with `restore`, and its control report had the SHA-256 that the live check of LG5 holds. Where a rule repeats what an earlier spec saw and it was not seen again on that day, the rule says so: the two tax figures of LG2 in R16.
+What this spec takes from Fineract as seen. Everything in the rules was seen on 2026-12-20, on the pinned image, through its API, on a baseline that `rebuild` had built: its business date was 2026-12-06. The baseline was backed up with `backup` before the first write. Every write was made on a customer and an account opened for the purpose, dated in the past as R6 says, with three exceptions, each named in its rule: the business date was moved (R46), a GL account was named for transfers (R50), and `calculateInterest` was sent for one account of the generator (R48). The two check products were made, and the jobs `SA_PINT` and `ACC_RBAL` were started, as R5, R22 and R43 say. The requests were sent by hand, by scripts that are not in the repository. Afterwards the baseline was put back with `restore`, and its control report had the SHA-256 that the live check of LG5 holds. Where a rule repeats what an earlier spec saw and it was not seen again on that day, the rule says so: the two tax figures of LG2 in R16. A behaviour check of R16 has made those two since.
 
 What these rules do not see:
 
