@@ -88,6 +88,30 @@ public sealed class StartCredentialTests : LegacyBankFixture
     }
 
     [Test]
+    public async Task An_answer_the_tooling_cannot_read_makes_the_command_exit_with_1_and_say_why_in_one_line()
+    {
+        // LG1 R19: a verb that fails exits with 1, whatever the failure; here Fineract lists its users as an object.
+        SignIn = password => password == ImageCredential;
+        ListUsers = () => CannedHandler.Response(200, Encoding.UTF8.GetBytes("{\"users\":[]}"));
+
+        int? exit = null;
+        Exception? escaped = null;
+        try
+        {
+            exit = await RunStart();
+        }
+        catch (Exception exception)
+        {
+            escaped = exception;
+        }
+
+        Assert.That(escaped, Is.Null, "The command let an exception out instead of exiting with 1.");
+        Assert.That(exit, Is.EqualTo(Command.Failed));
+        Assert.That(Error.ToString().TrimEnd().Split('\n'), Has.Length.EqualTo(1).And.All.Contains("start"));
+        Assert.That(ApiRequests, Has.None.StartsWith("PUT /users"));
+    }
+
+    [Test]
     public async Task When_Fineract_refuses_both_passwords_the_command_exits_with_1_names_remove_and_lists_no_user()
     {
         SignIn = _ => false;

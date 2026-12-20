@@ -56,6 +56,9 @@ public abstract class LegacyBankFixture : CommandFixture
     /// <summary>Whether Fineract accepts a sign-in of mifos with this password. By default the store's.</summary>
     protected Func<string, bool> SignIn { get; set; } = null!;
 
+    /// <summary>What GET /users gives. By default the canned answer.</summary>
+    protected Func<HttpResponseMessage> ListUsers { get; set; } = () => CannedHandler.CannedResponse(200, "users");
+
     /// <summary>What a PUT to /users/{id} gives. By default the canned answer.</summary>
     protected Func<int, HttpResponseMessage> PutUser { get; set; } = _ => CannedHandler.CannedResponse(200, "user-password-changed");
 
@@ -87,7 +90,7 @@ public abstract class LegacyBankFixture : CommandFixture
 
             if (sent.Method == "GET" && path.EndsWith("/users", StringComparison.Ordinal))
             {
-                return Task.FromResult(CannedHandler.CannedResponse(200, "users"));
+                return Task.FromResult(ListUsers());
             }
 
             if (sent.Method == "PUT" && path.Contains("/users/", StringComparison.Ordinal))
