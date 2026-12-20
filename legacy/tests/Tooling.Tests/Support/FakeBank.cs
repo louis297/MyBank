@@ -133,6 +133,103 @@ public sealed class FakeBank
         };
     }
 
+    /// <summary>A job of the image, as the stand-in holds it (LG4).</summary>
+    public sealed class Job
+    {
+        public int Id { get; init; }
+
+        public required string ShortName { get; init; }
+
+        public required string DisplayName { get; init; }
+
+        public required string Cron { get; init; }
+
+        public bool Active { get; set; }
+
+        public bool Running { get; set; }
+
+        public int? Version { get; set; }
+
+        public string? Status { get; set; }
+
+        public string? ErrorMessage { get; set; }
+
+        public string? Trigger { get; set; }
+    }
+
+    /// <summary>One <c>POST /businessdate</c>: the business date the stand-in held when it came, the type and the date asked for.</summary>
+    public sealed record DateWrite(DateOnly? Held, string Type, DateOnly Asked);
+
+    /// <summary>The setting <c>enable-business-date</c>.</summary>
+    public bool BusinessDateEnabled { get; set; } = true;
+
+    /// <summary>The 41 jobs of the image, in the order of Fineract's list, 31 of them on.</summary>
+    public List<Job> Jobs { get; } = [.. ImageJobs()];
+
+    /// <summary>Every <c>POST /businessdate</c> the stand-in was sent, in order.</summary>
+    public List<DateWrite> DateWrites { get; } = [];
+
+    public Job? JobNamed(string shortName) => Jobs.SingleOrDefault(job => job.ShortName == shortName);
+
+    /// <summary>Adds a job of the test's own, on, at the end of the list.</summary>
+    public Job AddJob(string shortName, bool active = true)
+    {
+        var job = new Job { Id = Jobs.Max(held => held.Id) + 1, ShortName = shortName, DisplayName = $"A job named {shortName}", Cron = "0 1 0 1/1 * ? *", Active = active };
+        Jobs.Add(job);
+        return job;
+    }
+
+    /// <summary>Switches every job off.</summary>
+    public void SwitchJobsOff() => Jobs.ForEach(job => job.Active = false);
+
+    private static IEnumerable<Job> ImageJobs() =>
+        from job in JsonNode.Parse(Canned.Text("bank/jobs"))!.AsArray()
+        let run = job!["lastRunHistory"]
+        select new Job
+        {
+            Id = (int)job["jobId"]!,
+            ShortName = (string)job["shortName"]!,
+            DisplayName = (string)job["displayName"]!,
+            Cron = (string)job["cronExpression"]!,
+            Active = (bool)job["active"]!,
+            Version = (int?)run?["version"],
+            Status = (string?)run?["status"],
+            Trigger = (string?)run?["triggerType"],
+        };
+
+    /// <summary>A job in the shape of <c>GET /jobs</c>. One that is off has no <c>nextRunTime</c>, and one that never ran no <c>lastRunHistory</c>.</summary>
+    private static JsonObject JobJson(Job job)
+    {
+        var json = new JsonObject { ["jobId"] = job.Id, ["displayName"] = job.DisplayName, ["shortName"] = job.ShortName };
+        if (job.Active)
+        {
+            json["nextRunTime"] = "2026-12-20T11:00:00Z";
+        }
+
+        json["cronExpression"] = job.Cron;
+        json["active"] = job.Active;
+        json["currentlyRunning"] = job.Running;
+        if (job.Version is { } version)
+        {
+            var run = new JsonObject
+            {
+                ["version"] = version,
+                ["jobRunStartTime"] = "2026-12-20T01:45:27.991Z",
+                ["jobRunEndTime"] = "2026-12-20T01:45:28.215Z",
+                ["status"] = job.Status,
+                ["triggerType"] = job.Trigger ?? "application",
+            };
+            if (job.ErrorMessage is { } message)
+            {
+                run["jobRunErrorMessage"] = message;
+            }
+
+            json["lastRunHistory"] = run;
+        }
+
+        return json;
+    }
+
     /// <summary>Fineract's business date, or null when it has none.</summary>
     public DateOnly? BusinessDate { get; set; } = new DateOnly(2026, 11, 1);
 
@@ -295,7 +392,7 @@ public sealed class FakeBank
             {
                 lock (_gate)
                 {
-                    Write(parts, query, JsonNode.Parse(sent.Body!)!.AsObject());
+                    Write(sent.Method, parts, query, JsonNode.Parse(sent.Body ?? "{}")!.AsObject());
                 }
             }
 
@@ -304,7 +401,7 @@ public sealed class FakeBank
 
         lock (_gate)
         {
-            return Write(parts, query, JsonNode.Parse(sent.Body ?? "{}")!.AsObject());
+            return Write(sent.Method, parts, query, JsonNode.Parse(sent.Body ?? "{}")!.AsObject());
         }
     }
 
@@ -347,6 +444,21 @@ public sealed class FakeBank
                 }
 
                 return Json(200, types.ToJsonString());
+            case ["configurations", "name", "enable-business-date"]:
+                var setting = JsonNode.Parse(Canned.Text("bank/configuration-enable-business-date"))!;
+                setting["enabled"] = BusinessDateEnabled;
+                return Json(200, setting.ToJsonString());
+            case ["jobs"]:
+                return Json(200, new JsonArray([.. Jobs.Select(JobJson)]).ToJsonString());
+            case ["jobs", "short-name", var shortName]:
+                return JobNamed(shortName) is { } job ? Json(200, JobJson(job).ToJsonString()) : Json(404, Canned.Text("bank/job-not-found"));
+            case ["clients"]:
+                var clientLimit = query.TryGetValue("limit", out var clientText) ? int.Parse(clientText, CultureInfo.InvariantCulture) : 200;
+                return Json(200, new JsonObject
+                {
+                    ["totalFilteredRecords"] = Customers.Count,
+                    ["pageItems"] = new JsonArray([.. Customers.Values.OrderBy(held => held.Id).Take(clientLimit).Select(held => JsonNode.Parse(CustomerJson(held)))]),
+                }.ToJsonString());
             case ["clients", "external-id", var number]:
                 return Customers.TryGetValue(number, out var customer) ? Json(200, CustomerJson(customer)) : NotFound();
             case ["savingsaccounts", "external-id", var number]:
@@ -370,11 +482,38 @@ public sealed class FakeBank
         }
     }
 
-    private HttpResponseMessage Write(string[] parts, Dictionary<string, string> query, JsonObject body)
+    private HttpResponseMessage Write(string method, string[] parts, Dictionary<string, string> query, JsonObject body)
     {
         query.TryGetValue("command", out var command);
         switch (parts)
         {
+            case ["jobs", "short-name", var shortName] when method == "PUT":
+                if (JobNamed(shortName) is not { } switched)
+                {
+                    return Json(404, Canned.Text("bank/job-not-found"));
+                }
+
+                var changed = switched.Active != (bool)body["active"]!;
+                switched.Active = (bool)body["active"]!;
+                var put = new JsonObject { ["resourceId"] = switched.Id };
+                if (changed)
+                {
+                    put["changes"] = new JsonObject { ["active"] = switched.Active };
+                }
+
+                return Json(200, put.ToJsonString());
+            case ["businessdate"]:
+                var asked = BodyDate(body, "date");
+                DateWrites.Add(new DateWrite(BusinessDate, (string)body["type"]!, asked));
+                var before = BusinessDate;
+                BusinessDate = asked;
+                var answer = new JsonObject { ["description"] = "Business Date", ["type"] = "BUSINESS_DATE", ["date"] = Date(asked) };
+                if (before != asked)
+                {
+                    answer["changes"] = new JsonObject { ["COB_DATE"] = Date(asked.AddDays(-1)), ["BUSINESS_DATE"] = Date(asked) };
+                }
+
+                return Json(200, answer.ToJsonString());
             case ["clients"]:
                 var externalId = (string)body["externalId"]!;
                 if (Customers.ContainsKey(externalId))
