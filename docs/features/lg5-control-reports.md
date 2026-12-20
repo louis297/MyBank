@@ -1,6 +1,6 @@
 ---
 title: "LG5: Control reports"
-status: draft
+status: accepted
 language: en
 created: 2026-12-20
 updated: 2026-12-20
@@ -500,7 +500,7 @@ LG5 changes these documents. An `accepted` spec is changed in the same commit as
 
 | When | Document | Change |
 |---|---|---|
-| With this spec | [../roadmaps/lg-legacy-bank.md](../roadmaps/lg-legacy-bank.md) | Item LG5: what this spec proposes for a quiet Fineract, for interest earned and not yet posted, and for the checks. Section 7, rows 3 and 8, which this spec proposes to decide. Item LG6: what LG5 saw. The tracking table, and section 9. |
+| With this spec | [../roadmaps/lg-legacy-bank.md](../roadmaps/lg-legacy-bank.md) | Item LG5: what this spec decides for a quiet Fineract, for interest earned and not yet posted, for the trial balance and for the checks. Section 7, rows 3 and 8, which this spec decides. Item LG6: what LG5 saw. The tracking table, and section 9. |
 | With this spec | [../glossary.md](../glossary.md) | The row of "Control report": what it holds, and as at which date. |
 | With this spec | [../README.md](../README.md) | "Current work": the open spec. |
 | When this spec is accepted | [lg4-advancing-the-business-date.md](lg4-advancing-the-business-date.md) | The table under R2: `TBL_UDET` is never started, because the trial balance is read from Fineract's report `Trial Balance Table`, which needs no job (R14). R10 says that Fineract posts nothing to an account that has earned nothing: on a savings product it posts an amount of zero (see "What this spec takes from Fineract as seen"). No code changes with either. |
