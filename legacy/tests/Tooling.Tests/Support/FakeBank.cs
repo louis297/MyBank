@@ -406,6 +406,9 @@ public sealed class FakeBank
     /// <summary>The highest id of a journal entry that has its running balance: the job <c>ACC_RBAL</c> gives one to every entry made before it ran.</summary>
     public long RunningBalancesTo { get; set; }
 
+    /// <summary>Journal entries, by id, that the job has not reached since they were made: they have no running balance.</summary>
+    public HashSet<long> UncomputedEntries { get; } = [];
+
     /// <summary>What a test adds to the running balances of a GL account, by <c>glCode</c>.</summary>
     public Dictionary<string, decimal> RunningBalanceShifts { get; } = [];
 
@@ -774,7 +777,7 @@ public sealed class FakeBank
         var items = new JsonArray();
         foreach (var entry in all.Skip(offset).Take(limit))
         {
-            var computed = entry.Id <= RunningBalancesTo;
+            var computed = entry.Id <= RunningBalancesTo && !UncomputedEntries.Contains(entry.Id);
             items.Add(new JsonObject
             {
                 ["id"] = entry.Id,
