@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace MyBank.Legacy.Tooling;
 
 /// <summary>
@@ -7,7 +9,10 @@ namespace MyBank.Legacy.Tooling;
 public static class Interest
 {
     /// <summary>Interest is due on the first day of a calendar month, and on no other date.</summary>
-    public static bool IsDue(DateOnly date) => throw new NotImplementedException();
+    public static bool IsDue(DateOnly date) => date.Day == 1;
+
+    /// <summary>The most accounts one page of the list is asked for.</summary>
+    public const int PageSize = 200;
 }
 
 /// <summary>
@@ -17,5 +22,11 @@ public static class Interest
 public sealed record ListedAccount(long Id, bool Active, DateOnly? ActivatedOn)
 {
     /// <summary>It is posted interest on <paramref name="date"/> only when it is active and was activated before it.</summary>
-    public bool IsPosted(DateOnly date) => throw new NotImplementedException();
+    public bool IsPosted(DateOnly date) => Active && ActivatedOn < date;
+
+    /// <summary>An entry of the list: <c>status.id</c> 300 is active; <c>timeline.activatedOnDate</c> is the date of activation.</summary>
+    public static ListedAccount Read(JsonElement entry) => new(
+        Json.Long(entry, "id") ?? 0,
+        Json.Long(Json.Property(entry, "status"), "id") == 300,
+        Json.Date(Json.Property(entry, "timeline"), "activatedOnDate"));
 }
