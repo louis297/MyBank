@@ -97,9 +97,11 @@ The legacy core, Apache Fineract, runs on the local machine from its pinned offi
 dotnet run --project legacy/src/Tooling -- start     # bring Fineract up and wait until it is ready
 dotnet run --project legacy/src/Tooling -- stop      # stop it, keeping its data
 dotnet run --project legacy/src/Tooling -- remove    # remove it with its data
+dotnet run --project legacy/src/Tooling -- rebuild   # build the baseline from nothing: about a quarter of an hour
+dotnet run --project legacy/src/Tooling -- report    # write the control report of the last closed business date
 ```
 
-Fineract's API is then at <http://127.0.0.1:14480/fineract-provider/api/v1>. Its passwords, backups and tests are described in [`legacy/README.md`](legacy/README.md).
+Fineract's API is then at <http://127.0.0.1:14480/fineract-provider/api/v1>. `rebuild` removes the bank that is there and asks no question. The other verbs, the passwords, backups and tests are described in [`legacy/README.md`](legacy/README.md).
 
 ## How it fits together
 
