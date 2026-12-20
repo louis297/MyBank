@@ -26,6 +26,10 @@ public sealed class FakeBank
 
         public required string ExternalId { get; init; }
 
+        /// <summary>Whether Fineract holds the external id. One of the test's own making may have none; it is still kept under it.</summary>
+        public bool HasExternalId { get; set; } = true;
+
+        /// <summary>1 for a person, 2 for an entity, 0 for a customer with no legal form.</summary>
         public int LegalForm { get; set; }
 
         public string? FirstName { get; set; }
@@ -46,6 +50,9 @@ public sealed class FakeBank
         public long Id { get; set; }
 
         public required string ExternalId { get; init; }
+
+        /// <summary>Whether Fineract holds the external id. One of the test's own making may have none; it is still kept under it.</summary>
+        public bool HasExternalId { get; set; } = true;
 
         public long ClientId { get; set; }
 
@@ -342,6 +349,12 @@ public sealed class FakeBank
     /// <summary>What the test makes of a write, or null for Fineract's own answer.</summary>
     public Func<SentRequest, Interference?> Interfere { get; set; } = _ => null;
 
+    /// <summary>What the test makes of a read: a response of its own, or no response. Null for Fineract's own answer.</summary>
+    public Func<SentRequest, Interference?> InterfereRead { get; set; } = _ => null;
+
+    /// <summary>Called after a read was answered, so that a test can change what the stand-in holds between two reads.</summary>
+    public Action<SentRequest> AfterRead { get; set; } = _ => { };
+
     /// <summary>The most requests that were under way at once.</summary>
     public int MostInFlight { get; private set; }
 
@@ -468,10 +481,19 @@ public sealed class FakeBank
 
         if (sent.Method == "GET")
         {
+            if (InterfereRead(sent) is { } read)
+            {
+                return read.Response ?? throw new HttpRequestException("The test's connection failed.");
+            }
+
+            HttpResponseMessage answer;
             lock (_gate)
             {
-                return Read(parts, query);
+                answer = Read(parts, query);
             }
+
+            AfterRead(sent);
+            return answer;
         }
 
         if (Interfere(sent) is { } interference)
@@ -558,11 +580,12 @@ public sealed class FakeBank
                 ReadRunning(job);
                 return Json(200, JobJson(job).ToJsonString());
             case ["clients"]:
+                var clientOffset = query.TryGetValue("offset", out var clientStart) ? int.Parse(clientStart, CultureInfo.InvariantCulture) : 0;
                 var clientLimit = query.TryGetValue("limit", out var clientText) ? int.Parse(clientText, CultureInfo.InvariantCulture) : 200;
                 return Json(200, new JsonObject
                 {
                     ["totalFilteredRecords"] = Customers.Count,
-                    ["pageItems"] = new JsonArray([.. Customers.Values.OrderBy(held => held.Id).Take(clientLimit).Select(held => JsonNode.Parse(CustomerJson(held)))]),
+                    ["pageItems"] = new JsonArray([.. Customers.Values.OrderBy(held => held.Id).Skip(clientOffset).Take(clientLimit).Select(held => JsonNode.Parse(CustomerJson(held)))]),
                 }.ToJsonString());
             case ["savingsaccounts"]:
                 var offset = int.Parse(query["offset"], CultureInfo.InvariantCulture);
@@ -868,13 +891,38 @@ public sealed class FakeBank
         json["id"] = customer.Id;
         json["accountNo"] = customer.Id.ToString("D9", CultureInfo.InvariantCulture);
         json["externalId"] = customer.ExternalId;
+        if (!customer.HasExternalId)
+        {
+            json.Remove("externalId");
+        }
+
         json["active"] = customer.Active;
-        json["status"]!["id"] = customer.Active ? 300 : 100;
+        json["status"] = new JsonObject
+        {
+            ["id"] = customer.Active ? 300 : 100,
+            ["code"] = customer.Active ? "clientStatusType.active" : "clientStatusType.pending",
+            ["value"] = customer.Active ? "Active" : "Pending",
+        };
         json["activationDate"] = Date(customer.ActivationDate);
         json["officeId"] = customer.OfficeId;
-        json["legalForm"]!["id"] = customer.LegalForm;
-        json["legalForm"]!["code"] = customer.LegalForm == 1 ? "legalFormType.person" : "legalFormType.entity";
-        json["legalForm"]!["value"] = customer.LegalForm == 1 ? "Person" : "Entity";
+        if (customer.LegalForm == 0)
+        {
+            json.Remove("legalForm");
+        }
+        else
+        {
+            json["legalForm"]!["id"] = customer.LegalForm;
+            json["legalForm"]!["code"] = customer.LegalForm == 1 ? "legalFormType.person" : "legalFormType.entity";
+            json["legalForm"]!["value"] = customer.LegalForm == 1 ? "Person" : "Entity";
+        }
+
+        var customerTimeline = new JsonObject { ["submittedOnDate"] = Date(customer.ActivationDate) };
+        if (customer.Active)
+        {
+            customerTimeline["activatedOnDate"] = Date(customer.ActivationDate);
+        }
+
+        json["timeline"] = customerTimeline;
         json.Remove("firstname");
         json.Remove("lastname");
         if (customer.FullName is { } full)
@@ -900,6 +948,11 @@ public sealed class FakeBank
         json["id"] = account.Id;
         json["accountNo"] = account.Id.ToString("D9", CultureInfo.InvariantCulture);
         json["externalId"] = account.ExternalId;
+        if (!account.HasExternalId)
+        {
+            json.Remove("externalId");
+        }
+
         json["clientId"] = account.ClientId;
         json["savingsProductId"] = account.ProductId;
         json["savingsProductName"] = ReferenceData.Products.Single(product => product.ShortName == shortName).Name;
