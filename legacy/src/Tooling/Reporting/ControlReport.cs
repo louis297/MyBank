@@ -28,12 +28,15 @@ public sealed record GlFigure(GlAccount Account, GlAccountType Type, GlSide Side
     public string Line => $"gl {Account.Code} {(Side == GlSide.Debit ? "debit" : "credit")} {Amount.Text}";
 }
 
-/// <summary>Two figures a check compares, and what each is. The second is null when Fineract gave none.</summary>
+/// <summary>
+/// Two figures a check compares, and what each is. The second is null when Fineract gave none: a running balance
+/// whose <c>runningBalanceComputed</c> is not true (R15).
+/// </summary>
 public sealed record CheckPair(string First, ExactAmount FirstAmount, string Second, ExactAmount? SecondAmount)
 {
     public bool Agrees => SecondAmount is { } second && second.SameAs(FirstAmount);
 
-    public string Explanation => $"{First} is {FirstAmount.Text}, and {Second} is {(SecondAmount is { } second ? second.Text : "not there")}";
+    public string Explanation => $"{First} is {FirstAmount.Text}, and {Second} is {(SecondAmount is { } second ? second.Text : "not computed")}";
 }
 
 /// <summary>

@@ -37,7 +37,8 @@ public sealed partial class ReportChecksTests : ReportFixture
         foreach (var (currency, name) in differing)
         {
             var line = errors.Single(error => error.Contains($" {name} ", StringComparison.Ordinal) && error.Contains(currency, StringComparison.Ordinal));
-            Assert.That(AmountPattern().Matches(line), Has.Count.GreaterThanOrEqualTo(2), line);
+            // Both figures; or, for a running balance that is not computed, the one Fineract gave (R15).
+            Assert.That(AmountPattern().Matches(line).Count + (line.Contains("not computed", StringComparison.Ordinal) ? 1 : 0), Is.GreaterThanOrEqualTo(2), line);
         }
 
         Assert.That(exit, Is.EqualTo(differing.Length == 0 ? Command.Done : Command.Failed));

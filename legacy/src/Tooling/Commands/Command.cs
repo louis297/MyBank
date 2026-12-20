@@ -266,14 +266,21 @@ public static class Command
     }
 
     /// <summary>
-    /// LG5 R20, R21: writes the control report to standard output, and nothing else. The text is written only when
-    /// every read has ended. It starts nothing, makes no password and writes nothing to Fineract.
+    /// LG5 R17, R20, R21: writes the control report to standard output, and nothing else. The text is written only
+    /// when every read has ended. A check that differs does not stop it: the whole text is written, standard error
+    /// gets one line for each check that differs, and the verb exits with 1. It starts nothing, makes no password and
+    /// writes nothing to Fineract.
     /// </summary>
     private static async Task<int> Report(ToolingContext context)
     {
         var report = await WithClient(context, Reporting.Make);
         await context.Output.WriteAsync(report.Text);
-        return Done;
+        foreach (var check in report.Checks.Where(check => !check.Agrees))
+        {
+            await context.Error.WriteLineAsync(check.Explanation);
+        }
+
+        return report.Differs ? Failed : Done;
     }
 
     private static async Task Stop(ToolingContext context)
