@@ -4,7 +4,7 @@ The legacy tooling runs and fills the legacy core, [Apache Fineract](https://fin
 
 The tooling is not part of the bank. It has its own solution (`MyBank.Legacy.slnx`), its own build files and its own tests, and it shares nothing with the projects under `src/` and `tests/`: no reference leads into this folder or out of it. After cutover this folder is deleted, and nothing else changes.
 
-Its design is in [`docs/roadmaps/lg-legacy-bank.md`](../docs/roadmaps/lg-legacy-bank.md) and, for what is here now, [`docs/features/lg1-fineract-running-locally.md`](../docs/features/lg1-fineract-running-locally.md) and [`docs/features/lg2-reference-data.md`](../docs/features/lg2-reference-data.md), [`docs/features/lg3-the-generator.md`](../docs/features/lg3-the-generator.md) and [`docs/features/lg4-advancing-the-business-date.md`](../docs/features/lg4-advancing-the-business-date.md).
+Its design is in [`docs/roadmaps/lg-legacy-bank.md`](../docs/roadmaps/lg-legacy-bank.md) and, for what is here now, [`docs/features/lg1-fineract-running-locally.md`](../docs/features/lg1-fineract-running-locally.md) and [`docs/features/lg2-reference-data.md`](../docs/features/lg2-reference-data.md), [`docs/features/lg3-the-generator.md`](../docs/features/lg3-the-generator.md), [`docs/features/lg4-advancing-the-business-date.md`](../docs/features/lg4-advancing-the-business-date.md) and [`docs/features/lg5-control-reports.md`](../docs/features/lg5-control-reports.md).
 
 ## What the machine needs
 
@@ -26,6 +26,7 @@ dotnet run --project legacy/src/Tooling -- book
 dotnet run --project legacy/src/Tooling -- open
 dotnet run --project legacy/src/Tooling -- advance <business date>
 dotnet run --project legacy/src/Tooling -- rebuild
+dotnet run --project legacy/src/Tooling -- report
 dotnet run --project legacy/src/Tooling -- backup <folder>
 dotnet run --project legacy/src/Tooling -- restore <folder>
 ```
@@ -41,10 +42,11 @@ dotnet run --project legacy/src/Tooling -- restore <folder>
 | `open` | Switches off every job of Fineract that is on, and sets the first business date, 2026-11-01, on a Fineract that has none, after `load`. Run again, it changes nothing and says so (see below). |
 | `advance <business date>` | Ends that business date (`yyyy-MM-dd`), which must be the one Fineract has: posts the interest that is due, runs the job `ACC_RBAL`, and moves Fineract's business date on by one day (see below). |
 | `rebuild` | Builds the baseline from nothing: `remove`, `start`, `load`, `open`, and then `book` and `advance` for each business date from 2026-11-01 to 2026-12-05. It asks no question before it removes the bank that is there (see below). |
+| `report` | Writes the control report of the business date Fineract closed last to standard output, and writes nothing to Fineract (see below). |
 | `backup <folder>` | Dumps both of Fineract's databases into a new or empty folder outside the repository, with a manifest. Fineract keeps running. |
 | `restore <folder>` | Checks a backup, then puts both databases back from it, in place of what they hold, and starts Fineract again. |
 
-The command exits with `0` when it did what was asked, `1` when it failed or was refused, and `2` when the arguments are wrong. It writes a line for each thing it did, and why it stopped.
+The command exits with `0` when it did what was asked, `1` when it failed or was refused, and `2` when the arguments are wrong. It writes a line for each thing it did, and why it stopped. `plan` and `report` write their text and nothing else.
 
 A first `start` takes about two and a half minutes, most of it Fineract building its tables. A `start` after `stop` takes about a minute and a half. A `start` on a Fineract that is already up takes a few seconds.
 
@@ -154,6 +156,58 @@ On the machine LG4 was built on, a `rebuild` took 13 minutes 32 seconds:
 | The advance of 2026-11-01, which reads the accounts and posts nothing | 2 seconds |
 | The advance of 2026-12-01, with the interest of 152 accounts | 30 seconds |
 
+## The control report
+
+The control report counts the legacy bank from its own books. `report` reads Fineract through its API, with nothing but `GET`s, and writes one text in a fixed form to standard output: what Fineract holds as at the business date it closed last, as counts, sums and a trial balance, with four checks that these agree with each other. It writes nothing to Fineract, starts nothing and makes no password: `start` comes first. The shell keeps the text as a file:
+
+```sh
+dotnet run --project legacy/src/Tooling -- report > ~/mybank-reports/baseline.txt
+```
+
+It is what "the same bank" means for two builds: the same text, byte for byte. Keep a report outside the repository, as a backup is kept.
+
+**It is made of a quiet Fineract**: after an advance, and before anything is booked on the next business date. Fineract says most of what it holds of an account (its state, its balance, its amount on hold) as it stands now, and not as at a date. So `report` refuses a Fineract that holds anything dated after the close-of-business date: a journal entry, a customer or an account with a later date in its timeline, or a transaction. It names what it found, exits with `1`, and writes nothing to standard output. It refuses a Fineract that has closed no business date too: `open` comes first. After `open`, and before the first advance, it is the report of an empty bank, as at 2026-10-31.
+
+The lines come in this order, and the lines of one kind in the ordinal order of their text. A date is `yyyy-MM-dd`, and an amount has two decimal places, a point and no sign for thousands.
+
+| Line | Fields | When |
+|---|---|---|
+| `control-report` | The number of the form, `1`. | Always. |
+| `as-at` | The business date Fineract closed last. | Always. |
+| `customers` | Legal form (`person`, `entity` or `none`), state, count. | For each that occurs. |
+| `customer-numbers` | Count, SHA-256 of the customer numbers. | Always. |
+| `accounts` | Product, currency, state, count. | For each that occurs. |
+| `account-numbers` | Count, SHA-256 of the account numbers. | Always. |
+| `transactions` | Business date, kind, count of the transactions that are not reversed. | For each that occurs. |
+| `reversed` | Business date, kind, count of the reversed ones. | For each that occurs. |
+| `sum` | Currency, kind, count, amount. | For each that occurs. |
+| `balances` | Currency, count of accounts, sum of their balances. | Always, each currency. |
+| `on-hold` | Currency, count of accounts with an amount on hold, sum of those amounts. | Always, each currency. |
+| `interest-not-posted` | Currency, sum of the interest earned and not yet posted. | Always, each currency. |
+| `interest-as-at` | Currency, a date or `none`, count of accounts, amount. | For each that occurs. |
+| `gl` | `glCode`, `debit` or `credit`, the figure of Fineract's report `Trial Balance Table`. | Always, the sixteen GL accounts. |
+| `trial-balance` | Currency, sum of the debit figures, sum of the credit figures. | Always, each currency. |
+| `check` | Currency, name, `agrees` or `differs`. | Always, four for each currency. |
+
+A kind is Fineract's name for a transaction: `deposit`, `withdrawal`, `onHold` and `release` (a hold and its release, which move no money), `interestPosting` and `withholdTax`. The SHA-256 of the numbers is that of the external ids, each followed by a line feed, in ordinal order: two reports with the same line compare the number of every customer or every account. The report holds no id of Fineract's, no name, and no time.
+
+**The four checks**, for each currency:
+
+| Check | Agrees when |
+|---|---|
+| `trial-balance` | The debit figures of the currency's eight GL accounts add up to their credit figures. |
+| `deposits` | The accounts' balances add up to the figure of `2010-<CUR>`, Customer deposits: the subledger agrees with the GL. |
+| `running-balances` | The running balance that `ACC_RBAL` gave the latest journal entry of each GL account equals its figure, or the account has no entry and the figure zero. |
+| `movements` | The credits less the debits of the transactions that move money add up to the accounts' balances. |
+
+A check that differs does not stop the report: the whole text is written, with `differs` in the line of that check, standard error gets one line for each, with both figures and, for `running-balances`, the GL account, and `report` exits with `1`. Such a report is no source of control totals. Look into the bank before anything is taken from it: `running-balances` usually means that the last date was not advanced, and the others that Fineract does not agree with itself.
+
+**Interest earned and not yet posted** is not one figure as at one date. Fineract works it out for an account when money moves on it (a deposit, a withdrawal or a posting of interest), up to that business date, and keeps it with that date; not when a business date ends, and not for a hold or a release. So the figures of two accounts are as at two dates, and their sum is as at none. `interest-not-posted` gives what Fineract holds, and the lines `interest-as-at` say as at which dates: for each, the accounts and the sum of their figures, and `none` for those that have no date. The report works out no interest itself. Right after an advance that posted interest, and before the next booking, every account with a balance is as at that one date.
+
+**Two reports are compared** as two files: `cmp` says whether they are the same, and `diff` which lines are not. Two rebuilds give the same report, and so does a `restore` of a backup of the baseline.
+
+On the machine LG5 was built on, a report of the baseline took 31 seconds, one request for each of its 170 accounts and 23 others. Its time grows with the number of accounts.
+
 ## The local passwords
 
 The password store is `~/.config/mybank-legacy/passwords.json` (`$XDG_CONFIG_HOME/mybank-legacy/passwords.json` when that is set), outside the repository, and only its owner can read it. It holds two passwords, made at random by the first `start`:
@@ -184,11 +238,11 @@ dotnet test
 
 No test needs Docker or Fineract: the client and the command are tested against canned responses and a stand-in for Docker. CI runs these in the job `build-and-test`.
 
-The live checks run against a real Fineract, and only when `MYBANK_LEGACY_TEST_FINERACT` names the address it listens at. Without it they are reported as skipped. They write nothing to Fineract. Those of the reference data expect a Fineract that `load` has loaded, and those of the business date one that `rebuild` built. Those of the generator expect one in which `book` has booked every business date up to the one Fineract has. The baseline leaves its business date unbooked, so they pass only after a `book`.
+The live checks run against a real Fineract, and only when `MYBANK_LEGACY_TEST_FINERACT` names the address it listens at. Without it they are reported as skipped. They write nothing to Fineract. Those of the reference data expect a Fineract that `load` has loaded, and those of the business date one that `rebuild` built. Those of the generator expect one in which `book` has booked every business date up to the one Fineract has. The baseline leaves its business date unbooked, so they pass only after a `book`. Those of the control report expect a quiet Fineract, such as the baseline, and so they do not pass after that `book`. When Fineract is the baseline, one of them compares the SHA-256 of its report with the one it holds. So the live checks are run twice, from the repository root:
 
 ```sh
 dotnet run --project legacy/src/Tooling -- rebuild
+MYBANK_LEGACY_TEST_FINERACT=http://127.0.0.1:14480 dotnet test legacy --filter 'FullyQualifiedName!~GeneratorLiveChecks'
 dotnet run --project legacy/src/Tooling -- book
-cd legacy
-MYBANK_LEGACY_TEST_FINERACT=http://127.0.0.1:14480 dotnet test
+MYBANK_LEGACY_TEST_FINERACT=http://127.0.0.1:14480 dotnet test legacy --filter 'FullyQualifiedName!~ReportLiveChecks'
 ```
