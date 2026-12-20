@@ -212,6 +212,47 @@ public sealed class FakeBank
     /// <summary>One <c>POST /businessdate</c>: the business date the stand-in held when it came, the type and the date asked for.</summary>
     public sealed record DateWrite(DateOnly? Held, string Type, DateOnly Asked);
 
+    /// <summary>
+    /// Whether the stand-in holds the reference data. A stand-in that was emptied (<see cref="Empty"/>) answers the
+    /// reads of LG2 R12 from the image's canned answers, and takes the writes of the load.
+    /// </summary>
+    public bool ReferenceLoaded { get; private set; } = true;
+
+    /// <summary>
+    /// Makes the stand-in a new Fineract, as <c>remove</c> and <c>start</c> leave it: no reference data, the setting
+    /// off, no business date, no customer and no account, and the jobs of the image.
+    /// </summary>
+    public void Empty()
+    {
+        lock (_gate)
+        {
+            ReferenceLoaded = false;
+            BusinessDateEnabled = false;
+            BusinessDate = null;
+            Products.Clear();
+            Customers.Clear();
+            Accounts.Clear();
+            InterestRequests.Clear();
+            InterestPostings.Clear();
+            Jobs.Clear();
+            Jobs.AddRange(ImageJobs());
+        }
+    }
+
+    private static readonly Dictionary<string, string> ImageReads = new()
+    {
+        ["configurations"] = "configurations",
+        ["workingdays"] = "workingdays",
+        ["offices"] = "offices",
+        ["holidays"] = "holidays",
+        ["currencies"] = "currencies",
+        ["glaccounts"] = "glaccounts",
+        ["taxes/component"] = "taxes-component",
+        ["taxes/group"] = "taxes-group",
+    };
+
+    private long _nextResourceId = 301;
+
     /// <summary>The setting <c>enable-business-date</c>.</summary>
     public bool BusinessDateEnabled { get; set; } = true;
 
@@ -459,6 +500,11 @@ public sealed class FakeBank
 
     private HttpResponseMessage Read(string[] parts, Dictionary<string, string> query)
     {
+        if (!ReferenceLoaded && ImageReads.TryGetValue(string.Join('/', parts), out var image))
+        {
+            return Json(200, Canned.Text(Path.Combine("image", image)));
+        }
+
         switch (parts)
         {
             case ["businessdate"]:
@@ -555,6 +601,11 @@ public sealed class FakeBank
     private HttpResponseMessage Write(string method, string[] parts, Dictionary<string, string> query, JsonObject body)
     {
         query.TryGetValue("command", out var command);
+        if (!ReferenceLoaded && LoadWrite(method, parts, body) is { } loaded)
+        {
+            return loaded;
+        }
+
         switch (parts)
         {
             case ["jobs", "short-name", var shortName] when command == "executeJob":
@@ -719,6 +770,32 @@ public sealed class FakeBank
                 return Json(200, $$"""{"officeId":1,"clientId":{{released.ClientId}},"savingsId":{{released.Id}},"resourceId":{{released.Transactions[^1].Id}}}""");
             default:
                 return CannedHandler.CannedResponse(404, "other-shape-404");
+        }
+    }
+
+    /// <summary>The writes of a load of the image (LG2 R14), on a stand-in that was emptied.</summary>
+    private HttpResponseMessage? LoadWrite(string method, string[] parts, JsonObject body)
+    {
+        switch (method, string.Join('/', parts))
+        {
+            case ("PUT", "configurations/name/enable-business-date"):
+                BusinessDateEnabled = (bool)body["enabled"]!;
+                return Json(200, """{"resourceId":44,"changes":{"enabled":true}}""");
+            case ("PUT", "currencies"):
+                return Json(200, """{"currencies":["NZD","USD"],"changes":{"currencies":["NZD","USD"]}}""");
+            case ("POST", "glaccounts" or "taxes/component" or "taxes/group"):
+                return Json(200, $$"""{"resourceId":{{_nextResourceId++}}}""");
+            case ("POST", "savingsproducts"):
+                var id = 41 + Products.Count;
+                Products[(string)body["shortName"]!] = id;
+                if (Products.Count == ReferenceData.Products.Count)
+                {
+                    ReferenceLoaded = true;
+                }
+
+                return Json(200, $$"""{"resourceId":{{id}}}""");
+            default:
+                return null;
         }
     }
 

@@ -36,3 +36,26 @@ public sealed record BankInput
             ? new BankInput((int)seed, firstBusinessDate, customers)
             : null;
 }
+
+/// <summary>
+/// LG4 R17: the stretch, the run of business dates that <c>rebuild</c> books and advances: every calendar day from the
+/// first business date to the last, in order, each once. The last is not before the first.
+/// </summary>
+public sealed record Stretch
+{
+    private Stretch(DateOnly first, DateOnly last)
+    {
+        First = first;
+        Last = last;
+    }
+
+    public DateOnly First { get; }
+
+    public DateOnly Last { get; }
+
+    /// <summary>The stretch of the default bank: from its first business date, 2026-11-01, to 2026-12-05.</summary>
+    public static Stretch Default { get; } = new(BankInput.Default.FirstBusinessDate, new DateOnly(2026, 12, 5));
+
+    /// <summary>Every business date of the stretch, in order.</summary>
+    public IEnumerable<DateOnly> Dates => throw new NotImplementedException();
+}
