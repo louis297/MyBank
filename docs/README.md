@@ -49,7 +49,7 @@ docs/
 |---|---|---|---|
 | `adr/` | One decision per file, plus `README.md` as the index | `NNNN-short-title.md`, numbered in order of writing | `draft` → `review` → `accepted` |
 | `roadmaps/` | One file per roadmap, plus `README.md` as the map of all roadmaps | `<prefix>-short-title.md`, for example `lg-legacy-bank.md` | `note` |
-| `features/` | One spec per roadmap item | `<item id>-short-title.md`, for example `lg1-fineract-local.md` | `draft` → `review` → `accepted` |
+| `features/` | One spec per roadmap item | `<item id>-short-title.md`, for example `lg1-fineract-running-locally.md` | `draft` → `review` → `accepted` |
 | `contracts/` | The machine-readable contract and its examples | Fixed by [ADR 0006](adr/0006-form-of-the-outward-contract.md) | Versioned by the contract's own version, not by `status` |
 | `consumers/` | One file per outside system | `<system>.md` | `note` |
 
