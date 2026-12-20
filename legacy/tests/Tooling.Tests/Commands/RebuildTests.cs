@@ -1,0 +1,269 @@
+using System.Text.Json.Nodes;
+
+namespace MyBank.Legacy.Tooling.Tests;
+
+/// <summary>
+/// LG4 R17 to R19, R22: <c>rebuild</c> removes the bank, starts Fineract, loads the reference data, opens it, and then
+/// books and advances each business date of the stretch. The stand-in for Docker succeeds at everything, and the
+/// stand-in for Fineract is a new Fineract after <c>remove</c>.
+/// </summary>
+public sealed class RebuildTests : AdvanceFixture
+{
+    private const string Remove = "down --volumes";
+    private const string HealthUri = LegacyBankFixture.HealthUri;
+
+    private static readonly DateOnly December = new(2026, 12, 1);
+    private static readonly DateOnly Last = new(2026, 12, 5);
+
+    /// <summary>What the health route gives. By default UP.</summary>
+    private Func<HttpResponseMessage> Health { get; set; } = () => CannedHandler.CannedResponse(200, "health-up");
+
+    /// <summary>A failure to give back for a call, by its Compose arguments.</summary>
+    private Dictionary<string, DockerResult> Failures { get; } = [];
+
+    /// <summary>How many requests the handler had been sent when Docker was asked to remove, each time.</summary>
+    private List<int> SentAtRemove { get; } = [];
+
+    [SetUp]
+    public void NewFineractAfterRemove()
+    {
+        Bank.Empty();
+        var bank = Network.Respond;
+        Network.Respond = (sent, token) =>
+        {
+            if (sent.Uri.ToString() == HealthUri)
+            {
+                return Task.FromResult(Health());
+            }
+
+            if (sent.Method == "POST" && FakeBank.Below(sent) == "/authentication")
+            {
+                var password = JsonNode.Parse(sent.Body!)!["password"]!.GetValue<string>();
+                return Task.FromResult(password == Store.Find(PasswordName.Api)
+                    ? CannedHandler.CannedResponse(200, "authentication-accepted")
+                    : CannedHandler.CannedResponse(401, "authentication-refused"));
+            }
+
+            return bank(sent, token);
+        };
+        Secrets.Add(LegacyBankFixture.CannedKey);
+        Docker.Respond = call =>
+        {
+            if (Failures.TryGetValue(call.Compose, out var failure))
+            {
+                return failure;
+            }
+
+            if (call.Compose == Remove)
+            {
+                SentAtRemove.Add(Network.Sent.Count);
+                Bank.Empty();
+            }
+
+            return DockerResult.Success();
+        };
+    }
+
+    private async Task<int> Rebuild(TimeSpan? step = null)
+    {
+        var run = Run("rebuild");
+        await Time.RunUntil(run, step ?? TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(900));
+        return await run;
+    }
+
+    /// <summary>The requests sent to Fineract's API that are not a GET, as method and path, health route left out.</summary>
+    private IEnumerable<string> ApiWrites(int from = 0) =>
+        Network.Sent.Skip(from).Where(sent => sent.Method != "GET").Select(sent => $"{sent.Method} {FakeBank.Below(sent)}");
+
+    private static IEnumerable<string> OnJobsOfTheImage =>
+        new FakeBank(new CannedHandler()).Jobs.Where(job => job.Active).Select(job => $"PUT /jobs/short-name/{job.ShortName}");
+
+    /// <summary>The accounts the advance of the first of December posts: active then, and activated before it.</summary>
+    private IEnumerable<FakeBank.Account> PostedInDecember =>
+        Bank.Accounts.Values
+            .Where(account => account.ActivatedOn < December && (account.ClosedOn is null || account.ClosedOn > December))
+            .OrderBy(account => account.Id);
+
+    /// <summary>The writes of a whole rebuild on a new Fineract, in order.</summary>
+    private IEnumerable<string> RebuildWrites()
+    {
+        var december = PostedInDecember.Select(account => AdvanceInterestTests.PostInterest(account.Id)).ToList();
+        return
+        [
+            "POST /authentication",
+            .. LoadFixture.AllWrites,
+            .. OnJobsOfTheImage,
+            Move,
+            .. PlansTo(Last).SelectMany(plan => (IEnumerable<string>)
+            [
+                .. WritesOf(plan.Steps),
+                .. plan.Date == December ? december : [],
+                StartJob,
+                Move,
+            ]),
+        ];
+    }
+
+    [Test]
+    public async Task A_rebuild_removes_starts_loads_opens_and_books_and_advances_each_business_date_in_order()
+    {
+        var exit = await Rebuild();
+
+        Assert.That(exit, Is.EqualTo(Command.Done), Error.ToString());
+        Assert.That(Docker.ComposeCalls.First(), Is.EqualTo(Remove));
+        Assert.That(SentAtRemove, Is.EqualTo(new[] { 0 }));
+        Assert.That(ApiWrites(), Is.EqualTo(RebuildWrites()));
+        var moves = Bank.DateWrites.Where(write => write.Held is not null).ToList();
+        Assert.That(moves, Has.Count.EqualTo(35));
+        Assert.That(moves[^1].Asked, Is.EqualTo(new DateOnly(2026, 12, 6)));
+
+        var requests = Bank.Requests;
+        int MovesBefore(int index) => requests.Take(index).Count(request => request == Move);
+        var lists = requests.Select((request, index) => (request, index)).Where(sent => sent.request.StartsWith("GET /savingsaccounts?", StringComparison.Ordinal));
+        Assert.That(lists.Select(sent => MovesBefore(sent.index)).Distinct(), Is.EqualTo(new[] { 1, 31 }));
+        var interest = requests.Select((request, index) => (request, index)).Where(sent => sent.request.EndsWith("?command=postInterest", StringComparison.Ordinal)).ToList();
+        Assert.That(interest, Is.Not.Empty);
+        Assert.That(interest.Select(sent => MovesBefore(sent.index)).Distinct(), Is.EqualTo(new[] { 31 }));
+
+        Assert.That(OutputLines[^1], Does.Contain("2026-11-01").And.Contain("2026-12-05").And.Contain("2026-12-06"));
+    }
+
+    [Test]
+    public async Task Afterwards_Fineract_holds_every_step_of_the_35_plans_once_no_job_that_is_on_and_nothing_on_the_sixth_of_December()
+    {
+        Assert.That(await Rebuild(), Is.EqualTo(Command.Done), Error.ToString());
+
+        foreach (var plan in PlansTo(Last))
+        {
+            foreach (var step in plan.Steps)
+            {
+                switch (step.Kind)
+                {
+                    case StepKind.OpenCustomer:
+                        Assert.That(Bank.Customers[step.Customer!.Number].ActivationDate, Is.EqualTo(plan.Date));
+                        break;
+                    case StepKind.OpenAccount:
+                        Assert.That(Bank.Accounts[step.Account!.Number.ToString()].ActivatedOn, Is.EqualTo(plan.Date));
+                        break;
+                    case StepKind.Close:
+                        var closed = Bank.Accounts[step.Account!.Number.ToString()];
+                        Assert.That((closed.Status, closed.ClosedOn), Is.EqualTo((600, (DateOnly?)plan.Date)));
+                        break;
+                    default:
+                        var held = Bank.Accounts.Values.SelectMany(account => account.Transactions).Where(transaction => transaction.ExternalId == step.Reference).ToList();
+                        Assert.That(held, Has.Count.EqualTo(1), step.Reference);
+                        Assert.That(held[0].Date, Is.EqualTo(plan.Date));
+                        break;
+                }
+            }
+        }
+
+        var sixth = new DateOnly(2026, 12, 6);
+        Assert.That(JobsOn, Is.Empty);
+        Assert.That(Bank.BusinessDate, Is.EqualTo(sixth));
+        Assert.That(Bank.Accounts.Values.SelectMany(account => account.Transactions).Where(transaction => transaction.Date == sixth), Is.Empty);
+        Assert.That(Bank.Customers.Values.Where(customer => customer.ActivationDate == sixth), Is.Empty);
+        Assert.That(Bank.InterestPostings.Select(posting => posting.Date).Distinct(), Is.EqualTo(new[] { December }));
+    }
+
+    private async Task Stops(params string[] named)
+    {
+        Assert.That(await Rebuild(), Is.EqualTo(Command.Failed));
+        foreach (var text in named)
+        {
+            Assert.That(Error.ToString(), Does.Contain(text));
+        }
+    }
+
+    [Test]
+    public async Task When_Compose_fails_to_remove_rebuild_stops_there()
+    {
+        Failures[Remove] = FakeDocker.Fails("Made up for a test: compose down failed.");
+
+        await Stops("remove");
+
+        Assert.That(Docker.ComposeCalls, Is.EqualTo(new[] { Remove }));
+        Assert.That(Network.Sent, Is.Empty);
+    }
+
+    [Test]
+    public async Task When_Fineract_does_not_become_ready_rebuild_stops_at_start()
+    {
+        Health = () => CannedHandler.CannedResponse(200, "health-down");
+
+        Assert.That(await Rebuild(TimeSpan.FromSeconds(2)), Is.EqualTo(Command.Failed));
+        Assert.That(Error.ToString(), Does.Contain("start"));
+        Assert.That(Network.Sent.Where(sent => sent.Uri.ToString() != HealthUri), Is.Empty);
+    }
+
+    [Test]
+    public async Task When_a_piece_of_the_reference_data_is_refused_rebuild_stops_at_the_load()
+    {
+        Bank.Interfere = sent => FakeBank.Below(sent) == "/glaccounts" ? FakeBank.Interference.Refused(403, "error.msg.glaccount.duplicate") : null;
+
+        await Stops("load", "error.msg.glaccount.duplicate");
+
+        Assert.That(ApiWrites().Where(write => write.Contains("/jobs", StringComparison.Ordinal) || write == Move), Is.Empty);
+    }
+
+    [Test]
+    public async Task When_a_deposit_of_the_third_of_November_is_refused_rebuild_stops_at_its_booking_and_names_the_date()
+    {
+        var third = new DateOnly(2026, 11, 3);
+        var refuse = true;
+        Bank.Interfere = sent => refuse && Bank.BusinessDate == third && sent.Uri.Query.Contains("command=deposit", StringComparison.Ordinal)
+            ? FakeBank.Interference.Refused(403, "validation.msg.domain.rule.violation", "error.msg.made.up")
+            : null;
+
+        await Stops("book", "2026-11-03");
+
+        Assert.That(Bank.Requests[^1], Does.EndWith("?command=deposit"));
+        Assert.That(Bank.DateWrites, Has.Count.EqualTo(3));
+        Assert.That(Bank.BusinessDate, Is.EqualTo(third));
+    }
+
+    [Test]
+    public async Task When_the_job_of_the_fourth_of_November_fails_rebuild_stops_at_its_advance_and_books_nothing_of_the_fifth()
+    {
+        var fourth = new DateOnly(2026, 11, 4);
+        Bank.JobOutcome = date => date == fourth ? ("failed", "Made up for a test.") : ("success", null);
+
+        await Stops("advance", "2026-11-04");
+
+        Assert.That(Bank.BusinessDate, Is.EqualTo(fourth));
+        Assert.That(Bank.Accounts.Values.SelectMany(account => account.Transactions).Where(transaction => transaction.Date > fourth), Is.Empty);
+        Assert.That(Bank.Requests[^1], Is.EqualTo(ReadJob));
+    }
+
+    [Test]
+    public async Task A_rebuild_after_one_that_stopped_removes_first_and_books_the_first_business_date_from_its_first_step()
+    {
+        var third = new DateOnly(2026, 11, 3);
+        var refuse = true;
+        Bank.Interfere = sent => refuse && Bank.BusinessDate == third && sent.Uri.Query.Contains("command=deposit", StringComparison.Ordinal)
+            ? FakeBank.Interference.Refused(403, "validation.msg.domain.rule.violation", "error.msg.made.up")
+            : null;
+        await Rebuild();
+        refuse = false;
+        var calls = Docker.ComposeCalls.Count();
+        var sent = Network.Sent.Count;
+
+        var exit = await Rebuild();
+
+        Assert.That(exit, Is.EqualTo(Command.Done), Error.ToString());
+        Assert.That(Docker.ComposeCalls.ElementAt(calls), Is.EqualTo(Remove));
+        Assert.That(SentAtRemove[^1], Is.EqualTo(sent));
+        Assert.That(ApiWrites(sent), Is.EqualTo(RebuildWrites()));
+    }
+
+    [Test]
+    public async Task Rebuild_with_an_argument_exits_with_2_and_asks_nothing_of_Docker()
+    {
+        var exit = await Run("rebuild", "extra");
+
+        Assert.That(exit, Is.EqualTo(Command.Wrong));
+        Assert.That(Error.ToString(), Does.Contain("One argument too many: extra"));
+        Assert.That(Docker.Calls, Is.Empty);
+        Assert.That(Network.Sent, Is.Empty);
+    }
+}

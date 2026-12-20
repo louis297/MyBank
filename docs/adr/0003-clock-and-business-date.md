@@ -3,7 +3,7 @@ title: Clock and business date
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-19
+updated: 2026-12-20
 related:
   - docs/README.md
   - docs/glossary.md
@@ -12,6 +12,7 @@ related:
   - docs/adr/0001-modules-and-hosts.md
   - docs/adr/0002-database-and-schema-management.md
   - docs/adr/0006-form-of-the-outward-contract.md
+  - docs/features/lg4-advancing-the-business-date.md
 ---
 
 # Clock and business date
@@ -179,4 +180,5 @@ What is left open or is weaker than it looks:
 
 ## Amendments
 
-None.
+- **2026-12-20, point 18** ([LG4](../features/lg4-advancing-the-business-date.md) R1, R12 and R13). Fineract's business date is moved by the legacy tooling, through Fineract's API, one day at a time and never back, as the last request of an advance. No job of Fineract moves it, and no job of Fineract runs by itself: the tooling switches every job off, and starts the one job the legacy bank uses by a request. The rest of the point stands: the bank never moves another system's business date, and the Fineract adapter only reports it.
+- **2026-12-20, "What is left open"** ([LG4](../features/lg4-advancing-the-business-date.md) R1, R12 and R15, as seen on Fineract 1.16.1 through its API). Fineract keeps two dates when its business date is switched on: the business date and the close-of-business date. With none set, `GET /businessdate` answers an empty list. `POST /businessdate` with the type `BUSINESS_DATE` sets the business date to the date it names, earlier or later, and moves the close-of-business date to the day before by itself; the same date sent again changes nothing. Its scheduler starts again whenever Fineract starts, but a job that is switched off stays off, so the legacy tooling switches every job off and moves the date only through the API. A business date is closed, for the legacy bank, when an advance of it has ended: Fineract shows that as a later business date, and its close-of-business date is the latest closed one. Fineract itself has no closing and takes writes on a closed date. LG6 verifies these.

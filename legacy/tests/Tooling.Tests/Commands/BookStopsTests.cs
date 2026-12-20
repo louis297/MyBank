@@ -3,28 +3,6 @@ namespace MyBank.Legacy.Tooling.Tests;
 /// <summary>LG3 R28 to R30: a run that stops, a run that goes on from where another stopped, and a second run.</summary>
 public sealed class BookStopsTests : BookFixture
 {
-    /// <summary>The writes that carry out steps of which Fineract holds nothing, in order.</summary>
-    private static IEnumerable<string> WritesOf(IEnumerable<Step> steps)
-    {
-        foreach (var step in steps)
-        {
-            switch (step.Kind)
-            {
-                case StepKind.OpenCustomer:
-                    yield return "POST /clients";
-                    break;
-                case StepKind.OpenAccount:
-                    yield return "POST /savingsaccounts";
-                    yield return $"POST {Account(step)}?command=approve";
-                    yield return $"POST {Account(step)}?command=activate";
-                    break;
-                default:
-                    yield return WriteOf(step);
-                    break;
-            }
-        }
-    }
-
     /// <summary>The first step of the first plan that is a transaction of that kind.</summary>
     private static (int Index, Step Step) FirstOf(StepKind kind)
     {

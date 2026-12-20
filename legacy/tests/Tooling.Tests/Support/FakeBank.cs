@@ -133,6 +133,196 @@ public sealed class FakeBank
         };
     }
 
+    /// <summary>A job of the image, as the stand-in holds it (LG4).</summary>
+    public sealed class Job
+    {
+        public int Id { get; init; }
+
+        public required string ShortName { get; init; }
+
+        public required string DisplayName { get; init; }
+
+        public required string Cron { get; init; }
+
+        public bool Active { get; set; }
+
+        public bool Running { get; set; }
+
+        public int? Version { get; set; }
+
+        public string? Status { get; set; }
+
+        public string? ErrorMessage { get; set; }
+
+        public string? Trigger { get; set; }
+
+        /// <summary>
+        /// How many more reads show a run that was started as running, before it ends; null for a job that runs and
+        /// was not started by a request (it never ends).
+        /// </summary>
+        public int? RemainingReads { get; set; }
+
+        /// <summary>How many times it was started by a request.</summary>
+        public int Started { get; set; }
+    }
+
+    /// <summary>How many times <c>postInterest</c> was asked of each account, by Fineract's id.</summary>
+    public Dictionary<long, int> InterestRequests { get; } = [];
+
+    /// <summary>The interest postings the stand-in holds: one for each account and date on which Fineract posts interest.</summary>
+    public HashSet<(long Account, DateOnly Date)> InterestPostings { get; } = [];
+
+    /// <summary>For how many reads a job that is started is shown as running. By default none: it ends at the first read.</summary>
+    public int RunningReads { get; set; }
+
+    /// <summary>How a run that a request started ends, by the business date: its status and error message.</summary>
+    public Func<DateOnly?, (string Status, string? Message)> JobOutcome { get; set; } = _ => ("success", null);
+
+    /// <summary>Makes a job be running already, as if something else had started it. It does not end.</summary>
+    public void RunsAlready(string shortName)
+    {
+        var job = JobNamed(shortName)!;
+        job.Running = true;
+        job.RemainingReads = null;
+    }
+
+    /// <summary>A read of a job that runs: it is shown as running, or it ends now with the next version.</summary>
+    private void ReadRunning(Job job)
+    {
+        if (!job.Running || job.RemainingReads is not { } remaining)
+        {
+            return;
+        }
+
+        if (remaining > 0)
+        {
+            job.RemainingReads = remaining - 1;
+            return;
+        }
+
+        var (status, message) = JobOutcome(BusinessDate);
+        job.Running = false;
+        job.RemainingReads = null;
+        job.Version = (job.Version ?? 0) + 1;
+        job.Status = status;
+        job.ErrorMessage = message;
+        job.Trigger = "application";
+    }
+
+    /// <summary>One <c>POST /businessdate</c>: the business date the stand-in held when it came, the type and the date asked for.</summary>
+    public sealed record DateWrite(DateOnly? Held, string Type, DateOnly Asked);
+
+    /// <summary>
+    /// Whether the stand-in holds the reference data. A stand-in that was emptied (<see cref="Empty"/>) answers the
+    /// reads of LG2 R12 from the image's canned answers, and takes the writes of the load.
+    /// </summary>
+    public bool ReferenceLoaded { get; private set; } = true;
+
+    /// <summary>
+    /// Makes the stand-in a new Fineract, as <c>remove</c> and <c>start</c> leave it: no reference data, the setting
+    /// off, no business date, no customer and no account, and the jobs of the image.
+    /// </summary>
+    public void Empty()
+    {
+        lock (_gate)
+        {
+            ReferenceLoaded = false;
+            BusinessDateEnabled = false;
+            BusinessDate = null;
+            Products.Clear();
+            Customers.Clear();
+            Accounts.Clear();
+            InterestRequests.Clear();
+            InterestPostings.Clear();
+            Jobs.Clear();
+            Jobs.AddRange(ImageJobs());
+        }
+    }
+
+    private static readonly Dictionary<string, string> ImageReads = new()
+    {
+        ["configurations"] = "configurations",
+        ["workingdays"] = "workingdays",
+        ["offices"] = "offices",
+        ["holidays"] = "holidays",
+        ["currencies"] = "currencies",
+        ["glaccounts"] = "glaccounts",
+        ["taxes/component"] = "taxes-component",
+        ["taxes/group"] = "taxes-group",
+    };
+
+    private long _nextResourceId = 301;
+
+    /// <summary>The setting <c>enable-business-date</c>.</summary>
+    public bool BusinessDateEnabled { get; set; } = true;
+
+    /// <summary>The 41 jobs of the image, in the order of Fineract's list, 31 of them on.</summary>
+    public List<Job> Jobs { get; } = [.. ImageJobs()];
+
+    /// <summary>Every <c>POST /businessdate</c> the stand-in was sent, in order.</summary>
+    public List<DateWrite> DateWrites { get; } = [];
+
+    public Job? JobNamed(string shortName) => Jobs.SingleOrDefault(job => job.ShortName == shortName);
+
+    /// <summary>Adds a job of the test's own, on, at the end of the list.</summary>
+    public Job AddJob(string shortName, bool active = true)
+    {
+        var job = new Job { Id = Jobs.Max(held => held.Id) + 1, ShortName = shortName, DisplayName = $"A job named {shortName}", Cron = "0 1 0 1/1 * ? *", Active = active };
+        Jobs.Add(job);
+        return job;
+    }
+
+    /// <summary>Switches every job off.</summary>
+    public void SwitchJobsOff() => Jobs.ForEach(job => job.Active = false);
+
+    private static IEnumerable<Job> ImageJobs() =>
+        from job in JsonNode.Parse(Canned.Text("bank/jobs"))!.AsArray()
+        let run = job!["lastRunHistory"]
+        select new Job
+        {
+            Id = (int)job["jobId"]!,
+            ShortName = (string)job["shortName"]!,
+            DisplayName = (string)job["displayName"]!,
+            Cron = (string)job["cronExpression"]!,
+            Active = (bool)job["active"]!,
+            Version = (int?)run?["version"],
+            Status = (string?)run?["status"],
+            Trigger = (string?)run?["triggerType"],
+        };
+
+    /// <summary>A job in the shape of <c>GET /jobs</c>. One that is off has no <c>nextRunTime</c>, and one that never ran no <c>lastRunHistory</c>.</summary>
+    private static JsonObject JobJson(Job job)
+    {
+        var json = new JsonObject { ["jobId"] = job.Id, ["displayName"] = job.DisplayName, ["shortName"] = job.ShortName };
+        if (job.Active)
+        {
+            json["nextRunTime"] = "2026-12-20T11:00:00Z";
+        }
+
+        json["cronExpression"] = job.Cron;
+        json["active"] = job.Active;
+        json["currentlyRunning"] = job.Running;
+        if (job.Version is { } version)
+        {
+            var run = new JsonObject
+            {
+                ["version"] = version,
+                ["jobRunStartTime"] = "2026-12-20T01:45:27.991Z",
+                ["jobRunEndTime"] = "2026-12-20T01:45:28.215Z",
+                ["status"] = job.Status,
+                ["triggerType"] = job.Trigger ?? "application",
+            };
+            if (job.ErrorMessage is { } message)
+            {
+                run["jobRunErrorMessage"] = message;
+            }
+
+            json["lastRunHistory"] = run;
+        }
+
+        return json;
+    }
+
     /// <summary>Fineract's business date, or null when it has none.</summary>
     public DateOnly? BusinessDate { get; set; } = new DateOnly(2026, 11, 1);
 
@@ -295,7 +485,7 @@ public sealed class FakeBank
             {
                 lock (_gate)
                 {
-                    Write(parts, query, JsonNode.Parse(sent.Body!)!.AsObject());
+                    Write(sent.Method, parts, query, JsonNode.Parse(sent.Body ?? "{}")!.AsObject());
                 }
             }
 
@@ -304,12 +494,17 @@ public sealed class FakeBank
 
         lock (_gate)
         {
-            return Write(parts, query, JsonNode.Parse(sent.Body ?? "{}")!.AsObject());
+            return Write(sent.Method, parts, query, JsonNode.Parse(sent.Body ?? "{}")!.AsObject());
         }
     }
 
     private HttpResponseMessage Read(string[] parts, Dictionary<string, string> query)
     {
+        if (!ReferenceLoaded && ImageReads.TryGetValue(string.Join('/', parts), out var image))
+        {
+            return Json(200, Canned.Text(Path.Combine("image", image)));
+        }
+
         switch (parts)
         {
             case ["businessdate"]:
@@ -347,6 +542,39 @@ public sealed class FakeBank
                 }
 
                 return Json(200, types.ToJsonString());
+            case ["configurations", "name", "enable-business-date"]:
+                var setting = JsonNode.Parse(Canned.Text("bank/configuration-enable-business-date"))!;
+                setting["enabled"] = BusinessDateEnabled;
+                return Json(200, setting.ToJsonString());
+            case ["jobs"]:
+                Jobs.ForEach(ReadRunning);
+                return Json(200, new JsonArray([.. Jobs.Select(JobJson)]).ToJsonString());
+            case ["jobs", "short-name", var shortName]:
+                if (JobNamed(shortName) is not { } job)
+                {
+                    return Json(404, Canned.Text("bank/job-not-found"));
+                }
+
+                ReadRunning(job);
+                return Json(200, JobJson(job).ToJsonString());
+            case ["clients"]:
+                var clientLimit = query.TryGetValue("limit", out var clientText) ? int.Parse(clientText, CultureInfo.InvariantCulture) : 200;
+                return Json(200, new JsonObject
+                {
+                    ["totalFilteredRecords"] = Customers.Count,
+                    ["pageItems"] = new JsonArray([.. Customers.Values.OrderBy(held => held.Id).Take(clientLimit).Select(held => JsonNode.Parse(CustomerJson(held)))]),
+                }.ToJsonString());
+            case ["savingsaccounts"]:
+                var offset = int.Parse(query["offset"], CultureInfo.InvariantCulture);
+                var accountLimit = int.Parse(query["limit"], CultureInfo.InvariantCulture);
+                var ordered = query.GetValueOrDefault("orderBy") == "id" && query.GetValueOrDefault("sortOrder") == "ASC"
+                    ? Accounts.Values.OrderBy(held => held.Id)
+                    : Accounts.Values.OrderByDescending(held => held.ExternalId, StringComparer.Ordinal);
+                return Json(200, new JsonObject
+                {
+                    ["totalFilteredRecords"] = Accounts.Count,
+                    ["pageItems"] = new JsonArray([.. ordered.Skip(offset).Take(accountLimit).Select(held => JsonNode.Parse(AccountJson(held)))]),
+                }.ToJsonString());
             case ["clients", "external-id", var number]:
                 return Customers.TryGetValue(number, out var customer) ? Json(200, CustomerJson(customer)) : NotFound();
             case ["savingsaccounts", "external-id", var number]:
@@ -370,11 +598,53 @@ public sealed class FakeBank
         }
     }
 
-    private HttpResponseMessage Write(string[] parts, Dictionary<string, string> query, JsonObject body)
+    private HttpResponseMessage Write(string method, string[] parts, Dictionary<string, string> query, JsonObject body)
     {
         query.TryGetValue("command", out var command);
+        if (!ReferenceLoaded && LoadWrite(method, parts, body) is { } loaded)
+        {
+            return loaded;
+        }
+
         switch (parts)
         {
+            case ["jobs", "short-name", var shortName] when command == "executeJob":
+                if (JobNamed(shortName) is not { } started)
+                {
+                    return Json(404, Canned.Text("bank/job-not-found"));
+                }
+
+                started.Started++;
+                started.Running = true;
+                started.RemainingReads = RunningReads;
+                return CannedHandler.Response(202, []);
+            case ["jobs", "short-name", var shortName] when method == "PUT":
+                if (JobNamed(shortName) is not { } switched)
+                {
+                    return Json(404, Canned.Text("bank/job-not-found"));
+                }
+
+                var changed = switched.Active != (bool)body["active"]!;
+                switched.Active = (bool)body["active"]!;
+                var put = new JsonObject { ["resourceId"] = switched.Id };
+                if (changed)
+                {
+                    put["changes"] = new JsonObject { ["active"] = switched.Active };
+                }
+
+                return Json(200, put.ToJsonString());
+            case ["businessdate"]:
+                var asked = BodyDate(body, "date");
+                DateWrites.Add(new DateWrite(BusinessDate, (string)body["type"]!, asked));
+                var before = BusinessDate;
+                BusinessDate = asked;
+                var answer = new JsonObject { ["description"] = "Business Date", ["type"] = "BUSINESS_DATE", ["date"] = Date(asked) };
+                if (before != asked)
+                {
+                    answer["changes"] = new JsonObject { ["COB_DATE"] = Date(asked.AddDays(-1)), ["BUSINESS_DATE"] = Date(asked) };
+                }
+
+                return Json(200, answer.ToJsonString());
             case ["clients"]:
                 var externalId = (string)body["externalId"]!;
                 if (Customers.ContainsKey(externalId))
@@ -458,6 +728,20 @@ public sealed class FakeBank
                     ["resourceId"] = commanded.Id,
                     ["changes"] = new JsonObject { ["status"] = new JsonObject { ["id"] = commanded.Status } },
                 }.ToJsonString());
+            case ["savingsaccounts", var id] when command == "postInterest":
+                var posted = Accounts.Values.SingleOrDefault(held => held.Id.ToString(CultureInfo.InvariantCulture) == id);
+                if (posted is null)
+                {
+                    return NotFound();
+                }
+
+                InterestRequests[posted.Id] = InterestRequests.GetValueOrDefault(posted.Id) + 1;
+                if (BusinessDate is { Day: 1 } due && posted.Status == 300 && posted.ActivatedOn < due)
+                {
+                    InterestPostings.Add((posted.Id, due));
+                }
+
+                return Json(200, $$"""{"officeId":1,"clientId":{{posted.ClientId}},"savingsId":{{posted.Id}},"resourceId":{{posted.Id}}}""");
             case ["savingsaccounts", "external-id", var held, "transactions"]:
                 return Transact(held, command, body);
             case ["savingsaccounts", "external-id", var held, "transactions", "external-id", var hold] when command == "releaseAmount":
@@ -486,6 +770,32 @@ public sealed class FakeBank
                 return Json(200, $$"""{"officeId":1,"clientId":{{released.ClientId}},"savingsId":{{released.Id}},"resourceId":{{released.Transactions[^1].Id}}}""");
             default:
                 return CannedHandler.CannedResponse(404, "other-shape-404");
+        }
+    }
+
+    /// <summary>The writes of a load of the image (LG2 R14), on a stand-in that was emptied.</summary>
+    private HttpResponseMessage? LoadWrite(string method, string[] parts, JsonObject body)
+    {
+        switch (method, string.Join('/', parts))
+        {
+            case ("PUT", "configurations/name/enable-business-date"):
+                BusinessDateEnabled = (bool)body["enabled"]!;
+                return Json(200, """{"resourceId":44,"changes":{"enabled":true}}""");
+            case ("PUT", "currencies"):
+                return Json(200, """{"currencies":["NZD","USD"],"changes":{"currencies":["NZD","USD"]}}""");
+            case ("POST", "glaccounts" or "taxes/component" or "taxes/group"):
+                return Json(200, $$"""{"resourceId":{{_nextResourceId++}}}""");
+            case ("POST", "savingsproducts"):
+                var id = 41 + Products.Count;
+                Products[(string)body["shortName"]!] = id;
+                if (Products.Count == ReferenceData.Products.Count)
+                {
+                    ReferenceLoaded = true;
+                }
+
+                return Json(200, $$"""{"resourceId":{{id}}}""");
+            default:
+                return null;
         }
     }
 

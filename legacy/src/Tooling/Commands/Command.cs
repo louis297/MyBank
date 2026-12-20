@@ -4,7 +4,8 @@ namespace MyBank.Legacy.Tooling;
 
 /// <summary>
 /// LG1 R19: the command, with the verbs <c>start</c>, <c>stop</c>, <c>remove</c>, <c>load</c> (LG2 R11),
-/// <c>plan &lt;business date&gt;</c> (LG3 R20), <c>book</c> (LG3 R21), <c>backup &lt;folder&gt;</c> and <c>restore &lt;folder&gt;</c>. It exits with 0 when the verb was carried out, 1 when it failed or was refused,
+/// <c>plan &lt;business date&gt;</c> (LG3 R20), <c>book</c> (LG3 R21), <c>open</c> (LG4 R3), <c>advance &lt;business date&gt;</c> (LG4 R16), <c>rebuild</c> (LG4 R18), <c>backup &lt;folder&gt;</c> and
+/// <c>restore &lt;folder&gt;</c>. It exits with 0 when the verb was carried out, 1 when it failed or was refused,
 /// and 2 when the arguments are wrong. It writes a line to standard output for each thing it did, and to standard
 /// error why it stopped.
 /// </summary>
@@ -15,8 +16,8 @@ public static class Command
     public const int Wrong = 2;
 
     private static readonly string[] VerbsWithFolder = ["backup", "restore"];
-    private static readonly string[] VerbsAlone = ["stop", "remove", "load", "book"];
-    private const string PlanVerb = "plan";
+    private static readonly string[] VerbsAlone = ["stop", "remove", "load", "book", "open", "rebuild"];
+    private static readonly string[] VerbsWithDate = ["plan", "advance"];
     private const string DateFormat = "yyyy-MM-dd";
 
     public static async Task<int> Run(IReadOnlyList<string> arguments, ToolingContext context)
@@ -24,7 +25,7 @@ public static class Command
         if (Check(arguments) is { } wrong)
         {
             await context.Error.WriteLineAsync(wrong);
-            await context.Error.WriteLineAsync("Usage: start | stop | remove | load | plan <business date> | book | backup <folder> | restore <folder>");
+            await context.Error.WriteLineAsync("Usage: start | stop | remove | load | plan <business date> | book | open | advance <business date> | rebuild | backup <folder> | restore <folder>");
             return Wrong;
         }
 
@@ -47,8 +48,17 @@ public static class Command
                 case "book":
                     await Book(context);
                     break;
-                case PlanVerb:
+                case "open":
+                    await Open(context);
+                    break;
+                case "rebuild":
+                    await Rebuild(context);
+                    break;
+                case "plan":
                     await context.Output.WriteAsync(Generator.PlanOf(BankInput.Default, ReadDate(arguments[1])!.Value).Text);
+                    break;
+                case "advance":
+                    await AdvanceDate(context, ReadDate(arguments[1])!.Value);
                     break;
                 case "backup":
                     await Backup.Run(context, arguments[1]);
@@ -77,9 +87,9 @@ public static class Command
         }
 
         var verb = arguments[0];
-        if (verb == PlanVerb)
+        if (VerbsWithDate.Contains(verb))
         {
-            return CheckPlan(arguments);
+            return CheckDate(verb, arguments);
         }
 
         if (verb != "start" && !VerbsAlone.Contains(verb) && !VerbsWithFolder.Contains(verb))
@@ -97,13 +107,14 @@ public static class Command
     }
 
     /// <summary>
-    /// LG3 R20: <c>plan</c> takes one business date, written <c>yyyy-MM-dd</c>, not before the default bank's first.
+    /// LG3 R20, LG4 R16: <c>plan</c> and <c>advance</c> take one business date, written <c>yyyy-MM-dd</c>, not before
+    /// the default bank's first.
     /// </summary>
-    private static string? CheckPlan(IReadOnlyList<string> arguments)
+    private static string? CheckDate(string verb, IReadOnlyList<string> arguments)
     {
         if (arguments.Count < 2)
         {
-            return $"The verb plan needs a business date, written {DateFormat}.";
+            return $"The verb {verb} needs a business date, written {DateFormat}.";
         }
 
         if (arguments.Count > 2)
@@ -151,32 +162,81 @@ public static class Command
     /// LG2 R11: loads the reference data into the Fineract that <c>start</c> brought up. It starts nothing and makes
     /// no password.
     /// </summary>
-    private static async Task Load(ToolingContext context)
-    {
-        var bank = new LegacyBank(context);
-        var api = bank.Store.Find(PasswordName.Api)
-            ?? throw new ToolingException($"The password store {bank.Store.Path} has no api password. start comes first: it makes the password and brings Fineract up.");
-        int changes;
-        try
-        {
-            changes = await ReferenceLoad.Run(bank.Client(api), context.Output);
-        }
-        catch (FineractFailure failure) when (failure.Kind == FailureKind.Unreachable)
-        {
-            throw new ToolingException($"{failure.Message} start comes first: it brings Fineract up.", failure);
-        }
-
-        if (changes == 0)
-        {
-            await context.Output.WriteLineAsync("Nothing was changed.");
-        }
-    }
+    private static Task Load(ToolingContext context) =>
+        WithFineract(context, client => ReferenceLoad.Run(client, context.Output));
 
     /// <summary>
     /// LG3 R21: carries out the plan of Fineract's business date. It starts nothing, makes no password, loads no
     /// reference data and moves no business date.
     /// </summary>
-    private static async Task Book(ToolingContext context)
+    private static Task Book(ToolingContext context) =>
+        WithFineract(context, client => Booking.Run(client, BankInput.Default, context.Output));
+
+    /// <summary>
+    /// LG4 R3: switches Fineract's jobs off and sets the first business date. It starts nothing, makes no password
+    /// and loads no reference data.
+    /// </summary>
+    private static Task Open(ToolingContext context) =>
+        WithFineract(context, client => Opening.Run(client, BankInput.Default, context.Output));
+
+    /// <summary>
+    /// LG4 R16: ends the business date given, which must be the one Fineract has. It starts nothing and books nothing.
+    /// </summary>
+    private static Task AdvanceDate(ToolingContext context, DateOnly date) =>
+        WithFineract(context, client => Advance.Run(client, context.Time, date, context.Output));
+
+    /// <summary>
+    /// LG4 R18, R19: builds the baseline from nothing. It removes the bank that is there without asking, starts
+    /// Fineract, loads the reference data and opens it, and then books and advances each business date of the stretch
+    /// in order. The first operation that fails or is refused stops it: what it built stays, and is not the baseline.
+    /// </summary>
+    private static async Task Rebuild(ToolingContext context)
+    {
+        var stretch = Stretch.Default;
+        await Operation("remove", null, () => Remove(context));
+        await Operation("start", null, () => Start(context));
+        await Operation("the load", null, () => Load(context));
+        await Operation("open", null, () => Open(context));
+        foreach (var date in stretch.Dates)
+        {
+            await Operation("book", date, () => Book(context));
+            await Operation("advance", date, () => AdvanceDate(context, date));
+        }
+
+        DateOnly? held = null;
+        await Operation("reading the business date", null, () => WithFineract(context, async client =>
+        {
+            held = await BusinessDates.Read(client);
+            return 1;
+        }));
+        await context.Output.WriteLineAsync(
+            $"Rebuilt the baseline: the business dates from {BusinessDates.Text(stretch.First)} to {BusinessDates.Text(stretch.Last)} " +
+            $"are closed, and Fineract's business date is {(held is { } business ? BusinessDates.Text(business) : "none")}.");
+    }
+
+    /// <summary>LG4 R19: one operation of a rebuild. A failure or a refusal names the operation and, for a business date, the date.</summary>
+    private static async Task Operation(string operation, DateOnly? date, Func<Task> run)
+    {
+        try
+        {
+            await run();
+        }
+        catch (ToolingException exception)
+        {
+            var of = date is { } day ? $" of {BusinessDates.Text(day)}" : string.Empty;
+            throw new ToolingException(
+                $"rebuild stopped at {operation}{of}.{Environment.NewLine}{exception.Message}{Environment.NewLine}" +
+                "What it built stays, and is not the baseline. The way on is rebuild again, which starts from nothing.",
+                exception);
+        }
+    }
+
+    /// <summary>
+    /// Runs one operation on the Fineract that <c>start</c> brought up, as mifos with the store's api password, and
+    /// writes that nothing was changed when it changed nothing. Without the password, or when Fineract cannot be
+    /// reached, it fails and says that <c>start</c> comes first.
+    /// </summary>
+    private static async Task WithFineract(ToolingContext context, Func<FineractClient, Task<int>> operation)
     {
         var bank = new LegacyBank(context);
         var api = bank.Store.Find(PasswordName.Api)
@@ -184,7 +244,7 @@ public static class Command
         int changes;
         try
         {
-            changes = await Booking.Run(bank.Client(api), BankInput.Default, context.Output);
+            changes = await operation(bank.Client(api));
         }
         catch (FineractFailure failure) when (failure.Kind == FailureKind.Unreachable)
         {

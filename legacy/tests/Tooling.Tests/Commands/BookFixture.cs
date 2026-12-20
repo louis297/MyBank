@@ -64,6 +64,28 @@ public abstract class BookFixture : CommandFixture
         _ => throw new ArgumentOutOfRangeException(nameof(step)),
     };
 
+    /// <summary>The writes that carry out steps of which Fineract holds nothing, in order.</summary>
+    public static IEnumerable<string> WritesOf(IEnumerable<Step> steps)
+    {
+        foreach (var step in steps)
+        {
+            switch (step.Kind)
+            {
+                case StepKind.OpenCustomer:
+                    yield return "POST /clients";
+                    break;
+                case StepKind.OpenAccount:
+                    yield return "POST /savingsaccounts";
+                    yield return $"POST {Account(step)}?command=approve";
+                    yield return $"POST {Account(step)}?command=activate";
+                    break;
+                default:
+                    yield return WriteOf(step);
+                    break;
+            }
+        }
+    }
+
     /// <summary>The look of R25 at one step, as the requests it sends, when it knows no id of the step's customer.</summary>
     public static IEnumerable<string> LookOf(Step step, DateOnly date) => step.Kind switch
     {
