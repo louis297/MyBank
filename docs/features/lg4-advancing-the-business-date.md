@@ -15,6 +15,7 @@ related:
   - docs/features/lg2-reference-data.md
   - docs/features/lg3-the-generator.md
   - docs/features/lg5-control-reports.md
+  - docs/features/lg6-verifying-fineracts-behaviour.md
 ---
 
 # LG4: Advancing the business date
@@ -159,7 +160,7 @@ What these rules do not see:
 - **A date advanced before it was booked** (R9). `advance` by hand on a date that `book` has not booked ends that date with nothing on it. The next `book` refuses the bank (LG3 R23), and the date cannot be taken back. The way on is `rebuild`.
 - **Writes during an advance.** The tooling is the only writer while the baseline is built. Later the Fineract adapter writes too, and Fineract does not keep it out while an advance runs. A booking that read the business date before the move and arrives after it is a transaction back-dated by one day. What the channel layer makes of that is CH2's (ADR 0003, "What is left open").
 - **The real calendar.** Nothing advances Fineract by itself: a Fineract that is left alone stays on its business date. While a real consumer is connected something has to advance it once a day. That is for the item that connects one.
-- **Whether the interest is right.** The advance asks Fineract to post, and Fineract decides the amounts. One account is checked by hand above. How Fineract rounds interest and tax, and what it does with a year of 366 days, is LG6's and MG8's.
+- **Whether the interest is right.** The advance asks Fineract to post, and Fineract decides the amounts. One account is checked by hand above. Fineract rounds interest and tax half to even ([LG6](lg6-verifying-fineracts-behaviour.md) R15 and R16), and works out interest on a balance from which the tax withheld was not taken off (LG6 R18). What it does with a year of 366 days is MG8's.
 - **Interest of an account closed during the month.** Fineract posts none (LG3). The plan closes only accounts that never held money.
 - **A job that fails.** None was seen. What a failed run of `ACC_RBAL` leaves in the journal entries is not known. The advance stops and the date does not move (R11, R14).
 - **Two advances at once**, and an advance beside a `book`. Neither is guarded against (LG3 R30).

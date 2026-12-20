@@ -1,6 +1,6 @@
 ---
 title: "LG6: Verifying Fineract's behaviour"
-status: draft
+status: accepted
 language: en
 created: 2026-12-20
 updated: 2026-12-20
@@ -519,10 +519,11 @@ LG6 changes these documents. An `accepted` spec is changed in the same commit as
 
 | When | Document | Change |
 |---|---|---|
-| With this spec | [../roadmaps/lg-legacy-bank.md](../roadmaps/lg-legacy-bank.md) | Item LG6: what this spec found and proposes. The closing demo: the checks are its last step. Principle 8: an observation that no check can make again is marked as seen by hand. Section 7, rows 2, 14 and 15. The tracking table, and section 9. |
+| With this spec | [../roadmaps/lg-legacy-bank.md](../roadmaps/lg-legacy-bank.md) | Item LG6: what this spec found and decides. The closing demo: the checks are its last step. Principle 8: an observation that no check can make again is marked as seen by hand. Section 7, rows 2, 14 and 15. The tracking table, and section 9. |
 | With this spec | [../glossary.md](../glossary.md) | The term "behaviour check", and the row of "Live check". |
 | With this spec | [../README.md](../README.md) | "Current work": the open spec. |
-| When this spec is accepted | [lg5-control-reports.md](lg5-control-reports.md) | "What these rules do not see": what R34 and R43 saw of a reversed and of a back-dated transaction. R15 stands for a bank with nothing back-dated. No code changes. |
+| When this spec is accepted | [lg5-control-reports.md](lg5-control-reports.md) | "What these rules do not see": what R21 and R48 saw of `calculateInterest`, and what R33, R34, R39 and R43 saw of a reversed and of a back-dated transaction. R15 stands for a bank with nothing back-dated. No code changes. |
+| When this spec is accepted | [lg2-reference-data.md](lg2-reference-data.md), [lg4-advancing-the-business-date.md](lg4-advancing-the-business-date.md) | "What these rules do not see": "in multiples of" is answered by R17, rounding by R15 and R16, and a year of 366 days is MG8's alone. No code changes. |
 | Step 1 | [lg1-fineract-running-locally.md](lg1-fineract-running-locally.md) | R4: the live checks of LG6 write, and run only with the second variable. |
 | Step 8 | [lg1-fineract-running-locally.md](lg1-fineract-running-locally.md) | R33: `legacy/README.md` says how to run the behaviour checks. |
 | When LG6 lands | [../adr/0003-clock-and-business-date.md](../adr/0003-clock-and-business-date.md), Amendments | "What is left open": what was seen in the informal check is verified, by R11 and R12 and by the live checks of LG4, or seen by hand again (R46). |
