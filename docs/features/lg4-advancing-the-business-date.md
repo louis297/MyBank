@@ -80,7 +80,7 @@ Fineract 1.16.1 brings 41 jobs, 31 of them on. What the legacy bank does with th
 | `shortName` | Fineract's name | What the bank does with it |
 |---|---|---|
 | `ACC_RBAL` | Update Accounting Running Balances | Each advance starts it (R11). |
-| `SA_PINT` | Post Interest For Savings | Never started. Under cash accounting it posts nothing and still ends as a success (LG2). R10 posts interest. |
+| `SA_PINT` | Post Interest For Savings | Never started by the tooling. Under cash accounting it posts nothing and still ends as a success (LG2). R10 posts interest. One behaviour check of LG6 starts it, outside the baseline ([LG6](lg6-verifying-fineracts-behaviour.md) R22). |
 | `BDT_INC1` | Increase Business Date by 1 day | Never started. The tooling moves the date to a date it names (R12): a request that names the date can be sent twice and moves the date once, and the job cannot. |
 | `BDT_COB1` | Increase COB Date by 1 day | Never started. Fineract moves its close-of-business date with its business date (R12). |
 | `SA_AANF`, `SA_PDCH` | Apply Annual Fee For Savings, Pay Due Savings Charges | Never started. No product has a charge (LG2 R8). |
