@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace MyBank.Legacy.Tooling;
 
 /// <summary>
-/// LG5 R1 to R6: making the control report, one operation of the tooling. It reads Fineract through its API, one
+/// LG5 R1 to R6, R22: making the control report, one operation of the tooling. It reads Fineract through its API, one
 /// request at a time and every one a GET, and makes the report of what Fineract answered and of nothing else. It
 /// knows nothing of the generator (R2). Fineract's ids are taken from the answers of the same run and written nowhere.
 /// </summary>
@@ -19,16 +19,33 @@ public static class Reporting
     internal static async Task<ReportFigures> Read(FineractClient client)
     {
         var asAt = await ReadAsAt(client);
+        await LookForAnEntryAfter(client, asAt);
         var glAccounts = await ReadGlAccounts(client);
         var products = await ReadProducts(client);
         var customers = await ReadPages(client, offset => $"/clients?offset={offset}&limit={PageSize}&orderBy=id&sortOrder=ASC", Lists);
+        foreach (var customer in customers)
+        {
+            LookAtTimeline(customer, asAt, Json.Text(customer, "externalId") is { } number ? $"the customer {number}" : $"the customer with Fineract's id {Json.Held(customer, "id")}");
+        }
+
         var listed = await ReadPages(client, offset => $"/savingsaccounts?offset={offset}&limit={PageSize}&orderBy=id&sortOrder=ASC", Lists);
+        foreach (var entry in listed)
+        {
+            LookAtTimeline(entry, asAt, Named(entry));
+        }
+
         var accounts = new List<ReportedAccount>();
         foreach (var entry in listed)
         {
             var id = Json.Long(entry, "id") ?? throw new ToolingException("Fineract lists an account with no id.");
             var transactions = await ReadPages(client, page => $"/savingsaccounts/{id}/transactions/search?offset={page}&limit={PageSize}&orderBy=id&sortOrder=ASC", Searches);
-            accounts.Add(ReadAccount(entry, products, [.. transactions.Select(transaction => ReadTransaction(transaction, Named(entry)))]));
+            var read = transactions.Select(transaction => ReadTransaction(transaction, Named(entry))).ToList();
+            if (read.FirstOrDefault(transaction => transaction.Date > asAt) is { } later)
+            {
+                throw NotQuiet($"{Named(entry)} has a transaction {later.Kind} dated {BusinessDates.Text(later.Date)}", asAt);
+            }
+
+            accounts.Add(ReadAccount(entry, products, read));
         }
 
         var trialBalance = await ReadTrialBalance(client, asAt);
@@ -49,6 +66,42 @@ public static class Reporting
             trialBalance,
             latest);
     }
+
+    /// <summary>R4: the first journal entry dated after <c>D</c>. A Fineract that holds one is not quiet.</summary>
+    private static async Task LookForAnEntryAfter(FineractClient client, DateOnly asAt)
+    {
+        var page = await Requests.Get(
+            client, $"/journalentries?fromDate={BusinessDates.Text(asAt.AddDays(1))}&dateFormat={BusinessDates.DateFormat}&locale=en&limit=1");
+        if (Json.Long(page, "totalFilteredRecords") is > 0)
+        {
+            var entry = Json.Property(page, "pageItems") is { ValueKind: JsonValueKind.Array } items ? items.EnumerateArray().FirstOrDefault() : default;
+            var date = Json.Date(entry, "transactionDate") is { } dated ? BusinessDates.Text(dated) : "after it";
+            throw NotQuiet($"it holds a journal entry of {Json.Held(entry, "glAccountCode")} dated {date}", asAt);
+        }
+    }
+
+    /// <summary>R4: a customer or an account whose <c>timeline</c> holds a date after <c>D</c> makes a Fineract that is not quiet.</summary>
+    private static void LookAtTimeline(JsonElement entry, DateOnly asAt, string named)
+    {
+        if (Json.Property(entry, "timeline") is not { ValueKind: JsonValueKind.Object } timeline)
+        {
+            return;
+        }
+
+        foreach (var field in timeline.EnumerateObject())
+        {
+            if (Json.Date(timeline, field.Name) is { } date && date > asAt)
+            {
+                throw NotQuiet($"{named} has the date {BusinessDates.Text(date)} in its timeline, as {field.Name}", asAt);
+            }
+        }
+    }
+
+    /// <summary>R4: the refusal of a Fineract that holds something dated after <c>D</c>, which names what was found.</summary>
+    private static ReportRefused NotQuiet(string found, DateOnly asAt) => new(
+        $"Fineract is not quiet: {found}, after {BusinessDates.Text(asAt)}, the latest business date it has closed. " +
+        "Fineract says most of what it holds of an account as it stands now, so the report is made after an advance " +
+        "and before the next business date is booked.");
 
     /// <summary>
     /// R14: Fineract's id and type of each GL account, by <c>glCode</c>. Fineract's list must be exactly the sixteen
@@ -88,10 +141,14 @@ public static class Reporting
     /// </summary>
     private static async Task<IReadOnlyList<TrialBalanceRow>> ReadTrialBalance(FineractClient client, DateOnly asAt)
     {
-        var rows = await Requests.Get(
-            client,
-            $"/runreports/Trial%20Balance%20Table?R_officeId={ReferenceData.OfficeId}&R_startDate={BusinessDates.Text(ReferenceData.OfficeOpeningDate)}" +
-            $"&R_endDate={BusinessDates.Text(asAt)}&genericResultSet=false");
+        var path = $"/runreports/Trial%20Balance%20Table?R_officeId={ReferenceData.OfficeId}&R_startDate={BusinessDates.Text(ReferenceData.OfficeOpeningDate)}" +
+            $"&R_endDate={BusinessDates.Text(asAt)}&genericResultSet=false";
+        var rows = await client.Send(HttpMethod.Get, path) switch
+        {
+            Answer answer => answer.Body,
+            Refusal refusal => throw new ToolingException($"Fineract refused to run its report Trial Balance Table. Reading GET {path}: {refusal}"),
+            _ => throw new InvalidOperationException(),
+        };
         if (rows.ValueKind != JsonValueKind.Array)
         {
             throw new ToolingException($"Fineract's report Trial Balance Table answered {rows.ValueKind}, not an array of rows.");
