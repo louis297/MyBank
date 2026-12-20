@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+
 namespace MyBank.Legacy.Tooling;
 
 /// <summary>
@@ -7,5 +10,10 @@ namespace MyBank.Legacy.Tooling;
 /// </summary>
 public sealed record Digest(int Count, string Sha256)
 {
-    public static Digest Of(IEnumerable<string> ids) => new(0, string.Empty);
+    public static Digest Of(IEnumerable<string> ids)
+    {
+        var ordered = ids.Order(StringComparer.Ordinal).ToList();
+        var text = string.Concat(ordered.Select(id => id + "\n"));
+        return new Digest(ordered.Count, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text))));
+    }
 }
