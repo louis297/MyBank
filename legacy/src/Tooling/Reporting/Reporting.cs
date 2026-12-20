@@ -128,7 +128,10 @@ public static class Reporting
         Without(Code(entry, "status", $"the customer with Fineract's id {Json.Held(entry, "id")}"), "clientStatusType."),
         Json.Text(entry, "externalId"));
 
-    /// <summary>R9: an account, by the short name of its product, its currency, its state and its external id.</summary>
+    /// <summary>
+    /// R9, R12, R13: an account, by the short name of its product, its currency, its state and its external id, with
+    /// its balance, its amount on hold, and its interest not yet posted with the date it is as at.
+    /// </summary>
     private static ReportedAccount ReadAccount(JsonElement entry, Dictionary<long, string> products, IReadOnlyList<ReportedTransaction> transactions)
     {
         var named = Named(entry);
@@ -138,15 +141,17 @@ public static class Reporting
             throw new ToolingException($"Fineract lists {named} on the product with Fineract's id {Json.Held(entry, "savingsProductId")}, which GET /savingsproducts does not list.");
         }
 
+        // R7, R12, R13: an amount Fineract leaves out of the summary is zero.
+        var summary = Json.Property(entry, "summary");
         return new ReportedAccount(
             Json.Text(entry, "externalId"),
             product,
             Json.Text(Json.Property(entry, "currency"), "code") ?? throw new ToolingException($"Fineract lists {named} with no currency."),
             Without(Code(entry, "status", named), "savingsAccountStatusType."),
-            0m,
-            0m,
-            0m,
-            null,
+            Json.Decimal(summary, "accountBalance") ?? 0m,
+            Json.Decimal(entry, "savingsAmountOnHold") ?? 0m,
+            Json.Decimal(summary, "interestNotPosted") ?? 0m,
+            Json.Date(summary, "lastInterestCalculationDate"),
             transactions);
     }
 
