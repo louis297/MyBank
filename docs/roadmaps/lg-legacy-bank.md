@@ -27,7 +27,7 @@ related:
 
 # LG: Legacy bank
 
-**Open since 2026-12-19.** LG1, LG2, LG3, LG4 and LG5 have landed. The LG6 spec is accepted, and nothing of it is built yet.
+**Open since 2026-12-19.** Every item has landed: LG1 to LG6. The roadmap closes when its closing demo has been shown.
 
 The first roadmap after bootstrap. It builds the bank that exists before the new core does: a Fineract instance, run from its official image and filled by the legacy tooling with reference data, customers, accounts and business. One command rebuilds it from nothing. The channel layer is then built on top of it (CH), and the migration takes its data (MG).
 
@@ -217,7 +217,7 @@ A spec is written when the item before it is close to landed. The LG1 spec is wr
 | LG3 The generator | [lg3-the-generator.md](../features/lg3-the-generator.md), `accepted` | Landed |
 | LG4 Advancing the business date | [lg4-advancing-the-business-date.md](../features/lg4-advancing-the-business-date.md), `accepted` | Landed |
 | LG5 Control reports | [lg5-control-reports.md](../features/lg5-control-reports.md), `accepted` | Landed |
-| LG6 Verifying Fineract's behaviour | [lg6-verifying-fineracts-behaviour.md](../features/lg6-verifying-fineracts-behaviour.md), `accepted` | Spec accepted |
+| LG6 Verifying Fineract's behaviour | [lg6-verifying-fineracts-behaviour.md](../features/lg6-verifying-fineracts-behaviour.md), `accepted` | Landed |
 
 States: not started, spec draft, spec accepted, landed.
 

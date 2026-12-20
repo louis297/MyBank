@@ -3,7 +3,7 @@ title: Overview
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-19
+updated: 2026-12-20
 related:
   - docs/README.md
   - docs/glossary.md
@@ -13,6 +13,7 @@ related:
   - docs/adr/0002-database-and-schema-management.md
   - docs/adr/0003-clock-and-business-date.md
   - docs/adr/0005-the-channel-layer-owns-its-store.md
+  - docs/features/lg6-verifying-fineracts-behaviour.md
 ---
 
 # Overview
@@ -149,7 +150,7 @@ What follows:
 
 - Changing the backend changes no entry id and no cursor. No id mapping table is needed; only the source references change.
 - Business in flight across a cutover has a home: an instruction accepted before and paid after; an instruction resent with the same instruction id after; a return, after, of an entry served before.
-- **A backend may change its history; the feed may only append.** Fineract can undo a transaction and can take a transaction dated in the past. As first seen on Fineract 1.16.1, an undo marks the original in place and adds no transaction, and both make Fineract work out later running balances again; LG6 repeats the check. Intake turns an undo into a new entry in the opposite direction whose return of is the original, and a back-dated transaction into a new last entry with a value date in the past. An entry already served never changes.
+- **A backend may change its history; the feed may only append.** Fineract can undo a transaction and can take a transaction dated in the past. As verified on Fineract 1.16.1 (LG6 R33 to R35), an undo marks the original in place, adds no transaction and keeps its external id, and both an undo and a back-dated transaction make Fineract work out later running balances again; one that falls before an interest posting makes Fineract mark that posting reversed and post it anew, with new ids and perhaps another amount. Fineract's journal, unlike its transactions, shows an undoing as new journal entries (LG6 R34). Intake turns an undo into a new entry in the opposite direction whose return of is the original, and a back-dated transaction into a new last entry with a value date in the past. An entry already served never changes.
 
 What it costs:
 
