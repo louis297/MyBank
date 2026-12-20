@@ -80,6 +80,14 @@ public sealed class FakeBank
 
         public List<Transaction> Transactions { get; } = [];
 
+        /// <summary>The interest earned and not yet posted that a test sets, and the date Fineract worked it out as at.</summary>
+        public decimal InterestNotPosted { get; set; }
+
+        public DateOnly? InterestAsAt { get; set; }
+
+        /// <summary>What a test adds to the balance the account gives, apart from its transactions.</summary>
+        public decimal BalanceShift { get; set; }
+
         /// <summary>The credits less the debits of the transactions that move money.</summary>
         public decimal Balance => Transactions.Where(MovesMoney).Sum(transaction => DebitKinds.Contains(transaction.Code) ? -transaction.Amount : transaction.Amount);
 
@@ -1016,12 +1024,24 @@ public sealed class FakeBank
 
         json["timeline"] = timeline;
         json["currency"]!["code"] = currency;
-        json["summary"] = new JsonObject
+        var summary = new JsonObject();
+        var deposits = account.Transactions.Where(transaction => MovesMoney(transaction) && transaction.Code == Deposit).ToList();
+        if (deposits.Count > 0)
         {
-            ["accountBalance"] = account.Balance,
-            ["availableBalance"] = account.Balance - account.OnHoldAmount,
-            ["interestNotPosted"] = 0.0m,
-        };
+            summary["totalDeposits"] = deposits.Sum(transaction => transaction.Amount);
+            summary["totalWithdrawals"] = account.Transactions.Where(transaction => MovesMoney(transaction) && transaction.Code == Withdrawal).Sum(transaction => transaction.Amount);
+        }
+
+        summary["accountBalance"] = account.Balance + account.BalanceShift;
+        summary["availableBalance"] = account.Balance + account.BalanceShift - account.OnHoldAmount;
+        summary["interestNotPosted"] = account.InterestNotPosted;
+        if (account.InterestAsAt is { } interestAsAt)
+        {
+            summary["lastInterestCalculationDate"] = Date(interestAsAt);
+        }
+
+        json["summary"] = summary;
+        json["savingsAmountOnHold"] = JsonNode.Parse(account.OnHoldAmount.ToString("F6", CultureInfo.InvariantCulture));
         return json.ToJsonString();
     }
 
