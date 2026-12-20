@@ -4,7 +4,7 @@ namespace MyBank.Legacy.Tooling;
 
 /// <summary>
 /// LG1 R19: the command, with the verbs <c>start</c>, <c>stop</c>, <c>remove</c>, <c>load</c> (LG2 R11),
-/// <c>plan &lt;business date&gt;</c> (LG3 R20), <c>book</c> (LG3 R21), <c>open</c> (LG4 R3), <c>backup &lt;folder&gt;</c> and
+/// <c>plan &lt;business date&gt;</c> (LG3 R20), <c>book</c> (LG3 R21), <c>open</c> (LG4 R3), <c>advance &lt;business date&gt;</c> (LG4 R16), <c>backup &lt;folder&gt;</c> and
 /// <c>restore &lt;folder&gt;</c>. It exits with 0 when the verb was carried out, 1 when it failed or was refused,
 /// and 2 when the arguments are wrong. It writes a line to standard output for each thing it did, and to standard
 /// error why it stopped.
@@ -17,7 +17,7 @@ public static class Command
 
     private static readonly string[] VerbsWithFolder = ["backup", "restore"];
     private static readonly string[] VerbsAlone = ["stop", "remove", "load", "book", "open"];
-    private const string PlanVerb = "plan";
+    private static readonly string[] VerbsWithDate = ["plan", "advance"];
     private const string DateFormat = "yyyy-MM-dd";
 
     public static async Task<int> Run(IReadOnlyList<string> arguments, ToolingContext context)
@@ -25,7 +25,7 @@ public static class Command
         if (Check(arguments) is { } wrong)
         {
             await context.Error.WriteLineAsync(wrong);
-            await context.Error.WriteLineAsync("Usage: start | stop | remove | load | plan <business date> | book | open | backup <folder> | restore <folder>");
+            await context.Error.WriteLineAsync("Usage: start | stop | remove | load | plan <business date> | book | open | advance <business date> | backup <folder> | restore <folder>");
             return Wrong;
         }
 
@@ -51,8 +51,11 @@ public static class Command
                 case "open":
                     await Open(context);
                     break;
-                case PlanVerb:
+                case "plan":
                     await context.Output.WriteAsync(Generator.PlanOf(BankInput.Default, ReadDate(arguments[1])!.Value).Text);
+                    break;
+                case "advance":
+                    await AdvanceDate(context, ReadDate(arguments[1])!.Value);
                     break;
                 case "backup":
                     await Backup.Run(context, arguments[1]);
@@ -81,9 +84,9 @@ public static class Command
         }
 
         var verb = arguments[0];
-        if (verb == PlanVerb)
+        if (VerbsWithDate.Contains(verb))
         {
-            return CheckPlan(arguments);
+            return CheckDate(verb, arguments);
         }
 
         if (verb != "start" && !VerbsAlone.Contains(verb) && !VerbsWithFolder.Contains(verb))
@@ -101,13 +104,14 @@ public static class Command
     }
 
     /// <summary>
-    /// LG3 R20: <c>plan</c> takes one business date, written <c>yyyy-MM-dd</c>, not before the default bank's first.
+    /// LG3 R20, LG4 R16: <c>plan</c> and <c>advance</c> take one business date, written <c>yyyy-MM-dd</c>, not before
+    /// the default bank's first.
     /// </summary>
-    private static string? CheckPlan(IReadOnlyList<string> arguments)
+    private static string? CheckDate(string verb, IReadOnlyList<string> arguments)
     {
         if (arguments.Count < 2)
         {
-            return $"The verb plan needs a business date, written {DateFormat}.";
+            return $"The verb {verb} needs a business date, written {DateFormat}.";
         }
 
         if (arguments.Count > 2)
@@ -171,6 +175,12 @@ public static class Command
     /// </summary>
     private static Task Open(ToolingContext context) =>
         WithFineract(context, client => Opening.Run(client, BankInput.Default, context.Output));
+
+    /// <summary>
+    /// LG4 R16: ends the business date given, which must be the one Fineract has. It starts nothing and books nothing.
+    /// </summary>
+    private static Task AdvanceDate(ToolingContext context, DateOnly date) =>
+        WithFineract(context, client => Advance.Run(client, context.Time, date, context.Output));
 
     /// <summary>
     /// Runs one operation on the Fineract that <c>start</c> brought up, as mifos with the store's api password, and
