@@ -16,6 +16,7 @@ related:
   - docs/features/sk3-hosts-and-the-local-run.md
   - docs/features/lg2-reference-data.md
   - docs/features/lg3-the-generator.md
+  - docs/features/lg4-advancing-the-business-date.md
 ---
 
 # LG1: Fineract running locally
@@ -65,7 +66,7 @@ It makes the choices the roadmap left to it (LG roadmap, section 7):
 LG1 leaves these to later items:
 
 - reference data, and the settings of Fineract that the bank relies on, the business date among them: LG2;
-- stopping Fineract's scheduler: LG4. Until then the scheduler runs Fineract's jobs at midnight by the system time, on a Fineract that holds no account;
+- switching Fineract's jobs off: LG4, by `open` ([LG4](lg4-advancing-the-business-date.md) R1). Until `open` has run, the scheduler runs Fineract's jobs at midnight by the system time, on a Fineract that holds no account. The scheduler itself is not stopped: a stop of it does not last when Fineract starts again;
 - an `Idempotency-Key`, a second try after a conflict, and the reading of amounts and dates in Fineract's JSON: the items that first book something, LG2 and LG3;
 - the bank's hosts reaching Fineract: CH2;
 - a schedule of backups, and a published port for Fineract's database: the first item that needs one (see "What these rules do not see").
@@ -126,7 +127,7 @@ Words used below.
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R19 | **The command** is run as `dotnet run --project legacy/src/Tooling -- <verb>`. Its verbs are `start`, `stop`, `remove`, `load` ([LG2](lg2-reference-data.md) R11), `plan <business date>` ([LG3](lg3-the-generator.md) R20), `book` ([LG3](lg3-the-generator.md) R21), `backup <folder>` and `restore <folder>`. It exits with `0` when the verb was carried out, with `1` when it failed or was refused, and with `2` when the arguments are wrong, in which case it asked nothing of Docker or Fineract and wrote no file. On standard output it writes one line for each thing it did, or one line saying that nothing was changed. On standard error it writes why it stopped. It needs the .NET SDK and Docker with Compose. | LG roadmap, item LG1; SK2 R6 | Tests |
+| R19 | **The command** is run as `dotnet run --project legacy/src/Tooling -- <verb>`. Its verbs are `start`, `stop`, `remove`, `load` ([LG2](lg2-reference-data.md) R11), `plan <business date>` ([LG3](lg3-the-generator.md) R20), `book` ([LG3](lg3-the-generator.md) R21), `open` ([LG4](lg4-advancing-the-business-date.md) R3), `backup <folder>` and `restore <folder>`. It exits with `0` when the verb was carried out, with `1` when it failed or was refused, and with `2` when the arguments are wrong, in which case it asked nothing of Docker or Fineract and wrote no file. On standard output it writes one line for each thing it did, or one line saying that nothing was changed. On standard error it writes why it stopped. It needs the .NET SDK and Docker with Compose. | LG roadmap, item LG1; SK2 R6 | Tests |
 | R20 | **Where the command finds things.** It finds the folder `legacy/` by walking up from its own assembly to the folder that holds `MyBank.Legacy.slnx`, and uses the compose file there. It reads no configuration file and no environment variable of its own. It hands Compose the two values of R11 with every call. `stop` and `remove` work when the password store is lost or was never made, and make no password. When Docker is missing or does not answer, the command says so and exits with `1`. | LG roadmap, section 7 row 6 | Tests; by hand |
 | R21 | **Time and chance.** The tooling waits and measures a time limit through a `TimeProvider` that it is handed. The command hands in `TimeProvider.System`. It reads no clock for any other purpose: nothing it writes, a backup's manifest included, holds a time. It draws a random number only to make a password. Neither a time limit nor a local password is part of the bank, so principle 3 of the roadmap is kept: nothing LG1 puts into Fineract depends on the clock, and nothing but a password depends on chance. | LG roadmap, principle 3 | Tests; review |
 
@@ -178,7 +179,7 @@ What these rules do not see:
 - **A password in Docker's keeping.** Whoever may ask Docker about a container on the machine can read its environment, and with it the database password (R14).
 - **Why Fineract does not become ready.** The tooling sees only that the limit of R24 was reached. A database password that is not the store's and a Fineract that ran out of memory look the same to it; Fineract's log tells them apart.
 - **A first start that is cut short.** On its first start Fineract builds its tables under a lock that it keeps in `fineract_default`. When its container is stopped before it is ready, by `stop`, by a restart of Docker or by anything else, the lock stays taken and the tables are half built. Every later start of Fineract waits for that lock (its log repeats `Waiting for changelog lock`), so it never becomes ready, and `start` fails as R24 says. Fineract does not release the lock itself, and the tooling does not write to Fineract's database to release it. The way on is `remove` and then `start`. This was seen on 2026-12-19, when a first start was followed by `stop` before it was ready.
-- **Fineract's scheduler.** It runs until LG4 stops it.
+- **Fineract's jobs.** They run by the system time until `open` switches them off ([LG4](lg4-advancing-the-business-date.md) R1). The scheduler is not stopped, and stays running.
 - **A schedule of backups.** [../overview.md](../overview.md), section 4.7, expects Fineract's database to be backed up on a schedule. LG1 builds the command a schedule would run, and sets up no schedule: until something is connected that cannot follow a rebuild, the way back is to rebuild the baseline (principle 2). The schedule is for the item that first keeps data in Fineract which no rebuild can make again, which is expected in CX.
 - **The layout of `legacy/`.** R1 is kept by review. The bank's architecture test checks only that no path leads into `legacy/` or out of it (SK1 R9).
 - **The compose file itself.** It has no automated test, and CI does not start it. A change that breaks it shows when someone runs `start`.
