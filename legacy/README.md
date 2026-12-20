@@ -48,7 +48,7 @@ dotnet run --project legacy/src/Tooling -- restore <folder>
 
 The command exits with `0` when it did what was asked, `1` when it failed or was refused, and `2` when the arguments are wrong. It writes a line for each thing it did, and why it stopped. `plan` and `report` write their text and nothing else.
 
-A first `start` takes about two and a half minutes, most of it Fineract building its tables. A `start` after `stop` takes about a minute and a half. A `start` on a Fineract that is already up takes a few seconds.
+A first `start` takes about two minutes, most of it Fineract building its tables. A `start` after `stop` takes about 80 seconds. A `start` on a Fineract that is already up takes a few seconds.
 
 Let the first `start` finish, until its last line is the address of the API. If Fineract is stopped while it builds its tables (by `stop`, a restart of Docker or of the machine), it is left with half its tables and a lock it never releases, and it does not become ready again: its log (`docker logs mybank-fineract`) repeats `Waiting for changelog lock`. Run `remove` and then `start`.
 
@@ -68,7 +68,7 @@ The compose file, [`compose.yaml`](compose.yaml), is started by the tooling and 
 Port `14480` is on the loopback interface only, over plain HTTP. A request to the API carries the header `Fineract-Platform-TenantId: default` and HTTP basic authentication as the user `mifos`:
 
 ```sh
-curl -u "mifos:$(jq -r .api ~/.config/mybank-legacy/passwords.json)" \
+curl -u "mifos:$(jq -r .api "${XDG_CONFIG_HOME:-$HOME/.config}/mybank-legacy/passwords.json")" \
   -H 'Fineract-Platform-TenantId: default' \
   http://127.0.0.1:14480/fineract-provider/api/v1/offices
 ```
@@ -112,7 +112,7 @@ The command plans and books the **default bank** and no other: the seed `1`, the
 
 Before it sends anything for a step, `book` looks whether Fineract holds it, and sends nothing for a step it holds; its requests go one at a time, in the order of the plan. It writes the line of each step it carried out.
 
-- **It refuses, and writes nothing,** when Fineract has no business date, when the business date is before 2026-11-01, when a product is missing (`load` comes first), and when the business date before was not booked: business dates are booked one after the other.
+- **It refuses, and writes nothing,** when Fineract has no business date, when the business date is before 2026-11-01, when a product is missing (`load` comes first), when the payment type `Money Transfer` that the image brings is missing, and when the business date before was not booked: business dates are booked one after the other.
 - **It stops** at the first request Fineract refuses or does not answer, and names the step. What it booked stays: run `book` again, and it goes on from there.
 - **It refuses a Fineract that holds something other than the plan,** at the first step that differs, and names the step, the field, what the plan gives and what Fineract holds. It never changes, undoes or reverses what Fineract holds. The bank is rebuilt, not kept: `remove`, `start`, `load`, and the business dates again.
 
@@ -215,11 +215,11 @@ The password store is `~/.config/mybank-legacy/passwords.json` (`$XDG_CONFIG_HOM
 - `database`: the password of the database role `fineract`;
 - `api`: the password of Fineract's user `mifos`.
 
-To read one: `jq -r .api ~/.config/mybank-legacy/passwords.json`.
+To read one: `jq -r .api "${XDG_CONFIG_HOME:-$HOME/.config}/mybank-legacy/passwords.json"`.
 
 Fineract's image starts with passwords that everyone knows. The first `start` gives `mifos` the store's `api` password, and every other user a password made at random and kept nowhere.
 
-If the store is lost, Fineract's data no longer fit it, and `start` says so. Run `remove` and then `start`: that builds an empty Fineract with a new store.
+If the store is lost, Fineract's data no longer fit it. `start` then makes a new store, and Fineract cannot sign in to its database with the new password: it does not become ready, and `start` fails after 600 seconds and points to `docker logs mybank-fineract`. Run `remove` and then `start`: that builds an empty Fineract with a new store.
 
 ## Backups
 
