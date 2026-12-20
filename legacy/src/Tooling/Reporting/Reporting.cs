@@ -19,6 +19,7 @@ public static class Reporting
     internal static async Task<ReportFigures> Read(FineractClient client)
     {
         var asAt = await ReadAsAt(client);
+        var glAccounts = await ReadGlAccounts(client);
         var products = await ReadProducts(client);
         var customers = await ReadPages(client, offset => $"/clients?offset={offset}&limit={PageSize}&orderBy=id&sortOrder=ASC", Lists);
         var listed = await ReadPages(client, offset => $"/savingsaccounts?offset={offset}&limit={PageSize}&orderBy=id&sortOrder=ASC", Lists);
@@ -30,13 +31,91 @@ public static class Reporting
             accounts.Add(ReadAccount(entry, products, [.. transactions.Select(transaction => ReadTransaction(transaction, Named(entry)))]));
         }
 
+        var trialBalance = await ReadTrialBalance(client, asAt);
+        var latest = new List<LatestEntry>();
+        foreach (var account in ReferenceData.GlAccounts)
+        {
+            if (await ReadLatestEntry(client, account.Code, glAccounts[account.Code].Id, asAt) is { } entry)
+            {
+                latest.Add(entry);
+            }
+        }
+
         return new ReportFigures(
             asAt,
             [.. customers.Select(ReadCustomer)],
             accounts,
-            [.. ReferenceData.GlAccounts.Select(account => new ReportedGlAccount(account.Code, account.Type))],
-            [],
-            []);
+            [.. glAccounts.Select(account => new ReportedGlAccount(account.Key, account.Value.Type))],
+            trialBalance,
+            latest);
+    }
+
+    /// <summary>
+    /// R14: Fineract's id and type of each GL account, by <c>glCode</c>. Fineract's list must be exactly the sixteen
+    /// GL accounts of the chart.
+    /// </summary>
+    private static async Task<Dictionary<string, (long Id, GlAccountType Type)>> ReadGlAccounts(FineractClient client)
+    {
+        var listed = await Requests.Get(client, "/glaccounts");
+        var accounts = new Dictionary<string, (long Id, GlAccountType Type)>();
+        foreach (var account in listed.ValueKind == JsonValueKind.Array ? listed.EnumerateArray() : Enumerable.Empty<JsonElement>())
+        {
+            var code = Json.Text(account, "glCode") ?? throw new ToolingException($"Fineract lists a GL account with no glCode: {account.GetRawText()}");
+            if (ReferenceData.GlAccounts.All(chart => chart.Code != code))
+            {
+                throw new ReportRefused($"Fineract holds the GL account {code}, which the chart of accounts does not have. The report is made of a Fineract that holds the sixteen GL accounts of the chart, and no other.");
+            }
+
+            var id = Json.Long(account, "id") ?? throw new ToolingException($"Fineract lists the GL account {code} with no id.");
+            var type = Json.Long(Json.Property(account, "type"), "id") is { } typeId && Enum.IsDefined((GlAccountType)typeId)
+                ? (GlAccountType)typeId
+                : throw new ToolingException($"Fineract lists the GL account {code} with the type {Json.Held(account, "type")}, which is none of the five.");
+            if (!accounts.TryAdd(code, (id, type)))
+            {
+                throw new ReportRefused($"Fineract holds two GL accounts {code}.");
+            }
+        }
+
+        var missing = ReferenceData.GlAccounts.Where(chart => !accounts.ContainsKey(chart.Code)).Select(chart => chart.Code).ToList();
+        return missing.Count == 0
+            ? accounts
+            : throw new ReportRefused($"Fineract holds no GL account {string.Join(" and no GL account ", missing)} of the chart. load comes first: it loads the reference data.");
+    }
+
+    /// <summary>
+    /// R14: the rows of Fineract's report <c>Trial Balance Table</c>, for the office 1, from the opening date of the
+    /// office to <c>D</c>. Whether each row is one the chart has, with one figure, the report itself sees to.
+    /// </summary>
+    private static async Task<IReadOnlyList<TrialBalanceRow>> ReadTrialBalance(FineractClient client, DateOnly asAt)
+    {
+        var rows = await Requests.Get(
+            client,
+            $"/runreports/Trial%20Balance%20Table?R_officeId={ReferenceData.OfficeId}&R_startDate={BusinessDates.Text(ReferenceData.OfficeOpeningDate)}" +
+            $"&R_endDate={BusinessDates.Text(asAt)}&genericResultSet=false");
+        if (rows.ValueKind != JsonValueKind.Array)
+        {
+            throw new ToolingException($"Fineract's report Trial Balance Table answered {rows.ValueKind}, not an array of rows.");
+        }
+
+        return [.. rows.EnumerateArray().Select(row => new TrialBalanceRow(
+            Json.Text(row, "glcode") ?? throw new ToolingException($"Fineract's report Trial Balance Table has a row with no glcode: {row.GetRawText()}"),
+            Json.Decimal(row, "debit"),
+            Json.Decimal(row, "credit")))];
+    }
+
+    /// <summary>
+    /// R15: the journal entry of a GL account with the highest id among those dated up to <c>D</c>, with its running
+    /// balance, which counts only when <c>runningBalanceComputed</c> is true. Null when the account has no such entry.
+    /// </summary>
+    private static async Task<LatestEntry?> ReadLatestEntry(FineractClient client, string code, long id, DateOnly asAt)
+    {
+        var page = await Requests.Get(
+            client,
+            $"/journalentries?glAccountId={id}&toDate={BusinessDates.Text(asAt)}&dateFormat={BusinessDates.DateFormat}&locale=en&limit=1&orderBy=id&sortOrder=DESC&runningBalance=true");
+        var entry = Json.Property(page, "pageItems") is { ValueKind: JsonValueKind.Array } items ? items.EnumerateArray().FirstOrDefault() : default;
+        return entry.ValueKind != JsonValueKind.Object
+            ? null
+            : new LatestEntry(code, Json.Bool(entry, "runningBalanceComputed") == true ? Json.Decimal(entry, "organizationRunningBalance") : null);
     }
 
     /// <summary>
