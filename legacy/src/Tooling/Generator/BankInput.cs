@@ -45,6 +45,11 @@ public sealed record Stretch
 {
     private Stretch(DateOnly first, DateOnly last)
     {
+        if (last < first)
+        {
+            throw new ArgumentException("The last business date of a stretch is not before its first.", nameof(last));
+        }
+
         First = first;
         Last = last;
     }
@@ -57,5 +62,14 @@ public sealed record Stretch
     public static Stretch Default { get; } = new(BankInput.Default.FirstBusinessDate, new DateOnly(2026, 12, 5));
 
     /// <summary>Every business date of the stretch, in order.</summary>
-    public IEnumerable<DateOnly> Dates => throw new NotImplementedException();
+    public IEnumerable<DateOnly> Dates
+    {
+        get
+        {
+            for (var date = First; date <= Last; date = date.AddDays(1))
+            {
+                yield return date;
+            }
+        }
+    }
 }

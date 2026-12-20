@@ -4,7 +4,7 @@ namespace MyBank.Legacy.Tooling;
 
 /// <summary>
 /// LG1 R19: the command, with the verbs <c>start</c>, <c>stop</c>, <c>remove</c>, <c>load</c> (LG2 R11),
-/// <c>plan &lt;business date&gt;</c> (LG3 R20), <c>book</c> (LG3 R21), <c>open</c> (LG4 R3), <c>advance &lt;business date&gt;</c> (LG4 R16), <c>backup &lt;folder&gt;</c> and
+/// <c>plan &lt;business date&gt;</c> (LG3 R20), <c>book</c> (LG3 R21), <c>open</c> (LG4 R3), <c>advance &lt;business date&gt;</c> (LG4 R16), <c>rebuild</c> (LG4 R18), <c>backup &lt;folder&gt;</c> and
 /// <c>restore &lt;folder&gt;</c>. It exits with 0 when the verb was carried out, 1 when it failed or was refused,
 /// and 2 when the arguments are wrong. It writes a line to standard output for each thing it did, and to standard
 /// error why it stopped.
@@ -16,7 +16,7 @@ public static class Command
     public const int Wrong = 2;
 
     private static readonly string[] VerbsWithFolder = ["backup", "restore"];
-    private static readonly string[] VerbsAlone = ["stop", "remove", "load", "book", "open"];
+    private static readonly string[] VerbsAlone = ["stop", "remove", "load", "book", "open", "rebuild"];
     private static readonly string[] VerbsWithDate = ["plan", "advance"];
     private const string DateFormat = "yyyy-MM-dd";
 
@@ -25,7 +25,7 @@ public static class Command
         if (Check(arguments) is { } wrong)
         {
             await context.Error.WriteLineAsync(wrong);
-            await context.Error.WriteLineAsync("Usage: start | stop | remove | load | plan <business date> | book | open | advance <business date> | backup <folder> | restore <folder>");
+            await context.Error.WriteLineAsync("Usage: start | stop | remove | load | plan <business date> | book | open | advance <business date> | rebuild | backup <folder> | restore <folder>");
             return Wrong;
         }
 
@@ -50,6 +50,9 @@ public static class Command
                     break;
                 case "open":
                     await Open(context);
+                    break;
+                case "rebuild":
+                    await Rebuild(context);
                     break;
                 case "plan":
                     await context.Output.WriteAsync(Generator.PlanOf(BankInput.Default, ReadDate(arguments[1])!.Value).Text);
@@ -181,6 +184,52 @@ public static class Command
     /// </summary>
     private static Task AdvanceDate(ToolingContext context, DateOnly date) =>
         WithFineract(context, client => Advance.Run(client, context.Time, date, context.Output));
+
+    /// <summary>
+    /// LG4 R18, R19: builds the baseline from nothing. It removes the bank that is there without asking, starts
+    /// Fineract, loads the reference data and opens it, and then books and advances each business date of the stretch
+    /// in order. The first operation that fails or is refused stops it: what it built stays, and is not the baseline.
+    /// </summary>
+    private static async Task Rebuild(ToolingContext context)
+    {
+        var stretch = Stretch.Default;
+        await Operation("remove", null, () => Remove(context));
+        await Operation("start", null, () => Start(context));
+        await Operation("the load", null, () => Load(context));
+        await Operation("open", null, () => Open(context));
+        foreach (var date in stretch.Dates)
+        {
+            await Operation("book", date, () => Book(context));
+            await Operation("advance", date, () => AdvanceDate(context, date));
+        }
+
+        DateOnly? held = null;
+        await Operation("reading the business date", null, () => WithFineract(context, async client =>
+        {
+            held = await BusinessDates.Read(client);
+            return 1;
+        }));
+        await context.Output.WriteLineAsync(
+            $"Rebuilt the baseline: the business dates from {BusinessDates.Text(stretch.First)} to {BusinessDates.Text(stretch.Last)} " +
+            $"are closed, and Fineract's business date is {(held is { } business ? BusinessDates.Text(business) : "none")}.");
+    }
+
+    /// <summary>LG4 R19: one operation of a rebuild. A failure or a refusal names the operation and, for a business date, the date.</summary>
+    private static async Task Operation(string operation, DateOnly? date, Func<Task> run)
+    {
+        try
+        {
+            await run();
+        }
+        catch (ToolingException exception)
+        {
+            var of = date is { } day ? $" of {BusinessDates.Text(day)}" : string.Empty;
+            throw new ToolingException(
+                $"rebuild stopped at {operation}{of}.{Environment.NewLine}{exception.Message}{Environment.NewLine}" +
+                "What it built stays, and is not the baseline. The way on is rebuild again, which starts from nothing.",
+                exception);
+        }
+    }
 
     /// <summary>
     /// Runs one operation on the Fineract that <c>start</c> brought up, as mifos with the store's api password, and
