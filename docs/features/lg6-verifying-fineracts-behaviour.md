@@ -327,10 +327,11 @@ What a check reads beyond those:
 | `GET /savingsaccounts/external-id/{account}/transactions/external-id/{id}`, and the same with the transaction's id | One transaction, shown below. |
 | `GET /savingsaccounts/external-id/{account}?associations=transactions` | The account as LG3 gives it, with `transactions`, an array of transactions as below, the added transaction of a `reverse` among them. |
 | `GET /journalentries?transactionId=S1765&orderBy=id&sortOrder=ASC&runningBalance=true` | `{"totalFilteredRecords":4,"pageItems":[ … ]}`. An entry is shown below. |
-| `GET /journalentries?glAccountId=3&orderBy=entry_date&sortOrder=DESC&limit=1&runningBalance=true` | The same shape. It gives an entry of the latest date. Within one date the entries do not come in the order of their ids. |
+| `GET /journalentries?glAccountId=3&orderBy=id&sortOrder=DESC&limit=1&runningBalance=true` | The same shape: the entry with the highest id of the GL account, which LG5 R15 reads (R43). |
 | `GET /journalentries?glAccountId=3&fromDate=2026-12-06&toDate=2026-12-06&dateFormat=yyyy-MM-dd&locale=en&orderBy=id&sortOrder=DESC&limit=1&runningBalance=true` | The same shape: the entry with the highest id among those of one date. |
 | `GET /jobs/short-name/COM_PURG`, and `SA_PINT` | A job as LG4 gives it: `active` false. |
-| `GET /configurations` | As LG2 gives it. The entry `purge-processed-commands-older-than-days` has `enabled` false and `value` 30. |
+| `GET /configurations/name/purge-processed-commands-older-than-days` | One setting, in the shape of an entry of `GET /configurations` as LG2 gives it: `enabled` false and `value` 30. |
+| `GET /financialactivityaccounts` | An array of the financial activity mappings: empty in the legacy bank (R45). |
 
 A transaction that was undone, as read by its id. One that a `reverse` added has `"reversed": false`, `"isReversal": true` and the original's id as its `originalTransactionId`:
 
