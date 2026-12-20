@@ -19,6 +19,16 @@ public sealed class FakeBank
     public const string Withdrawal = "savingsAccountTransactionType.withdrawal";
     public const string OnHold = "savingsAccountTransactionType.onHold";
     public const string Release = "savingsAccountTransactionType.release";
+    public const string InterestPosting = "savingsAccountTransactionType.interestPosting";
+    public const string WithholdTax = "savingsAccountTransactionType.withholdTax";
+    public const string FeeDeduction = "savingsAccountTransactionType.feeDeduction";
+
+    /// <summary>The kinds the stand-in gives the <c>entryType</c> DEBIT. Every other kind is a CREDIT.</summary>
+    public static readonly IReadOnlySet<string> DebitKinds = new HashSet<string> { Withdrawal, WithholdTax, FeeDeduction };
+
+    /// <summary>A hold and a release move no money.</summary>
+    public static bool MovesMoney(Transaction transaction) =>
+        !transaction.Reversed && !transaction.Uncounted && transaction.Code is not (OnHold or Release);
 
     public sealed class Customer
     {
@@ -70,12 +80,8 @@ public sealed class FakeBank
 
         public List<Transaction> Transactions { get; } = [];
 
-        public decimal Balance => Transactions.Where(transaction => !transaction.Reversed).Sum(transaction => transaction.Code switch
-        {
-            Deposit => transaction.Amount,
-            Withdrawal => -transaction.Amount,
-            _ => 0m,
-        });
+        /// <summary>The credits less the debits of the transactions that move money.</summary>
+        public decimal Balance => Transactions.Where(MovesMoney).Sum(transaction => DebitKinds.Contains(transaction.Code) ? -transaction.Amount : transaction.Amount);
 
         public decimal OnHoldAmount => Transactions
             .Where(transaction => transaction.Code == OnHold && !transaction.Reversed && transaction.ReleaseTransactionId == 0)
@@ -92,9 +98,15 @@ public sealed class FakeBank
 
         public DateOnly Date { get; set; }
 
+        /// <summary>The <c>submittedOnDate</c>, when it is not <see cref="Date"/>.</summary>
+        public DateOnly? SubmittedOn { get; set; }
+
         public string? ExternalId { get; set; }
 
         public bool Reversed { get; set; }
+
+        /// <summary>A transaction of the test's own that the account's balance does not count, and that has no journal entry.</summary>
+        public bool Uncounted { get; set; }
 
         public long ReleaseTransactionId { get; set; }
     }
@@ -602,6 +614,23 @@ public sealed class FakeBank
                 return Customers.TryGetValue(number, out var customer) ? Json(200, CustomerJson(customer)) : NotFound();
             case ["savingsaccounts", "external-id", var number]:
                 return Accounts.TryGetValue(number, out var account) ? Json(200, AccountJson(account)) : NotFound();
+            case ["savingsaccounts", var accountId, "transactions", "search"]:
+                var byId = Accounts.Values.SingleOrDefault(held => held.Id.ToString(CultureInfo.InvariantCulture) == accountId);
+                if (byId is null)
+                {
+                    return NotFound();
+                }
+
+                // The offset counts pages here, as Fineract's did.
+                var pageNumber = query.TryGetValue("offset", out var pageText) ? int.Parse(pageText, CultureInfo.InvariantCulture) : 0;
+                var pageSize = query.TryGetValue("limit", out var sizeText) ? int.Parse(sizeText, CultureInfo.InvariantCulture) : 50;
+                var inOrder = query.GetValueOrDefault("orderBy") == "id" && query.GetValueOrDefault("sortOrder") == "ASC"
+                    ? byId.Transactions.OrderBy(transaction => transaction.Id)
+                    : byId.Transactions.OrderByDescending(transaction => transaction.Date);
+                var searchPage = JsonNode.Parse(Canned.Text("bank/search"))!;
+                searchPage["total"] = byId.Transactions.Count;
+                searchPage["content"] = new JsonArray([.. inOrder.Skip(pageNumber * pageSize).Take(pageSize).Select(transaction => TransactionJson(byId, transaction))]);
+                return Json(200, searchPage.ToJsonString());
             case ["savingsaccounts", "external-id", var number, "transactions", "search"]:
                 if (!Accounts.TryGetValue(number, out var searched))
                 {
@@ -1002,15 +1031,15 @@ public sealed class FakeBank
         json["id"] = transaction.Id;
         json["transactionType"] = new JsonObject
         {
-            ["id"] = transaction.Code switch { Deposit => 1, Withdrawal => 2, OnHold => 20, _ => 21 },
+            ["id"] = transaction.Code switch { Deposit => 1, Withdrawal => 2, InterestPosting => 3, WithholdTax => 19, OnHold => 20, Release => 21, _ => 99 },
             ["code"] = transaction.Code,
             ["value"] = transaction.Code[(transaction.Code.IndexOf('.', StringComparison.Ordinal) + 1)..],
         };
-        json["entryType"] = transaction.Code == Withdrawal ? "DEBIT" : "CREDIT";
+        json["entryType"] = DebitKinds.Contains(transaction.Code) ? "DEBIT" : "CREDIT";
         json["accountId"] = account.Id;
         json["externalId"] = transaction.ExternalId;
         json["date"] = Date(transaction.Date);
-        json["submittedOnDate"] = Date(transaction.Date);
+        json["submittedOnDate"] = Date(transaction.SubmittedOn ?? transaction.Date);
         json["amount"] = JsonNode.Parse(transaction.Amount.ToString("F6", CultureInfo.InvariantCulture));
         json["reversed"] = transaction.Reversed;
         json["releaseTransactionId"] = transaction.ReleaseTransactionId;

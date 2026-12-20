@@ -2,7 +2,8 @@ namespace MyBank.Legacy.Tooling.Tests;
 
 /// <summary>
 /// What the tests of <c>report</c> share (LG5, "Test list"): those of <c>book</c>, and a stand-in that holds the plans
-/// of the default bank from 2026-11-01 to 2026-11-10, each booked and advanced, with the business date 2026-11-11.
+/// of the default bank from 2026-11-01 to 2026-11-10, each booked and advanced, with interest and tax of the test's
+/// own making on four accounts, and the business date 2026-11-11.
 /// After each test it checks what holds in every test of LG5: the handler was sent no request that is not a GET
 /// (R22), and the time did not move: the report waits for nothing.
 /// </summary>
@@ -13,11 +14,23 @@ public abstract class ReportFixture : BookFixture
 
     public static string Page(string list, int offset) => $"GET /{list}?offset={offset}&limit=200&orderBy=id&sortOrder=ASC";
 
+    /// <summary>The interest and the tax of the test's own making, each dated the tenth.</summary>
+    protected List<(FakeBank.Account Account, decimal Interest, decimal Tax)> TestInterest { get; } = [];
+
     [SetUp]
     public void HoldTenDates()
     {
         Bank.Holds(PlansTo(Tenth));
         Bank.BusinessDate = Open;
+        var nzd = Bank.Accounts.Values.Where(account => account.Status == 300 && account.ProductId == Bank.Products["SNZD"] && account.Balance > 0m).OrderBy(account => account.Id).Take(3);
+        var usd = Bank.Accounts.Values.Where(account => account.Status == 300 && account.ProductId == Bank.Products["SUSD"] && account.Balance > 0m).OrderBy(account => account.Id).Take(1);
+        decimal[][] amounts = [[1.23m, 0.22m], [0.45m, 0.08m], [2.00m, 0.35m], [0.67m, 0.12m]];
+        foreach (var (account, index) in nzd.Concat(usd).Select((account, index) => (account, index)))
+        {
+            Bank.AddTransaction(account, FakeBank.InterestPosting, amounts[index][0], Tenth, null);
+            Bank.AddTransaction(account, FakeBank.WithholdTax, amounts[index][1], Tenth, null);
+            TestInterest.Add((account, amounts[index][0], amounts[index][1]));
+        }
     }
 
     [TearDown]
@@ -53,6 +66,31 @@ public abstract class ReportFixture : BookFixture
 
     protected static IEnumerable<PlannedCustomer> PlannedCustomers =>
         Steps.Where(held => held.Step.Kind == StepKind.OpenCustomer).Select(held => held.Step.Customer!);
+
+    /// <summary>The currency of an account the stand-in holds.</summary>
+    protected string CurrencyOf(FakeBank.Account account) => Bank.Products.Single(product => product.Value == account.ProductId).Key[1..];
+
+    /// <summary>The kind of a transaction step, as Fineract names it.</summary>
+    protected static string? KindOf(StepKind kind) => kind switch
+    {
+        StepKind.Deposit => "deposit",
+        StepKind.Withdrawal => "withdrawal",
+        StepKind.Hold => "onHold",
+        StepKind.Release => "release",
+        _ => null,
+    };
+
+    /// <summary>Every transaction the stand-in holds, as the plans and the test's interest give them.</summary>
+    protected IEnumerable<(DateOnly Date, string Kind, string Currency, decimal Amount)> ExpectedTransactions =>
+        Steps.Where(held => KindOf(held.Step.Kind) is not null)
+            .Select(held => (held.Date, KindOf(held.Step.Kind)!, held.Step.Account!.Currency.Code, FakeBank.Decimal(held.Step.Amount!)))
+            .Concat(TestInterest.SelectMany(each => new[]
+            {
+                (Tenth, "interestPosting", CurrencyOf(each.Account), each.Interest),
+                (Tenth, "withholdTax", CurrencyOf(each.Account), each.Tax),
+            }));
+
+    public static string Amount(decimal amount) => amount.ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>Lines of one kind, one for each key, with its count, in ordinal order.</summary>
     protected static IEnumerable<string> Counted(string kind, IEnumerable<string> keys) =>
