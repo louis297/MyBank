@@ -4,7 +4,7 @@ The legacy tooling runs and fills the legacy core, [Apache Fineract](https://fin
 
 The tooling is not part of the bank. It has its own solution (`MyBank.Legacy.slnx`), its own build files and its own tests, and it shares nothing with the projects under `src/` and `tests/`: no reference leads into this folder or out of it. After cutover this folder is deleted, and nothing else changes.
 
-Its design is in [`docs/roadmaps/lg-legacy-bank.md`](../docs/roadmaps/lg-legacy-bank.md) and, for what is here now, [`docs/features/lg1-fineract-running-locally.md`](../docs/features/lg1-fineract-running-locally.md) and [`docs/features/lg2-reference-data.md`](../docs/features/lg2-reference-data.md), [`docs/features/lg3-the-generator.md`](../docs/features/lg3-the-generator.md), [`docs/features/lg4-advancing-the-business-date.md`](../docs/features/lg4-advancing-the-business-date.md) and [`docs/features/lg5-control-reports.md`](../docs/features/lg5-control-reports.md).
+Its design is in [`docs/roadmaps/lg-legacy-bank.md`](../docs/roadmaps/lg-legacy-bank.md) and, for what is here now, [`docs/features/lg1-fineract-running-locally.md`](../docs/features/lg1-fineract-running-locally.md) and [`docs/features/lg2-reference-data.md`](../docs/features/lg2-reference-data.md), [`docs/features/lg3-the-generator.md`](../docs/features/lg3-the-generator.md), [`docs/features/lg4-advancing-the-business-date.md`](../docs/features/lg4-advancing-the-business-date.md), [`docs/features/lg5-control-reports.md`](../docs/features/lg5-control-reports.md) and [`docs/features/lg6-verifying-fineracts-behaviour.md`](../docs/features/lg6-verifying-fineracts-behaviour.md).
 
 ## What the machine needs
 
@@ -246,3 +246,23 @@ MYBANK_LEGACY_TEST_FINERACT=http://127.0.0.1:14480 dotnet test legacy --filter '
 dotnet run --project legacy/src/Tooling -- book
 MYBANK_LEGACY_TEST_FINERACT=http://127.0.0.1:14480 dotnet test legacy --filter 'FullyQualifiedName!~ReportLiveChecks'
 ```
+
+Every behaviour check (see below) is skipped in these runs: they leave the baseline as it is.
+
+## Behaviour checks
+
+The behaviour checks verify what Fineract does, one rule of [LG6](../docs/features/lg6-verifying-fineracts-behaviour.md) each. A behaviour check is a live check that **writes**: it opens a customer and an account for itself, makes Fineract do one thing (a deposit, an undo, a `postInterest`, a repeat with an `Idempotency-Key`, and so on), and compares what Fineract then holds with the rule. Its customers, accounts, transactions and keys have external ids that begin with `CHK-`. It never moves the business date and never writes to a customer or an account of the generator. Two checks start a job, `SA_PINT` and `ACC_RBAL`, and two products are created for the checks if they are missing, `K5NZ` and `KMNZ`.
+
+A behaviour check runs only when a second variable, `MYBANK_LEGACY_TEST_FINERACT_WRITES`, holds `yes`, beside `MYBANK_LEGACY_TEST_FINERACT`. Without it, each is skipped with a reason that names it. The checks are run against a baseline: one that `rebuild` built, or that `restore` put back from a backup of one. Each check first reads the business date, and fails, without writing, when it is not from 2026-12-04 to 2026-12-31. The baseline's is 2026-12-06.
+
+**After the checks the bank is not the baseline.** It holds their customers and accounts, perhaps the two products, and transactions and journal entries dated the business date. `report` refuses it as not quiet, and the live checks of the control report do not pass on it. The way back is `restore` from a backup of the baseline, or `rebuild`. A second run of the checks on the same Fineract passes. So back the baseline up first, and run the checks last:
+
+```sh
+dotnet run --project legacy/src/Tooling -- backup ~/mybank-backups/baseline
+MYBANK_LEGACY_TEST_FINERACT=http://127.0.0.1:14480 MYBANK_LEGACY_TEST_FINERACT_WRITES=yes dotnet test legacy --filter 'FullyQualifiedName~BehaviourChecks'
+dotnet run --project legacy/src/Tooling -- restore ~/mybank-backups/baseline
+```
+
+A failing check says that a rule of LG6 is wrong or that Fineract has changed: the rule is corrected, and every spec that cites it is read again. When the pinned images change, run `rebuild`, the live checks, and then the behaviour checks, before anything else is built on the new Fineract.
+
+On the machine LG6 was built on, the 68 behaviour checks, which open about 70 accounts, took about two and a half minutes on a baseline, and 2 minutes 19 seconds for a second run on the same Fineract. Most checks take one to three seconds.

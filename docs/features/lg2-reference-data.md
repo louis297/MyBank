@@ -14,6 +14,7 @@ related:
   - docs/adr/0004-money-currency-and-rounding.md
   - docs/consumers/mywealth.md
   - docs/features/lg1-fineract-running-locally.md
+  - docs/features/lg6-verifying-fineracts-behaviour.md
 ---
 
 # LG2: Reference data
@@ -189,8 +190,8 @@ What these rules do not see:
 - **A piece beyond these.** A seventeenth GL account, a fifth product, a third tax group: the load does not look for them. Only the selection of currencies is checked for "no other". Once anything but the tooling has written to Fineract it is not the baseline (principle 2).
 - **A product in use.** R13 refuses a product that differs, and cannot say whether accounts were opened under it while it differed.
 - **Interest earned and not yet posted** is not in Fineract's GL (R9). The two trial balances of a migration cannot be compared on it. MG compares accrued interest for each account, as its own layer of the migration reconciliation.
-- **A year of 366 days.** "365 days in a year" was not tried across a 29 February. LG6 or MG8 says what Fineract does then.
-- **"In multiples of".** R8 leaves it unset. What it would do to interest is still one of LG6's questions.
+- **A year of 366 days.** "365 days in a year" was not tried across a 29 February, in LG6 either. MG8 says what Fineract does then.
+- **"In multiples of".** R8 leaves it unset. Set to 5 on a product made for the purpose, it changed nothing in a deposit, in interest or in tax ([LG6](lg6-verifying-fineracts-behaviour.md) R17).
 - **Who may have which product**, and that a corporate customer has one account in each currency: LG3.
 - **Two loads at once** (R17).
 

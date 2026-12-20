@@ -3,7 +3,7 @@ title: The channel layer owns its store
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-18
+updated: 2026-12-20
 related:
   - docs/README.md
   - docs/glossary.md
@@ -16,6 +16,7 @@ related:
   - docs/consumers/mywealth.md
   - docs/roadmaps/README.md
   - docs/adr/0006-form-of-the-outward-contract.md
+  - docs/features/lg6-verifying-fineracts-behaviour.md
 ---
 
 # The channel layer owns its store
@@ -250,4 +251,4 @@ What is left open or is weaker than it looks:
 
 ## Amendments
 
-None.
+- **2026-12-20, "What is left open"** ([LG6](../features/lg6-verifying-fineracts-behaviour.md), verified on Fineract 1.16.1 on the legacy bank). Verified: of concurrent writes to one account Fineract answers some and refuses the others with `409`, and a refused one booked nothing (LG6 R10); the external id of a savings transaction is unique among all accounts, a second use is refused, and a transaction is read by its external id through its account (LG6 R24, R25); a repeat with the same `Idempotency-Key` gets the first response from the cache and books nothing, a refusal included (LG6 R28, R30); an undo marks the transaction in place, and a change before an interest posting makes the posting anew with new ids (LG6 R33 to R35). Added: an undone transaction keeps its external id, which can never be used again (LG6 R26); a key is kept with the kind of request and not with the account, so the same key on another account gets the first answer (LG6 R29); the journal shows an undoing, as two journal entries with new ids and the sides exchanged, while no journal entry is marked reversed (LG6 R34); the running balance beside a transaction has every hold in place taken off (LG6 R40). Still seen by hand only: that one response of an account and its transactions may not agree with itself (LG6 R51), and that no transaction was seen to become visible after one with a higher id (LG6 R52). What the Fineract adapter does with these is CH2's and CH4's, within LG6 R54 to R64.

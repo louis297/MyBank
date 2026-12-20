@@ -18,13 +18,17 @@ public sealed class LiveChecks
     private Uri _api = null!;
     private SocketsHttpHandler _network = null!;
 
+    /// <summary>Why a live check is skipped when the variable is not set.</summary>
+    public const string SkipReason =
+        $"A live check runs only when {Variable} holds the address Fineract listens at, such as http://127.0.0.1:14480.";
+
     /// <summary>The address the variable holds. Without it the check is skipped, with a reason that names it.</summary>
     public static Uri AddressOrSkip()
     {
         var address = Environment.GetEnvironmentVariable(Variable);
         if (string.IsNullOrWhiteSpace(address))
         {
-            Assert.Ignore($"A live check runs only when {Variable} holds the address Fineract listens at, such as http://127.0.0.1:14480.");
+            Assert.Ignore(SkipReason);
         }
 
         return new Uri(address!);

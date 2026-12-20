@@ -16,6 +16,7 @@ related:
   - docs/adr/0005-the-channel-layer-owns-its-store.md
   - docs/adr/0006-form-of-the-outward-contract.md
   - docs/features/lg2-reference-data.md
+  - docs/features/lg6-verifying-fineracts-behaviour.md
 ---
 
 # Money, currency and rounding
@@ -189,3 +190,4 @@ What is left open or is weaker than it looks:
 ## Amendments
 
 - **2026-12-20, "What is left open"** ([LG2](../features/lg2-reference-data.md) R8). Each deposit product of the legacy bank has the decimal places of its currency, from the table of point 3: two for NZD and two for USD. Fineract itself would have accepted any number from 0 to 6, and a product in a currency that is not selected. Withholding tax was seen to be rounded to the product's decimal places half to even (interest of 0.60 gave tax of 0.10), where point 23 would give 0.11; LG6 verifies it.
+- **2026-12-20, "What is left open"** ([LG6](../features/lg6-verifying-fineracts-behaviour.md), verified on Fineract 1.16.1 on the legacy bank). Verified: Fineract gives every amount of a savings account and a savings transaction with six decimal places (LG6 R13); an amount with too many decimal places is rounded half to even without an error, and one that rounds to zero is booked as zero (LG6 R14); withholding tax is rounded half to even, and a tax that rounds to zero is not booked (LG6 R16); "in multiples of" changed nothing that was seen (LG6 R17). Corrected: interest at an exact half is rounded to even, not up, as the setting `rounding-mode` says; in 21 tries at two rates every exact half went to the even digit (LG6 R15). Added: Fineract works out interest on a balance from which the tax withheld was never taken off (LG6 R18). Each of these is a difference to expect in the parallel run, and MG8 decides whether it is allowed (LG6 R65).
