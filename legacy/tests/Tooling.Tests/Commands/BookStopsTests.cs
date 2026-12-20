@@ -50,6 +50,27 @@ public sealed class BookStopsTests : BookFixture
     }
 
     [Test]
+    public async Task A_second_book_writes_nothing_when_the_last_account_of_the_date_before_has_business_on_the_date()
+    {
+        // R23 looks at the last step of the date before; that look must not stand in for the search of the date.
+        var plans = Banks.PlansOf(BankInput.Default).TakeWhile(plan => plan.Date <= First.AddDays(40)).ToList();
+        var date = plans.Skip(1).Select((plan, index) => (plan, before: plans[index]))
+            .First(pair => pair.before.Steps.Count > 0
+                && pair.before.Steps[^1].Account is { } last
+                && pair.plan.Steps.Any(step => step.Account?.Number == last.Number
+                    && step.Kind is StepKind.Deposit or StepKind.Withdrawal or StepKind.Hold or StepKind.Release))
+            .plan.Date;
+        Bank.Holds(PlansTo(date));
+        Bank.BusinessDate = date;
+
+        var exit = await Book();
+
+        Assert.That(exit, Is.EqualTo(Command.Done), Error.ToString());
+        Assert.That(WriteRequests, Is.Empty);
+        Assert.That(OutputLines, Is.EqualTo(new[] { "Nothing was changed." }));
+    }
+
+    [Test]
     public async Task Partly_booked_book_writes_the_remaining_steps_only_in_the_order_of_the_plan()
     {
         var plan = PlanOf(First);
