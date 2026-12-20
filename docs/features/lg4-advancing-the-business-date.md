@@ -1,6 +1,6 @@
 ---
 title: "LG4: Advancing the business date"
-status: draft
+status: accepted
 language: en
 created: 2026-12-20
 updated: 2026-12-20
@@ -18,7 +18,7 @@ related:
 
 # LG4: Advancing the business date
 
-The fourth item of the [LG roadmap](../roadmaps/lg-legacy-bank.md). It stands on [LG1](lg1-fineract-running-locally.md), for the client, the command and `start`; on [LG2](lg2-reference-data.md), for the products and the setting `enable-business-date`; and on [LG3](lg3-the-generator.md), for the default bank and `book`. It relies on [ADR 0001](../adr/0001-modules-and-hosts.md) points 47 and 48, and on [ADR 0003](../adr/0003-clock-and-business-date.md) points 15 and 18. It decides what ADR 0003 left to it under "What is left open", and it proposes an amendment to point 18: the legacy tooling moves Fineract's business date through Fineract's API, and no job of Fineract does.
+The fourth item of the [LG roadmap](../roadmaps/lg-legacy-bank.md). It stands on [LG1](lg1-fineract-running-locally.md), for the client, the command and `start`; on [LG2](lg2-reference-data.md), for the products and the setting `enable-business-date`; and on [LG3](lg3-the-generator.md), for the default bank and `book`. It relies on [ADR 0001](../adr/0001-modules-and-hosts.md) points 47 and 48, and on [ADR 0003](../adr/0003-clock-and-business-date.md) points 15 and 18. It decides what ADR 0003 left to it under "What is left open", and it amends point 18: the legacy tooling moves Fineract's business date through Fineract's API, and no job of Fineract does.
 
 ## Summary
 
@@ -358,11 +358,11 @@ LG4 changes these documents. An `accepted` ADR is changed by an amendment (LG ro
 
 | When | Document | Change |
 |---|---|---|
-| With this spec | [../roadmaps/lg-legacy-bank.md](../roadmaps/lg-legacy-bank.md) | Principle 5 and item LG4: the jobs are switched off, where they said that the scheduler is stopped. Section 7, rows 12 and 13, which this spec proposes. The tracking table, and section 9. |
+| With this spec | [../roadmaps/lg-legacy-bank.md](../roadmaps/lg-legacy-bank.md) | Principle 5 and item LG4: the jobs are switched off, where they said that the scheduler is stopped. Section 7, rows 12 and 13, which this spec decides. The tracking table, and section 9. |
 | With this spec | [../glossary.md](../glossary.md) | The term "advance". The row of "Extract" says what "closed" means for Fineract. |
 | With this spec | [../README.md](../README.md) | "Current work": the open spec. |
 | When this spec is accepted | [../adr/0003-clock-and-business-date.md](../adr/0003-clock-and-business-date.md), Amendments | Point 18: Fineract's business date is moved by the legacy tooling, through Fineract's API, one day at a time, as the last request of an advance (R12, R13). No job of Fineract moves it, and no job of Fineract runs by itself (R1). |
-| When this spec is accepted | [lg3-the-generator.md](lg3-the-generator.md) | R32, which is `accepted`, says that the size or the rates of the bank change when a later business date takes more than 16 seconds to book. At the speed R32 itself gives, a date of 46 steps or more does, and ten of the thirty later dates booked for this spec did. Proposed: the size and the rates stay, and the limit of R32 counts by the step, at 0.7 seconds, twice what was seen. The user decides. |
+| When this spec is accepted | [lg3-the-generator.md](lg3-the-generator.md) | R32, which is `accepted`, said that the size or the rates of the bank change when a later business date takes more than 16 seconds to book. At the speed R32 itself gives, a date of 46 steps or more does, and ten of the thirty later dates booked for this spec did. Decided with the acceptance: the size and the rates stay, and the limit of R32 counts by the step, at 0.7 seconds, twice what was seen. No code changes with it: R32 is kept by hand. |
 | Step 1 | [lg1-fineract-running-locally.md](lg1-fineract-running-locally.md) | R19: the verb `open`. "LG1 leaves these to later items" and "What these rules do not see": the jobs run until `open` switches them off, and the scheduler is not stopped. |
 | Step 2 | [lg1-fineract-running-locally.md](lg1-fineract-running-locally.md) | R19: the verb `advance <business date>`. |
 | Step 5 | [lg1-fineract-running-locally.md](lg1-fineract-running-locally.md) | R19: the verb `rebuild`. |
