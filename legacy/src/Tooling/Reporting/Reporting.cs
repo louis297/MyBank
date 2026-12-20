@@ -21,11 +21,19 @@ public static class Reporting
         var asAt = await ReadAsAt(client);
         var products = await ReadProducts(client);
         var customers = await ReadPages(client, offset => $"/clients?offset={offset}&limit={PageSize}&orderBy=id&sortOrder=ASC", Lists);
-        var accounts = await ReadPages(client, offset => $"/savingsaccounts?offset={offset}&limit={PageSize}&orderBy=id&sortOrder=ASC", Lists);
+        var listed = await ReadPages(client, offset => $"/savingsaccounts?offset={offset}&limit={PageSize}&orderBy=id&sortOrder=ASC", Lists);
+        var accounts = new List<ReportedAccount>();
+        foreach (var entry in listed)
+        {
+            var id = Json.Long(entry, "id") ?? throw new ToolingException("Fineract lists an account with no id.");
+            var transactions = await ReadPages(client, page => $"/savingsaccounts/{id}/transactions/search?offset={page}&limit={PageSize}&orderBy=id&sortOrder=ASC", Searches);
+            accounts.Add(ReadAccount(entry, products, [.. transactions.Select(transaction => ReadTransaction(transaction, Named(entry)))]));
+        }
+
         return new ReportFigures(
             asAt,
             [.. customers.Select(ReadCustomer)],
-            [.. accounts.Select(account => ReadAccount(account, products))],
+            accounts,
             [.. ReferenceData.GlAccounts.Select(account => new ReportedGlAccount(account.Code, account.Type))],
             [],
             []);
@@ -62,6 +70,8 @@ public static class Reporting
     private sealed record PageShape(string Entries, string Total, bool OffsetCountsPages);
 
     private static readonly PageShape Lists = new("pageItems", "totalFilteredRecords", OffsetCountsPages: false);
+
+    private static readonly PageShape Searches = new("content", "total", OffsetCountsPages: true);
 
     /// <summary>
     /// R6: reads a list page after page until it holds as many entries as the answer's total says. A total that
@@ -119,9 +129,9 @@ public static class Reporting
         Json.Text(entry, "externalId"));
 
     /// <summary>R9: an account, by the short name of its product, its currency, its state and its external id.</summary>
-    private static ReportedAccount ReadAccount(JsonElement entry, Dictionary<long, string> products)
+    private static ReportedAccount ReadAccount(JsonElement entry, Dictionary<long, string> products, IReadOnlyList<ReportedTransaction> transactions)
     {
-        var named = Json.Text(entry, "externalId") is { } number ? $"the account {number}" : $"the account with Fineract's id {Json.Held(entry, "id")}";
+        var named = Named(entry);
         var productId = Json.Long(entry, "savingsProductId");
         if (productId is not { } id || !products.TryGetValue(id, out var product))
         {
@@ -137,7 +147,31 @@ public static class Reporting
             0m,
             0m,
             null,
-            []);
+            transactions);
+    }
+
+    /// <summary>An account as a refusal or a failure names it: by its account number, or by Fineract's id when it has none.</summary>
+    private static string Named(JsonElement account) =>
+        Json.Text(account, "externalId") is { } number ? $"the account {number}" : $"the account with Fineract's id {Json.Held(account, "id")}";
+
+    /// <summary>
+    /// R10: a transaction, by its business date (<c>date</c>, not <c>submittedOnDate</c>), its kind, its amount, its
+    /// <c>entryType</c> and whether it is reversed.
+    /// </summary>
+    private static ReportedTransaction ReadTransaction(JsonElement entry, string account)
+    {
+        var named = $"a transaction of {account} with Fineract's id {Json.Held(entry, "id")}";
+        return new ReportedTransaction(
+            Json.Date(entry, "date") ?? throw new ToolingException($"Fineract gives {named} no date."),
+            Without(Code(entry, "transactionType", named), "savingsAccountTransactionType."),
+            Json.Decimal(entry, "amount") ?? throw new ToolingException($"Fineract gives {named} no amount."),
+            Json.Text(entry, "entryType") switch
+            {
+                "CREDIT" => EntryType.Credit,
+                "DEBIT" => EntryType.Debit,
+                _ => throw new ToolingException($"Fineract gives {named} the entryType {Json.Held(entry, "entryType")}, which is neither CREDIT nor DEBIT."),
+            },
+            Json.Bool(entry, "reversed") ?? false);
     }
 
     /// <summary>The <c>code</c> of a field such as <c>status</c>, which an entry must have.</summary>
