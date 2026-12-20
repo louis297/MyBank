@@ -4,7 +4,7 @@ The legacy tooling runs and fills the legacy core, [Apache Fineract](https://fin
 
 The tooling is not part of the bank. It has its own solution (`MyBank.Legacy.slnx`), its own build files and its own tests, and it shares nothing with the projects under `src/` and `tests/`: no reference leads into this folder or out of it. After cutover this folder is deleted, and nothing else changes.
 
-Its design is in [`docs/roadmaps/lg-legacy-bank.md`](../docs/roadmaps/lg-legacy-bank.md) and, for what is here now, [`docs/features/lg1-fineract-running-locally.md`](../docs/features/lg1-fineract-running-locally.md) and [`docs/features/lg2-reference-data.md`](../docs/features/lg2-reference-data.md) and [`docs/features/lg3-the-generator.md`](../docs/features/lg3-the-generator.md).
+Its design is in [`docs/roadmaps/lg-legacy-bank.md`](../docs/roadmaps/lg-legacy-bank.md) and, for what is here now, [`docs/features/lg1-fineract-running-locally.md`](../docs/features/lg1-fineract-running-locally.md) and [`docs/features/lg2-reference-data.md`](../docs/features/lg2-reference-data.md), [`docs/features/lg3-the-generator.md`](../docs/features/lg3-the-generator.md) and [`docs/features/lg4-advancing-the-business-date.md`](../docs/features/lg4-advancing-the-business-date.md).
 
 ## What the machine needs
 
@@ -23,6 +23,9 @@ dotnet run --project legacy/src/Tooling -- remove
 dotnet run --project legacy/src/Tooling -- load
 dotnet run --project legacy/src/Tooling -- plan <business date>
 dotnet run --project legacy/src/Tooling -- book
+dotnet run --project legacy/src/Tooling -- open
+dotnet run --project legacy/src/Tooling -- advance <business date>
+dotnet run --project legacy/src/Tooling -- rebuild
 dotnet run --project legacy/src/Tooling -- backup <folder>
 dotnet run --project legacy/src/Tooling -- restore <folder>
 ```
@@ -34,7 +37,10 @@ dotnet run --project legacy/src/Tooling -- restore <folder>
 | `remove` | Removes both containers, their network and the volume `mybank-fineract-db-data`: the legacy bank is gone. It asks no question. The passwords stay, so the next `start` builds an empty Fineract with the same ones. |
 | `load` | Loads the reference data into the Fineract that `start` brought up (see below). Run on a Fineract that has it, it changes nothing and says so. |
 | `plan <business date>` | Writes the plan of that business date (`yyyy-MM-dd`) of the default bank, one line for each step. It asks nothing of Docker or Fineract (see below). |
-| `book` | Carries out the plan of the business date Fineract has, after `load`. Run again, it books nothing twice, and says that nothing was changed (see below). |
+| `book` | Carries out the plan of the business date Fineract has, after `open`. Run again, it books nothing twice, and says that nothing was changed (see below). |
+| `open` | Switches off every job of Fineract that is on, and sets the first business date, 2026-11-01, on a Fineract that has none, after `load`. Run again, it changes nothing and says so (see below). |
+| `advance <business date>` | Ends that business date (`yyyy-MM-dd`), which must be the one Fineract has: posts the interest that is due, runs the job `ACC_RBAL`, and moves Fineract's business date on by one day (see below). |
+| `rebuild` | Builds the baseline from nothing: `remove`, `start`, `load`, `open`, and then `book` and `advance` for each business date from 2026-11-01 to 2026-12-05. It asks no question before it removes the bank that is there (see below). |
 | `backup <folder>` | Dumps both of Fineract's databases into a new or empty folder outside the repository, with a manifest. Fineract keeps running. |
 | `restore <folder>` | Checks a backup, then puts both databases back from it, in place of what they hold, and starts Fineract again. |
 
@@ -100,14 +106,7 @@ The command plans and books the **default bank** and no other: the seed `1`, the
 
 `plan 2026-11-01` writes the plan of the first business date, 328 lines: 103 customers, 108 accounts and their business. A later business date has from 23 to 61 steps, about 44 on average over six weeks.
 
-`book` comes after `load`, and books the business date Fineract has: it never sets or moves one. Until LG4 builds that, the business date is set by hand:
-
-```sh
-curl -u "mifos:$(jq -r .api ~/.config/mybank-legacy/passwords.json)" \
-  -H 'Fineract-Platform-TenantId: default' -H 'Content-Type: application/json' \
-  -X POST http://127.0.0.1:14480/fineract-provider/api/v1/businessdate \
-  -d '{"type":"BUSINESS_DATE","date":"2026-11-01","dateFormat":"yyyy-MM-dd","locale":"en"}'
-```
+`book` comes after `open`, and books the business date Fineract has: it never sets or moves one. `open` sets the first, and `advance` moves it on (see "The business date" below).
 
 Before it sends anything for a step, `book` looks whether Fineract holds it, and sends nothing for a step it holds; its requests go one at a time, in the order of the plan. It writes the line of each step it carried out.
 
@@ -116,6 +115,44 @@ Before it sends anything for a step, `book` looks whether Fineract holds it, and
 - **It refuses a Fineract that holds something other than the plan,** at the first step that differs, and names the step, the field, what the plan gives and what Fineract holds. It never changes, undoes or reverses what Fineract holds. The bank is rebuilt, not kept: `remove`, `start`, `load`, and the business dates again.
 
 On the machine LG3 was built on, every request to Fineract's API took 110 to 190 milliseconds (its health route, which needs no credential, 12), so `book` took 2 minutes 14 seconds for the first business date, and 8 to 12 seconds for a later one of 23 to 34 steps. A second `book` of the first business date, which only reads, took 46 seconds.
+
+## The business date
+
+Fineract's business date is moved by the tooling and by nothing else, one day at a time and never back. Nothing moves it by itself: a Fineract that is left alone stays on its business date.
+
+The order is `start`, `load`, `open`, and then, for each business date, `book` and `advance <that date>`. `rebuild` does all of it in that order.
+
+**`open`** comes after `load`, and once. It switches off every job of Fineract that is on, whatever its name: on a new Fineract, 31 of its 41 jobs. Then, on a Fineract that has no business date, it sets the first one, 2026-11-01. It never changes a business date Fineract has. It refuses, and writes nothing, when the setting `enable-business-date` is off (`load` comes first), when Fineract's business date is before 2026-11-01, and when Fineract has no business date but holds a customer. If it stops half way, run it again: it goes on with the rest.
+
+**Every job is off, and the scheduler is left running.** Fineract's scheduler starts the jobs that are on at midnight by the system time. Stopping the scheduler does not last: Fineract starts it again when its container starts, and Docker starts the container without the tooling after a restart. A job that is off stays off through a restart, and a scheduler with no job on starts nothing. Until `open` has run, the jobs are on. An advance refuses a Fineract in which a job was switched on again.
+
+**`advance <business date>`** ends the business date Fineract has, and names it, so that an advance run twice never ends a second date:
+
+1. It reads Fineract's business date and its jobs. When the business date is the day after the one named, the date was advanced already: it changes nothing and says so. It refuses, and writes nothing, when Fineract has no business date (`open` comes first), when its business date is not the one named, when a job is on, and when `ACC_RBAL` is missing or running.
+2. On the first day of a month, it asks Fineract to post interest (`postInterest`) on every account that is active and was activated before that date. Fineract works out the interest of the month before, dates it that day, and withholds the tax. On any other date no interest is due, and none is posted.
+3. It starts the one job the bank uses, `ACC_RBAL` ("Update Accounting Running Balances"), which gives each journal entry the balance of its GL account after it, and waits until its run has ended, for at most two minutes. A run that did not end as a success stops the advance.
+4. Last, it moves Fineract's business date to the next day. Fineract moves its close-of-business date with it.
+
+An advance does not read the plan and does not look whether the date was booked: `book` that date first. An advance that stopped, for any reason, is run again with the same date. Every part of it is safe to send again: a second `postInterest` posts nothing, a second run of the job finds nothing to work out, and once the date has moved, the advance finds that out and changes nothing.
+
+**Closed.** Fineract has closed a business date when an advance of it has ended, which shows as a later business date. `GET /businessdate` gives the latest closed date as its `COB_DATE`. On a closed date, the interest that was due is posted, every journal entry has its running balance, and the tooling books nothing more. Fineract itself has no closing and takes writes on a closed date. "Closed" is a promise of the tooling, not a lock of Fineract.
+
+**`rebuild`** removes the legacy bank that is there, without asking, and builds the **baseline**: the 35 business dates of the stretch, from 2026-11-01 to 2026-12-05, booked and closed. The stretch crosses one month end, so the advance of 2026-12-01 posts the interest of November. The baseline ends with Fineract's business date at 2026-12-06, with nothing booked on it. Its last line names the first and the last business date of the stretch and the business date Fineract then has. When an operation fails, `rebuild` stops there and names it and, for `book` or `advance`, the date. What it built is not the baseline: run `rebuild` again, which starts from nothing.
+
+Two rebuilds give the same bank: the same customer numbers, account numbers, references and amounts, and the same interest and tax on each account, with the same dates. Fineract's own ids differ, and so do the times Fineract keeps of a job's run.
+
+On the machine LG4 was built on, a `rebuild` took 13 minutes 32 seconds:
+
+| Part | Time |
+|---|---|
+| `remove`, and a first `start` | 2 minutes 14 seconds |
+| `load` | 8 seconds |
+| `open`, which switched off 31 jobs | 7 seconds |
+| Booking the first business date, 328 steps | 2 minutes 11 seconds |
+| Booking a later business date, 23 to 59 steps | 8 to 19 seconds, 14 on average over 34 dates |
+| An advance with no interest due | under a second |
+| The advance of 2026-11-01, which reads the accounts and posts nothing | 2 seconds |
+| The advance of 2026-12-01, with the interest of 152 accounts | 30 seconds |
 
 ## The local passwords
 
@@ -147,11 +184,10 @@ dotnet test
 
 No test needs Docker or Fineract: the client and the command are tested against canned responses and a stand-in for Docker. CI runs these in the job `build-and-test`.
 
-The live checks run against a real Fineract, and only when `MYBANK_LEGACY_TEST_FINERACT` names the address it listens at. Without it they are reported as skipped. They write nothing to Fineract. Those of the reference data expect a Fineract that `load` has loaded, and those of the generator one in which `book` has booked every business date up to the one Fineract has.
+The live checks run against a real Fineract, and only when `MYBANK_LEGACY_TEST_FINERACT` names the address it listens at. Without it they are reported as skipped. They write nothing to Fineract. Those of the reference data expect a Fineract that `load` has loaded, and those of the business date one that `rebuild` built. Those of the generator expect one in which `book` has booked every business date up to the one Fineract has. The baseline leaves its business date unbooked, so they pass only after a `book`.
 
 ```sh
-dotnet run --project legacy/src/Tooling -- start
-dotnet run --project legacy/src/Tooling -- load
+dotnet run --project legacy/src/Tooling -- rebuild
 dotnet run --project legacy/src/Tooling -- book
 cd legacy
 MYBANK_LEGACY_TEST_FINERACT=http://127.0.0.1:14480 dotnet test

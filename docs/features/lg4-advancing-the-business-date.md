@@ -331,14 +331,14 @@ No automated test. R24 is for review.
 R20 and R21, and what the tests above cannot show of the three verbs, are shown by hand, once, and again by the closing demo of the roadmap:
 
 1. `rebuild`, on a machine that has a legacy bank or none, exits with `0`. Its last line names 2026-12-06. The time of the whole and of its parts is noted (R21).
-2. With `MYBANK_LEGACY_TEST_FINERACT` set, the live checks of LG1 to LG4 run and pass.
+2. With `MYBANK_LEGACY_TEST_FINERACT` set, the live checks of LG1, LG2 and LG4 run and pass. Those of LG3 expect the business date Fineract has to be booked (LG3 R33), and the baseline leaves it unbooked (R20): they fail on its plan and on the balances of the corporate accounts, and pass after the `book` of step 6.
 3. `open` writes that nothing was changed. So does `advance 2026-12-05`. `advance 2026-12-07` exits with `1` and names both dates.
 4. Through Fineract's API, by hand: the sum of `summary.totalInterestPosted` and the sum of `summary.totalWithholdTax`, over all accounts of each currency, are noted.
-5. Fineract's container is restarted (`docker restart mybank-fineract`), and `start` waits until it is ready. `GET /scheduler` answers that the scheduler is active, and the live checks pass again: no job is on.
-6. `book`, then `advance 2026-12-06`, stopped by hand before it ends. A second `advance 2026-12-06` exits with `0`, and Fineract's business date is 2026-12-07.
+5. Fineract's container is restarted (`docker restart mybank-fineract`), and `start` waits until it is ready. `GET /scheduler` answers that the scheduler is active, and the live checks of step 2 pass again: no job is on.
+6. `book`, and the live checks of LG3 pass. Then `advance 2026-12-06`, stopped by hand before it ends. A second `advance 2026-12-06` exits with `0`, and Fineract's business date is 2026-12-07.
 7. `rebuild` again. The four sums of step 4 are the same, and so is the search of the transactions of `99-0001-0000037-000` for 2026-12-01, but for Fineract's ids.
 8. The times of step 1 are written into `legacy/README.md`.
-9. `backup` to a folder outside the repository, `remove`, `restore` from that folder. The live checks pass again: in a bank that was restored no job is on. This backup is one of the baseline (LG1 R32).
+9. `backup` to a folder outside the repository, `remove`, `restore` from that folder. The live checks of step 2 pass again: in a bank that was restored no job is on. This backup is one of the baseline (LG1 R32).
 
 ## Behaviour commits
 
