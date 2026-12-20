@@ -3,7 +3,7 @@ title: "LG4: Advancing the business date"
 status: accepted
 language: en
 created: 2026-12-20
-updated: 2026-12-20
+updated: 2026-12-21
 related:
   - docs/README.md
   - docs/glossary.md
@@ -135,7 +135,7 @@ Fineract 1.16.1 brings 41 jobs, 31 of them on. What the legacy bank does with th
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
 | R23 | **Live checks.** The live checks of LG4 are run as LG1 R4 says, against a Fineract that `rebuild` built, or that `open` opened and in which every business date before the one Fineract has was booked and advanced. They write nothing. They show that the real Fineract is in the state these rules leave it in, and that it answers in the shapes the canned responses have. | LG roadmap, principle 7; LG1 R4 | Live checks |
-| R24 | **Documents.** `legacy/README.md` says: what `open`, `advance` and `rebuild` do, and their order with `load` and `book`; that `rebuild` removes the bank that is there and asks no question; the stretch, and the business date the baseline ends on; that every job of Fineract is off and why the scheduler is left running; what an advance does, when interest is posted, and that an advance that stopped is run again with the same date; what "closed" means; and how long a rebuild was seen to take. It no longer says that the business date is set by hand. LG1 R19 and LG1 R33 name eleven verbs from then on. | LG roadmap, item LG4 | Review |
+| R24 | **Documents.** `legacy/README.md` says: what `open`, `advance` and `rebuild` do, and their order with `load` and `book`; that `rebuild` removes the bank that is there and asks no question; the stretch, and the business date the baseline ends on; that every job of Fineract is off and why the scheduler is left running; what an advance does, when interest is posted, and that an advance that stopped is run again with the same date; what "closed" means; and how long a rebuild was seen to take. It no longer says that the business date is set by hand. LG1 R19 and LG1 R33 name `open`, `advance` and `rebuild` among the verbs. | LG roadmap, item LG4 | Review |
 
 What this spec takes from Fineract as seen. Everything below was seen on 2026-12-20, on the pinned image, through its API, on a Fineract that `start` had built and `load` had loaded and that was thrown away afterwards. Its jobs were switched off and its business date was set and moved by hand, by the requests of R5 and R12. `book` booked every business date from 2026-11-01 to 2026-12-02. Each observation that a rule relies on is named here for LG6 to verify (LG roadmap, section 8).
 

@@ -3,7 +3,7 @@ title: "LG3: The generator"
 status: accepted
 language: en
 created: 2026-12-20
-updated: 2026-12-20
+updated: 2026-12-21
 related:
   - docs/README.md
   - docs/glossary.md
@@ -201,7 +201,7 @@ The requests of each kind of step (R26). Paths are below `/savingsaccounts/exter
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
 | R33 | **Live checks.** The live checks of LG3 are run as LG1 R4 says, against a Fineract in which `book` has booked every business date up to the one Fineract has. They write nothing. They show that the real Fineract holds what the plan says, and that it answers in the shapes the canned responses have. | LG roadmap, principle 7; LG1 R4 | Live checks |
-| R34 | **Documents.** `legacy/README.md` says: what the generator is and that the same input gives the same bank; what `plan` and `book` do, that `book` comes after `load` and books the business date Fineract has, and what to do when it stops or refuses; the default bank; the three corporate customers and their six account numbers; that a customer is found in Fineract by its customer number and a transaction by its reference; and how long `book` was seen to take. LG1 R19 and LG1 R33 name eight verbs from then on. | LG roadmap, item LG3 | Review |
+| R34 | **Documents.** `legacy/README.md` says: what the generator is and that the same input gives the same bank; what `plan` and `book` do, that `book` comes after `load` and books the business date Fineract has, and what to do when it stops or refuses; the default bank; the three corporate customers and their six account numbers; that a customer is found in Fineract by its customer number and a transaction by its reference; and how long `book` was seen to take. LG1 R19 and LG1 R33 name `plan` and `book` among the verbs. | LG roadmap, item LG3 | Review |
 
 What this spec takes from Fineract as seen. Everything below was seen on 2026-12-20, on the pinned image, through its API, on a Fineract started for the purpose and thrown away. It held the reference data of LG2, put there by hand with the bodies of the LG2 spec, and its business date was set and moved by hand, by `POST /businessdate`. Each observation that a rule relies on is named here for LG6 to verify (LG roadmap, section 8).
 
