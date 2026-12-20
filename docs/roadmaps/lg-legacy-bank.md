@@ -21,11 +21,12 @@ related:
   - docs/features/lg2-reference-data.md
   - docs/features/lg3-the-generator.md
   - docs/features/lg4-advancing-the-business-date.md
+  - docs/features/lg5-control-reports.md
 ---
 
 # LG: Legacy bank
 
-**Open since 2026-12-19.** LG1, LG2, LG3 and LG4 have landed. No other spec is written yet.
+**Open since 2026-12-19.** LG1, LG2, LG3, LG4 and LG5 have landed. The LG6 spec is not written yet.
 
 The first roadmap after bootstrap. It builds the bank that exists before the new core does: a Fineract instance, run from its official image and filled by the legacy tooling with reference data, customers, accounts and business. One command rebuilds it from nothing. The channel layer is then built on top of it (CH), and the migration takes its data (MG).
 
@@ -141,10 +142,10 @@ At the end there is a legacy bank that anyone can rebuild, that has a history, t
 ### LG5 Control reports
 
 - Counts: customers, accounts by product, currency and state, transactions by kind and business date.
-- Sums by currency: deposits, withdrawals, interest posted, tax withheld, balances, interest earned and not yet posted.
-- The trial balance, from Fineract's GL, for each currency.
-- The report's own check: for each currency, the accounts' balances add up to the GL account for customer deposits.
-- All of it is read from Fineract (principle 4), as at a business date that Fineract has closed (LG4).
+- Sums by currency: deposits, withdrawals, interest posted, tax withheld, balances, interest earned and not yet posted. As seen while the LG5 spec was written, Fineract works the last of these out for an account when money moves on that account, and not when a business date ends: the sum over all accounts is as at no one date. So the report gives what Fineract holds, and says as at which dates (LG5 R13). What makes Fineract work it out for every account on one date is for MG4.
+- The trial balance, from Fineract's GL, for each currency. It is read from Fineract's own report `Trial Balance Table`, which needs no job (LG5 R14).
+- The report's own check: for each currency, the accounts' balances add up to the GL account for customer deposits. There are three more, each between two figures the report has anyway (LG5 R16).
+- All of it is read from Fineract (principle 4), as at a business date that Fineract has closed (LG4). Fineract says most things of an account as they stand now, so the report is made of a Fineract that holds nothing dated after that date, and is refused otherwise (LG5 R4).
 - One file in a fixed form, with nothing in it that differs between two builds of the same bank. That is what the closing demo compares. What a control file needs of it is for MG4.
 
 ### LG6 Verifying Fineract's behaviour
@@ -154,6 +155,7 @@ At the end there is a legacy bank that anyone can rebuild, that has a history, t
 - What it did not try: a repeat of a request whose first try is still running; what the "in multiples of" setting does to interest.
 - What was seen while the LG2 spec was written, and is listed there under "What this spec takes from Fineract as seen": that accrual accounting leaves each day's rounding in the GL; what the job "Post Interest For Savings" does and does not do; that withholding tax is rounded half to even; what Fineract does not enforce of a product, a GL account and a tax group; that a transfer between accounts is refused until a GL account is named for it; and how an account is found by its external id.
 - What was seen while the LG3 spec was written, and is listed there under "What this spec takes from Fineract as seen": that Fineract closes an account without posting the interest it has earned, and posts none afterwards; that an `Idempotency-Key` remembers a refusal; that a hold and its release are transactions with external ids of their own and no journal entry; that a deposit and a withdrawal need a payment type; and what a withdrawal books under cash accounting.
+- What was seen while the LG5 spec was written, and is listed there under "What this spec takes from Fineract as seen": that Fineract's report `Trial Balance Table` and the running balances of the journal entries agree; when Fineract works out the interest an account has earned and not yet been posted; that `postInterest` gives an account on a savings product that has earned nothing a transaction with the amount zero; and that `offset` counts pages in the search of an account's transactions. What LG5 did not try, because it writes: the command `calculateInterest`.
 - The things that looked like defects: the `reverse` command, the rounding at an exact half, and the job "Post Interest For Savings" under cash accounting. How far LG6 goes in explaining them is section 7, row 14.
 - The rules for anyone who writes to Fineract, as far as the observations give them: what the generator, the Fineract adapter and MG6 must do and must never do. That the tooling undoes and never reverses is the first.
 - The amendments to ADR 0003, ADR 0004 and ADR 0005: what was "seen in an informal check" becomes verified, or is corrected.
@@ -181,12 +183,12 @@ At the end there is a legacy bank that anyone can rebuild, that has a history, t
 |---|---|---|
 | 1 | **No new ADR is written before LG.** The roadmap is written first. An ADR is written only if a rule turns up that CH or MG must keep and that fits no LG spec. | Decided 2026-12-19. |
 | 2 | **Where the results of LG6 are kept** ([README.md](README.md), section 7, question 4). In the LG6 spec: one rule for each observation, in the words "Fineract does …", with the check that proves it in the test list. If a check shows a rule to be wrong, the spec is corrected in the same change, as for any spec. The three ADRs are amended to point to the rules. A CH or MG spec cites the rule (`LG6 R4`) and does not repeat it: a fact written twice drifts. | Decided 2026-12-19. |
-| 3 | **What "the same bank" means.** For the same seed, the same configuration and the same pinned images: the same control report, figure for figure, and the same account number for every account. Not promised: Fineract's own ids, which a retried request can use up, and any timestamp Fineract sets from the system time. | Decided 2026-12-19. LG3 and LG5 fix the details. Decided for the generator in LG3: the text of every plan is the same, and a test holds its hash (LG3 R19). |
+| 3 | **What "the same bank" means.** For the same seed, the same configuration and the same pinned images: the same control report, figure for figure, and the same account number for every account. Not promised: Fineract's own ids, which a retried request can use up, and any timestamp Fineract sets from the system time. | Decided 2026-12-19. LG3 and LG5 fix the details. Decided for the generator in LG3: the text of every plan is the same, and a test holds its hash (LG3 R19). Decided for the report in LG5: its text is the same, byte for byte, and two of its lines stand for the customer numbers and the account numbers, each as a count and a SHA-256 (LG5 R18 and R19). |
 | 4 | **Baseline and live backend.** Fineract is the source of the migration and also the channel layer's first backend, so its data will be written to by more than the generator. Principle 2 is the answer: the baseline is what can be rebuilt, and everything after it is thrown away by a rebuild. | Decided 2026-12-19. |
 | 5 | **Tests of the legacy tooling, and CI.** Three layers. Logic alone (the plan, the report's arithmetic, the account number). The client and the commands against canned responses in the wire shape Fineract documents. Checks against a real Fineract, switched on by an environment variable that names its base URL, as `MYBANK_TEST_SQLSERVER` does for the test server; without the variable they are skipped and say so. The first two run in CI, in the `build-and-test` job, so that the check `master` requires covers them. The third never runs in CI. SK1 R11 changes with LG1. | Decided 2026-12-19. LG1 R4 and R5 fix the details: the variable is `MYBANK_LEGACY_TEST_FINERACT`, and CI runs `dotnet test` in `legacy/` as one more step of the job. |
 | 6 | **What starts Fineract locally** (ADR 0001 point 43). The compose file under `legacy/`, through a command of the tooling. Not the AppHost: no file outside `legacy/` may name a path into it (SK1 R9), and deleting `legacy/` after cutover must leave the AppHost as it is. | Decided 2026-12-19. LG1 R11 and R22 fix the details. |
 | 7 | **Ports and HTTPS.** SK3 R19 says that what this repository starts on a developer's machine listens in the range `14400` to `14499`, on the loopback interface, over plain HTTP. Fineract's image serves HTTPS with a certificate it signs itself. The official image takes both the switch and the port from its environment, and was seen to serve plain HTTP with them. So HTTPS is switched off, Fineract's API listens at `14480`, and SK3 R19 gets no exception. | Decided in the LG1 spec: LG1 R8 and R9. |
-| 8 | **How the tooling reaches Fineract.** ADR 0001 point 48 allows Fineract's API or its database. In LG it is the API alone. A control report may read the database only for a figure that the API cannot give, and the spec names the figure. | Decided 2026-12-19. LG5 decides whether any figure needs it. |
+| 8 | **How the tooling reaches Fineract.** ADR 0001 point 48 allows Fineract's API or its database. In LG it is the API alone. A control report may read the database only for a figure that the API cannot give, and the spec names the figure. | Decided 2026-12-19. Decided in LG5: no figure needs the database (LG5 R1). |
 | 9 | **Cash or accrual accounting for the deposit products.** Under cash accounting Fineract's GL sees interest only when it is posted, and interest earned and not yet posted is a figure Fineract works out, outside its books. Under accrual accounting it is in the GL every day, as it will be in the new core, and the two trial balances can be compared in the migration. The informal check did not try accrual accounting. Suggestion: LG2 tries accrual first and falls back to cash if Fineract 1.16.1 does not carry it cleanly. | Decided in LG2: cash (LG2 R9). Accrual accounting was tried: Fineract rounds each day's accrual to the product's decimal places, and the interest posting does not clear what the rounding left, so the GL drifts for good. |
 | 10 | **Interest on the corporate customers' product.** It pays none in the legacy bank. With withholding tax Fineract books interest and tax as two transactions, which a first consumer may not understand ([README.md](README.md), section 7, question 5). That question stays open for PE; this row only keeps LG and CH clear of it. | Decided 2026-12-19. |
 | 11 | **The New Zealand account number in Fineract.** Whether it is Fineract's own account number or an external id of the account, and which bank and branch numbers the legacy bank uses. The numbers must not belong to a real bank. CL2 uses the same ones, because a migrated account keeps its number. | Decided in LG2: the external id of the account, the bank number `99` and one branch, `0001` (LG2 R20 to R25). |
@@ -212,7 +214,7 @@ A spec is written when the item before it is close to landed. The LG1 spec is wr
 | LG2 Reference data | [lg2-reference-data.md](../features/lg2-reference-data.md), `accepted` | Landed |
 | LG3 The generator | [lg3-the-generator.md](../features/lg3-the-generator.md), `accepted` | Landed |
 | LG4 Advancing the business date | [lg4-advancing-the-business-date.md](../features/lg4-advancing-the-business-date.md), `accepted` | Landed |
-| LG5 Control reports | Not written | Not started |
+| LG5 Control reports | [lg5-control-reports.md](../features/lg5-control-reports.md), `accepted` | Landed |
 | LG6 Verifying Fineract's behaviour | Not written | Not started |
 
 States: not started, spec draft, spec accepted, landed.
@@ -239,6 +241,9 @@ A change to an `accepted` ADR is an amendment (principle 9).
 | LG4 | [../glossary.md](../glossary.md) | With the spec: the term "advance". Extract: what "closed a business date" means for Fineract. |
 | LG4 | [../features/lg1-fineract-running-locally.md](../features/lg1-fineract-running-locally.md) | R19 and R33: the verbs `open`, `advance` and `rebuild`. What it says of Fineract's scheduler. |
 | LG4 | [../features/lg3-the-generator.md](../features/lg3-the-generator.md) | R32: the limit on the time of a later business date, which the busier dates pass as the bank is built. The limit counts by the step, when the LG4 spec is accepted. |
+| LG5 | [../glossary.md](../glossary.md) | With the spec: the row of "Control report". |
+| LG5 | [../features/lg1-fineract-running-locally.md](../features/lg1-fineract-running-locally.md) | R19 and R33: the verb `report`. |
+| LG5 | [../features/lg4-advancing-the-business-date.md](../features/lg4-advancing-the-business-date.md) | The table under R2: the job `TBL_UDET` is never started. R10: what `postInterest` gives an account that has earned nothing. Both with the acceptance of the LG5 spec. |
 | LG6 | [../adr/0003-clock-and-business-date.md](../adr/0003-clock-and-business-date.md), [../adr/0004-money-currency-and-rounding.md](../adr/0004-money-currency-and-rounding.md), [../adr/0005-the-channel-layer-owns-its-store.md](../adr/0005-the-channel-layer-owns-its-store.md) | "What is left open": each observation of the informal check is verified or corrected, and points to its rule in the LG6 spec. |
 | LG6 | [../overview.md](../overview.md) | Section 4.5: what Fineract does with an undone and a back-dated transaction, as verified. |
 | LG6 | [README.md](README.md) | Section 4, the list under LG6. Section 7, question 4. |

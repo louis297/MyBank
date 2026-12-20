@@ -19,6 +19,16 @@ public sealed class FakeBank
     public const string Withdrawal = "savingsAccountTransactionType.withdrawal";
     public const string OnHold = "savingsAccountTransactionType.onHold";
     public const string Release = "savingsAccountTransactionType.release";
+    public const string InterestPosting = "savingsAccountTransactionType.interestPosting";
+    public const string WithholdTax = "savingsAccountTransactionType.withholdTax";
+    public const string FeeDeduction = "savingsAccountTransactionType.feeDeduction";
+
+    /// <summary>The kinds the stand-in gives the <c>entryType</c> DEBIT. Every other kind is a CREDIT.</summary>
+    public static readonly IReadOnlySet<string> DebitKinds = new HashSet<string> { Withdrawal, WithholdTax, FeeDeduction };
+
+    /// <summary>A hold and a release move no money.</summary>
+    public static bool MovesMoney(Transaction transaction) =>
+        !transaction.Reversed && !transaction.Uncounted && transaction.Code is not (OnHold or Release);
 
     public sealed class Customer
     {
@@ -26,6 +36,10 @@ public sealed class FakeBank
 
         public required string ExternalId { get; init; }
 
+        /// <summary>Whether Fineract holds the external id. One of the test's own making may have none; it is still kept under it.</summary>
+        public bool HasExternalId { get; set; } = true;
+
+        /// <summary>1 for a person, 2 for an entity, 0 for a customer with no legal form.</summary>
         public int LegalForm { get; set; }
 
         public string? FirstName { get; set; }
@@ -47,6 +61,9 @@ public sealed class FakeBank
 
         public required string ExternalId { get; init; }
 
+        /// <summary>Whether Fineract holds the external id. One of the test's own making may have none; it is still kept under it.</summary>
+        public bool HasExternalId { get; set; } = true;
+
         public long ClientId { get; set; }
 
         public long ProductId { get; set; }
@@ -63,12 +80,16 @@ public sealed class FakeBank
 
         public List<Transaction> Transactions { get; } = [];
 
-        public decimal Balance => Transactions.Where(transaction => !transaction.Reversed).Sum(transaction => transaction.Code switch
-        {
-            Deposit => transaction.Amount,
-            Withdrawal => -transaction.Amount,
-            _ => 0m,
-        });
+        /// <summary>The interest earned and not yet posted that a test sets, and the date Fineract worked it out as at.</summary>
+        public decimal InterestNotPosted { get; set; }
+
+        public DateOnly? InterestAsAt { get; set; }
+
+        /// <summary>What a test adds to the balance the account gives, apart from its transactions.</summary>
+        public decimal BalanceShift { get; set; }
+
+        /// <summary>The credits less the debits of the transactions that move money.</summary>
+        public decimal Balance => Transactions.Where(MovesMoney).Sum(transaction => DebitKinds.Contains(transaction.Code) ? -transaction.Amount : transaction.Amount);
 
         public decimal OnHoldAmount => Transactions
             .Where(transaction => transaction.Code == OnHold && !transaction.Reversed && transaction.ReleaseTransactionId == 0)
@@ -85,11 +106,34 @@ public sealed class FakeBank
 
         public DateOnly Date { get; set; }
 
+        /// <summary>The <c>submittedOnDate</c>, when it is not <see cref="Date"/>.</summary>
+        public DateOnly? SubmittedOn { get; set; }
+
         public string? ExternalId { get; set; }
 
         public bool Reversed { get; set; }
 
+        /// <summary>A transaction of the test's own that the account's balance does not count, and that has no journal entry.</summary>
+        public bool Uncounted { get; set; }
+
         public long ReleaseTransactionId { get; set; }
+    }
+
+    /// <summary>
+    /// A journal entry of the stand-in's GL (LG5, "Test list"): one side of a deposit, a withdrawal, an interest
+    /// posting above zero or a withheld tax, or an entry of a test's own making.
+    /// </summary>
+    public sealed class JournalEntry
+    {
+        public long Id { get; init; }
+
+        public required string GlCode { get; init; }
+
+        public DateOnly Date { get; init; }
+
+        public bool Debit { get; init; }
+
+        public decimal Amount { get; init; }
     }
 
     /// <summary>What a test makes of one write: a response of its own, or no response, with or without effect.</summary>
@@ -201,6 +245,11 @@ public sealed class FakeBank
         }
 
         var (status, message) = JobOutcome(BusinessDate);
+        if (job.ShortName == "ACC_RBAL" && status == "success")
+        {
+            RunJob();
+        }
+
         job.Running = false;
         job.RemainingReads = null;
         job.Version = (job.Version ?? 0) + 1;
@@ -342,6 +391,76 @@ public sealed class FakeBank
     /// <summary>What the test makes of a write, or null for Fineract's own answer.</summary>
     public Func<SentRequest, Interference?> Interfere { get; set; } = _ => null;
 
+    /// <summary>What the test makes of a read: a response of its own, or no response. Null for Fineract's own answer.</summary>
+    public Func<SentRequest, Interference?> InterfereRead { get; set; } = _ => null;
+
+    /// <summary>Called after a read was answered, so that a test can change what the stand-in holds between two reads.</summary>
+    public Action<SentRequest> AfterRead { get; set; } = _ => { };
+
+    /// <summary>The GL accounts Fineract lists, as the load left them. A test may change one.</summary>
+    public JsonArray GlAccounts { get; } = JsonNode.Parse(Canned.Text("loaded/glaccounts"))!.AsArray();
+
+    /// <summary>The journal entries of a test's own making.</summary>
+    public List<JournalEntry> MadeEntries { get; } = [];
+
+    /// <summary>The highest id of a journal entry that has its running balance: the job <c>ACC_RBAL</c> gives one to every entry made before it ran.</summary>
+    public long RunningBalancesTo { get; set; }
+
+    /// <summary>Journal entries, by id, that the job has not reached since they were made: they have no running balance.</summary>
+    public HashSet<long> UncomputedEntries { get; } = [];
+
+    /// <summary>What a test adds to the running balances of a GL account, by <c>glCode</c>.</summary>
+    public Dictionary<string, decimal> RunningBalanceShifts { get; } = [];
+
+    /// <summary>What a test makes of the rows of Fineract's report <c>Trial Balance Table</c>.</summary>
+    public Action<JsonArray> TamperTrialBalance { get; set; } = _ => { };
+
+    /// <summary>The journal entries, in the order of their ids: two for each transaction that Fineract books, and those of the test's own.</summary>
+    public IEnumerable<JournalEntry> Entries => (
+        from account in Accounts.Values
+        let currency = Products.Single(product => product.Value == account.ProductId).Key[1..]
+        from transaction in account.Transactions
+        where !transaction.Reversed && !transaction.Uncounted
+        let sides = transaction.Code switch
+        {
+            Deposit => ("1010", "2010"),
+            Withdrawal => ("2010", "1010"),
+            InterestPosting when transaction.Amount > 0m => ("5010", "2010"),
+            WithholdTax => ("2010", "2030"),
+            _ => default((string, string)?),
+        }
+        where sides is not null
+        from entry in new[]
+        {
+            new JournalEntry { Id = 2 * transaction.Id, GlCode = $"{sides.Value.Item1}-{currency}", Date = transaction.Date, Debit = true, Amount = transaction.Amount },
+            new JournalEntry { Id = (2 * transaction.Id) + 1, GlCode = $"{sides.Value.Item2}-{currency}", Date = transaction.Date, Debit = false, Amount = transaction.Amount },
+        }
+        select entry).Concat(MadeEntries).OrderBy(entry => entry.Id);
+
+    /// <summary>Adds a journal entry of the test's own making, after every entry the stand-in holds.</summary>
+    public JournalEntry AddJournalEntry(string glCode, DateOnly date, bool debit, decimal amount)
+    {
+        var entry = new JournalEntry { Id = 2 * _nextTransactionId++, GlCode = glCode, Date = date, Debit = debit, Amount = amount };
+        MadeEntries.Add(entry);
+        return entry;
+    }
+
+    /// <summary>What <c>ACC_RBAL</c> does: every journal entry made so far has its running balance.</summary>
+    public void RunJob() => RunningBalancesTo = Entries.Select(entry => entry.Id).DefaultIfEmpty(0).Max();
+
+    private JsonNode? GlAccountJson(string glCode) => GlAccounts.FirstOrDefault(account => (string?)account!["glCode"] == glCode);
+
+    /// <summary>Asset and expense accounts add their debits; the others their credits.</summary>
+    private bool DebitSide(string glCode) => (int?)GlAccountJson(glCode)?["type"]?["id"] is 1 or 5;
+
+    private decimal Signed(JournalEntry entry) => entry.Debit == DebitSide(entry.GlCode) ? entry.Amount : -entry.Amount;
+
+    /// <summary>The balance of the entry's GL account after it, as <c>ACC_RBAL</c> works it out.</summary>
+    private decimal RunningBalance(JournalEntry entry) =>
+        Entries.Where(held => held.GlCode == entry.GlCode && held.Id <= entry.Id).Sum(Signed) + RunningBalanceShifts.GetValueOrDefault(entry.GlCode);
+
+    private static JsonNode Number(decimal amount) => JsonNode.Parse(amount.ToString("F6", CultureInfo.InvariantCulture))!;
+
     /// <summary>The most requests that were under way at once.</summary>
     public int MostInFlight { get; private set; }
 
@@ -468,10 +587,19 @@ public sealed class FakeBank
 
         if (sent.Method == "GET")
         {
+            if (InterfereRead(sent) is { } read)
+            {
+                return read.Response ?? throw new HttpRequestException("The test's connection failed.");
+            }
+
+            HttpResponseMessage answer;
             lock (_gate)
             {
-                return Read(parts, query);
+                answer = Read(parts, query);
             }
+
+            AfterRead(sent);
+            return answer;
         }
 
         if (Interfere(sent) is { } interference)
@@ -558,11 +686,12 @@ public sealed class FakeBank
                 ReadRunning(job);
                 return Json(200, JobJson(job).ToJsonString());
             case ["clients"]:
+                var clientOffset = query.TryGetValue("offset", out var clientStart) ? int.Parse(clientStart, CultureInfo.InvariantCulture) : 0;
                 var clientLimit = query.TryGetValue("limit", out var clientText) ? int.Parse(clientText, CultureInfo.InvariantCulture) : 200;
                 return Json(200, new JsonObject
                 {
                     ["totalFilteredRecords"] = Customers.Count,
-                    ["pageItems"] = new JsonArray([.. Customers.Values.OrderBy(held => held.Id).Take(clientLimit).Select(held => JsonNode.Parse(CustomerJson(held)))]),
+                    ["pageItems"] = new JsonArray([.. Customers.Values.OrderBy(held => held.Id).Skip(clientOffset).Take(clientLimit).Select(held => JsonNode.Parse(CustomerJson(held)))]),
                 }.ToJsonString());
             case ["savingsaccounts"]:
                 var offset = int.Parse(query["offset"], CultureInfo.InvariantCulture);
@@ -575,10 +704,33 @@ public sealed class FakeBank
                     ["totalFilteredRecords"] = Accounts.Count,
                     ["pageItems"] = new JsonArray([.. ordered.Skip(offset).Take(accountLimit).Select(held => JsonNode.Parse(AccountJson(held)))]),
                 }.ToJsonString());
+            case ["glaccounts"]:
+                return Json(200, GlAccounts.ToJsonString());
+            case ["journalentries"]:
+                return JournalEntries(query);
+            case ["runreports", var report]:
+                return RunReport(Uri.UnescapeDataString(report), query);
             case ["clients", "external-id", var number]:
                 return Customers.TryGetValue(number, out var customer) ? Json(200, CustomerJson(customer)) : NotFound();
             case ["savingsaccounts", "external-id", var number]:
                 return Accounts.TryGetValue(number, out var account) ? Json(200, AccountJson(account)) : NotFound();
+            case ["savingsaccounts", var accountId, "transactions", "search"]:
+                var byId = Accounts.Values.SingleOrDefault(held => held.Id.ToString(CultureInfo.InvariantCulture) == accountId);
+                if (byId is null)
+                {
+                    return NotFound();
+                }
+
+                // The offset counts pages here, as Fineract's did.
+                var pageNumber = query.TryGetValue("offset", out var pageText) ? int.Parse(pageText, CultureInfo.InvariantCulture) : 0;
+                var pageSize = query.TryGetValue("limit", out var sizeText) ? int.Parse(sizeText, CultureInfo.InvariantCulture) : 50;
+                var inOrder = query.GetValueOrDefault("orderBy") == "id" && query.GetValueOrDefault("sortOrder") == "ASC"
+                    ? byId.Transactions.OrderBy(transaction => transaction.Id)
+                    : byId.Transactions.OrderByDescending(transaction => transaction.Date);
+                var searchPage = JsonNode.Parse(Canned.Text("bank/search"))!;
+                searchPage["total"] = byId.Transactions.Count;
+                searchPage["content"] = new JsonArray([.. inOrder.Skip(pageNumber * pageSize).Take(pageSize).Select(transaction => TransactionJson(byId, transaction))]);
+                return Json(200, searchPage.ToJsonString());
             case ["savingsaccounts", "external-id", var number, "transactions", "search"]:
                 if (!Accounts.TryGetValue(number, out var searched))
                 {
@@ -596,6 +748,95 @@ public sealed class FakeBank
             default:
                 return CannedHandler.CannedResponse(404, "other-shape-404");
         }
+    }
+
+    /// <summary><c>GET /journalentries</c>, by GL account and dates, in the order of their ids, with their running balances when asked.</summary>
+    private HttpResponseMessage JournalEntries(Dictionary<string, string> query)
+    {
+        var found = Entries;
+        if (query.TryGetValue("glAccountId", out var glAccountId))
+        {
+            var code = (string?)GlAccounts.FirstOrDefault(account => ((long?)account!["id"])?.ToString(CultureInfo.InvariantCulture) == glAccountId)?["glCode"];
+            found = found.Where(entry => entry.GlCode == code);
+        }
+
+        if (query.TryGetValue("fromDate", out var from))
+        {
+            found = found.Where(entry => entry.Date >= DateOnly.ParseExact(from, "yyyy-MM-dd", CultureInfo.InvariantCulture));
+        }
+
+        if (query.TryGetValue("toDate", out var to))
+        {
+            found = found.Where(entry => entry.Date <= DateOnly.ParseExact(to, "yyyy-MM-dd", CultureInfo.InvariantCulture));
+        }
+
+        var all = (query.GetValueOrDefault("sortOrder") == "DESC" ? found.OrderByDescending(entry => entry.Id) : found).ToList();
+        var offset = query.TryGetValue("offset", out var start) ? int.Parse(start, CultureInfo.InvariantCulture) : 0;
+        var limit = query.TryGetValue("limit", out var size) ? int.Parse(size, CultureInfo.InvariantCulture) : 200;
+        var running = query.GetValueOrDefault("runningBalance") == "true";
+        var items = new JsonArray();
+        foreach (var entry in all.Skip(offset).Take(limit))
+        {
+            var computed = entry.Id <= RunningBalancesTo && !UncomputedEntries.Contains(entry.Id);
+            items.Add(new JsonObject
+            {
+                ["id"] = entry.Id,
+                ["officeId"] = 1,
+                ["glAccountId"] = (long?)GlAccountJson(entry.GlCode)?["id"],
+                ["glAccountCode"] = entry.GlCode,
+                ["transactionDate"] = Date(entry.Date),
+                ["entryType"] = new JsonObject
+                {
+                    ["id"] = entry.Debit ? 2 : 1,
+                    ["code"] = entry.Debit ? "journalEntryType.debit" : "journalEntryType.credit",
+                    ["value"] = entry.Debit ? "DEBIT" : "CREDIT",
+                },
+                ["amount"] = Number(entry.Amount),
+                ["currency"] = new JsonObject { ["code"] = entry.GlCode[^3..], ["decimalPlaces"] = 2 },
+                ["officeRunningBalance"] = running ? Number(computed ? RunningBalance(entry) : 0m) : null,
+                ["organizationRunningBalance"] = running ? Number(computed ? RunningBalance(entry) : 0m) : null,
+                ["runningBalanceComputed"] = running ? computed : null,
+            });
+        }
+
+        return Json(200, new JsonObject { ["totalFilteredRecords"] = all.Count, ["pageItems"] = items }.ToJsonString());
+    }
+
+    /// <summary>
+    /// Fineract's report <c>Trial Balance Table</c>: for each GL account with an entry between the two dates, in the
+    /// order of their <c>glcode</c>, its debits less its credits under <c>debit</c> for an asset and an expense, and its
+    /// credits less its debits under <c>credit</c> for the others.
+    /// </summary>
+    private HttpResponseMessage RunReport(string report, Dictionary<string, string> query)
+    {
+        if (report != "Trial Balance Table")
+        {
+            return Refusal(404, "error.msg.resource.not.found", "error.msg.report.name.not.found");
+        }
+
+        if (!query.TryGetValue("R_startDate", out var startText) || !query.TryGetValue("R_endDate", out var endText))
+        {
+            return Refusal(400, "validation.msg.validation.errors.exist", "error.msg.report.missing.parameter");
+        }
+
+        var start = DateOnly.ParseExact(startText, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var end = DateOnly.ParseExact(endText, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var rows = new JsonArray();
+        foreach (var account in Entries.Where(entry => entry.Date >= start && entry.Date <= end).GroupBy(entry => entry.GlCode).OrderBy(account => account.Key, StringComparer.Ordinal))
+        {
+            var debitSide = DebitSide(account.Key);
+            var figure = account.Sum(Signed);
+            rows.Add(new JsonObject
+            {
+                ["glcode"] = account.Key,
+                ["name"] = (string?)GlAccountJson(account.Key)?["name"],
+                ["debit"] = debitSide ? Number(figure) : null,
+                ["credit"] = debitSide ? null : Number(figure),
+            });
+        }
+
+        TamperTrialBalance(rows);
+        return Json(200, rows.ToJsonString());
     }
 
     private HttpResponseMessage Write(string method, string[] parts, Dictionary<string, string> query, JsonObject body)
@@ -868,13 +1109,38 @@ public sealed class FakeBank
         json["id"] = customer.Id;
         json["accountNo"] = customer.Id.ToString("D9", CultureInfo.InvariantCulture);
         json["externalId"] = customer.ExternalId;
+        if (!customer.HasExternalId)
+        {
+            json.Remove("externalId");
+        }
+
         json["active"] = customer.Active;
-        json["status"]!["id"] = customer.Active ? 300 : 100;
+        json["status"] = new JsonObject
+        {
+            ["id"] = customer.Active ? 300 : 100,
+            ["code"] = customer.Active ? "clientStatusType.active" : "clientStatusType.pending",
+            ["value"] = customer.Active ? "Active" : "Pending",
+        };
         json["activationDate"] = Date(customer.ActivationDate);
         json["officeId"] = customer.OfficeId;
-        json["legalForm"]!["id"] = customer.LegalForm;
-        json["legalForm"]!["code"] = customer.LegalForm == 1 ? "legalFormType.person" : "legalFormType.entity";
-        json["legalForm"]!["value"] = customer.LegalForm == 1 ? "Person" : "Entity";
+        if (customer.LegalForm == 0)
+        {
+            json.Remove("legalForm");
+        }
+        else
+        {
+            json["legalForm"]!["id"] = customer.LegalForm;
+            json["legalForm"]!["code"] = customer.LegalForm == 1 ? "legalFormType.person" : "legalFormType.entity";
+            json["legalForm"]!["value"] = customer.LegalForm == 1 ? "Person" : "Entity";
+        }
+
+        var customerTimeline = new JsonObject { ["submittedOnDate"] = Date(customer.ActivationDate) };
+        if (customer.Active)
+        {
+            customerTimeline["activatedOnDate"] = Date(customer.ActivationDate);
+        }
+
+        json["timeline"] = customerTimeline;
         json.Remove("firstname");
         json.Remove("lastname");
         if (customer.FullName is { } full)
@@ -900,6 +1166,11 @@ public sealed class FakeBank
         json["id"] = account.Id;
         json["accountNo"] = account.Id.ToString("D9", CultureInfo.InvariantCulture);
         json["externalId"] = account.ExternalId;
+        if (!account.HasExternalId)
+        {
+            json.Remove("externalId");
+        }
+
         json["clientId"] = account.ClientId;
         json["savingsProductId"] = account.ProductId;
         json["savingsProductName"] = ReferenceData.Products.Single(product => product.ShortName == shortName).Name;
@@ -934,12 +1205,24 @@ public sealed class FakeBank
 
         json["timeline"] = timeline;
         json["currency"]!["code"] = currency;
-        json["summary"] = new JsonObject
+        var summary = new JsonObject();
+        var deposits = account.Transactions.Where(transaction => MovesMoney(transaction) && transaction.Code == Deposit).ToList();
+        if (deposits.Count > 0)
         {
-            ["accountBalance"] = account.Balance,
-            ["availableBalance"] = account.Balance - account.OnHoldAmount,
-            ["interestNotPosted"] = 0.0m,
-        };
+            summary["totalDeposits"] = deposits.Sum(transaction => transaction.Amount);
+            summary["totalWithdrawals"] = account.Transactions.Where(transaction => MovesMoney(transaction) && transaction.Code == Withdrawal).Sum(transaction => transaction.Amount);
+        }
+
+        summary["accountBalance"] = account.Balance + account.BalanceShift;
+        summary["availableBalance"] = account.Balance + account.BalanceShift - account.OnHoldAmount;
+        summary["interestNotPosted"] = account.InterestNotPosted;
+        if (account.InterestAsAt is { } interestAsAt)
+        {
+            summary["lastInterestCalculationDate"] = Date(interestAsAt);
+        }
+
+        json["summary"] = summary;
+        json["savingsAmountOnHold"] = JsonNode.Parse(account.OnHoldAmount.ToString("F6", CultureInfo.InvariantCulture));
         return json.ToJsonString();
     }
 
@@ -949,15 +1232,15 @@ public sealed class FakeBank
         json["id"] = transaction.Id;
         json["transactionType"] = new JsonObject
         {
-            ["id"] = transaction.Code switch { Deposit => 1, Withdrawal => 2, OnHold => 20, _ => 21 },
+            ["id"] = transaction.Code switch { Deposit => 1, Withdrawal => 2, InterestPosting => 3, WithholdTax => 19, OnHold => 20, Release => 21, _ => 99 },
             ["code"] = transaction.Code,
             ["value"] = transaction.Code[(transaction.Code.IndexOf('.', StringComparison.Ordinal) + 1)..],
         };
-        json["entryType"] = transaction.Code == Withdrawal ? "DEBIT" : "CREDIT";
+        json["entryType"] = DebitKinds.Contains(transaction.Code) ? "DEBIT" : "CREDIT";
         json["accountId"] = account.Id;
         json["externalId"] = transaction.ExternalId;
         json["date"] = Date(transaction.Date);
-        json["submittedOnDate"] = Date(transaction.Date);
+        json["submittedOnDate"] = Date(transaction.SubmittedOn ?? transaction.Date);
         json["amount"] = JsonNode.Parse(transaction.Amount.ToString("F6", CultureInfo.InvariantCulture));
         json["reversed"] = transaction.Reversed;
         json["releaseTransactionId"] = transaction.ReleaseTransactionId;
