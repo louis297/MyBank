@@ -74,3 +74,7 @@ CREATE TABLE channels.BackendBalanceCheck
 );
 
 CREATE INDEX IX_BackendBalanceCheck_FeedId ON channels.BackendBalanceCheck (FeedId, CheckId);
+
+DENY UPDATE, DELETE ON channels.StatementEntry TO channels_module;
+DENY UPDATE, DELETE ON channels.BackendBalanceCheck TO channels_module;
+DENY DELETE ON channels.Feed TO channels_module;

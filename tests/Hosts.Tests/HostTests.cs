@@ -22,7 +22,7 @@ public sealed class HostTests(string host)
     private const string Nowhere = "nowhere.invalid";
 
     private static readonly Script More =
-        new("0002_one_more.sql", Encoding.UTF8.GetBytes("-- owner: database\nCREATE TABLE dbo.OneMore (Id int NOT NULL);\n"));
+        new($"{ScriptSet.Carried.Count + 1:D4}_one_more.sql", Encoding.UTF8.GetBytes("-- owner: database\nCREATE TABLE dbo.OneMore (Id int NOT NULL);\n"));
 
     [Test]
     public async Task A_host_that_starts_listens_answers_both_health_checks_and_says_the_journal_matches()
