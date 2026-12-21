@@ -67,8 +67,9 @@ public sealed partial class ContractSet
 /// <summary>The folder of one major version: docs/contracts/v1.</summary>
 public sealed class VersionFolder
 {
-    private VersionFolder(int major, string path, IReadOnlyList<string> files, IReadOnlyList<string> folders, MarkdownFile? changelog, Description? description, bool hasExamples)
+    private VersionFolder(string root, int major, string path, IReadOnlyList<string> files, IReadOnlyList<string> folders, MarkdownFile? changelog, Description? description, bool hasExamples)
     {
+        Root = root;
         Major = major;
         Path = path;
         Files = files;
@@ -77,6 +78,9 @@ public sealed class VersionFolder
         Description = description;
         HasExamples = hasExamples;
     }
+
+    /// <summary>The root that the paths are from.</summary>
+    public string Root { get; }
 
     public int Major { get; }
 
@@ -103,6 +107,6 @@ public sealed class VersionFolder
         var folders = Directory.EnumerateDirectories(full).Select(folder => ContractSet.Relative(root, folder)).Order(StringComparer.Ordinal).ToList();
         var changelog = files.Contains(ContractPaths.Changelog(major)) ? MarkdownFile.Read(root, ContractPaths.Changelog(major)) : null;
         var description = files.Contains(ContractPaths.Description(major)) ? Description.Read(root, ContractPaths.Description(major)) : null;
-        return new VersionFolder(major, path, files, folders, changelog, description, folders.Contains(ContractPaths.Examples(major)));
+        return new VersionFolder(root, major, path, files, folders, changelog, description, folders.Contains(ContractPaths.Examples(major)));
     }
 }

@@ -87,6 +87,13 @@ public static class JsonText
         _ => node.ToJsonString(),
     };
 
+    /// <summary>A whole number that fits an int, or null when the node is not one.</summary>
+    public static int? Integer(JsonNode? node) =>
+        node is JsonValue value && value.GetValueKind() == JsonValueKind.Number &&
+        int.TryParse(value.ToJsonString(), System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out var number)
+            ? number
+            : null;
+
     /// <summary>A string value, or null when the node is not a string.</summary>
     public static string? String(JsonNode? node) =>
         node is JsonValue value && value.GetValueKind() == JsonValueKind.String ? value.GetValue<string>() : null;
