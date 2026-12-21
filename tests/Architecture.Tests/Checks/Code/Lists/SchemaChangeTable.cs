@@ -8,5 +8,9 @@ namespace MyBank.Architecture.Tests;
 /// </summary>
 public static class SchemaChangeTable
 {
-    public static IReadOnlyList<MemberRule> Members { get; } = [];
+    public static IReadOnlyList<MemberRule> Members { get; } =
+    [
+        .. Methods("Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade", "EnsureCreated", "EnsureCreatedAsync", "EnsureDeleted", "EnsureDeletedAsync"),
+        .. Methods("Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions", "Migrate", "MigrateAsync"),
+    ];
 }

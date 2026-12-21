@@ -15,7 +15,8 @@ public static class MemberTableCheck
         Run(project, code, RoundingTable.Members, Adr0004.Point(25));
 
     /// <summary>CH2 R15: in every project, Primitives included, code names no member that the table "Schema change" lists (ADR 0002 point 22).</summary>
-    public static IEnumerable<CodeFailure> SchemaChange(ProjectAssembly project, ModuleCode code) => [];
+    public static IEnumerable<CodeFailure> SchemaChange(ProjectAssembly project, ModuleCode code) =>
+        Uses(project, code, SchemaChangeTable.Members, Adr0002.Point(22));
 
     private static IEnumerable<CodeFailure> Run(
         ProjectAssembly project, ModuleCode code, IReadOnlyList<MemberRule> table, string adrPoint) =>

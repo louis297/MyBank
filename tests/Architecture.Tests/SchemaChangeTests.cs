@@ -9,13 +9,13 @@ public sealed class SchemaChangeTests
     private const string Facade = "Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade";
     private const string Extensions = "Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions";
 
-    [TestCase("public bool A(Microsoft.EntityFrameworkCore.DbContext context) => context.Database.EnsureCreated();", Facade + ".EnsureCreated")]
-    [TestCase("public Task<bool> A(Microsoft.EntityFrameworkCore.DbContext context) => context.Database.EnsureCreatedAsync();", Facade + ".EnsureCreatedAsync")]
-    [TestCase("public bool A(Microsoft.EntityFrameworkCore.DbContext context) => context.Database.EnsureDeleted();", Facade + ".EnsureDeleted")]
-    [TestCase("public Task<bool> A(Microsoft.EntityFrameworkCore.DbContext context) => context.Database.EnsureDeletedAsync();", Facade + ".EnsureDeletedAsync")]
-    [TestCase("public void A(Microsoft.EntityFrameworkCore.DbContext context) => Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.Migrate(context.Database);", Extensions + ".Migrate")]
-    [TestCase("public Task A(Microsoft.EntityFrameworkCore.DbContext context) => Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(context.Database);", Extensions + ".MigrateAsync")]
-    [TestCase("public Func<bool> A(Microsoft.EntityFrameworkCore.DbContext context) => () => context.Database.EnsureCreated();", Facade + ".EnsureCreated")]
+    [TestCase("public bool A(Microsoft.EntityFrameworkCore.DbContext context) => context.Database.EnsureCreated();", Facade + ".EnsureCreated()")]
+    [TestCase("public Task<bool> A(Microsoft.EntityFrameworkCore.DbContext context) => context.Database.EnsureCreatedAsync();", Facade + ".EnsureCreatedAsync(System.Threading.CancellationToken)")]
+    [TestCase("public bool A(Microsoft.EntityFrameworkCore.DbContext context) => context.Database.EnsureDeleted();", Facade + ".EnsureDeleted()")]
+    [TestCase("public Task<bool> A(Microsoft.EntityFrameworkCore.DbContext context) => context.Database.EnsureDeletedAsync();", Facade + ".EnsureDeletedAsync(System.Threading.CancellationToken)")]
+    [TestCase("public void A(Microsoft.EntityFrameworkCore.DbContext context) => Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.Migrate(context.Database);", Extensions + ".Migrate(" + Facade + ")")]
+    [TestCase("public Task A(Microsoft.EntityFrameworkCore.DbContext context) => Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(context.Database);", Extensions + ".MigrateAsync(" + Facade + ", System.Threading.CancellationToken)")]
+    [TestCase("public Func<bool> A(Microsoft.EntityFrameworkCore.DbContext context) => () => context.Database.EnsureCreated();", Facade + ".EnsureCreated()")]
     public void A_call_that_changes_the_schema_is_a_failure(string members, string member)
     {
         using var code = CodeCase.Clean().Add("Payments", Type("MyBank.Payments", members));
@@ -35,7 +35,7 @@ public sealed class SchemaChangeTests
 
         Assert.That(code.Failures(), Is.EquivalentTo(new[]
         {
-            new CodeFailure(Src(project), $"MyBank.{project}.Case", Facade + ".EnsureCreated", "ADR 0002 point 22"),
+            new CodeFailure(Src(project), $"MyBank.{project}.Case", Facade + ".EnsureCreated()", "ADR 0002 point 22"),
         }));
     }
 
