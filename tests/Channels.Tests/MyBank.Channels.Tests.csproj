@@ -3,6 +3,8 @@
   <ItemGroup>
     <ProjectReference Include="../Testing/MyBank.Testing.csproj" />
     <ProjectReference Include="../../src/Channels/MyBank.Channels.csproj" />
+    <ProjectReference Include="../../src/Backends.Port/MyBank.Backends.Port.csproj" />
+    <ProjectReference Include="../../src/Primitives/MyBank.Primitives.csproj" />
     <ProjectReference Include="../../src/ServiceDefaults/MyBank.ServiceDefaults.csproj" />
   </ItemGroup>
 

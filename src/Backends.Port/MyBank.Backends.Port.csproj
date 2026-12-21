@@ -1,2 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The port between the bank and a core (ADR 0001 points 29 to 32). It declares no package (CH2 R16). -->
+  <ItemGroup>
+    <ProjectReference Include="../Primitives/MyBank.Primitives.csproj" />
+  </ItemGroup>
+
 </Project>
