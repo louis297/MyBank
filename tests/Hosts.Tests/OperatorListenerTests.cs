@@ -37,6 +37,22 @@ public sealed class OperatorListenerTests
     }
 
     [Test]
+    public async Task At_the_operator_listener_the_route_starts_a_feed()
+    {
+        var database = await TestRun.SharedDatabase();
+        var operatorPort = HostProcess.FreeLoopbackPort();
+        await using var process = HostProcess.Start("bank-api", HostProcess.FreeLoopbackPort(), Variables(database, operatorPort));
+        Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
+        using var listener = Client(operatorPort, OperatorSecret);
+        var account = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"95-0001-{System.Security.Cryptography.RandomNumberGenerator.GetInt32(10000000):D7}-000");
+
+        using var response = await listener.PostAsync("/operator/channels/feeds", Body(account));
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), await response.Content.ReadAsStringAsync());
+        Assert.That(await response.Content.ReadAsStringAsync(), Is.EqualTo("{\"outcome\":\"started\"}"));
+    }
+
+    [Test]
     public async Task At_the_contract_address_an_operator_path_answers_404_with_no_body()
     {
         var database = await TestRun.SharedDatabase();

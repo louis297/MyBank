@@ -104,7 +104,7 @@ internal sealed class OperatorFrame(IReadOnlyList<OperatorRoute> routes, Operato
             fields = read.Fields!;
         }
 
-        var answer = await route.Answer(new OperatorRequest(operatorName, fields, values!), context.RequestAborted);
+        var answer = await route.Answer(new OperatorRequest(operatorName, fields, values!, context.RequestServices), context.RequestAborted);
         switch (answer)
         {
             case OperatorAnswer.Result result:

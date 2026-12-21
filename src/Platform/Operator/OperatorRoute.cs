@@ -37,11 +37,15 @@ public sealed partial record OperatorField
     internal static partial Regex LowerCamelCase();
 }
 
-/// <summary>What an operator route is given: the operator's name, the fields of the body, and the values of the path's parameters.</summary>
+/// <summary>
+/// What an operator route is given: the operator's name, the fields of the body, the values of the path's parameters,
+/// and the services of the host, through which it reaches its module's use case.
+/// </summary>
 public sealed record OperatorRequest(
     string OperatorName,
     IReadOnlyDictionary<string, JsonElement> Fields,
-    IReadOnlyDictionary<string, string> Values);
+    IReadOnlyDictionary<string, string> Values,
+    IServiceProvider Services);
 
 /// <summary>What an operator route gives back (CH2 R61): a result, invalidRequest with a detail, or "try again later".</summary>
 public abstract record OperatorAnswer
