@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using MyBank.ServiceDefaults.Tests.Support;
 using MyBank.Testing;
@@ -92,6 +94,44 @@ public sealed class HealthCheckTests
 
     private static Dictionary<string, string?> Strings(TestDatabase database) =>
         SmallProgram.ModuleConnectionStrings(database.Core, database.Channels, database.Payments);
+
+    [Test]
+    public async Task With_one_check_degraded_and_none_unhealthy_health_answers_200_and_the_whole_is_degraded()
+    {
+        var database = await TestRun.SharedDatabase();
+        await using var program = await SmallProgram.Start("test-host", Strings(database), WithCheck("test:degraded", HealthCheckResult.Degraded()));
+
+        using var response = await program.Client.GetAsync("/health");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var body = await Body(response);
+        Assert.That(body.Status, Is.EqualTo("degraded"));
+        Assert.That(body.Checks, Is.EqualTo(CheckNames.Select(name => (name, "healthy")).Append(("test:degraded", "degraded"))));
+    }
+
+    [Test]
+    public async Task With_one_check_degraded_and_one_unhealthy_health_answers_503_and_the_whole_is_unhealthy()
+    {
+        var database = await TestRun.SharedDatabase();
+        await using var program = await SmallProgram.Start(
+            "test-host",
+            Strings(database),
+            builder =>
+            {
+                WithCheck("test:degraded", HealthCheckResult.Degraded())(builder);
+                WithCheck("test:unhealthy", HealthCheckResult.Unhealthy())(builder);
+            });
+
+        using var response = await program.Client.GetAsync("/health");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+        var body = await Body(response);
+        Assert.That(body.Status, Is.EqualTo("unhealthy"));
+        Assert.That(body.Checks.TakeLast(2), Is.EqualTo(new[] { ("test:degraded", "degraded"), ("test:unhealthy", "unhealthy") }));
+    }
+
+    private static Action<Microsoft.AspNetCore.Builder.WebApplicationBuilder> WithCheck(string name, HealthCheckResult result) =>
+        builder => builder.Services.AddHealthChecks().AddCheck(name, () => result);
 
     private static async Task<(string Status, IReadOnlyList<(string Name, string Status)> Checks)> Body(HttpResponseMessage response) =>
         Parse(await response.Content.ReadAsStringAsync());

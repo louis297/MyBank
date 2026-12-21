@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MyBank.Channels.Frame;
@@ -19,6 +20,13 @@ public static class ChannelsComposition
         builder.Services.AddSingleton<ContractFrame>();
         return builder;
     }
+
+    /// <summary>
+    /// Adds the channel store (CH2 R48): its contexts, over the module connection string of Channels, and the health
+    /// check <c>channels:feeds</c> (R47).
+    /// </summary>
+    public static IServiceCollection AddChannelsStore(this IServiceCollection services, IConfiguration configuration) =>
+        throw new NotImplementedException();
 
     /// <summary>
     /// Serves every contract path through the frame, and leaves every other path alone (CH1 R14). With no stand-in

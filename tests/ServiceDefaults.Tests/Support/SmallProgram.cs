@@ -31,7 +31,7 @@ public sealed class SmallProgram : IAsyncDisposable
 
     public CapturedLogs Logs { get; }
 
-    public static async Task<SmallProgram> Start(string name, IReadOnlyDictionary<string, string?> configuration)
+    public static async Task<SmallProgram> Start(string name, IReadOnlyDictionary<string, string?> configuration, Action<WebApplicationBuilder>? add = null)
     {
         var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
         builder.Configuration.AddInMemoryCollection(configuration);
@@ -40,6 +40,7 @@ public sealed class SmallProgram : IAsyncDisposable
         builder.Logging.AddProvider(logs);
 
         builder.AddServiceDefaults(name);
+        add?.Invoke(builder);
 
         var app = builder.Build();
         app.MapDefaultEndpoints();
