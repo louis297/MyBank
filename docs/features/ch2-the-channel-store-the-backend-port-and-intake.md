@@ -1,0 +1,774 @@
+---
+title: "CH2: The channel store, the backend port and intake"
+status: draft
+language: en
+created: 2026-12-21
+updated: 2026-12-21
+related:
+  - docs/README.md
+  - docs/glossary.md
+  - docs/roadmaps/ch-channel-layer.md
+  - docs/adr/README.md
+  - docs/adr/0001-modules-and-hosts.md
+  - docs/adr/0002-database-and-schema-management.md
+  - docs/adr/0003-clock-and-business-date.md
+  - docs/adr/0004-money-currency-and-rounding.md
+  - docs/adr/0005-the-channel-layer-owns-its-store.md
+  - docs/adr/0006-form-of-the-outward-contract.md
+  - docs/features/sk1-solution-and-reference-checks.md
+  - docs/features/sk2-schema-applicator-and-test-database.md
+  - docs/features/sk3-hosts-and-the-local-run.md
+  - docs/features/sk4-code-checks-of-the-architecture-test.md
+  - docs/features/ch1-the-frame-of-the-outward-contract.md
+  - docs/features/lg6-verifying-fineracts-behaviour.md
+---
+
+# CH2: The channel store, the backend port and intake
+
+The second item of the [CH roadmap](../roadmaps/ch-channel-layer.md). It relies on [ADR 0005](../adr/0005-the-channel-layer-owns-its-store.md) for what a feed, intake and the backend balance check are, on [ADR 0001](../adr/0001-modules-and-hosts.md) and [ADR 0002](../adr/0002-database-and-schema-management.md) for where its code and its tables live, and on [ADR 0003](../adr/0003-clock-and-business-date.md) and [ADR 0004](../adr/0004-money-currency-and-rounding.md) for the types of a date and of an amount.
+
+## Summary
+
+CH2 gives the bank its first business code: the record of what an account's feed holds, and the work that fills it from a backend.
+
+It adds:
+
+- `Currency`, `Money` and `BusinessDate`, in `Primitives`;
+- `Platform`, with its first content: how a module makes its `DbContext`, how an amount, a currency, a business date and an instant become columns, and the running again of a use case that lost a deadlock;
+- the first tables, in the `channels` module schema, and the first `DbContext`. With them come the checks that had nothing to read until now: the model against the database, who owns a table, and that a module login may not update or delete a statement entry;
+- the reading side of the backend port, in `Backends.Port`: an account's activity after a position, in pages, with the backend's balance at the end; and the backend's business date;
+- the channel store: feeds and statement entries, with their entry ids, sequence numbers and statement balances, their source references, the intake position, the serving limit, and the result of every backend balance check;
+- intake, the first scheduled work of `bank-worker`; the backend balance check; the serving limit; the stopped feed, and the alert that a stop raises;
+- the start of a feed, by an operator;
+- three test projects, `Primitives.Tests`, `Platform.Tests` and `Backends.Port.Tests`, and more tests in `Channels.Tests`.
+
+When CH2 has landed, the repository has these new files and projects:
+
+```
+database/schema/
+  0002_channel_store.sql
+src/
+  Platform/MyBank.Platform.csproj
+tests/
+  Primitives.Tests/MyBank.Primitives.Tests.csproj
+  Platform.Tests/MyBank.Platform.Tests.csproj
+  Backends.Port.Tests/MyBank.Backends.Port.Tests.csproj
+```
+
+Nothing in CH2 knows Fineract. Every test of intake runs against a canned backend: an implementation of the port, in the tests, that gives the activity a test wrote. No host is given a backend before CH9, so in a running `bank-worker` intake has nothing to read yet.
+
+CH2 makes no contract change. The contract stays at `0.1.0`, and `bank-api` serves no route of the outward contract yet.
+
+It leaves these to later items:
+
+- the Fineract adapter, the configuration that names a backend, and the business date in a health check: CH9;
+- serving the feed, cursors, and the corporate customer whose feed it is: CH3;
+- the booking side of the backend port, the booking reference on a movement, and what intake copies from the payments module onto an entry: CH4;
+- what the bank reports for each feed, beyond the alert of a stop: CH7;
+- reading an amount from text: the first item that reads one. CH9 reads a backend's number (ADR 0004 point 38), and CH4 reads a request (ADR 0004 point 36);
+- `UnroundedAmount`, rounding, the split of an amount, and the bank's time zone as a type: the first item that needs each (ADR 0004 point 42, ADR 0003 point 13).
+
+### What waits for the ADR on operator routes
+
+A feed is started by an operator route (R28). The ADR on operator routes is not written yet (CH roadmap, section 7, row 2): how such a route is named, who may call it, how it answers an error, and which project holds its code. **This spec is not accepted before that ADR is.** What the route does is in this spec. Its path and its bodies, under "Routes and wire shapes", are a suggestion until then, and are brought into line with the ADR in the same change that accepts it.
+
+### The choices the roadmap left
+
+The CH roadmap left these choices to this spec (section 7, rows 11 to 13, and row 2 for the first).
+
+| Choice | Decided | Rule |
+|---|---|---|
+| How a feed is started, and by whom | By an operator, through an operator route of `bank-api`. The route writes the feed, and intake in `bank-worker` finds it at its next tick. A repeat is harmless. Configuration was the other way: a list of accounts given to `bank-worker`. A feed is kept for ever, and a setting that can be taken away again is a poor way to say something that cannot. | R28 |
+| Where a feed starts | At the account's first activity, with a starting balance of zero, always. A feed that starts partway is not built, and the store has no column for a starting balance. | R27 |
+| Which accounts have a feed | The ones an operator started a feed for. CH3 adds whose each feed is. | R27, R28 |
+| The entry that corrects a fault of the store | This spec says what it is and who may append one. None is built. It is built by the item that first meets a fault that needs one. | R51 |
+| How an alert is raised | A log entry of level `Error` and a metric when a feed stops, and the health check `channels:feeds` degraded for as long as one is stopped. No message is sent to anyone. | R46, R47 |
+| How often intake runs | Every minute, unless the configuration says otherwise. | R32 |
+| What a host does with no backend | It starts. `bank-worker` runs no intake and says so once, as a warning. | R49 |
+
+### What was found while this spec was written
+
+Each of these is said in an ADR today in another way, or is left open there. The ADR is amended when this spec is accepted (see the table at the end).
+
+- **A page with an item that cannot be taken in.** ADR 0005 point 19 takes a page in whole or not at all, and point 21 stops the run at the item. This spec reads the two together: nothing of that page is taken in, not even the items before the one that stopped it (R39). They are not lost. They are read again by every later run.
+- **More items stop a feed than ADR 0005 point 21 lists.** An undoing of an undoing, a second undoing of one movement, and a source reference that comes again with other content are things an adapter got wrong. By the rule of point 21, intake does not skip them (R39).
+- **Who checks what a `DbContext` maps.** ADR 0001 point 44 and ADR 0002 point 33 give the architecture test both halves of the check of who owns a table. The architecture test reads assemblies without running them (SK4 R1), and a model can only be read by building it. So the half about what a `DbContext` maps is made by the script test that builds every model in any case (R13), and the architecture test keeps the half about literals (R14). That half reads the literals of an assembly, as SK4 does, where ADR 0002 point 33 says "source".
+- **What the driver does with too many decimal places** (ADR 0004, "What is left open"). Tried on SQL Server 2022 with `Microsoft.Data.SqlClient` 8.0.0: a `decimal` with five decimal places, sent as a parameter into a `decimal(19,4)` column, is rounded half away from zero, with no error. `1.00005` was stored as `1.0001`, `-1.00005` as `-1.0001` and `1.00004` as `1.0000`, with the parameter's type declared and without. So the database does not keep such an amount out, and neither does the driver. Only the types do (R7, R8).
+- **An application lock of a session ends with its connection.** Tried on the same server: a lock taken with the owner `Session` was gone when the pooled connection was closed and opened again. So a run of intake that dies leaves no lock behind (R33).
+- **`Platform` holds two more mappings** than ADR 0001 point 5 names: a business date to a `date` column, and an instant to a `datetimeoffset` column (R7).
+
+One check is added that the roadmap does not list: no code under `src/` calls the members of EF Core that create or drop a database or apply an EF migration (R15). ADR 0002 point 22 forbids them, and until now there was no `DbContext` to call them on.
+
+## Rules
+
+Words used below.
+
+- **Activity** is what a backend has recorded for one account, as the backend port gives it: a list of items that only grows. An **item** is a movement, an undoing, or an unreadable item (R19).
+- A **movement** is money that came into the account or left it. An **undoing** takes back one earlier movement.
+- A **page** is one answer of the port to "the activity after this position": some items, and the position after them. The **last page** is the one that reaches the end of the activity.
+- A **run** is one pass of intake over one feed. A **tick** is the moment at which `bank-worker` starts a run for each feed.
+- An item **cannot be taken in** when R39 says so.
+- The **feed's last balance** is the statement balance of the feed's last entry, or zero in the feed's currency while the feed has no entry.
+- The **canned backend** is an implementation of the reading side of the port that lives in `Channels.Tests`. A test writes its activity, its balance and what it answers.
+- A **problem** is one line of text that says one thing that is wrong, as in SK3.
+- **The projects above the hosts** are the nine of SK4.
+
+### `Primitives`
+
+| Id | Rule | Comes from | Kept by |
+|---|---|---|---|
+| R1 | **`Currency`.** A `Currency` carries a code and the number of decimal places of its minor unit. One is made only from a code of the table that `Primitives` holds in code: `NZD` with 2, `USD` with 2, `JPY` with 0, `KWD` with 3. The code is matched exactly: `nzd`, ` NZD` and `XXX` make none. There is no `Currency` without a code: no value of the type stands for "no currency". Two are equal when their codes are. | ADR 0004 points 1 to 4 | Tests |
+| R2 | **`Money`.** A `Money` is an amount, as a `decimal`, and a `Currency`. Making one fails when the amount has more decimal places than the currency, zeros at the end aside, and when it has more than 15 digits before the point. It never rounds. It may be negative, zero or positive. Two are equal when their currencies and their values are: `10.5000` and `10.50` of NZD are the same money. Money can be added to, subtracted from and compared with money of the same currency, and negated. Each of these across two currencies throws. A result with more than 15 digits before the point fails. There is no conversion between `Money` and `decimal`, in either direction, and no multiplication or division. The amount is read through a property. | ADR 0004 points 6 to 10 | Tests |
+| R3 | **Money as text.** `Primitives` writes the amount of a `Money` in the one form of ADR 0004 point 34, in the invariant culture: `10.50`, `-0.01`, `1050` for JPY, `0.000` for KWD, and zero never with a sign. For a log entry it writes the amount, a space and the code: `10.50 NZD`. Reading an amount from text is left to the item that first reads one. | ADR 0004 points 11 and 34 | Tests |
+| R4 | **`BusinessDate`.** A `BusinessDate` is one calendar date. It is made from a year, a month and a day, or from a `DateOnly`, and a date that does not exist makes none. It cannot be made from a clock: no member of it takes a `TimeProvider`, a `DateTime` or a `DateTimeOffset`, and none reads one. It can be compared, moved by a number of days, and written as `yyyy-MM-dd`. | ADR 0003 point 14 | Tests |
+
+### `Platform`
+
+| Id | Rule | Comes from | Kept by |
+|---|---|---|---|
+| R5 | **The project.** `Platform` is `src/Platform/MyBank.Platform.csproj`, a library. It references `Primitives` and no other project. It declares one package, `Microsoft.EntityFrameworkCore.SqlServer`. `Channels` goes on declaring none (CH1 R13): EF Core reaches it through its reference to `Platform`. `Platform` holds no business rule and names no table. | ADR 0001 point 5; ADR 0002 points 22 and 24 | Architecture test (SK1 R7) for the reference; review |
+| R6 | **How a module makes its `DbContext`.** A project that owns tables has one `DbContext`, which maps that project's tables and no other, each named with its module schema. It is made through `Platform`, from the module connection string of its module (`ConnectionStrings:Channels` for `Channels`), and in no other way. What `Platform` sets is the same for every module: the SQL Server provider; no lazy loading; no retrying of EF Core's own, since R9 runs a use case again; and a lock time-out of 5 seconds on every connection, set each time the connection is opened. A test may give another time-out. | ADR 0002 points 10, 22 to 24, 39 and 42 | Tests; review |
+| R7 | **The mapping.** `Platform` holds, once, how four types become columns, and every `DbContext` uses it. A `Currency` is a `char(3)` column in the binary collation, and a code that the table of R1 lacks fails when it is read. An amount is a `decimal(19,4)` column, written from a `Money` and read back into one with the currency of its row, so a stored amount that its currency cannot hold fails when it is read. One currency column may serve several amounts of a row. A `BusinessDate` is a `date` column. An instant is a `datetimeoffset` column, and writing one whose offset is not zero fails. The mapping marks each such column in the model, so that R13 can find it. | ADR 0004 points 12, 13 and 15; ADR 0003 points 8 and 14 | Tests; script tests (R13) |
+| R8 | **Too many decimal places.** No amount reaches the driver but out of a `Money`, and no currency of R1 has more than four decimal places. So the driver is never given an amount it would round. A test holds what the driver was seen to do when it is given one all the same: it rounds half away from zero, with no error. If a later release of the driver does otherwise, that test fails and this rule is read again. | ADR 0004 point 15 and "What is left open" | Tests |
+| R9 | **Running a use case again.** `Platform` runs a use case that is given to it as one function: the function gets a fresh `DbContext`, and does its reads and writes in one transaction. When SQL Server ends that transaction as the victim of a deadlock (error 1205), or a lock is not granted within the time-out (error 1222), the function is run again from its start, with a fresh `DbContext`, at most three times in all. After the third the caller gets an outcome that means "try again later". Any other failure goes to the caller as it is, and nothing is run again. Nothing of a run that failed stays in the database. | ADR 0002 point 42 | Tests |
+
+### The database and its checks
+
+| Id | Rule | Comes from | Kept by |
+|---|---|---|---|
+| R10 | **The script.** `database/schema/0002_channel_store.sql`, owned by `Channels`, creates the three tables under "Tables": `channels.Feed`, `channels.StatementEntry` and `channels.BackendBalanceCheck`. `Channels` gets its `DbContext`, which maps those three. | ADR 0002 points 14 to 17 and 22 | Script tests (SK2 R31 to R39); R13 |
+| R11 | **Append-only by rights.** The script denies `UPDATE` and `DELETE` on `channels.StatementEntry` and on `channels.BackendBalanceCheck` to `channels_module`, and `DELETE` on `channels.Feed`. So the module login can insert a statement entry and a check, and can never change or remove one, and can never remove a feed. | ADR 0002 point 13; ADR 0005 points 13 and 58 | The database; tests |
+| R12 | **Text columns in a script.** No script names the types `varchar`, `nchar`, `text` or `ntext`. A `char` column is `char(3)` and declares the collation `Latin1_General_100_BIN2`: it holds a currency code. Every other text is `nvarchar`. This adds one check to the script tests of SK2, beside SK2 R37. | ADR 0002 point 8; ADR 0004 point 12; SK2, "What these rules do not see" | Script tests |
+| R13 | **Each model against the database.** A script test finds every `DbContext` in the assemblies of the projects above the hosts, builds its model, and compares it with a test database that the carried set built. For every table a model maps: the table exists in the schema the model names; every mapped column exists, with the same type, length, precision and scale, and the same nullability; the table has no column that the model lacks; and the model's key is the table's primary key. Every column that R7 marks has the type R7 gives it, and a currency column has the binary collation. And the project that holds the `DbContext` owns every table it maps: the script that creates the table names that project as its owner (ADR 0002 point 16). A failure names the `DbContext`, the table, the column, and what the two sides hold. The check is code in `SchemaApplicator.Tests`, which references the projects above the hosts by a pattern, so a new `DbContext` needs no change to the test. A `DbContext` that the test cannot make is a failure. | ADR 0002 points 31 and 33; ADR 0004 point 40; ADR 0001 point 20 | Script tests |
+| R14 | **No project names a table it does not own.** The architecture test reads from the schema scripts which project owns each table: the owner of the script that creates it. In every project under `src/`, a literal (SK4, "Words used below") that names a table of another project is a failure. A literal names a table when it holds the schema, a point and the table's name, as whole words by SK4 R6, with or without square brackets, in any letter case: `channels.StatementEntry`, `[channels].[StatementEntry]`. The failure is reported as SK4 R11 says, with ADR 0002 point 33. | ADR 0001 points 20, 34 and 44; ADR 0002 points 23 and 33 | Architecture test |
+| R15 | **Only the schema applicator changes the schema.** In every project under `src/`, code names none of these members of EF Core: `EnsureCreated`, `EnsureCreatedAsync`, `EnsureDeleted` and `EnsureDeletedAsync` of `DatabaseFacade`; `Migrate` and `MigrateAsync` of `RelationalDatabaseFacadeExtensions`. The list is data in `Architecture.Tests`, like the lists of SK4 R10. The failure names ADR 0002 point 22. | ADR 0002 points 21 and 22 | Architecture test |
+
+### The backend port: reading
+
+| Id | Rule | Comes from | Kept by |
+|---|---|---|---|
+| R16 | **Where it is.** The reading side of the port is two interfaces in `Backends.Port`, one for an account's activity and one for the business date, and the types they carry. The types are under "Domain types". They are domain code of `Backends.Port`, in the namespace `MyBank.Backends.Port.Domain`, so that the domain code of `Channels` and of `Payments` may name them (SK4 R3). No name on the port is Fineract's, and no type of it has behaviour beyond keeping its own form. `Backends.Port` declares no package. | ADR 0001 points 29 to 32 | Architecture test (SK1 R7, SK4 R3); review |
+| R17 | **An account on the port** is named by its account number, in the one spelling of the contract: `BB-bbbb-AAAAAAA-SSS`. Text in another form makes no `AccountNumber`. Its check digits are not looked at: CH4 decides whether the bank checks them (CH roadmap, section 7, row 21). | CH1 R8; ADR 0001 point 31 | Tests |
+| R18 | **Activity is read in pages.** A caller asks for the activity of one account after an intake position, or from the account's first activity when it has no position. The answer is a page: at most 200 items, in the order in which the backend recorded them, and the position after the last of them. A page says whether it is the last. A page that is not the last has a position other than the one that was asked after. An intake position is made by the adapter and is text of 1 to 200 characters. Nobody else reads it. | ADR 0005 point 18 | Tests of the port's types; each adapter's own tests |
+| R19 | **An item and its source reference.** An item is a movement (R20), an undoing (R21) or an unreadable item (R22). Each movement and each undoing has a source reference: the name of the backend, which is 1 to 20 lower-case letters and digits and is the same for every item of one adapter, and the backend's own id for the activity, which is 1 to 100 characters, each a letter, a digit or one of `-`, `.`, `_` and `:`. Both parts are matched exactly. | ADR 0005 point 6 | Tests |
+| R20 | **A movement carries** its source reference; its direction, credit or debit; its amount, a `Money` greater than zero; its booking date and its value date, as the backend recorded them; and its kind: `ordinary`, `interest` or `tax`. `ordinary` is money that was paid in or paid out. `interest` is interest that the core paid or charged, and `tax` is tax that the core withheld. It carries nothing else: CH4 adds the booking reference. | ADR 0005 points 5 and 24; ADR 0004 points 7 and 10; ADR 0003 point 17 | Tests |
+| R21 | **An undoing carries** a source reference of its own; the source reference of the movement it undoes; and its booking date and its value date, as the backend recorded them. It carries no amount and no direction: they are those of the movement, turned round. It names a movement, never another undoing, and one movement is undone at most once. | ADR 0005 points 22 and 23 | Tests |
+| R22 | **An unreadable item** stands where the backend has activity that the adapter cannot give as a movement or an undoing: an amount that `Money` refuses, a currency that R1 lacks, a kind that R20 lacks. It carries a reason, as text for a log entry, and the source reference when the adapter could make one. The adapter does not repair such an item and does not leave it out. | ADR 0004 point 17; ADR 0005 point 21 | Tests |
+| R23 | **The balance at the end.** The last page comes with the backend's balance for the account, as a `Money`: the sum of everything the backend has recorded for the account, whatever the value date, with no hold taken off. It is the balance as at that page: the page and the balance are one picture. | ADR 0005 points 27 and 28 | Each adapter's own tests |
+| R24 | **The business date.** The port gives the backend's current business date, as a `BusinessDate`. CH2 has no caller for it but the canned backend's own tests. CH9 reports it (ADR 0003 point 41). | ADR 0003 points 16 and 17 | Tests of the port's types |
+| R25 | **The answers.** A read of activity has one of three answers: a page; **unknown account**, when the backend has no such account; or **unreachable**, when the backend gave no answer that can be used now. Unreachable covers a backend that did not answer in time, refused the connection or failed, and one whose activity and balance would not hold still for one picture. It carries a reason for a log entry, and the same question may be answered later. A read of the business date has two: the date, or unreachable. A read is never refused for a business reason, and a core that is closing its day still answers one (ADR 0003 point 34), so the reading side has no "try again later" but unreachable. An exception that leaves a call to the port is a fault of the adapter, not an answer. | ADR 0003 point 35; ADR 0001 point 32; ADR 0005 point 26 | Tests |
+| R26 | **What every adapter keeps.** An item that was once given is given again the same, at the same place in the order, for as long as the backend exists. No two pieces of one account's activity have one source reference. An undoing comes after the movement it undoes. A hold is not activity. The balance of R23 is one picture with its page. These are the duties of ADR 0005 points 18, 22 and 28. How an adapter gets them from its backend is its own spec's: CH9 for Fineract, MG1 for the new core. | ADR 0005 points 18, 22 and 28 | Each adapter's own tests; R38, R39 and R42 find where one is broken |
+
+The port is shaped by what intake needs, and names nothing of a backend. That the first backend can keep it is LG6's: Fineract books a deposit, a withdrawal, an interest posting and a tax as transactions of their own (LG6 R41); a transaction has the date it was sent with and the business date on which it was booked (LG6 R11); an undoing shows in the journal as new entries, dated the transaction's date and submitted on the business date of the undoing (LG6 R34); a hold has no journal entry (LG6 R40, R41); and the balance of an account is in its summary, not beside its transactions (LG6 R61). How the Fineract adapter reads these, keeps its position safe and gets one picture is CH9's (CH roadmap, section 7, row 14).
+
+### The channel store
+
+| Id | Rule | Comes from | Kept by |
+|---|---|---|---|
+| R27 | **A feed.** An account has at most one feed, and a unique key keeps it so. A feed has the account's number and one currency, which never change. It starts at the account's first activity: it has no intake position, no entry, a last balance of zero and a serving limit of zero. There is no feed that starts partway, and no starting balance but zero. A feed is never removed. | ADR 0005 point 9; CH roadmap, section 7, row 11 | The database; tests |
+| R28 | **Starting a feed.** `Channels` has a use case that starts a feed for an account number and a currency, in one transaction of the `channels` module schema, with the system time of the `TimeProvider`. For an account that has no feed it writes one, and answers **started**. For an account that has a feed in the same currency it changes nothing, and answers **already started**: a repeat is harmless. For an account that has a feed in another currency it changes nothing, and answers **currency differs**. Text that is no account number, and a code that is no currency of R1, are refused before anything is read. Of two requests at once for one account, one writes the feed and the other is answered as a repeat. The use case does not ask a backend: `bank-api` needs none for it, and intake finds out whether the backend has the account (R40). It is offered as an operator route of `bank-api`. The route calls the use case and nothing else. | ADR 0005 point 9; ADR 0001 points 23 and 25; CH roadmap, section 7, rows 2 and 11 | Tests |
+| R29 | **A statement entry** has the fields of the table "The fields of a statement entry", under "Tables". Everything that will be served about it is copied into it when it is appended. | ADR 0005 points 11 and 24 | Tests |
+| R30 | **The entry id** is 32 hexadecimal digits in lower case, made from 16 bytes of the operating system's random number generator when the entry is appended. It is made from nothing else. A unique key over all feeds keeps it unique. Two equal ids are not expected in the life of the bank. If they happened, the page's transaction would fail, and the next run would take the page in with new ids. The form is within ADR 0006 point 50, and no client may rely on it (ADR 0006 point 18). | ADR 0005 point 6; ADR 0006 point 50 | The database; tests |
+| R31 | **The sequence number and the statement balance.** The transaction that appends an entry first takes an update lock on the feed's row (`UPDLOCK`), and reads from it the feed's last sequence number and last balance. The entry takes the next number, and its statement balance is the last balance plus its amount for a credit, or less its amount for a debit. The same transaction writes both back to the feed's row. So the first number is 1, there is no gap, and the row always holds the number and the balance of the feed's last entry. A statement balance may be negative. | ADR 0005 points 10 and 12; ADR 0002 points 8, 17 and 39 | The database (the primary key); tests |
+
+### Intake
+
+| Id | Rule | Comes from | Kept by |
+|---|---|---|---|
+| R32 | **Ticks.** Intake runs in `bank-worker` and nowhere else. The first tick is when the host has started. The next tick begins one interval after the one before it has ended. The interval is `Channels:Intake:Interval`, and is one minute when the configuration gives none. At a tick, intake reads the feeds of the store and starts one run for each, a stopped feed included, at most `Channels:Intake:MaxConcurrentRuns` at a time, which is 4 when the configuration gives none. That number is a limit on what is asked of the backend at once, not a lock. A run that fails ends neither the tick nor the host. Every wait goes through the `TimeProvider`. When the host is asked to stop, a run ends at the end of its step, or its transaction is rolled back. | ADR 0005 points 17 and 35; ADR 0001 point 23; ADR 0003 point 6 | Tests |
+| R33 | **One run for a feed at a time.** A run opens one connection and takes an exclusive application lock (`sp_getapplock`) named for the feed, owned by the session, without waiting. When the lock is not free the run ends at once and has changed nothing. Every transaction of the run is made on that connection, and R9 gives each a fresh `DbContext` on it. The lock is released when the run ends, and SQL Server releases it when the connection ends, however that happens. Runs of two feeds share no lock. | ADR 0005 point 17; ADR 0001 point 26; ADR 0002 point 23 | Tests |
+| R34 | **The steps of a run.** (1) Take the lock of R33. (2) Read the feed's intake position. (3) Ask the port for the account's activity after that position, with no transaction open. (4) Take the page in (R35). When it was not the last page, go to step 3 with the position after it. (5) With the last page, in the same transaction, make the backend balance check (R42 to R45). (6) Release the lock. Steps 4 and 5 are each one transaction, run by R9. A run has no step that undoes anything. | ADR 0005 points 18, 19, 26 and 27; ADR 0002 point 38 | Tests |
+| R35 | **Taking a page in** is one transaction in the `channels` module schema. It takes the lock of R31 and reads the feed's row. If the row's intake position is not the one the page was asked after, the feed has moved under the run: the transaction writes nothing and the run ends. Otherwise it turns each item into an entry, in the page's order (R36 to R38), appends the entries, and writes to the feed's row the position after the page, with the last number and the last balance of R31. All of it commits together or none of it does. Every entry of a page has the same system time, read once from the `TimeProvider`. | ADR 0005 points 16, 19 and 24 | Tests |
+| R36 | **A movement becomes one entry**: made from a movement, with the movement's direction, amount, booking date, value date, kind and source reference, a new entry id, and no return of. | ADR 0005 points 20 and 24; ADR 0003 point 17 | Tests |
+| R37 | **An undoing becomes one entry.** Intake finds the entry of the same feed that was made from the movement the undoing names: in the store, or earlier in the same page. The new entry is made from an undoing. Its direction is the other one. Its amount and its kind are that entry's. Its return of is that entry's entry id. Its booking date, value date and source reference are the undoing's own. A movement with a value date in the past, and an undoing, are new last entries like any other: no earlier entry, sequence number or statement balance changes. | ADR 0005 points 14, 15, 22 and 23 | Tests |
+| R38 | **Each piece of activity once.** A movement or an undoing whose source reference the feed already has is passed over when it has the same content as the entry that carries the reference: nothing is appended for it. The content of a movement is its direction, amount, booking date, value date and kind. The content of an undoing is the movement it names and its two dates. With other content, the item cannot be taken in. A unique key on the feed and the source reference stands behind this rule. | ADR 0005 points 6 and 20 | The database; tests |
+| R39 | **An item that cannot be taken in.** These are: an unreadable item (`itemUnreadable`); a movement in another currency than the feed's (`itemCurrency`); an undoing that names a source reference the feed does not have (`itemUndoesUnknown`); one that names an entry made from an undoing (`itemUndoesUndoing`); one that names a movement the feed has already undone (`itemUndoneTwice`); a source reference the feed has, with other content (`itemChanged`); and a movement that would take the statement balance past what `Money` holds (`itemBalanceRange`). When a page has such an item, nothing of the page is taken in and the position does not move. The transaction of R35 writes one thing in their place: that the feed is stopped (R44), with the reason in brackets above and the item's source reference. Intake never skips an item, and never takes in what follows one. | ADR 0005 points 19 and 21; ADR 0004 points 16 and 17 | Tests |
+| R40 | **When there is no page.** *Unreachable*: the run ends and has changed nothing. It logs one entry of level `Warning` with the account number and the port's reason. The feed is not stopped: it is only behind. *Unknown account*: the feed is stopped, with the reason `unknownAccount`, in one transaction that checks the position as R35 does. *A fault*: an exception from the port, or a page that breaks R18 or R19 (not the last, and its position has not moved; no position, when it was asked after one; an item whose source reference names another backend than the adapter's). The run ends and has changed nothing, and logs one entry of level `Error` with the exception or what was wrong. The feed is not stopped: a fault of the adapter says nothing about the money. So does a transaction that R9 gave up on, at level `Warning`. The next tick starts a new run in every case. | ADR 0005 points 26, 30 and 35 | Tests |
+| R41 | **A run that stops partway leaves nothing to undo.** The table "A run that stops" says what the store holds after a stop at each place, and what the next run does. | ADR 0005 point 26; CH roadmap, principle 3 | Tests |
+
+A run that stops (R41):
+
+| The run stops | The store then holds | The next run |
+|---|---|---|
+| Before the port has answered, or after its answer and before the page's transaction | What it held | Asks after the same position, and gets the same items, perhaps with more after them. |
+| Inside the transaction of a page | What it held: the transaction is rolled back | The same. |
+| After a page that was not the last | The page's entries, and the position after the page. The serving limit has not moved, so none of them is served. | Asks after the new position. |
+| After the last page | The entries, the position, the result of the check, and the serving limit or the stop | Finds nothing new, and checks again. |
+
+In every row the lock of R33 is free once the run's connection has ended.
+
+### The backend balance check, the serving limit and the stopped feed
+
+| Id | Rule | Comes from | Kept by |
+|---|---|---|---|
+| R42 | **The backend balance check** is made in the transaction that takes the last page in, after the page's entries, whether or not the page had any. It compares the feed's last balance with the backend's balance of R23. They agree when they are the same money. There is no tolerance. The transaction writes the result as one row: the feed, its last sequence number, the two balances and the system time. A backend balance in another currency than the feed's is no comparison: no row is written, and the feed is stopped with the reason `balanceCurrency`. | ADR 0005 points 27, 28 and 30; ADR 0004, Consequences | Tests |
+| R43 | **The serving limit.** When the check agrees, the same transaction moves the feed's serving limit to the feed's last sequence number. Nothing else moves it, and it never moves back: the database refuses a limit above the last sequence number, and no code lowers one. When the check does not agree, the limit stays, and the entries after it are in the store and are not served. | ADR 0005 point 29 | The database; tests |
+| R44 | **A stopped feed.** A feed is stopped while its row holds the instant since which it is. A run stops a feed when the check does not agree (`balanceDiffers`), when R42 finds another currency (`balanceCurrency`), when an item cannot be taken in (R39), and when the backend does not have the account (`unknownAccount`). The row holds the instant, the reason, and the item's source reference when an item was the reason. A run that finds a feed already stopped leaves the instant as it is, and writes the reason it found itself. Intake goes on running for a stopped feed, and takes in what it can. | ADR 0005 points 30 and 31 | Tests |
+| R45 | **A feed starts again** by one thing only: a check that agrees. The transaction that moves the serving limit also takes the stop off the row. No route, no operator and no other code declares a stopped feed sound. | ADR 0005 point 31 | Tests |
+| R46 | **The alert.** When a run stops a feed that was not stopped, or finds another reason than the row held, it logs one entry of level `Error`, after its transaction has committed. The entry has the account number, the reason, the item's source reference and the adapter's text when an item was the reason, and the two balances when a check did not agree. It adds 1 to the counter `mybank.channels.feed.stops`, of the meter `MyBank.Channels`, with the reason as an attribute, when the feed was not stopped before. A later run that leaves the feed stopped for the same reason logs one entry of level `Warning`. A run that starts a feed again logs one of level `Information`. The hosts send the metrics of every meter whose name begins with `MyBank.`, which is a change to SK3 R9. No message is sent to anyone. | ADR 0005 point 30; CH roadmap, section 7, row 13 | Tests |
+| R47 | **The health check `channels:feeds`.** A host that composes `Channels` has one more check in `/health`. It reads the store. It is `healthy` when no feed is stopped, `degraded` when one or more are, and `unhealthy` when the store did not answer within 5 seconds. `degraded` is a new status of a check and of the whole answer. The whole answer is `unhealthy` when a check is, and otherwise `degraded` when a check is. `/health` answers `200` when the whole is `healthy` or `degraded`, and `503` when it is `unhealthy`: a stopped feed is the feed of one account, and the host still does its work for every other. This is a change to SK3 R7 and to its wire shape. | CH roadmap, section 7, row 13; ADR 0005 point 34; SK3 R7 | Tests |
+
+### The hosts
+
+| Id | Rule | Comes from | Kept by |
+|---|---|---|---|
+| R48 | **Composing.** `BankWorker` references `Channels`, and `bank-worker` composes it: the store, intake, and the check of R47. It maps no route of `Channels`. `bank-api` composes the store, the check of R47 and the route of R28, beside the frame of CH1, and runs no intake. Each host registers `TimeProvider.System` when it composes, and that is the only place where `Channels` is given a clock. | ADR 0001 points 5, 23 and 24; ADR 0003 point 6; CH1 R13 | Architecture test (SK1 R7, SK4 R5); tests |
+| R49 | **A host with no backend.** A host gives `Channels` the implementation of the port when it composes it. No host has one to give before CH9. A `bank-worker` that has none starts, runs no tick, and logs one entry of level `Warning` that says so. Its health checks answer as R47 says. `bank-api` needs no backend for anything in CH2. | ADR 0001 points 24 and 28; CH roadmap, item CH2 | Tests |
+| R50 | **Configuration.** `Channels:Intake:Interval` is a time span as .NET reads one (`hh:mm:ss`), from 1 second to 1 hour. `Channels:Intake:MaxConcurrentRuns` is a whole number from 1 to 32. A value outside its form is a problem that names the variable. With a problem `bank-worker` does not start: it logs each, connects to nothing and exits with `2`, as SK3 R13 says. `bank-api` reads neither. | SK3 R13; CH1 R20 | Tests |
+| R51 | **The correcting entry.** An entry that corrects a fault of the store itself is appended by an operator, through an operator route, and never by a client. It is appended only to a feed that is stopped. It has a direction, an amount, a booking date and a value date that the operator gives, a text that says why, and the name of who appended it. It has no source reference, and it is marked as made from a correction. It is the next entry of the feed, by R31, and changes no earlier one. It does not start the feed again: the next check that agrees does. **CH2 builds none of this**: no route, no column and no value for it. The item that first meets a fault that needs one builds it, and changes the table by a new script. | ADR 0005 points 14 and 16; CH roadmap, section 7, row 12 | Review |
+| R52 | **Documents.** The root `README.md` says: the two settings of R50; that `bank-worker` runs no intake until a backend is configured; how an operator starts a feed; and what `degraded` means in `/health`. The documents in the table at the end of this spec are changed when it says. | CH roadmap, section 9 | Review |
+
+What these rules do not see:
+
+- **A wrong counterparty or a wrong text.** The check compares amounts (ADR 0005, "What is left open"). Two faults that cancel pass it.
+- **An adapter that breaks R26 in a way that adds up.** An item that is given again under another source reference becomes a second entry, and the check then stops the feed. An item that the adapter never gives, with a balance that leaves it out too, is seen by nobody.
+- **A feed for an account that no backend will ever have.** It is stopped with `unknownAccount` and stays so, and `channels:feeds` stays `degraded`. Nothing removes a feed. On a local machine the way out is a reset. A way to withdraw a feed that never had an entry is built when it is needed.
+- **A feed that is far behind.** A backend that is out of reach for a day stops no feed and raises no alert: the run logs a warning each tick. What the bank reports about a feed's last check that agreed is CH7's.
+- **Two movements undone at once in the database.** That one movement is undone at most once (R39) is kept by code, inside the lock of R31. No key keeps it.
+- **The growth of `channels.BackendBalanceCheck`.** Every check is a row (ADR 0005 point 30): at the interval of one minute, 1,440 rows a day for each feed, whether or not anything happened. At this bank's size that costs little. A shorter interval costs more rows.
+- **A literal that is not SQL.** R14 cannot tell, as SK4 R6 cannot. `dbo.SchemaJournal` belongs to no project by a script, and R14 does not look for it.
+- **A table that no `DbContext` maps.** R13 compares what is mapped. A table that only hand-written SQL reads is checked by R14 alone.
+- **A member of EF Core reached another way**: by reflection, or through a library. R15 finds named members, as SK4 does.
+- **What the operator route lets in.** Who may call it is the ADR's (see "What waits for the ADR on operator routes").
+
+## Domain types
+
+### In `Primitives`
+
+| Type | Holds | Keeps |
+|---|---|---|
+| `Currency` | A code and its decimal places | R1 |
+| `Money` | An amount and a `Currency` | R2, R3 |
+| `BusinessDate` | One calendar date | R4 |
+
+### In `Backends.Port`
+
+The interfaces are in the namespace `MyBank.Backends.Port`. The types they carry are in `MyBank.Backends.Port.Domain`.
+
+| Type | Holds | Keeps |
+|---|---|---|
+| `IBackendActivity` | The name of the backend, as R19 has it in a source reference. One operation: the activity of an account after a position. Its answer is an `ActivityAnswer`. | R18, R25 |
+| `IBackendBusinessDate` | One operation: the backend's business date, or unreachable. | R24, R25 |
+| `AccountNumber` | The text of an account number | R17 |
+| `IntakePosition` | The text an adapter made | R18 |
+| `SourceReference` | The backend's name and the backend's id | R19 |
+| `Movement` | What R20 lists | Its amount is above zero |
+| `Undoing` | What R21 lists | Its two source references differ |
+| `UnreadableItem` | A reason, and a source reference or none | R22 |
+| `ActivityPage` | The items, the position after them or none, and the balance when the page is the last | At most 200 items. The balance is there exactly when the page is the last. The position is none only when the page is the last and has no item |
+| `ActivityAnswer` | A page, unknown account, or unreachable with its reason | R25 |
+| `Direction` | `Credit` or `Debit` | |
+| `MovementKind` | `Ordinary`, `Interest` or `Tax` | |
+
+A type that keeps a form refuses to be made out of it: a test cannot build a movement of zero or a source reference with a space. What a page cannot keep by itself, such as a position that has not moved, is R40's.
+
+### In `Channels`
+
+The calculation of intake is domain code, in a namespace `Domain` of `Channels`. It is given values and gives values back, and reaches no database and no port (ADR 0001 point 14).
+
+| What | Given | Gives back |
+|---|---|---|
+| Taking a page in | The feed's currency, last sequence number and last balance; the page; for every source reference the page names, the entry of the feed that carries it, if there is one; for each such entry that was made from a movement, whether the feed has undone it; a new entry id for each item; the system time | The entries to append, with their sequence numbers and statement balances, and the feed's new last number and balance. Or the first item that cannot be taken in, with its reason (R36 to R39) |
+| The check | The feed's last balance and the backend's balance | Agreed, differs, or another currency (R42) |
+
+The use cases of `Channels` that reach the database are not domain code: starting a feed, a run, the transactions of R35 and R42, and the read of R47. Each is tested against a database (ADR 0001 point 15).
+
+## Tables
+
+`0002_channel_store.sql` creates three tables in `channels`. All text is matched exactly, in the binary collation. No column has a default.
+
+### `channels.Feed`
+
+One row for each feed. It is the only one of the three whose rows change.
+
+| Column | Type | Null | Holds |
+|---|---|---|---|
+| `FeedId` | `int`, `IDENTITY` | No | The store's own id for the feed. The primary key, `PK_Feed`. A gap in it means nothing. |
+| `AccountNumber` | `nvarchar(19)` | No | The account's number (R17). Unique, `UQ_Feed_AccountNumber`. |
+| `Currency` | `char(3)` | No | The feed's currency, and the currency of `LastStatementBalance`. |
+| `StartedAt` | `datetimeoffset` | No | The system time at which the feed was started. It decides nothing. |
+| `IntakePosition` | `nvarchar(200)` | Yes | The intake position, as the adapter made it. Null until the first page is taken in. |
+| `LastSequenceNumber` | `bigint` | No | The sequence number of the feed's last entry, or 0. |
+| `LastStatementBalance` | `decimal(19,4)` | No | The feed's last balance. |
+| `ServingLimit` | `bigint` | No | The serving limit, or 0. `CK_Feed_ServingLimit`: from 0 to `LastSequenceNumber`. |
+| `StoppedSince` | `datetimeoffset` | Yes | The system time at which the feed stopped. Null while it is not stopped. |
+| `StopReason` | `nvarchar(30)` | Yes | One of the reasons of R39, R42 and R44. |
+| `StopItemBackend` | `nvarchar(20)` | Yes | The backend's name in the source reference of the item that stopped the feed, when there is one. |
+| `StopItemId` | `nvarchar(100)` | Yes | The backend's id in that source reference. |
+
+`CK_Feed_Stop`: `StopReason` is there exactly when `StoppedSince` is, and the two item columns only then.
+
+### `channels.StatementEntry`
+
+One row for each statement entry. Append-only (R11). The primary key, `PK_StatementEntry`, is `FeedId` and `SequenceNumber`.
+
+| Column | Type | Null | Holds |
+|---|---|---|---|
+| `FeedId` | `int` | No | The feed. `FK_StatementEntry_Feed`. |
+| `SequenceNumber` | `bigint` | No | The sequence number, from 1 (R31). |
+| `EntryId` | `nvarchar(35)` | No | The entry id (R30). Unique over all feeds, `UQ_StatementEntry_EntryId`. |
+| `MadeFrom` | `nvarchar(10)` | No | `movement` or `undoing`. |
+| `Direction` | `nvarchar(6)` | No | `credit` or `debit`. |
+| `Amount` | `decimal(19,4)` | No | The amount, above zero. |
+| `Currency` | `char(3)` | No | The currency of `Amount` and of `StatementBalance`. It is the feed's. |
+| `StatementBalance` | `decimal(19,4)` | No | The statement balance as at this entry (R31). |
+| `BookingDate` | `date` | No | The booking date, as the backend recorded it. |
+| `ValueDate` | `date` | No | The value date, as the backend recorded it. |
+| `Kind` | `nvarchar(20)` | No | `ordinary`, `interest` or `tax`. |
+| `SourceBackend` | `nvarchar(20)` | No | The backend's name in the source reference. |
+| `SourceId` | `nvarchar(100)` | No | The backend's id in the source reference. Unique with `FeedId` and `SourceBackend`, `UQ_StatementEntry_Source`. |
+| `ReturnOf` | `nvarchar(35)` | Yes | The entry id of the entry this one returns. `FK_StatementEntry_ReturnOf` points to an entry of the same feed. |
+| `AppendedAt` | `datetimeoffset` | No | The system time at which the entry was appended. It decides nothing. |
+
+Check constraints keep the three sets of words, an amount above zero, a sequence number from 1, a return of that is not the entry itself, and a return of on every entry made from an undoing.
+
+### `channels.BackendBalanceCheck`
+
+One row for each backend balance check. Append-only (R11).
+
+| Column | Type | Null | Holds |
+|---|---|---|---|
+| `CheckId` | `bigint`, `IDENTITY` | No | The order of the checks. The primary key, `PK_BackendBalanceCheck`. A gap in it means nothing. |
+| `FeedId` | `int` | No | The feed. `FK_BackendBalanceCheck_Feed`. |
+| `SequenceNumber` | `bigint` | No | The feed's last sequence number at the check, or 0. |
+| `StatementBalance` | `decimal(19,4)` | No | The feed's last balance at the check. |
+| `BackendBalance` | `decimal(19,4)` | No | The backend's balance. |
+| `Currency` | `char(3)` | No | The currency of both. |
+| `CheckedAt` | `datetimeoffset` | No | The system time of the check. |
+
+The check agreed when the two balances are equal. No column repeats that. `IX_BackendBalanceCheck_FeedId` is over `FeedId` and `CheckId`, for the latest check of a feed.
+
+### The script
+
+```sql
+-- owner: Channels
+-- The channel store: feeds, statement entries and the results of the backend balance checks (CH2).
+
+CREATE TABLE channels.Feed
+(
+    FeedId int IDENTITY(1,1) NOT NULL,
+    AccountNumber nvarchar(19) COLLATE Latin1_General_100_BIN2 NOT NULL,
+    Currency char(3) COLLATE Latin1_General_100_BIN2 NOT NULL,
+    StartedAt datetimeoffset NOT NULL,
+    IntakePosition nvarchar(200) COLLATE Latin1_General_100_BIN2 NULL,
+    LastSequenceNumber bigint NOT NULL,
+    LastStatementBalance decimal(19,4) NOT NULL,
+    ServingLimit bigint NOT NULL,
+    StoppedSince datetimeoffset NULL,
+    StopReason nvarchar(30) COLLATE Latin1_General_100_BIN2 NULL,
+    StopItemBackend nvarchar(20) COLLATE Latin1_General_100_BIN2 NULL,
+    StopItemId nvarchar(100) COLLATE Latin1_General_100_BIN2 NULL,
+    CONSTRAINT PK_Feed PRIMARY KEY (FeedId),
+    CONSTRAINT UQ_Feed_AccountNumber UNIQUE (AccountNumber),
+    CONSTRAINT CK_Feed_LastSequenceNumber CHECK (LastSequenceNumber >= 0),
+    CONSTRAINT CK_Feed_ServingLimit CHECK (ServingLimit >= 0 AND ServingLimit <= LastSequenceNumber),
+    CONSTRAINT CK_Feed_Stop CHECK (
+        (StoppedSince IS NULL AND StopReason IS NULL AND StopItemBackend IS NULL AND StopItemId IS NULL)
+        OR (StoppedSince IS NOT NULL AND StopReason IS NOT NULL))
+);
+
+CREATE TABLE channels.StatementEntry
+(
+    FeedId int NOT NULL,
+    SequenceNumber bigint NOT NULL,
+    EntryId nvarchar(35) COLLATE Latin1_General_100_BIN2 NOT NULL,
+    MadeFrom nvarchar(10) COLLATE Latin1_General_100_BIN2 NOT NULL,
+    Direction nvarchar(6) COLLATE Latin1_General_100_BIN2 NOT NULL,
+    Amount decimal(19,4) NOT NULL,
+    Currency char(3) COLLATE Latin1_General_100_BIN2 NOT NULL,
+    StatementBalance decimal(19,4) NOT NULL,
+    BookingDate date NOT NULL,
+    ValueDate date NOT NULL,
+    Kind nvarchar(20) COLLATE Latin1_General_100_BIN2 NOT NULL,
+    SourceBackend nvarchar(20) COLLATE Latin1_General_100_BIN2 NOT NULL,
+    SourceId nvarchar(100) COLLATE Latin1_General_100_BIN2 NOT NULL,
+    ReturnOf nvarchar(35) COLLATE Latin1_General_100_BIN2 NULL,
+    AppendedAt datetimeoffset NOT NULL,
+    CONSTRAINT PK_StatementEntry PRIMARY KEY (FeedId, SequenceNumber),
+    CONSTRAINT FK_StatementEntry_Feed FOREIGN KEY (FeedId) REFERENCES channels.Feed (FeedId),
+    CONSTRAINT UQ_StatementEntry_EntryId UNIQUE (EntryId),
+    CONSTRAINT UQ_StatementEntry_FeedId_EntryId UNIQUE (FeedId, EntryId),
+    CONSTRAINT UQ_StatementEntry_Source UNIQUE (FeedId, SourceBackend, SourceId),
+    CONSTRAINT FK_StatementEntry_ReturnOf FOREIGN KEY (FeedId, ReturnOf)
+        REFERENCES channels.StatementEntry (FeedId, EntryId),
+    CONSTRAINT CK_StatementEntry_SequenceNumber CHECK (SequenceNumber >= 1),
+    CONSTRAINT CK_StatementEntry_Amount CHECK (Amount > 0),
+    CONSTRAINT CK_StatementEntry_MadeFrom CHECK (MadeFrom IN (N'movement', N'undoing')),
+    CONSTRAINT CK_StatementEntry_Direction CHECK (Direction IN (N'credit', N'debit')),
+    CONSTRAINT CK_StatementEntry_Kind CHECK (Kind IN (N'ordinary', N'interest', N'tax')),
+    CONSTRAINT CK_StatementEntry_ReturnOf CHECK (
+        (ReturnOf IS NULL OR ReturnOf <> EntryId)
+        AND (MadeFrom <> N'undoing' OR ReturnOf IS NOT NULL))
+);
+
+CREATE TABLE channels.BackendBalanceCheck
+(
+    CheckId bigint IDENTITY(1,1) NOT NULL,
+    FeedId int NOT NULL,
+    SequenceNumber bigint NOT NULL,
+    StatementBalance decimal(19,4) NOT NULL,
+    BackendBalance decimal(19,4) NOT NULL,
+    Currency char(3) COLLATE Latin1_General_100_BIN2 NOT NULL,
+    CheckedAt datetimeoffset NOT NULL,
+    CONSTRAINT PK_BackendBalanceCheck PRIMARY KEY (CheckId),
+    CONSTRAINT FK_BackendBalanceCheck_Feed FOREIGN KEY (FeedId) REFERENCES channels.Feed (FeedId),
+    CONSTRAINT CK_BackendBalanceCheck_SequenceNumber CHECK (SequenceNumber >= 0)
+);
+
+CREATE INDEX IX_BackendBalanceCheck_FeedId ON channels.BackendBalanceCheck (FeedId, CheckId);
+
+DENY UPDATE, DELETE ON channels.StatementEntry TO channels_module;
+DENY UPDATE, DELETE ON channels.BackendBalanceCheck TO channels_module;
+DENY DELETE ON channels.Feed TO channels_module;
+```
+
+`UQ_StatementEntry_FeedId_EntryId` says nothing that `UQ_StatementEntry_EntryId` does not. It is there for `FK_StatementEntry_ReturnOf` to point to, so that the database itself keeps a return of inside its feed. Neither `IDENTITY` numbers a thing that must have no gap (ADR 0002 point 17).
+
+### The fields of a statement entry
+
+ADR 0005 leaves the fields of a statement entry to this spec. These are all of them. CH2 builds the ones it can fill. The others are added as columns that may be null, by the script of the item that first fills them: their greatest lengths come from the contract change of CH3, and the form of a booking reference from CH4.
+
+| Field | Comes from | Built by |
+|---|---|---|
+| Entry id | The channel layer (R30) | CH2 |
+| Sequence number, statement balance | The channel layer (R31) | CH2 |
+| Made from: a movement or an undoing | The item | CH2. A correction is R51's. |
+| Direction, amount and currency | The movement. For an undoing, the entry it undoes, turned round | CH2 |
+| Booking date, value date | The backend, unchanged | CH2 |
+| Kind | The movement. For an undoing, the entry it undoes | CH2. What a client is shown of it is CH3's (CH roadmap, section 7, row 19). |
+| Source reference | The adapter | CH2 |
+| Return of | For an undoing, the entry it undoes. For a booking that returns an earlier one, the entry that carries the earlier booking reference (ADR 0005 point 25) | CH2 for an undoing; CH5 for a return |
+| The system time of appending | The `TimeProvider` | CH2 |
+| Booking reference | The movement | CH4 |
+| End-to-end id, counterparty name, counterparty account, reference text | The payments module, by the booking reference | CH4 and CH5 |
+| Return reason | The payments module. What an undoing shows as its reason is CH3's | CH5 |
+
+## Routes and wire shapes
+
+CH2 adds no route to the outward contract.
+
+### The health check
+
+The body of SK3 gets one more status, `degraded`, and a host that composes `Channels` one more check.
+
+```json
+{
+  "status": "degraded",
+  "checks": [
+    { "name": "database:core", "status": "healthy" },
+    { "name": "database:channels", "status": "healthy" },
+    { "name": "database:payments", "status": "healthy" },
+    { "name": "channels:feeds", "status": "degraded" }
+  ]
+}
+```
+
+| Route | Status | Body |
+|---|---|---|
+| `GET /alive` | `200` | As before. |
+| `GET /health` | `200` when no check is `unhealthy`, `503` when one is | `status`, the three checks of SK3 R8, and then `channels:feeds`. |
+
+### Starting a feed
+
+**A suggestion, until the ADR on operator routes is accepted.** The path, the bodies and the statuses below follow whatever that ADR says of every operator route, and so does who may call it. What the route does is R28.
+
+```
+POST /operator/feeds
+  { "accountNumber": "99-0001-0000045-000", "currency": "NZD" }
+```
+
+| The use case answers | The route answers |
+|---|---|
+| Started | `200`, `{ "outcome": "started" }` |
+| Already started | `200`, `{ "outcome": "alreadyStarted" }` |
+| Currency differs | An error that the same request will get again |
+| Text that is no account number, or a code that is no currency | An error that the same request will get again |
+| R9 gave up | An error that means "try again later" |
+
+The route is not part of the outward contract: the contract description does not have it, and its path does not begin with `/v<major>/`.
+
+### Configuration
+
+What CH2 adds to `bank-worker`:
+
+| Name | As an environment variable | Holds | When absent |
+|---|---|---|---|
+| `Channels:Intake:Interval` | `Channels__Intake__Interval` | The wait between two ticks (R32, R50). | `00:01:00` |
+| `Channels:Intake:MaxConcurrentRuns` | `Channels__Intake__MaxConcurrentRuns` | How many runs go on at once (R32, R50). | `4` |
+
+Both hosts already hold `ConnectionStrings:Channels` (SK3). With CH2 it is first used for more than the start-up check and a health check.
+
+## Test list
+
+Tests are in these projects.
+
+- `Primitives.Tests`, `Backends.Port.Tests`: tests of types, with no database.
+- `Platform.Tests`: tests against a test database. Where one needs a table, it uses `channels.Feed`, connected as `mybank_channels`.
+- `Channels.Tests`: the domain code of intake, with no database; and the use cases, against a test database and the canned backend, with a `TimeProvider` that the test controls. Each test starts feeds of its own, under account numbers that no other test uses (ADR 0002 point 28). A test that reads every feed of the store, as a tick and the check of R47 do, asks for a fresh database.
+- `SchemaApplicator.Tests`: the script tests.
+- `Architecture.Tests`: R14 and R15, each proved against a case made to break it, as in SK4.
+- `ServiceDefaults.Tests` and `Hosts.Tests`: the health check's new status, and the hosts.
+
+A test of a rule about amounts uses JPY and KWD as well as NZD (ADR 0004 point 41).
+
+### R1 to R4 `Currency`, `Money` and `BusinessDate`
+
+- `NZD`, `USD`, `JPY` and `KWD` each make a currency with 2, 2, 0 and 3 decimal places. `nzd`, `NZD ` with a space, `XXX`, the empty text and no text make none.
+- Two currencies made from `NZD` are equal. `NZD` and `USD` are not.
+- `10.50` NZD, `10.5` NZD and `10.5000` NZD are made, and are equal. `10.505` NZD is not made. `1050` JPY is made, and `10.5` JPY is not. `1.234` KWD is made, and `1.2345` KWD is not.
+- Zero and `-0.01` NZD are made.
+- `999999999999999.99` NZD is made. `1000000000000000.00` NZD is not. The first plus `0.01` NZD fails.
+- `10.50` plus `0.25` is `10.75`. `10.50` less `20.00` is `-9.50`. `10.50` negated is `-10.50`. `10.50` is below `10.51`.
+- `10.50` NZD plus `1.00` USD throws. So do the subtraction and the comparison. `10.50` NZD and `10.50` USD are not equal, and asking that does not throw.
+- No public member of `Money` multiplies or divides, and none converts to or from `decimal`: read from the type by reflection.
+- As text: `10.50`; `-0.01`; `0.00`, also for an amount made from `-0.00`; `1050` for JPY; `0.000` for KWD; `1234567.89` with no separator. For a log entry, `10.50 NZD`. Under a culture with a decimal comma the text is the same.
+- A business date of 2026-12-21 is written `2026-12-21`. Moved by 11 days it is 2027-01-01, and by -21 it is 2026-11-30. 2026-12-21 is before 2026-12-22.
+- 2026-02-30 makes no business date.
+- No public member of `BusinessDate` takes a `TimeProvider`, a `DateTime` or a `DateTimeOffset`: read by reflection.
+
+### R6 to R8 The `DbContext` and the mapping
+
+- A feed written with the currency `KWD` and a last balance of `1.234` is read back as that money.
+- A feed's `StartedAt` written as an instant with offset zero is read back the same. Writing one with the offset `+13:00` fails, and no row is written.
+- A statement entry's booking date of 2026-12-05 is read back as that business date.
+- A row whose `Currency` was set to `XXX` past the types, by the test's fixture as the owner login, fails when it is read. So does a row of NZD whose amount was set to `1.005`.
+- **The driver.** `1.00005`, sent as a parameter of the type `decimal(19,4)` into `LastStatementBalance`, is stored as `1.0001`. `-1.00005` is stored as `-1.0001`, and `1.00004` as `1.0000`. None is an error.
+- A connection that `Platform` opened has a lock time-out of 5000 milliseconds, read with `@@LOCK_TIMEOUT`. Opened a second time from the pool, it has it still.
+
+### R9 Running a use case again
+
+- A use case that succeeds is run once.
+- **A deadlock.** Two use cases each take an update lock on one of two feeds and then on the other, in opposite orders, held apart by the test until both have their first lock. Both end well. One of the two functions was run twice.
+- **A lock that is not granted.** A transaction of the test holds an update lock on a feed. A use case that asks for the same lock, with a time-out of 200 milliseconds, is run three times and then gives "try again later". The feed's row is as it was.
+- The same, and the test lets go of the lock after the first run: the use case ends well on its second.
+- A use case that throws an exception of its own is run once, and the exception reaches the caller.
+- A use case that failed on its first run after a write, and succeeded on its second, left one row and not two.
+
+### R10 to R12 The script, the rights and the text columns
+
+- The real scripts pass every script test. Applied to an empty database, the carried set gives the three tables, and applied again it changes nothing (SK2 R39).
+- As `mybank_channels`: a feed, a statement entry and a check are inserted. An `UPDATE` of the entry is refused with SQL Server's error 229, and so is a `DELETE` of it. The same for the check. A `DELETE` of the feed is refused. An `UPDATE` of the feed's `ServingLimit` succeeds.
+- As `mybank_payments`: a `SELECT` from `channels.StatementEntry` is refused.
+- The database refuses: a second feed for one account number; a second entry with the same feed and sequence number; an entry id that another feed's entry has; a second entry of a feed with the same source reference; an amount of zero; a `Direction` of `Credit` with a capital; a return of that names an entry of another feed; a return of that names the entry itself; an entry made from an undoing with no return of; a serving limit above the last sequence number; a stop reason with no `StoppedSince`.
+- **Text columns.** Each of these, in a script of a made-up folder, is a failure that names the script and the line: a column `varchar(10)`; `nchar(3)`; `text`; `char(2)`; `char(3)` with no collation; `char(3)` with the collation `Latin1_General_100_CI_AS_SC`.
+
+### R13 Each model against the database
+
+- The real `DbContext` of `Channels` passes.
+- The test finds that `DbContext` by itself: the list of what it found holds it.
+- Each of these is a failure that names the `DbContext`, the table and the column. Each is a `DbContext` that the test wrote, over `channels.Feed`: a column `Missing` that the table lacks; `Currency` mapped as `nvarchar(3)`; `AccountNumber` mapped as `nvarchar(20)`; `IntakePosition` mapped as not null; `LastStatementBalance` mapped as `decimal(18,2)`; a model that leaves `ServingLimit` out; a key on `AccountNumber`.
+- A `DbContext` that maps a table `channels.Nothing` is a failure.
+- A column that the mapping marks as an amount, mapped onto `LastSequenceNumber`, is a failure that names ADR 0004 point 12. So is a column marked as a currency onto `AccountNumber`.
+- **Ownership.** With a made-up script set in which `Payments` owns `channels.Feed`, the `DbContext` of `Channels` is a failure that names the table and both projects.
+- A `DbContext` with no constructor that the test can use is a failure, not a pass.
+
+### R14, R15 The architecture test
+
+- The real repository passes both.
+- A case project `Payments` with the literal `SELECT * FROM channels.StatementEntry` is a failure that names the type, the table, its owner and ADR 0002 point 33. So is `[channels].[statemententry]`, and the name as the argument of an attribute.
+- The same literal in a case project `Channels` is no failure.
+- `channels.StatementEntryArchive` and `mychannels.StatementEntry` are no failure: not whole words.
+- A case project that calls `Database.EnsureCreated()` is a failure that names the type, the member and ADR 0002 point 22. So is `EnsureDeletedAsync`, `Migrate`, and `EnsureCreated` inside a lambda.
+- A case project that calls `Database.CanConnect()` is no failure.
+
+### R17 to R25 The port's types
+
+- `99-0001-0000045-000` makes an account number. `9900010000045000`, `99-0001-0000045-00` and the text with a space after it make none.
+- A source reference `fineract` and `1234` is made. So is one whose id is `S:1234-a.b_c`. None is made from a backend's name `Fineract`, from an empty one, from one of 21 characters, from an empty id, from an id of 101 characters, or from an id with a space.
+- Two source references are equal when both parts are. `a` and `A` as ids are two.
+- A movement of `0.00` NZD is not made, and neither is one of `-1.00`.
+- An undoing whose own source reference is the one it undoes is not made.
+- A page of 201 items is not made. A page that is the last with no balance is not made, and neither is one that is not the last with a balance.
+- An intake position of 201 characters is not made, and neither is an empty one.
+- The canned backend gives the business date a test set, and unreachable when the test says so.
+
+### R27, R28 Starting a feed
+
+- For an account with no feed: the answer is started, and the store holds a feed with the account number, the currency, the test's system time, no position, a last sequence number of 0, a last balance of zero, a serving limit of 0, and no stop.
+- The same request again: already started. The feed's row is the same, `StartedAt` included.
+- The same account with `USD`: currency differs, and the row is the same.
+- `XXX` as a currency, and `9900010000045000` as an account number: refused, and the store holds no feed for them.
+- Twenty requests at once for one account: one is answered started, nineteen already started, and the store holds one feed.
+- A feed in `JPY` and one in `KWD` are started.
+
+### R29 to R31, R35, R36 Taking a page in
+
+The domain code is tested with values. The use case is tested against the database, with a run of the canned backend. Unless a test says otherwise, the feed is in NZD and the backend's balance is what its activity adds up to.
+
+- A page of a credit of `100.00`, a debit of `30.00` and a credit of `5.50` gives three entries: sequence numbers 1, 2 and 3, and statement balances `100.00`, `70.00` and `75.50`. Each has the movement's direction, amount, dates, kind and source reference, is made from a movement, and has no return of.
+- The feed's row then holds the position after the page, a last sequence number of 3 and a last balance of `75.50`.
+- A second page of a debit of `100.00` gives entry 4, with the statement balance `-24.50`.
+- **The invariants**, asserted after every test of intake that appends: the sequence numbers of a feed are 1 to n with no gap; each statement balance is the one before it plus or less the entry's amount; the feed's row holds the number and the balance of its last entry; no entry id occurs twice in the store; no source reference occurs twice in a feed.
+- An entry id is 32 hexadecimal digits in lower case, and a thousand of them are a thousand different ones.
+- The three entries of one page have the same `AppendedAt`, which is the test's system time.
+- A feed in JPY: credits of `1050` and `1` give the balances `1050` and `1051`. A feed in KWD: `1.234` and `0.001` give `1.234` and `1.235`.
+- A movement of the kind interest, and one of the kind tax, give entries of those kinds.
+- **Whole or not at all.** A page of three movements whose third breaks a key of the database, set up by the test, appends nothing, and the position does not move.
+- **The feed moved under the run.** The test moves the feed's position between the port's answer and the transaction. Nothing is appended, and the run ends.
+- An entry appended to one feed changes nothing of another feed.
+
+### R37 An undoing, and a movement dated in the past
+
+- After a credit of `100.00` (entry 1) and a debit of `30.00` (entry 2), an undoing of the credit gives entry 3: a debit of `100.00`, made from an undoing, of the kind of entry 1, with the return of of entry 1's id, the undoing's own dates and source reference, and the statement balance `-30.00`. Entries 1 and 2 are the same rows as before, byte for byte.
+- An undoing of a debit gives a credit.
+- An undoing in the same page as its movement, after it, is taken in: two entries.
+- An undoing of an interest movement gives an entry of the kind interest.
+- A movement with a booking date of 2026-12-06 and a value date of 2026-12-03, after entries with later value dates, is the feed's new last entry, with those two dates. No earlier row changed.
+- **A posting made anew**: an undoing of an interest credit of `38.00`, and then a new interest credit of `28.00`, give two entries, and the last balance is `10.00` lower than before.
+
+### R38 Each piece of activity once
+
+- **A page that arrives twice.** The canned backend gives the same three movements again after the position of their own page. The second page appends nothing, the position moves to the one it gave, and the feed has three entries.
+- A page of five movements, of which the feed has the first three, appends two.
+- An undoing that the feed already has, given again, appends nothing.
+- A movement given again with another amount cannot be taken in (R39). So with another direction, another booking date, another value date and another kind.
+- An undoing given again that names another movement cannot be taken in.
+
+### R39 An item that cannot be taken in
+
+For each case: nothing of the page is appended, the items before the bad one included; the position has not moved; the feed is stopped with the reason named, and with the item's source reference where it has one; the serving limit has not moved; and no check was written.
+
+- An unreadable item, with a source reference and without one: `itemUnreadable`.
+- A movement of `1.00` USD on a feed of NZD: `itemCurrency`.
+- An undoing that names a source reference the feed does not have: `itemUndoesUnknown`. So when the movement it names comes after it in the same page.
+- An undoing that names the source reference of an entry made from an undoing: `itemUndoesUndoing`.
+- A second undoing of one movement, with a source reference of its own: `itemUndoneTwice`.
+- A source reference the feed has, with another amount: `itemChanged`.
+- A credit that takes the balance past 15 digits: `itemBalanceRange`.
+- A page with the bad item in second place of three: the first is not appended either.
+- **It is read again.** The next run gets the same page and stops at the same item. `StoppedSince` is the instant of the first run.
+- **It is put right.** The canned backend then gives the item as a movement it can take in. The next run appends the whole page, and when its check agrees the feed is no longer stopped.
+
+### R33, R34, R40, R41 A run
+
+- **To the end.** With five pages of two movements each, one run appends ten entries, moves the position five times, and ends with one check.
+- **Nothing new.** A second run appends nothing, and writes a second check.
+- **An account with no activity.** A run appends nothing and writes one check, of zero against zero. The serving limit stays 0.
+- **Unreachable.** A run changes nothing: no entry, no check, the same position, no stop. The log has one entry of level `Warning` with the account number and the canned backend's reason.
+- **Unreachable at the third page.** Two pages are in the store and the position is after the second. No check was written, and the serving limit has not moved. The next run, with the backend back, takes in the rest and checks.
+- **Unknown account.** The feed is stopped with `unknownAccount`. A later run that gets a page whose check agrees starts it again.
+- **A fault.** Each of these changes nothing, stops no feed and logs one entry of level `Error`: the canned backend throws; a page that is not the last comes with the position it was asked after; an item's source reference names another backend.
+- **Stopped after each step** (R41). The test ends the run, by cancelling it, at each row of the table "A run that stops". After each, the store holds what the table says, the invariants hold, and a new run brings the feed to the same entries, the same balance and the same serving limit as a run that was never stopped.
+- **One run at a time.** While a run waits inside the canned backend, a second run for the same feed ends at once and has changed nothing. A run for another feed goes to its end meanwhile.
+- **The lock ends with the connection.** A run whose connection the test closes leaves a lock that the next run gets.
+- No transaction is open while the canned backend is asked: the backend, when it is called, reads the feed's row from a connection of its own, with an update lock, and is not kept waiting.
+
+### R42 to R45 The check, the serving limit and the stop
+
+- **It agrees.** After a run over three movements, the serving limit is 3. The check's row holds the feed, the sequence number 3, the two balances, both `75.50`, and the test's system time.
+- **It differs by a cent.** With a backend balance of `75.49`, the three entries are in the store, the serving limit is 0, the feed is stopped with `balanceDiffers`, and the check's row holds `75.50` and `75.49`.
+- **Stopped later.** A feed with a serving limit of 3 takes in two more entries, and the check differs. The serving limit is still 3, the last sequence number is 5, and the feed is stopped.
+- **Intake goes on for a stopped feed.** The next run takes in a sixth entry. Its check still differs: the limit is 3, `StoppedSince` is unchanged, and a third check's row is written.
+- **It starts again.** The canned backend's balance is put right. The next run's check agrees: the serving limit is 6, and the row holds no stop.
+- **The limit never moves back.** No test in the project ends with a serving limit lower than one it had.
+- **Another currency.** A backend balance in USD for a feed of NZD stops the feed with `balanceCurrency`, and writes no check's row.
+- **The reason changes.** A feed stopped with `balanceDiffers` whose next run meets an unreadable item is stopped with `itemUnreadable`, since the same instant.
+- A feed that is stopped does not stop another: a run for a second feed moves its own serving limit.
+
+### R46 The alert
+
+- A run that stops a feed logs one entry of level `Error`. For `balanceDiffers` it holds the account number, the reason and both balances, as `75.50 NZD` and `75.49 NZD`. For `itemUnreadable` it holds the source reference and the canned backend's text.
+- The counter `mybank.channels.feed.stops` went up by 1, with the reason as its attribute. The test listens to the meter `MyBank.Channels`.
+- The next run, with the same reason, logs one entry of level `Warning` and none of level `Error`. The counter is as it was.
+- A run that finds another reason logs one of level `Error`. The counter is as it was.
+- A run that starts the feed again logs one of level `Information`.
+- No entry is logged for a stop when the transaction that would have written it was rolled back.
+- In `ServiceDefaults.Tests`, with the test's OTLP endpoint: a host that records on a meter named `MyBank.Test` sends that metric, and one that records on a meter named `Other.Test` does not.
+
+### R47 The health check
+
+In `ServiceDefaults.Tests`:
+
+- With one check `degraded` and none `unhealthy`: `/health` answers `200`, the whole is `degraded`, and the check is `degraded`.
+- With one `degraded` and one `unhealthy`: `503`, and the whole is `unhealthy`.
+- With all `healthy`: as before.
+
+In `Channels.Tests`, each on a fresh database:
+
+- With no feed, and with two feeds that are not stopped, `channels:feeds` is `healthy`.
+- With one of the two stopped it is `degraded`. When that feed has started again it is `healthy`.
+- With a connection string that names a server that does not answer, it is `unhealthy`.
+
+### R32, R48 to R50 Ticks, and the hosts
+
+In `Channels.Tests`, with the work of `Channels` composed into a small host of the test's, the canned backend and the test's `TimeProvider`:
+
+- **The first tick** comes when the host has started: each of three feeds has had one run.
+- **The next tick** comes when the test has moved the time on by the interval, and not before. With an interval of 5 seconds, 4 seconds bring no run.
+- A feed started between two ticks has its first run at the next tick.
+- A stopped feed has a run at every tick.
+- **At most so many at once.** With `MaxConcurrentRuns` of 2 and five feeds whose runs wait inside the canned backend, two runs are waiting. When the test lets one go, a third begins.
+- A run that throws does not end the tick: the other feeds have their runs, and the next tick comes.
+- **Stopping.** A host asked to stop while a run waits inside the canned backend stops, and the store holds what the table of R41 says.
+- **No backend.** With no implementation of the port, the host starts, no tick comes, and the log has one entry of level `Warning` that says so.
+- **The configuration.** No problem: no value; `00:00:05`; `01:00:00`; `1`; `32`. A problem that names the variable: `00:00:00`; `01:00:01`; `soon`; `0`; `33`; `2.5`.
+
+In `Hosts.Tests`:
+
+- `bank-worker` with `Channels__Intake__Interval` of `soon` exits with `2`, and what it wrote names the variable. The connection strings named a server that does not exist.
+- `bank-worker` starts, and what it wrote says at level `Warning` that it has no backend and runs no intake. `GET /health` answers `200`, and its fourth check is `channels:feeds`, `healthy`.
+- `GET /health` of `bank-api` has the same four checks.
+- With a feed that the test's fixture marked as stopped, `GET /health` of both hosts answers `200`, with the whole `degraded`.
+- `GET /v1/accounts` answers as CH1 says for both hosts: `bank-worker` serves no contract path.
+
+### R28 The operator route
+
+Written when the ADR on operator routes is accepted, with what that ADR asks of every operator route. They include: a request that starts a feed; the same request again; another currency; a body that is no account number; and that the outward contract's frame does not answer the path.
+
+### R5, R16, R26, R51, R52
+
+No automated test of their own. R5 and R16 are for review, beside the architecture test. R26 is kept by each adapter's tests, in CH9 and MG1. R51 builds nothing. R52 is shown by hand, once, on a developer's machine:
+
+1. `dotnet run --project src/AppHost` starts the bank. The log of `bank-worker` says that it has no backend and runs no intake.
+2. `GET http://localhost:14411/health` answers `200`, with `channels:feeds` `healthy`.
+3. An operator starts a feed for `99-0001-0000045-000` in `NZD`, as the root `README.md` says. The same request again is answered as a repeat.
+4. `channels.Feed` holds one row, with no position and a serving limit of 0.
+
+## Behaviour commits
+
+Steps marked "wiring" have no logic and are exempt from test-first. The tree builds, and `dotnet test` passes, after every commit but a red one.
+
+1. **Wiring: the projects.** `Platform`, and the test projects `Primitives.Tests`, `Platform.Tests` and `Backends.Port.Tests`, with no test. The packages, and the solution.
+2. **`Currency` and `Money`** (R1 to R3). Red, then green.
+3. **`BusinessDate`** (R4). Red, then green.
+4. **The port's types** (R16 to R25). Red, then green. The two interfaces come with them, and the canned backend in `Channels.Tests`.
+5. **Text columns in a script** (R12). Red, then green.
+6. **The tables and their rights** (R10, R11). The red commit has the script without its three `DENY` lines, and the tests of R11, which fail because an update succeeds. The green commit adds the lines. A script may change until it reaches `master` (ADR 0002 point 15).
+7. **The `DbContext` and the mapping** (R6 to R8). Red, then green.
+8. **Each model against the database** (R13). Red, then green.
+9. **Running a use case again** (R9). Red, then green.
+10. **Who names a table, and who changes the schema** (R14, R15). Red, then green.
+11. **Starting a feed** (R27, R28, as a use case). Red, then green.
+12. **Taking a page in** (R29 to R31, R35, R36). The run of this step asks for one page, takes it in and ends. Red, then green.
+13. **An undoing, and a movement dated in the past** (R37). Red, then green.
+14. **Each piece of activity once** (R38). Red, then green.
+15. **An item that cannot be taken in** (R39, and the stop of R44 for it). Red, then green.
+16. **The check, the serving limit and the stop** (R42 to R45). Red, then green.
+17. **A run** (R33, R34, R40, R41). Red, then green.
+18. **The alert** (R46). `ServiceDefaults` sends the meters of the bank. Red, then green.
+19. **The health check** (R47). `degraded` in `ServiceDefaults`, and `channels:feeds` in `Channels`. Red, then green.
+20. **Ticks, and the hosts** (R32, R48 to R50). `BankWorker` references and composes `Channels`, and both hosts register the `TimeProvider`. Red, then green.
+21. **The operator route** (R28). After the ADR on operator routes. Red, then green.
+22. **Wiring: how to work** (R52). The root `README.md`, and the four steps shown by hand.
+
+Packages used: `Microsoft.EntityFrameworkCore.SqlServer` in `Platform`; `Microsoft.SqlServer.TransactSql.ScriptDom` in `Architecture.Tests`, which reads the owner of each table from the scripts as `SchemaApplicator.Tests` reads them; `Microsoft.Extensions.TimeProvider.Testing` in the test projects that control the time; and the four test packages of SK1 in each new test project. Each new one is at its latest stable release when it is first committed. `Primitives`, `Backends.Port` and `Channels` declare none.
+
+CH2 changes these documents. An `accepted` spec is changed in the same commit as the code that makes its new text true.
+
+| When | Document | Change |
+|---|---|---|
+| With this spec | [../glossary.md](../glossary.md) | New rows: "Activity", "Movement", "Undoing", "Intake run", "Alert" and "Correcting entry". |
+| With this spec | [../roadmaps/ch-channel-layer.md](../roadmaps/ch-channel-layer.md) | Section 7, rows 2 and 11 to 13: what this spec decides. The tracking table. |
+| With this spec | [../README.md](../README.md) | "Current work": the open spec, and that the ADR on operator routes comes before it is accepted. |
+| Before this spec is accepted | A new ADR, and [../adr/README.md](../adr/README.md) | Operator routes. Then R28 and "Starting a feed" in this spec, as that ADR says. |
+| When this spec is accepted | [../adr/0001-modules-and-hosts.md](../adr/0001-modules-and-hosts.md), Amendments | Point 5: `Platform` also maps a business date and an instant, and declares EF Core. Point 44: the architecture test checks the literals; the script test of ADR 0002 point 31 checks what a `DbContext` maps. |
+| When this spec is accepted | [../adr/0002-database-and-schema-management.md](../adr/0002-database-and-schema-management.md), Amendments | Point 31: what the model test compares, and the check on text columns. Point 33: the two halves, as built, and that literals are read from the assembly. Point 22: the check of R15. Point 42: three runs, and the lock time-out of 5 seconds. |
+| When this spec is accepted | [../adr/0003-clock-and-business-date.md](../adr/0003-clock-and-business-date.md), Amendments | Point 6: both hosts register `TimeProvider.System` from CH2 on. Point 14: `BusinessDate` is built. |
+| When this spec is accepted | [../adr/0004-money-currency-and-rounding.md](../adr/0004-money-currency-and-rounding.md), Amendments | Point 42: `Currency` and `Money` are built by CH2, without the reading of an amount from text. "What is left open": what the driver was seen to do. |
+| When this spec is accepted | [../adr/0005-the-channel-layer-owns-its-store.md](../adr/0005-the-channel-layer-owns-its-store.md), Amendments | Point 9: which accounts have a feed, and that one always starts at the first activity. Points 19 and 21: nothing of a page with an item that cannot be taken in is taken in, and the longer list of such items. Point 27: the check is made in the transaction of the last page. Point 30: what is kept of a stop. "What is left open": where a feed starts, the correcting entry, how an alert is raised, each as decided here. |
+| Step 5, step 8 | [sk2-schema-applicator-and-test-database.md](sk2-schema-applicator-and-test-database.md) | R37 and "What these rules do not see": text columns are checked by CH2 R12, and each model by CH2 R13. |
+| Step 10 | [sk4-code-checks-of-the-architecture-test.md](sk4-code-checks-of-the-architecture-test.md) | Summary: the check it left to the first spec with a table is CH2 R14, and R15 is beside it. |
+| Step 18, step 19 | [sk3-hosts-and-the-local-run.md](sk3-hosts-and-the-local-run.md) | R9: the meters whose name begins with `MyBank.`. R7 and "Routes and wire shapes": the status `degraded`, and `channels:feeds`. |
+| Step 20 | [sk3-hosts-and-the-local-run.md](sk3-hosts-and-the-local-run.md), [ch1-the-frame-of-the-outward-contract.md](ch1-the-frame-of-the-outward-contract.md) | SK3 R10 and CH1 R13: `BankWorker` references `Channels` and composes its work. |
+| Step 22 | Root `README.md` | What R52 lists. |
+| When CH2 lands | [../README.md](../README.md), [../roadmaps/ch-channel-layer.md](../roadmaps/ch-channel-layer.md) | "Current work", and the tracking table. |
