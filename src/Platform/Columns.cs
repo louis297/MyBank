@@ -82,6 +82,13 @@ public static class Columns
             .HasColumnType("datetimeoffset")
             .HasAnnotation(Annotation, InstantKind);
 
+    /// <summary>An instant that may be absent, as a <c>datetimeoffset</c> column that may be null.</summary>
+    public static PropertyBuilder<DateTimeOffset?> AsInstant(this PropertyBuilder<DateTimeOffset?> property) =>
+        property
+            .HasConversion(InstantConverter)
+            .HasColumnType("datetimeoffset")
+            .HasAnnotation(Annotation, InstantKind);
+
     /// <summary>The amount of money for a field that <see cref="Amount{TEntity}"/> maps, held in the currency given.</summary>
     public static decimal AmountOf(Money money, Currency currency)
     {
