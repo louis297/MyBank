@@ -8,6 +8,14 @@ namespace MyBank.Primitives;
 /// </summary>
 public sealed class Currency : IEquatable<Currency>
 {
+    private static readonly Dictionary<string, Currency> Table = new[]
+    {
+        new Currency("NZD", 2),
+        new Currency("USD", 2),
+        new Currency("JPY", 0),
+        new Currency("KWD", 3),
+    }.ToDictionary(currency => currency.Code, StringComparer.Ordinal);
+
     private Currency(string code, int decimalPlaces)
     {
         Code = code;
@@ -21,16 +29,23 @@ public sealed class Currency : IEquatable<Currency>
     public int DecimalPlaces { get; }
 
     /// <summary>The currency of the code. Throws when the code is not one of the table.</summary>
-    public static Currency FromCode(string? code) => throw new NotImplementedException();
+    public static Currency FromCode(string? code) =>
+        TryFromCode(code, out var currency)
+            ? currency
+            : throw new ArgumentException("The code is not one of a currency the bank knows.", nameof(code));
 
     /// <summary>The currency of the code, or false when the code is not one of the table.</summary>
-    public static bool TryFromCode(string? code, [NotNullWhen(true)] out Currency? currency) => throw new NotImplementedException();
+    public static bool TryFromCode(string? code, [NotNullWhen(true)] out Currency? currency)
+    {
+        currency = null;
+        return code is not null && Table.TryGetValue(code, out currency);
+    }
 
-    public bool Equals(Currency? other) => throw new NotImplementedException();
+    public bool Equals(Currency? other) => other is not null && string.Equals(Code, other.Code, StringComparison.Ordinal);
 
     public override bool Equals(object? obj) => Equals(obj as Currency);
 
-    public override int GetHashCode() => throw new NotImplementedException();
+    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Code);
 
     public override string ToString() => Code;
 
