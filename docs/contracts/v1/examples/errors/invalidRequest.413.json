@@ -1,0 +1,7 @@
+{
+  "status": 413,
+  "kind": "invalidRequest",
+  "title": "The request is not one that the contract allows.",
+  "detail": "The body is larger than the bank reads.",
+  "traceId": "0af7651916cd43dd8448eb211c80319c"
+}

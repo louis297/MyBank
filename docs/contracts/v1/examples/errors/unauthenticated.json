@@ -1,0 +1,6 @@
+{
+  "status": 401,
+  "kind": "unauthenticated",
+  "title": "No credential that the bank accepts.",
+  "traceId": "0af7651916cd43dd8448eb211c80319c"
+}

@@ -23,6 +23,8 @@ related:
   - docs/features/lg3-the-generator.md
   - docs/features/lg4-advancing-the-business-date.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
+  - docs/features/ch1-the-frame-of-the-outward-contract.md
+  - docs/contracts/README.md
 ---
 
 # CH: Channel layer
@@ -271,10 +273,10 @@ CH1 to CH8 keep the numbers and the subjects that the ADRs name them by. CH9 is 
 | 4 | **Where the corporate customer's record is built.** ADR 0005 point 2 leaves the corporate customer, its credential and the accounts it may use to CH7. The feed needs to know whose account is whose, and a payment instruction needs the channel layer's id for the corporate customer (ADR 0005 point 3). So CH3 builds the record and binds the stand-in credential to it. CH7 changes how a credential is presented and checked, and adds issuing, replacing and withdrawing. | Decided 2026-12-21. ADR 0005 is amended with the CH3 spec. |
 | 5 | **What LG left** (LG roadmap, section 7, row 19). (a) The behaviour checks that assert less than their rule are made whole, and (b) `restore` refuses a manifest that names a dump twice. Both are changes under `legacy/`, made under the LG specs as they stand, test-first, and run once against a real Fineract. They are done before the CH9 spec is accepted, because CH9 is where the bank first relies on them. (c) The Fineract adapter is bound by LG6 R54 to R64, and R65 is for MG8: the CH9 and CH4 specs cite the rules themselves. | Decided 2026-12-21. |
 | 6 | **The reference consumer** ([README.md](README.md), section 7, question 2). Suggestion: build it in CH3, as code of `Contract.Tests`. It pulls by cursor, keeps every entry, never parses a cursor, sends an instruction again with the same id, and checks what a consumer relies on. The contract tests of ADR 0005 point 58 are then written with it, and the closing demo runs it from step 1 to step 12. CO4 and CX need it in any case. | Open. Decide in CH3. |
-| 7 | **CH1's small choices.** The name of the version header: suggestion, `MyBank-Contract-Version`. The stand-in for a credential: suggestion, a secret in the `Authorization` header with the scheme `Bearer`, which keeps ADR 0006 point 64. How an example file is named. The tool that checks a response against an OpenAPI 3.1 description. | Open. Decide in CH1. |
-| 8 | **A check for breaking changes** (ADR 0006, "What is left open"). Suggestion: CH1 adds one that compares the description with that of the last landed version. Below `1.0.0` it reports and does not fail. | Open. Decide in CH1. |
-| 9 | **How an account is named on the wire, and which characters a text may hold.** Suggestion: the account number in its one spelling, with hyphens, and no other spelling accepted. A name with a macron must pass. | Open. Decide in CH1. |
-| 10 | **Whether the frame has a route.** With no route, the contract tests of CH1 can show `unauthenticated` and `unknownRoute`, and no result at all. Suggestion: no route. A result is first shown by CH3. | Open. Decide in CH1. |
+| 7 | **CH1's small choices.** The name of the version header: suggestion, `MyBank-Contract-Version`. The stand-in for a credential: suggestion, a secret in the `Authorization` header with the scheme `Bearer`, which keeps ADR 0006 point 64. How an example file is named. The tool that checks a response against an OpenAPI 3.1 description. | Decided in the CH1 spec: the header is `MyBank-Contract-Version` (CH1 R17); the stand-in is a secret under the scheme `Bearer`, held in the configuration of `bank-api` (CH1 R19 and R20); an example is named by its route's `operationId` and a case, or by its error kind (CH1 R10); the tools are `Microsoft.OpenApi.YamlReader` and `LateApexEarlySpeed.Json.Schema` (CH1 R26). |
+| 8 | **A check for breaking changes** (ADR 0006, "What is left open"). Suggestion: CH1 adds one that compares the description with that of the last landed version. Below `1.0.0` it reports and does not fail. | Decided in the CH1 spec: not in CH1. Below `1.0.0` a breaking change is allowed, and before CH3 there is no landed version to compare with. The item that takes the contract to `1.0.0` builds the check, or says why not. |
+| 9 | **How an account is named on the wire, and which characters a text may hold.** Suggestion: the account number in its one spelling, with hyphens, and no other spelling accepted. A name with a macron must pass. | Decided in the CH1 spec: as suggested, in the schemas `AccountNumber` and `Text` of the contract description (CH1 R8). A text holds any character of any script but a control character, a line or paragraph separator, U+FFFE and U+FFFF. |
+| 10 | **Whether the frame has a route.** With no route, the contract tests of CH1 can show `unauthenticated` and `unknownRoute`, and no result at all. Suggestion: no route. A result is first shown by CH3. | Decided in the CH1 spec: no route (CH1 R27). |
 | 11 | **Where a feed starts.** Suggestion: at the account's first activity, with a starting balance of zero, always. A feed that starts partway is not built (ADR 0005, "What is left open"). So the first entries of a corporate account's feed are the baseline's deposits and withdrawals. | Open. Decide in CH2. |
 | 12 | **The entry that corrects a fault of the store** (ADR 0005 points 14 and 16). Suggestion: CH2 says what it would be and builds none. It is built when a fault needs one. | Open. Decide in CH2. |
 | 13 | **How an alert is raised.** Suggestion: a log entry and a metric when a feed stops, and the host's health check degraded while one is stopped. No message is sent to anyone. CH7 adds what the bank reports for each feed. | Open. Decide in CH2. |
@@ -312,7 +314,7 @@ A spec is written when the item before it is close to landed. The CH1 spec is wr
 
 | Item | Spec | State |
 |---|---|---|
-| CH1 The frame of the outward contract | | Not started |
+| CH1 The frame of the outward contract | [ch1-the-frame-of-the-outward-contract.md](../features/ch1-the-frame-of-the-outward-contract.md), `review` | Spec draft |
 | CH2 The channel store, the backend port and intake | | Not started |
 | CH9 The Fineract adapter: reading | | Not started |
 | CH3 The statement feed | | Not started |
