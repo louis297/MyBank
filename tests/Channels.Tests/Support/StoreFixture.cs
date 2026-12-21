@@ -23,6 +23,21 @@ internal static class StoreFixture
         return await context.Feeds.AsNoTracking().SingleOrDefaultAsync(feed => feed.AccountNumber == account);
     }
 
+    public static async Task<FeedRecord> FeedById(string connectionString, int feedId)
+    {
+        await using var context = Contexts(connectionString).Create();
+        return await context.Feeds.AsNoTracking().SingleAsync(feed => feed.FeedId == feedId);
+    }
+
+    /// <summary>Starts a feed for a new account, and gives back its account number and its id.</summary>
+    public static async Task<(string Account, int FeedId)> StartedFeed(string connectionString, string currency = "NZD")
+    {
+        var account = Account();
+        await new Feeds.FeedStarting(Contexts(connectionString), new Microsoft.Extensions.Time.Testing.FakeTimeProvider(Now))
+            .Start(account, currency, "test", CancellationToken.None);
+        return (account, (await Feed(connectionString, account))!.FeedId);
+    }
+
     public static async Task<IReadOnlyList<StatementEntryRecord>> Entries(string connectionString, int feedId)
     {
         await using var context = Contexts(connectionString).Create();
