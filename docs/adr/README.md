@@ -36,9 +36,9 @@ A row gets its file link and its status when the ADR is first committed.
 
 ## Still to be written
 
-None is decided. An ADR is written when a roadmap meets a direction or a rule that more than one roadmap relies on.
+One: operator routes. How one is named and described, who may call it, which project holds its code. The CH roadmap decided on it ([../roadmaps/ch-channel-layer.md](../roadmaps/ch-channel-layer.md), section 7, row 2). It is written before the first spec that adds an operator route is accepted.
 
-One is proposed, by the CH roadmap ([../roadmaps/ch-channel-layer.md](../roadmaps/ch-channel-layer.md), section 7, row 2): operator routes. If the user agrees, it is written before the first spec that adds an operator route is accepted.
+Beyond that, an ADR is written when a roadmap meets a direction or a rule that more than one roadmap relies on.
 
 One change is expected already, as an amendment and not as a new ADR: the projects for products, accrual, interest payment, tax and EOD, when the Products and EOD roadmap is written (ADR 0001 point 22).
 
