@@ -1,3 +1,5 @@
+using System.Globalization;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MyBank.Backends.Port;
@@ -35,8 +37,10 @@ public enum RunEnd
 }
 
 /// <summary>
-/// One run of intake over one feed (CH2 R34 and R35): it asks the port for the account's activity after the feed's
-/// intake position, with no transaction open, and takes each page in, in one transaction of its own.
+/// One run of intake over one feed (CH2 R33, R34 and R40). It opens one connection and takes the feed's application lock
+/// on it, without waiting. It asks the port for the account's activity after the feed's intake position, with no
+/// transaction open, and takes each page in, in one transaction of its own on that connection, until the last page,
+/// whose transaction also makes the backend balance check. A run has no step that undoes anything.
 /// </summary>
 public sealed class IntakeRun(
     ModuleContexts<ChannelsDbContext> contexts,
@@ -45,38 +49,170 @@ public sealed class IntakeRun(
     ILogger<IntakeRun> logger,
     Func<string>? newEntryId = null)
 {
-    private readonly ILogger<IntakeRun> _logger = logger;
     private readonly Func<string> _newEntryId = newEntryId ?? EntryIds.New;
 
     /// <summary>The name of the application lock of a feed's runs (R33).</summary>
-    public static string LockName(int feedId) => throw new NotImplementedException();
+    public static string LockName(int feedId) => string.Create(CultureInfo.InvariantCulture, $"MyBank.Channels.Feed.{feedId}");
 
     public async Task<RunEnd> Run(int feedId, CancellationToken cancellationToken)
     {
+        await using var connection = await contexts.OpenConnection(cancellationToken);
+        if (!await TakeLock(connection, feedId, cancellationToken))
+        {
+            return RunEnd.Busy;
+        }
+
+        try
+        {
+            return await RunLocked(contexts.On(connection), feedId, cancellationToken);
+        }
+        finally
+        {
+            await ReleaseLock(connection, feedId);
+        }
+    }
+
+    private async Task<RunEnd> RunLocked(ModuleContexts<ChannelsDbContext> held, int feedId, CancellationToken cancellationToken)
+    {
         FeedRecord feed;
-        await using (var context = contexts.Create())
+        await using (var context = held.Create())
         {
             feed = await context.Feeds.AsNoTracking().SingleAsync(row => row.FeedId == feedId, cancellationToken);
         }
 
         var account = AccountNumber.Of(feed.AccountNumber);
         var position = feed.IntakePosition is null ? null : IntakePosition.Of(feed.IntakePosition);
-        var answer = await backend.ActivityAfter(account, position, cancellationToken);
-        if (answer is not ActivityAnswer.Found found)
+        while (true)
         {
-            return RunEnd.Done;
+            cancellationToken.ThrowIfCancellationRequested();
+            ActivityAnswer answer;
+            try
+            {
+                answer = await backend.ActivityAfter(account, position, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception error)
+            {
+                logger.LogError(error, "The backend {Backend} failed while asked for the activity of {Account}.", backend.Name, account.Text);
+                return RunEnd.Fault;
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            switch (answer)
+            {
+                case ActivityAnswer.Unreachable unreachable:
+                    logger.LogWarning(
+                        "The backend {Backend} could not be reached for the activity of {Account}: {Reason}. The feed is behind, not stopped.",
+                        backend.Name, account.Text, unreachable.Reason);
+                    return RunEnd.Unreachable;
+
+                case ActivityAnswer.UnknownAccount:
+                    return Ended(await held.Run((context, token) => StopUnknown(context, feedId, position, token), cancellationToken), account);
+
+                case ActivityAnswer.Found found:
+                    if (Broken(found.Page, position) is { } problem)
+                    {
+                        logger.LogError("The backend {Backend} gave a page for {Account} that breaks the port: {Problem}.", backend.Name, account.Text, problem);
+                        return RunEnd.Fault;
+                    }
+
+                    var end = Ended(await held.Run((context, token) => TakeIn(context, feedId, position, found.Page, token), cancellationToken), account);
+                    if (end != RunEnd.Done || found.Page.IsLast)
+                    {
+                        return end;
+                    }
+
+                    position = found.Page.Position;
+                    break;
+
+                default:
+                    throw new InvalidOperationException($"The port gave an answer of the kind {answer.GetType().Name}.");
+            }
+        }
+    }
+
+    /// <summary>The end of a transaction of the run, or "try again later" when R9 gave up on it.</summary>
+    private RunEnd Ended(UseCaseOutcome<RunEnd> outcome, AccountNumber account)
+    {
+        if (outcome is UseCaseOutcome<RunEnd>.Done done)
+        {
+            return done.Value;
         }
 
-        var outcome = await contexts.Run((context, token) => TakeIn(context, feedId, position, found.Page, token), cancellationToken);
-        return outcome is UseCaseOutcome<RunEnd>.Done done ? done.Value : RunEnd.Done;
+        logger.LogWarning("A transaction of intake for {Account} was not granted its locks three times. The next tick tries again.", account.Text);
+        return RunEnd.TryAgainLater;
+    }
+
+    /// <summary>What makes a page break R18 or R19, or null when it keeps them.</summary>
+    private string? Broken(ActivityPage page, IntakePosition? askedAfter)
+    {
+        if (!page.IsLast && page.Position is not null && page.Position.Equals(askedAfter))
+        {
+            return $"a page that is not the last has the position it was asked after, {askedAfter}";
+        }
+
+        if (page.Position is null && askedAfter is not null)
+        {
+            return $"a page has no position, and was asked after {askedAfter}";
+        }
+
+        return page.Items.Select(item => item.Source).OfType<SourceReference>().FirstOrDefault(source => source.Backend != backend.Name) is { } foreign
+            ? $"the item {foreign} names another backend than {backend.Name}"
+            : null;
+    }
+
+    /// <summary>Stops the feed of an account the backend does not have (R40), when the feed has not moved.</summary>
+    private async Task<RunEnd> StopUnknown(ChannelsDbContext context, int feedId, IntakePosition? askedAfter, CancellationToken cancellationToken)
+    {
+        var feed = await LockedFeed(context, feedId, cancellationToken);
+        if (!string.Equals(feed.IntakePosition, askedAfter?.Text, StringComparison.Ordinal))
+        {
+            return RunEnd.FeedMoved;
+        }
+
+        Stop(feed, Reasons.UnknownAccount, item: null, time.GetUtcNow());
+        await context.SaveChangesAsync(cancellationToken);
+        return RunEnd.Stopped;
+    }
+
+    private static Task<FeedRecord> LockedFeed(ChannelsDbContext context, int feedId, CancellationToken cancellationToken) =>
+        context.Feeds.FromSql($"SELECT * FROM channels.Feed WITH (UPDLOCK) WHERE FeedId = {feedId}").SingleAsync(cancellationToken);
+
+    /// <summary>Takes the feed's lock, owned by the session, without waiting (R33).</summary>
+    private static async Task<bool> TakeLock(SqlConnection connection, int feedId, CancellationToken cancellationToken)
+    {
+        await using var command = new SqlCommand(
+            "DECLARE @result int; EXEC @result = sp_getapplock @Resource = @name, @LockMode = N'Exclusive', @LockOwner = N'Session', @LockTimeout = 0; SELECT @result;",
+            connection);
+        command.Parameters.AddWithValue("@name", LockName(feedId));
+        return (int)(await command.ExecuteScalarAsync(cancellationToken))! >= 0;
+    }
+
+    /// <summary>
+    /// Lets the feed's lock go. When that fails, the connection is taken out of the pool, so that SQL Server ends its
+    /// session and the lock with it.
+    /// </summary>
+    private static async Task ReleaseLock(SqlConnection connection, int feedId)
+    {
+        try
+        {
+            await using var command = new SqlCommand("EXEC sp_releaseapplock @Resource = @name, @LockOwner = N'Session';", connection);
+            command.Parameters.AddWithValue("@name", LockName(feedId));
+            await command.ExecuteNonQueryAsync(CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            SqlConnection.ClearPool(connection);
+        }
     }
 
     /// <summary>The transaction of one page (R35).</summary>
     private async Task<RunEnd> TakeIn(ChannelsDbContext context, int feedId, IntakePosition? askedAfter, ActivityPage page, CancellationToken cancellationToken)
     {
-        var feed = await context.Feeds
-            .FromSql($"SELECT * FROM channels.Feed WITH (UPDLOCK) WHERE FeedId = {feedId}")
-            .SingleAsync(cancellationToken);
+        var feed = await LockedFeed(context, feedId, cancellationToken);
         if (!string.Equals(feed.IntakePosition, askedAfter?.Text, StringComparison.Ordinal))
         {
             return RunEnd.FeedMoved;

@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,9 +9,27 @@ namespace MyBank.Platform;
 /// transaction, again from its start when SQL Server ends it as the victim of a deadlock (1205) or a lock is not
 /// granted in time (1222), at most three times in all (ADR 0002 point 42, CH2 R9).
 /// </summary>
-public sealed class ModuleContexts<TContext>(string connectionString, Func<DbContextOptions<TContext>, TContext> make, TimeSpan? lockTimeout = null)
+public sealed class ModuleContexts<TContext>
     where TContext : DbContext
 {
+    private readonly string _connectionString;
+    private readonly Func<DbContextOptions<TContext>, TContext> _make;
+    private readonly TimeSpan? _lockTimeout;
+    private readonly DbConnection? _connection;
+
+    public ModuleContexts(string connectionString, Func<DbContextOptions<TContext>, TContext> make, TimeSpan? lockTimeout = null)
+        : this(connectionString, make, lockTimeout, connection: null)
+    {
+    }
+
+    private ModuleContexts(string connectionString, Func<DbContextOptions<TContext>, TContext> make, TimeSpan? lockTimeout, DbConnection? connection)
+    {
+        _connectionString = connectionString;
+        _make = make;
+        _lockTimeout = lockTimeout;
+        _connection = connection;
+    }
+
     /// <summary>How many times a use case is run at most.</summary>
     public const int Runs = 3;
 
@@ -18,13 +37,29 @@ public sealed class ModuleContexts<TContext>(string connectionString, Func<DbCon
     private const int LockNotGranted = 1222;
 
     /// <summary>A fresh context, for a read that needs no transaction of its own.</summary>
-    public TContext Create() => make(ModuleDatabase.Options<TContext>(connectionString, lockTimeout));
+    public TContext Create() => _make(_connection is null
+        ? ModuleDatabase.Options<TContext>(_connectionString, _lockTimeout)
+        : ModuleDatabase.Options<TContext>(_connection, _lockTimeout));
 
     /// <summary>A connection of the module, opened, with the lock time-out set (R6). The caller owns it.</summary>
-    public Task<SqlConnection> OpenConnection(CancellationToken cancellationToken) => throw new NotImplementedException();
+    public async Task<SqlConnection> OpenConnection(CancellationToken cancellationToken)
+    {
+        var connection = new SqlConnection(_connectionString);
+        try
+        {
+            await connection.OpenAsync(cancellationToken);
+            await new LockTimeoutInterceptor(_lockTimeout ?? ModuleDatabase.LockTimeout).SetOn(connection, cancellationToken);
+            return connection;
+        }
+        catch
+        {
+            await connection.DisposeAsync();
+            throw;
+        }
+    }
 
     /// <summary>The contexts of the module on a connection the caller holds: every context and every run of a use case is made on it.</summary>
-    public ModuleContexts<TContext> On(System.Data.Common.DbConnection connection) => throw new NotImplementedException();
+    public ModuleContexts<TContext> On(DbConnection connection) => new(_connectionString, _make, _lockTimeout, connection);
 
     /// <summary>
     /// Runs the use case with a fresh context, in one transaction that commits when it ends. Any failure but the two
