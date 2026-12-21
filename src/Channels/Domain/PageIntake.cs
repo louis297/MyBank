@@ -75,6 +75,27 @@ public static class PageIntake
         IReadOnlyList<ActivityItem> items,
         IReadOnlyDictionary<SourceReference, KnownEntry> known,
         IReadOnlyList<string> entryIds,
-        DateTimeOffset appendedAt) =>
-        throw new NotImplementedException();
+        DateTimeOffset appendedAt)
+    {
+        var entries = new List<NewEntry>();
+        var sequenceNumber = feed.LastSequenceNumber;
+        var balance = feed.LastBalance;
+        for (var at = 0; at < items.Count; at++)
+        {
+            switch (items[at])
+            {
+                case Movement movement:
+                    balance = movement.Direction == Direction.Credit ? balance + movement.Amount : balance - movement.Amount;
+                    sequenceNumber++;
+                    entries.Add(new NewEntry(
+                        sequenceNumber, entryIds[at], EntryOrigin.Movement, movement.Direction, movement.Amount, balance,
+                        movement.BookingDate, movement.ValueDate, movement.Kind, movement.Source, ReturnOf: null, appendedAt));
+                    break;
+                default:
+                    throw new NotImplementedException();
+            }
+        }
+
+        return new PageIntakeResult.Taken(entries, sequenceNumber, balance);
+    }
 }

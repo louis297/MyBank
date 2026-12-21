@@ -1,5 +1,8 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MyBank.Backends.Port;
+using MyBank.Backends.Port.Domain;
+using MyBank.Channels.Domain;
 using MyBank.Channels.Store;
 using MyBank.Platform;
 
@@ -26,11 +29,77 @@ public sealed class IntakeRun(
     ILogger<IntakeRun> logger,
     Func<string>? newEntryId = null)
 {
-    private readonly ModuleContexts<ChannelsDbContext> _contexts = contexts;
-    private readonly IBackendActivity _backend = backend;
-    private readonly TimeProvider _time = time;
     private readonly ILogger<IntakeRun> _logger = logger;
     private readonly Func<string> _newEntryId = newEntryId ?? EntryIds.New;
 
-    public Task<RunEnd> Run(int feedId, CancellationToken cancellationToken) => throw new NotImplementedException();
+    public async Task<RunEnd> Run(int feedId, CancellationToken cancellationToken)
+    {
+        FeedRecord feed;
+        await using (var context = contexts.Create())
+        {
+            feed = await context.Feeds.AsNoTracking().SingleAsync(row => row.FeedId == feedId, cancellationToken);
+        }
+
+        var account = AccountNumber.Of(feed.AccountNumber);
+        var position = feed.IntakePosition is null ? null : IntakePosition.Of(feed.IntakePosition);
+        var answer = await backend.ActivityAfter(account, position, cancellationToken);
+        if (answer is not ActivityAnswer.Found found)
+        {
+            return RunEnd.Done;
+        }
+
+        var outcome = await contexts.Run((context, token) => TakeIn(context, feedId, position, found.Page, token), cancellationToken);
+        return outcome is UseCaseOutcome<RunEnd>.Done done ? done.Value : RunEnd.Done;
+    }
+
+    /// <summary>The transaction of one page (R35).</summary>
+    private async Task<RunEnd> TakeIn(ChannelsDbContext context, int feedId, IntakePosition? askedAfter, ActivityPage page, CancellationToken cancellationToken)
+    {
+        var feed = await context.Feeds
+            .FromSql($"SELECT * FROM channels.Feed WITH (UPDLOCK) WHERE FeedId = {feedId}")
+            .SingleAsync(cancellationToken);
+        if (!string.Equals(feed.IntakePosition, askedAfter?.Text, StringComparison.Ordinal))
+        {
+            return RunEnd.FeedMoved;
+        }
+
+        var ids = page.Items.Select(_ => _newEntryId()).ToList();
+        var now = time.GetUtcNow();
+        var result = PageIntake.TakeIn(
+            new FeedState(feed.Currency, feed.LastSequenceNumber, feed.LastStatementBalance),
+            page.Items,
+            new Dictionary<SourceReference, KnownEntry>(),
+            ids,
+            now);
+        var taken = (PageIntakeResult.Taken)result;
+        foreach (var entry in taken.Entries)
+        {
+            context.StatementEntries.Add(Record(feedId, feed, entry));
+        }
+
+        feed.IntakePosition = page.Position?.Text ?? feed.IntakePosition;
+        feed.LastSequenceNumber = taken.LastSequenceNumber;
+        feed.LastStatementBalance = taken.LastBalance;
+        await context.SaveChangesAsync(cancellationToken);
+        return RunEnd.Done;
+    }
+
+    private static StatementEntryRecord Record(int feedId, FeedRecord feed, NewEntry entry) => new()
+    {
+        FeedId = feedId,
+        SequenceNumber = entry.SequenceNumber,
+        EntryId = entry.EntryId,
+        MadeFrom = StoreWords.Of(entry.MadeFrom),
+        Direction = StoreWords.Of(entry.Direction),
+        Currency = feed.Currency,
+        Amount = entry.Amount,
+        StatementBalance = entry.StatementBalance,
+        BookingDate = entry.BookingDate,
+        ValueDate = entry.ValueDate,
+        Kind = StoreWords.Of(entry.Kind),
+        SourceBackend = entry.Source.Backend,
+        SourceId = entry.Source.Id,
+        ReturnOf = entry.ReturnOf,
+        AppendedAt = entry.AppendedAt,
+    };
 }
