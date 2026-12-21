@@ -28,6 +28,9 @@ public sealed class CannedBackend(string name = CannedBackend.DefaultName) : IBa
     public CannedAccount Account(string number, string currency = "NZD") =>
         _accounts.GetOrAdd(number, _ => new CannedAccount(Name, Currency.FromCode(currency)));
 
+    /// <summary>How many reads all its accounts were asked.</summary>
+    public int Calls() => _accounts.Values.Sum(account => account.Calls);
+
     public Task<ActivityAnswer> ActivityAfter(AccountNumber account, IntakePosition? position, CancellationToken cancellationToken) =>
         _accounts.TryGetValue(account.Text, out var found)
             ? found.Answer(position, cancellationToken)

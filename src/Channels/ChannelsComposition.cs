@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using MyBank.Backends.Port;
 using MyBank.Channels.Frame;
 using MyBank.Channels.Health;
 using MyBank.Channels.Store;
@@ -39,6 +40,13 @@ public static class ChannelsComposition
             timeout: FeedsHealthCheck.Limit));
         return services;
     }
+
+    /// <summary>
+    /// Adds intake (CH2 R32 and R49) with the backend the host gives it, or none: bank-worker's scheduled work. The
+    /// host has checked the settings (R50) and registers the clock.
+    /// </summary>
+    public static IServiceCollection AddChannelsIntake(this IServiceCollection services, IConfiguration configuration, IBackendActivity? backend) =>
+        throw new NotImplementedException();
 
     /// <summary>
     /// Serves every contract path through the frame, and leaves every other path alone (CH1 R14). With no stand-in

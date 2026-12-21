@@ -35,7 +35,7 @@ public sealed class HostTests(string host)
         using var alive = await process.Client.GetAsync("/alive");
 
         Assert.That(health.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(await CheckNames(health), Is.EqualTo(new[] { "database:core", "database:channels", "database:payments" }));
+        Assert.That(await CheckNames(health), Is.EqualTo(new[] { "database:core", "database:channels", "database:payments", "channels:feeds" }));
         Assert.That(alive.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(process.Output, Does.Contain("schema journal matches").IgnoreCase);
         Assert.That(process.Output, Does.Contain($"{ScriptSet.Carried.Count} script"));
@@ -212,7 +212,7 @@ public sealed class HostTests(string host)
     }
 
     [Test]
-    public async Task When_the_database_goes_away_health_answers_503_with_three_unhealthy_checks_and_alive_200()
+    public async Task When_the_database_goes_away_health_answers_503_with_four_unhealthy_checks_and_alive_200()
     {
         var database = await TestRun.FreshDatabase();
         await using var process = Start(Variables(database));
@@ -226,9 +226,28 @@ public sealed class HostTests(string host)
         using var body = JsonDocument.Parse(await health.Content.ReadAsStringAsync());
         Assert.That(
             body.RootElement.GetProperty("checks").EnumerateArray().Select(check => check.GetProperty("status").GetString()),
-            Is.EqualTo(new[] { "unhealthy", "unhealthy", "unhealthy" }));
+            Is.EqualTo(new[] { "unhealthy", "unhealthy", "unhealthy", "unhealthy" }));
         Assert.That(alive.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         AssertNoSecrets(process, database);
+    }
+
+    [Test]
+    public async Task With_a_stopped_feed_health_answers_200_and_the_whole_is_degraded()
+    {
+        await using var database = await TestRun.FreshDatabase();
+        await Execute(
+            database.Channels,
+            "INSERT INTO channels.Feed (AccountNumber, Currency, StartedAt, StartedBy, LastSequenceNumber, LastStatementBalance, ServingLimit, StoppedSince, StopReason) " +
+            "VALUES (N'99-0001-0000045-000', 'NZD', '2026-12-22T00:00:00+00:00', N'test', 0, 0, 0, '2026-12-22T00:00:00+00:00', N'balanceDiffers')");
+        await using var process = Start(Variables(database));
+        Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
+
+        using var health = await process.Client.GetAsync("/health");
+
+        Assert.That(health.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        using var body = JsonDocument.Parse(await health.Content.ReadAsStringAsync());
+        Assert.That(body.RootElement.GetProperty("status").GetString(), Is.EqualTo("degraded"));
+        Assert.That(body.RootElement.GetProperty("checks")[3].GetProperty("status").GetString(), Is.EqualTo("degraded"));
     }
 
     private HostProcess Start(IReadOnlyDictionary<string, string> variables) =>
