@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace MyBank.Platform;
@@ -13,6 +14,9 @@ public sealed class ModuleContexts<TContext>(string connectionString, Func<DbCon
     /// <summary>How many times a use case is run at most.</summary>
     public const int Runs = 3;
 
+    private const int Deadlock = 1205;
+    private const int LockNotGranted = 1222;
+
     /// <summary>A fresh context, for a read that needs no transaction of its own.</summary>
     public TContext Create() => make(ModuleDatabase.Options<TContext>(connectionString, lockTimeout));
 
@@ -20,6 +24,37 @@ public sealed class ModuleContexts<TContext>(string connectionString, Func<DbCon
     /// Runs the use case with a fresh context, in one transaction that commits when it ends. Any failure but the two
     /// above reaches the caller as it is, and nothing is run again.
     /// </summary>
-    public Task<UseCaseOutcome<T>> Run<T>(Func<TContext, CancellationToken, Task<T>> useCase, CancellationToken cancellationToken) =>
-        throw new NotImplementedException();
+    public async Task<UseCaseOutcome<T>> Run<T>(Func<TContext, CancellationToken, Task<T>> useCase, CancellationToken cancellationToken)
+    {
+        for (var run = 1; run <= Runs; run++)
+        {
+            try
+            {
+                await using var context = Create();
+                await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+                var value = await useCase(context, cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return new UseCaseOutcome<T>.Done(value);
+            }
+            catch (Exception error) when (LostALock(error))
+            {
+            }
+        }
+
+        return new UseCaseOutcome<T>.TryAgainLater();
+    }
+
+    /// <summary>The numbers of SQL Server's errors after which a use case is run again.</summary>
+    public static bool LostALock(Exception error)
+    {
+        for (var at = error; at is not null; at = at.InnerException)
+        {
+            if (at is SqlException { Number: Deadlock or LockNotGranted })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }
