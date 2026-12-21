@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What every module shares and that holds no business rule (ADR 0001 point 5, CH2 R5). -->
+  <ItemGroup>
+    <ProjectReference Include="../Primitives/MyBank.Primitives.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+  </ItemGroup>
+
+</Project>
