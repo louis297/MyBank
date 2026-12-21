@@ -3,7 +3,7 @@ title: "CH2: The channel store, the backend port and intake"
 status: draft
 language: en
 created: 2026-12-21
-updated: 2026-12-21
+updated: 2026-12-22
 related:
   - docs/README.md
   - docs/glossary.md
@@ -40,7 +40,7 @@ It adds:
 - the reading side of the backend port, in `Backends.Port`: an account's activity after a position, in pages, with the backend's balance at the end; and the backend's business date;
 - the channel store: feeds and statement entries, with their entry ids, sequence numbers and statement balances, their source references, the intake position, the serving limit, and the result of every backend balance check;
 - intake, the first scheduled work of `bank-worker`; the backend balance check; the serving limit; the stopped feed, and the alert that a stop raises;
-- the start of a feed, by an operator;
+- the start of a feed, by an operator, through the first operator route; and with it what every operator route shares ([ADR 0007](../adr/0007-operator-routes.md) point 53): the operator frame in `Platform`, the operator listener of `bank-api`, operator credentials, and the note that lists the routes;
 - three test projects, `Primitives.Tests`, `Platform.Tests` and `Backends.Port.Tests`, and more tests in `Channels.Tests`.
 
 When CH2 has landed, the repository has these new files and projects:
@@ -48,6 +48,8 @@ When CH2 has landed, the repository has these new files and projects:
 ```
 database/schema/
   0002_channel_store.sql
+docs/
+  operator-routes.md
 src/
   Platform/MyBank.Platform.csproj
 tests/
@@ -67,13 +69,20 @@ It leaves these to later items:
 - the booking side of the backend port, the booking reference on a movement, and what intake copies from the payments module onto an entry: CH4;
 - what the bank reports for each feed, beyond the alert of a stop: CH7;
 - reading an amount from text: the first item that reads one. CH9 reads a backend's number (ADR 0004 point 38), and CH4 reads a request (ADR 0004 point 36);
-- `UnroundedAmount`, rounding, the split of an amount, and the bank's time zone as a type: the first item that needs each (ADR 0004 point 42, ADR 0003 point 13).
+- `UnroundedAmount`, rounding, the split of an amount, and the bank's time zone as a type: the first item that needs each (ADR 0004 point 42, ADR 0003 point 13);
+- a request id, and a request that is recorded for `bank-worker` (ADR 0007 points 31 to 37): the first operator route that needs each, which is expected in CH5.
 
-### What waits for the ADR on operator routes
+### What ADR 0007 left to this spec
 
-A feed is started by an operator route (R28). [ADR 0007](../adr/0007-operator-routes.md) says how such a route is named, where it is served, who may call it, how it answers, and which project holds its code. It is in `review`. **This spec is not accepted before that ADR is.** What the route does is in this spec. Its path and its bodies, under "Routes and wire shapes", are written as the ADR has them now, and are a suggestion until it is accepted.
+A feed is started by an operator route (R28, R62). [ADR 0007](../adr/0007-operator-routes.md) says what an operator route is, and its point 53 gives CH2 everything that such routes share. It left these to this spec.
 
-ADR 0007 point 53 also gives CH2 what every operator route shares: the operator frame in `Platform`, the operator listener, the operator credentials, and the note that lists the routes. This spec has no rule for them yet. They are added, with their tests and their behaviour commits, in the change that accepts the ADR.
+| Left | Decided | Rule |
+|---|---|---|
+| The setting of the operator listener | `Operator:Url`, in the configuration of `bank-api`: one `http` URL. A request is told apart by the port it arrived at. | R54 |
+| The setting of an operator credential | `Operator:Credentials:<name>`, with the forms of a stand-in credential. | R56 |
+| The local port | `14412`, on the loopback interface. | R64 |
+| How a request is read | The frame reads the body of a `POST` as one JSON object of at most 65,536 bytes, and holds it against the fields that the route names. | R58 |
+| Where the list of routes is checked | One test finds every module's table of operator routes by itself, and compares it with `docs/operator-routes.md`. | R61, R63 |
 
 ### The choices the roadmap left
 
@@ -81,7 +90,7 @@ The CH roadmap left these choices to this spec (section 7, rows 11 to 13, and ro
 
 | Choice | Decided | Rule |
 |---|---|---|
-| How a feed is started, and by whom | By an operator, through an operator route of `bank-api`. The route writes the feed, and intake in `bank-worker` finds it at its next tick. A repeat is harmless. Configuration was the other way: a list of accounts given to `bank-worker`. A feed is kept for ever, and a setting that can be taken away again is a poor way to say something that cannot. | R28 |
+| How a feed is started, and by whom | By an operator, through an operator route of `bank-api`, `POST /operator/channels/feeds`. The route writes the feed, and intake in `bank-worker` finds it at its next tick. A repeat is harmless. Configuration was the other way: a list of accounts given to `bank-worker`. A feed is kept for ever, and a setting that can be taken away again is a poor way to say something that cannot. | R28, R62 |
 | Where a feed starts | At the account's first activity, with a starting balance of zero, always. A feed that starts partway is not built, and the store has no column for a starting balance. | R27 |
 | Which accounts have a feed | The ones an operator started a feed for. CH3 adds whose each feed is. | R27, R28 |
 | The entry that corrects a fault of the store | This spec says what it is and who may append one. None is built. It is built by the item that first meets a fault that needs one. | R51 |
@@ -115,6 +124,8 @@ Words used below.
 - The **canned backend** is an implementation of the reading side of the port that lives in `Channels.Tests`. A test writes its activity, its balance and what it answers.
 - A **problem** is one line of text that says one thing that is wrong, as in SK3.
 - **The projects above the hosts** are the nine of SK4.
+- An **operator path** is a path whose first segment is `operator`: `/operator`, `/operator/anything`. Segments are compared as ASP.NET Core compares them, without regard to letter case.
+- The **operator listener** is the address of R54, and the **operator frame** is the code of R53. An **operator's name** is the name of the operator credential that a request presented (ADR 0007 point 18).
 
 ### `Primitives`
 
@@ -129,7 +140,7 @@ Words used below.
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R5 | **The project.** `Platform` is `src/Platform/MyBank.Platform.csproj`, a library. It references `Primitives` and no other project. It declares one package, `Microsoft.EntityFrameworkCore.SqlServer`. `Channels` goes on declaring none (CH1 R13): EF Core reaches it through its reference to `Platform`. `Platform` holds no business rule and names no table. | ADR 0001 point 5; ADR 0002 points 22 and 24 | Architecture test (SK1 R7) for the reference; review |
+| R5 | **The project.** `Platform` is `src/Platform/MyBank.Platform.csproj`, a library. It references `Primitives` and no other project. It declares one package, `Microsoft.EntityFrameworkCore.SqlServer`. It uses the ASP.NET Core framework, for the operator frame and for nothing else (R53). `Channels` goes on declaring none (CH1 R13): EF Core reaches it through its reference to `Platform`. `Platform` holds no business rule and names no table. | ADR 0001 point 5; ADR 0002 points 22 and 24; ADR 0007 point 42 | Architecture test (SK1 R7) for the reference; review |
 | R6 | **How a module makes its `DbContext`.** A project that owns tables has one `DbContext`, which maps that project's tables and no other, each named with its module schema. It is made through `Platform`, from the module connection string of its module (`ConnectionStrings:Channels` for `Channels`), and in no other way. What `Platform` sets is the same for every module: the SQL Server provider; no lazy loading; no retrying of EF Core's own, since R9 runs a use case again; and a lock time-out of 5 seconds on every connection, set each time the connection is opened. A test may give another time-out. | ADR 0002 points 10, 22 to 24, 39 and 42 | Tests; review |
 | R7 | **The mapping.** `Platform` holds, once, how four types become columns, and every `DbContext` uses it. A `Currency` is a `char(3)` column in the binary collation, and a code that the table of R1 lacks fails when it is read. An amount is a `decimal(19,4)` column, written from a `Money` and read back into one with the currency of its row, so a stored amount that its currency cannot hold fails when it is read. One currency column may serve several amounts of a row. A `BusinessDate` is a `date` column. An instant is a `datetimeoffset` column, and writing one whose offset is not zero fails. The mapping marks each such column in the model, so that R13 can find it. | ADR 0004 points 12, 13 and 15; ADR 0003 points 8 and 14 | Tests; script tests (R13) |
 | R8 | **Too many decimal places.** No amount reaches the driver but out of a `Money`, and no currency of R1 has more than four decimal places. So the driver is never given an amount it would round. A test holds what the driver was seen to do when it is given one all the same: it rounds half away from zero, with no error. If a later release of the driver does otherwise, that test fails and this rule is read again. | ADR 0004 point 15 and "What is left open" | Tests |
@@ -169,7 +180,7 @@ The port is shaped by what intake needs, and names nothing of a backend. That th
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
 | R27 | **A feed.** An account has at most one feed, and a unique key keeps it so. A feed has the account's number and one currency, which never change. It starts at the account's first activity: it has no intake position, no entry, a last balance of zero and a serving limit of zero. There is no feed that starts partway, and no starting balance but zero. A feed is never removed. | ADR 0005 point 9; CH roadmap, section 7, row 11 | The database; tests |
-| R28 | **Starting a feed.** `Channels` has a use case that starts a feed for an account number and a currency, in one transaction of the `channels` module schema, with the system time of the `TimeProvider`. For an account that has no feed it writes one, and answers **started**. For an account that has a feed in the same currency it changes nothing, and answers **already started**: a repeat is harmless. For an account that has a feed in another currency it changes nothing, and answers **currency differs**. Text that is no account number, and a code that is no currency of R1, are refused before anything is read. Of two requests at once for one account, one writes the feed and the other is answered as a repeat. The use case does not ask a backend: `bank-api` needs none for it, and intake finds out whether the backend has the account (R40). It is offered as an operator route of `bank-api`. The route calls the use case and nothing else. | ADR 0005 point 9; ADR 0001 points 23 and 25; CH roadmap, section 7, rows 2 and 11 | Tests |
+| R28 | **Starting a feed.** `Channels` has a use case that starts a feed for an account number and a currency, in one transaction of the `channels` module schema. It is given the operator's name, and reads the system time from the `TimeProvider`. For an account that has no feed it writes one, with that name and that time, and answers **started**. For an account that has a feed in the same currency it changes nothing, and answers **already started**: a repeat is harmless. For an account that has a feed in another currency it changes nothing, and answers **currency differs**. Text that is no account number, and a code that is no currency of R1, are refused before anything is read. Of two requests at once for one account, one writes the feed and the other is answered as a repeat. The use case does not ask a backend: `bank-api` needs none for it, and intake finds out whether the backend has the account (R40). An operator reaches it through the route of R62. | ADR 0005 point 9; ADR 0001 points 23 and 25; ADR 0007 points 31 and 38; CH roadmap, section 7, rows 2 and 11 | Tests |
 | R29 | **A statement entry** has the fields of the table "The fields of a statement entry", under "Tables". Everything that will be served about it is copied into it when it is appended. | ADR 0005 points 11 and 24 | Tests |
 | R30 | **The entry id** is 32 hexadecimal digits in lower case, made from 16 bytes of the operating system's random number generator when the entry is appended. It is made from nothing else. A unique key over all feeds keeps it unique. Two equal ids are not expected in the life of the bank. If they happened, the page's transaction would fail, and the next run would take the page in with new ids. The form is within ADR 0006 point 50, and no client may rely on it (ADR 0006 point 18). | ADR 0005 point 6; ADR 0006 point 50 | The database; tests |
 | R31 | **The sequence number and the statement balance.** The transaction that appends an entry first takes an update lock on the feed's row (`UPDLOCK`), and reads from it the feed's last sequence number and last balance. The entry takes the next number, and its statement balance is the last balance plus its amount for a credit, or less its amount for a debit. The same transaction writes both back to the feed's row. So the first number is 1, there is no gap, and the row always holds the number and the balance of the feed's last entry. A statement balance may be negative. | ADR 0005 points 10 and 12; ADR 0002 points 8, 17 and 39 | The database (the primary key); tests |
@@ -215,11 +226,30 @@ In every row the lock of R33 is free once the run's connection has ended.
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R48 | **Composing.** `BankWorker` references `Channels`, and `bank-worker` composes it: the store, intake, and the check of R47. It maps no route of `Channels`. `bank-api` composes the store, the check of R47 and the route of R28, beside the frame of CH1, and runs no intake. Each host registers `TimeProvider.System` when it composes, and that is the only place where `Channels` is given a clock. | ADR 0001 points 5, 23 and 24; ADR 0003 point 6; CH1 R13 | Architecture test (SK1 R7, SK4 R5); tests |
+| R48 | **Composing.** `BankWorker` references `Channels`, and `bank-worker` composes it: the store, intake, and the check of R47. It maps no route of `Channels`. `bank-api` composes the store, the check of R47 and, through the operator frame, the operator routes of `Channels` (R61), beside the frame of CH1, and runs no intake. Each host registers `TimeProvider.System` when it composes, and that is the only place where `Channels` is given a clock. | ADR 0001 points 5, 23 and 24; ADR 0003 point 6; CH1 R13 | Architecture test (SK1 R7, SK4 R5); tests |
 | R49 | **A host with no backend.** A host gives `Channels` the implementation of the port when it composes it. No host has one to give before CH9. A `bank-worker` that has none starts, runs no tick, and logs one entry of level `Warning` that says so. Its health checks answer as R47 says. `bank-api` needs no backend for anything in CH2. | ADR 0001 points 24 and 28; CH roadmap, item CH2 | Tests |
 | R50 | **Configuration.** `Channels:Intake:Interval` is a time span as .NET reads one (`hh:mm:ss`), from 1 second to 1 hour. `Channels:Intake:MaxConcurrentRuns` is a whole number from 1 to 32. A value outside its form is a problem that names the variable. With a problem `bank-worker` does not start: it logs each, connects to nothing and exits with `2`, as SK3 R13 says. `bank-api` reads neither. | SK3 R13; CH1 R20 | Tests |
 | R51 | **The correcting entry.** An entry that corrects a fault of the store itself is appended by an operator, through an operator route, and never by a client. It is appended only to a feed that is stopped. It has a direction, an amount, a booking date and a value date that the operator gives, a text that says why, and the name of who appended it. It has no source reference, and it is marked as made from a correction. It is the next entry of the feed, by R31, and changes no earlier one. It does not start the feed again: the next check that agrees does. **CH2 builds none of this**: no route, no column and no value for it. The item that first meets a fault that needs one builds it, and changes the table by a new script. | ADR 0005 points 14 and 16; CH roadmap, section 7, row 12 | Review |
-| R52 | **Documents.** The root `README.md` says: the two settings of R50; that `bank-worker` runs no intake until a backend is configured; how an operator starts a feed; and what `degraded` means in `/health`. The documents in the table at the end of this spec are changed when it says. | CH roadmap, section 9 | Review |
+| R52 | **Documents.** The root `README.md` says: the two settings of R50; that `bank-worker` runs no intake until a backend is configured; the settings of R54 and R56, where the local operator listener is and how to read the local operator credential; that `docs/operator-routes.md` lists what an operator can do; and what `degraded` means in `/health`. The documents in the table at the end of this spec are changed when it says. | CH roadmap, section 9 | Review |
+
+### Operator routes
+
+What ADR 0007 asks of every operator route is built here once, with the first route.
+
+| Id | Rule | Comes from | Kept by |
+|---|---|---|---|
+| R53 | **The operator frame** is code of `Platform`. Every request to an operator path that arrives at the operator listener is answered by the frame or by a route in it, whatever its method. The frame does these in order, and stops at the first that answers: (1) it checks the operator credential (R56); (2) it looks for the route (R57); (3) for a `POST`, it reads the body (R58); (4) it calls the route. Every response carries `Cache-Control: no-store`, and none carries `MyBank-Contract-Version`. A result is written with the status `200` and the media type `application/json`. An error has the media type `application/problem+json` and a body with `status`, `kind`, `title` and `traceId`, and with `detail` when the frame or the route gave one, and no other member. `title` is a fixed text for the kind, written once in `Platform`. `traceId` is the trace id of CH1 R24. The kinds and their statuses are in the table under "Routes and wire shapes". | ADR 0007 points 22, 25, 27 and 42 | Tests |
+| R54 | **The operator listener.** `Operator:Url`, in the configuration of `bank-api`, is one URL: the scheme `http`, a host, a port from 1 to 65535, and nothing after it. With it the host listens there as well as where `ASPNETCORE_URLS` says, and a request has arrived at the operator listener when the local port of its connection is that port. Each of these is a problem: a value outside that form, and a port that an address of `ASPNETCORE_URLS` has too. With a problem `bank-api` does not start: it logs each, connects to nothing and exits with `2` (SK3 R13). With no value the host starts, serves no operator route, and logs one entry of level `Information` that says so. `bank-worker` does not read the setting. No code names a port. | ADR 0007 points 10 and 12 to 14; SK3 R11 and R13 | Tests |
+| R55 | **Which address serves what.** At the operator listener: an operator path goes to the operator frame; `/alive` and `/health` answer as at every address; every other path answers `404` with no body, a contract path included, and the frame of CH1 does not touch it. At every other address: an operator path answers `404` with no body, with or without a credential, and all else is as before. This is a change to CH1 R14 and to SK3 R14. | ADR 0007 point 11 | Tests |
+| R56 | **Operator credentials** are configuration of `bank-api`, under `Operator:Credentials`: each has a name, which is its key, and a secret, which is its value. The name and the secret have the forms of CH1 R20. Each of these is a problem, which names the variable and never holds a secret: a name or a secret outside its form; two names with the same secret; and one secret that is both an operator credential and a stand-in credential, which the check of CH1 R20 now finds. With a problem `bank-api` does not start, as in R54. A request has a good operator credential when it has exactly one `Authorization` header, whose value is the scheme `Bearer`, one space and the secret of an operator credential, compared as CH1 R19 compares. Any other request to an operator path at the operator listener is answered `401`, `unauthenticated`, with the header `WWW-Authenticate: Bearer` and no `detail`, before the path is matched and before a byte of the body is read. With an operator listener and no operator credential the host starts, logs one entry of level `Warning` that says so, and answers every operator path so. A stand-in credential is no operator credential. No operator secret is in git, in a log entry, in a response or in a record. | ADR 0007 points 15 to 21 | Tests |
+| R57 | **A path that is no route.** With a good credential, a request whose path matches no route of the tables is answered `404`, `unknownRoute`. One whose path matches a route, with a method that no route of that path has, is answered `405`, `unknownRoute`, with an `Allow` header that lists the methods the path has. | ADR 0007 point 25 | Tests |
+| R58 | **Reading a request.** A route names the fields of its body: for each, its name, whether it must be there, and whether it is a string, a whole number, a true-or-false or an object. The body of a `POST` is one JSON object in UTF-8, of at most 65,536 bytes, sent as `application/json`. The frame answers `400`, `invalidRequest`, with a `detail` that says what was wrong, without calling the route, for: another media type; a body that is no such object, or is larger; a field that the route did not name; a field that is there twice; a field that must be there and is not; a `null`; and a value of another JSON type than the route named. A request with a query parameter that the route did not name is answered the same way, and no route of CH2 names one. A route refuses a value outside its form the same way, before it records anything. The body of a `GET` is not read. | ADR 0007 points 22 and 24 | Tests |
+| R59 | **A fault, and "try again later".** An exception that leaves a route, or the frame itself, is answered `500`, `internalError`, with no `detail`. The frame logs it once, at level `Error`, with the exception and the trace id. Nothing of the exception is in the response. When the response had already begun, the frame logs the same and ends the connection. A route whose use case gave "try again later" (R9) is answered `503`, `unavailable`. | ADR 0007 points 25 and 26; CH1 R22 | Tests |
+| R60 | **What is logged.** For every request to an operator path at the operator listener, the frame logs one entry of level `Information` when it has answered: the operator's name, the method, the path, the status and the trace id. For a request with no good credential the entry has no name. No entry holds a body, a query string or a header. | ADR 0007 point 39 | Tests |
+| R61 | **The tables of operator routes.** `Platform` has the type of an operator route: its method, its path, the fields of R58, and what answers it. What answers is given the operator's name and the fields, and gives back a result, or `invalidRequest` with a `detail`, or "try again later". A project above the hosts that has operator routes gives them in one public table. `Channels` has one, which holds the route of R62. `bank-api` hands the frame the tables of the modules it composes, and `bank-worker` hands it none. No module maps an operator route itself. One test finds every such table in the assemblies of the projects above the hosts, so a new table needs no change to the test, and fails on: a path that is not under `/operator/channels/` for a table of `Channels`, `/operator/payments/` for one of `Payments`, or `/operator/core/` for one of a core project; a method other than `GET` and `POST`; a literal segment that is not in lower case with hyphens, or a parameter that is not a word in lowerCamelCase; two routes with one method and one path; and a difference from the note of R63. | ADR 0007 points 7 to 9, 43 to 45 and 52 | Tests |
+| R62 | **The route that starts a feed** is `POST /operator/channels/feeds`. Its body has two fields, both strings that must be there: `accountNumber` and `currency`. It calls the use case of R28 with the operator's name, and does nothing else. It answers as the table under "Routes and wire shapes" says. The request names a state, so a repeat is harmless by what it asks for, and it has no request id. | ADR 0007 points 23, 31 and 41; R28 | Tests |
+| R63 | **The note.** `docs/operator-routes.md` carries the front matter of [../README.md](../README.md), with the status `note`. It has one table whose columns are "Method", "Path", "What it does" and "Spec", with one row for each operator route that the bank serves, and under the table one `curl` request for each route, which a person can copy. It is created in the commit that adds the route of R62, with that route's row. The test of R61 reads the method and the path of each row: every route of every table has a row, and no row is without a route. | ADR 0007 point 48 | Tests; review for the texts |
+| R64 | **The local run.** The AppHost gives `bank-api` the operator listener `http://127.0.0.1:14412`, and one operator credential, named `local`. It makes the secret and keeps it as it does the stand-in credential's (CH1 R30), and the two secrets differ. It gives `bank-worker` neither. `14412` joins the table of SK3 R19. | ADR 0007 points 13 and 21; SK3 R18 and R19 | By hand |
 
 What these rules do not see:
 
@@ -232,7 +262,9 @@ What these rules do not see:
 - **A literal that is not SQL.** R14 cannot tell, as SK4 R6 cannot. `dbo.SchemaJournal` belongs to no project by a script, and R14 does not look for it.
 - **A table that no `DbContext` maps.** R13 compares what is mapped. A table that only hand-written SQL reads is checked by R14 alone.
 - **A member of EF Core reached another way**: by reflection, or through a library. R15 finds named members, as SK4 does.
-- **What the operator route lets in.** Who may call it is the ADR's (see "What waits for the ADR on operator routes").
+- **Who can reach the operator listener.** The host listens where `Operator:Url` says, and cannot tell a loopback address from one that the internet reaches. That the listener is published no further than the machine is CO1's to do and to check (ADR 0007 point 13).
+- **Two frames.** The frame of CH1 and the operator frame do like things in two places. Whether they share code is a refactoring that changes no rule.
+- **A route that reads its fields loosely.** R58 keeps out what the route did not name. That a route refuses a value outside its form, and records nothing before it has, is for that route's own tests.
 
 ## Domain types
 
@@ -265,6 +297,16 @@ The interfaces are in the namespace `MyBank.Backends.Port`. The types they carry
 
 A type that keeps a form refuses to be made out of it: a test cannot build a movement of zero or a source reference with a space. What a page cannot keep by itself, such as a position that has not moved, is R40's.
 
+### In `Platform`
+
+| Type | Holds | Keeps |
+|---|---|---|
+| `OperatorRoute` | A method, a path, the fields of its body, and what answers it | The method is `GET` or `POST`. The path begins with `/operator/` |
+| `OperatorField` | A name, whether it must be there, and its JSON type | The name is a word in lowerCamelCase |
+| `OperatorAnswer` | A result, `invalidRequest` with a `detail`, or "try again later" | R58, R59 |
+
+These are not domain code: they are in no `Domain` namespace, and domain code does not name them (SK4 R3). What `Platform` gives for a `DbContext`, for the mapping and for R9 is under R6 to R9.
+
 ### In `Channels`
 
 The calculation of intake is domain code, in a namespace `Domain` of `Channels`. It is given values and gives values back, and reaches no database and no port (ADR 0001 point 14).
@@ -290,6 +332,7 @@ One row for each feed. It is the only one of the three whose rows change.
 | `AccountNumber` | `nvarchar(19)` | No | The account's number (R17). Unique, `UQ_Feed_AccountNumber`. |
 | `Currency` | `char(3)` | No | The feed's currency, and the currency of `LastStatementBalance`. |
 | `StartedAt` | `datetimeoffset` | No | The system time at which the feed was started. It decides nothing. |
+| `StartedBy` | `nvarchar(35)` | No | The name of the operator who started the feed (ADR 0007 point 38). |
 | `IntakePosition` | `nvarchar(200)` | Yes | The intake position, as the adapter made it. Null until the first page is taken in. |
 | `LastSequenceNumber` | `bigint` | No | The sequence number of the feed's last entry, or 0. |
 | `LastStatementBalance` | `decimal(19,4)` | No | The feed's last balance. |
@@ -353,6 +396,7 @@ CREATE TABLE channels.Feed
     AccountNumber nvarchar(19) COLLATE Latin1_General_100_BIN2 NOT NULL,
     Currency char(3) COLLATE Latin1_General_100_BIN2 NOT NULL,
     StartedAt datetimeoffset NOT NULL,
+    StartedBy nvarchar(35) COLLATE Latin1_General_100_BIN2 NOT NULL,
     IntakePosition nvarchar(200) COLLATE Latin1_General_100_BIN2 NULL,
     LastSequenceNumber bigint NOT NULL,
     LastStatementBalance decimal(19,4) NOT NULL,
@@ -471,26 +515,60 @@ The body of SK3 gets one more status, `degraded`, and a host that composes `Chan
 | `GET /alive` | `200` | As before. |
 | `GET /health` | `200` when no check is `unhealthy`, `503` when one is | `status`, the three checks of SK3 R8, and then `channels:feeds`. |
 
-### Starting a feed
+### Operator routes
 
-**A suggestion, until [ADR 0007](../adr/0007-operator-routes.md) is accepted.** The path, the bodies and the statuses below follow that ADR as it is in `review`. What the route does is R28.
+An operator route is not part of the outward contract: the contract description does not have it, and its path does not begin with `/v<major>/`. This section is its description (ADR 0007 point 46).
+
+What every operator route answers, at the operator listener:
+
+| Request to an operator path | Status | Kind | Extra header |
+|---|---|---|---|
+| With no good operator credential | `401` | `unauthenticated` | `WWW-Authenticate: Bearer` |
+| A path that is no route | `404` | `unknownRoute` | |
+| A method that the path does not have | `405` | `unknownRoute` | `Allow` |
+| A body or a field that R58 refuses | `400` | `invalidRequest` | |
+| A request id used before with other content | `409` | `requestIdReused` | |
+| A fault | `500` | `internalError` | |
+| "Try again later" | `503` | `unavailable` | |
+
+`requestIdReused` is in the frame's list from CH2 on. The first route that has a request id serves it.
+
+The body of an error, as `application/problem+json`:
+
+```json
+{
+  "status": 400,
+  "kind": "invalidRequest",
+  "title": "The request is not one that this route takes.",
+  "detail": "The field 'curency' is not a field of this route.",
+  "traceId": "0af7651916cd43dd8448eb211c80319c"
+}
+```
+
+### Starting a feed
 
 ```
 POST /operator/channels/feeds
+  Authorization: Bearer <the secret of an operator credential>
+  Content-Type: application/json
+
   { "accountNumber": "99-0001-0000045-000", "currency": "NZD" }
 ```
+
+| Field | Holds |
+|---|---|
+| `accountNumber` | The account's number, in the one spelling of R17. |
+| `currency` | The code of the account's currency, one of R1. |
+
+The result is an object with one field, `outcome`:
 
 | The use case answers | The route answers |
 |---|---|
 | Started | `200`, `{ "outcome": "started" }` |
 | Already started | `200`, `{ "outcome": "alreadyStarted" }` |
 | Currency differs | `200`, `{ "outcome": "currencyDiffers" }`: an answer about the bank's business is a result (ADR 0007 point 23) |
-| Text that is no account number, a code that is no currency, a field the route does not know | `400`, `invalidRequest` |
-| R9 gave up | `503`, `unavailable` |
-
-The request names a state, so a repeat is harmless by what it asks for, and it carries no request id (ADR 0007 point 31). The feed's row will hold the operator's name beside `StartedAt` (ADR 0007 point 38): that column is added to "Tables" with the ADR.
-
-The route is not part of the outward contract: the contract description does not have it, and its path does not begin with `/v<major>/`.
+| Text that is no account number, or a code that is no currency | `400`, `invalidRequest`, with a `detail` that names the field |
+| "Try again later" (R9) | `503`, `unavailable` |
 
 ### Configuration
 
@@ -501,6 +579,13 @@ What CH2 adds to `bank-worker`:
 | `Channels:Intake:Interval` | `Channels__Intake__Interval` | The wait between two ticks (R32, R50). | `00:01:00` |
 | `Channels:Intake:MaxConcurrentRuns` | `Channels__Intake__MaxConcurrentRuns` | How many runs go on at once (R32, R50). | `4` |
 
+What CH2 adds to `bank-api`:
+
+| Name | As an environment variable | Holds | When absent |
+|---|---|---|---|
+| `Operator:Url` | `Operator__Url` | The address of the operator listener (R54). | No operator route is served. |
+| `Operator:Credentials:<name>` | `Operator__Credentials__<name>` | The secret of the operator credential of that name (R56). | Every operator route answers `unauthenticated`. |
+
 Both hosts already hold `ConnectionStrings:Channels` (SK3). With CH2 it is first used for more than the start-up check and a health check.
 
 ## Test list
@@ -508,7 +593,7 @@ Both hosts already hold `ConnectionStrings:Channels` (SK3). With CH2 it is first
 Tests are in these projects.
 
 - `Primitives.Tests`, `Backends.Port.Tests`: tests of types, with no database.
-- `Platform.Tests`: tests against a test database. Where one needs a table, it uses `channels.Feed`, connected as `mybank_channels`.
+- `Platform.Tests`: tests against a test database. Where one needs a table, it uses `channels.Feed`, connected as `mybank_channels`. It also holds the tests of the operator frame. Such a test builds a small web program of its own that listens at two loopback ports, with the frame at one of them, a table of routes that the test gives it and the operator credentials that the test gives it, and calls it over HTTP. The made-up routes are: `GET /operator/test/things`, which gives back a small object with the operator's name; `POST /operator/test/things`, with a field `name`, a string that must be there, and a field `count`, a whole number that may be left out; `GET /operator/test/faults`, which throws; and `POST /operator/test/busy`, which gives "try again later".
 - `Channels.Tests`: the domain code of intake, with no database; and the use cases, against a test database and the canned backend, with a `TimeProvider` that the test controls. Each test starts feeds of its own, under account numbers that no other test uses (ADR 0002 point 28). A test that reads every feed of the store, as a tick and the check of R47 do, asks for a fresh database.
 - `SchemaApplicator.Tests`: the script tests.
 - `Architecture.Tests`: R14 and R15, each proved against a case made to break it, as in SK4.
@@ -589,8 +674,8 @@ A test of a rule about amounts uses JPY and KWD as well as NZD (ADR 0004 point 4
 
 ### R27, R28 Starting a feed
 
-- For an account with no feed: the answer is started, and the store holds a feed with the account number, the currency, the test's system time, no position, a last sequence number of 0, a last balance of zero, a serving limit of 0, and no stop.
-- The same request again: already started. The feed's row is the same, `StartedAt` included.
+- For an account with no feed: the answer is started, and the store holds a feed with the account number, the currency, the operator's name that the test gave, the test's system time, no position, a last sequence number of 0, a last balance of zero, a serving limit of 0, and no stop.
+- The same request again, under another operator's name: already started. The feed's row is the same, `StartedAt` and `StartedBy` included.
 - The same account with `USD`: currency differs, and the row is the same.
 - `XXX` as a currency, and `9900010000045000` as an account number: refused, and the store holds no feed for them.
 - Twenty requests at once for one account: one is answered started, nineteen already started, and the store holds one feed.
@@ -716,18 +801,91 @@ In `Hosts.Tests`:
 - With a feed that the test's fixture marked as stopped, `GET /health` of both hosts answers `200`, with the whole `degraded`.
 - `GET /v1/accounts` answers as CH1 says for both hosts: `bank-worker` serves no contract path.
 
-### R28 The operator route
+### R53, R55, R57 The operator frame: what it answers
 
-Written when the ADR on operator routes is accepted, with what that ADR asks of every operator route. They include: a request that starts a feed; the same request again; another currency; a body that is no account number; and that the outward contract's frame does not answer the path.
+Unless a test says otherwise, a request goes to the operator listener and has a good operator credential.
 
-### R5, R16, R26, R51, R52
+- `GET /operator/test/things` answers `200`, with `application/json`, the small object with the name of the credential that was presented, and `Cache-Control: no-store`. It has no `MyBank-Contract-Version` header.
+- `GET /operator/test/nothing` answers `404`. The media type is `application/problem+json`. The body has `status` `404`, `kind` `unknownRoute`, a `title` and a `traceId`, and no other member.
+- `GET /operator` and `GET /operator/` answer `404`, `unknownRoute`.
+- `PUT /operator/test/things` answers `405`, `unknownRoute`, and `Allow` holds `GET` and `POST` and no other method.
+- `GET /OPERATOR/test/things` is answered by the frame.
+- **The other address.** At the program's other port, `GET /operator/test/things` answers `404` with no body, with a good credential and without one. So does `GET /operator/test/nothing`.
+- At the operator listener, `GET /things` answers `404` with no body.
 
-No automated test of their own. R5 and R16 are for review, beside the architecture test. R26 is kept by each adapter's tests, in CH9 and MG1. R51 builds nothing. R52 is shown by hand, once, on a developer's machine:
+### R56 The operator credential
+
+- Each of these answers `401`, `unauthenticated`, with `WWW-Authenticate: Bearer`, `Cache-Control: no-store` and a body with no `detail`: no `Authorization` header; `Bearer` with nothing after it; a secret that is not configured; a configured secret with one character changed; the scheme `Basic`; two `Authorization` headers, the first of them good.
+- `bearer` and `BEARER`, with a good secret, are good.
+- With two operator credentials, each is good, and the object of `GET /operator/test/things` names the one that was presented.
+- **The credential comes first.** With no good credential, each of these answers `401` and nothing else: `GET /operator/test/nothing`; `PUT /operator/test/things`; `GET /operator/test/faults`, whose route was not called; and `POST /operator/test/things` with a body of ten megabytes that is not JSON, of which the test saw no byte read.
+- With no operator credential configured, every request above answers `401`.
+- No response holds a secret that was sent or one that is configured.
+- **The configuration.** No problem: one credential `local` with a secret of 32 letters and digits. A problem that names `Operator__Credentials__<name>` and does not repeat the secret: a secret of 31 characters; one of 129; one with a space; a name of 36 characters. Two names with one secret are a problem that names both.
+- In `Channels.Tests`: a stand-in credential whose secret is also an operator credential's is a problem that names both variables and holds no secret.
+
+### R54 The operator listener
+
+- No problem: no value; `http://127.0.0.1:14412`; `http://localhost:14412`; `http://0.0.0.0:14412`.
+- A problem that names `Operator__Url`: `https://127.0.0.1:14412`; `http://127.0.0.1`, with no port; `http://127.0.0.1:0`; `http://127.0.0.1:14412/operator`; `14412`; two URLs with `;` between them.
+- With `ASPNETCORE_URLS` of `http://127.0.0.1:14410`, the value `http://127.0.0.1:14410` is a problem, and so is `http://localhost:14410`.
+
+### R58 Reading a request
+
+- `POST /operator/test/things` with `{ "name": "a" }` answers `200`. So does `{ "name": "a", "count": 2 }`, and the same with white space and in another order.
+- Each of these answers `400`, `invalidRequest`, with a `detail`, and the route was not called: the media type `text/plain`; no body; `[]`; `"a"`; JSON that breaks off; a body of 65,537 bytes; `{ "name": "a", "nmae": "b" }`, whose `detail` names `nmae`; `{ "name": "a", "name": "b" }`; `{ "count": 2 }`, whose `detail` names `name`; `{ "name": null }`; `{ "name": 7 }`; `{ "name": "a", "count": "2" }`; `{ "name": "a", "count": 2.5 }`.
+- `POST /operator/test/things?force=true` answers `400`, `invalidRequest`. So does `GET /operator/test/things?x=1`.
+- `GET /operator/test/things` with a body answers `200`.
+- Every body above is an object with `status`, `kind`, `title`, `traceId` and `detail`, and no other member.
+
+### R59, R60 A fault, "try again later", and the log
+
+- `GET /operator/test/faults` answers `500`, `internalError`, with no `detail`. The body holds neither the text nor the type of the exception. The log has one entry of level `Error` for it, with the exception and the `traceId` of the body.
+- `POST /operator/test/busy` answers `503`, `unavailable`.
+- For `POST /operator/test/things` with `{ "name": "Te Whānau" }`, the log has one entry of level `Information` with the operator's name, `POST`, the path, `200` and the trace id. No entry of the test holds `Te Whānau`, and none holds the secret.
+- For a request with no good credential, the log has one such entry, with `401` and no name.
+- The `traceId` of an error is 32 hexadecimal digits in lower case, and a request with a well-formed `traceparent` header keeps the trace id of that header.
+
+### R61, R63 The tables and the note
+
+- The real tables and the real note pass. The test found the table of `Channels` by itself.
+- **Proved on made-up tables and notes.** Each is a failure that names the route: a table of `Channels` with `POST /operator/payments/things`; with `POST /operators/channels/things`; with `DELETE /operator/channels/things`; with `POST /operator/channels/My_Things`; with a parameter `{account_number}`; with the same method and path twice.
+- A route with no row in the note is a failure that names the route. A row with no route is a failure that names the row. `GET` in the note against `POST` in the table is a failure.
+- A note without front matter is a failure.
+
+### R62 The route that starts a feed
+
+In `Channels.Tests`, with the table of `Channels` in the frame and a test database:
+
+- `POST /operator/channels/feeds` with `99-0001-0000045-000` and `NZD` answers `200`, `{ "outcome": "started" }`. The feed's `StartedBy` is the name of the credential.
+- The same request again answers `200`, `{ "outcome": "alreadyStarted" }`, and the store holds one feed.
+- The same account with `USD` answers `200`, `{ "outcome": "currencyDiffers" }`.
+- Each of these answers `400`, `invalidRequest`, with a `detail` that names the field, and the store holds no feed for it: `accountNumber` `9900010000045000`; `currency` `XXX`; `currency` `nzd`.
+- With no good credential the request answers `401`, and the store holds no feed for it.
+
+In `Hosts.Tests`, with `bank-api` started with an operator listener, one operator credential and one stand-in credential:
+
+- At the operator listener, the request above answers `200`, `{ "outcome": "started" }`.
+- At the contract's address, the same request answers `404` with no body, and the store holds no feed for its account.
+- At the operator listener, `GET /v1/accounts` answers `404` with no body and no `MyBank-Contract-Version` header. `GET /health` answers `200` at both addresses.
+- The stand-in credential on `POST /operator/channels/feeds` answers `401`. The operator credential on `GET /v1/accounts`, at the contract's address, answers `401`.
+- With one secret as both a stand-in credential and an operator credential, the process exits with `2`, and what it wrote names both variables and holds no secret.
+- With `Operator__Url` at the port of `ASPNETCORE_URLS`, the process exits with `2`.
+- With no `Operator__Url`, the host starts, what it wrote says that it serves no operator route, and `POST /operator/channels/feeds` at the contract's address answers `404` with no body.
+- With an operator listener and no operator credential, the host starts, what it wrote says so at level `Warning`, and the request answers `401`.
+- `bank-worker`, started with `Operator__Url`, answers `404` with no body to `POST /operator/channels/feeds` at its own address, and nothing listens at the address of `Operator__Url`.
+
+### R5, R16, R26, R51, R52, R64
+
+No automated test of their own. R5 and R16 are for review, beside the architecture test. R26 is kept by each adapter's tests, in CH9 and MG1. R51 builds nothing. R52 and R64 are shown by hand, once, on a developer's machine:
 
 1. `dotnet run --project src/AppHost` starts the bank. The log of `bank-worker` says that it has no backend and runs no intake.
 2. `GET http://localhost:14411/health` answers `200`, with `channels:feeds` `healthy`.
-3. An operator starts a feed for `99-0001-0000045-000` in `NZD`, as the root `README.md` says. The same request again is answered as a repeat.
-4. `channels.Feed` holds one row, with no position and a serving limit of 0.
+3. `aspire secret get` gives the secret of the operator credential `local`, and it is not the secret of the stand-in credential `local`.
+4. The `curl` request of `docs/operator-routes.md`, sent to `http://127.0.0.1:14412` with that secret, starts a feed for `99-0001-0000045-000` in `NZD`. Sent again, it is answered `alreadyStarted`.
+5. The same request sent to `http://localhost:14410` answers `404` with no body.
+6. `channels.Feed` holds one row, with `StartedBy` `local`, no position and a serving limit of 0.
+7. `git status` shows no new file, and no file of the repository holds the secret.
 
 ## Behaviour commits
 
@@ -743,7 +901,7 @@ Steps marked "wiring" have no logic and are exempt from test-first. The tree bui
 8. **Each model against the database** (R13). Red, then green.
 9. **Running a use case again** (R9). Red, then green.
 10. **Who names a table, and who changes the schema** (R14, R15). Red, then green.
-11. **Starting a feed** (R27, R28, as a use case). Red, then green.
+11. **Starting a feed** (R27, R28). Red, then green.
 12. **Taking a page in** (R29 to R31, R35, R36). The run of this step asks for one page, takes it in and ends. Red, then green.
 13. **An undoing, and a movement dated in the past** (R37). Red, then green.
 14. **Each piece of activity once** (R38). Red, then green.
@@ -753,8 +911,12 @@ Steps marked "wiring" have no logic and are exempt from test-first. The tree bui
 18. **The alert** (R46). `ServiceDefaults` sends the meters of the bank. Red, then green.
 19. **The health check** (R47). `degraded` in `ServiceDefaults`, and `channels:feeds` in `Channels`. Red, then green.
 20. **Ticks, and the hosts** (R32, R48 to R50). `BankWorker` references and composes `Channels`, and both hosts register the `TimeProvider`. Red, then green.
-21. **The operator route** (R28). After the ADR on operator routes. Red, then green.
-22. **Wiring: how to work** (R52). The root `README.md`, and the four steps shown by hand.
+21. **The operator frame answers** (R53, R57 to R60, and the type of R61). `Platform` gets the ASP.NET Core framework. The frame takes every request as having a good credential until step 22. Red, then green.
+22. **The operator credential** (R56, and its check of the configuration). Red, then green.
+23. **The operator listener** (R54, R55). `bank-api` listens at it, and both frames answer by the address. The tests of `Hosts.Tests` change here, with SK3 R14 and CH1 R14 and R20. Red, then green.
+24. **The route that starts a feed** (R61 to R63). The table of `Channels`, the test of the tables, and `docs/operator-routes.md`. Red, then green.
+25. **Wiring: the local run** (R64). The AppHost's operator listener and credential.
+26. **Wiring: how to work** (R52). The root `README.md`, and the seven steps shown by hand.
 
 Packages used: `Microsoft.EntityFrameworkCore.SqlServer` in `Platform`; `Microsoft.SqlServer.TransactSql.ScriptDom` in `Architecture.Tests`, which reads the owner of each table from the scripts as `SchemaApplicator.Tests` reads them; `Microsoft.Extensions.TimeProvider.Testing` in the test projects that control the time; and the four test packages of SK1 in each new test project. Each new one is at its latest stable release when it is first committed. `Primitives`, `Backends.Port` and `Channels` declare none.
 
@@ -764,8 +926,8 @@ CH2 changes these documents. An `accepted` spec is changed in the same commit as
 |---|---|---|
 | With this spec | [../glossary.md](../glossary.md) | New rows: "Activity", "Movement", "Undoing", "Intake run", "Alert" and "Correcting entry". |
 | With this spec | [../roadmaps/ch-channel-layer.md](../roadmaps/ch-channel-layer.md) | Section 7, rows 2 and 11 to 13: what this spec decides. The tracking table. |
-| With this spec | [../README.md](../README.md) | "Current work": the open spec, and that the ADR on operator routes comes before it is accepted. |
-| Before this spec is accepted | [../adr/0007-operator-routes.md](../adr/0007-operator-routes.md) | Accepted. In the same change, this spec gets the rules of the operator frame, the operator listener, the operator credentials and `docs/operator-routes.md`, and R28, "Tables" and "Starting a feed" are brought into line. |
+| With this spec | [../README.md](../README.md) | "Current work": the open spec. |
+| Before this spec was accepted | [../adr/0007-operator-routes.md](../adr/0007-operator-routes.md) | Accepted, on 2026-12-22. This spec then got R53 to R64, the column `StartedBy`, and the route as that ADR has it. |
 | When this spec is accepted | [../adr/0001-modules-and-hosts.md](../adr/0001-modules-and-hosts.md), Amendments | Point 5: `Platform` also maps a business date and an instant, and declares EF Core. Point 44: the architecture test checks the literals; the script test of ADR 0002 point 31 checks what a `DbContext` maps. |
 | When this spec is accepted | [../adr/0002-database-and-schema-management.md](../adr/0002-database-and-schema-management.md), Amendments | Point 31: what the model test compares, and the check on text columns. Point 33: the two halves, as built, and that literals are read from the assembly. Point 22: the check of R15. Point 42: three runs, and the lock time-out of 5 seconds. |
 | When this spec is accepted | [../adr/0003-clock-and-business-date.md](../adr/0003-clock-and-business-date.md), Amendments | Point 6: both hosts register `TimeProvider.System` from CH2 on. Point 14: `BusinessDate` is built. |
@@ -775,5 +937,8 @@ CH2 changes these documents. An `accepted` spec is changed in the same commit as
 | Step 10 | [sk4-code-checks-of-the-architecture-test.md](sk4-code-checks-of-the-architecture-test.md) | Summary: the check it left to the first spec with a table is CH2 R14, and R15 is beside it. |
 | Step 18, step 19 | [sk3-hosts-and-the-local-run.md](sk3-hosts-and-the-local-run.md) | R9: the meters whose name begins with `MyBank.`. R7 and "Routes and wire shapes": the status `degraded`, and `channels:feeds`. |
 | Step 20 | [sk3-hosts-and-the-local-run.md](sk3-hosts-and-the-local-run.md), [ch1-the-frame-of-the-outward-contract.md](ch1-the-frame-of-the-outward-contract.md) | SK3 R10 and CH1 R13: `BankWorker` references `Channels` and composes its work. |
-| Step 22 | Root `README.md` | What R52 lists. |
+| Step 23 | [sk3-hosts-and-the-local-run.md](sk3-hosts-and-the-local-run.md), [ch1-the-frame-of-the-outward-contract.md](ch1-the-frame-of-the-outward-contract.md) | SK3 R14 and CH1 R14: what each address of `bank-api` answers (R55). CH1 R20: a stand-in secret that is also an operator secret is a problem (R56). |
+| Step 24 | `docs/operator-routes.md` | Created, with the route that starts a feed (R63). |
+| Step 25 | [sk3-hosts-and-the-local-run.md](sk3-hosts-and-the-local-run.md) | R19: the port `14412`. |
+| Step 26 | Root `README.md` | What R52 lists. |
 | When CH2 lands | [../README.md](../README.md), [../roadmaps/ch-channel-layer.md](../roadmaps/ch-channel-layer.md) | "Current work", and the tracking table. |
