@@ -18,8 +18,20 @@ public enum RunEnd
     /// <summary>The feed's position was not the one the page was asked after: nothing was written (R35).</summary>
     FeedMoved,
 
-    /// <summary>A page had an item that cannot be taken in: the feed is stopped and nothing of the page was taken in (R39).</summary>
+    /// <summary>The feed was stopped: an item could not be taken in (R39), or the backend does not have the account (R40).</summary>
     Stopped,
+
+    /// <summary>Another run held the feed's lock: this one changed nothing (R33).</summary>
+    Busy,
+
+    /// <summary>The backend gave no answer that can be used now: the feed is behind, not stopped (R40).</summary>
+    Unreachable,
+
+    /// <summary>The adapter failed or broke a rule of the port: nothing of that step was taken in (R40).</summary>
+    Fault,
+
+    /// <summary>The store did not grant a lock in three runs of a transaction (R9, R40).</summary>
+    TryAgainLater,
 }
 
 /// <summary>
@@ -35,6 +47,9 @@ public sealed class IntakeRun(
 {
     private readonly ILogger<IntakeRun> _logger = logger;
     private readonly Func<string> _newEntryId = newEntryId ?? EntryIds.New;
+
+    /// <summary>The name of the application lock of a feed's runs (R33).</summary>
+    public static string LockName(int feedId) => throw new NotImplementedException();
 
     public async Task<RunEnd> Run(int feedId, CancellationToken cancellationToken)
     {

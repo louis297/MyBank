@@ -20,6 +20,12 @@ public sealed class ModuleContexts<TContext>(string connectionString, Func<DbCon
     /// <summary>A fresh context, for a read that needs no transaction of its own.</summary>
     public TContext Create() => make(ModuleDatabase.Options<TContext>(connectionString, lockTimeout));
 
+    /// <summary>A connection of the module, opened, with the lock time-out set (R6). The caller owns it.</summary>
+    public Task<SqlConnection> OpenConnection(CancellationToken cancellationToken) => throw new NotImplementedException();
+
+    /// <summary>The contexts of the module on a connection the caller holds: every context and every run of a use case is made on it.</summary>
+    public ModuleContexts<TContext> On(System.Data.Common.DbConnection connection) => throw new NotImplementedException();
+
     /// <summary>
     /// Runs the use case with a fresh context, in one transaction that commits when it ends. Any failure but the two
     /// above reaches the caller as it is, and nothing is run again.

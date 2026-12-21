@@ -176,3 +176,40 @@ public class RetryTests
         }
     }
 }
+
+/// <summary>CH2 R6, R9 and R33: the contexts of a module on a connection that a caller holds.</summary>
+public class HeldConnectionTests
+{
+    [Test]
+    public async Task A_connection_the_module_opens_has_the_lock_time_out()
+    {
+        var database = await TestRun.SharedDatabase();
+        var contexts = new ModuleContexts<StoreContext>(database.Channels, options => new StoreContext(options), TimeSpan.FromMilliseconds(300));
+
+        await using var connection = await contexts.OpenConnection(CancellationToken.None);
+        await using var command = new SqlCommand("SELECT @@LOCK_TIMEOUT", connection);
+
+        Assert.That(await command.ExecuteScalarAsync(), Is.EqualTo(300));
+    }
+
+    [Test]
+    public async Task Every_context_and_every_use_case_on_a_held_connection_is_made_on_it()
+    {
+        var database = await TestRun.SharedDatabase();
+        var contexts = new ModuleContexts<StoreContext>(database.Channels, options => new StoreContext(options));
+        await using var connection = await contexts.OpenConnection(CancellationToken.None);
+        await using var command = new SqlCommand("SELECT @@SPID", connection);
+        var session = (short)(await command.ExecuteScalarAsync())!;
+        var held = contexts.On(connection);
+
+        await using (var context = held.Create())
+        {
+            Assert.That((await context.Database.SqlQueryRaw<short>("SELECT @@SPID AS Value").ToListAsync()).Single(), Is.EqualTo(session));
+        }
+
+        var outcome = await held.Run(async (context, token) => (await context.Database.SqlQueryRaw<short>("SELECT @@SPID AS Value").ToListAsync(token)).Single(), CancellationToken.None);
+
+        Assert.That(outcome, Is.EqualTo(new UseCaseOutcome<short>.Done(session)));
+        Assert.That(connection.State, Is.EqualTo(System.Data.ConnectionState.Open));
+    }
+}
