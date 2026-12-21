@@ -16,6 +16,7 @@ related:
   - docs/adr/0004-money-currency-and-rounding.md
   - docs/adr/0005-the-channel-layer-owns-its-store.md
   - docs/adr/0006-form-of-the-outward-contract.md
+  - docs/adr/0007-operator-routes.md
   - docs/consumers/mywealth.md
   - docs/roadmaps/lg-legacy-bank.md
   - docs/features/lg1-fineract-running-locally.md
@@ -269,7 +270,7 @@ CH1 to CH8 keep the numbers and the subjects that the ADRs name them by. CH9 is 
 | # | Topic | State |
 |---|---|---|
 | 1 | **No new ADR is written before CH.** The roadmap is written first. ADR 0005 and ADR 0006 are its ground, and what they leave open they leave to an item by name (section 1). | Decided 2026-12-21. |
-| 2 | **Operator routes.** How one is named and described, who may call it locally and on the VPS, which project holds its code, how a request that needs `bank-worker` reaches it (ADR 0001 point 25), and whether a repeat is harmless. CH2, CH5, CH6 and CH7 need them, and so will CL1, PE3 and CO1. That is a rule for more than one roadmap, so it is an ADR and not a rule of the first spec that meets it. It is written before the first spec that adds an operator route is accepted: CH2's, or CH5's if CH2 starts a feed another way. CH1 needs none. | Decided 2026-12-21: an ADR. An amendment of ADR 0001 point 23, made by the first spec to meet it, was the other way. The CH2 spec starts a feed by an operator route (CH2 R28), so the ADR is written and accepted before the CH2 spec is. |
+| 2 | **Operator routes.** How one is named and described, who may call it locally and on the VPS, which project holds its code, how a request that needs `bank-worker` reaches it (ADR 0001 point 25), and whether a repeat is harmless. CH2, CH5, CH6 and CH7 need them, and so will CL1, PE3 and CO1. That is a rule for more than one roadmap, so it is an ADR and not a rule of the first spec that meets it. It is written before the first spec that adds an operator route is accepted: CH2's, or CH5's if CH2 starts a feed another way. CH1 needs none. | Decided 2026-12-21: an ADR. An amendment of ADR 0001 point 23, made by the first spec to meet it, was the other way. The CH2 spec starts a feed by an operator route (CH2 R28), so the ADR is accepted before the CH2 spec is. It is written: [ADR 0007](../adr/0007-operator-routes.md), in `review`. |
 | 3 | **The items.** CH1 to CH8 are the items of the map, with the numbers the ADRs and the consumer document name them by. CH2 is cut in two. The store, the port and intake know nothing of Fineract and are tested against canned activity. The adapter's reading is another kind of work, tested against canned responses and against LG6's rules. The new item is CH9, so that no number moves. Where a document written before this roadmap leaves something of the Fineract adapter's reading, of the hosts' configuration for Fineract, or of the business date in a health check to CH2, it is CH9's. The Fineract adapter's booking stays in CH4. | Decided 2026-12-21. The amendments that say so are made with the CH9 spec (section 9). |
 | 4 | **Where the corporate customer's record is built.** ADR 0005 point 2 leaves the corporate customer, its credential and the accounts it may use to CH7. The feed needs to know whose account is whose, and a payment instruction needs the channel layer's id for the corporate customer (ADR 0005 point 3). So CH3 builds the record and binds the stand-in credential to it. CH7 changes how a credential is presented and checked, and adds issuing, replacing and withdrawing. | Decided 2026-12-21. ADR 0005 is amended with the CH3 spec. |
 | 5 | **What LG left** (LG roadmap, section 7, row 19). (a) The behaviour checks that assert less than their rule are made whole, and (b) `restore` refuses a manifest that names a dump twice. Both are changes under `legacy/`, made under the LG specs as they stand, test-first, and run once against a real Fineract. They are done before the CH9 spec is accepted, because CH9 is where the bank first relies on them. (c) The Fineract adapter is bound by LG6 R54 to R64, and R65 is for MG8: the CH9 and CH4 specs cite the rules themselves. | Decided 2026-12-21. |
@@ -333,7 +334,7 @@ A change to an `accepted` ADR is an amendment (principle 10). A contract change 
 
 | Item | Document | Change |
 |---|---|---|
-| Before CH2 or CH5 | A new ADR, and [../adr/README.md](../adr/README.md) | Operator routes (section 7, row 2). |
+| Before CH2 | [../adr/0007-operator-routes.md](../adr/0007-operator-routes.md), and [../adr/README.md](../adr/README.md) | Operator routes (section 7, row 2). Written, in `review`. Its point 53 lists what is amended when it is accepted. |
 | CH1 | `docs/contracts/` | Created: `README.md`, and `v1/` with the description at `0.1.0`, the changelog and the examples of the error kinds. |
 | CH1 | [../adr/0006-form-of-the-outward-contract.md](../adr/0006-form-of-the-outward-contract.md) | Point 12: the header. Point 62: the stand-in. Point 67: the tool. "What is left open": what was said from memory, as checked; the characters of a text; how an account is named; the check for breaking changes. |
 | CH1 | [../README.md](../README.md) | "Layout": `contracts/` is no longer empty. |

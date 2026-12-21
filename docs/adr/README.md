@@ -31,14 +31,15 @@ The index of ADRs, and the list of those still to be written. What an ADR is and
 | 0004 | Money, currency and rounding | `accepted` | [0004-money-currency-and-rounding.md](0004-money-currency-and-rounding.md) |
 | 0005 | The channel layer owns its store | `accepted` | [0005-the-channel-layer-owns-its-store.md](0005-the-channel-layer-owns-its-store.md) |
 | 0006 | Form of the outward contract | `accepted` | [0006-form-of-the-outward-contract.md](0006-form-of-the-outward-contract.md) |
+| 0007 | Operator routes | `review` | [0007-operator-routes.md](0007-operator-routes.md) |
 
 A row gets its file link and its status when the ADR is first committed.
 
 ## Still to be written
 
-One: operator routes. How one is named and described, who may call it, which project holds its code. The CH roadmap decided on it ([../roadmaps/ch-channel-layer.md](../roadmaps/ch-channel-layer.md), section 7, row 2). It is written before the first spec that adds an operator route is accepted.
+None. ADR 0007, on operator routes, is written and waits for the user to read it. The CH roadmap asked for it ([../roadmaps/ch-channel-layer.md](../roadmaps/ch-channel-layer.md), section 7, row 2), and it is accepted before the first spec that adds an operator route is: the CH2 spec.
 
-Beyond that, an ADR is written when a roadmap meets a direction or a rule that more than one roadmap relies on.
+An ADR is written when a roadmap meets a direction or a rule that more than one roadmap relies on.
 
 One change is expected already, as an amendment and not as a new ADR: the projects for products, accrual, interest payment, tax and EOD, when the Products and EOD roadmap is written (ADR 0001 point 22).
 
