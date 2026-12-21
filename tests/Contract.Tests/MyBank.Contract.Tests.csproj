@@ -19,4 +19,24 @@
     <Using Include="NUnit.Framework" />
   </ItemGroup>
 
+  <!-- bank-api is built before the tests, and started from its own build output (CH1 R27), as Hosts.Tests starts it. -->
+  <ItemGroup>
+    <HostProject Include="../../src/BankApi/MyBank.BankApi.csproj" HostName="bank-api" />
+    <ProjectReference Include="@(HostProject)" ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../Hosts.Tests/Support/HostProcess.cs" Link="Running/HostProcess.cs" />
+  </ItemGroup>
+
+  <!-- Records where the host's built assembly is, as assembly metadata "host:<name>". -->
+  <Target Name="RecordHostAssemblies" BeforeTargets="GetAssemblyAttributes">
+    <MSBuild Projects="@(HostProject)" Targets="GetTargetPath">
+      <Output TaskParameter="TargetOutputs" ItemName="_HostAssembly" />
+    </MSBuild>
+    <ItemGroup>
+      <AssemblyMetadata Include="host:%(_HostAssembly.HostName)" Value="%(_HostAssembly.FullPath)" />
+    </ItemGroup>
+  </Target>
+
 </Project>
