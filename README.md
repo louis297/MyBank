@@ -6,7 +6,7 @@ A demo core banking system, built in the open to practise three things:
 2. **Integration**: a long-lived channel layer that serves corporate customers a statement feed and accepts payment instructions, contract-first.
 3. **Data migration**: moving from a legacy core that someone else designed ([Apache Fineract](https://fineract.apache.org/)) to a new core, and cutting over while a connected consumer keeps working.
 
-> **Status: the legacy bank (LG) is done, and the channel layer (CH) is next.** The solution skeleton is done: the solution, its empty module projects, the architecture test, the schema applicator, the test database, the two hosts and the AppHost that starts the bank locally exist, with no business code yet. Fineract, the legacy core, runs locally through the legacy tooling. The design is in [`docs/`](docs/README.md).
+> **Status: the channel layer (CH) is being built.** The solution skeleton and the legacy bank (LG) are done. The frame of the outward contract (CH1) and the channel store, the backend port and intake (CH2) are built: an operator starts a feed for an account, and `bank-worker` takes the account's activity in from a backend once one is configured, which the Fineract adapter (CH9) brings. Fineract, the legacy core, runs locally through the legacy tooling. The design is in [`docs/`](docs/README.md).
 
 ## Build and test
 
@@ -69,14 +69,27 @@ The local run uses ports from the range `14400` to `14499`, and nothing else; a 
 
 **The dashboard** is at <http://localhost:14400>. To sign in, open the link with a token that the AppHost prints when it starts (`aspire ps` prints it again). Each host answers `GET /alive` and `GET /health` at its port.
 
+**Health.** `GET /health` gives each check as `healthy`, `degraded` or `unhealthy`: the three database checks, and `channels:feeds`, which is `degraded` for as long as a feed is stopped. A stopped feed is the feed of one account whose activity the bank could not take in, or whose balance differs from the backend's; the host still does its work for every other account, so `degraded` answers `200`. Only `unhealthy` answers `503`. Why a feed stopped is in the host's log, at level `Error`, and in the counter `mybank.channels.feed.stops`.
+
+**Intake.** `bank-worker` takes each feed's activity in from a backend, at every tick. No backend is configured until the Fineract adapter (CH9) lands, so `bank-worker` runs no intake, and says so once in its log, at level `Warning`.
+
 **The outward contract.** `bank-api` serves the outward contract under `/v1/`; it is described in [`docs/contracts/`](docs/contracts/README.md). Every request there needs a stand-in credential: the AppHost gives `bank-api` one, named `local`, whose secret it makes on the first start and keeps with the local passwords (below). With no route yet, a request with the credential is answered `404` `unknownRoute`:
 
 ```sh
-secret="$(aspire secret get Parameters:stand-in-credential-local --apphost src/AppHost)"
+secret="$(aspire secret get Parameters:stand-in-credential-local --apphost src/AppHost | tail -n 1)"
 curl -i -H "Authorization: Bearer $secret" http://localhost:14410/v1/accounts
 ```
 
 Without the header the answer is `401` `unauthenticated`. Every answer under `/v1/` carries `MyBank-Contract-Version` and a `traceId`, under which the dashboard shows the request's trace.
+
+**Operator routes.** What an operator can do, such as start a feed, is listed in [`docs/operator-routes.md`](docs/operator-routes.md), each with a `curl` request to copy. `bank-api` serves operator routes at its operator listener, `http://127.0.0.1:14412`, and nowhere else: at `14410` an operator path answers `404`, and at `14412` a path of the outward contract does. Every operator route needs an operator credential: the AppHost gives `bank-api` one, named `local`, whose secret it makes on the first start and keeps beside the stand-in credential's. The two secrets differ, and neither opens what the other opens:
+
+```sh
+operator_secret="$(aspire secret get Parameters:operator-credential-local --apphost src/AppHost | tail -n 1)"
+curl -i -X POST http://127.0.0.1:14412/operator/channels/feeds \
+  -H "Authorization: Bearer $operator_secret" -H "Content-Type: application/json" \
+  -d '{"accountNumber": "99-0001-0000045-000", "currency": "NZD"}'
+```
 
 **Reset.** `--reset` drops the database `MyBank` and builds it again from the schema scripts, and keeps the logins and their passwords. To throw everything away, stop the AppHost and remove the volume; the next start provisions an empty server:
 
@@ -102,9 +115,13 @@ A host starts from its configuration alone: environment variables, command-line 
 | `ConnectionStrings__Core`, `ConnectionStrings__Channels`, `ConnectionStrings__Payments` | One connection string for each module login (`mybank_core`, `mybank_channels`, `mybank_payments`), each with its password, all three to the same database. |
 | `ASPNETCORE_URLS` | Where to listen, over plain HTTP, for example `http://127.0.0.1:14410`. |
 | `Channels__StandInCredentials__<name>` (`bank-api` only) | The secret of a stand-in credential named `<name>`: 32 to 128 letters, digits, `-`, `.`, `_` or `~`. A name is 1 to 35 letters, digits or hyphens. Give one for each credential. With none, `bank-api` starts, logs a warning, and answers every request under `/v1/` with `401`. |
+| `Operator__Url` (`bank-api` only, optional) | The address of the operator listener: one URL, `http://`, a host and a port, with nothing after it, for example `http://127.0.0.1:14412`. Its port is not one of `ASPNETCORE_URLS`. Only operator routes and the health checks are served there. Without it, `bank-api` serves no operator route, and says so once in its log. |
+| `Operator__Credentials__<name>` (`bank-api` only) | The secret of the operator credential named `<name>`, which is the operator's name: the same forms as a stand-in credential, and never a stand-in credential's secret. With an operator listener and none, `bank-api` starts, logs a warning, and answers every operator route with `401`. |
+| `Channels__Intake__Interval` (`bank-worker` only, optional) | The wait between two ticks of intake, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. Without it, one minute. |
+| `Channels__Intake__MaxConcurrentRuns` (`bank-worker` only, optional) | How many runs of intake go on at once, a whole number from 1 to 32. Without it, 4. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` (optional) | Where to send telemetry over OTLP, with `OTEL_EXPORTER_OTLP_PROTOCOL` and `OTEL_EXPORTER_OTLP_HEADERS` if needed. Without it, the host sends none. |
 
-A host never holds the owner's or the administrator's connection string (`ConnectionStrings__Owner`, `ConnectionStrings__Admin`). Before it listens, it checks that the schema journal names exactly the scripts its build carries. It exits with `2` when its configuration is wrong, a stand-in credential outside its form included, with `1` when the check refuses or it cannot start, and with `0` when it is asked to stop.
+A host never holds the owner's or the administrator's connection string (`ConnectionStrings__Owner`, `ConnectionStrings__Admin`). Before it listens, it checks that the schema journal names exactly the scripts its build carries. It exits with `2` when its configuration is wrong, a credential, the operator listener or a setting of intake outside its form included, with `1` when the check refuses or it cannot start, and with `0` when it is asked to stop.
 
 ## Run the legacy bank (Fineract)
 

@@ -19,10 +19,10 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 
 ## Requests
 
-Each request below is written for the local run, whose operator listener is `http://127.0.0.1:14412`. The secret of the operator credential `local` is read from the AppHost's store of secrets:
+Each request below is written for the local run, whose operator listener is `http://127.0.0.1:14412`. The secret of the operator credential `local` is read from the AppHost's store of secrets. The `aspire` command writes a line or two of its own before the secret, so only its last line is taken:
 
 ```sh
-OPERATOR_SECRET="$(aspire secret get Parameters:operator-credential-local --apphost src/AppHost)"
+OPERATOR_SECRET="$(aspire secret get Parameters:operator-credential-local --apphost src/AppHost | tail -n 1)"
 ```
 
 ### Start a feed
