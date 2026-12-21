@@ -26,6 +26,9 @@ public sealed class SmallProgram : IAsyncDisposable
 
     public HttpClient Client { get; }
 
+    /// <summary>The program's services, for a test that records on a meter of the program.</summary>
+    public IServiceProvider Services => _app.Services;
+
     public CapturedLogs Logs { get; }
 
     public static async Task<SmallProgram> Start(string name, IReadOnlyDictionary<string, string?> configuration)

@@ -1,4 +1,6 @@
+using System.Diagnostics.Metrics;
 using System.Net;
+using Microsoft.Extensions.DependencyInjection;
 using MyBank.ServiceDefaults.Tests.Support;
 using MyBank.TestSupport.Otlp;
 
@@ -31,6 +33,22 @@ public sealed class TelemetryTests
         Assert.That(receiver.Spans.Where(span => Path(span) == "/nothing"), Has.Exactly(1).Items);
         Assert.That(receiver.Metrics.Select(metric => metric.Name), Has.Some.EqualTo("http.server.request.duration"));
         Assert.That(receiver.Metrics.Select(metric => metric.Name), Has.Some.StartWith("dotnet."));
+    }
+
+    [Test]
+    public async Task It_sends_the_metrics_of_every_meter_of_the_bank_and_of_no_other()
+    {
+        using var receiver = OtlpReceiver.Start();
+        await using (var program = await SmallProgram.Start(Name, Configuration(receiver)))
+        {
+            var meters = program.Services.GetRequiredService<IMeterFactory>();
+            meters.Create("MyBank.Test").CreateCounter<long>("mybank.test.things").Add(1);
+            meters.Create("Other.Test").CreateCounter<long>("other.test.things").Add(1);
+            await program.Stop();
+        }
+
+        Assert.That(receiver.Metrics.Select(metric => metric.Name), Has.Some.EqualTo("mybank.test.things"));
+        Assert.That(receiver.Metrics.Select(metric => metric.Name), Has.None.EqualTo("other.test.things"));
     }
 
     [Test]
