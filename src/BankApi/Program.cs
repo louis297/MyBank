@@ -16,7 +16,7 @@ var channels = new HostComposition(
         builder.AddChannels();
 
         // CH2 R53 to R56: the operator frame, at the operator listener, before the frame of the outward contract.
-        builder.AddOperatorFrame();
+        builder.AddOperatorFrame(OperatorRoutes.Table);
     },
     app =>
     {

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MyBank.Backends.Port;
+using MyBank.Channels.Feeds;
 using MyBank.Channels.Frame;
 using MyBank.Channels.Health;
 using MyBank.Channels.Intake;
@@ -35,6 +36,7 @@ public static class ChannelsComposition
     public static IServiceCollection AddChannelsStore(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddSingleton(_ => ChannelsStore.Contexts(configuration.GetConnectionString(ChannelsStore.ConnectionStringName) ?? string.Empty));
+        services.AddSingleton<FeedStarting>();
         services.AddHealthChecks().Add(new HealthCheckRegistration(
             FeedsHealthCheck.Name,
             provider => ActivatorUtilities.CreateInstance<FeedsHealthCheck>(provider),
