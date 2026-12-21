@@ -6,5 +6,9 @@ namespace MyBank.Contract.Tests;
 /// </summary>
 public static class ContractChecks
 {
-    public static IReadOnlyList<ContractFailure> Run(string root) => [];
+    public static IReadOnlyList<ContractFailure> Run(string root)
+    {
+        var set = ContractSet.Load(root);
+        return [.. FilesCheck.Run(set)];
+    }
 }
