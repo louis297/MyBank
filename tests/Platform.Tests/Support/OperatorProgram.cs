@@ -84,7 +84,7 @@ public sealed class OperatorProgram : IAsyncDisposable
         OperatorProgram? program = null;
         var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
         builder.Configuration.AddInMemoryCollection(values);
-        builder.WebHost.UseKestrelCore().UseUrls(values["ASPNETCORE_URLS"]!, values["Operator:Url"]!);
+        builder.WebHost.UseKestrelCore().UseUrls(values["ASPNETCORE_URLS"]!);
         var logs = new CapturedLogs();
         builder.Logging.AddProvider(logs);
         builder.Services.AddRoutingCore();

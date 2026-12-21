@@ -1,4 +1,5 @@
 using MyBank.Channels;
+using MyBank.Platform.Operator;
 using MyBank.SchemaApplicator;
 using MyBank.ServiceDefaults;
 
@@ -13,13 +14,24 @@ var channels = new HostComposition(
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddChannelsStore(builder.Configuration);
         builder.AddChannels();
+
+        // CH2 R53 to R56: the operator frame, at the operator listener, before the frame of the outward contract.
+        builder.AddOperatorFrame();
     },
-    app => app.MapChannels());
+    app =>
+    {
+        app.MapOperatorFrame();
+        app.MapChannels();
+    });
 
 return await BankHost.RunAsync(args, name, async (configuration, cancellationToken) =>
 {
-    // CH1 R20: stand-in credentials that are wrong are configuration that is wrong, found before anything is connected.
-    var credentialProblems = StandInCredentials.Check(configuration);
+    // CH1 R20 and CH2 R54 and R56: the operator listener and both sets of credentials, checked before anything is
+    // connected. A problem in any of them is configuration that is wrong.
+    var credentialProblems = OperatorListener.Check(configuration)
+        .Concat(OperatorCredentials.Check(configuration))
+        .Concat(StandInCredentials.Check(configuration))
+        .ToList();
     if (credentialProblems.Count > 0)
     {
         var wrong = new StartupCheckOutcome(StartupCheckResult.ConfigurationWrong, credentialProblems);
