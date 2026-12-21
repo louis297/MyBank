@@ -21,12 +21,14 @@ public sealed class FrameProgram : IAsyncDisposable
     public const string Secret = "local0123456789abcdefghijklmnopqrstuv";
 
     private readonly WebApplication _app;
+    private readonly Calls _calls;
     private long _bodyBytesRead;
     private bool _stopped;
 
-    private FrameProgram(WebApplication app, CapturedLogs logs)
+    private FrameProgram(WebApplication app, CapturedLogs logs, Calls calls)
     {
         _app = app;
+        _calls = calls;
         Logs = logs;
         Client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
         Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Secret);
@@ -44,13 +46,19 @@ public sealed class FrameProgram : IAsyncDisposable
     /// <summary>How many bytes of request bodies anything in the program read.</summary>
     public long BodyBytesRead => Interlocked.Read(ref _bodyBytesRead);
 
-    /// <summary>The made-up routes: GET and POST /v1/things, GET /v1/things/{id}, and GET /v1/faults, which throws.</summary>
-    public static IReadOnlyList<ContractRoute> Routes { get; } =
+    /// <summary>How many times a route of the made-up routes was called.</summary>
+    public int RoutesCalled => _calls.Count;
+
+    /// <summary>
+    /// The made-up routes: GET and POST /v1/things, GET /v1/things/{id}, and GET /v1/faults, which throws. Each
+    /// call is counted.
+    /// </summary>
+    public static IReadOnlyList<ContractRoute> Routes(Calls calls) =>
     [
-        new("GET", "/v1/things", _ => Task.FromResult<object>(new { name = "thing", count = 2 })),
-        new("POST", "/v1/things", _ => Task.FromResult<object>(new { added = true })),
-        new("GET", "/v1/things/{id}", context => Task.FromResult<object>(new { id = (string)context.Request.RouteValues["id"]! })),
-        new("GET", "/v1/faults", _ => throw new InvalidOperationException(FaultText)),
+        new("GET", "/v1/things", _ => calls.Answer<object>(new { name = "thing", count = 2 })),
+        new("POST", "/v1/things", _ => calls.Answer<object>(new { added = true })),
+        new("GET", "/v1/things/{id}", context => calls.Answer<object>(new { id = (string)context.Request.RouteValues["id"]! })),
+        new("GET", "/v1/faults", _ => calls.Answer<object>(new InvalidOperationException(FaultText))),
     ];
 
     /// <summary>The text of the exception that GET /v1/faults throws.</summary>
@@ -59,8 +67,10 @@ public sealed class FrameProgram : IAsyncDisposable
     public static Task<FrameProgram> Start(IReadOnlyDictionary<string, string?>? configuration = null) =>
         Start(Routes, configuration ?? Credentials(("local", Secret)));
 
-    public static async Task<FrameProgram> Start(IReadOnlyList<ContractRoute> routes, IReadOnlyDictionary<string, string?> configuration)
+    public static async Task<FrameProgram> Start(Func<Calls, IReadOnlyList<ContractRoute>> made, IReadOnlyDictionary<string, string?> configuration)
     {
+        var calls = new Calls();
+        var routes = made(calls);
         var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
         builder.Configuration.AddInMemoryCollection(configuration);
         builder.WebHost.UseKestrelCore().UseUrls("http://127.0.0.1:0");
@@ -80,7 +90,7 @@ public sealed class FrameProgram : IAsyncDisposable
         app.MapDefaultEndpoints();
         app.MapChannels();
         await app.StartAsync();
-        program = new FrameProgram(app, logs);
+        program = new FrameProgram(app, logs, calls);
         return program;
     }
 
@@ -105,6 +115,20 @@ public sealed class FrameProgram : IAsyncDisposable
         Client.Dispose();
         Anonymous.Dispose();
         await Stop();
+    }
+
+    /// <summary>Counts the calls of the routes, and gives back what a route answers, or throws what it throws.</summary>
+    public sealed class Calls
+    {
+        private int _count;
+
+        public int Count => Volatile.Read(ref _count);
+
+        public Task<T> Answer<T>(object answer)
+        {
+            Interlocked.Increment(ref _count);
+            return answer is Exception error ? throw error : Task.FromResult((T)answer);
+        }
     }
 
     /// <summary>A request body that counts what is read of it.</summary>
