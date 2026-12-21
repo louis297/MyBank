@@ -3,7 +3,7 @@ title: "CH1: The frame of the outward contract"
 status: accepted
 language: en
 created: 2026-12-21
-updated: 2026-12-21
+updated: 2026-12-22
 related:
   - docs/README.md
   - docs/glossary.md
@@ -15,6 +15,7 @@ related:
   - docs/contracts/README.md
   - docs/features/sk1-solution-and-reference-checks.md
   - docs/features/sk3-hosts-and-the-local-run.md
+  - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
 ---
 
 # CH1: The frame of the outward contract
@@ -121,7 +122,7 @@ Words used below.
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R13 | **Where the code is.** The frame and the route table are in `Channels`. `Channels` uses the ASP.NET Core framework and declares no package. `BankApi` references `Channels`, and composes it: it adds what `Channels` registers and maps what `Channels` serves. `BankHost`, in `ServiceDefaults`, gets a way for a host to do both. `BankApi` holds no route and no rule of the contract. `BankWorker` is not changed: it composes a module when it has work of that module to run. | ADR 0001 points 5, 23 and 24; SK roadmap, section 7 row 5 | Architecture test (SK1 R7) for the reference; review |
+| R13 | **Where the code is.** The frame and the route table are in `Channels`. `Channels` uses the ASP.NET Core framework and declares no package. `BankApi` references `Channels`, and composes it: it adds what `Channels` registers and maps what `Channels` serves. `BankHost`, in `ServiceDefaults`, gets a way for a host to do both. `BankApi` holds no route and no rule of the contract. `BankWorker` composes a module when it has work of that module to run: from [CH2](ch2-the-channel-store-the-backend-port-and-intake.md) on it references `Channels` and composes its store, intake and the check `channels:feeds`, and maps no route of `Channels` (CH2 R48). | ADR 0001 points 5, 23 and 24; SK roadmap, section 7 row 5 | Architecture test (SK1 R7) for the reference; review |
 | R14 | **What the frame answers.** Every request to a contract path is answered by the frame or by a route in it, whatever its method. A request to any other path is not touched by the frame: the health checks answer as before, and every other path answers `404` with no body, as SK3 R14 says. | ADR 0006 point 3 | Tests |
 | R15 | **The order.** For a request to a contract path the frame does these in order, and stops at the first that answers. (1) It checks the credential (R19). (2) It looks for the route (R21). (3) It calls the route. Whatever answers, the response has the headers of R17, and is a result (R23) or an error (R18). | ADR 0006 points 33 and 45 | Tests |
 | R16 | **The version in code.** `Channels` holds the landed version once, as a value that other code and the contract tests can read. It is the version in "Landed" of R2. The two are changed in one commit: the last behaviour commit of the item that built the version. | ADR 0006 points 13 and 14 | Contract tests |

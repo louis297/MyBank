@@ -1,12 +1,15 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MyBank.Backends.Port;
 using MyBank.Channels.Frame;
 using MyBank.Channels.Health;
+using MyBank.Channels.Intake;
 using MyBank.Channels.Store;
+using MyBank.Platform;
 
 namespace MyBank.Channels;
 
@@ -45,8 +48,21 @@ public static class ChannelsComposition
     /// Adds intake (CH2 R32 and R49) with the backend the host gives it, or none: bank-worker's scheduled work. The
     /// host has checked the settings (R50) and registers the clock.
     /// </summary>
-    public static IServiceCollection AddChannelsIntake(this IServiceCollection services, IConfiguration configuration, IBackendActivity? backend) =>
-        throw new NotImplementedException();
+    public static IServiceCollection AddChannelsIntake(this IServiceCollection services, IConfiguration configuration, IBackendActivity? backend)
+    {
+        services.AddMetrics();
+        services.AddSingleton<FeedAlerts>();
+        services.AddSingleton(_ => IntakeSettings.From(configuration));
+        services.AddHostedService(provider => new IntakeWorker(
+            provider.GetRequiredService<ModuleContexts<ChannelsDbContext>>(),
+            backend,
+            provider.GetRequiredService<IntakeSettings>(),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<FeedAlerts>(),
+            provider.GetRequiredService<IHostApplicationLifetime>(),
+            provider.GetRequiredService<ILoggerFactory>()));
+        return services;
+    }
 
     /// <summary>
     /// Serves every contract path through the frame, and leaves every other path alone (CH1 R14). With no stand-in

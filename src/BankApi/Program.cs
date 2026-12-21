@@ -5,8 +5,16 @@ using MyBank.ServiceDefaults;
 // The host's name, written here once (SK3 R10).
 const string name = "bank-api";
 
-// CH1 R13: bank-api composes Channels, which serves the outward contract.
-var channels = new HostComposition(builder => builder.AddChannels(), app => app.MapChannels());
+// CH1 R13 and CH2 R48: bank-api composes Channels: the frame of the outward contract, the store and the check
+// channels:feeds. It runs no intake.
+var channels = new HostComposition(
+    builder =>
+    {
+        builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddChannelsStore(builder.Configuration);
+        builder.AddChannels();
+    },
+    app => app.MapChannels());
 
 return await BankHost.RunAsync(args, name, async (configuration, cancellationToken) =>
 {
