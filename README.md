@@ -63,6 +63,7 @@ The local run uses ports from the range `14400` to `14499`, and nothing else; a 
 | `14402` | The AppHost's resource service, which the dashboard reads |
 | `14410` | `bank-api` |
 | `14411` | `bank-worker` |
+| `14412` | the operator listener of `bank-api`: operator routes only, never the outward contract |
 | `14433` | The SQL Server of the local run |
 | `14480` | Fineract's API, which the legacy tooling starts, not the AppHost (see below) |
 

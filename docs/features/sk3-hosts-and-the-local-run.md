@@ -114,6 +114,7 @@ The ports of R19:
 | `14402` | The AppHost's resource service, which the dashboard reads |
 | `14410` | `bank-api` |
 | `14411` | `bank-worker` |
+| `14412` | the operator listener of `bank-api` ([CH2](ch2-the-channel-store-the-backend-port-and-intake.md) R64) |
 | `14433` | The SQL Server of the local run |
 | `14480` | Fineract's API, started by the legacy tooling (LG1 R9) |
 
