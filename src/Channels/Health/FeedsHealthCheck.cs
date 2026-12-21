@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using MyBank.Channels.Store;
 using MyBank.Platform;
@@ -14,8 +15,10 @@ public sealed class FeedsHealthCheck(ModuleContexts<ChannelsDbContext> contexts)
 
     public static readonly TimeSpan Limit = TimeSpan.FromSeconds(5);
 
-    private readonly ModuleContexts<ChannelsDbContext> _contexts = contexts;
-
-    public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
+    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+    {
+        await using var store = contexts.Create();
+        var stopped = await store.Feeds.AnyAsync(feed => feed.StoppedSince != null, cancellationToken);
+        return stopped ? HealthCheckResult.Degraded("A feed is stopped.") : HealthCheckResult.Healthy();
+    }
 }

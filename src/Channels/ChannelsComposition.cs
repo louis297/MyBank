@@ -1,8 +1,11 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MyBank.Channels.Frame;
+using MyBank.Channels.Health;
+using MyBank.Channels.Store;
 
 namespace MyBank.Channels;
 
@@ -25,8 +28,17 @@ public static class ChannelsComposition
     /// Adds the channel store (CH2 R48): its contexts, over the module connection string of Channels, and the health
     /// check <c>channels:feeds</c> (R47).
     /// </summary>
-    public static IServiceCollection AddChannelsStore(this IServiceCollection services, IConfiguration configuration) =>
-        throw new NotImplementedException();
+    public static IServiceCollection AddChannelsStore(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddSingleton(_ => ChannelsStore.Contexts(configuration.GetConnectionString(ChannelsStore.ConnectionStringName) ?? string.Empty));
+        services.AddHealthChecks().Add(new HealthCheckRegistration(
+            FeedsHealthCheck.Name,
+            provider => ActivatorUtilities.CreateInstance<FeedsHealthCheck>(provider),
+            HealthStatus.Unhealthy,
+            tags: null,
+            timeout: FeedsHealthCheck.Limit));
+        return services;
+    }
 
     /// <summary>
     /// Serves every contract path through the frame, and leaves every other path alone (CH1 R14). With no stand-in
