@@ -42,8 +42,14 @@ public sealed record Movement : ActivityItem
     public MovementKind Kind { get; }
 
     /// <summary>The movement. Throws when the amount is not above zero.</summary>
-    public static Movement Of(SourceReference source, Direction direction, Money amount, BusinessDate bookingDate, BusinessDate valueDate, MovementKind kind) =>
-        throw new NotImplementedException();
+    public static Movement Of(SourceReference source, Direction direction, Money amount, BusinessDate bookingDate, BusinessDate valueDate, MovementKind kind)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(amount);
+        return amount > Money.Zero(amount.Currency)
+            ? new Movement(source, direction, amount, bookingDate, valueDate, kind)
+            : throw new ArgumentException("The amount of a movement is above zero.", nameof(amount));
+    }
 }
 
 /// <summary>
@@ -70,8 +76,14 @@ public sealed record Undoing : ActivityItem
     public BusinessDate ValueDate { get; }
 
     /// <summary>The undoing. Throws when its own source reference is the one it undoes.</summary>
-    public static Undoing Of(SourceReference source, SourceReference undoes, BusinessDate bookingDate, BusinessDate valueDate) =>
-        throw new NotImplementedException();
+    public static Undoing Of(SourceReference source, SourceReference undoes, BusinessDate bookingDate, BusinessDate valueDate)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(undoes);
+        return source != undoes
+            ? new Undoing(source, undoes, bookingDate, valueDate)
+            : throw new ArgumentException("An undoing does not undo itself.", nameof(undoes));
+    }
 }
 
 /// <summary>

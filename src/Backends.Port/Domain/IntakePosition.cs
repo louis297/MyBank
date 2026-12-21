@@ -11,9 +11,16 @@ public sealed record IntakePosition
 
     public string Text { get; }
 
-    public static IntakePosition Of(string? text) => throw new NotImplementedException();
+    public static IntakePosition Of(string? text) =>
+        TryOf(text, out var position)
+            ? position
+            : throw new ArgumentException($"An intake position is text of 1 to {MaxLength} characters.", nameof(text));
 
-    public static bool TryOf(string? text, [NotNullWhen(true)] out IntakePosition? position) => throw new NotImplementedException();
+    public static bool TryOf(string? text, [NotNullWhen(true)] out IntakePosition? position)
+    {
+        position = text is { Length: >= 1 and <= MaxLength } ? new IntakePosition(text) : null;
+        return position is not null;
+    }
 
     public override string ToString() => Text;
 }
