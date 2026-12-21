@@ -5,6 +5,7 @@ using MyBank.Backends.Port.Domain;
 using MyBank.Channels.Domain;
 using MyBank.Channels.Store;
 using MyBank.Platform;
+using MyBank.Primitives;
 
 namespace MyBank.Channels.Intake;
 
@@ -90,8 +91,50 @@ public sealed class IntakeRun(
         feed.IntakePosition = page.Position?.Text ?? feed.IntakePosition;
         feed.LastSequenceNumber = taken.LastSequenceNumber;
         feed.LastStatementBalance = taken.LastBalance;
+        if (page.IsLast)
+        {
+            Check(context, feed, page.Balance!, now);
+        }
+
         await context.SaveChangesAsync(cancellationToken);
         return RunEnd.Done;
+    }
+
+    /// <summary>
+    /// The backend balance check, in the transaction of the last page (R42 to R45). A check that agrees moves the serving
+    /// limit and starts the feed again. One that differs stops it. A balance in another currency is no comparison.
+    /// </summary>
+    private static void Check(ChannelsDbContext context, FeedRecord feed, Money backendBalance, DateTimeOffset now)
+    {
+        var result = BalanceCheck.Compare(feed.LastStatementBalance, backendBalance);
+        if (result == CheckResult.OtherCurrency)
+        {
+            Stop(feed, Reasons.BalanceCurrency, item: null, now);
+            return;
+        }
+
+        context.BackendBalanceChecks.Add(new BackendBalanceCheckRecord
+        {
+            FeedId = feed.FeedId,
+            SequenceNumber = feed.LastSequenceNumber,
+            Currency = feed.Currency,
+            StatementBalance = feed.LastStatementBalance,
+            BackendBalance = backendBalance,
+            CheckedAt = now,
+        });
+
+        if (result == CheckResult.Agreed)
+        {
+            feed.ServingLimit = feed.LastSequenceNumber;
+            feed.StoppedSince = null;
+            feed.StopReason = null;
+            feed.StopItemBackend = null;
+            feed.StopItemId = null;
+        }
+        else
+        {
+            Stop(feed, Reasons.BalanceDiffers, item: null, now);
+        }
     }
 
     /// <summary>

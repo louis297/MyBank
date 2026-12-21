@@ -18,5 +18,8 @@ public enum CheckResult
 /// <summary>The backend balance check (CH2 R42): the feed's last balance against the backend's balance.</summary>
 public static class BalanceCheck
 {
-    public static CheckResult Compare(Money feedBalance, Money backendBalance) => throw new NotImplementedException();
+    public static CheckResult Compare(Money feedBalance, Money backendBalance) =>
+        !feedBalance.Currency.Equals(backendBalance.Currency) ? CheckResult.OtherCurrency
+        : feedBalance.Equals(backendBalance) ? CheckResult.Agreed
+        : CheckResult.Differs;
 }
