@@ -50,8 +50,8 @@ public sealed class FrameProgram : IAsyncDisposable
     public int RoutesCalled => _calls.Count;
 
     /// <summary>
-    /// The made-up routes: GET and POST /v1/things, GET /v1/things/{id}, and GET /v1/faults, which throws. Each
-    /// call is counted.
+    /// The made-up routes: GET and POST /v1/things, GET /v1/things/{id}, GET /v1/faults, which throws, and GET
+    /// /v1/late-faults, which throws after it began to write its response. Each call is counted.
     /// </summary>
     public static IReadOnlyList<ContractRoute> Routes(Calls calls) =>
     [
@@ -59,6 +59,14 @@ public sealed class FrameProgram : IAsyncDisposable
         new("POST", "/v1/things", _ => calls.Answer<object>(new { added = true })),
         new("GET", "/v1/things/{id}", context => calls.Answer<object>(new { id = (string)context.Request.RouteValues["id"]! })),
         new("GET", "/v1/faults", _ => calls.Answer<object>(new InvalidOperationException(FaultText))),
+        new("GET", "/v1/late-faults", async context =>
+        {
+            await calls.Answer<object>(new { });
+            context.Response.ContentType = "application/json";
+            await context.Response.Body.WriteAsync("{\"things\": ["u8.ToArray());
+            await context.Response.Body.FlushAsync();
+            throw new InvalidOperationException(FaultText);
+        }),
     ];
 
     /// <summary>The text of the exception that GET /v1/faults throws.</summary>

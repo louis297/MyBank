@@ -17,4 +17,9 @@
     <Using Include="NUnit.Framework" />
   </ItemGroup>
 
+  <!-- The OTLP endpoint the tests listen on, shared with ServiceDefaults.Tests. -->
+  <ItemGroup>
+    <Compile Include="../ServiceDefaults.Tests/Support/OtlpReceiver.cs" Link="Support/OtlpReceiver.cs" />
+  </ItemGroup>
+
 </Project>
