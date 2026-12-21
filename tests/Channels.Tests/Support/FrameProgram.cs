@@ -1,0 +1,177 @@
+using System.Collections.Concurrent;
+using System.Net.Http.Headers;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using MyBank.Channels;
+using MyBank.ServiceDefaults;
+
+namespace MyBank.Channels.Tests.Support;
+
+/// <summary>
+/// A small web program of the test's own (CH1, Test list): ServiceDefaults, the frame, a route table that the test
+/// gives it, and the stand-in credentials that the test gives it, listening on a port of the loopback interface and
+/// called in process. It counts every byte that anything reads of a request's body.
+/// </summary>
+public sealed class FrameProgram : IAsyncDisposable
+{
+    /// <summary>The secret of the one credential a program has unless the test gives others.</summary>
+    public const string Secret = "local0123456789abcdefghijklmnopqrstuv";
+
+    private readonly WebApplication _app;
+    private long _bodyBytesRead;
+    private bool _stopped;
+
+    private FrameProgram(WebApplication app, CapturedLogs logs)
+    {
+        _app = app;
+        Logs = logs;
+        Client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Secret);
+        Anonymous = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+    }
+
+    /// <summary>A client that sends the good credential with every request.</summary>
+    public HttpClient Client { get; }
+
+    /// <summary>A client that sends no credential.</summary>
+    public HttpClient Anonymous { get; }
+
+    public CapturedLogs Logs { get; }
+
+    /// <summary>How many bytes of request bodies anything in the program read.</summary>
+    public long BodyBytesRead => Interlocked.Read(ref _bodyBytesRead);
+
+    /// <summary>The made-up routes: GET and POST /v1/things, GET /v1/things/{id}, and GET /v1/faults, which throws.</summary>
+    public static IReadOnlyList<ContractRoute> Routes { get; } =
+    [
+        new("GET", "/v1/things", _ => Task.FromResult<object>(new { name = "thing", count = 2 })),
+        new("POST", "/v1/things", _ => Task.FromResult<object>(new { added = true })),
+        new("GET", "/v1/things/{id}", context => Task.FromResult<object>(new { id = (string)context.Request.RouteValues["id"]! })),
+        new("GET", "/v1/faults", _ => throw new InvalidOperationException(FaultText)),
+    ];
+
+    /// <summary>The text of the exception that GET /v1/faults throws.</summary>
+    public const string FaultText = "The made-up fault 7f3a.";
+
+    public static Task<FrameProgram> Start(IReadOnlyDictionary<string, string?>? configuration = null) =>
+        Start(Routes, configuration ?? Credentials(("local", Secret)));
+
+    public static async Task<FrameProgram> Start(IReadOnlyList<ContractRoute> routes, IReadOnlyDictionary<string, string?> configuration)
+    {
+        var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
+        builder.Configuration.AddInMemoryCollection(configuration);
+        builder.WebHost.UseKestrelCore().UseUrls("http://127.0.0.1:0");
+        var logs = new CapturedLogs();
+        builder.Logging.AddProvider(logs);
+
+        builder.AddServiceDefaults("test-host");
+        builder.AddChannels(routes);
+
+        var app = builder.Build();
+        FrameProgram? program = null;
+        app.Use(async (context, next) =>
+        {
+            context.Request.Body = new CountingStream(context.Request.Body, count => Interlocked.Add(ref program!._bodyBytesRead, count));
+            await next(context);
+        });
+        app.MapDefaultEndpoints();
+        app.MapChannels();
+        await app.StartAsync();
+        program = new FrameProgram(app, logs);
+        return program;
+    }
+
+    /// <summary>The configuration of stand-in credentials: each a name and a secret.</summary>
+    public static Dictionary<string, string?> Credentials(params (string Name, string Secret)[] credentials) =>
+        credentials.ToDictionary(credential => $"Channels:StandInCredentials:{credential.Name}", credential => (string?)credential.Secret);
+
+    public async Task Stop()
+    {
+        if (_stopped)
+        {
+            return;
+        }
+
+        _stopped = true;
+        await _app.StopAsync();
+        await _app.DisposeAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Client.Dispose();
+        Anonymous.Dispose();
+        await Stop();
+    }
+
+    /// <summary>A request body that counts what is read of it.</summary>
+    private sealed class CountingStream(Stream inner, Action<int> counted) : Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override void Flush()
+        {
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var read = inner.Read(buffer, offset, count);
+            counted(read);
+            return read;
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var read = await inner.ReadAsync(buffer, cancellationToken);
+            counted(read);
+            return read;
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+}
+
+/// <summary>Every entry a program logged, with its level, category, text and exception.</summary>
+public sealed class CapturedLogs : ILoggerProvider
+{
+    private readonly ConcurrentQueue<Entry> _entries = new();
+
+    public IReadOnlyList<Entry> Entries => [.. _entries];
+
+    public ILogger CreateLogger(string categoryName) => new Logger(this, categoryName);
+
+    public void Dispose()
+    {
+    }
+
+    public sealed record Entry(LogLevel Level, string Category, string Message, Exception? Exception);
+
+    private sealed class Logger(CapturedLogs owner, string category) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            owner._entries.Enqueue(new Entry(logLevel, category, formatter(state, exception), exception));
+    }
+}
