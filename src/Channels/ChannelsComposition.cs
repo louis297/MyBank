@@ -13,6 +13,7 @@ public static class ChannelsComposition
     /// <summary>Adds what the frame needs, with the given routes: for the frame's own tests.</summary>
     public static WebApplicationBuilder AddChannels(this WebApplicationBuilder builder, IReadOnlyList<ContractRoute> routes)
     {
+        builder.Services.AddSingleton(new Credential(builder.Configuration));
         builder.Services.AddSingleton(new RouteMatcher(routes));
         builder.Services.AddSingleton<ContractFrame>();
         return builder;

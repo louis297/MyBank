@@ -289,8 +289,9 @@ Unless a test says otherwise, a request has a good credential.
 
 ### R19 The credential
 
-- Each of these answers `401`, `unauthenticated`, with `WWW-Authenticate: Bearer`, both headers of R17, and a body with no `detail`: no `Authorization` header; `Authorization: Bearer` with nothing after it; a secret that is not configured; a configured secret with one character changed; a configured secret with a space after it; the scheme `Basic`; two `Authorization` headers, the first of them good.
+- Each of these answers `401`, `unauthenticated`, with `WWW-Authenticate: Bearer`, both headers of R17, and a body with no `detail`: no `Authorization` header; `Authorization: Bearer` with nothing after it; a secret that is not configured; a configured secret with one character changed; a configured secret with a space and a character after it; the scheme `Basic`; two `Authorization` headers, the first of them good.
 - `Authorization: bearer` and `BEARER`, with a good secret, are good.
+- A configured secret with a space after it, and nothing more, is good: white space at the end of a header is no part of its value (RFC 9110, section 5.5), and the server drops it before the frame sees the header.
 - With two stand-in credentials configured, each is good.
 - **The credential comes first.** With no good credential, each of these answers `401` and nothing else: `GET /v1/nothing`; `PUT /v1/things`; `GET /v2/things`; `GET /v1/faults`, whose route was not called; and `POST /v1/things` with a body of ten megabytes that is not JSON, of which the test saw no byte read.
 - No response in any test above holds a secret that was sent or one that is configured.

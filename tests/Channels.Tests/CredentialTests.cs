@@ -38,14 +38,15 @@ public sealed class CredentialTests
     }
 
     [Test]
-    public async Task A_configured_secret_with_a_space_after_it_answers_401()
+    public async Task A_space_at_the_end_of_the_header_is_no_part_of_its_value()
     {
+        // RFC 9110, section 5.5: white space around a field value is not part of it. The server drops it before the
+        // frame sees the header, so the secret presented is the configured one.
         await using var program = await FrameProgram.Start();
 
         var (status, text) = await RawRequest.Send(new Uri(program.Client.BaseAddress!, "/"), "GET", "/v1/things", $"Authorization: Bearer {FrameProgram.Secret} ");
 
-        Assert.That(status, Is.EqualTo(401), text);
-        Assert.That(program.RoutesCalled, Is.Zero);
+        Assert.That(status, Is.EqualTo(200), text);
     }
 
     [Test]
