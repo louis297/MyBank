@@ -12,6 +12,7 @@ related:
   - docs/consumers/mywealth.md
   - docs/roadmaps/sk-solution-skeleton.md
   - docs/roadmaps/lg-legacy-bank.md
+  - docs/roadmaps/ch-channel-layer.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
 ---
 
@@ -87,6 +88,8 @@ Written: [lg-legacy-bank.md](lg-legacy-bank.md). Closed on 2026-12-21. The list 
 Dirty data is not made here. It belongs to the Migration roadmap, which is when it is known which kinds are needed.
 
 ### CH: Channel layer
+
+Written: [ch-channel-layer.md](ch-channel-layer.md). Open since 2026-12-21. The list below is from before it was written; where the two differ, the roadmap file holds. It has one item more: CH9, the Fineract adapter's reading, cut from CH2.
 
 - CH1 The outward contract: API description, version, error model, contract tests.
 - CH2 The channel store and the backend port; the Fineract adapter; intake; undo and back-dated transactions become appended entries; the backend balance check.
@@ -176,7 +179,7 @@ Two rehearsals are a consumer's to run, against a bank on a local machine: the b
 | # | Topic | State |
 |---|---|---|
 | 1 | The connection work on MyWealth's side is not part of this repository's roadmaps. | Decided 2026-12-16. |
-| 2 | **Reference consumer.** CO and CX need something that stays connected while the backend changes. Proposal: a small client in this repository's tests that follows the consumer rules (pull by cursor, keep every entry, never parse the cursor, resend an instruction with the same id) and checks the invariants a consumer relies on: no entry id repeats or changes, the cursor continues, each statement balance equals the previous one plus the entries between. | Open. To decide when CO is written, or in CH if the contract tests want it sooner. |
+| 2 | **Reference consumer.** CO and CX need something that stays connected while the backend changes. Proposal: a small client in this repository's tests that follows the consumer rules (pull by cursor, keep every entry, never parse the cursor, resend an instruction with the same id) and checks the invariants a consumer relies on: no entry id repeats or changes, the cursor continues, each statement balance equals the previous one plus the entries between. | Open. The CH roadmap leaves it to CH3, and suggests building it there: [ch-channel-layer.md](ch-channel-layer.md), section 7, row 6. |
 | 3 | Whether CL and PE go before LG. | Decided 2026-12-18: no. LG comes first, then CH. Fineract is the channel layer's first backend as well as the source of the migration, and what is believed about it (ADR 0003, ADR 0004, ADR 0005) is checked before the channel layer is built on it. |
 | 4 | Where the results of LG6 are kept. In the LG6 spec, one rule for each observation, with the check that proves it. A CH or MG spec that relies on one cites the rule and does not repeat it. | Decided 2026-12-19, in the LG roadmap: [lg-legacy-bank.md](lg-legacy-bank.md), section 7, row 2. |
 | 5 | Trust-style accounts and RWT: a consumer may not understand a separate tax entry on its own account. Until decided, such a product pays interest net of tax in one entry, or pays none. See the consumer document, section 8. | Open. Decide in PE. |

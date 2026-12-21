@@ -3,7 +3,7 @@ title: Glossary
 status: draft
 language: en
 created: 2026-12-16
-updated: 2026-12-20
+updated: 2026-12-21
 related:
   - docs/README.md
   - docs/consumers/mywealth.md
@@ -44,6 +44,7 @@ The terms every document, commit and identifier in this repository uses. One row
 | Host | A running process. There are two: `bank-api` and `bank-worker`. | A project or a module. |
 | AppHost | The program (`AppHost`) that starts the local run: a SQL Server container, then the schema applicator, then the two hosts. A development tool. | A host, in spite of its name. It is never deployed, and a host needs no AppHost in order to start. |
 | Local run | The bank on a developer's machine, started by the AppHost, with a SQL Server container and a database `MyBank` of its own. | A test run, which uses a test server. Not the VPS. |
+| Operator route | A route of `bank-api` for the bank's own staff, such as the one by which an operator injects an inward payment into simulated clearing. A spec adds one when it needs it. Its path does not begin with `/v<major>/`. | Part of the outward contract: the contract description does not have it, and no corporate customer may call it. Not a health check. |
 | Health check | A route of a host that says whether the host can do its work now: `/alive` for the process, `/health` for what the host depends on. | Part of the outward contract. Not the start-up check, which is made once, before the host listens. |
 | Architecture test | The test that checks the references between projects against the allow-list in the ADR on modules and hosts, that domain code does no I/O, that no project maps, or names in SQL, a table the project does not own, that business code does not read the operating system's clock, that no SQL written in code reads the database server's, and that no code outside `Primitives` puts an amount through binary floating point or rounds one. It reads project files for the first of these and compiled assemblies for the rest. | A test of behaviour. |
 | Legacy tooling | The tools in `legacy/` that run and fill Fineract: the compose file, reference data, the generator, the control reports. | Part of the bank. It references nothing under `src/`. |

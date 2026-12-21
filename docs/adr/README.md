@@ -3,10 +3,11 @@ title: Architecture decision records
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-19
+updated: 2026-12-21
 related:
   - docs/README.md
   - docs/overview.md
+  - docs/roadmaps/ch-channel-layer.md
 ---
 
 # Architecture decision records
@@ -35,7 +36,9 @@ A row gets its file link and its status when the ADR is first committed.
 
 ## Still to be written
 
-None by name. An ADR is written when a roadmap meets a direction or a rule that more than one roadmap relies on.
+None is decided. An ADR is written when a roadmap meets a direction or a rule that more than one roadmap relies on.
+
+One is proposed, by the CH roadmap ([../roadmaps/ch-channel-layer.md](../roadmaps/ch-channel-layer.md), section 7, row 2): operator routes. If the user agrees, it is written before the first spec that adds an operator route is accepted.
 
 One change is expected already, as an amendment and not as a new ADR: the projects for products, accrual, interest payment, tax and EOD, when the Products and EOD roadmap is written (ADR 0001 point 22).
 
