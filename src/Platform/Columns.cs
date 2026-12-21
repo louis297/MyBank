@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using MyBank.Primitives;
 
 namespace MyBank.Platform;
@@ -24,8 +25,25 @@ public static class Columns
     /// <summary>The collation of a currency column.</summary>
     public const string BinaryCollation = "Latin1_General_100_BIN2";
 
+    private static readonly ValueConverter<Currency, string> CurrencyConverter =
+        new(currency => currency.Code, code => Currency.FromCode(code));
+
+    private static readonly ValueConverter<BusinessDate, DateOnly> BusinessDateConverter =
+        new(date => date.ToDateOnly(), date => BusinessDate.FromDateOnly(date));
+
+    private static readonly ValueConverter<DateTimeOffset, DateTimeOffset> InstantConverter =
+        new(instant => WithZeroOffset(instant), instant => instant);
+
     /// <summary>A currency as a <c>char(3)</c> column in the binary collation. A code the table lacks fails when read.</summary>
-    public static PropertyBuilder<Currency> AsCurrency(this PropertyBuilder<Currency> property) => throw new NotImplementedException();
+    public static PropertyBuilder<Currency> AsCurrency(this PropertyBuilder<Currency> property) =>
+        property
+            .HasConversion(CurrencyConverter)
+            .HasColumnType("char(3)")
+            .HasMaxLength(3)
+            .IsFixedLength()
+            .IsUnicode(false)
+            .UseCollation(BinaryCollation)
+            .HasAnnotation(Annotation, CurrencyKind);
 
     /// <summary>
     /// An amount as a <c>decimal(19,4)</c> column. The entity holds it in the field <paramref name="field"/>, written
@@ -34,14 +52,48 @@ public static class Columns
     /// named like the column, which gives the money, is not mapped.
     /// </summary>
     public static PropertyBuilder<decimal> Amount<TEntity>(this EntityTypeBuilder<TEntity> entity, string column, string field, string currencyProperty)
-        where TEntity : class => throw new NotImplementedException();
+        where TEntity : class
+    {
+        if (typeof(TEntity).GetProperty(column) is not null)
+        {
+            entity.Ignore(column);
+        }
+
+        return entity.Property<decimal>(field)
+            .HasField(field)
+            .HasColumnName(column)
+            .HasColumnType("decimal(19,4)")
+            .HasPrecision(19, 4)
+            .HasAnnotation(Annotation, AmountKind)
+            .HasAnnotation(CurrencyOfAmount, currencyProperty);
+    }
 
     /// <summary>A business date as a <c>date</c> column.</summary>
-    public static PropertyBuilder<BusinessDate> AsBusinessDate(this PropertyBuilder<BusinessDate> property) => throw new NotImplementedException();
+    public static PropertyBuilder<BusinessDate> AsBusinessDate(this PropertyBuilder<BusinessDate> property) =>
+        property
+            .HasConversion(BusinessDateConverter)
+            .HasColumnType("date")
+            .HasAnnotation(Annotation, BusinessDateKind);
 
     /// <summary>An instant as a <c>datetimeoffset</c> column. Writing one whose offset is not zero fails.</summary>
-    public static PropertyBuilder<DateTimeOffset> AsInstant(this PropertyBuilder<DateTimeOffset> property) => throw new NotImplementedException();
+    public static PropertyBuilder<DateTimeOffset> AsInstant(this PropertyBuilder<DateTimeOffset> property) =>
+        property
+            .HasConversion(InstantConverter)
+            .HasColumnType("datetimeoffset")
+            .HasAnnotation(Annotation, InstantKind);
 
     /// <summary>The amount of money for a field that <see cref="Amount{TEntity}"/> maps, held in the currency given.</summary>
-    public static decimal AmountOf(Money money, Currency currency) => throw new NotImplementedException();
+    public static decimal AmountOf(Money money, Currency currency)
+    {
+        ArgumentNullException.ThrowIfNull(money);
+        return money.Currency.Equals(currency)
+            ? money.Amount
+            : throw new InvalidOperationException($"Money of {money.Currency.Code} is not an amount of a row of {currency.Code}.");
+    }
+
+    /// <summary>An instant as it is written: with the offset zero, or not at all.</summary>
+    public static DateTimeOffset WithZeroOffset(DateTimeOffset instant) =>
+        instant.Offset == TimeSpan.Zero
+            ? instant
+            : throw new ArgumentException("An instant is written with the offset zero.", nameof(instant));
 }
