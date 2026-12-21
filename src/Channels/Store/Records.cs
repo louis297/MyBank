@@ -1,0 +1,114 @@
+using MyBank.Platform;
+using MyBank.Primitives;
+
+namespace MyBank.Channels.Store;
+
+/// <summary>One row of <c>channels.Feed</c>: one feed (CH2 R27), the only row of the store that changes.</summary>
+public sealed class FeedRecord
+{
+    private decimal _lastStatementBalance;
+
+    public int FeedId { get; set; }
+
+    public required string AccountNumber { get; set; }
+
+    public required Currency Currency { get; set; }
+
+    public DateTimeOffset StartedAt { get; set; }
+
+    public required string StartedBy { get; set; }
+
+    public string? IntakePosition { get; set; }
+
+    public long LastSequenceNumber { get; set; }
+
+    public Money LastStatementBalance
+    {
+        get => Money.Of(_lastStatementBalance, Currency);
+        set => _lastStatementBalance = Columns.AmountOf(value, Currency);
+    }
+
+    public long ServingLimit { get; set; }
+
+    public DateTimeOffset? StoppedSince { get; set; }
+
+    public string? StopReason { get; set; }
+
+    public string? StopItemBackend { get; set; }
+
+    public string? StopItemId { get; set; }
+}
+
+/// <summary>One row of <c>channels.StatementEntry</c>: one statement entry (CH2 R29), never changed.</summary>
+public sealed class StatementEntryRecord
+{
+    private decimal _amount;
+    private decimal _statementBalance;
+
+    public int FeedId { get; set; }
+
+    public long SequenceNumber { get; set; }
+
+    public required string EntryId { get; set; }
+
+    public required string MadeFrom { get; set; }
+
+    public required string Direction { get; set; }
+
+    public required Currency Currency { get; set; }
+
+    public Money Amount
+    {
+        get => Money.Of(_amount, Currency);
+        set => _amount = Columns.AmountOf(value, Currency);
+    }
+
+    public Money StatementBalance
+    {
+        get => Money.Of(_statementBalance, Currency);
+        set => _statementBalance = Columns.AmountOf(value, Currency);
+    }
+
+    public BusinessDate BookingDate { get; set; }
+
+    public BusinessDate ValueDate { get; set; }
+
+    public required string Kind { get; set; }
+
+    public required string SourceBackend { get; set; }
+
+    public required string SourceId { get; set; }
+
+    public string? ReturnOf { get; set; }
+
+    public DateTimeOffset AppendedAt { get; set; }
+}
+
+/// <summary>One row of <c>channels.BackendBalanceCheck</c>: the result of one backend balance check (CH2 R42).</summary>
+public sealed class BackendBalanceCheckRecord
+{
+    private decimal _statementBalance;
+    private decimal _backendBalance;
+
+    public long CheckId { get; set; }
+
+    public int FeedId { get; set; }
+
+    public long SequenceNumber { get; set; }
+
+    public required Currency Currency { get; set; }
+
+    public Money StatementBalance
+    {
+        get => Money.Of(_statementBalance, Currency);
+        set => _statementBalance = Columns.AmountOf(value, Currency);
+    }
+
+    public Money BackendBalance
+    {
+        get => Money.Of(_backendBalance, Currency);
+        set => _backendBalance = Columns.AmountOf(value, Currency);
+    }
+
+    public DateTimeOffset CheckedAt { get; set; }
+}

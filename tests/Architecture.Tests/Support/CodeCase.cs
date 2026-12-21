@@ -136,6 +136,14 @@ public sealed class CodeCase : IDisposable
             WriteProjectFile(root, project);
         }
 
+        // The real schema scripts, from which CH2 R14 reads who owns each table.
+        var schema = Path.Combine(root, "database", "schema");
+        Directory.CreateDirectory(schema);
+        foreach (var script in Directory.GetFiles(Path.Combine(RepositoryRoot.Find(), "database", "schema"), "*.sql"))
+        {
+            File.Copy(script, Path.Combine(schema, Path.GetFileName(script)));
+        }
+
         if (_withPackageAssets)
         {
             var packages = assemblies.Where(assembly => !assembly.IsProject).Select(assembly => assemblyPaths[assembly.Name]).ToList();

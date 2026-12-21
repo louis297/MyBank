@@ -3,7 +3,7 @@ title: "SK3: Hosts and the local run"
 status: accepted
 language: en
 created: 2026-12-19
-updated: 2026-12-21
+updated: 2026-12-22
 related:
   - docs/README.md
   - docs/glossary.md
@@ -15,6 +15,7 @@ related:
   - docs/features/sk1-solution-and-reference-checks.md
   - docs/features/sk2-schema-applicator-and-test-database.md
   - docs/features/ch1-the-frame-of-the-outward-contract.md
+  - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
 ---
 
 # SK3: Hosts and the local run
@@ -79,19 +80,19 @@ Words used below.
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
 | R6 | `ServiceDefaults` is `src/ServiceDefaults/MyBank.ServiceDefaults.csproj`, a library. It references no project. It holds what both hosts do alike and what needs no module: the health checks (R7, R8) and the telemetry (R9). It uses the OpenTelemetry packages and `Microsoft.Data.SqlClient`. It adds no service discovery: the bank reaches a system it does not own by explicit configuration. | ADR 0001 points 5 and 43; [../README.md](../README.md), "Working with outside systems", rule 4 | Architecture test (SK1 R7) for the reference; review |
-| R7 | **Health checks.** A host serves two health checks, `GET /alive` and `GET /health`. `/alive` runs no check: it answers `200` whenever the host is listening. `/health` runs every check of R8. It answers `200` when all are healthy and `503` when one is not. Both answer with the body under "Routes and wire shapes" and with `Cache-Control: no-store`. Neither asks for a credential. | SK roadmap, section 7 row 13; ADR 0001 point 23 | Tests |
+| R7 | **Health checks.** A host serves two health checks, `GET /alive` and `GET /health`. `/alive` runs no check: it answers `200` whenever the host is listening. `/health` runs every check of R8, and the checks a composed module adds, such as `channels:feeds` ([CH2](ch2-the-channel-store-the-backend-port-and-intake.md) R47). A check is `healthy`, `degraded` or `unhealthy`. The whole is `unhealthy` when a check is, and otherwise `degraded` when a check is. `/health` answers `200` when the whole is `healthy` or `degraded`, and `503` when it is `unhealthy`: a degraded check, such as a stopped feed, does not stop the host from doing its other work. Both answer with the body under "Routes and wire shapes" and with `Cache-Control: no-store`. Neither asks for a credential. | SK roadmap, section 7 row 13; ADR 0001 point 23 | Tests |
 | R8 | **The database checks.** There is one check for each module connection string, named `database:core`, `database:channels` and `database:payments`. A check opens a connection with its connection string and runs a statement that gives back one value. It is healthy when that succeeded within 5 seconds, and unhealthy otherwise. Why a check failed is written to the log, at level `Warning`. It is not part of the answer. | SK roadmap, section 7 row 13 | Tests; review for the limit |
-| R9 | **Telemetry.** When the host's configuration holds `OTEL_EXPORTER_OTLP_ENDPOINT`, the host sends its telemetry there over OTLP, and it honours `OTEL_EXPORTER_OTLP_PROTOCOL` and `OTEL_EXPORTER_OTLP_HEADERS`. It sends logs: every entry the host logs. It sends metrics: those of the ASP.NET Core server and of the .NET runtime. It sends traces: one for each request the host serves, except a request to `/alive` or `/health`. The service name is the host's name (R10). When the variable is missing or empty the host sends nothing and starts all the same. | [../overview.md](../overview.md), section 4.1; SK roadmap, section 7 row 16; ADR 0001 point 4 | Tests |
+| R9 | **Telemetry.** When the host's configuration holds `OTEL_EXPORTER_OTLP_ENDPOINT`, the host sends its telemetry there over OTLP, and it honours `OTEL_EXPORTER_OTLP_PROTOCOL` and `OTEL_EXPORTER_OTLP_HEADERS`. It sends logs: every entry the host logs. It sends metrics: those of the ASP.NET Core server and of the .NET runtime, and those of every meter whose name begins with `MyBank.` ([CH2](ch2-the-channel-store-the-backend-port-and-intake.md) R46). It sends traces: one for each request the host serves, except a request to `/alive` or `/health`. The service name is the host's name (R10). When the variable is missing or empty the host sends nothing and starts all the same. | [../overview.md](../overview.md), section 4.1; SK roadmap, section 7 row 16; ADR 0001 point 4 | Tests |
 
 ### The hosts
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R10 | `BankApi` is `src/BankApi/MyBank.BankApi.csproj` and `BankWorker` is `src/BankWorker/MyBank.BankWorker.csproj`. Each is a web program. Each references `ServiceDefaults` and `SchemaApplicator`. A module is referenced by the change that first composes it (SK roadmap, section 7 row 5): `BankApi` also references `Channels`, which CH1 composes ([CH1](ch1-the-frame-of-the-outward-contract.md) R13). Neither references any other project. Neither declares a package. The name of the first host is `bank-api` and of the second `bank-worker`. A host's name is written once, in its own project. | ADR 0001 points 4, 5 and 24 | Architecture test (SK1 R7) for the references the table allows, and (SK1 R8) for Aspire packages; review for "no other project" and "no package", which the table allows a host; tests for the name |
+| R10 | `BankApi` is `src/BankApi/MyBank.BankApi.csproj` and `BankWorker` is `src/BankWorker/MyBank.BankWorker.csproj`. Each is a web program. Each references `ServiceDefaults` and `SchemaApplicator`. A module is referenced by the change that first composes it (SK roadmap, section 7 row 5): `BankApi` also references `Channels`, which CH1 composes ([CH1](ch1-the-frame-of-the-outward-contract.md) R13), and `BankWorker` references `Channels`, whose store and intake CH2 composes ([CH2](ch2-the-channel-store-the-backend-port-and-intake.md) R48). Each registers the system's `TimeProvider` when it composes `Channels`. Neither references any other project. Neither declares a package. The name of the first host is `bank-api` and of the second `bank-worker`. A host's name is written once, in its own project. | ADR 0001 points 4, 5 and 24 | Architecture test (SK1 R7) for the references the table allows, and (SK1 R8) for Aspire packages; review for "no other project" and "no package", which the table allows a host; tests for the name |
 | R11 | **Plain configuration.** A host starts from its configuration alone. It needs no AppHost, uses no Aspire package, and reads no file outside its own build output. It listens where its configuration says (`ASPNETCORE_URLS`), over plain HTTP, and its code names no port. Nothing in a host or in `ServiceDefaults` asks for the name of the environment (`Development`, `Production`): a host does the same work under every name. No `appsettings.json` in git holds a connection string or a password. | ADR 0001 points 42 and 43 | Tests (they start a host with no AppHost); review |
 | R12 | **The order of a start.** A host reads its configuration, then makes the start-up check on its connection strings and the carried set (SK2 R2). Only when the check has passed does it begin to listen, and only then does it start anything a module provides. Until then it listens on no port, so it answers no health check. The check is made once, at the start. When it has passed, the host logs that the schema journal matches, with the number of scripts. | ADR 0002 point 21, ADR 0001 point 24 | Tests |
 | R13 | **A host that does not start.** When the outcome is not "passed", the host logs each problem as one entry of level `Critical`, and one more that says the host did not start. Then the process exits: with `2` when the configuration is wrong, in which case it connected to nothing, and with `1` when it was refused. Any other failure to start, a port already in use for one, is logged and ends the process with `1`. A host does not wait for a database and does not try again: whatever started it starts it again. A host that is asked to stop (`SIGTERM`, or Ctrl+C) stops and exits with `0`. These are the codes of SK2 R6. No log entry holds a password or a connection string. | ADR 0002 point 21; SK roadmap, section 7 row 12 | Tests |
-| R14 | **Routes.** A host serves its two health checks. `bank-api` also answers every contract path, as [CH1](ch1-the-frame-of-the-outward-contract.md) R14 says. Every other path answers `404` with no body. For `bank-worker` this stays so: it answers no contract path. | ADR 0001 point 23; CH1 R14 | Tests |
+| R14 | **Routes.** A host serves its two health checks, at every address it listens at. `bank-api` also answers every contract path, as [CH1](ch1-the-frame-of-the-outward-contract.md) R14 says, and at its operator listener every operator path, as [CH2](ch2-the-channel-store-the-backend-port-and-intake.md) R55 says: at the operator listener a contract path answers `404` with no body, and at every other address an operator path does. Every other path answers `404` with no body. For `bank-worker` this stays so: it answers no contract path and no operator path, and has no operator listener. | ADR 0001 point 23; CH1 R14 | Tests |
 
 ### The AppHost and the local run
 
@@ -113,6 +114,7 @@ The ports of R19:
 | `14402` | The AppHost's resource service, which the dashboard reads |
 | `14410` | `bank-api` |
 | `14411` | `bank-worker` |
+| `14412` | the operator listener of `bank-api` ([CH2](ch2-the-channel-store-the-backend-port-and-intake.md) R64) |
 | `14433` | The SQL Server of the local run |
 | `14480` | Fineract's API, started by the legacy tooling (LG1 R9) |
 
@@ -147,15 +149,15 @@ Both answer with a JSON body of this shape, as `application/json`:
 
 | Field | Holds |
 |---|---|
-| `status` | `healthy` or `unhealthy`. At the top it is `unhealthy` when any check is. |
-| `checks` | One entry for each check that was run, in the order of R8. |
+| `status` | `healthy`, `degraded` or `unhealthy`. At the top it is `unhealthy` when any check is, and otherwise `degraded` when any check is. |
+| `checks` | One entry for each check that was run: the three of R8, in their order, and then each check of a composed module. |
 | `checks[].name` | The name of the check. |
-| `checks[].status` | `healthy` or `unhealthy`. |
+| `checks[].status` | `healthy`, `degraded` or `unhealthy`. |
 
 | Route | Status | Body |
 |---|---|---|
 | `GET /alive` | `200` | `status` is `healthy`, and `checks` is empty. |
-| `GET /health` | `200` when every check is healthy, `503` when one is not | `status`, and the three checks of R8. |
+| `GET /health` | `200` when no check is `unhealthy`, `503` when one is | `status`, the three checks of R8, and then the checks of the composed modules: `channels:feeds` for a host that composes `Channels` (CH2 R47). |
 
 A later spec may add a check, and may add a field to the body or to a check (ADR 0003 point 41). It does not rename or remove what is here.
 

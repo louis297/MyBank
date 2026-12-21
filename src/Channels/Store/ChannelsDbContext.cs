@@ -1,0 +1,79 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using MyBank.Platform;
+
+namespace MyBank.Channels.Store;
+
+/// <summary>
+/// The context of the channel store (CH2 R10): the three tables of <c>0002_channel_store.sql</c>, in the module
+/// schema <c>channels</c>, and no other. It is made through Platform, from <c>ConnectionStrings:Channels</c> (R6).
+/// </summary>
+public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> options) : DbContext(options)
+{
+    public const string Schema = "channels";
+
+    public DbSet<FeedRecord> Feeds => Set<FeedRecord>();
+
+    public DbSet<StatementEntryRecord> StatementEntries => Set<StatementEntryRecord>();
+
+    public DbSet<BackendBalanceCheckRecord> BackendBalanceChecks => Set<BackendBalanceCheckRecord>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<FeedRecord>(Feed);
+        modelBuilder.Entity<StatementEntryRecord>(StatementEntry);
+        modelBuilder.Entity<BackendBalanceCheckRecord>(BackendBalanceCheck);
+    }
+
+    private static void Feed(EntityTypeBuilder<FeedRecord> feed)
+    {
+        feed.ToTable("Feed", Schema);
+        feed.HasKey(row => row.FeedId);
+        feed.Property(row => row.FeedId).UseIdentityColumn();
+        Text(feed.Property(row => row.AccountNumber), 19);
+        feed.Property(row => row.Currency).AsCurrency();
+        feed.Property(row => row.StartedAt).AsInstant();
+        Text(feed.Property(row => row.StartedBy), 35);
+        Text(feed.Property(row => row.IntakePosition), 200);
+        feed.Amount("LastStatementBalance", "_lastStatementBalance", nameof(FeedRecord.Currency));
+        feed.Property(row => row.StoppedSince).AsInstant();
+        Text(feed.Property(row => row.StopReason), 30);
+        Text(feed.Property(row => row.StopItemBackend), 20);
+        Text(feed.Property(row => row.StopItemId), 100);
+    }
+
+    private static void StatementEntry(EntityTypeBuilder<StatementEntryRecord> entry)
+    {
+        entry.ToTable("StatementEntry", Schema);
+        entry.HasKey(row => new { row.FeedId, row.SequenceNumber });
+        entry.Property(row => row.SequenceNumber).ValueGeneratedNever();
+        Text(entry.Property(row => row.EntryId), 35);
+        Text(entry.Property(row => row.MadeFrom), 10);
+        Text(entry.Property(row => row.Direction), 6);
+        entry.Property(row => row.Currency).AsCurrency();
+        entry.Amount("Amount", "_amount", nameof(StatementEntryRecord.Currency));
+        entry.Amount("StatementBalance", "_statementBalance", nameof(StatementEntryRecord.Currency));
+        entry.Property(row => row.BookingDate).AsBusinessDate();
+        entry.Property(row => row.ValueDate).AsBusinessDate();
+        Text(entry.Property(row => row.Kind), 20);
+        Text(entry.Property(row => row.SourceBackend), 20);
+        Text(entry.Property(row => row.SourceId), 100);
+        Text(entry.Property(row => row.ReturnOf), 35);
+        entry.Property(row => row.AppendedAt).AsInstant();
+    }
+
+    private static void BackendBalanceCheck(EntityTypeBuilder<BackendBalanceCheckRecord> check)
+    {
+        check.ToTable("BackendBalanceCheck", Schema);
+        check.HasKey(row => row.CheckId);
+        check.Property(row => row.CheckId).UseIdentityColumn();
+        check.Property(row => row.Currency).AsCurrency();
+        check.Amount("StatementBalance", "_statementBalance", nameof(BackendBalanceCheckRecord.Currency));
+        check.Amount("BackendBalance", "_backendBalance", nameof(BackendBalanceCheckRecord.Currency));
+        check.Property(row => row.CheckedAt).AsInstant();
+    }
+
+    /// <summary>A text column: nvarchar of its length, matched exactly in the binary collation.</summary>
+    private static void Text<T>(PropertyBuilder<T> property, int length) =>
+        property.HasMaxLength(length).IsUnicode().UseCollation(Columns.BinaryCollation);
+}

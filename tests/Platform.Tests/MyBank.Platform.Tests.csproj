@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../Testing/MyBank.Testing.csproj" />
+    <ProjectReference Include="../../src/Platform/MyBank.Platform.csproj" />
+    <ProjectReference Include="../../src/Primitives/MyBank.Primitives.csproj" />
+  </ItemGroup>
+
+  <!--
+    CH2 R61: the projects above the hosts, by a pattern, so that the test of the tables of operator routes finds each
+    table by itself and a new one needs no change here. The hosts and the tools are not above the hosts.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="../../src/*/MyBank.*.csproj"
+                      Exclude="../../src/AppHost/**;../../src/BankApi/**;../../src/BankWorker/**;../../src/Migration/**;../../src/SchemaApplicator/**;../../src/ServiceDefaults/**;../../src/Platform/**;../../src/Primitives/**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="NUnit3TestAdapter" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="NUnit.Framework" />
+  </ItemGroup>
+
+  <!-- A request written by hand on a socket, shared with Channels.Tests. -->
+  <ItemGroup>
+    <Compile Include="../Channels.Tests/Support/RawRequest.cs" Link="Support/RawRequest.cs" />
+  </ItemGroup>
+
+</Project>

@@ -36,6 +36,44 @@ public static class CleanSet
                 {
                 }
                 """),
+            ("src/Some.Package/EntityFrameworkCore.cs", """
+                using System.Threading;
+                using System.Threading.Tasks;
+
+                // Stand-ins for the members of EF Core that CH2 R15 names, with their real full names.
+                namespace Microsoft.EntityFrameworkCore.Infrastructure
+                {
+                    public class DatabaseFacade
+                    {
+                        public bool EnsureCreated() => true;
+
+                        public Task<bool> EnsureCreatedAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+
+                        public bool EnsureDeleted() => true;
+
+                        public Task<bool> EnsureDeletedAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+
+                        public bool CanConnect() => true;
+                    }
+                }
+
+                namespace Microsoft.EntityFrameworkCore
+                {
+                    public class DbContext
+                    {
+                        public Infrastructure.DatabaseFacade Database { get; } = new();
+                    }
+
+                    public static class RelationalDatabaseFacadeExtensions
+                    {
+                        public static void Migrate(this Infrastructure.DatabaseFacade database)
+                        {
+                        }
+
+                        public static Task MigrateAsync(this Infrastructure.DatabaseFacade database, CancellationToken cancellationToken = default) => Task.CompletedTask;
+                    }
+                }
+                """),
         ]),
         new("Primitives", IsProject: true,
         [

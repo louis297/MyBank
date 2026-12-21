@@ -11,7 +11,7 @@ namespace MyBank.SchemaApplicator.Tests;
 public sealed class StartupCheckJournalTests
 {
     private static readonly Script More =
-        Of("0002_one_more.sql", "-- owner: database\nCREATE TABLE dbo.OneMore (Id int NOT NULL);\n");
+        Of($"{ScriptSet.Carried.Count + 1:D4}_one_more.sql", "-- owner: database\nCREATE TABLE dbo.OneMore (Id int NOT NULL);\n");
 
     [Test]
     public async Task With_the_module_connection_strings_and_the_carried_set_it_passes_and_changes_nothing()
@@ -113,13 +113,14 @@ public sealed class StartupCheckJournalTests
     {
         var port = FreeLoopbackPort();
         var strings = ModuleStrings(At(port, Logins.Real.Core), At(port, Logins.Real.Channels), At(port, Logins.Real.Payments));
-        var third = Of("0003_third.sql", "-- owner: database\nCREATE TABLE dbo.Third (Id int NOT NULL);\n");
+        var missing = ScriptSet.Carried.Count + 1;
+        var third = Of($"{missing + 1:D4}_third.sql", "-- owner: database\nCREATE TABLE dbo.Third (Id int NOT NULL);\n");
 
         var outcome = await StartupCheck.RunAsync(strings, new ScriptSet([.. ScriptSet.Carried, third]));
 
         Assert.That(outcome.Result, Is.EqualTo(StartupCheckResult.Refused));
         Assert.That(outcome.Problems, Has.Count.EqualTo(1));
-        Assert.That(outcome.Problems[0], Does.Contain("numbered 2"));
+        Assert.That(outcome.Problems[0], Does.Contain($"numbered {missing}"));
     }
 
     [Test]

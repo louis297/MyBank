@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What every module shares and that holds no business rule (ADR 0001 point 5, CH2 R5). -->
+  <ItemGroup>
+    <ProjectReference Include="../Primitives/MyBank.Primitives.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+  </ItemGroup>
+
+  <!-- The operator frame is ASP.NET Core code, and nothing else of Platform is (CH2 R5 and R53, ADR 0007 point 42). -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+</Project>

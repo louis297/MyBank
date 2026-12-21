@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Primitives/MyBank.Primitives.csproj" />
+    <Project Path="src/Platform/MyBank.Platform.csproj" />
     <Project Path="src/Core.Ledger/MyBank.Core.Ledger.csproj" />
     <Project Path="src/Core.Accounts/MyBank.Core.Accounts.csproj" />
     <Project Path="src/Backends.Port/MyBank.Backends.Port.csproj" />
@@ -22,5 +23,8 @@
     <Project Path="tests/Hosts.Tests/MyBank.Hosts.Tests.csproj" />
     <Project Path="tests/Channels.Tests/MyBank.Channels.Tests.csproj" />
     <Project Path="tests/Contract.Tests/MyBank.Contract.Tests.csproj" />
+    <Project Path="tests/Primitives.Tests/MyBank.Primitives.Tests.csproj" />
+    <Project Path="tests/Platform.Tests/MyBank.Platform.Tests.csproj" />
+    <Project Path="tests/Backends.Port.Tests/MyBank.Backends.Port.Tests.csproj" />
   </Folder>
 </Solution>

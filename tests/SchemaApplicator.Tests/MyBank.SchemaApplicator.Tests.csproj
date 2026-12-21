@@ -5,6 +5,15 @@
     <ProjectReference Include="../../src/SchemaApplicator/MyBank.SchemaApplicator.csproj" />
   </ItemGroup>
 
+  <!--
+    CH2 R13: the projects above the hosts, by a pattern, so that the model test finds each DbContext by itself and a
+    new one needs no change here. The hosts and the tools are not above the hosts.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="../../src/*/MyBank.*.csproj"
+                      Exclude="../../src/AppHost/**;../../src/BankApi/**;../../src/BankWorker/**;../../src/Migration/**;../../src/SchemaApplicator/**;../../src/ServiceDefaults/**" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="NUnit" />

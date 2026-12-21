@@ -1,0 +1,378 @@
+using System.Globalization;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using MyBank.Backends.Port;
+using MyBank.Backends.Port.Domain;
+using MyBank.Channels.Domain;
+using MyBank.Channels.Store;
+using MyBank.Platform;
+using MyBank.Primitives;
+
+namespace MyBank.Channels.Intake;
+
+/// <summary>How a run of intake ended.</summary>
+public enum RunEnd
+{
+    /// <summary>The run took its pages in.</summary>
+    Done,
+
+    /// <summary>The feed's position was not the one the page was asked after: nothing was written (R35).</summary>
+    FeedMoved,
+
+    /// <summary>The feed was stopped: an item could not be taken in (R39), or the backend does not have the account (R40).</summary>
+    Stopped,
+
+    /// <summary>Another run held the feed's lock: this one changed nothing (R33).</summary>
+    Busy,
+
+    /// <summary>The backend gave no answer that can be used now: the feed is behind, not stopped (R40).</summary>
+    Unreachable,
+
+    /// <summary>The adapter failed or broke a rule of the port: nothing of that step was taken in (R40).</summary>
+    Fault,
+
+    /// <summary>The store did not grant a lock in three runs of a transaction (R9, R40).</summary>
+    TryAgainLater,
+}
+
+/// <summary>
+/// One run of intake over one feed (CH2 R33, R34 and R40). It opens one connection and takes the feed's application lock
+/// on it, without waiting. It asks the port for the account's activity after the feed's intake position, with no
+/// transaction open, and takes each page in, in one transaction of its own on that connection, until the last page,
+/// whose transaction also makes the backend balance check. A run has no step that undoes anything.
+/// </summary>
+public sealed class IntakeRun(
+    ModuleContexts<ChannelsDbContext> contexts,
+    IBackendActivity backend,
+    TimeProvider time,
+    ILogger<IntakeRun> logger,
+    FeedAlerts alerts,
+    Func<string>? newEntryId = null)
+{
+    private readonly Func<string> _newEntryId = newEntryId ?? EntryIds.New;
+
+    /// <summary>The name of the application lock of a feed's runs (R33).</summary>
+    public static string LockName(int feedId) => string.Create(CultureInfo.InvariantCulture, $"MyBank.Channels.Feed.{feedId}");
+
+    public async Task<RunEnd> Run(int feedId, CancellationToken cancellationToken)
+    {
+        await using var connection = await contexts.OpenConnection(cancellationToken);
+        if (!await TakeLock(connection, feedId, cancellationToken))
+        {
+            return RunEnd.Busy;
+        }
+
+        try
+        {
+            return await RunLocked(contexts.On(connection), feedId, cancellationToken);
+        }
+        finally
+        {
+            await ReleaseLock(connection, feedId);
+        }
+    }
+
+    private async Task<RunEnd> RunLocked(ModuleContexts<ChannelsDbContext> held, int feedId, CancellationToken cancellationToken)
+    {
+        FeedRecord feed;
+        await using (var context = held.Create())
+        {
+            feed = await context.Feeds.AsNoTracking().SingleAsync(row => row.FeedId == feedId, cancellationToken);
+        }
+
+        var account = AccountNumber.Of(feed.AccountNumber);
+        var position = feed.IntakePosition is null ? null : IntakePosition.Of(feed.IntakePosition);
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ActivityAnswer answer;
+            try
+            {
+                answer = await backend.ActivityAfter(account, position, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception error)
+            {
+                logger.LogError(error, "The backend {Backend} failed while asked for the activity of {Account}.", backend.Name, account.Text);
+                return RunEnd.Fault;
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            switch (answer)
+            {
+                case ActivityAnswer.Unreachable unreachable:
+                    logger.LogWarning(
+                        "The backend {Backend} could not be reached for the activity of {Account}: {Reason}. The feed is behind, not stopped.",
+                        backend.Name, account.Text, unreachable.Reason);
+                    return RunEnd.Unreachable;
+
+                case ActivityAnswer.UnknownAccount:
+                    return Ended(await held.Run((context, token) => StopUnknown(context, feedId, position, token), cancellationToken), account);
+
+                case ActivityAnswer.Found found:
+                    if (Broken(found.Page, position) is { } problem)
+                    {
+                        logger.LogError("The backend {Backend} gave a page for {Account} that breaks the port: {Problem}.", backend.Name, account.Text, problem);
+                        return RunEnd.Fault;
+                    }
+
+                    var end = Ended(await held.Run((context, token) => TakeIn(context, feedId, position, found.Page, token), cancellationToken), account);
+                    if (end != RunEnd.Done || found.Page.IsLast)
+                    {
+                        return end;
+                    }
+
+                    position = found.Page.Position;
+                    break;
+
+                default:
+                    throw new InvalidOperationException($"The port gave an answer of the kind {answer.GetType().Name}.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// The end of a transaction of the run, after it committed, with the alert of what it did to the feed's stop; or
+    /// "try again later" when R9 gave up on it.
+    /// </summary>
+    private RunEnd Ended(UseCaseOutcome<Step> outcome, AccountNumber account)
+    {
+        if (outcome is UseCaseOutcome<Step>.Done done)
+        {
+            if (done.Value.Change is { } change)
+            {
+                alerts.Raise(account, change);
+            }
+
+            return done.Value.End;
+        }
+
+        logger.LogWarning("A transaction of intake for {Account} was not granted its locks three times. The next tick tries again.", account.Text);
+        return RunEnd.TryAgainLater;
+    }
+
+    /// <summary>What makes a page break R18 or R19, or null when it keeps them.</summary>
+    private string? Broken(ActivityPage page, IntakePosition? askedAfter)
+    {
+        if (!page.IsLast && page.Position is not null && page.Position.Equals(askedAfter))
+        {
+            return $"a page that is not the last has the position it was asked after, {askedAfter}";
+        }
+
+        if (page.Position is null && askedAfter is not null)
+        {
+            return $"a page has no position, and was asked after {askedAfter}";
+        }
+
+        return page.Items.Select(item => item.Source).OfType<SourceReference>().FirstOrDefault(source => source.Backend != backend.Name) is { } foreign
+            ? $"the item {foreign} names another backend than {backend.Name}"
+            : null;
+    }
+
+    /// <summary>Stops the feed of an account the backend does not have (R40), when the feed has not moved.</summary>
+    private async Task<Step> StopUnknown(ChannelsDbContext context, int feedId, IntakePosition? askedAfter, CancellationToken cancellationToken)
+    {
+        var feed = await LockedFeed(context, feedId, cancellationToken);
+        if (!string.Equals(feed.IntakePosition, askedAfter?.Text, StringComparison.Ordinal))
+        {
+            return new Step(RunEnd.FeedMoved);
+        }
+
+        var change = Stop(feed, Reasons.UnknownAccount, item: null, time.GetUtcNow());
+        await context.SaveChangesAsync(cancellationToken);
+        return new Step(RunEnd.Stopped, change);
+    }
+
+    private static Task<FeedRecord> LockedFeed(ChannelsDbContext context, int feedId, CancellationToken cancellationToken) =>
+        context.Feeds.FromSql($"SELECT * FROM channels.Feed WITH (UPDLOCK) WHERE FeedId = {feedId}").SingleAsync(cancellationToken);
+
+    /// <summary>Takes the feed's lock, owned by the session, without waiting (R33).</summary>
+    private static async Task<bool> TakeLock(SqlConnection connection, int feedId, CancellationToken cancellationToken)
+    {
+        await using var command = new SqlCommand(
+            "DECLARE @result int; EXEC @result = sp_getapplock @Resource = @name, @LockMode = N'Exclusive', @LockOwner = N'Session', @LockTimeout = 0; SELECT @result;",
+            connection);
+        command.Parameters.AddWithValue("@name", LockName(feedId));
+        return (int)(await command.ExecuteScalarAsync(cancellationToken))! >= 0;
+    }
+
+    /// <summary>
+    /// Lets the feed's lock go. When that fails, the connection is taken out of the pool, so that SQL Server ends its
+    /// session and the lock with it.
+    /// </summary>
+    private static async Task ReleaseLock(SqlConnection connection, int feedId)
+    {
+        try
+        {
+            await using var command = new SqlCommand("EXEC sp_releaseapplock @Resource = @name, @LockOwner = N'Session';", connection);
+            command.Parameters.AddWithValue("@name", LockName(feedId));
+            await command.ExecuteNonQueryAsync(CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            SqlConnection.ClearPool(connection);
+        }
+    }
+
+    /// <summary>The transaction of one page (R35).</summary>
+    private async Task<Step> TakeIn(ChannelsDbContext context, int feedId, IntakePosition? askedAfter, ActivityPage page, CancellationToken cancellationToken)
+    {
+        var feed = await LockedFeed(context, feedId, cancellationToken);
+        if (!string.Equals(feed.IntakePosition, askedAfter?.Text, StringComparison.Ordinal))
+        {
+            return new Step(RunEnd.FeedMoved);
+        }
+
+        var ids = page.Items.Select(_ => _newEntryId()).ToList();
+        var now = time.GetUtcNow();
+        var result = PageIntake.TakeIn(
+            new FeedState(feed.Currency, feed.LastSequenceNumber, feed.LastStatementBalance),
+            page.Items,
+            await Known(context, feed, page.Items, cancellationToken),
+            ids,
+            now);
+        if (result is PageIntakeResult.CannotTakeIn refused)
+        {
+            var stopped = Stop(feed, refused.Reason, refused.Source, now) with { Text = refused.Text };
+            await context.SaveChangesAsync(cancellationToken);
+            return new Step(RunEnd.Stopped, stopped);
+        }
+
+        var taken = (PageIntakeResult.Taken)result;
+        foreach (var entry in taken.Entries)
+        {
+            context.StatementEntries.Add(Record(feedId, feed, entry));
+        }
+
+        feed.IntakePosition = page.Position?.Text ?? feed.IntakePosition;
+        feed.LastSequenceNumber = taken.LastSequenceNumber;
+        feed.LastStatementBalance = taken.LastBalance;
+        var change = page.IsLast ? Check(context, feed, page.Balance!, now) : null;
+        await context.SaveChangesAsync(cancellationToken);
+        return new Step(RunEnd.Done, change);
+    }
+
+    /// <summary>
+    /// The backend balance check, in the transaction of the last page (R42 to R45). A check that agrees moves the serving
+    /// limit and starts the feed again. One that differs stops it. A balance in another currency is no comparison.
+    /// </summary>
+    private static StopChange Check(ChannelsDbContext context, FeedRecord feed, Money backendBalance, DateTimeOffset now)
+    {
+        var result = BalanceCheck.Compare(feed.LastStatementBalance, backendBalance);
+        if (result == CheckResult.OtherCurrency)
+        {
+            return Stop(feed, Reasons.BalanceCurrency, item: null, now) with { FeedBalance = feed.LastStatementBalance, BackendBalance = backendBalance };
+        }
+
+        context.BackendBalanceChecks.Add(new BackendBalanceCheckRecord
+        {
+            FeedId = feed.FeedId,
+            SequenceNumber = feed.LastSequenceNumber,
+            Currency = feed.Currency,
+            StatementBalance = feed.LastStatementBalance,
+            BackendBalance = backendBalance,
+            CheckedAt = now,
+        });
+
+        if (result == CheckResult.Agreed)
+        {
+            var before = feed.StopReason;
+            feed.ServingLimit = feed.LastSequenceNumber;
+            feed.StoppedSince = null;
+            feed.StopReason = null;
+            feed.StopItemBackend = null;
+            feed.StopItemId = null;
+            return new StopChange(before, After: null);
+        }
+
+        return Stop(feed, Reasons.BalanceDiffers, item: null, now) with { FeedBalance = feed.LastStatementBalance, BackendBalance = backendBalance };
+    }
+
+    /// <summary>
+    /// Marks the feed stopped (R44): since the instant it first stopped, with the reason found now, and the item's
+    /// source reference when an item was the reason.
+    /// </summary>
+    private static StopChange Stop(FeedRecord feed, string reason, SourceReference? item, DateTimeOffset now)
+    {
+        var before = feed.StopReason;
+        feed.StoppedSince ??= now;
+        feed.StopReason = reason;
+        feed.StopItemBackend = item?.Backend;
+        feed.StopItemId = item?.Id;
+        return new StopChange(before, reason, item);
+    }
+
+    /// <summary>What one transaction of the run gives back: how it ended, and what it did to the feed's stop.</summary>
+    private sealed record Step(RunEnd End, StopChange? Change = null);
+
+    /// <summary>
+    /// For every source reference the page names, the entry of the feed that carries it: with, for an entry made from
+    /// an undoing, the source reference of the movement it undid, and for an entry made from a movement, whether the
+    /// feed has undone it.
+    /// </summary>
+    private static async Task<IReadOnlyDictionary<SourceReference, KnownEntry>> Known(
+        ChannelsDbContext context, FeedRecord feed, IReadOnlyList<ActivityItem> items, CancellationToken cancellationToken)
+    {
+        var named = items.Select(item => item.Source)
+            .Concat(items.OfType<Undoing>().Select(undoing => undoing.Undoes))
+            .OfType<SourceReference>()
+            .ToHashSet();
+        var ids = named.Select(source => source.Id).Distinct().ToList();
+        var found = (await context.StatementEntries.AsNoTracking()
+                .Where(entry => entry.FeedId == feed.FeedId && ids.Contains(entry.SourceId))
+                .ToListAsync(cancellationToken))
+            .Where(entry => named.Contains(SourceReference.Of(entry.SourceBackend, entry.SourceId)))
+            .ToList();
+
+        var entryIds = found.Select(entry => entry.EntryId).ToList();
+        var undone = (await context.StatementEntries.AsNoTracking()
+                .Where(entry => entry.FeedId == feed.FeedId && entry.ReturnOf != null && entryIds.Contains(entry.ReturnOf))
+                .Select(entry => entry.ReturnOf!)
+                .ToListAsync(cancellationToken))
+            .ToHashSet(StringComparer.Ordinal);
+
+        var returned = found.Select(entry => entry.ReturnOf).OfType<string>().ToList();
+        var sourceOfReturned = (await context.StatementEntries.AsNoTracking()
+                .Where(entry => entry.FeedId == feed.FeedId && returned.Contains(entry.EntryId))
+                .Select(entry => new { entry.EntryId, entry.SourceBackend, entry.SourceId })
+                .ToListAsync(cancellationToken))
+            .ToDictionary(entry => entry.EntryId, entry => SourceReference.Of(entry.SourceBackend, entry.SourceId), StringComparer.Ordinal);
+
+        return found.ToDictionary(
+            entry => SourceReference.Of(entry.SourceBackend, entry.SourceId),
+            entry => new KnownEntry(
+                SourceReference.Of(entry.SourceBackend, entry.SourceId),
+                entry.EntryId,
+                StoreWords.OriginOf(entry.MadeFrom),
+                StoreWords.DirectionOf(entry.Direction),
+                entry.Amount,
+                entry.BookingDate,
+                entry.ValueDate,
+                StoreWords.KindOf(entry.Kind),
+                entry.ReturnOf is null ? null : sourceOfReturned.GetValueOrDefault(entry.ReturnOf),
+                undone.Contains(entry.EntryId)));
+    }
+
+    private static StatementEntryRecord Record(int feedId, FeedRecord feed, NewEntry entry) => new()
+    {
+        FeedId = feedId,
+        SequenceNumber = entry.SequenceNumber,
+        EntryId = entry.EntryId,
+        MadeFrom = StoreWords.Of(entry.MadeFrom),
+        Direction = StoreWords.Of(entry.Direction),
+        Currency = feed.Currency,
+        Amount = entry.Amount,
+        StatementBalance = entry.StatementBalance,
+        BookingDate = entry.BookingDate,
+        ValueDate = entry.ValueDate,
+        Kind = StoreWords.Of(entry.Kind),
+        SourceBackend = entry.Source.Backend,
+        SourceId = entry.Source.Id,
+        ReturnOf = entry.ReturnOf,
+        AppendedAt = entry.AppendedAt,
+    };
+}

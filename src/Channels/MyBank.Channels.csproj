@@ -2,6 +2,12 @@
 
   <!-- The frame of the outward contract is ASP.NET Core code (CH1 R13). Channels declares no package. -->
   <ItemGroup>
+    <ProjectReference Include="../Backends.Port/MyBank.Backends.Port.csproj" />
+    <ProjectReference Include="../Platform/MyBank.Platform.csproj" />
+    <ProjectReference Include="../Primitives/MyBank.Primitives.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 

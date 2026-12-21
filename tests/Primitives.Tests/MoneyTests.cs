@@ -1,0 +1,110 @@
+using System.Reflection;
+
+namespace MyBank.Primitives.Tests;
+
+/// <summary>CH2 R2: money is an amount of one currency, made only in its form, and never rounded.</summary>
+public class MoneyTests
+{
+    private static readonly Currency Nzd = Currency.FromCode("NZD");
+    private static readonly Currency Usd = Currency.FromCode("USD");
+    private static readonly Currency Jpy = Currency.FromCode("JPY");
+    private static readonly Currency Kwd = Currency.FromCode("KWD");
+
+    private static Money Nz(decimal amount) => Money.Of(amount, Nzd);
+
+    [Test]
+    public void Zeros_at_the_end_do_not_count()
+    {
+        Assert.That(Nz(10.50m), Is.EqualTo(Nz(10.5m)));
+        Assert.That(Nz(10.5000m), Is.EqualTo(Nz(10.50m)));
+        Assert.That(Nz(10.5000m).GetHashCode(), Is.EqualTo(Nz(10.5m).GetHashCode()));
+        Assert.That(Nz(10.5000m) == Nz(10.50m), Is.True);
+    }
+
+    [TestCase("10.505", "NZD")]
+    [TestCase("10.5", "JPY")]
+    [TestCase("1.2345", "KWD")]
+    [TestCase("1000000000000000.00", "NZD")]
+    [TestCase("-1000000000000000", "JPY")]
+    public void An_amount_outside_its_form_makes_no_money(string amount, string code)
+    {
+        var value = decimal.Parse(amount, System.Globalization.CultureInfo.InvariantCulture);
+        var currency = Currency.FromCode(code);
+
+        Assert.That(Money.TryOf(value, currency, out var money), Is.False);
+        Assert.That(money, Is.Null);
+        Assert.That(() => Money.Of(value, currency), Throws.InstanceOf<ArgumentException>());
+    }
+
+    [TestCase("1050", "JPY")]
+    [TestCase("1.234", "KWD")]
+    [TestCase("0", "NZD")]
+    [TestCase("-0.01", "NZD")]
+    [TestCase("999999999999999.99", "NZD")]
+    [TestCase("-999999999999999.99", "NZD")]
+    public void An_amount_in_its_form_makes_money(string amount, string code)
+    {
+        var value = decimal.Parse(amount, System.Globalization.CultureInfo.InvariantCulture);
+
+        var money = Money.Of(value, Currency.FromCode(code));
+
+        Assert.That(money.Amount, Is.EqualTo(value));
+        Assert.That(money.Currency, Is.EqualTo(Currency.FromCode(code)));
+    }
+
+    [Test]
+    public void A_result_past_fifteen_digits_fails()
+    {
+        Assert.That(() => Nz(999999999999999.99m) + Nz(0.01m), Throws.InstanceOf<ArgumentException>());
+        Assert.That(() => Nz(-999999999999999.99m) - Nz(0.01m), Throws.InstanceOf<ArgumentException>());
+    }
+
+    [Test]
+    public void Money_of_one_currency_adds_subtracts_negates_and_compares()
+    {
+        Assert.That(Nz(10.50m) + Nz(0.25m), Is.EqualTo(Nz(10.75m)));
+        Assert.That(Nz(10.50m) - Nz(20.00m), Is.EqualTo(Nz(-9.50m)));
+        Assert.That(-Nz(10.50m), Is.EqualTo(Nz(-10.50m)));
+        Assert.That(Nz(10.50m) < Nz(10.51m), Is.True);
+        Assert.That(Nz(10.51m) > Nz(10.50m), Is.True);
+        Assert.That(Nz(10.50m) <= Nz(10.5m), Is.True);
+        Assert.That(Nz(10.50m) >= Nz(10.5m), Is.True);
+        Assert.That(Nz(10.50m).CompareTo(Nz(10.5000m)), Is.Zero);
+    }
+
+    [Test]
+    public void Zero_is_zero_of_its_currency()
+    {
+        Assert.That(Money.Zero(Kwd), Is.EqualTo(Money.Of(0m, Kwd)));
+        Assert.That(Money.Zero(Kwd).Currency, Is.EqualTo(Kwd));
+    }
+
+    [Test]
+    public void Across_two_currencies_arithmetic_and_comparison_throw()
+    {
+        Assert.That(() => Nz(10.50m) + Money.Of(1.00m, Usd), Throws.InvalidOperationException);
+        Assert.That(() => Nz(10.50m) - Money.Of(1.00m, Usd), Throws.InvalidOperationException);
+        Assert.That(() => Nz(10.50m) < Money.Of(1.00m, Usd), Throws.InvalidOperationException);
+        Assert.That(() => Nz(10.50m).CompareTo(Money.Of(1.00m, Usd)), Throws.InvalidOperationException);
+    }
+
+    [Test]
+    public void Across_two_currencies_money_is_not_equal_and_asking_does_not_throw()
+    {
+        Assert.That(Nz(10.50m).Equals(Money.Of(10.50m, Usd)), Is.False);
+        Assert.That(Nz(10.50m) == Money.Of(10.50m, Usd), Is.False);
+        Assert.That(Money.Of(1050m, Jpy).Equals(Money.Of(1050m, Kwd)), Is.False);
+    }
+
+    [Test]
+    public void No_public_member_multiplies_divides_or_converts()
+    {
+        var names = typeof(Money).GetMembers(BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance)
+            .Select(member => member.Name)
+            .ToList();
+
+        Assert.That(names, Has.None.AnyOf("op_Multiply", "op_Division", "op_Modulus", "op_Implicit", "op_Explicit"));
+        Assert.That(names, Has.None.Contains("Multipl").And.None.Contains("Divi"));
+        Assert.That(typeof(Money).GetConstructors(), Is.Empty);
+    }
+}

@@ -34,6 +34,8 @@ internal static class Telemetry
         builder.Services.AddOpenTelemetry()
             .ConfigureResource(resource => resource.AddService(serviceName))
             .WithMetrics(metrics => metrics
+                // The meters of the bank's own code (CH2 R46): every one whose name begins with "MyBank.".
+                .AddMeter("MyBank.*")
                 .AddAspNetCoreInstrumentation()
                 .AddRuntimeInstrumentation())
             .WithTracing(tracing => tracing
