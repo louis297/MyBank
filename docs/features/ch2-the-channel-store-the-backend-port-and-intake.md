@@ -15,6 +15,7 @@ related:
   - docs/adr/0004-money-currency-and-rounding.md
   - docs/adr/0005-the-channel-layer-owns-its-store.md
   - docs/adr/0006-form-of-the-outward-contract.md
+  - docs/adr/0007-operator-routes.md
   - docs/features/sk1-solution-and-reference-checks.md
   - docs/features/sk2-schema-applicator-and-test-database.md
   - docs/features/sk3-hosts-and-the-local-run.md
@@ -70,7 +71,9 @@ It leaves these to later items:
 
 ### What waits for the ADR on operator routes
 
-A feed is started by an operator route (R28). The ADR on operator routes is not written yet (CH roadmap, section 7, row 2): how such a route is named, who may call it, how it answers an error, and which project holds its code. **This spec is not accepted before that ADR is.** What the route does is in this spec. Its path and its bodies, under "Routes and wire shapes", are a suggestion until then, and are brought into line with the ADR in the same change that accepts it.
+A feed is started by an operator route (R28). [ADR 0007](../adr/0007-operator-routes.md) says how such a route is named, where it is served, who may call it, how it answers, and which project holds its code. It is in `review`. **This spec is not accepted before that ADR is.** What the route does is in this spec. Its path and its bodies, under "Routes and wire shapes", are written as the ADR has them now, and are a suggestion until it is accepted.
+
+ADR 0007 point 53 also gives CH2 what every operator route shares: the operator frame in `Platform`, the operator listener, the operator credentials, and the note that lists the routes. This spec has no rule for them yet. They are added, with their tests and their behaviour commits, in the change that accepts the ADR.
 
 ### The choices the roadmap left
 
@@ -470,10 +473,10 @@ The body of SK3 gets one more status, `degraded`, and a host that composes `Chan
 
 ### Starting a feed
 
-**A suggestion, until the ADR on operator routes is accepted.** The path, the bodies and the statuses below follow whatever that ADR says of every operator route, and so does who may call it. What the route does is R28.
+**A suggestion, until [ADR 0007](../adr/0007-operator-routes.md) is accepted.** The path, the bodies and the statuses below follow that ADR as it is in `review`. What the route does is R28.
 
 ```
-POST /operator/feeds
+POST /operator/channels/feeds
   { "accountNumber": "99-0001-0000045-000", "currency": "NZD" }
 ```
 
@@ -481,9 +484,11 @@ POST /operator/feeds
 |---|---|
 | Started | `200`, `{ "outcome": "started" }` |
 | Already started | `200`, `{ "outcome": "alreadyStarted" }` |
-| Currency differs | An error that the same request will get again |
-| Text that is no account number, or a code that is no currency | An error that the same request will get again |
-| R9 gave up | An error that means "try again later" |
+| Currency differs | `200`, `{ "outcome": "currencyDiffers" }`: an answer about the bank's business is a result (ADR 0007 point 23) |
+| Text that is no account number, a code that is no currency, a field the route does not know | `400`, `invalidRequest` |
+| R9 gave up | `503`, `unavailable` |
+
+The request names a state, so a repeat is harmless by what it asks for, and it carries no request id (ADR 0007 point 31). The feed's row will hold the operator's name beside `StartedAt` (ADR 0007 point 38): that column is added to "Tables" with the ADR.
 
 The route is not part of the outward contract: the contract description does not have it, and its path does not begin with `/v<major>/`.
 
@@ -760,7 +765,7 @@ CH2 changes these documents. An `accepted` spec is changed in the same commit as
 | With this spec | [../glossary.md](../glossary.md) | New rows: "Activity", "Movement", "Undoing", "Intake run", "Alert" and "Correcting entry". |
 | With this spec | [../roadmaps/ch-channel-layer.md](../roadmaps/ch-channel-layer.md) | Section 7, rows 2 and 11 to 13: what this spec decides. The tracking table. |
 | With this spec | [../README.md](../README.md) | "Current work": the open spec, and that the ADR on operator routes comes before it is accepted. |
-| Before this spec is accepted | A new ADR, and [../adr/README.md](../adr/README.md) | Operator routes. Then R28 and "Starting a feed" in this spec, as that ADR says. |
+| Before this spec is accepted | [../adr/0007-operator-routes.md](../adr/0007-operator-routes.md) | Accepted. In the same change, this spec gets the rules of the operator frame, the operator listener, the operator credentials and `docs/operator-routes.md`, and R28, "Tables" and "Starting a feed" are brought into line. |
 | When this spec is accepted | [../adr/0001-modules-and-hosts.md](../adr/0001-modules-and-hosts.md), Amendments | Point 5: `Platform` also maps a business date and an instant, and declares EF Core. Point 44: the architecture test checks the literals; the script test of ADR 0002 point 31 checks what a `DbContext` maps. |
 | When this spec is accepted | [../adr/0002-database-and-schema-management.md](../adr/0002-database-and-schema-management.md), Amendments | Point 31: what the model test compares, and the check on text columns. Point 33: the two halves, as built, and that literals are read from the assembly. Point 22: the check of R15. Point 42: three runs, and the lock time-out of 5 seconds. |
 | When this spec is accepted | [../adr/0003-clock-and-business-date.md](../adr/0003-clock-and-business-date.md), Amendments | Point 6: both hosts register `TimeProvider.System` from CH2 on. Point 14: `BusinessDate` is built. |
