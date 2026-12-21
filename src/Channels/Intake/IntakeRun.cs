@@ -68,7 +68,7 @@ public sealed class IntakeRun(
         var result = PageIntake.TakeIn(
             new FeedState(feed.Currency, feed.LastSequenceNumber, feed.LastStatementBalance),
             page.Items,
-            new Dictionary<SourceReference, KnownEntry>(),
+            await Known(context, feed, page.Items, cancellationToken),
             ids,
             now);
         var taken = (PageIntakeResult.Taken)result;
@@ -82,6 +82,54 @@ public sealed class IntakeRun(
         feed.LastStatementBalance = taken.LastBalance;
         await context.SaveChangesAsync(cancellationToken);
         return RunEnd.Done;
+    }
+
+    /// <summary>
+    /// For every source reference the page names, the entry of the feed that carries it: with, for an entry made from
+    /// an undoing, the source reference of the movement it undid, and for an entry made from a movement, whether the
+    /// feed has undone it.
+    /// </summary>
+    private static async Task<IReadOnlyDictionary<SourceReference, KnownEntry>> Known(
+        ChannelsDbContext context, FeedRecord feed, IReadOnlyList<ActivityItem> items, CancellationToken cancellationToken)
+    {
+        var named = items.Select(item => item.Source)
+            .Concat(items.OfType<Undoing>().Select(undoing => undoing.Undoes))
+            .OfType<SourceReference>()
+            .ToHashSet();
+        var ids = named.Select(source => source.Id).Distinct().ToList();
+        var found = (await context.StatementEntries.AsNoTracking()
+                .Where(entry => entry.FeedId == feed.FeedId && ids.Contains(entry.SourceId))
+                .ToListAsync(cancellationToken))
+            .Where(entry => named.Contains(SourceReference.Of(entry.SourceBackend, entry.SourceId)))
+            .ToList();
+
+        var entryIds = found.Select(entry => entry.EntryId).ToList();
+        var undone = (await context.StatementEntries.AsNoTracking()
+                .Where(entry => entry.FeedId == feed.FeedId && entry.ReturnOf != null && entryIds.Contains(entry.ReturnOf))
+                .Select(entry => entry.ReturnOf!)
+                .ToListAsync(cancellationToken))
+            .ToHashSet(StringComparer.Ordinal);
+
+        var returned = found.Select(entry => entry.ReturnOf).OfType<string>().ToList();
+        var sourceOfReturned = (await context.StatementEntries.AsNoTracking()
+                .Where(entry => entry.FeedId == feed.FeedId && returned.Contains(entry.EntryId))
+                .Select(entry => new { entry.EntryId, entry.SourceBackend, entry.SourceId })
+                .ToListAsync(cancellationToken))
+            .ToDictionary(entry => entry.EntryId, entry => SourceReference.Of(entry.SourceBackend, entry.SourceId), StringComparer.Ordinal);
+
+        return found.ToDictionary(
+            entry => SourceReference.Of(entry.SourceBackend, entry.SourceId),
+            entry => new KnownEntry(
+                SourceReference.Of(entry.SourceBackend, entry.SourceId),
+                entry.EntryId,
+                StoreWords.OriginOf(entry.MadeFrom),
+                StoreWords.DirectionOf(entry.Direction),
+                entry.Amount,
+                entry.BookingDate,
+                entry.ValueDate,
+                StoreWords.KindOf(entry.Kind),
+                entry.ReturnOf is null ? null : sourceOfReturned.GetValueOrDefault(entry.ReturnOf),
+                undone.Contains(entry.EntryId)));
     }
 
     private static StatementEntryRecord Record(int feedId, FeedRecord feed, NewEntry entry) => new()

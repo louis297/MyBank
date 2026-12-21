@@ -80,20 +80,41 @@ public static class PageIntake
         var entries = new List<NewEntry>();
         var sequenceNumber = feed.LastSequenceNumber;
         var balance = feed.LastBalance;
+
+        // The entries of this page, by their source references, beside those of the store.
+        var inPage = new Dictionary<SourceReference, KnownEntry>();
+        KnownEntry? Find(SourceReference source) =>
+            inPage.TryGetValue(source, out var entry) ? entry : known.TryGetValue(source, out entry) ? entry : null;
+
         for (var at = 0; at < items.Count; at++)
         {
+            NewEntry entry;
             switch (items[at])
             {
                 case Movement movement:
                     balance = movement.Direction == Direction.Credit ? balance + movement.Amount : balance - movement.Amount;
-                    sequenceNumber++;
-                    entries.Add(new NewEntry(
-                        sequenceNumber, entryIds[at], EntryOrigin.Movement, movement.Direction, movement.Amount, balance,
-                        movement.BookingDate, movement.ValueDate, movement.Kind, movement.Source, ReturnOf: null, appendedAt));
+                    entry = new NewEntry(
+                        sequenceNumber + 1, entryIds[at], EntryOrigin.Movement, movement.Direction, movement.Amount, balance,
+                        movement.BookingDate, movement.ValueDate, movement.Kind, movement.Source, ReturnOf: null, appendedAt);
+                    break;
+                case Undoing undoing:
+                    var undone = Find(undoing.Undoes)!;
+                    var direction = undone.Direction == Direction.Credit ? Direction.Debit : Direction.Credit;
+                    balance = direction == Direction.Credit ? balance + undone.Amount : balance - undone.Amount;
+                    entry = new NewEntry(
+                        sequenceNumber + 1, entryIds[at], EntryOrigin.Undoing, direction, undone.Amount, balance,
+                        undoing.BookingDate, undoing.ValueDate, undone.Kind, undoing.Source, undone.EntryId, appendedAt);
+                    inPage[undone.Source] = undone with { IsUndone = true };
                     break;
                 default:
                     throw new NotImplementedException();
             }
+
+            sequenceNumber = entry.SequenceNumber;
+            entries.Add(entry);
+            inPage[entry.Source] = new KnownEntry(
+                entry.Source, entry.EntryId, entry.MadeFrom, entry.Direction, entry.Amount, entry.BookingDate, entry.ValueDate,
+                entry.Kind, (items[at] as Undoing)?.Undoes, IsUndone: false);
         }
 
         return new PageIntakeResult.Taken(entries, sequenceNumber, balance);
