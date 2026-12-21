@@ -17,4 +17,9 @@
     <Using Include="NUnit.Framework" />
   </ItemGroup>
 
+  <!-- A request written by hand on a socket, shared with Channels.Tests. -->
+  <ItemGroup>
+    <Compile Include="../Channels.Tests/Support/RawRequest.cs" Link="Support/RawRequest.cs" />
+  </ItemGroup>
+
 </Project>
