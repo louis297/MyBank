@@ -26,6 +26,7 @@ public static class ScriptChecks
                 .Concat(NameCheck.Run(script, model))
                 .Concat(ownership.Run(script, model))
                 .Concat(TypeAndClockCheck.Run(script))
+                .Concat(TextColumnCheck.Run(script))
                 .OrderBy(failure => failure.Line));
         }
 
