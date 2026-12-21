@@ -1,5 +1,8 @@
+using Microsoft.EntityFrameworkCore;
+using MyBank.Backends.Port.Domain;
 using MyBank.Channels.Store;
 using MyBank.Platform;
+using MyBank.Primitives;
 
 namespace MyBank.Channels.Feeds;
 
@@ -31,9 +34,44 @@ public enum StartFeedOutcome
 /// </summary>
 public sealed class FeedStarting(ModuleContexts<ChannelsDbContext> contexts, TimeProvider time)
 {
-    private readonly ModuleContexts<ChannelsDbContext> _contexts = contexts;
-    private readonly TimeProvider _time = time;
+    public async Task<StartFeedOutcome> Start(string accountNumber, string currency, string operatorName, CancellationToken cancellationToken)
+    {
+        if (!AccountNumber.TryOf(accountNumber, out var account))
+        {
+            return StartFeedOutcome.NotAnAccountNumber;
+        }
 
-    public Task<StartFeedOutcome> Start(string accountNumber, string currency, string operatorName, CancellationToken cancellationToken) =>
-        throw new NotImplementedException();
+        if (!Currency.TryFromCode(currency, out var feedCurrency))
+        {
+            return StartFeedOutcome.NotACurrency;
+        }
+
+        var outcome = await contexts.Run(
+            async (context, token) =>
+            {
+                // The range lock keeps a second request for the account waiting until this one has committed, so it
+                // finds the feed this one wrote and is answered as a repeat.
+                var found = await context.Feeds
+                    .FromSql($"SELECT * FROM channels.Feed WITH (UPDLOCK, HOLDLOCK) WHERE AccountNumber = {account.Text}")
+                    .SingleOrDefaultAsync(token);
+                if (found is not null)
+                {
+                    return found.Currency.Equals(feedCurrency) ? StartFeedOutcome.AlreadyStarted : StartFeedOutcome.CurrencyDiffers;
+                }
+
+                context.Feeds.Add(new FeedRecord
+                {
+                    AccountNumber = account.Text,
+                    Currency = feedCurrency,
+                    StartedAt = time.GetUtcNow(),
+                    StartedBy = operatorName,
+                    LastStatementBalance = Money.Zero(feedCurrency),
+                });
+                await context.SaveChangesAsync(token);
+                return StartFeedOutcome.Started;
+            },
+            cancellationToken);
+
+        return outcome is UseCaseOutcome<StartFeedOutcome>.Done done ? done.Value : StartFeedOutcome.TryAgainLater;
+    }
 }
