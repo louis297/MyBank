@@ -168,24 +168,27 @@ public sealed class CannedAccount(string backend, Currency currency)
             isLast ? Balance ?? SumOf(items) : null));
     }
 
-    /// <summary>What the activity adds up to: each movement with its sign, each undoing taking its movement back.</summary>
+    /// <summary>
+    /// What the activity adds up to: each movement with its sign, each undoing taking its movement back. A sum past what
+    /// money holds gives zero: a test of such activity is about the item, not the balance.
+    /// </summary>
     public Money SumOf(IReadOnlyList<ActivityItem> items)
     {
-        var movements = items.OfType<Movement>().ToDictionary(movement => movement.Source);
-        var sum = Money.Zero(Currency);
+        var movements = items.OfType<Movement>().GroupBy(movement => movement.Source).ToDictionary(group => group.Key, group => group.First());
+        var sum = 0m;
         foreach (var item in items)
         {
             switch (item)
             {
                 case Movement movement when movement.Amount.Currency == Currency:
-                    sum = movement.Direction == Direction.Credit ? sum + movement.Amount : sum - movement.Amount;
+                    sum += movement.Direction == Direction.Credit ? movement.Amount.Amount : -movement.Amount.Amount;
                     break;
                 case Undoing undoing when movements.TryGetValue(undoing.Undoes, out var undone) && undone.Amount.Currency == Currency:
-                    sum = undone.Direction == Direction.Credit ? sum - undone.Amount : sum + undone.Amount;
+                    sum -= undone.Direction == Direction.Credit ? undone.Amount.Amount : -undone.Amount.Amount;
                     break;
             }
         }
 
-        return sum;
+        return Money.TryOf(sum, Currency, out var money) ? money : Money.Zero(Currency);
     }
 }

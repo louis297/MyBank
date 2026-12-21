@@ -103,6 +103,11 @@ public static class PageIntake
 
         for (var at = 0; at < items.Count; at++)
         {
+            if (items[at] is UnreadableItem unreadable)
+            {
+                return new PageIntakeResult.CannotTakeIn(Reasons.ItemUnreadable, unreadable.Source, unreadable.Reason);
+            }
+
             if (items[at].Source is { } source && Find(source) is { } existing)
             {
                 if (SameContent(items[at], existing))
@@ -117,22 +122,49 @@ public static class PageIntake
             switch (items[at])
             {
                 case Movement movement:
-                    balance = movement.Direction == Direction.Credit ? balance + movement.Amount : balance - movement.Amount;
+                    if (!movement.Amount.Currency.Equals(feed.Currency))
+                    {
+                        return new PageIntakeResult.CannotTakeIn(Reasons.ItemCurrency, movement.Source, null);
+                    }
+
+                    if (Next(balance, movement.Direction, movement.Amount) is not { } afterMovement)
+                    {
+                        return new PageIntakeResult.CannotTakeIn(Reasons.ItemBalanceRange, movement.Source, null);
+                    }
+
+                    balance = afterMovement;
                     entry = new NewEntry(
                         sequenceNumber + 1, entryIds[at], EntryOrigin.Movement, movement.Direction, movement.Amount, balance,
                         movement.BookingDate, movement.ValueDate, movement.Kind, movement.Source, ReturnOf: null, appendedAt);
                     break;
                 case Undoing undoing:
-                    var undone = Find(undoing.Undoes)!;
-                    var direction = undone.Direction == Direction.Credit ? Direction.Debit : Direction.Credit;
-                    balance = direction == Direction.Credit ? balance + undone.Amount : balance - undone.Amount;
+                    var undone = Find(undoing.Undoes);
+                    var refusal = undone switch
+                    {
+                        null => Reasons.ItemUndoesUnknown,
+                        { MadeFrom: EntryOrigin.Undoing } => Reasons.ItemUndoesUndoing,
+                        { IsUndone: true } => Reasons.ItemUndoneTwice,
+                        _ => null,
+                    };
+                    if (refusal is not null)
+                    {
+                        return new PageIntakeResult.CannotTakeIn(refusal, undoing.Source, null);
+                    }
+
+                    var direction = undone!.Direction == Direction.Credit ? Direction.Debit : Direction.Credit;
+                    if (Next(balance, direction, undone.Amount) is not { } afterUndoing)
+                    {
+                        return new PageIntakeResult.CannotTakeIn(Reasons.ItemBalanceRange, undoing.Source, null);
+                    }
+
+                    balance = afterUndoing;
                     entry = new NewEntry(
                         sequenceNumber + 1, entryIds[at], EntryOrigin.Undoing, direction, undone.Amount, balance,
                         undoing.BookingDate, undoing.ValueDate, undone.Kind, undoing.Source, undone.EntryId, appendedAt);
                     inPage[undone.Source] = undone with { IsUndone = true };
                     break;
                 default:
-                    throw new NotImplementedException();
+                    throw new ArgumentException($"An item of the kind {items[at].GetType().Name} is not activity.", nameof(items));
             }
 
             sequenceNumber = entry.SequenceNumber;
@@ -144,6 +176,12 @@ public static class PageIntake
 
         return new PageIntakeResult.Taken(entries, sequenceNumber, balance);
     }
+
+    /// <summary>The balance after an amount in a direction, or null when it is past what money holds (R39).</summary>
+    private static Money? Next(Money balance, Direction direction, Money amount) =>
+        Money.TryOf(direction == Direction.Credit ? balance.Amount + amount.Amount : balance.Amount - amount.Amount, balance.Currency, out var next)
+            ? next
+            : null;
 
     /// <summary>
     /// Whether an item has the content of the entry that carries its source reference (R38). The content of a movement

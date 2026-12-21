@@ -74,6 +74,13 @@ public sealed class IntakeRun(
             await Known(context, feed, page.Items, cancellationToken),
             ids,
             now);
+        if (result is PageIntakeResult.CannotTakeIn refused)
+        {
+            Stop(feed, refused.Reason, refused.Source, now);
+            await context.SaveChangesAsync(cancellationToken);
+            return RunEnd.Stopped;
+        }
+
         var taken = (PageIntakeResult.Taken)result;
         foreach (var entry in taken.Entries)
         {
@@ -85,6 +92,18 @@ public sealed class IntakeRun(
         feed.LastStatementBalance = taken.LastBalance;
         await context.SaveChangesAsync(cancellationToken);
         return RunEnd.Done;
+    }
+
+    /// <summary>
+    /// Marks the feed stopped (R44): since the instant it first stopped, with the reason found now, and the item's
+    /// source reference when an item was the reason.
+    /// </summary>
+    private static void Stop(FeedRecord feed, string reason, SourceReference? item, DateTimeOffset now)
+    {
+        feed.StoppedSince ??= now;
+        feed.StopReason = reason;
+        feed.StopItemBackend = item?.Backend;
+        feed.StopItemId = item?.Id;
     }
 
     /// <summary>
