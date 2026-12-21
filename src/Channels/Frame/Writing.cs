@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 
@@ -19,7 +18,7 @@ internal static class Writing
     }
 
     /// <summary>An error: the members status, kind, title, detail when there is one, and traceId, in that order.</summary>
-    public static async Task Error(HttpContext context, int status, ErrorKind kind, string? detail = null)
+    public static async Task Error(HttpContext context, int status, ErrorKind kind, string traceId, string? detail = null)
     {
         context.Response.StatusCode = status;
         context.Response.ContentType = ErrorMediaType;
@@ -33,7 +32,7 @@ internal static class Writing
             json.WriteString("detail", detail);
         }
 
-        json.WriteString("traceId", ActivityTraceId.CreateRandom().ToHexString());
+        json.WriteString("traceId", traceId);
         json.WriteEndObject();
         await json.FlushAsync(context.RequestAborted);
     }
