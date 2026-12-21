@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Configuration;
+using MyBank.Platform.Operator;
 
 namespace MyBank.Channels;
 
@@ -33,6 +34,16 @@ public static partial class StandInCredentials
         foreach (var shared in credentials.Where(credential => credential.Secret.Length > 0).GroupBy(credential => credential.Secret, StringComparer.Ordinal).Where(group => group.Count() > 1))
         {
             problems.Add($"{string.Join(" and ", shared.Select(credential => Variable(credential.Name)))}: two stand-in credentials have the same secret.");
+        }
+
+        // CH2 R56: one secret in both sets is a configuration that is wrong (ADR 0007 point 17).
+        var operatorSecrets = OperatorCredentials.Read(configuration).Where(credential => credential.Secret.Length > 0).ToList();
+        foreach (var (name, secret) in credentials.Where(credential => credential.Secret.Length > 0))
+        {
+            foreach (var operatorCredential in operatorSecrets.Where(credential => string.Equals(credential.Secret, secret, StringComparison.Ordinal)))
+            {
+                problems.Add($"{Variable(name)} and {OperatorCredentials.Variable(operatorCredential.Name)}: a stand-in credential and an operator credential have the same secret.");
+            }
         }
 
         return problems;

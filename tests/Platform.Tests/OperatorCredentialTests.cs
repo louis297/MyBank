@@ -18,12 +18,12 @@ public class OperatorCredentialTests
 
     private static IEnumerable<TestCaseData> NotGood()
     {
-        yield return new TestCaseData(new[] { "Accept: */*" }).SetName("No Authorization header");
-        yield return new TestCaseData(new[] { "Authorization: Bearer" }).SetName("Bearer with nothing after it");
-        yield return new TestCaseData(new[] { "Authorization: Bearer cat0123456789abcdefghijklmnopqrstuvw" }).SetName("A secret that is not configured");
-        yield return new TestCaseData(new[] { "Authorization: Bearer ana0123456789abcdefghijklmnopqrstuvx" }).SetName("A configured secret with one character changed");
-        yield return new TestCaseData(new[] { "Authorization: Basic " + OperatorProgram.Secret }).SetName("The scheme Basic");
-        yield return new TestCaseData(new[] { "Authorization: Bearer " + OperatorProgram.Secret, "Authorization: Bearer " + Other }).SetName("Two Authorization headers, the first good");
+        yield return new TestCaseData((object)new[] { "Accept: */*" }).SetName("No Authorization header");
+        yield return new TestCaseData((object)new[] { "Authorization: Bearer" }).SetName("Bearer with nothing after it");
+        yield return new TestCaseData((object)new[] { "Authorization: Bearer cat0123456789abcdefghijklmnopqrstuvw" }).SetName("A secret that is not configured");
+        yield return new TestCaseData((object)new[] { "Authorization: Bearer ana0123456789abcdefghijklmnopqrstuvx" }).SetName("A configured secret with one character changed");
+        yield return new TestCaseData((object)new[] { "Authorization: Basic " + OperatorProgram.Secret }).SetName("The scheme Basic");
+        yield return new TestCaseData((object)new[] { "Authorization: Bearer " + OperatorProgram.Secret, "Authorization: Bearer " + Other }).SetName("Two Authorization headers, the first good");
     }
 
     [TestCaseSource(nameof(NotGood))]
@@ -35,9 +35,7 @@ public class OperatorCredentialTests
 
         Assert.That(status, Is.EqualTo(401));
         Assert.That(text, Does.Contain("WWW-Authenticate: Bearer").And.Contain("Cache-Control: no-store"));
-        var body = JsonDocument.Parse(text[(text.IndexOf("\r\n\r\n", StringComparison.Ordinal) + 4)..]).RootElement;
-        Assert.That(body.GetProperty("kind").GetString(), Is.EqualTo("unauthenticated"));
-        Assert.That(body.TryGetProperty("detail", out _), Is.False);
+        Assert.That(text, Does.Contain("\"kind\":\"unauthenticated\"").And.Not.Contain("\"detail\""));
         Assert.That(text, Does.Not.Contain(OperatorProgram.Secret).And.Not.Contain(Other));
         Assert.That(program.RoutesCalled, Is.Zero);
     }

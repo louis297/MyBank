@@ -11,7 +11,8 @@ public static class OperatorComposition
     public static WebApplicationBuilder AddOperatorFrame(this WebApplicationBuilder builder, params IReadOnlyList<OperatorRoute>[] tables)
     {
         IReadOnlyList<OperatorRoute> routes = [.. tables.SelectMany(table => table)];
-        builder.Services.AddSingleton(provider => new OperatorFrame(routes, provider.GetRequiredService<ILogger<OperatorFrame>>()));
+        var credentials = new OperatorCredentials(builder.Configuration);
+        builder.Services.AddSingleton(provider => new OperatorFrame(routes, credentials, provider.GetRequiredService<ILogger<OperatorFrame>>()));
         return builder;
     }
 

@@ -11,7 +11,7 @@ namespace MyBank.Platform.Operator;
 /// the route, and it stops at the first that answers. Every response carries Cache-Control: no-store. A fault is
 /// answered internalError, and every request is logged once, with no body.
 /// </summary>
-internal sealed class OperatorFrame(IReadOnlyList<OperatorRoute> routes, ILogger<OperatorFrame> logger)
+internal sealed class OperatorFrame(IReadOnlyList<OperatorRoute> routes, OperatorCredentials credentials, ILogger<OperatorFrame> logger)
 {
     private const string ResultMediaType = "application/json";
     private const string ErrorMediaType = "application/problem+json";
@@ -28,8 +28,16 @@ internal sealed class OperatorFrame(IReadOnlyList<OperatorRoute> routes, ILogger
         string? operatorName = null;
         try
         {
-            operatorName = "operator";
-            await Serve(context, operatorName, traceId);
+            operatorName = credentials.NameOf(context.Request.Headers.Authorization);
+            if (operatorName is null)
+            {
+                context.Response.Headers.WWWAuthenticate = "Bearer";
+                await Error(context, OperatorErrorKind.Unauthenticated, traceId);
+            }
+            else
+            {
+                await Serve(context, operatorName, traceId);
+            }
         }
         catch (Exception error)
         {
@@ -45,9 +53,18 @@ internal sealed class OperatorFrame(IReadOnlyList<OperatorRoute> routes, ILogger
             }
         }
 
-        logger.LogInformation(
-            "Operator {Operator} {Method} {Path} answered {Status}, trace id {TraceId}.",
-            operatorName ?? "(none)", context.Request.Method, context.Request.Path, context.Response.StatusCode, traceId);
+        if (operatorName is null)
+        {
+            logger.LogInformation(
+                "An operator request with no good credential, {Method} {Path}, answered {Status}, trace id {TraceId}.",
+                context.Request.Method, context.Request.Path, context.Response.StatusCode, traceId);
+        }
+        else
+        {
+            logger.LogInformation(
+                "Operator {Operator}: {Method} {Path} answered {Status}, trace id {TraceId}.",
+                operatorName, context.Request.Method, context.Request.Path, context.Response.StatusCode, traceId);
+        }
     }
 
     private async Task Serve(HttpContext context, string operatorName, string traceId)
