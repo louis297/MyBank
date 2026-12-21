@@ -13,6 +13,7 @@ public static class CodeChecks
         var (failures, assemblies) = AssemblyCheck.Run(scan, record);
         var found = new List<CodeFailure>(failures);
 
+        var owners = TableOwners.Read(scan.Root);
         var kinds = new TypeKinds(assemblies);
         using var reading = new AssemblyReading(assemblies, scan.Root);
         foreach (var assembly in assemblies)
@@ -24,6 +25,8 @@ public static class CodeChecks
             found.AddRange(ServerClockLiteralCheck.Run(assembly, code));
             found.AddRange(MemberTableCheck.Conversions(assembly, code));
             found.AddRange(MemberTableCheck.Rounding(assembly, code));
+            found.AddRange(MemberTableCheck.SchemaChange(assembly, code));
+            found.AddRange(TableLiteralCheck.Run(assembly, code, owners));
             found.AddRange(AssemblyCheck.Unresolved(assembly, code));
         }
 
