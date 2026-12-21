@@ -3,7 +3,7 @@ title: The channel layer owns its store
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-20
+updated: 2026-12-22
 related:
   - docs/README.md
   - docs/glossary.md
@@ -17,6 +17,7 @@ related:
   - docs/roadmaps/README.md
   - docs/adr/0006-form-of-the-outward-contract.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
+  - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
 ---
 
 # The channel layer owns its store
@@ -252,3 +253,7 @@ What is left open or is weaker than it looks:
 ## Amendments
 
 - **2026-12-20, "What is left open"** ([LG6](../features/lg6-verifying-fineracts-behaviour.md), verified on Fineract 1.16.1 on the legacy bank). Verified: of concurrent writes to one account Fineract answers some and refuses the others with `409`, and a refused one booked nothing (LG6 R10); the external id of a savings transaction is unique among all accounts, a second use is refused, and a transaction is read by its external id through its account (LG6 R24, R25); a repeat with the same `Idempotency-Key` gets the first response from the cache and books nothing, a refusal included (LG6 R28, R30); an undo marks the transaction in place, and a change before an interest posting makes the posting anew with new ids (LG6 R33 to R35). Added: an undone transaction keeps its external id, which can never be used again (LG6 R26); a key is kept with the kind of request and not with the account, so the same key on another account gets the first answer (LG6 R29); the journal shows an undoing, as two journal entries with new ids and the sides exchanged, while no journal entry is marked reversed (LG6 R34); the running balance beside a transaction has every hold in place taken off (LG6 R40). Still seen by hand only: that one response of an account and its transactions may not agree with itself (LG6 R51), and that no transaction was seen to become visible after one with a higher id (LG6 R52). What the Fineract adapter does with these is CH2's and CH4's, within LG6 R54 to R64.
+- **2026-12-22, point 9 and "What is left open"** ([CH2](../features/ch2-the-channel-store-the-backend-port-and-intake.md) R27 and R28). An account has a feed when an operator has started one for it, through an operator route. A feed always starts at the account's first activity, with a starting balance of zero. A feed that starts partway is not built, and the store keeps no starting balance. A feed is never removed.
+- **2026-12-22, points 16 and 17, and "What is left open"** ([CH2](../features/ch2-the-channel-store-the-backend-port-and-intake.md) R31, R33 and R51). The entry that corrects a fault of the store is appended by an operator, through an operator route, only to a stopped feed, with a reason and the operator's name. It does not start the feed again. None is built yet. The lock of point 17 is an application lock of the run's session. The lock of point 10 is an update lock on the feed's row, which whoever appends an entry takes.
+- **2026-12-22, points 18 to 21** ([CH2](../features/ch2-the-channel-store-the-backend-port-and-intake.md) R18, R35, R38 and R39). A page has at most 200 items, and an intake position is text of at most 200 characters. The transaction of a page writes nothing when the feed's position is no longer the one the page was asked after. When a page has an item that cannot be taken in, nothing of that page is taken in, the items before that one included: point 19 and point 21 are read together. An item whose source reference the feed has is passed over only when its content is the same. More items cannot be taken in than point 21 lists: an unreadable item of any cause, a movement in another currency than the feed's, an undoing of an undoing, a second undoing of one movement, a source reference that comes again with other content, and a movement that takes the statement balance past what `Money` holds.
+- **2026-12-22, points 27 to 30, and "What is left open"** ([CH2](../features/ch2-the-channel-store-the-backend-port-and-intake.md) R40, R42 to R47). The check is made in the transaction that takes the last page in. A backend balance in another currency than the feed's is no comparison: no result is kept, and the feed stops. A feed also stops when the backend does not have its account. Of a stop the store keeps the instant, the reason, and the source reference of the item when an item was the reason. The alert is a log entry of level `Error`, the counter `mybank.channels.feed.stops`, and the health check `channels:feeds`, which is `degraded` for as long as a feed is stopped. `/health` still answers `200` then. No message is sent to anyone.

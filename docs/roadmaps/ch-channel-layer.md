@@ -3,7 +3,7 @@ title: "CH: Channel layer"
 status: note
 language: en
 created: 2026-12-21
-updated: 2026-12-21
+updated: 2026-12-22
 related:
   - docs/README.md
   - docs/glossary.md
@@ -16,6 +16,7 @@ related:
   - docs/adr/0004-money-currency-and-rounding.md
   - docs/adr/0005-the-channel-layer-owns-its-store.md
   - docs/adr/0006-form-of-the-outward-contract.md
+  - docs/adr/0007-operator-routes.md
   - docs/consumers/mywealth.md
   - docs/roadmaps/lg-legacy-bank.md
   - docs/features/lg1-fineract-running-locally.md
@@ -24,6 +25,7 @@ related:
   - docs/features/lg4-advancing-the-business-date.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
   - docs/features/ch1-the-frame-of-the-outward-contract.md
+  - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
   - docs/contracts/README.md
 ---
 
@@ -61,7 +63,7 @@ In section 7, a row marked "Open" is a choice made in the spec the row names, an
 | CH7 | The mechanism of a credential. What the bank reports about its feeds and its backend. | ADR 0006 points 62 to 66; ADR 0005, "What is left open" |
 | CH8 | The end-of-day statement as camt.053 XML. | ADR 0006, Context |
 
-One direction is settled nowhere, and more than one roadmap will rely on it: operator routes. ADR 0001 point 23 says that a spec may add one, and ADR 0006 point 3 says that none is part of the outward contract. Nothing says how one is named, who may call it, or where its code lives. CH2 is the first item that may need one, and CH5 needs several. The roadmap does not wait for it: no item's boundary depends on the answer (section 7, row 2).
+One direction was settled nowhere when this roadmap was written, and more than one roadmap relies on it: operator routes. ADR 0001 point 23 says that a spec may add one, and ADR 0006 point 3 says that none is part of the outward contract. [ADR 0007](../adr/0007-operator-routes.md) now says how one is named, where it is served, who may call it, and where its code lives. CH2 adds the first, and CH5 needs several (section 7, row 2).
 
 **What LG taught.** The map of roadmaps listed CH's items before Fineract had been looked at. This is what has been learned since, and what it changes here.
 
@@ -268,7 +270,7 @@ CH1 to CH8 keep the numbers and the subjects that the ADRs name them by. CH9 is 
 | # | Topic | State |
 |---|---|---|
 | 1 | **No new ADR is written before CH.** The roadmap is written first. ADR 0005 and ADR 0006 are its ground, and what they leave open they leave to an item by name (section 1). | Decided 2026-12-21. |
-| 2 | **Operator routes.** How one is named and described, who may call it locally and on the VPS, which project holds its code, how a request that needs `bank-worker` reaches it (ADR 0001 point 25), and whether a repeat is harmless. CH2, CH5, CH6 and CH7 need them, and so will CL1, PE3 and CO1. That is a rule for more than one roadmap, so it is an ADR and not a rule of the first spec that meets it. It is written before the first spec that adds an operator route is accepted: CH2's, or CH5's if CH2 starts a feed another way. CH1 needs none. | Decided 2026-12-21: an ADR. An amendment of ADR 0001 point 23, made by the first spec to meet it, was the other way. |
+| 2 | **Operator routes.** How one is named and described, who may call it locally and on the VPS, which project holds its code, how a request that needs `bank-worker` reaches it (ADR 0001 point 25), and whether a repeat is harmless. CH2, CH5, CH6 and CH7 need them, and so will CL1, PE3 and CO1. That is a rule for more than one roadmap, so it is an ADR and not a rule of the first spec that meets it. It is written before the first spec that adds an operator route is accepted: CH2's, or CH5's if CH2 starts a feed another way. CH1 needs none. | Decided 2026-12-21: an ADR. An amendment of ADR 0001 point 23, made by the first spec to meet it, was the other way. The CH2 spec starts a feed by an operator route (CH2 R28), so the ADR came before the CH2 spec was accepted: [ADR 0007](../adr/0007-operator-routes.md), accepted 2026-12-22. |
 | 3 | **The items.** CH1 to CH8 are the items of the map, with the numbers the ADRs and the consumer document name them by. CH2 is cut in two. The store, the port and intake know nothing of Fineract and are tested against canned activity. The adapter's reading is another kind of work, tested against canned responses and against LG6's rules. The new item is CH9, so that no number moves. Where a document written before this roadmap leaves something of the Fineract adapter's reading, of the hosts' configuration for Fineract, or of the business date in a health check to CH2, it is CH9's. The Fineract adapter's booking stays in CH4. | Decided 2026-12-21. The amendments that say so are made with the CH9 spec (section 9). |
 | 4 | **Where the corporate customer's record is built.** ADR 0005 point 2 leaves the corporate customer, its credential and the accounts it may use to CH7. The feed needs to know whose account is whose, and a payment instruction needs the channel layer's id for the corporate customer (ADR 0005 point 3). So CH3 builds the record and binds the stand-in credential to it. CH7 changes how a credential is presented and checked, and adds issuing, replacing and withdrawing. | Decided 2026-12-21. ADR 0005 is amended with the CH3 spec. |
 | 5 | **What LG left** (LG roadmap, section 7, row 19). (a) The behaviour checks that assert less than their rule are made whole, and (b) `restore` refuses a manifest that names a dump twice. Both are changes under `legacy/`, made under the LG specs as they stand, test-first, and run once against a real Fineract. They are done before the CH9 spec is accepted, because CH9 is where the bank first relies on them. (c) The Fineract adapter is bound by LG6 R54 to R64, and R65 is for MG8: the CH9 and CH4 specs cite the rules themselves. | Decided 2026-12-21. |
@@ -277,9 +279,9 @@ CH1 to CH8 keep the numbers and the subjects that the ADRs name them by. CH9 is 
 | 8 | **A check for breaking changes** (ADR 0006, "What is left open"). Suggestion: CH1 adds one that compares the description with that of the last landed version. Below `1.0.0` it reports and does not fail. | Decided in the CH1 spec: not in CH1. Below `1.0.0` a breaking change is allowed, and before CH3 there is no landed version to compare with. The item that takes the contract to `1.0.0` builds the check, or says why not. |
 | 9 | **How an account is named on the wire, and which characters a text may hold.** Suggestion: the account number in its one spelling, with hyphens, and no other spelling accepted. A name with a macron must pass. | Decided in the CH1 spec: as suggested, in the schemas `AccountNumber` and `Text` of the contract description (CH1 R8). A text holds any character of any script but a control character, a line or paragraph separator, U+FFFE and U+FFFF. |
 | 10 | **Whether the frame has a route.** With no route, the contract tests of CH1 can show `unauthenticated` and `unknownRoute`, and no result at all. Suggestion: no route. A result is first shown by CH3. | Decided in the CH1 spec: no route (CH1 R27). |
-| 11 | **Where a feed starts.** Suggestion: at the account's first activity, with a starting balance of zero, always. A feed that starts partway is not built (ADR 0005, "What is left open"). So the first entries of a corporate account's feed are the baseline's deposits and withdrawals. | Open. Decide in CH2. |
-| 12 | **The entry that corrects a fault of the store** (ADR 0005 points 14 and 16). Suggestion: CH2 says what it would be and builds none. It is built when a fault needs one. | Open. Decide in CH2. |
-| 13 | **How an alert is raised.** Suggestion: a log entry and a metric when a feed stops, and the host's health check degraded while one is stopped. No message is sent to anyone. CH7 adds what the bank reports for each feed. | Open. Decide in CH2. |
+| 11 | **Where a feed starts.** Suggestion: at the account's first activity, with a starting balance of zero, always. A feed that starts partway is not built (ADR 0005, "What is left open"). So the first entries of a corporate account's feed are the baseline's deposits and withdrawals. | Decided in the CH2 spec: as suggested (CH2 R27). A feed is started by an operator, through the operator route `POST /operator/channels/feeds`, and a repeat is harmless (CH2 R28 and R62). |
+| 12 | **The entry that corrects a fault of the store** (ADR 0005 points 14 and 16). Suggestion: CH2 says what it would be and builds none. It is built when a fault needs one. | Decided in the CH2 spec: as suggested. An operator appends one, to a stopped feed, with a reason (CH2 R51). |
+| 13 | **How an alert is raised.** Suggestion: a log entry and a metric when a feed stops, and the host's health check degraded while one is stopped. No message is sent to anyone. CH7 adds what the bank reports for each feed. | Decided in the CH2 spec: as suggested. The log entry is of level `Error`, the metric is the counter `mybank.channels.feed.stops`, and the check is `channels:feeds`, with the new status `degraded`, under which `/health` still answers `200` (CH2 R46 and R47). |
 | 14 | **How the adapter reads Fineract's history.** Three things at once: how an undoing is found, what the intake position is, and how the activity and the balance are one picture. Suggestion: read the journal entries of the GL account `Customer deposits`, which only grows, shows an undoing as new entries and has nothing for a hold (LG6 R34, R41), and name each entry's transaction for the rest. The other way is the list of transactions, read again from the start on every run. Either way the spec says what keeps the position safe against an entry that is numbered early and seen late (LG6 R52), and the backend balance check catches what was missed. | Open. Decide in CH9. Whatever it needs of Fineract that LG6 lacks is added to LG6 (principle 6). |
 | 15 | **The stand-in for Fineract's API.** The contract tests follow a payment from the instruction to its entry, so a stand-in that only plays back responses is not enough: it has to hold accounts and transactions, and answer as Fineract does. Each thing it does is tied to a rule of LG6. It lives under `tests/`, shares nothing with the stand-in of the legacy tooling's tests (ADR 0001 point 48), and has the test hooks of ADR 0006 point 67. | Open. Decide in CH9. CH4 adds the bookings. |
 | 16 | **Runs against a real Fineract.** Suggestion: one environment variable of the bank's own names Fineract's address, as `MYBANK_LEGACY_TEST_FINERACT` does for the legacy tooling. With it set, the adapter's checks run against the legacy bank, and those that write need a second variable (LG6 R2). Without it they are skipped and say so. CI never sets it. Whether the contract tests can be run against a real Fineract as well is part of the same choice. | Open. Decide in CH9. |
@@ -308,14 +310,14 @@ CH1, CH2, CH9, CH3, CH4, CH5, CH6, CH7, CH8.
 - CH7 needs only CH3 and could be built sooner. It is placed late because nothing before the closing demo needs more than the stand-in.
 - CH8 needs only CH3. It is placed last: nothing else waits for it, and by then every kind of entry it has to write exists.
 
-Two things are not items and have a place in the order. The ADR on operator routes (section 7, row 2) is accepted before the first spec that adds an operator route. The debt of row 5 is paid before the CH9 spec is accepted.
+Two things are not items and have a place in the order. The ADR on operator routes (section 7, row 2) is accepted before the first spec that adds an operator route: it is ADR 0007, accepted on 2026-12-22. The debt of row 5 is paid before the CH9 spec is accepted.
 
 A spec is written when the item before it is close to landed. The CH1 spec is written first.
 
 | Item | Spec | State |
 |---|---|---|
 | CH1 The frame of the outward contract | [ch1-the-frame-of-the-outward-contract.md](../features/ch1-the-frame-of-the-outward-contract.md), `accepted` | Landed |
-| CH2 The channel store, the backend port and intake | | Not started |
+| CH2 The channel store, the backend port and intake | [ch2-the-channel-store-the-backend-port-and-intake.md](../features/ch2-the-channel-store-the-backend-port-and-intake.md), `accepted` | Spec accepted |
 | CH9 The Fineract adapter: reading | | Not started |
 | CH3 The statement feed | | Not started |
 | CH4 Payment instructions | | Not started |
@@ -332,7 +334,7 @@ A change to an `accepted` ADR is an amendment (principle 10). A contract change 
 
 | Item | Document | Change |
 |---|---|---|
-| Before CH2 or CH5 | A new ADR, and [../adr/README.md](../adr/README.md) | Operator routes (section 7, row 2). |
+| Before CH2 | [../adr/0007-operator-routes.md](../adr/0007-operator-routes.md), and [../adr/README.md](../adr/README.md) | Operator routes (section 7, row 2). Accepted on 2026-12-22, with the amendments its point 53 lists. |
 | CH1 | `docs/contracts/` | Created: `README.md`, and `v1/` with the description at `0.1.0`, the changelog and the examples of the error kinds. |
 | CH1 | [../adr/0006-form-of-the-outward-contract.md](../adr/0006-form-of-the-outward-contract.md) | Point 12: the header. Point 62: the stand-in. Point 67: the tool. "What is left open": what was said from memory, as checked; the characters of a text; how an account is named; the check for breaking changes. |
 | CH1 | [../README.md](../README.md) | "Layout": `contracts/` is no longer empty. |
