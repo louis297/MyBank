@@ -3,8 +3,6 @@ namespace MyBank.Contract.Tests;
 /// <summary>CH1 R1 to R4: the files of docs/contracts, the table of versions, the changelog, and the versions agree.</summary>
 public sealed class FilesAndVersionsTests
 {
-    private const string VersionRow = "| 1 | [v1/](v1/) | `0.1.0` | none |";
-
     [Test]
     public void An_unchanged_copy_gives_no_failure()
     {
@@ -43,7 +41,8 @@ public sealed class FilesAndVersionsTests
     public void A_row_with_no_folder_is_a_failure()
     {
         using var copy = ContractCopy.Make();
-        copy.Replace(ContractCopy.Readme, VersionRow, VersionRow + "\n| 2 | [v2/](v2/) | `2.0.0` | none |");
+        var row = copy.Read(ContractCopy.Readme).Split('\n').Single(line => line.StartsWith("| 1 | [v1/](v1/) |", StringComparison.Ordinal));
+        copy.Replace(ContractCopy.Readme, row, row + "\n| 2 | [v2/](v2/) | `2.0.0` | none |");
 
         FailureAssert.Has(copy.Check(), ContractCopy.Readme, "v2/", "no folder");
     }
@@ -71,7 +70,7 @@ public sealed class FilesAndVersionsTests
     public void A_described_version_that_is_not_the_descriptions_is_a_failure_that_names_both()
     {
         using var copy = ContractCopy.Make();
-        copy.Replace(ContractCopy.Readme, VersionRow, "| 1 | [v1/](v1/) | `0.2.0` | none |");
+        copy.SetVersionRow("`0.2.0`", "none");
 
         FailureAssert.Has(copy.Check(), ContractCopy.Readme, "0.2.0", "0.1.0");
     }
@@ -109,7 +108,7 @@ public sealed class FilesAndVersionsTests
     public void A_landed_version_above_the_described_one_is_a_failure()
     {
         using var copy = ContractCopy.Make();
-        copy.Replace(ContractCopy.Readme, VersionRow, "| 1 | [v1/](v1/) | `0.1.0` | `0.2.0` |");
+        copy.SetVersionRow("`0.1.0`", "`0.2.0`");
 
         FailureAssert.Has(copy.Check(), ContractCopy.Readme, "0.2.0", "above");
     }
@@ -118,7 +117,7 @@ public sealed class FilesAndVersionsTests
     public void A_landed_version_with_no_heading_in_the_changelog_is_a_failure()
     {
         using var copy = ContractCopy.Make();
-        copy.Replace(ContractCopy.Readme, VersionRow, "| 1 | [v1/](v1/) | `0.1.0` | `0.0.1` |");
+        copy.SetVersionRow("`0.1.0`", "`0.0.1`");
 
         FailureAssert.Has(copy.Check(), ContractCopy.Readme, "0.0.1", "heading");
     }
@@ -128,7 +127,8 @@ public sealed class FilesAndVersionsTests
     {
         using var copy = ContractCopy.Make();
 
-        Assert.That(copy.Read(ContractCopy.Readme), Does.Contain(VersionRow));
+        copy.SetVersionRow("`0.1.0`", "none");
+
         FailureAssert.None(copy.Check());
     }
 
@@ -136,7 +136,7 @@ public sealed class FilesAndVersionsTests
     public void A_landed_version_that_is_the_described_one_is_no_failure()
     {
         using var copy = ContractCopy.Make();
-        copy.Replace(ContractCopy.Readme, VersionRow, "| 1 | [v1/](v1/) | `0.1.0` | `0.1.0` |");
+        copy.SetVersionRow("`0.1.0`", "`0.1.0`");
 
         FailureAssert.None(copy.Check());
     }
@@ -145,7 +145,7 @@ public sealed class FilesAndVersionsTests
     public void A_version_2_0_0_in_v1_is_a_failure()
     {
         using var copy = ContractCopy.Make();
-        copy.Replace(ContractCopy.Readme, VersionRow, "| 1 | [v1/](v1/) | `2.0.0` | none |");
+        copy.SetVersionRow("`2.0.0`", "none");
         copy.Replace(ContractCopy.Description, "  version: 0.1.0", "  version: 2.0.0");
         copy.Replace(ContractCopy.Changelog, "## 0.1.0", "## 2.0.0");
 

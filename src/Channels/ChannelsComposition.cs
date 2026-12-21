@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using MyBank.Channels.Frame;
 
 namespace MyBank.Channels;
@@ -19,9 +20,19 @@ public static class ChannelsComposition
         return builder;
     }
 
-    /// <summary>Serves every contract path through the frame, and leaves every other path alone (CH1 R14).</summary>
+    /// <summary>
+    /// Serves every contract path through the frame, and leaves every other path alone (CH1 R14). With no stand-in
+    /// credential at all, it says so once, at level Warning (R20).
+    /// </summary>
     public static WebApplication MapChannels(this WebApplication app)
     {
+        if (app.Services.GetRequiredService<Credential>().NoneConfigured)
+        {
+            app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(ChannelsComposition).FullName!).LogWarning(
+                "There is no stand-in credential in {Section}: every request to a contract path is answered unauthenticated.",
+                StandInCredentials.Section);
+        }
+
         var frame = app.Services.GetRequiredService<ContractFrame>();
         app.MapWhen(context => ContractPath.Is(context.Request.Path), branch => branch.Run(frame.Answer));
         return app;

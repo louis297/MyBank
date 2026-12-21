@@ -73,6 +73,20 @@ public sealed class ContractCopy : IDisposable
 
     public void Append(string relative, string text) => Write(relative, Read(relative) + text);
 
+    /// <summary>Writes the row of major version 1 in the table of versions, with the cells given as they are written.</summary>
+    public void SetVersionRow(string described, string landed)
+    {
+        var lines = Read(Readme).Split('\n');
+        var index = Array.FindIndex(lines, line => line.StartsWith("| 1 | [v1/](v1/) |", StringComparison.Ordinal));
+        if (index < 0)
+        {
+            throw new InvalidOperationException($"No row of major version 1 in {Readme}.");
+        }
+
+        lines[index] = $"| 1 | [v1/](v1/) | {described} | {landed} |";
+        Write(Readme, string.Join('\n', lines));
+    }
+
     /// <summary>
     /// Changes the description as JSON, and writes it back as JSON, which YAML reads as it is. The test changes the
     /// tree in the same form as the checks read it.

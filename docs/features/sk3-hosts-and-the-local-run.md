@@ -3,7 +3,7 @@ title: "SK3: Hosts and the local run"
 status: accepted
 language: en
 created: 2026-12-19
-updated: 2026-12-19
+updated: 2026-12-21
 related:
   - docs/README.md
   - docs/glossary.md
@@ -14,6 +14,7 @@ related:
   - docs/adr/0003-clock-and-business-date.md
   - docs/features/sk1-solution-and-reference-checks.md
   - docs/features/sk2-schema-applicator-and-test-database.md
+  - docs/features/ch1-the-frame-of-the-outward-contract.md
 ---
 
 # SK3: Hosts and the local run
@@ -86,11 +87,11 @@ Words used below.
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R10 | `BankApi` is `src/BankApi/MyBank.BankApi.csproj` and `BankWorker` is `src/BankWorker/MyBank.BankWorker.csproj`. Each is a web program. Each references `ServiceDefaults` and `SchemaApplicator` and no other project: a module is referenced by the change that first composes it (SK roadmap, section 7 row 5). Neither declares a package. The name of the first host is `bank-api` and of the second `bank-worker`. A host's name is written once, in its own project. | ADR 0001 points 4, 5 and 24 | Architecture test (SK1 R7) for the references the table allows, and (SK1 R8) for Aspire packages; review for "no other project" and "no package", which the table allows a host; tests for the name |
+| R10 | `BankApi` is `src/BankApi/MyBank.BankApi.csproj` and `BankWorker` is `src/BankWorker/MyBank.BankWorker.csproj`. Each is a web program. Each references `ServiceDefaults` and `SchemaApplicator`. A module is referenced by the change that first composes it (SK roadmap, section 7 row 5): `BankApi` also references `Channels`, which CH1 composes ([CH1](ch1-the-frame-of-the-outward-contract.md) R13). Neither references any other project. Neither declares a package. The name of the first host is `bank-api` and of the second `bank-worker`. A host's name is written once, in its own project. | ADR 0001 points 4, 5 and 24 | Architecture test (SK1 R7) for the references the table allows, and (SK1 R8) for Aspire packages; review for "no other project" and "no package", which the table allows a host; tests for the name |
 | R11 | **Plain configuration.** A host starts from its configuration alone. It needs no AppHost, uses no Aspire package, and reads no file outside its own build output. It listens where its configuration says (`ASPNETCORE_URLS`), over plain HTTP, and its code names no port. Nothing in a host or in `ServiceDefaults` asks for the name of the environment (`Development`, `Production`): a host does the same work under every name. No `appsettings.json` in git holds a connection string or a password. | ADR 0001 points 42 and 43 | Tests (they start a host with no AppHost); review |
 | R12 | **The order of a start.** A host reads its configuration, then makes the start-up check on its connection strings and the carried set (SK2 R2). Only when the check has passed does it begin to listen, and only then does it start anything a module provides. Until then it listens on no port, so it answers no health check. The check is made once, at the start. When it has passed, the host logs that the schema journal matches, with the number of scripts. | ADR 0002 point 21, ADR 0001 point 24 | Tests |
 | R13 | **A host that does not start.** When the outcome is not "passed", the host logs each problem as one entry of level `Critical`, and one more that says the host did not start. Then the process exits: with `2` when the configuration is wrong, in which case it connected to nothing, and with `1` when it was refused. Any other failure to start, a port already in use for one, is logged and ends the process with `1`. A host does not wait for a database and does not try again: whatever started it starts it again. A host that is asked to stop (`SIGTERM`, or Ctrl+C) stops and exits with `0`. These are the codes of SK2 R6. No log entry holds a password or a connection string. | ADR 0002 point 21; SK roadmap, section 7 row 12 | Tests |
-| R14 | **Routes.** A host serves its two health checks and nothing else: every other path answers `404`. For `bank-worker` this stays so. `bank-api` gets its first other route in CH. | ADR 0001 point 23 | Tests |
+| R14 | **Routes.** A host serves its two health checks. `bank-api` also answers every contract path, as [CH1](ch1-the-frame-of-the-outward-contract.md) R14 says. Every other path answers `404` with no body. For `bank-worker` this stays so: it answers no contract path. | ADR 0001 point 23; CH1 R14 | Tests |
 
 ### The AppHost and the local run
 
@@ -224,7 +225,7 @@ The test listens on a port of the loopback interface as an OTLP endpoint over HT
 Unless a test says otherwise, the host is given the three module connection strings of a fresh test database, and no endpoint for telemetry.
 
 - **A host that starts.** The host listens. `/health` answers `200` with the three checks, and `/alive` answers `200`. What the process wrote says that the schema journal matches, with the number of scripts of the carried set.
-- **No other route.** `GET /` and `GET /v1/accounts` each answer `404`.
+- **Routes.** `GET /` answers `404` with no body, for both hosts. `GET /v1/accounts` answers `404` with no body for `bank-worker`, and `401` with an error body for `bank-api` (CH1 R14).
 - **A stop.** Sent `SIGTERM`, the process exits with `0`.
 - **The name.** Given the test's OTLP endpoint, started and then stopped, the host has sent log records under the service name `bank-api`, or `bank-worker`.
 - **A journal that is ahead.** The test applies one script more to the database. The process exits with `1`. What it wrote names the script and says that the host did not start. No request to `/alive` was ever answered.
