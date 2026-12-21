@@ -1,9 +1,9 @@
 ---
 title: Operator routes
-status: review
+status: accepted
 language: en
 created: 2026-12-21
-updated: 2026-12-21
+updated: 2026-12-22
 related:
   - docs/README.md
   - docs/glossary.md
@@ -129,7 +129,7 @@ It does not settle any one route, its fields or its tables (the spec that adds i
 50. Tests that start `bank-api` as a process show points 11, 12 and 17 with both listeners up: an operator path on the contract's address and a contract path on the operator listener answer `404` with no body; a stand-in credential opens no operator route; an operator credential opens no contract route; and one secret in both sets stops the host.
 51. Every operator route has, with its own spec's tests, a test of what a repeat does (points 29 to 32).
 52. A test reads every module's table and fails on a path outside the module's segment (point 44), on a method other than `GET` and `POST` (point 9), and on a difference from the note of point 48.
-53. CH2 builds the operator frame, the operator listener, the operator credentials and the note, with the first route: the one that starts a feed. When this ADR is accepted, these are amended in the same change: ADR 0001 points 5, 23 and 24 (what `Platform` holds; the operator listener; where an operator route's code is); ADR 0006 point 3 (the path of an operator route); the glossary; [../overview.md](../overview.md), section 7 (how operator routes are called until there is a console); [../README.md](../README.md) (the new note in "Layout", and what a spec writes under "Routes and wire shapes"); and the CH2 spec, whose route is brought into line with this ADR.
+53. CH2 builds the operator frame, the operator listener, the operator credentials and the note, with the first route: the one that starts a feed. With this ADR these were amended: ADR 0001 points 5, 23 and 24 (what `Platform` holds; the operator listener; where an operator route's code is); ADR 0006 point 3 (the path of an operator route); the glossary; [../overview.md](../overview.md), section 7 (how operator routes are called until there is a console); and [../README.md](../README.md) (the new note in "Layout", and what a spec writes under "Routes and wire shapes"). The CH2 spec was brought into line with this ADR before it was accepted.
 
 ## Consequences
 

@@ -3,7 +3,7 @@ title: Modules and hosts
 status: accepted
 language: en
 created: 2026-12-16
-updated: 2026-12-19
+updated: 2026-12-22
 related:
   - docs/README.md
   - docs/glossary.md
@@ -200,3 +200,6 @@ What is left open or is weaker than it looks:
 ## Amendments
 
 - **2026-12-19, point 43** ([LG1](../features/lg1-fineract-running-locally.md) R11 and R22). The Fineract container is started locally by a command of the legacy tooling, from the compose file `legacy/compose.yaml`, and by nothing else. The AppHost never starts it.
+- **2026-12-22, point 5** ([ADR 0007](0007-operator-routes.md) points 42 and 43). `Platform` also holds the operator frame: what every operator route passes through, and the type by which a module gives its operator routes. It uses the ASP.NET Core framework for that. `Platform` still references `Primitives` and nothing else.
+- **2026-12-22, point 23** ([ADR 0007](0007-operator-routes.md) points 7 and 10 to 15). `bank-api` serves operator routes at an address of their own, the operator listener, and nowhere else. The path of every operator route begins with `/operator/`, and every one needs an operator credential. `bank-worker` serves none.
+- **2026-12-22, point 24** ([ADR 0007](0007-operator-routes.md) points 41 to 45). An operator route is implemented in the project that owns what it acts on, beside its use case, and not in `BankApi`. A module gives its operator routes as a table in its public interface, and `bank-api` maps the tables of the modules it composes through the operator frame.

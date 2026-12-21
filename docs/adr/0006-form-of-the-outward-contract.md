@@ -3,7 +3,7 @@ title: Form of the outward contract
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-21
+updated: 2026-12-22
 related:
   - docs/README.md
   - docs/glossary.md
@@ -309,3 +309,9 @@ The [CH1 spec](../features/ch1-the-frame-of-the-outward-contract.md) was accepte
 - **"What is left open": the characters of a text.** A text holds any character of any script but a control character, a line or paragraph separator, U+FFFE and U+FFFF, and is at least one character long (the schema `Text` of the description).
 - **"What is left open": how an account is named.** By its account number, in the one spelling `BB-bbbb-AAAAAAA-SSS`. In a path it is a segment, and in a body the field is `accountNumber` (the schema `AccountNumber`).
 - **"What is left open": a check for breaking changes.** Not built by CH1: below `1.0.0` a breaking change is allowed, and there is no landed version to compare with before CH3. The item that takes the contract to `1.0.0` builds it, or says why not.
+
+### 2026-12-22: operator routes
+
+[ADR 0007](0007-operator-routes.md) was accepted.
+
+- **Point 3.** The path of every operator route begins with `/operator/`, and an operator route is served at the operator listener, which is another address than the one that serves the outward contract. A contract path gets `404` with no body there, and an operator path gets the same at the contract's address (ADR 0007 points 7 and 11). An operator route is written by the conventions of this ADR that ADR 0007 point 22 names, and is bound by none of its promises to a client (ADR 0007 point 27).

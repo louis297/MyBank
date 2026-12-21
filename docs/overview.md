@@ -3,7 +3,7 @@ title: Overview
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-21
+updated: 2026-12-22
 related:
   - docs/README.md
   - docs/glossary.md
@@ -260,4 +260,4 @@ Each could become a roadmap after the ones in the map:
 - Payment status query, or pain.002.
 - A second market, to test the generic kernel.
 - AML transaction monitoring, cards, loans.
-- An operator console: a front end for the bank's own staff, showing the business date and EOD, stopped feeds and their differences, and the trial balance, and letting them inject an inward payment. It calls only operator routes and changes no ADR. It runs on the local machine or a private network only. Until then, operator routes are called from their API description, `.http` files or `curl`, and the bank's state is read from the Aspire Dashboard and the health checks.
+- An operator console: a front end for the bank's own staff, showing the business date and EOD, stopped feeds and their differences, and the trial balance, and letting them inject an inward payment. It calls only operator routes, with an operator credential, and changes no ADR. It runs where the operator listener can be reached, which is never from the internet (ADR 0007 point 13). Until then, operator routes are called with `curl`, from the requests that `docs/operator-routes.md` lists (ADR 0007 point 48), and the bank's state is read from the Aspire Dashboard and the health checks.

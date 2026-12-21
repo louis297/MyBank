@@ -3,7 +3,7 @@ title: Glossary
 status: draft
 language: en
 created: 2026-12-16
-updated: 2026-12-21
+updated: 2026-12-22
 related:
   - docs/README.md
   - docs/consumers/mywealth.md
@@ -44,7 +44,8 @@ The terms every document, commit and identifier in this repository uses. One row
 | Host | A running process. There are two: `bank-api` and `bank-worker`. | A project or a module. |
 | AppHost | The program (`AppHost`) that starts the local run: a SQL Server container, then the schema applicator, then the two hosts. A development tool. | A host, in spite of its name. It is never deployed, and a host needs no AppHost in order to start. |
 | Local run | The bank on a developer's machine, started by the AppHost, with a SQL Server container and a database `MyBank` of its own. | A test run, which uses a test server. Not the VPS. |
-| Operator route | A route of `bank-api` for the bank's own staff, such as the one by which an operator injects an inward payment into simulated clearing. A spec adds one when it needs it. Its path does not begin with `/v<major>/`. | Part of the outward contract: the contract description does not have it, and no corporate customer may call it. Not a health check. |
+| Operator route | A route of `bank-api` through which an operator looks at the bank or acts on it, such as the one that starts a feed. A spec adds one when it needs it. Its path begins with `/operator/`, it is served at the operator listener, and it needs an operator credential. It can do only what its module's rules allow any caller. | Part of the outward contract: the contract description does not have it, and no corporate customer may call it. Not a health check. Not a way round a rule of the bank. |
+| Operator frame | The code in `Platform` that every request to an operator route passes through. It checks the operator credential first, finds the route, turns a fault into an error, and logs who asked. | The frame of the outward contract, which is in `Channels`. It knows no route and no module. |
 | Operator | A person of the bank's own staff, or a tool that such a person runs. An operator calls operator routes, under a name that the bank records with what the operator did. | A corporate customer, and not a consumer. |
 | Operator listener | The address at which `bank-api` serves operator routes, apart from the address at which it serves the outward contract. No other machine can reach it. | Where a consumer calls. `bank-worker` has none. |
 | Operator credential | What an operator presents to an operator route: a secret, configured in `bank-api` under the operator's name. Each operator has one of their own. | A corporate customer's credential. Neither opens what the other opens. Never in git, in a log entry, in a response or in a record. |
@@ -84,7 +85,7 @@ The terms every document, commit and identifier in this repository uses. One row
 | Customer | A person or organisation that holds accounts at the bank. | A user of some other system. The bank does not know whose money a corporate customer holds. |
 | Customer number | The identifier a core gives a customer. In the legacy bank the generator makes it (`C000001`), and Fineract holds it as the customer's external id. | An account number: one customer can hold several accounts. Not Fineract's own id of the customer, which is not the same in two builds of the legacy bank. |
 | Corporate customer | A customer that uses the channel layer's API, with its own credential. | A tenant. The bank has no tenants. |
-| Credential | What a corporate customer presents to the channel layer. Issued by the bank, one per corporate customer, and bound to the accounts it may use. | Shared between customers, or stored in git. |
+| Credential | What a corporate customer presents to the channel layer. Issued by the bank, one per corporate customer, and bound to the accounts it may use. | Shared between customers, or stored in git. Not an operator credential, which opens operator routes and nothing of the outward contract. |
 | Account | A current or savings account (CASA) held by a customer, in one currency. | A GL account, and not a loan. |
 | Account number | The identifier of an account in the form the market uses. For New Zealand: `BB-bbbb-AAAAAAA-SSS`. | An internal key, and not an IBAN. |
 | Product | The set of parameters an account runs under: interest rates and tiers, day count, tax treatment, fees. | An account. Many accounts share one product. |
