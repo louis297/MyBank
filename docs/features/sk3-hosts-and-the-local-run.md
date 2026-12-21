@@ -3,7 +3,7 @@ title: "SK3: Hosts and the local run"
 status: accepted
 language: en
 created: 2026-12-19
-updated: 2026-12-21
+updated: 2026-12-22
 related:
   - docs/README.md
   - docs/glossary.md
@@ -15,6 +15,7 @@ related:
   - docs/features/sk1-solution-and-reference-checks.md
   - docs/features/sk2-schema-applicator-and-test-database.md
   - docs/features/ch1-the-frame-of-the-outward-contract.md
+  - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
 ---
 
 # SK3: Hosts and the local run
@@ -81,7 +82,7 @@ Words used below.
 | R6 | `ServiceDefaults` is `src/ServiceDefaults/MyBank.ServiceDefaults.csproj`, a library. It references no project. It holds what both hosts do alike and what needs no module: the health checks (R7, R8) and the telemetry (R9). It uses the OpenTelemetry packages and `Microsoft.Data.SqlClient`. It adds no service discovery: the bank reaches a system it does not own by explicit configuration. | ADR 0001 points 5 and 43; [../README.md](../README.md), "Working with outside systems", rule 4 | Architecture test (SK1 R7) for the reference; review |
 | R7 | **Health checks.** A host serves two health checks, `GET /alive` and `GET /health`. `/alive` runs no check: it answers `200` whenever the host is listening. `/health` runs every check of R8. It answers `200` when all are healthy and `503` when one is not. Both answer with the body under "Routes and wire shapes" and with `Cache-Control: no-store`. Neither asks for a credential. | SK roadmap, section 7 row 13; ADR 0001 point 23 | Tests |
 | R8 | **The database checks.** There is one check for each module connection string, named `database:core`, `database:channels` and `database:payments`. A check opens a connection with its connection string and runs a statement that gives back one value. It is healthy when that succeeded within 5 seconds, and unhealthy otherwise. Why a check failed is written to the log, at level `Warning`. It is not part of the answer. | SK roadmap, section 7 row 13 | Tests; review for the limit |
-| R9 | **Telemetry.** When the host's configuration holds `OTEL_EXPORTER_OTLP_ENDPOINT`, the host sends its telemetry there over OTLP, and it honours `OTEL_EXPORTER_OTLP_PROTOCOL` and `OTEL_EXPORTER_OTLP_HEADERS`. It sends logs: every entry the host logs. It sends metrics: those of the ASP.NET Core server and of the .NET runtime. It sends traces: one for each request the host serves, except a request to `/alive` or `/health`. The service name is the host's name (R10). When the variable is missing or empty the host sends nothing and starts all the same. | [../overview.md](../overview.md), section 4.1; SK roadmap, section 7 row 16; ADR 0001 point 4 | Tests |
+| R9 | **Telemetry.** When the host's configuration holds `OTEL_EXPORTER_OTLP_ENDPOINT`, the host sends its telemetry there over OTLP, and it honours `OTEL_EXPORTER_OTLP_PROTOCOL` and `OTEL_EXPORTER_OTLP_HEADERS`. It sends logs: every entry the host logs. It sends metrics: those of the ASP.NET Core server and of the .NET runtime, and those of every meter whose name begins with `MyBank.` ([CH2](ch2-the-channel-store-the-backend-port-and-intake.md) R46). It sends traces: one for each request the host serves, except a request to `/alive` or `/health`. The service name is the host's name (R10). When the variable is missing or empty the host sends nothing and starts all the same. | [../overview.md](../overview.md), section 4.1; SK roadmap, section 7 row 16; ADR 0001 point 4 | Tests |
 
 ### The hosts
 

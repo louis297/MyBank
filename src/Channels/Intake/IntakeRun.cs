@@ -51,7 +51,6 @@ public sealed class IntakeRun(
     Func<string>? newEntryId = null)
 {
     private readonly Func<string> _newEntryId = newEntryId ?? EntryIds.New;
-    private readonly FeedAlerts _alerts = alerts;
 
     /// <summary>The name of the application lock of a feed's runs (R33).</summary>
     public static string LockName(int feedId) => string.Create(CultureInfo.InvariantCulture, $"MyBank.Channels.Feed.{feedId}");
@@ -136,12 +135,20 @@ public sealed class IntakeRun(
         }
     }
 
-    /// <summary>The end of a transaction of the run, or "try again later" when R9 gave up on it.</summary>
-    private RunEnd Ended(UseCaseOutcome<RunEnd> outcome, AccountNumber account)
+    /// <summary>
+    /// The end of a transaction of the run, after it committed, with the alert of what it did to the feed's stop; or
+    /// "try again later" when R9 gave up on it.
+    /// </summary>
+    private RunEnd Ended(UseCaseOutcome<Step> outcome, AccountNumber account)
     {
-        if (outcome is UseCaseOutcome<RunEnd>.Done done)
+        if (outcome is UseCaseOutcome<Step>.Done done)
         {
-            return done.Value;
+            if (done.Value.Change is { } change)
+            {
+                alerts.Raise(account, change);
+            }
+
+            return done.Value.End;
         }
 
         logger.LogWarning("A transaction of intake for {Account} was not granted its locks three times. The next tick tries again.", account.Text);
@@ -167,17 +174,17 @@ public sealed class IntakeRun(
     }
 
     /// <summary>Stops the feed of an account the backend does not have (R40), when the feed has not moved.</summary>
-    private async Task<RunEnd> StopUnknown(ChannelsDbContext context, int feedId, IntakePosition? askedAfter, CancellationToken cancellationToken)
+    private async Task<Step> StopUnknown(ChannelsDbContext context, int feedId, IntakePosition? askedAfter, CancellationToken cancellationToken)
     {
         var feed = await LockedFeed(context, feedId, cancellationToken);
         if (!string.Equals(feed.IntakePosition, askedAfter?.Text, StringComparison.Ordinal))
         {
-            return RunEnd.FeedMoved;
+            return new Step(RunEnd.FeedMoved);
         }
 
-        Stop(feed, Reasons.UnknownAccount, item: null, time.GetUtcNow());
+        var change = Stop(feed, Reasons.UnknownAccount, item: null, time.GetUtcNow());
         await context.SaveChangesAsync(cancellationToken);
-        return RunEnd.Stopped;
+        return new Step(RunEnd.Stopped, change);
     }
 
     private static Task<FeedRecord> LockedFeed(ChannelsDbContext context, int feedId, CancellationToken cancellationToken) =>
@@ -212,12 +219,12 @@ public sealed class IntakeRun(
     }
 
     /// <summary>The transaction of one page (R35).</summary>
-    private async Task<RunEnd> TakeIn(ChannelsDbContext context, int feedId, IntakePosition? askedAfter, ActivityPage page, CancellationToken cancellationToken)
+    private async Task<Step> TakeIn(ChannelsDbContext context, int feedId, IntakePosition? askedAfter, ActivityPage page, CancellationToken cancellationToken)
     {
         var feed = await LockedFeed(context, feedId, cancellationToken);
         if (!string.Equals(feed.IntakePosition, askedAfter?.Text, StringComparison.Ordinal))
         {
-            return RunEnd.FeedMoved;
+            return new Step(RunEnd.FeedMoved);
         }
 
         var ids = page.Items.Select(_ => _newEntryId()).ToList();
@@ -230,9 +237,9 @@ public sealed class IntakeRun(
             now);
         if (result is PageIntakeResult.CannotTakeIn refused)
         {
-            Stop(feed, refused.Reason, refused.Source, now);
+            var stopped = Stop(feed, refused.Reason, refused.Source, now) with { Text = refused.Text };
             await context.SaveChangesAsync(cancellationToken);
-            return RunEnd.Stopped;
+            return new Step(RunEnd.Stopped, stopped);
         }
 
         var taken = (PageIntakeResult.Taken)result;
@@ -244,26 +251,21 @@ public sealed class IntakeRun(
         feed.IntakePosition = page.Position?.Text ?? feed.IntakePosition;
         feed.LastSequenceNumber = taken.LastSequenceNumber;
         feed.LastStatementBalance = taken.LastBalance;
-        if (page.IsLast)
-        {
-            Check(context, feed, page.Balance!, now);
-        }
-
+        var change = page.IsLast ? Check(context, feed, page.Balance!, now) : null;
         await context.SaveChangesAsync(cancellationToken);
-        return RunEnd.Done;
+        return new Step(RunEnd.Done, change);
     }
 
     /// <summary>
     /// The backend balance check, in the transaction of the last page (R42 to R45). A check that agrees moves the serving
     /// limit and starts the feed again. One that differs stops it. A balance in another currency is no comparison.
     /// </summary>
-    private static void Check(ChannelsDbContext context, FeedRecord feed, Money backendBalance, DateTimeOffset now)
+    private static StopChange Check(ChannelsDbContext context, FeedRecord feed, Money backendBalance, DateTimeOffset now)
     {
         var result = BalanceCheck.Compare(feed.LastStatementBalance, backendBalance);
         if (result == CheckResult.OtherCurrency)
         {
-            Stop(feed, Reasons.BalanceCurrency, item: null, now);
-            return;
+            return Stop(feed, Reasons.BalanceCurrency, item: null, now) with { FeedBalance = feed.LastStatementBalance, BackendBalance = backendBalance };
         }
 
         context.BackendBalanceChecks.Add(new BackendBalanceCheckRecord
@@ -278,29 +280,34 @@ public sealed class IntakeRun(
 
         if (result == CheckResult.Agreed)
         {
+            var before = feed.StopReason;
             feed.ServingLimit = feed.LastSequenceNumber;
             feed.StoppedSince = null;
             feed.StopReason = null;
             feed.StopItemBackend = null;
             feed.StopItemId = null;
+            return new StopChange(before, After: null);
         }
-        else
-        {
-            Stop(feed, Reasons.BalanceDiffers, item: null, now);
-        }
+
+        return Stop(feed, Reasons.BalanceDiffers, item: null, now) with { FeedBalance = feed.LastStatementBalance, BackendBalance = backendBalance };
     }
 
     /// <summary>
     /// Marks the feed stopped (R44): since the instant it first stopped, with the reason found now, and the item's
     /// source reference when an item was the reason.
     /// </summary>
-    private static void Stop(FeedRecord feed, string reason, SourceReference? item, DateTimeOffset now)
+    private static StopChange Stop(FeedRecord feed, string reason, SourceReference? item, DateTimeOffset now)
     {
+        var before = feed.StopReason;
         feed.StoppedSince ??= now;
         feed.StopReason = reason;
         feed.StopItemBackend = item?.Backend;
         feed.StopItemId = item?.Id;
+        return new StopChange(before, reason, item);
     }
+
+    /// <summary>What one transaction of the run gives back: how it ended, and what it did to the feed's stop.</summary>
+    private sealed record Step(RunEnd End, StopChange? Change = null);
 
     /// <summary>
     /// For every source reference the page names, the entry of the feed that carries it: with, for an entry made from
