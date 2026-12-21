@@ -16,6 +16,15 @@ namespace MyBank.ServiceDefaults;
 public sealed record StartGate(int ExitCode, IReadOnlyList<string> Problems, string PassedMessage);
 
 /// <summary>
+/// The modules a host composes (CH1 R13): what it adds to the host's services, and what it maps once the host is
+/// built. A host with no module composes nothing.
+/// </summary>
+public sealed record HostComposition(Action<WebApplicationBuilder> Add, Action<WebApplication> Map)
+{
+    public static readonly HostComposition Nothing = new(_ => { }, _ => { });
+}
+
+/// <summary>
 /// The start of a host, alike for both (SK3 R11 to R13): it reads its configuration, makes its start-up check,
 /// and only when that passed begins to listen. It never asks for the name of the environment.
 /// </summary>
@@ -23,16 +32,20 @@ public static class BankHost
 {
     private const int Failed = 1;
 
-    /// <summary>Runs the host with the given name until it is asked to stop. Gives back the exit code.</summary>
+    /// <summary>
+    /// Runs the host with the given name, composing the given modules, until it is asked to stop. Gives back the exit
+    /// code.
+    /// </summary>
     public static async Task<int> RunAsync(
         string[] args,
         string name,
-        Func<IConfiguration, CancellationToken, Task<StartGate>> check)
+        Func<IConfiguration, CancellationToken, Task<StartGate>> check,
+        HostComposition? composition = null)
     {
         WebApplication app;
         try
         {
-            app = Build(args, name);
+            app = Build(args, name, composition ?? HostComposition.Nothing);
         }
         catch (Exception error)
         {
@@ -89,9 +102,10 @@ public static class BankHost
 
     /// <summary>
     /// The host from its configuration alone: its own appsettings.json, environment variables and command-line
-    /// arguments (SK3 R11). Plain HTTP, where ASPNETCORE_URLS says.
+    /// arguments (SK3 R11). Plain HTTP, where ASPNETCORE_URLS says. The modules are added after the service
+    /// defaults, and mapped after the health checks.
     /// </summary>
-    private static WebApplication Build(string[] args, string name)
+    private static WebApplication Build(string[] args, string name, HostComposition composition)
     {
         var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions
         {
@@ -116,9 +130,11 @@ public static class BankHost
         }
 
         builder.AddServiceDefaults(name);
+        composition.Add(builder);
 
         var app = builder.Build();
         app.MapDefaultEndpoints();
+        composition.Map(app);
         return app;
     }
 

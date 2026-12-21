@@ -12,7 +12,8 @@ namespace MyBank.Hosts.Tests;
 
 /// <summary>
 /// SK3 R10 to R14: each host, started as a process of its own with no AppHost, starts only when the start-up check
-/// passes, serves its two health checks and nothing else, and stops when asked. Every test runs for both hosts.
+/// passes, serves its two health checks, and stops when asked. bank-api also serves the contract paths (CH1 R13,
+/// R14). Every test runs for both hosts.
 /// </summary>
 [TestFixture("bank-api")]
 [TestFixture("bank-worker")]
@@ -42,17 +43,39 @@ public sealed class HostTests(string host)
     }
 
     [Test]
-    public async Task A_host_serves_no_other_route()
+    public async Task The_root_answers_404_with_no_body()
     {
         await using var database = await TestRun.FreshDatabase();
         await using var process = Start(Variables(database));
         Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
 
         using var root = await process.Client.GetAsync("/");
-        using var accounts = await process.Client.GetAsync("/v1/accounts");
 
         Assert.That(root.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
-        Assert.That(accounts.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        Assert.That(await root.Content.ReadAsByteArrayAsync(), Is.Empty);
+    }
+
+    [Test]
+    public async Task A_contract_path_is_answered_by_bank_api_alone()
+    {
+        await using var database = await TestRun.FreshDatabase();
+        await using var process = Start(Variables(database));
+        Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
+
+        using var accounts = await process.Client.GetAsync("/v1/accounts");
+
+        if (host == "bank-api")
+        {
+            Assert.That(accounts.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That(accounts.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/problem+json"));
+            using var body = JsonDocument.Parse(await accounts.Content.ReadAsStringAsync());
+            Assert.That(body.RootElement.GetProperty("kind").GetString(), Is.EqualTo("unauthenticated"));
+        }
+        else
+        {
+            Assert.That(accounts.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That(await accounts.Content.ReadAsByteArrayAsync(), Is.Empty);
+        }
     }
 
     [Test]

@@ -1,0 +1,6 @@
+{
+  "status": 500,
+  "kind": "internalError",
+  "title": "A fault in the bank.",
+  "traceId": "0af7651916cd43dd8448eb211c80319c"
+}

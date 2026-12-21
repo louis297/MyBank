@@ -3,7 +3,7 @@ title: Form of the outward contract
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-18
+updated: 2026-12-21
 related:
   - docs/README.md
   - docs/glossary.md
@@ -16,6 +16,8 @@ related:
   - docs/adr/0005-the-channel-layer-owns-its-store.md
   - docs/consumers/mywealth.md
   - docs/roadmaps/README.md
+  - docs/features/ch1-the-frame-of-the-outward-contract.md
+  - docs/contracts/README.md
 ---
 
 # Form of the outward contract
@@ -292,4 +294,18 @@ What is left open or is weaker than it looks:
 
 ## Amendments
 
-None.
+### 2026-12-21: what CH1 decided and checked
+
+The [CH1 spec](../features/ch1-the-frame-of-the-outward-contract.md) was accepted. It decides what this ADR left to it, and it checked what this ADR said from memory.
+
+- **Point 12.** The header that carries the full version is `MyBank-Contract-Version`. It is on every response to a path under `/v<major>/`, errors included, `unauthenticated` among them, and a request to a major version that is not served (CH1 R17).
+- **Point 39.** The member `type` is absent, so RFC 9457 reads it as `about:blank`, and for that the RFC says that `title` "SHOULD be the same as the recommended HTTP status phrase". The bank's `title` is a fixed text for the kind instead, since two kinds can share a status. That "should" is not followed, for that reason.
+- **Point 43.** Two more exact statuses are used with the kind `invalidRequest`: `413` for a body that is too large, and `415` for a body that is not JSON. They are in the description from `0.1.0` and are first served by CH4. A response with the status `401` carries a `WWW-Authenticate` header, and one with `405` an `Allow` header, as HTTP asks (RFC 9110).
+- **Point 57.** A JSON number is also used for the `status` of an error, as RFC 9457 has it and as point 39 says. It is always whole.
+- **Point 62.** The stand-in is a secret in the header `Authorization`, with the scheme `Bearer`. The secrets are configuration of `bank-api`, under `Channels:StandInCredentials`, one for each name (CH1 R19, R20).
+- **Point 67.** The contract tests read the description with `Microsoft.OpenApi.YamlReader`, which says whether it is valid OpenAPI, and check a JSON value against a schema with `LateApexEarlySpeed.Json.Schema`, under JSON Schema 2020-12. A test reads what the bank writes in the closed reading: every object that has `properties` allows no other property, and every open enumeration allows only the values it lists (CH1 R26, R27).
+- **"What is left open": what was said from memory.** CH1 checked the three things against their texts, and each holds. OpenAPI 3.1.1 takes its schema object as a superset of JSON Schema Draft 2020-12, and a `$ref` may stand beside other keywords; the description is written as `3.1.1`. RFC 9457 allows members of one's own and an absent `type` (sections 3.1, 3.2 and 4.2.1). ISO 20022 gives its references the type `Max35Text` (`EndToEndId`, `NtryRef`, `AcctSvcrRef`, `InstrId`, `MsgId` in `camt.053.001.08` and `pain.001.001.09`), and its amount, `ActiveOrHistoricCurrencyAndAmount`, is not below zero, so the sign of a balance is the bank's own (point 56).
+- **"What is left open": the tool.** Chosen, as point 67 now says.
+- **"What is left open": the characters of a text.** A text holds any character of any script but a control character, a line or paragraph separator, U+FFFE and U+FFFF, and is at least one character long (the schema `Text` of the description).
+- **"What is left open": how an account is named.** By its account number, in the one spelling `BB-bbbb-AAAAAAA-SSS`. In a path it is a segment, and in a body the field is `accountNumber` (the schema `AccountNumber`).
+- **"What is left open": a check for breaking changes.** Not built by CH1: below `1.0.0` a breaking change is allowed, and there is no landed version to compare with before CH3. The item that takes the contract to `1.0.0` builds it, or says why not.

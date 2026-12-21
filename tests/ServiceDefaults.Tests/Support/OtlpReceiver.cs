@@ -137,7 +137,8 @@ public sealed class OtlpReceiver : IDisposable
                             signal,
                             serviceName,
                             Protobuf.Strings(entry, 5).FirstOrDefault() ?? string.Empty,
-                            Attributes(entry, 9).GroupBy(pair => pair.Key).ToDictionary(group => group.Key, group => group.First().Value)),
+                            Attributes(entry, 9).GroupBy(pair => pair.Key).ToDictionary(group => group.Key, group => group.First().Value),
+                            Convert.ToHexStringLower(Protobuf.Messages(entry, 1).FirstOrDefault().Span)),
                     };
                 }
             }
@@ -163,8 +164,11 @@ public sealed class OtlpReceiver : IDisposable
         Traces,
     }
 
-    /// <summary>One log record, metric or span: the service that sent it, its text or name, and its attributes.</summary>
-    public sealed record Item(Signal Signal, string ServiceName, string Name, IReadOnlyDictionary<string, string> Attributes);
+    /// <summary>
+    /// One log record, metric or span: the service that sent it, its text or name, its attributes, and for a span its
+    /// trace id as 32 hexadecimal digits in lower case.
+    /// </summary>
+    public sealed record Item(Signal Signal, string ServiceName, string Name, IReadOnlyDictionary<string, string> Attributes, string TraceId = "");
 
     /// <summary>Just enough of the protobuf wire format to walk OTLP messages.</summary>
     private static class Protobuf

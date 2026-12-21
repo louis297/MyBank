@@ -3,7 +3,7 @@ title: Glossary
 status: draft
 language: en
 created: 2026-12-16
-updated: 2026-12-20
+updated: 2026-12-21
 related:
   - docs/README.md
   - docs/consumers/mywealth.md
@@ -44,6 +44,7 @@ The terms every document, commit and identifier in this repository uses. One row
 | Host | A running process. There are two: `bank-api` and `bank-worker`. | A project or a module. |
 | AppHost | The program (`AppHost`) that starts the local run: a SQL Server container, then the schema applicator, then the two hosts. A development tool. | A host, in spite of its name. It is never deployed, and a host needs no AppHost in order to start. |
 | Local run | The bank on a developer's machine, started by the AppHost, with a SQL Server container and a database `MyBank` of its own. | A test run, which uses a test server. Not the VPS. |
+| Operator route | A route of `bank-api` for the bank's own staff, such as the one by which an operator injects an inward payment into simulated clearing. A spec adds one when it needs it. Its path does not begin with `/v<major>/`. | Part of the outward contract: the contract description does not have it, and no corporate customer may call it. Not a health check. |
 | Health check | A route of a host that says whether the host can do its work now: `/alive` for the process, `/health` for what the host depends on. | Part of the outward contract. Not the start-up check, which is made once, before the host listens. |
 | Architecture test | The test that checks the references between projects against the allow-list in the ADR on modules and hosts, that domain code does no I/O, that no project maps, or names in SQL, a table the project does not own, that business code does not read the operating system's clock, that no SQL written in code reads the database server's, and that no code outside `Primitives` puts an amount through binary floating point or rounds one. It reads project files for the first of these and compiled assemblies for the rest. | A test of behaviour. |
 | Legacy tooling | The tools in `legacy/` that run and fill Fineract: the compose file, reference data, the generator, the control reports. | Part of the bank. It references nothing under `src/`. |
@@ -203,6 +204,7 @@ The terms every document, commit and identifier in this repository uses. One row
 | Error kind | The fixed word in an error that says which case it is (`unknownCursor`, `unavailable`). With the status, it is all a client decides by. | The text of an error, which is for a person and may change. |
 | Failure | What a client holds when it has neither a result nor an error: no response, a time-out, a response it cannot read. It treats a failure as an error, stores nothing and comes again. | A result. Never read as an empty page. |
 | Open enumeration | An enumeration in a response that may gain a value in a minor version. The contract description says what a client does with a value it does not know. A closed enumeration gains a value only with a new major version. | An enumeration in a request. There the bank refuses a value it does not know. |
+| Stand-in credential | The credential the outward contract takes until CH7 chooses its mechanism: a secret that a client sends in the header `Authorization` with the scheme `Bearer`. Each has a name and a secret, and both are configuration of `bank-api` (`Channels:StandInCredentials:<name>`). | The mechanism of a credential, which CH7 chooses. Never in git, in a log entry or in a response. |
 | Contract test | A test that checks the channel layer against the outward contract, over HTTP. It reads and writes JSON by the contract description, not through the channel layer's own types. The same tests run against every backend that exists. | A test of one backend's internals. |
 | Consumer | An outside system that uses the outward contract as a corporate customer. | Part of this repository. |
 | Reference consumer | A small client in this repository's tests that behaves as a careful consumer does: it pulls by cursor, keeps what it gets, and checks that ids never repeat and balances add up. Proposed in the roadmap map; not yet decided. | MyWealth, or a copy of it. |

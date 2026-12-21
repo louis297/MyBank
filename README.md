@@ -17,6 +17,12 @@ dotnet build   # build every project; warnings are errors
 dotnet test    # build, then run every test project
 ```
 
+The contract tests, which check the files of [`docs/contracts/`](docs/contracts/README.md) and call `bank-api` over HTTP, are a test project of their own:
+
+```sh
+dotnet test tests/Contract.Tests
+```
+
 CI runs `dotnet test` on every push and pull request (`.github/workflows/ci.yml`, job `build-and-test`), against one test server that `tests/test-server/start.sh` starts for the run, and then `dotnet test` in `legacy/` for the legacy tooling. Changes reach `master` only through a pull request whose `build-and-test` run has passed.
 
 ### The test server
@@ -62,6 +68,15 @@ The local run uses ports from the range `14400` to `14499`, and nothing else; a 
 
 **The dashboard** is at <http://localhost:14400>. To sign in, open the link with a token that the AppHost prints when it starts (`aspire ps` prints it again). Each host answers `GET /alive` and `GET /health` at its port.
 
+**The outward contract.** `bank-api` serves the outward contract under `/v1/`; it is described in [`docs/contracts/`](docs/contracts/README.md). Every request there needs a stand-in credential: the AppHost gives `bank-api` one, named `local`, whose secret it makes on the first start and keeps with the local passwords (below). With no route yet, a request with the credential is answered `404` `unknownRoute`:
+
+```sh
+secret="$(aspire secret get Parameters:stand-in-credential-local --apphost src/AppHost)"
+curl -i -H "Authorization: Bearer $secret" http://localhost:14410/v1/accounts
+```
+
+Without the header the answer is `401` `unauthenticated`. Every answer under `/v1/` carries `MyBank-Contract-Version` and a `traceId`, under which the dashboard shows the request's trace.
+
 **Reset.** `--reset` drops the database `MyBank` and builds it again from the schema scripts, and keeps the logins and their passwords. To throw everything away, stop the AppHost and remove the volume; the next start provisions an empty server:
 
 ```sh
@@ -85,9 +100,10 @@ A host starts from its configuration alone: environment variables, command-line 
 |---|---|
 | `ConnectionStrings__Core`, `ConnectionStrings__Channels`, `ConnectionStrings__Payments` | One connection string for each module login (`mybank_core`, `mybank_channels`, `mybank_payments`), each with its password, all three to the same database. |
 | `ASPNETCORE_URLS` | Where to listen, over plain HTTP, for example `http://127.0.0.1:14410`. |
+| `Channels__StandInCredentials__<name>` (`bank-api` only) | The secret of a stand-in credential named `<name>`: 32 to 128 letters, digits, `-`, `.`, `_` or `~`. A name is 1 to 35 letters, digits or hyphens. Give one for each credential. With none, `bank-api` starts, logs a warning, and answers every request under `/v1/` with `401`. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` (optional) | Where to send telemetry over OTLP, with `OTEL_EXPORTER_OTLP_PROTOCOL` and `OTEL_EXPORTER_OTLP_HEADERS` if needed. Without it, the host sends none. |
 
-A host never holds the owner's or the administrator's connection string (`ConnectionStrings__Owner`, `ConnectionStrings__Admin`). Before it listens, it checks that the schema journal names exactly the scripts its build carries. It exits with `2` when its configuration is wrong, with `1` when the check refuses or it cannot start, and with `0` when it is asked to stop.
+A host never holds the owner's or the administrator's connection string (`ConnectionStrings__Owner`, `ConnectionStrings__Admin`). Before it listens, it checks that the schema journal names exactly the scripts its build carries. It exits with `2` when its configuration is wrong, a stand-in credential outside its form included, with `1` when the check refuses or it cannot start, and with `0` when it is asked to stop.
 
 ## Run the legacy bank (Fineract)
 

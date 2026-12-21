@@ -1,0 +1,10 @@
+namespace MyBank.Channels;
+
+/// <summary>
+/// The routes of the outward contract that Channels maps (CH1 R25): for each, its method and its path. A later item
+/// adds a route here and nowhere else.
+/// </summary>
+public static class RouteTable
+{
+    public static IReadOnlyList<ContractRoute> Routes { get; } = [];
+}
