@@ -14,6 +14,9 @@ public static class ContractChecks
             .. FilesCheck.Run(set),
             .. set.Versions.SelectMany(DocumentCheck.Run),
             .. set.Versions.SelectMany(SchemaCheck.Run),
+            .. set.Versions.SelectMany(ErrorKindCheck.Run),
+            .. set.Versions.SelectMany(ExampleCheck.Run),
+            .. NameCheck.Run(set),
         ];
     }
 }
