@@ -32,6 +32,21 @@ var passwords = new[] { "sqlserver-sa", "mybank-owner", "mybank-core", "mybank-c
         secret: true,
         persist: true));
 
+// CH1 R30: the secret of bank-api's one stand-in credential, named local: 32 letters and digits, made at random on
+// first use and kept in the same store as the passwords.
+var localCredential = builder.AddParameter(
+    "stand-in-credential-local",
+    new GenerateParameterDefault
+    {
+        MinLength = 32,
+        Lower = true,
+        Upper = true,
+        Numeric = true,
+        Special = false,
+    },
+    secret: true,
+    persist: true);
+
 // SK3 R16 (1): SQL Server from the image that database/sqlserver-image names (SK2 R24).
 var image = File.ReadAllText(Path.Combine(builder.AppHostDirectory, "..", "..", "database", "sqlserver-image")).Trim();
 var registry = image[..image.IndexOf('/')];
@@ -76,12 +91,7 @@ else
 }
 
 // SK3 R16 (4): the hosts, with the three module connection strings and neither the owner's nor the administrator's.
-foreach (var (name, path, port) in new[]
-         {
-             ("bank-api", "../BankApi/MyBank.BankApi.csproj", BankApiPort),
-             ("bank-worker", "../BankWorker/MyBank.BankWorker.csproj", BankWorkerPort),
-         })
-{
+IResourceBuilder<DotnetProjectResource> Host(string name, string path, int port) =>
     builder.AddDotnetProject(name, path, options => options.ExcludeLaunchProfile = true)
         .WithHttpEndpoint(port: port, isProxied: false)
         .WithEnvironment("ConnectionStrings__Core", core)
@@ -89,6 +99,10 @@ foreach (var (name, path, port) in new[]
         .WithEnvironment("ConnectionStrings__Payments", payments)
         .WithHttpHealthCheck("/health")
         .WaitForCompletion(lastSchemaStep);
-}
+
+// CH1 R30: bank-api gets the stand-in credential local; bank-worker gets none.
+Host("bank-api", "../BankApi/MyBank.BankApi.csproj", BankApiPort)
+    .WithEnvironment("Channels__StandInCredentials__local", localCredential);
+Host("bank-worker", "../BankWorker/MyBank.BankWorker.csproj", BankWorkerPort);
 
 builder.Build().Run();
