@@ -1,3 +1,8 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using SharpYaml.Serialization;
+using Microsoft.OpenApi.YamlReader;
+
 namespace MyBank.Contract.Tests;
 
 /// <summary>
@@ -67,6 +72,26 @@ public sealed class ContractCopy : IDisposable
     }
 
     public void Append(string relative, string text) => Write(relative, Read(relative) + text);
+
+    /// <summary>
+    /// Changes the description as JSON, and writes it back as JSON, which YAML reads as it is. The test changes the
+    /// tree in the same form as the checks read it.
+    /// </summary>
+    public void EditDescription(Action<JsonObject> edit)
+    {
+        var stream = new YamlStream();
+        stream.Load(new StringReader(Read(Description)));
+        var json = YamlConverter.ToJsonNode(stream.Documents[0])!.AsObject();
+        edit(json);
+        Write(Description, json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
+    }
+
+    /// <summary>Adds the made-up routes, their schemas and their examples.</summary>
+    public ContractCopy WithMadeUpRoutes()
+    {
+        MadeUp.AddTo(this);
+        return this;
+    }
 
     public void Dispose()
     {

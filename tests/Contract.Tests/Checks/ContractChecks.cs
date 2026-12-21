@@ -9,6 +9,11 @@ public static class ContractChecks
     public static IReadOnlyList<ContractFailure> Run(string root)
     {
         var set = ContractSet.Load(root);
-        return [.. FilesCheck.Run(set)];
+        return
+        [
+            .. FilesCheck.Run(set),
+            .. set.Versions.SelectMany(DocumentCheck.Run),
+            .. set.Versions.SelectMany(SchemaCheck.Run),
+        ];
     }
 }
