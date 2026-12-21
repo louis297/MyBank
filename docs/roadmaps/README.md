@@ -46,7 +46,7 @@ Steps 1 and 2 are documents and are not a roadmap. Step 3 is code, built test-fi
 |---|---|---|---|---|---|
 | 0 | Solution skeleton | SK | The foundation ADRs | A fresh clone builds and passes every test with one command, and CI agrees. One command starts the database, the schema applicator and both hosts. A forbidden reference, a read of the system clock, a changed schema script and a module login that creates a table are each refused. | Small |
 | 1 | Legacy bank | LG | Bootstrap | One command rebuilds the same Fineract bank from an empty database, with corporate accounts in NZD and USD and several days of business. | Small |
-| 2 | Channel layer | CH | LG | Against the bank with Fineract behind it: an inward payment, an outward payment, a returned outward payment, a return of an inward payment, and the backend going away and coming back. | Large |
+| 2 | Channel layer | CH | LG | Against the bank with Fineract behind it: an inward payment, an outward payment, a returned outward payment, a return of an inward payment, the end-of-day statement of a business date, and the backend going away and coming back. | Large |
 | 3 | Core ledger | CL | Bootstrap | Open accounts, post, reverse, back-date. The trial balance balances and the subledger agrees with the GL. | Large |
 | 4 | Products and EOD | PE | CL | Fast-forward one year: interest and RWT match a hand calculation. Stop the worker for some days, restart, and EOD catches up. | Large |
 | 5 | Migration | MG | LG, CH, PE | One command runs a full local mock run. Every level of the migration reconciliation passes and the parallel run agrees. | Large |
@@ -89,7 +89,7 @@ Dirty data is not made here. It belongs to the Migration roadmap, which is when 
 
 ### CH: Channel layer
 
-Written: [ch-channel-layer.md](ch-channel-layer.md). Open since 2026-12-21. The list below is from before it was written; where the two differ, the roadmap file holds. It has one item more: CH9, the Fineract adapter's reading, cut from CH2.
+Written: [ch-channel-layer.md](ch-channel-layer.md). Open since 2026-12-21. The list below is from before it was written; where the two differ, the roadmap file holds. It has one item more: CH9, the Fineract adapter's reading, cut from CH2. And CH8 is not optional: it is built before CH closes.
 
 - CH1 The outward contract: API description, version, error model, contract tests.
 - CH2 The channel store and the backend port; the Fineract adapter; intake; undo and back-dated transactions become appended entries; the backend balance check.

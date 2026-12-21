@@ -33,7 +33,7 @@ In section 7, a row marked "Open" is a choice made in the spec the row names, an
 
 ## 1. Assessment
 
-**Is this one piece of work?** Yes. Everything here is what a corporate customer's system sees of the bank, and what stands between that and a core. It ends in one demonstration (section 3). It is large: nine items, one of them optional. It is the first roadmap with business code under `src/`, the first with a table, the first with a route, and the first in which the bank itself talks to a system it does not control.
+**Is this one piece of work?** Yes. Everything here is what a corporate customer's system sees of the bank, and what stands between that and a core. It ends in one demonstration (section 3). It is large: nine items. It is the first roadmap with business code under `src/`, the first with a table, the first with a route, and the first in which the bank itself talks to a system it does not control.
 
 **Does it need a new ADR first?** No (section 7, row 1). ADR 0005 and ADR 0006 were written for this roadmap, and the other four foundation ADRs each say what they leave to it. What they left open about Fineract, LG6 has since verified.
 
@@ -113,15 +113,16 @@ At the end, a corporate customer's system can do through the outward contract ev
 6. **The other currency.** One inward and one outward payment on the USD account. Its feed and its balance are its own.
 7. **The backend changes its history.** By hand, through Fineract's API, a deposit of the baseline is undone and a deposit is booked with a date three days back. The feed gains a debit entry whose return of is the entry of the undone deposit, and a new last entry with a value date in the past. Every page pulled before is the same when it is pulled again.
 8. **The business date moves.** The legacy tooling advances Fineract by one day while the bank runs. Both hosts report the new business date. A payment instruction sent afterwards ends in an entry with the new booking date.
-9. **The backend goes away.** Fineract is stopped. The feed is served as before, and a pull at its end gets an empty page, not an error. A payment instruction gets `unavailable`. The hosts report that the backend cannot be reached, and since when.
-10. **The backend comes back.** Fineract is started. The instruction of step 9, sent again with the same instruction id, is answered accepted. Fineract holds one withdrawal for it, and its debit entry appears.
-11. **The hosts stop and start.** Both hosts are stopped and started. The client goes on from the cursor it has.
-12. **The sums.** Over everything that was pulled: no entry id occurs twice, the statement balance of each page is that of the page before plus the entries between, and the last statement balance of each account is the balance Fineract gives for it.
-13. **The contract tests.** They pass, in CI, against the Fineract adapter with a stand-in for Fineract's API (ADR 0006 point 67), and no test needed a running Fineract. The version that `docs/contracts/README.md` gives as landed is the one every response carried.
+9. **The end-of-day statement.** For the business date that step 8 ended, the client asks for the NZD account's end-of-day statement and gets a camt.053 document that is valid under ISO 20022's schema. It holds the entries of that date, those of steps 2 to 7 among them, and its closing balance is a statement balance of the feed. Asked for again, it is the same document. For the business date that is still open the client gets an error and no part of a statement (section 7, row 28).
+10. **The backend goes away.** Fineract is stopped. The feed is served as before, and a pull at its end gets an empty page, not an error. A payment instruction gets `unavailable`. The hosts report that the backend cannot be reached, and since when.
+11. **The backend comes back.** Fineract is started. The instruction of step 10, sent again with the same instruction id, is answered accepted. Fineract holds one withdrawal for it, and its debit entry appears.
+12. **The hosts stop and start.** Both hosts are stopped and started. The client goes on from the cursor it has.
+13. **The sums.** Over everything that was pulled: no entry id occurs twice, the statement balance of each page is that of the page before plus the entries between, and the last statement balance of each account is the balance Fineract gives for it.
+14. **The contract tests.** They pass, in CI, against the Fineract adapter with a stand-in for Fineract's API (ADR 0006 point 67), and no test needed a running Fineract. The version that `docs/contracts/README.md` gives as landed is the one every response carried.
 
 A stopped feed is not staged by hand: with a Fineract that works and an adapter that reads it rightly, nothing makes the two balances differ. The contract tests show it, through the test hook of the stand-in.
 
-If the reference consumer is built (section 7, row 6), it pulls from step 1 to step 11, and step 12 is its report.
+If the reference consumer is built (section 7, row 6), it pulls from step 1 to step 12, and step 13 is its report.
 
 ## 4. Principles
 
@@ -230,12 +231,12 @@ CH1 to CH8 keep the numbers and the subjects that the ADRs name them by. CH9 is 
 - What the bank reports, in its health checks and its telemetry: whether the backend can be reached and when it last answered; for each feed, whether it is stopped and when its check last agreed.
 - After this item the user may declare `1.0.0` (section 7, row 27).
 
-### CH8 The end-of-day statement as camt.053 (optional)
+### CH8 The end-of-day statement as camt.053
 
 - The contract change: a route that gives one account's statement for one business date, as a camt.053 XML document, built from the channel store alone.
-- What the statement of a business date holds, when a feed's order is not the order of dates and an entry with an earlier date can still arrive (section 7, row 28).
+- What the statement of a business date holds, when an entry with an earlier value date can still arrive, and from when a statement is given (section 7, row 28).
 - The mapping from each field of an entry to its camt.053 element is in the contract description already (ADR 0006 point 47). This item turns a balance's sign into ISO's indicator.
-- It is not part of the closing demo. Whether it is built in CH is section 7, row 28.
+- It is the last item. CH closes after it, and the closing demo shows it in step 9.
 
 ## 6. Not doing
 
@@ -269,7 +270,7 @@ CH1 to CH8 keep the numbers and the subjects that the ADRs name them by. CH9 is 
 | 3 | **The items.** CH1 to CH8 are the items of the map, with the numbers the ADRs and the consumer document name them by. CH2 is cut in two. The store, the port and intake know nothing of Fineract and are tested against canned activity. The adapter's reading is another kind of work, tested against canned responses and against LG6's rules. The new item is CH9, so that no number moves. Where a document written before this roadmap leaves something of the Fineract adapter's reading, of the hosts' configuration for Fineract, or of the business date in a health check to CH2, it is CH9's. The Fineract adapter's booking stays in CH4. | Proposed 2026-12-21. The amendments that say so are made with the CH9 spec (section 9). |
 | 4 | **Where the corporate customer's record is built.** ADR 0005 point 2 leaves the corporate customer, its credential and the accounts it may use to CH7. The feed needs to know whose account is whose, and a payment instruction needs the channel layer's id for the corporate customer (ADR 0005 point 3). So CH3 builds the record and binds the stand-in credential to it. CH7 changes how a credential is presented and checked, and adds issuing, replacing and withdrawing. | Proposed 2026-12-21. ADR 0005 is amended with the CH3 spec. |
 | 5 | **What LG left** (LG roadmap, section 7, row 19). (a) The behaviour checks that assert less than their rule are made whole, and (b) `restore` refuses a manifest that names a dump twice. Both are changes under `legacy/`, made under the LG specs as they stand, test-first, and run once against a real Fineract. They are done before the CH9 spec is accepted, because CH9 is where the bank first relies on them. (c) The Fineract adapter is bound by LG6 R54 to R64, and R65 is for MG8: the CH9 and CH4 specs cite the rules themselves. | Proposed 2026-12-21. |
-| 6 | **The reference consumer** ([README.md](README.md), section 7, question 2). Suggestion: build it in CH3, as code of `Contract.Tests`. It pulls by cursor, keeps every entry, never parses a cursor, sends an instruction again with the same id, and checks what a consumer relies on. The contract tests of ADR 0005 point 58 are then written with it, and the closing demo runs it from step 1 to step 11. CO4 and CX need it in any case. | Open. Decide in CH3. |
+| 6 | **The reference consumer** ([README.md](README.md), section 7, question 2). Suggestion: build it in CH3, as code of `Contract.Tests`. It pulls by cursor, keeps every entry, never parses a cursor, sends an instruction again with the same id, and checks what a consumer relies on. The contract tests of ADR 0005 point 58 are then written with it, and the closing demo runs it from step 1 to step 12. CO4 and CX need it in any case. | Open. Decide in CH3. |
 | 7 | **CH1's small choices.** The name of the version header: suggestion, `MyBank-Contract-Version`. The stand-in for a credential: suggestion, a secret in the `Authorization` header with the scheme `Bearer`, which keeps ADR 0006 point 64. How an example file is named. The tool that checks a response against an OpenAPI 3.1 description. | Open. Decide in CH1. |
 | 8 | **A check for breaking changes** (ADR 0006, "What is left open"). Suggestion: CH1 adds one that compares the description with that of the last landed version. Below `1.0.0` it reports and does not fail. | Open. Decide in CH1. |
 | 9 | **How an account is named on the wire, and which characters a text may hold.** Suggestion: the account number in its one spelling, with hyphens, and no other spelling accepted. A name with a macron must pass. | Open. Decide in CH1. |
@@ -290,20 +291,20 @@ CH1 to CH8 keep the numbers and the subjects that the ADRs name them by. CH9 is 
 | 24 | **What settlement books in the backend.** In Fineract the other side of every deposit and withdrawal is the GL account `Settlement` (LG6 R41), so its balance is already what has gone into clearing less what has come out. Suggestion: a settlement books nothing more in CH. Whether the port needs a booking between GL accounts is then left to CL3 and MG1. | Open. Decide in CH5. |
 | 25 | **A return in part, and a recall that finds no money.** Suggestion: a return of an inward payment is for the whole amount, once. A recall that the account cannot cover is not booked, and the operator is told. | Open. Decide in CH6. |
 | 26 | **The mechanism of a credential.** OAuth2 client credentials, mutual TLS, or a secret that the client presents with each request ([../overview.md](../overview.md), section 4.3). Suggestion: decide with CO1 in view. Mutual TLS fixes where TLS ends, and OAuth2 makes the bank an issuer of tokens. | Open. Decide in CH7. |
-| 27 | **Version `1.0.0`.** The user declares it, not before CH7 (ADR 0006 point 15). Suggestion: when CH7 has landed, so that the closing demo is shown on `1.0.0` and CH8, if it comes later, is a minor version. | Open. The user decides. |
-| 28 | **CH8.** Whether it is built before CH closes. A statement of one business date is a served record, and an entry with an earlier date can arrive after it was served (ADR 0005 point 23): what the statement of a day is has to be settled first. Suggestion: decide when CH7 has landed. If it is not built, CH closes without it and it becomes a later candidate in [../overview.md](../overview.md), section 7. | Open. The user decides. |
+| 27 | **Version `1.0.0` of the outward contract.** Until it is declared a contract change may break a client, and from then on a breaking change needs a new major version (ADR 0006 points 15 to 17). The user declares it, not before CH7. Suggestion: when CH8 has landed, as the last contract change before the closing demo. CH8 is the first use of the mapping from each field of an entry to camt.053, and a field it finds wrong is put right at no cost below `1.0.0`. | Open. The user decides. |
+| 28 | **CH8, and the statement of a day.** CH8 is built in CH, and CH closes after it. One question is left to its spec. A statement of one business date is a served record, which never changes, and an entry with an earlier value date can arrive after the statement was served (ADR 0005 point 23). Suggestion: a statement holds the entries whose booking date is its date, whatever their value dates, as a bank's statement does. Fineract gives every transaction, and every undoing, the business date it had when it recorded it (LG6 R11, R34), so the entries of one booking date follow each other in the feed, and the statement's opening and closing balances are statement balances. A statement is given only for a date the backend has ended, once a backend balance check has agreed after that. Before then the request gets an error. The channel store then has to know which business date the backend had at a check: CH8 adds that, if no earlier item has. | Decided 2026-12-21: CH8 is built before CH closes. What a statement holds is open. Decide in CH8. |
 | 29 | **The generator after the channel layer has written.** The generator plans a withdrawal against the balance its own plan gives (LG3 R11). After a payment has left a corporate account, `book` may ask Fineract for money that is not there. Suggestion: once the bank has written to a legacy bank, that legacy bank is advanced and not booked. The closing demo does so in step 8. | Open. Decide in CH9, where the bank first runs beside the legacy bank. |
 
 ## 8. Order and tracking
 
-CH1, CH2, CH9, CH3, CH4, CH5, CH6, CH7, and CH8 if it is built.
+CH1, CH2, CH9, CH3, CH4, CH5, CH6, CH7, CH8.
 
 - CH1 and CH2 need nothing of each other. CH1 is placed first because every later item makes a contract change into its frame. The CH2 spec may be written while CH1 is built.
 - CH9 needs CH2: it implements the port that CH2 defines.
 - CH3 needs CH1 and CH2, and CH9 for its contract tests, which run against a backend.
 - CH4 needs CH3 and CH9. CH5 needs CH4. CH6 needs CH5.
 - CH7 needs only CH3 and could be built sooner. It is placed late because nothing before the closing demo needs more than the stand-in.
-- CH8 needs only CH3.
+- CH8 needs only CH3. It is placed last: nothing else waits for it, and by then every kind of entry it has to write exists.
 
 Two things are not items and have a place in the order. The ADR on operator routes, if row 2 of section 7 stands, is accepted before the first spec that adds an operator route. The debt of row 5 is paid before the CH9 spec is accepted.
 
@@ -319,7 +320,7 @@ A spec is written when the item before it is close to landed. The CH1 spec is wr
 | CH5 Simulated clearing | | Not started |
 | CH6 Return of an inward payment, and recalls | | Not started |
 | CH7 Credentials, and what the bank reports | | Not started |
-| CH8 The end-of-day statement as camt.053 (optional) | | Not started |
+| CH8 The end-of-day statement as camt.053 | | Not started |
 
 States: not started, spec draft, spec accepted, landed.
 
@@ -353,7 +354,7 @@ A change to an `accepted` ADR is an amendment (principle 10). A contract change 
 | CH7 | `docs/contracts/` | How a credential is presented. Then `1.0.0`, when the user declares it. |
 | CH7 | [../adr/0006-form-of-the-outward-contract.md](../adr/0006-form-of-the-outward-contract.md), [../overview.md](../overview.md) | Point 62 and section 4.3: the mechanism. |
 | CH7 | [../adr/0005-the-channel-layer-owns-its-store.md](../adr/0005-the-channel-layer-owns-its-store.md) | "What is left open": what the bank reports about its feeds. |
-| CH8 | `docs/contracts/`, [../adr/0006-form-of-the-outward-contract.md](../adr/0006-form-of-the-outward-contract.md) | The statement's route, and what the ADR leaves open about camt.053. Or, if CH8 is not built, [../overview.md](../overview.md), section 7. |
+| CH8 | `docs/contracts/`, [../adr/0006-form-of-the-outward-contract.md](../adr/0006-form-of-the-outward-contract.md) | The statement's route, and what the ADR leaves open about camt.053. |
 | Each item | [../README.md](../README.md), this file | "Current work", and the table of section 8, when a spec is accepted and when it lands. |
 | Each item | `docs/contracts/README.md` | The version described and the version landed. |
 | Each item | [../glossary.md](../glossary.md) | Any term a spec needs and the glossary lacks. |
