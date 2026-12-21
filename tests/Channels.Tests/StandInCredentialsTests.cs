@@ -78,4 +78,22 @@ public sealed class StandInCredentialsTests
             Assert.That(problems[0], Does.Not.Contain(secret));
         }
     }
+
+    [Test]
+    public void A_stand_in_secret_that_is_also_an_operator_secret_is_a_problem_that_names_both_variables()
+    {
+        const string secret = "shared0123456789abcdefghijklmnopqrs";
+        var configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Channels:StandInCredentials:local"] = secret,
+                ["Operator:Credentials:ana"] = secret,
+            })
+            .Build();
+
+        var problems = StandInCredentials.Check(configuration);
+
+        Assert.That(problems, Has.Count.EqualTo(1));
+        Assert.That(problems[0], Does.Contain("Channels__StandInCredentials__local").And.Contain("Operator__Credentials__ana").And.Not.Contain(secret));
+    }
 }
