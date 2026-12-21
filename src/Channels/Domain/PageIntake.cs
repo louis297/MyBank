@@ -45,6 +45,21 @@ public sealed record NewEntry(
     string? ReturnOf,
     DateTimeOffset AppendedAt);
 
+/// <summary>Why an item cannot be taken in, or a feed stopped (CH2 R39, R40, R42 and R44), as the store writes it.</summary>
+public static class Reasons
+{
+    public const string ItemUnreadable = "itemUnreadable";
+    public const string ItemCurrency = "itemCurrency";
+    public const string ItemUndoesUnknown = "itemUndoesUnknown";
+    public const string ItemUndoesUndoing = "itemUndoesUndoing";
+    public const string ItemUndoneTwice = "itemUndoneTwice";
+    public const string ItemChanged = "itemChanged";
+    public const string ItemBalanceRange = "itemBalanceRange";
+    public const string BalanceDiffers = "balanceDiffers";
+    public const string BalanceCurrency = "balanceCurrency";
+    public const string UnknownAccount = "unknownAccount";
+}
+
 /// <summary>What taking a page in gives back.</summary>
 public abstract record PageIntakeResult
 {
@@ -88,6 +103,16 @@ public static class PageIntake
 
         for (var at = 0; at < items.Count; at++)
         {
+            if (items[at].Source is { } source && Find(source) is { } existing)
+            {
+                if (SameContent(items[at], existing))
+                {
+                    continue;
+                }
+
+                return new PageIntakeResult.CannotTakeIn(Reasons.ItemChanged, source, null);
+            }
+
             NewEntry entry;
             switch (items[at])
             {
@@ -119,4 +144,23 @@ public static class PageIntake
 
         return new PageIntakeResult.Taken(entries, sequenceNumber, balance);
     }
+
+    /// <summary>
+    /// Whether an item has the content of the entry that carries its source reference (R38). The content of a movement
+    /// is its direction, amount, booking date, value date and kind; of an undoing, the movement it names and its dates.
+    /// </summary>
+    private static bool SameContent(ActivityItem item, KnownEntry entry) => item switch
+    {
+        Movement movement => entry.MadeFrom == EntryOrigin.Movement
+            && movement.Direction == entry.Direction
+            && movement.Amount.Equals(entry.Amount)
+            && movement.BookingDate == entry.BookingDate
+            && movement.ValueDate == entry.ValueDate
+            && movement.Kind == entry.Kind,
+        Undoing undoing => entry.MadeFrom == EntryOrigin.Undoing
+            && undoing.Undoes.Equals(entry.Undoes)
+            && undoing.BookingDate == entry.BookingDate
+            && undoing.ValueDate == entry.ValueDate,
+        _ => false,
+    };
 }
