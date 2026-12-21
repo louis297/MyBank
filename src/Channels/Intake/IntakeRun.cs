@@ -16,6 +16,9 @@ public enum RunEnd
 
     /// <summary>The feed's position was not the one the page was asked after: nothing was written (R35).</summary>
     FeedMoved,
+
+    /// <summary>A page had an item that cannot be taken in: the feed is stopped and nothing of the page was taken in (R39).</summary>
+    Stopped,
 }
 
 /// <summary>

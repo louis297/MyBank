@@ -10,7 +10,7 @@ namespace MyBank.Channels.Tests.Support;
 /// The canned backend (CH2, "Words used below"): an implementation of the reading side of the port whose activity,
 /// balance and answers a test writes. Its positions are <c>after:n</c>, where n is how many items came before.
 /// </summary>
-internal sealed class CannedBackend(string name = CannedBackend.DefaultName) : IBackendActivity, IBackendBusinessDate
+public sealed class CannedBackend(string name = CannedBackend.DefaultName) : IBackendActivity, IBackendBusinessDate
 {
     public const string DefaultName = "canned";
 
@@ -40,7 +40,7 @@ internal sealed class CannedBackend(string name = CannedBackend.DefaultName) : I
 }
 
 /// <summary>One account of the canned backend: its activity and what it answers.</summary>
-internal sealed class CannedAccount(string backend, Currency currency)
+public sealed class CannedAccount(string backend, Currency currency)
 {
     private readonly Lock _gate = new();
     private readonly List<ActivityItem> _items = [];
