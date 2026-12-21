@@ -6,7 +6,7 @@ A demo core banking system, built in the open to practise three things:
 2. **Integration**: a long-lived channel layer that serves corporate customers a statement feed and accepts payment instructions, contract-first.
 3. **Data migration**: moving from a legacy core that someone else designed ([Apache Fineract](https://fineract.apache.org/)) to a new core, and cutting over while a connected consumer keeps working.
 
-> **Status: the legacy bank (LG) is being built.** The solution skeleton is done: the solution, its empty module projects, the architecture test, the schema applicator, the test database, the two hosts and the AppHost that starts the bank locally exist, with no business code yet. Fineract, the legacy core, runs locally through the legacy tooling. The design is in [`docs/`](docs/README.md).
+> **Status: the legacy bank (LG) is done, and the channel layer (CH) is next.** The solution skeleton is done: the solution, its empty module projects, the architecture test, the schema applicator, the test database, the two hosts and the AppHost that starts the bank locally exist, with no business code yet. Fineract, the legacy core, runs locally through the legacy tooling. The design is in [`docs/`](docs/README.md).
 
 ## Build and test
 

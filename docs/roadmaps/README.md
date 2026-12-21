@@ -3,7 +3,7 @@ title: Map of roadmaps
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-20
+updated: 2026-12-21
 related:
   - docs/README.md
   - docs/overview.md
@@ -67,7 +67,7 @@ Written: [sk-solution-skeleton.md](sk-solution-skeleton.md). Closed on 2026-12-1
 
 ### LG: Legacy bank
 
-Written: [lg-legacy-bank.md](lg-legacy-bank.md). Open since 2026-12-19. The list below is from before it was written; where the two differ, the roadmap file holds.
+Written: [lg-legacy-bank.md](lg-legacy-bank.md). Closed on 2026-12-21. The list below is from before it was written; where the two differ, the roadmap file holds.
 
 - LG1 Fineract running locally: compose file, pinned version, restart on boot, database backup. The image name, version and start-up settings are checked against Fineract's own documentation. As seen on Fineract 1.16.1, the tag of the official image was pushed again after its release, so the image is probably pinned by digest; and the image carries only the PostgreSQL driver, so Fineract's own database is PostgreSQL. The LG1 spec decides.
 - LG2 Reference data: currencies, chart of accounts, deposit products, how a New Zealand account number is held in Fineract. Fineract sets decimal places for each deposit product, not for each currency, so every product is given the decimal places of its currency (ADR 0004 point 3). With any other setting Fineract would hand the channel layer amounts that it refuses.
