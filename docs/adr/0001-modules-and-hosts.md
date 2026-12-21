@@ -13,6 +13,8 @@ related:
   - docs/adr/0003-clock-and-business-date.md
   - docs/adr/0004-money-currency-and-rounding.md
   - docs/adr/0005-the-channel-layer-owns-its-store.md
+  - docs/adr/0007-operator-routes.md
+  - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
 ---
 
 # Modules and hosts
@@ -203,3 +205,5 @@ What is left open or is weaker than it looks:
 - **2026-12-22, point 5** ([ADR 0007](0007-operator-routes.md) points 42 and 43). `Platform` also holds the operator frame: what every operator route passes through, and the type by which a module gives its operator routes. It uses the ASP.NET Core framework for that. `Platform` still references `Primitives` and nothing else.
 - **2026-12-22, point 23** ([ADR 0007](0007-operator-routes.md) points 7 and 10 to 15). `bank-api` serves operator routes at an address of their own, the operator listener, and nowhere else. The path of every operator route begins with `/operator/`, and every one needs an operator credential. `bank-worker` serves none.
 - **2026-12-22, point 24** ([ADR 0007](0007-operator-routes.md) points 41 to 45). An operator route is implemented in the project that owns what it acts on, beside its use case, and not in `BankApi`. A module gives its operator routes as a table in its public interface, and `bank-api` maps the tables of the modules it composes through the operator frame.
+- **2026-12-22, point 5** ([CH2](../features/ch2-the-channel-store-the-backend-port-and-intake.md) R5 and R7). `Platform` is created by CH2. It declares one package, `Microsoft.EntityFrameworkCore.SqlServer`. Beside the mapping of money and currency it holds the mapping of a business date to a `date` column and of an instant to a `datetimeoffset` column, and the running again of a use case of ADR 0002 point 42.
+- **2026-12-22, point 44** ([CH2](../features/ch2-the-channel-store-the-backend-port-and-intake.md) R13 to R15). The third part is built as two checks. What a `DbContext` maps is read by building its model, which the architecture test does not do: the script test of ADR 0002 point 31 checks that the project of a `DbContext` owns every table it maps. The architecture test checks the other half: no literal of a project's assembly names a table of another project. It also fails on a call to the members of EF Core that create or drop a database or apply an EF migration (ADR 0002 point 22).

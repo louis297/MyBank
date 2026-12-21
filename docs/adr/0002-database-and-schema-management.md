@@ -3,7 +3,7 @@ title: Database and schema management
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-19
+updated: 2026-12-22
 related:
   - docs/README.md
   - docs/glossary.md
@@ -14,6 +14,7 @@ related:
   - docs/adr/0004-money-currency-and-rounding.md
   - docs/adr/0005-the-channel-layer-owns-its-store.md
   - docs/adr/0006-form-of-the-outward-contract.md
+  - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
 ---
 
 # Database and schema management
@@ -202,3 +203,7 @@ What is left open or is weaker than it looks:
 ## Amendments
 
 - **2026-12-19, Context** ([LG1](../features/lg1-fineract-running-locally.md) R29 to R32). How Fineract's database is backed up is decided: a command of the legacy tooling dumps both of Fineract's databases whole, with a manifest, and restores them whole. A schedule of backups comes with the item that first needs one.
+- **2026-12-22, points 22 and 24** ([CH2](../features/ch2-the-channel-store-the-backend-port-and-intake.md) R6 and R15). A project's `DbContext` is made through `Platform`, from its module connection string, with no lazy loading and none of EF Core's own retrying. The architecture test fails on a call to `EnsureCreated`, `EnsureDeleted` or `Migrate`, or to the asynchronous form of one, in any project under `src/`.
+- **2026-12-22, point 31** ([CH2](../features/ch2-the-channel-store-the-backend-port-and-intake.md) R12 and R13). The script tests also check text columns: no `varchar`, `nchar`, `text` or `ntext`, and a `char` column only as `char(3)` in the binary collation. The third test finds every `DbContext` by itself. Beyond what the point lists, it fails on a column of a mapped table that the model lacks, on a model's key that is not the table's primary key, and on a `DbContext` that maps a table its project does not own.
+- **2026-12-22, point 33** ([CH2](../features/ch2-the-channel-store-the-backend-port-and-intake.md) R13 and R14). The first half of the check, what a `DbContext` maps, is made by the script test of point 31. The architecture test makes the second half, and reads the literals of each project's assembly, not its source, as its other checks on code do (SK4 R1).
+- **2026-12-22, point 42** ([CH2](../features/ch2-the-channel-store-the-backend-port-and-intake.md) R6 and R9). A use case is run at most three times in all. It is run again on SQL Server's errors 1205, a deadlock, and 1222, a lock that was not granted in time. Every connection that `Platform` opens has a lock time-out of 5 seconds.

@@ -3,7 +3,7 @@ title: Money, currency and rounding
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-20
+updated: 2026-12-22
 related:
   - docs/README.md
   - docs/glossary.md
@@ -17,6 +17,7 @@ related:
   - docs/adr/0006-form-of-the-outward-contract.md
   - docs/features/lg2-reference-data.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
+  - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
 ---
 
 # Money, currency and rounding
@@ -191,3 +192,5 @@ What is left open or is weaker than it looks:
 
 - **2026-12-20, "What is left open"** ([LG2](../features/lg2-reference-data.md) R8). Each deposit product of the legacy bank has the decimal places of its currency, from the table of point 3: two for NZD and two for USD. Fineract itself would have accepted any number from 0 to 6, and a product in a currency that is not selected. Withholding tax was seen to be rounded to the product's decimal places half to even (interest of 0.60 gave tax of 0.10), where point 23 would give 0.11; LG6 verifies it.
 - **2026-12-20, "What is left open"** ([LG6](../features/lg6-verifying-fineracts-behaviour.md), verified on Fineract 1.16.1 on the legacy bank). Verified: Fineract gives every amount of a savings account and a savings transaction with six decimal places (LG6 R13); an amount with too many decimal places is rounded half to even without an error, and one that rounds to zero is booked as zero (LG6 R14); withholding tax is rounded half to even, and a tax that rounds to zero is not booked (LG6 R16); "in multiples of" changed nothing that was seen (LG6 R17). Corrected: interest at an exact half is rounded to even, not up, as the setting `rounding-mode` says; in 21 tries at two rates every exact half went to the even digit (LG6 R15). Added: Fineract works out interest on a balance from which the tax withheld was never taken off (LG6 R18). Each of these is a difference to expect in the parallel run, and MG8 decides whether it is allowed (LG6 R65).
+- **2026-12-22, points 15 and 42** ([CH2](../features/ch2-the-channel-store-the-backend-port-and-intake.md) R1 to R3 and R7). `Currency` and `Money` are built by CH2, with their mapping to columns in `Platform`. `Primitives` writes an amount as text from CH2 on. Reading an amount from text is built by the first item that reads one: CH9 for a backend's number (point 38), CH4 for a request (point 36).
+- **2026-12-22, "What is left open"** ([CH2](../features/ch2-the-channel-store-the-backend-port-and-intake.md) R8, as seen on SQL Server 2022 with `Microsoft.Data.SqlClient` 8.0.0). The driver does not cut a `decimal` that has more decimal places than its column, and does not refuse it. The value is rounded half away from zero, with no error: `1.00005` sent into a `decimal(19,4)` column was stored as `1.0001`, `-1.00005` as `-1.0001`, and `1.00004` as `1.0000`, with the parameter's type declared and without. A test of CH2 holds this. So only the types keep such an amount out, as point 15 says.

@@ -18,6 +18,7 @@ related:
   - docs/roadmaps/README.md
   - docs/features/ch1-the-frame-of-the-outward-contract.md
   - docs/contracts/README.md
+  - docs/adr/0007-operator-routes.md
 ---
 
 # Form of the outward contract

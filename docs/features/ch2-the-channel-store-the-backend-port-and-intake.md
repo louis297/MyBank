@@ -1,6 +1,6 @@
 ---
 title: "CH2: The channel store, the backend port and intake"
-status: draft
+status: accepted
 language: en
 created: 2026-12-21
 updated: 2026-12-22
@@ -100,7 +100,7 @@ The CH roadmap left these choices to this spec (section 7, rows 11 to 13, and ro
 
 ### What was found while this spec was written
 
-Each of these is said in an ADR today in another way, or is left open there. The ADR is amended when this spec is accepted (see the table at the end).
+Each of these was said in an ADR in another way, or was left open there. The ADR was amended when this spec was accepted (see the table at the end).
 
 - **A page with an item that cannot be taken in.** ADR 0005 point 19 takes a page in whole or not at all, and point 21 stops the run at the item. This spec reads the two together: nothing of that page is taken in, not even the items before the one that stopped it (R39). They are not lost. They are read again by every later run.
 - **More items stop a feed than ADR 0005 point 21 lists.** An undoing of an undoing, a second undoing of one movement, and a source reference that comes again with other content are things an adapter got wrong. By the rule of point 21, intake does not skip them (R39).
@@ -928,11 +928,11 @@ CH2 changes these documents. An `accepted` spec is changed in the same commit as
 | With this spec | [../roadmaps/ch-channel-layer.md](../roadmaps/ch-channel-layer.md) | Section 7, rows 2 and 11 to 13: what this spec decides. The tracking table. |
 | With this spec | [../README.md](../README.md) | "Current work": the open spec. |
 | Before this spec was accepted | [../adr/0007-operator-routes.md](../adr/0007-operator-routes.md) | Accepted, on 2026-12-22. This spec then got R53 to R64, the column `StartedBy`, and the route as that ADR has it. |
-| When this spec is accepted | [../adr/0001-modules-and-hosts.md](../adr/0001-modules-and-hosts.md), Amendments | Point 5: `Platform` also maps a business date and an instant, and declares EF Core. Point 44: the architecture test checks the literals; the script test of ADR 0002 point 31 checks what a `DbContext` maps. |
-| When this spec is accepted | [../adr/0002-database-and-schema-management.md](../adr/0002-database-and-schema-management.md), Amendments | Point 31: what the model test compares, and the check on text columns. Point 33: the two halves, as built, and that literals are read from the assembly. Point 22: the check of R15. Point 42: three runs, and the lock time-out of 5 seconds. |
-| When this spec is accepted | [../adr/0003-clock-and-business-date.md](../adr/0003-clock-and-business-date.md), Amendments | Point 6: both hosts register `TimeProvider.System` from CH2 on. Point 14: `BusinessDate` is built. |
-| When this spec is accepted | [../adr/0004-money-currency-and-rounding.md](../adr/0004-money-currency-and-rounding.md), Amendments | Point 42: `Currency` and `Money` are built by CH2, without the reading of an amount from text. "What is left open": what the driver was seen to do. |
-| When this spec is accepted | [../adr/0005-the-channel-layer-owns-its-store.md](../adr/0005-the-channel-layer-owns-its-store.md), Amendments | Point 9: which accounts have a feed, and that one always starts at the first activity. Points 19 and 21: nothing of a page with an item that cannot be taken in is taken in, and the longer list of such items. Point 27: the check is made in the transaction of the last page. Point 30: what is kept of a stop. "What is left open": where a feed starts, the correcting entry, how an alert is raised, each as decided here. |
+| When this spec was accepted | [../adr/0001-modules-and-hosts.md](../adr/0001-modules-and-hosts.md), Amendments | Point 5: `Platform` also maps a business date and an instant, and declares EF Core. Point 44: the architecture test checks the literals; the script test of ADR 0002 point 31 checks what a `DbContext` maps. |
+| When this spec was accepted | [../adr/0002-database-and-schema-management.md](../adr/0002-database-and-schema-management.md), Amendments | Points 22 and 24: how a `DbContext` is made, and the check of R15. Point 31: what the model test compares, and the check on text columns. Point 33: the two halves, as built, and that literals are read from the assembly. Point 42: three runs, and the lock time-out of 5 seconds. |
+| When this spec was accepted | [../adr/0003-clock-and-business-date.md](../adr/0003-clock-and-business-date.md), Amendments | Points 6 and 14: `BusinessDate` is built, and both hosts register `TimeProvider.System` from CH2 on. |
+| When this spec was accepted | [../adr/0004-money-currency-and-rounding.md](../adr/0004-money-currency-and-rounding.md), Amendments | Points 15 and 42: `Currency` and `Money` are built by CH2, with their mapping, without the reading of an amount from text. "What is left open": what the driver was seen to do. |
+| When this spec was accepted | [../adr/0005-the-channel-layer-owns-its-store.md](../adr/0005-the-channel-layer-owns-its-store.md), Amendments | Point 9: which accounts have a feed, and that one always starts at the first activity. Points 16 and 17: the correcting entry, and the two locks. Points 18 to 21: the size of a page, nothing of a page with an item that cannot be taken in is taken in, and the longer list of such items. Points 27 to 30: the check is made in the transaction of the last page, what else stops a feed, what is kept of a stop, and the alert. "What is left open": where a feed starts, the correcting entry, how an alert is raised, each as decided here. |
 | Step 5, step 8 | [sk2-schema-applicator-and-test-database.md](sk2-schema-applicator-and-test-database.md) | R37 and "What these rules do not see": text columns are checked by CH2 R12, and each model by CH2 R13. |
 | Step 10 | [sk4-code-checks-of-the-architecture-test.md](sk4-code-checks-of-the-architecture-test.md) | Summary: the check it left to the first spec with a table is CH2 R14, and R15 is beside it. |
 | Step 18, step 19 | [sk3-hosts-and-the-local-run.md](sk3-hosts-and-the-local-run.md) | R9: the meters whose name begins with `MyBank.`. R7 and "Routes and wire shapes": the status `degraded`, and `channels:feeds`. |
