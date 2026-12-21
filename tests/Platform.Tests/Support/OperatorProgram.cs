@@ -58,6 +58,21 @@ public sealed class OperatorProgram : IAsyncDisposable
 
     public static async Task<OperatorProgram> Start(IReadOnlyDictionary<string, string?>? configuration = null)
     {
+        // Another test may take a free port before this one binds it: then the program starts again on two others.
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await StartOnce(configuration);
+            }
+            catch (IOException) when (attempt < 5)
+            {
+            }
+        }
+    }
+
+    private static async Task<OperatorProgram> StartOnce(IReadOnlyDictionary<string, string?>? configuration)
+    {
         var operatorPort = FreeLoopbackPort();
         var otherPort = FreeLoopbackPort();
         var values = new Dictionary<string, string?>(configuration ?? Credentials(("ana", Secret)))
@@ -82,7 +97,16 @@ public sealed class OperatorProgram : IAsyncDisposable
             await next(context);
         });
         app.MapOperatorFrame();
-        await app.StartAsync();
+        try
+        {
+            await app.StartAsync();
+        }
+        catch (IOException)
+        {
+            await app.DisposeAsync();
+            throw;
+        }
+
         program = new OperatorProgram(app, logs, new Uri($"http://127.0.0.1:{operatorPort}"), new Uri($"http://127.0.0.1:{otherPort}"));
         return program;
     }
