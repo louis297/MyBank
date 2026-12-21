@@ -314,7 +314,7 @@ A spec is written when the item before it is close to landed. The CH1 spec is wr
 
 | Item | Spec | State |
 |---|---|---|
-| CH1 The frame of the outward contract | [ch1-the-frame-of-the-outward-contract.md](../features/ch1-the-frame-of-the-outward-contract.md), `accepted` | Spec accepted |
+| CH1 The frame of the outward contract | [ch1-the-frame-of-the-outward-contract.md](../features/ch1-the-frame-of-the-outward-contract.md), `accepted` | Landed |
 | CH2 The channel store, the backend port and intake | | Not started |
 | CH9 The Fineract adapter: reading | | Not started |
 | CH3 The statement feed | | Not started |
