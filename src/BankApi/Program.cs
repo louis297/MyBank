@@ -47,8 +47,8 @@ var channels = new HostComposition(
             HasBackend(builder.Configuration) ? provider => provider.GetRequiredService<FineractBackend>() : null);
         builder.Services.AddPaymentsTaking();
 
-        // CH5 R33 and R34: what an operator asks of simulated clearing is recorded here, with a backend or with none.
-        // bank-worker carries it out.
+        // CH5 R33 and R34: what an operator asks of simulated clearing is recorded here, with a backend or with none, and
+        // bank-worker carries it out. A recall (CH6 R35 and R36) is answered here, and needs a backend.
         builder.Services.AddPaymentsOperatorUseCases();
     },
     app =>
@@ -57,10 +57,10 @@ var channels = new HostComposition(
         app.MapChannels();
 
         // The backend is made as the host composes, and says which it is and where. With none, the host says what it does
-        // not do (CH4 R48).
+        // not do (CH4 R48, CH6 R36).
         if (app.Services.GetService<FineractBackend>() is null)
         {
-            app.Logger.LogWarning("There is no backend: until one is configured, {Host} takes no payment instruction.", name);
+            app.Logger.LogWarning("There is no backend: until one is configured, {Host} takes no payment instruction, and no return instruction.", name);
         }
     });
 
