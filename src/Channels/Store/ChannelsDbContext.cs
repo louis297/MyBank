@@ -5,8 +5,8 @@ using MyBank.Platform;
 namespace MyBank.Channels.Store;
 
 /// <summary>
-/// The context of the channel store (CH2 R10): the three tables of <c>0002_channel_store.sql</c>, in the module
-/// schema <c>channels</c>, and no other. It is made through Platform, from <c>ConnectionStrings:Channels</c> (R6).
+/// The context of the channel store (CH2 R10, CH3 R27): the three tables of <c>0002_channel_store.sql</c> and the two of
+/// <c>0003_corporate_customers.sql</c>, in the module schema <c>channels</c>, and no other. It is made through Platform, from <c>ConnectionStrings:Channels</c> (R6).
 /// </summary>
 public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> options) : DbContext(options)
 {
@@ -18,11 +18,17 @@ public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> option
 
     public DbSet<BackendBalanceCheckRecord> BackendBalanceChecks => Set<BackendBalanceCheckRecord>();
 
+    public DbSet<CorporateCustomerRecord> CorporateCustomers => Set<CorporateCustomerRecord>();
+
+    public DbSet<CorporateCustomerAccountRecord> CorporateCustomerAccounts => Set<CorporateCustomerAccountRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<FeedRecord>(Feed);
         modelBuilder.Entity<StatementEntryRecord>(StatementEntry);
         modelBuilder.Entity<BackendBalanceCheckRecord>(BackendBalanceCheck);
+        modelBuilder.Entity<CorporateCustomerRecord>(CorporateCustomer);
+        modelBuilder.Entity<CorporateCustomerAccountRecord>(CorporateCustomerAccount);
     }
 
     private static void Feed(EntityTypeBuilder<FeedRecord> feed)
@@ -40,6 +46,7 @@ public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> option
         Text(feed.Property(row => row.StopReason), 30);
         Text(feed.Property(row => row.StopItemBackend), 20);
         Text(feed.Property(row => row.StopItemId), 100);
+        feed.Property(row => row.LastAgreedCheckAt).AsInstant();
     }
 
     private static void StatementEntry(EntityTypeBuilder<StatementEntryRecord> entry)
@@ -71,6 +78,25 @@ public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> option
         check.Amount("StatementBalance", "_statementBalance", nameof(BackendBalanceCheckRecord.Currency));
         check.Amount("BackendBalance", "_backendBalance", nameof(BackendBalanceCheckRecord.Currency));
         check.Property(row => row.CheckedAt).AsInstant();
+    }
+
+    private static void CorporateCustomer(EntityTypeBuilder<CorporateCustomerRecord> customer)
+    {
+        customer.ToTable("CorporateCustomer", Schema);
+        customer.HasKey(row => row.CorporateCustomerId);
+        Text(customer.Property(row => row.CorporateCustomerId), 35);
+        customer.Property(row => row.MadeAt).AsInstant();
+        Text(customer.Property(row => row.MadeBy), 35);
+    }
+
+    private static void CorporateCustomerAccount(EntityTypeBuilder<CorporateCustomerAccountRecord> given)
+    {
+        given.ToTable("CorporateCustomerAccount", Schema);
+        given.HasKey(row => row.FeedId);
+        given.Property(row => row.FeedId).ValueGeneratedNever();
+        Text(given.Property(row => row.CorporateCustomerId), 35);
+        given.Property(row => row.GivenAt).AsInstant();
+        Text(given.Property(row => row.GivenBy), 35);
     }
 
     /// <summary>A text column: nvarchar of its length, matched exactly in the binary collation.</summary>
