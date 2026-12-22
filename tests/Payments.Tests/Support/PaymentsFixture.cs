@@ -103,7 +103,7 @@ public abstract class PaymentsFixture
         await using var context = Contexts.Create();
         var records = await context.Instructions.AsNoTracking().Where(row => row.CorporateCustomerId == whose).OrderBy(row => row.InstructionId).ToListAsync();
         var ids = records.Select(row => row.PaymentId).ToList();
-        var bookings = await context.Bookings.AsNoTracking().Where(row => ids.Contains(row.PaymentId)).ToListAsync();
+        var bookings = await context.Bookings.AsNoTracking().Where(row => ids.Contains(row.PaymentId!)).ToListAsync();
         var answers = await context.Answers.AsNoTracking().Where(row => ids.Contains(row.PaymentId)).ToListAsync();
         var states = await context.States.AsNoTracking().Where(row => ids.Contains(row.PaymentId)).ToListAsync();
         return
