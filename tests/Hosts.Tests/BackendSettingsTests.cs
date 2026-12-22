@@ -95,6 +95,15 @@ public sealed class BackendSettingsTests(string host)
         await AssertNoProblem(variables);
     }
 
+    [Test]
+    public async Task An_interval_of_the_backend_watch_it_cannot_read_is_a_problem_with_no_backend_too()
+    {
+        var variables = Variables.Nowhere();
+        variables["Channels__BackendWatch__Interval"] = "soon";
+
+        await AssertProblems(variables, "Channels__BackendWatch__Interval");
+    }
+
     /// <summary>The host exits with 2, with one problem for each variable, and connected to nothing.</summary>
     private async Task<string> AssertProblems(IReadOnlyDictionary<string, string> variables, params string[] named)
     {

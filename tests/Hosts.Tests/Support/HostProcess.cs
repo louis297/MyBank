@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 
 namespace MyBank.Hosts.Tests.Support;
 
@@ -140,6 +141,26 @@ public sealed class HostProcess : IAsyncDisposable
             }
 
             response.Dispose();
+            await Task.Delay(200);
+        }
+    }
+
+    /// <summary>
+    /// Asks /health until its body is as the test expects, or the time runs out, and gives back the last status and body.
+    /// </summary>
+    public async Task<(HttpStatusCode Status, string Body)> HealthOnce(Func<JsonElement, bool> expected, TimeSpan? limit = null)
+    {
+        var clock = Stopwatch.StartNew();
+        while (true)
+        {
+            using var response = await _client.GetAsync("/health");
+            var body = await response.Content.ReadAsStringAsync();
+            using var json = JsonDocument.Parse(body);
+            if (expected(json.RootElement) || clock.Elapsed >= (limit ?? TimeSpan.FromSeconds(60)))
+            {
+                return (response.StatusCode, body);
+            }
+
             await Task.Delay(200);
         }
     }

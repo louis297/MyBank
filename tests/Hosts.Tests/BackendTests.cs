@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Microsoft.Data.SqlClient;
 using MyBank.Hosts.Tests.Support;
 using MyBank.Testing;
@@ -27,16 +28,76 @@ public sealed class BackendTests(string host)
     }
 
     [Test]
-    public async Task A_host_whose_Fineract_is_not_there_starts_and_answers_200()
+    public async Task A_host_whose_Fineract_is_not_there_starts_and_answers_200_with_the_check_degraded()
     {
         await using var database = await TestRun.FreshDatabase();
         var nowhere = $"http://127.0.0.1:{HostProcess.FreeLoopbackPort()}/fineract-provider/api/v1";
-        await using var process = HostProcess.Start(host, HostProcess.FreeLoopbackPort(), Variables.Of(database).WithFineract(nowhere));
+        await using var process = HostProcess.Start(host, HostProcess.FreeLoopbackPort(), Watching(database).WithFineract(nowhere));
 
         Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
-        using var health = await process.HealthOnceItAnswers(HttpStatusCode.OK);
+        var (status, body) = await process.HealthOnce(IsBackend("degraded", null));
 
-        Assert.That(health.StatusCode, Is.EqualTo(HttpStatusCode.OK), process.Output);
+        Assert.That((status, Backend(body)), Is.EqualTo((HttpStatusCode.OK, "{\"name\":\"channels:backend\",\"status\":\"degraded\"}")), process.Output);
+    }
+
+    [Test]
+    public async Task The_fifth_check_has_Fineracts_business_date_and_follows_it_while_the_host_runs()
+    {
+        await using var database = await TestRun.FreshDatabase();
+        await using var standIn = await Variables.StartStandIn();
+        await using var process = HostProcess.Start(host, HostProcess.FreeLoopbackPort(), Watching(database).WithFineract(standIn));
+        Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
+
+        var (status, body) = await process.HealthOnce(IsBackend("healthy", "2026-12-06"));
+        Assert.That((status, Backend(body)), Is.EqualTo((HttpStatusCode.OK, "{\"name\":\"channels:backend\",\"status\":\"healthy\",\"businessDate\":\"2026-12-06\"}")), process.Output);
+
+        standIn.BusinessDate = new DateOnly(2026, 12, 7);
+        (_, body) = await process.HealthOnce(IsBackend("healthy", "2026-12-07"));
+
+        Assert.That(Backend(body), Does.Contain("\"2026-12-07\""), process.Output);
+        Assert.That(process.Output.Split('\n'), Has.Exactly(1).Contains("2026-12-06").And.Contains("2026-12-07"));
+    }
+
+    [Test]
+    public async Task While_Fineract_is_away_health_is_degraded_with_200_and_the_last_date_and_healthy_again_after()
+    {
+        await using var database = await TestRun.FreshDatabase();
+        await using var standIn = await Variables.StartStandIn();
+        await using var process = HostProcess.Start(host, HostProcess.FreeLoopbackPort(), Watching(database).WithFineract(standIn));
+        Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
+        var (_, before) = await process.HealthOnce(IsBackend("healthy", "2026-12-06"));
+        Assert.That(Backend(before), Does.Contain("\"healthy\""), process.Output);
+
+        standIn.GoAway();
+        var (status, away) = await process.HealthOnce(IsBackend("degraded", "2026-12-06"));
+        Assert.That(status, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(away, Does.StartWith("{\"status\":\"degraded\""), process.Output);
+        Assert.That(Backend(away), Is.EqualTo("{\"name\":\"channels:backend\",\"status\":\"degraded\",\"businessDate\":\"2026-12-06\"}"));
+
+        standIn.ComeBack();
+        var (_, back) = await process.HealthOnce(IsBackend("healthy", "2026-12-06"));
+        Assert.That(Backend(back), Does.Contain("\"healthy\""), process.Output);
+    }
+
+    private static Dictionary<string, string> Watching(TestDatabase database)
+    {
+        var variables = Variables.Of(database);
+        variables["Channels__BackendWatch__Interval"] = "00:00:01";
+        return variables;
+    }
+
+    /// <summary>The fifth check is the backend's, with this status and this date, or with no date.</summary>
+    private static Func<JsonElement, bool> IsBackend(string status, string? date) => health =>
+        health.GetProperty("checks") is var checks
+        && checks.GetArrayLength() == 5
+        && checks[4].GetProperty("status").GetString() == status
+        && (checks[4].TryGetProperty("businessDate", out var given) ? given.GetString() : null) == date;
+
+    private static string Backend(string health)
+    {
+        using var body = JsonDocument.Parse(health);
+        var checks = body.RootElement.GetProperty("checks");
+        return checks.GetArrayLength() == 5 ? checks[4].GetRawText() : $"{checks.GetArrayLength()} checks";
     }
 }
 
