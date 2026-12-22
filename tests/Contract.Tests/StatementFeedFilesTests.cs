@@ -24,11 +24,12 @@ public sealed class StatementFeedFilesTests
     }
 
     [Test]
-    public void Each_of_the_five_examples_is_a_page_in_the_closed_reading()
+    public void Each_example_of_the_feed_is_a_page_in_the_closed_reading()
     {
+        // CH6 R41: it counts no example, so a later contract change leaves it standing.
         var examples = Directory.GetFiles(Path.Combine(Root, ContractPaths.Examples(1), "listEntries"), "*.response.json");
 
-        Assert.That(examples, Has.Length.EqualTo(5));
+        Assert.That(examples, Is.Not.Empty);
         foreach (var example in examples)
         {
             Assert.That(Schemas.Validate("EntryPage", File.ReadAllText(example), closed: true), Is.Empty, Path.GetFileName(example));
