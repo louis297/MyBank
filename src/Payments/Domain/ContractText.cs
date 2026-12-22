@@ -1,10 +1,13 @@
 using System.Globalization;
 using System.Text;
 
-namespace MyBank.Channels.Instructions;
+namespace MyBank.Payments.Domain;
 
-/// <summary>The forms of the description that a client's text is held against (CH4 R11): the schemas Id and Text.</summary>
-internal static class ContractText
+/// <summary>
+/// The forms of the contract description that a text is held against, a client's (CH4 R11) and an operator's (CH5 R8 and R9)
+/// alike: the schemas Id and Text.
+/// </summary>
+public static class ContractText
 {
     /// <summary>1 to 35 characters, each a letter, a digit or a hyphen of ASCII.</summary>
     public static bool IsId(string text) => text.Length is >= 1 and <= 35 && text.All(letter => char.IsAsciiLetterOrDigit(letter) || letter == '-');
