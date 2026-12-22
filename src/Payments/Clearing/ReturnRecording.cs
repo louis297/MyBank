@@ -20,6 +20,9 @@ public abstract record ReturnOutcome
     /// <summary>No instruction has the payment id.</summary>
     public sealed record UnknownPayment : ReturnOutcome;
 
+    /// <summary>The payment id is a return instruction's: what it sent has gone back to its payer, and nothing sends it back again (CH6 R19).</summary>
+    public sealed record NotAnOutwardPayment : ReturnOutcome;
+
     /// <summary>A return is recorded for the payment already, under another request id.</summary>
     public sealed record AlreadyReturned : ReturnOutcome;
 

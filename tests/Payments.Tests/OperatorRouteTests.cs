@@ -7,7 +7,7 @@ using MyBank.Payments.Tests.Support;
 namespace MyBank.Payments.Tests;
 
 /// <summary>CH5 R24 and R25: the four operator routes of Payments, in the operator frame, each test on a fresh database.</summary>
-public sealed class OperatorRouteTests : ClearingFixture
+public sealed class OperatorRouteTests : GoingBackFixture
 {
     private const string InwardPayments = "/operator/payments/inward-payments";
     private const string Returns = "/operator/payments/returned-outward-payments";
@@ -126,6 +126,16 @@ public sealed class OperatorRouteTests : ClearingFixture
 
         await using var context = Contexts.Create();
         Assert.That((await context.Returns.SingleAsync()).RequestedBy, Is.EqualTo(Operator));
+    }
+
+    [Test]
+    public async Task What_a_return_instruction_sent_does_not_come_back()
+    {
+        var inward = await Arrives();
+        var instruction = ReturnFor(inward);
+        await SendBack(instruction, inward);
+
+        Assert.That(await SayReturned("r-1", await PaymentIdOf(instruction)), Is.EqualTo((HttpStatusCode.OK, """{"outcome":"notAnOutwardPayment"}""")));
     }
 
     [TestCase("r 1", "9d2f6c1e0b7a4e53a1c8d4f2b6e09a37", "AC04", "requestId")]

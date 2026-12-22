@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Configuration;
+using MyBank.Backends.Port.Domain;
 using MyBank.Payments.Clearing;
 using MyBank.Payments.Domain;
+using MyBank.Primitives;
 
 namespace MyBank.Payments.Tests;
 
@@ -31,6 +33,14 @@ public sealed class ClearingStatesTests
         {
             (ReturnDebitState.Asking, ReturnDebitState.Booked), (ReturnDebitState.Asking, ReturnDebitState.Refused),
         }));
+
+    [Test]
+    public void What_a_payment_instruction_sent_may_come_back_and_what_a_return_instruction_sent_never()
+    {
+        var account = AccountNumber.Of("99-0001-0000002-000");
+        Assert.That(ClearingStates.MayComeBack(new PaymentInstruction("c", "i", account, Money.Of(1m, Currency.FromCode("NZD")), new Payee("n", "a"), null)), Is.True);
+        Assert.That(ClearingStates.MayComeBack(new ReturnInstruction("c", "i", account, "e")), Is.False);
+    }
 
     private static IEnumerable<(T From, T To)> Pairs<T>(Func<T, T, bool> mayFollow)
         where T : struct, Enum =>
