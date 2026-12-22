@@ -6,7 +6,7 @@ namespace MyBank.Channels.Frame;
 
 /// <summary>
 /// The frame (CH1 R15): what every request to a contract path passes through. In order, it checks the credential,
-/// looks for the route and calls it, and stops at the first that answers. Whatever answers, the response carries the
+/// looks for the route, reads the query (CH3 R14) and calls the route, and stops at the first that answers. Whatever answers, the response carries the
 /// headers of R17. A fault is answered internalError (R22).
 /// </summary>
 internal sealed class ContractFrame(Credential credential, RouteMatcher routes, ILogger<ContractFrame> logger)
@@ -41,7 +41,7 @@ internal sealed class ContractFrame(Credential credential, RouteMatcher routes, 
 
     private async Task Serve(HttpContext context, string traceId)
     {
-        if (!credential.IsGood(context.Request.Headers.Authorization))
+        if (credential.NameOf(context.Request.Headers.Authorization) is not { } credentialName)
         {
             context.Response.Headers.WWWAuthenticate = "Bearer";
             await Writing.Error(context, ErrorKind.Unauthenticated, traceId);
@@ -62,15 +62,26 @@ internal sealed class ContractFrame(Credential credential, RouteMatcher routes, 
             return;
         }
 
-        var request = new ContractRequest(string.Empty, match.Values!, new Dictionary<string, string>(StringComparer.Ordinal), context.RequestServices);
+        var query = QueryReading.Read(context.Request.QueryString, match.Route.QueryParameters);
+        if (query.Parameters is null)
+        {
+            await Writing.Error(context, ErrorKind.InvalidRequest, traceId, query.Problem);
+            return;
+        }
+
+        var request = new ContractRequest(credentialName, match.Values!, query.Parameters, context.RequestServices);
         switch (await match.Route.Answer(request, context.RequestAborted))
         {
             case ContractAnswer.Result result:
                 await Writing.Result(context, result.Body);
                 break;
 
+            case ContractAnswer.Error error:
+                await Writing.Error(context, error.Kind, traceId, error.Detail);
+                break;
+
             default:
-                throw new NotImplementedException();
+                throw new InvalidOperationException("A route gives back a result or an error.");
         }
     }
 

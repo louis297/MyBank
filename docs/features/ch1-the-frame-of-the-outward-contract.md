@@ -52,7 +52,7 @@ CH1 adds no route, no table and no domain type. `bank-api` then answers every re
 
 It leaves these to later items:
 
-- reading a request: its query parameters and its body, and with them `invalidRequest`. The first route that has a parameter builds the one (CH3), the first that has a body the other (CH4);
+- reading a request: its query parameters and its body, and with them `invalidRequest`. CH3 built the reading of the query ([CH3](ch3-the-statement-feed.md) R14). The first route that has a body builds the other (CH4);
 - the corporate customer behind a credential, and the accounts it may use: CH3 (CH roadmap, section 7, row 4);
 - the mechanism of a credential: CH7;
 - a backend. The contract tests of CH1 run against a `bank-api` that has none. From CH9 on they run once for each backend;
@@ -134,7 +134,7 @@ Words used below.
 | R22 | **A fault.** An exception that leaves a route, or the frame itself, is answered `500`, `internalError`, with no `detail`. The frame logs it once, at level `Error`, with the exception and the trace id of R24. Nothing of the exception is in the response: not its text, not its type, not a stack trace. When the response had already begun, the frame cannot change it: it logs the same and ends the connection, and the client holds a failure. | ADR 0006 points 34, 38 and 41 | Tests |
 | R23 | **A result.** What a route gives back as its result is written with the status `200` and the media type `application/json`. The frame writes no other `2xx` and no `3xx`. | ADR 0006 points 26 and 33 | Tests |
 | R24 | **The trace id.** `traceId` is the trace id of the request, as the host's telemetry has it: 32 hexadecimal digits in lower case. A request that brings a well-formed `traceparent` header keeps the trace id of that header. The id is there whether or not the host sends telemetry anywhere. | ADR 0006 point 39; [../overview.md](../overview.md), section 4.1 | Tests |
-| R25 | **The route table is public.** `Channels` gives, as part of its public interface, the method and the path of each route it maps. With CH1 the list is empty. A later item adds a route to the route table and nowhere else. The frame's own tests give the frame a route table of their own. | ADR 0006 point 67 | Tests; contract tests |
+| R25 | **The route table is public.** `Channels` gives, as part of its public interface, the method and the path of each route it maps. With CH1 the list is empty. A later item adds a route to the route table and nowhere else. A route also names its query parameters. It is given the name of the credential that the request presented, the values of the path's parameters and the query, and it gives back a result or an error, which the frame writes ([CH3](ch3-the-statement-feed.md) R11, R13 and R14). The frame's own tests give the frame a route table of their own. | ADR 0006 point 67 | Tests; contract tests |
 
 ### The contract tests
 
