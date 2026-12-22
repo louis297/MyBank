@@ -149,7 +149,27 @@ public class MappingTests
         Assert.That(row.FindProperty(nameof(OptionalRow.Amount)), Is.Null, "the money itself is not mapped");
     }
 
-    /// <summary>A row whose amount and currency may be absent. No table of the database has it: the test reads the model alone.</summary>
+    [Test]
+    public async Task An_amount_that_is_absent_is_read_as_none_and_one_that_is_there_is_held_to_its_currency()
+    {
+        var store = (await TestRun.SharedDatabase()).Channels;
+
+        OptionalRow? absent = null;
+        Assert.That(async () => absent = await Read(null, null), Throws.Nothing);
+        Assert.That((absent!.Amount, absent.Currency), Is.EqualTo(((Money?)null, (Currency?)null)));
+        Assert.That((await Read("10.50", "NZD")).Amount, Is.EqualTo(Money.Of(10.50m, Nzd)));
+        Assert.That(() => Read("10.505", "NZD"), Throws.InvalidOperationException.With.Message.Contains("NZD"));
+
+        async Task<OptionalRow> Read(string? amount, string? currency)
+        {
+            await using var context = new OptionalContext(ModuleDatabase.Options<OptionalContext>(store, null));
+            return await context.Set<OptionalRow>()
+                .FromSql($"SELECT 1 AS Id, CAST({amount} AS decimal(19,4)) AS Amount, CAST({currency} AS char(3)) AS Currency")
+                .SingleAsync();
+        }
+    }
+
+    /// <summary>A row whose amount and currency may be absent. No table of the database has it: a test reads the model, or a row it spells out.</summary>
     private sealed class OptionalRow
     {
         private decimal? _amount;
