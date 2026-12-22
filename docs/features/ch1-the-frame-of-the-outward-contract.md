@@ -213,7 +213,7 @@ Configuration that CH1 adds to `bank-api`:
 
 Tests are in three projects.
 
-- `Contract.Tests` holds the checks of the contract's files (R1 to R12), and the contract tests that call `bank-api` (R27 to R29). A test of a check copies `docs/contracts/` to a folder of its own, changes one thing, and runs the check on the copy.
+- `Contract.Tests` holds the checks of the contract's files (R1 to R12), and the contract tests that call `bank-api` (R27 to R29). A test of a check copies `docs/contracts/` to a folder of its own, changes one thing, and runs the check on the copy. It holds for whatever version and routes the real files have: it names no version of theirs, and adds its made-up routes beside the real ones (CH3 R37).
 - `Channels.Tests` holds the tests of the frame. A test builds a small web program of its own, with the frame, a route table that the test gives it, and the stand-in credentials that the test gives it, and calls it in process. The made-up routes are: `GET /v1/things`, which gives back a small object; `POST /v1/things`, which reads no body and gives back a small object; `GET /v1/things/{id}`; and `GET /v1/faults`, which throws.
 - `Hosts.Tests` holds the tests of a host that does or does not start.
 
@@ -325,8 +325,7 @@ In `Hosts.Tests`, for `bank-api`:
 ### R16, R25, R28 The version and the routes
 
 - The version of R16 is the landed version of R2.
-- With CH1 the list of R25 is empty, and the description has no operation.
-- **Proved on made-up lists**, since both real ones are empty. A route `GET /v1/things` with no such operation is a failure that names the route, whatever the versions are. An operation with no route is a failure when the landed version is the described one, and is none when the description is ahead. A route `POST /v1/things` against an operation `get` of that path is a failure.
+- **Proved on made-up lists**, so that the proofs hold whatever routes the real ones have. A route `GET /v1/things` with no such operation is a failure that names the route, whatever the versions are. An operation with no route is a failure when the landed version is the described one, and is none when the description is ahead. A route `POST /v1/things` against an operation `get` of that path is a failure.
 
 ### R27, R29 The contract tests against `bank-api`
 
