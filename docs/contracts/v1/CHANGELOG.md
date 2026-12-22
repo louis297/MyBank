@@ -27,7 +27,7 @@ Brought by [CH6](../../features/ch6-return-of-an-inward-payment-and-recalls.md).
 - The rules of a return instruction, in the description's introduction, under "Return instructions": an inward payment goes back in whole and at most once; a return instruction and a payment instruction share their instruction ids; the content of a return instruction is the account and `returnOf`; and `accepted` means that the account has been debited.
 - The rules of one more sort of entry, under "Payments in the feed". An inward payment that went back is a debit entry whose `returnOf` is the inward payment's credit entry, with the amount, the `counterparty` and the `reference` of that entry, and with a `returnReason`: `MS02` when the client sent it back, and `FOCR` when the payer's bank asked for it, which is a recall. The first has the instruction id of the return instruction as its `endToEndId`, and the second has none.
 - `endToEndId`, `counterparty` and `returnReason` say what they hold on such an entry. A `returnReason` may now be on a debit entry.
-- The examples of `sendReturnInstruction`.
+- The examples of `sendReturnInstruction`, and `listEntries/inwardPaymentsSentBack.response.json`: two inward payments, one that the client sent back and one that was recalled.
 - No change to the shapes that `0.4.0` described.
 
 ## 0.4.0

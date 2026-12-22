@@ -1,0 +1,78 @@
+{
+  "entries": [
+    {
+      "entryId": "1678360789cf84139e88815b3e10fd19",
+      "direction": "CRDT",
+      "amount": {
+        "amount": "250.00",
+        "currency": "NZD"
+      },
+      "bookingDate": "2026-12-07",
+      "valueDate": "2026-12-07",
+      "kind": "ordinary",
+      "counterparty": {
+        "name": "Aroha Ngāta",
+        "account": "12-3456-0123456-000"
+      },
+      "reference": "INV 20417"
+    },
+    {
+      "entryId": "5d4c3b2a19084f7e8d6c5b4a39281706",
+      "direction": "CRDT",
+      "amount": {
+        "amount": "80.00",
+        "currency": "NZD"
+      },
+      "bookingDate": "2026-12-07",
+      "valueDate": "2026-12-07",
+      "kind": "ordinary",
+      "counterparty": {
+        "name": "Kauri Freight Ltd",
+        "account": "03-0123-0456789-000"
+      }
+    },
+    {
+      "entryId": "9c0d3b6f51e24a7d8b1f2e3a4c5d6e7f",
+      "direction": "DBIT",
+      "amount": {
+        "amount": "250.00",
+        "currency": "NZD"
+      },
+      "bookingDate": "2026-12-08",
+      "valueDate": "2026-12-08",
+      "kind": "ordinary",
+      "endToEndId": "7b1d4e9c2a5f4d3e8c6b0a1f9e2d3c4b",
+      "counterparty": {
+        "name": "Aroha Ngāta",
+        "account": "12-3456-0123456-000"
+      },
+      "reference": "INV 20417",
+      "returnOf": "1678360789cf84139e88815b3e10fd19",
+      "returnReason": "MS02"
+    },
+    {
+      "entryId": "2f6e8a1c4b7d4e0f9a3b5c6d7e8f9012",
+      "direction": "DBIT",
+      "amount": {
+        "amount": "80.00",
+        "currency": "NZD"
+      },
+      "bookingDate": "2026-12-08",
+      "valueDate": "2026-12-08",
+      "kind": "ordinary",
+      "counterparty": {
+        "name": "Kauri Freight Ltd",
+        "account": "03-0123-0456789-000"
+      },
+      "returnOf": "5d4c3b2a19084f7e8d6c5b4a39281706",
+      "returnReason": "FOCR"
+    }
+  ],
+  "cursor": "AQAAAAcAAAAAAAAARjJmNmU4YTFjNGI3ZDRlMGY5YTNiNWM2ZDdlOGY5MDEy",
+  "hasMore": false,
+  "statementBalance": {
+    "amount": "390609.25",
+    "currency": "NZD"
+  },
+  "checkedDateTime": "2026-12-23T03:14:15Z"
+}
