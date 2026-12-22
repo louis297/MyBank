@@ -38,8 +38,8 @@ public sealed class FineractBackend : IBackendBusinessDate, IDisposable
             {
                 if (Wire.Text(entry, "type") == "BUSINESS_DATE")
                 {
-                    return Wire.Member(entry, "date") is { } member && Wire.TryDate(member, out var date)
-                        ? new BusinessDateAnswer.Found(date.Value)
+                    return Wire.Date(entry, "date") is { } date
+                        ? new BusinessDateAnswer.Found(date)
                         : throw answer.Unusable("the business date has no date that can be read");
                 }
             }

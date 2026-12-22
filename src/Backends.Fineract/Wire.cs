@@ -29,6 +29,14 @@ internal static class Wire
     public static string? Text(JsonElement element, params ReadOnlySpan<string> path) =>
         Member(element, path) is { ValueKind: JsonValueKind.String } text ? text.GetString() : null;
 
+    /// <summary>The id at a path of names, a whole number above zero, or null when it is missing or none.</summary>
+    public static long? Id(JsonElement element, params ReadOnlySpan<string> path) =>
+        Member(element, path) is { ValueKind: JsonValueKind.Number } id && id.TryGetInt64(out var number) && number > 0 ? number : null;
+
+    /// <summary>The date at a path of names, or null when it is missing or no date.</summary>
+    public static BusinessDate? Date(JsonElement element, params ReadOnlySpan<string> path) =>
+        Member(element, path) is { } member && TryDate(member, out var date) ? date : null;
+
     /// <summary>The number as a decimal, from its text and exactly, or false when it is in another form.</summary>
     public static bool TryNumber(JsonElement element, out decimal number)
     {

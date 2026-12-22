@@ -283,7 +283,7 @@ What these rules do not see:
 - **A position that fails for good.** R22 reads again from the start, which costs one call for every 200 entries. An account whose journal keeps changing below the position would be read again and again. Nothing known makes that happen.
 - **Many feeds.** A run with nothing new costs five reads for each feed, every tick: the account, the product, the journal, the account, the journal. At six feeds that is nothing. The adapter keeps nothing between calls on purpose (R5): Fineract's ids change when a legacy bank is rebuilt.
 - **An account whose currency the bank lacks, or a balance that `Money` refuses.** The call is unusable, the answer is unreachable at every tick, and the feed is only behind: `Warning` after `Warning`, and no alert. The legacy bank has no such account (LG2 R2 and R8).
-- **A deposit of zero.** Fineract books one when it rounds an amount to zero (LG6 R14). Whether it writes journal entries for it was not seen. R18 is right either way.
+- **A deposit of zero.** Fineract books one when it rounds an amount to zero (LG6 R14), and writes a journal entry of `0.000000` for it: the canned journal of such an account has two. By R18 each is no item, and each has its place in the journal.
 - **A wrong credential.** Fineract refuses it, every read is unreachable, and `channels:backend` is `degraded`. Nothing tells a wrong password from a Fineract that is down but the reason in the log.
 - **A second bank on one Fineract, or two Fineracts for one bank.** R41 is a rule for a person.
 - **Who may read `/health`.** It shows the business date to whoever reaches it. What stands in front of a host is CO1's (SK3, "What these rules do not see").
