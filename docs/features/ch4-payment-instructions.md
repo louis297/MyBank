@@ -3,7 +3,7 @@ title: "CH4: Payment instructions"
 status: accepted
 language: en
 created: 2026-12-22
-updated: 2026-12-22
+updated: 2026-12-23
 related:
   - docs/README.md
   - docs/glossary.md
@@ -20,6 +20,7 @@ related:
   - docs/features/ch1-the-frame-of-the-outward-contract.md
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
   - docs/features/ch3-the-statement-feed.md
+  - docs/features/ch5-simulated-clearing.md
   - docs/features/ch9-the-fineract-adapter-reading.md
   - docs/features/lg3-the-generator.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
@@ -376,11 +377,12 @@ One row for each booking that the payments module asks a backend to make. Writte
 | Column | Type | Null | Holds |
 |---|---|---|---|
 | `BookingReference` | `nvarchar(35)` | No | The booking reference (R16). The primary key, `PK_Booking`. |
-| `PaymentId` | `nvarchar(35)` | No | The instruction the booking is for. `FK_Booking_PaymentInstruction`. |
-| `Direction` | `nvarchar(6)` | No | `debit` or `credit`. CH4 writes `debit`. Unique with `PaymentId`, `UQ_Booking_PaymentId_Direction`: an instruction has one debit. |
+| `PaymentId` | `nvarchar(35)` | Yes, from CH5 | The instruction the booking is for. `FK_Booking_PaymentInstruction`. Null for the booking of an inward payment. |
+| `InwardPaymentId` | `nvarchar(35)` | Yes | From CH5: the inward payment the booking is for. Exactly one of the two is there ([CH5](ch5-simulated-clearing.md) R26). |
+| `Direction` | `nvarchar(6)` | No | `debit` or `credit`. CH4 writes `debit`, and CH5 `credit`. Unique with each parent that is there: an instruction has one debit and one credit at most. CH4 kept that by `UQ_Booking_PaymentId_Direction`, which CH5 replaced by two filtered unique indexes. |
 | `RecordedAt` | `datetimeoffset` | No | The system time at which the row was written. |
 
-The account and the amount of a booking are those of its instruction.
+The account and the amount of a booking are those of its instruction, or of its inward payment.
 
 ### `payments.PaymentAnswer`
 

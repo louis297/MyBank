@@ -67,6 +67,14 @@ ALTER TABLE payments.Booking ADD
 
 GO
 
+CREATE UNIQUE INDEX IX_Booking_PaymentId_Direction
+    ON payments.Booking (PaymentId, Direction)
+    WHERE PaymentId IS NOT NULL;
+
+CREATE UNIQUE INDEX IX_Booking_InwardPaymentId_Direction
+    ON payments.Booking (InwardPaymentId, Direction)
+    WHERE InwardPaymentId IS NOT NULL;
+
 CREATE TABLE payments.ClearingBooking
 (
     BookingReference nvarchar(35) COLLATE Latin1_General_100_BIN2 NOT NULL,
@@ -94,3 +102,8 @@ ALTER TABLE payments.PaymentState ADD
     CONSTRAINT CK_PaymentState_State CHECK (
         (State IN (N'received', N'accepted', N'rejected') AND WindowNumber IS NULL)
         OR (State IN (N'sent', N'returned') AND WindowNumber IS NOT NULL));
+
+DENY UPDATE, DELETE ON payments.InwardPayment TO payments_module;
+DENY UPDATE, DELETE ON payments.OutwardReturn TO payments_module;
+DENY DELETE ON payments.SettlementWindow TO payments_module;
+DENY DELETE ON payments.ClearingBooking TO payments_module;
