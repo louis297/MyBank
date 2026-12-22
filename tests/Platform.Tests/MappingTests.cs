@@ -1,5 +1,6 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 using MyBank.Platform.Tests.Support;
 using MyBank.Primitives;
 using MyBank.Testing;
@@ -130,5 +131,48 @@ public class MappingTests
         Assert.That(feed.FindProperty("_lastStatementBalance")!.FindAnnotation(Columns.Annotation)?.Value, Is.EqualTo(Columns.AmountKind));
         Assert.That(feed.FindProperty(nameof(FeedRow.StartedAt))!.FindAnnotation(Columns.Annotation)?.Value, Is.EqualTo(Columns.InstantKind));
         Assert.That(entry.FindProperty(nameof(EntryRow.BookingDate))!.FindAnnotation(Columns.Annotation)?.Value, Is.EqualTo(Columns.BusinessDateKind));
+    }
+
+    [Test]
+    public void An_amount_and_a_currency_that_may_be_absent_are_columns_that_may_be_null()
+    {
+        using var context = new OptionalContext(ModuleDatabase.Options<OptionalContext>("Server=nowhere.invalid;Database=None;User ID=none;Password=none", null));
+        IEntityType? row = null;
+        Assert.That(() => row = context.Model.FindEntityType(typeof(OptionalRow)), Throws.Nothing);
+
+        var (amount, currency) = (row!.FindProperty("_amount")!, row.FindProperty(nameof(OptionalRow.Currency))!);
+        Assert.That((amount.IsNullable, amount.GetColumnName(), amount.GetColumnType()), Is.EqualTo((true, "Amount", "decimal(19,4)")));
+        Assert.That((currency.IsNullable, currency.GetColumnType()), Is.EqualTo((true, "char(3)")));
+        Assert.That(amount.FindAnnotation(Columns.Annotation)?.Value, Is.EqualTo(Columns.AmountKind));
+        Assert.That(amount.FindAnnotation(Columns.CurrencyOfAmount)?.Value, Is.EqualTo(nameof(OptionalRow.Currency)));
+        Assert.That(currency.FindAnnotation(Columns.Annotation)?.Value, Is.EqualTo(Columns.CurrencyKind));
+        Assert.That(row.FindProperty(nameof(OptionalRow.Amount)), Is.Null, "the money itself is not mapped");
+    }
+
+    /// <summary>A row whose amount and currency may be absent. No table of the database has it: the test reads the model alone.</summary>
+    private sealed class OptionalRow
+    {
+        private decimal? _amount;
+
+        public int Id { get; set; }
+
+        public Currency? Currency { get; set; }
+
+        public Money? Amount
+        {
+            get => _amount is { } amount ? Money.Of(amount, Currency!) : null;
+            set => _amount = value?.Amount;
+        }
+    }
+
+    private sealed class OptionalContext(DbContextOptions<OptionalContext> options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<OptionalRow>(row =>
+        {
+            row.ToTable("Optional", "none");
+            row.HasKey(of => of.Id);
+            row.Property(of => of.Currency!).AsCurrency();
+            row.OptionalAmount("Amount", "_amount", nameof(OptionalRow.Currency));
+        });
     }
 }

@@ -34,7 +34,10 @@ public static class Columns
     private static readonly ValueConverter<DateTimeOffset, DateTimeOffset> InstantConverter =
         new(instant => WithZeroOffset(instant), instant => instant);
 
-    /// <summary>A currency as a <c>char(3)</c> column in the binary collation. A code the table lacks fails when read.</summary>
+    /// <summary>
+    /// A currency as a <c>char(3)</c> column in the binary collation. A code the table lacks fails when read. The column may
+    /// be null when the property may: <c>Property(row => row.Currency!)</c>.
+    /// </summary>
     public static PropertyBuilder<Currency> AsCurrency(this PropertyBuilder<Currency> property) =>
         property
             .HasConversion(CurrencyConverter)
@@ -67,6 +70,13 @@ public static class Columns
             .HasAnnotation(Annotation, AmountKind)
             .HasAnnotation(CurrencyOfAmount, currencyProperty);
     }
+
+    /// <summary>
+    /// An amount that may be absent, as a <c>decimal(19,4)</c> column that may be null. The rest is as
+    /// <see cref="Amount{TEntity}"/> has it: its currency is absent exactly when it is, which the table's check keeps.
+    /// </summary>
+    public static PropertyBuilder<decimal?> OptionalAmount<TEntity>(this EntityTypeBuilder<TEntity> entity, string column, string field, string currencyProperty)
+        where TEntity : class => throw new NotImplementedException();
 
     /// <summary>A business date as a <c>date</c> column.</summary>
     public static PropertyBuilder<BusinessDate> AsBusinessDate(this PropertyBuilder<BusinessDate> property) =>
