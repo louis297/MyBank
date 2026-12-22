@@ -1,5 +1,4 @@
 using System.Globalization;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MyBank.Backends.Port;
@@ -58,19 +57,8 @@ public sealed class IntakeRun(
     public async Task<RunEnd> Run(int feedId, CancellationToken cancellationToken)
     {
         await using var connection = await contexts.OpenConnection(cancellationToken);
-        if (!await TakeLock(connection, feedId, cancellationToken))
-        {
-            return RunEnd.Busy;
-        }
-
-        try
-        {
-            return await RunLocked(contexts.On(connection), feedId, cancellationToken);
-        }
-        finally
-        {
-            await ReleaseLock(connection, feedId);
-        }
+        await using var held = await SessionLock.TryTake(connection, LockName(feedId), cancellationToken);
+        return held is null ? RunEnd.Busy : await RunLocked(contexts.On(connection), feedId, cancellationToken);
     }
 
     private async Task<RunEnd> RunLocked(ModuleContexts<ChannelsDbContext> held, int feedId, CancellationToken cancellationToken)
@@ -189,34 +177,6 @@ public sealed class IntakeRun(
 
     private static Task<FeedRecord> LockedFeed(ChannelsDbContext context, int feedId, CancellationToken cancellationToken) =>
         context.Feeds.FromSql($"SELECT * FROM channels.Feed WITH (UPDLOCK) WHERE FeedId = {feedId}").SingleAsync(cancellationToken);
-
-    /// <summary>Takes the feed's lock, owned by the session, without waiting (R33).</summary>
-    private static async Task<bool> TakeLock(SqlConnection connection, int feedId, CancellationToken cancellationToken)
-    {
-        await using var command = new SqlCommand(
-            "DECLARE @result int; EXEC @result = sp_getapplock @Resource = @name, @LockMode = N'Exclusive', @LockOwner = N'Session', @LockTimeout = 0; SELECT @result;",
-            connection);
-        command.Parameters.AddWithValue("@name", LockName(feedId));
-        return (int)(await command.ExecuteScalarAsync(cancellationToken))! >= 0;
-    }
-
-    /// <summary>
-    /// Lets the feed's lock go. When that fails, the connection is taken out of the pool, so that SQL Server ends its
-    /// session and the lock with it.
-    /// </summary>
-    private static async Task ReleaseLock(SqlConnection connection, int feedId)
-    {
-        try
-        {
-            await using var command = new SqlCommand("EXEC sp_releaseapplock @Resource = @name, @LockOwner = N'Session';", connection);
-            command.Parameters.AddWithValue("@name", LockName(feedId));
-            await command.ExecuteNonQueryAsync(CancellationToken.None);
-        }
-        catch (Exception)
-        {
-            SqlConnection.ClearPool(connection);
-        }
-    }
 
     /// <summary>The transaction of one page (R35).</summary>
     private async Task<Step> TakeIn(ChannelsDbContext context, int feedId, IntakePosition? askedAfter, ActivityPage page, CancellationToken cancellationToken)
