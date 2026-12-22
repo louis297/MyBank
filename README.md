@@ -113,7 +113,7 @@ The local run uses ports from the range `14400` to `14499`, and nothing else; a 
 
 **Health.** `GET /health` gives each check as `healthy`, `degraded` or `unhealthy`: the three database checks, `channels:feeds`, which is `degraded` for as long as a feed is stopped, and, when the bank has a backend, `channels:backend` (see below). A stopped feed is the feed of one account whose activity the bank could not take in, or whose balance differs from the backend's; the host still does its work for every other account, so `degraded` answers `200`. Only `unhealthy` answers `503`. Why a feed stopped is in the host's log, at level `Error`, and in the counter `mybank.channels.feed.stops`.
 
-**Intake.** `bank-worker` takes each feed's activity in from a backend, at every tick. Without `--fineract` the bank has no backend: `bank-worker` runs neither intake nor completion nor clearing, `bank-api` takes no payment instruction, and each says so once in its log, at level `Warning`.
+**Intake.** `bank-worker` takes each feed's activity in from a backend, at every tick. Without `--fineract` the bank has no backend: `bank-worker` runs neither intake nor completion nor clearing, `bank-api` takes no payment instruction and no return instruction and recalls nothing, and each says so once in its log, at level `Warning`.
 
 **Beside the legacy bank.** With `--fineract` both hosts have Fineract as their backend. The AppHost does not start Fineract and does not wait for it: the legacy tooling does (see below). It takes Fineract's address and password from two parameters, which you set once. Aspire keeps them in the same store as the local passwords:
 
@@ -130,7 +130,7 @@ Each host then has a fifth check in `/health`, `channels:backend`, with Fineract
 
 **One legacy bank, one database.** What the bank has stored of a feed names Fineract's own ids, and no two builds of the legacy bank have the same. After a `rebuild`, `restore` or `remove` of the legacy bank, start the AppHost with `--reset --fineract` before the bank runs beside it again. Nothing enforces this: without the reset, feeds stop.
 
-**Once the bank has paid.** From the first payment instruction it accepts, or the first credit that a settlement window books, the bank has written to the legacy bank, which is then no longer the baseline: advance it, and never `book` it again. The two then belong together for good. `--reset` alone makes a bank that knows nothing of the bookings that Fineract holds, and it stops the feed of each account that has one. So put the legacy bank back first, with `restore` or `rebuild`, and then start the AppHost with `--reset --fineract`.
+**Once the bank has paid.** From the first payment instruction or return instruction it accepts, the first recall it books, or the first credit that a settlement window books, the bank has written to the legacy bank, which is then no longer the baseline: advance it, and never `book` it again. The two then belong together for good. `--reset` alone makes a bank that knows nothing of the bookings that Fineract holds, and it stops the feed of each account that has one. So put the legacy bank back first, with `restore` or `rebuild`, and then start the AppHost with `--reset --fineract`.
 
 **The outward contract.** `bank-api` serves the outward contract under `/v1/`; it is described in [`docs/contracts/`](docs/contracts/README.md). Every request there needs a stand-in credential: the AppHost gives `bank-api` one, named `local`, whose secret it makes on the first start and keeps with the local passwords (below). Without the header `Authorization` the answer is `401` `unauthenticated`. Every answer under `/v1/` carries `MyBank-Contract-Version`, and every error a `traceId`, under which the dashboard shows the request's trace.
 
@@ -170,6 +170,18 @@ There are two answers, both with the status `200`:
 
 `503` `unavailable` is no answer. The instruction may have been recorded, and may have been debited: send the same request again until it is answered. If nobody does, `bank-worker` brings the instruction to its answer itself, a minute later or once Fineract is back. A `bank-api` with no backend answers `unavailable` to every instruction, and records none.
 
+**Return instructions.** `POST /v1/accounts/{accountNumber}/return-instructions` sends an inward payment back to its payer. It names the credit entry of the inward payment, by its `entryId` in the feed, and nothing else: the bank knows who paid and how much. How an inward payment arrives is under "Simulated clearing" below.
+
+```sh
+entry=1678360789cf84139e88815b3e10fd19   # the entryId of the credit entry, from the feed
+return_instruction="$(uuidgen | tr -d -)"
+curl -i -X POST "http://localhost:14410/v1/accounts/99-0001-0000002-000/return-instructions" \
+  -H "Authorization: Bearer $secret" -H "Content-Type: application/json" \
+  -d '{"instructionId": "'"$return_instruction"'", "returnOf": "'"$entry"'"}'
+```
+
+It is answered as a payment instruction is, and is as safe to send again. `accepted` means that the account has been debited for the whole amount. Within a minute the feed has the debit, with the instruction id as `endToEndId`, the payer as `counterparty`, the credit entry in `returnOf`, and the `returnReason` `MS02`. An inward payment goes back in whole, and once. A rejection has one of three reasons: `AG09` when `returnOf` names no inward payment of this account, `FF12` when the payment has gone back already, and `AM04` when the account does not hold the money. The two kinds of instruction share their instruction ids: an id that was used for one kind answers `409` `instructionIdReused` for the other.
+
 **Simulated clearing.** No other bank is behind this one, so an operator stands for them all. Money arrives when the operator injects an inward payment, and an outward payment comes back when the operator says so. Neither moves at once: both wait for a settlement window, which happens when the operator asks for one and at no other time. Nothing arrives before a window. `bank-worker` carries a window out within about ten seconds: it sends on every payment that was accepted by then, and books the credits that were waiting. Within a minute the credits are in the feed.
 
 There are three requests, and a read. `$operator_secret` is the operator's secret, as under "Operator routes" below. Each request has a request id that the operator makes up, new for each thing that is asked for. The same request sent again gets the same answer, and does nothing twice:
@@ -198,7 +210,19 @@ curl -i http://127.0.0.1:14412/operator/payments/settlement-windows/1 -H "Author
 
 A window is `requested`, then `settling`, and `settled` once every credit of its batch is booked. While Fineract is stopped a window stays `settling`, and `bank-worker` goes on with it once Fineract is back. A payment can come back once, and only after a window has sent it: before that the second request answers `notSent`. Its credit names the debit entry in `returnOf`, and has the `returnReason`.
 
-A `bank-worker` with no backend carries no window out: a window that is asked for stays `requested` until a `bank-worker` with a backend runs. `bank-api` takes the three requests with or without a backend.
+**Recalls.** The payer's bank may ask for an inward payment back. The operator stands for that bank too, and recalls the payment by the `inwardPaymentId` that its injection was answered with:
+
+```sh
+curl -i -X POST http://127.0.0.1:14412/operator/payments/recalls \
+  -H "Authorization: Bearer $operator_secret" -H "Content-Type: application/json" \
+  -d '{"requestId": "recall-1", "inwardPaymentId": "7c1e9a4b2d6f4c08b5a3e1f09d8c7b6a"}'
+```
+
+The bank does not ask its customer, only whether the account holds the money. `recalled` means that the account has been debited: within a minute the feed has the debit, with the credit entry in `returnOf`, the `returnReason` `FOCR`, and no `endToEndId`. `notCovered` means that the account does not hold the money, and that nothing was booked. Either is for good, and the same request sent again is told the same. The other answers record nothing: `notArrived` before a window has booked the payment, `alreadyReturned` when the customer has sent it back, `alreadyRecalled` when another request recalled it, and `unknownInwardPayment`. `503` `unavailable` is no outcome: send the same request again, or leave it to `bank-worker`, which brings the recall to its outcome as it does an instruction.
+
+Neither a return instruction nor a recall waits for a settlement window: each is a debit, and is booked when it is asked for.
+
+A `bank-worker` with no backend carries no window out: a window that is asked for stays `requested` until a `bank-worker` with a backend runs. `bank-api` takes the three requests with or without a backend. A recall needs one.
 
 **Operator routes.** What an operator can do, such as start a feed, is listed in [`docs/operator-routes.md`](docs/operator-routes.md), each with a `curl` request to copy. `bank-api` serves operator routes at its operator listener, `http://127.0.0.1:14412`, and nowhere else: at `14410` an operator path answers `404`, and at `14412` a path of the outward contract does. Every operator route needs an operator credential: the AppHost gives `bank-api` one, named `local`, whose secret it makes on the first start and keeps beside the stand-in credential's. The two secrets differ, and neither opens what the other opens:
 
@@ -237,9 +261,9 @@ A host starts from its configuration alone: environment variables, command-line 
 | `Operator__Credentials__<name>` (`bank-api` only) | The secret of the operator credential named `<name>`, which is the operator's name: the same forms as a stand-in credential, and never a stand-in credential's secret. With an operator listener and none, `bank-api` starts, logs a warning, and answers every operator route with `401`. |
 | `Channels__Intake__Interval` (`bank-worker` only, optional) | The wait between two ticks of intake, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. Without it, one minute. |
 | `Channels__Intake__MaxConcurrentRuns` (`bank-worker` only, optional) | How many runs of intake go on at once, a whole number from 1 to 32. Without it, 4. |
-| `Payments__Completion__Interval` (`bank-worker` only, optional) | The wait between two ticks of completion, which brings a payment instruction that has no answer yet to one, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. An instruction is taken up no sooner than one such wait after it was received. Without it, one minute. |
+| `Payments__Completion__Interval` (`bank-worker` only, optional) | The wait between two ticks of completion, which brings a payment instruction or a return instruction that has no answer yet to one, and a recall to its outcome, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. Each is taken up no sooner than one such wait after it was recorded. Without it, one minute. |
 | `Payments__Clearing__Interval` (`bank-worker` only, optional) | The wait between two ticks of clearing, which carries out the settlement windows that an operator asked for, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. Without it, 10 seconds. |
-| `Backend__Name` (optional) | The backend behind the bank: `fineract`, or empty for none. Give both hosts of one bank the same. Without it the host has no backend: `bank-worker` runs neither intake nor completion nor clearing, and `bank-api` answers every payment instruction with `503` `unavailable`. |
+| `Backend__Name` (optional) | The backend behind the bank: `fineract`, or empty for none. Give both hosts of one bank the same. Without it the host has no backend: `bank-worker` runs neither intake nor completion nor clearing, and `bank-api` answers every payment instruction, return instruction and recall with `503` `unavailable`. |
 | `Fineract__BaseUrl` | The base address of Fineract's API, `http` or `https`, for example `http://127.0.0.1:14480/fineract-provider/api/v1`, with no user name, query or fragment. This and the next three are read only with the backend `fineract`, and then all four are needed. |
 | `Fineract__Tenant`, `Fineract__User` | Fineract's tenant and user: 1 to 100 letters, digits, `-`, `.` or `_` each. |
 | `Fineract__Password` | The password of that user, 1 to 200 characters. |
