@@ -1,7 +1,9 @@
 name: CI
 
+# A branch is run through its pull request, once for each push; master is run after each merge (SK1 R11).
 on:
   push:
+    branches: [master]
   pull_request:
 
 permissions:
