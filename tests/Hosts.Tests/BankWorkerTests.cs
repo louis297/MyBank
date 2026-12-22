@@ -6,7 +6,7 @@ using MyBank.Testing;
 
 namespace MyBank.Hosts.Tests;
 
-/// <summary>CH2 R48 to R50: bank-worker composes the work of Channels, with no backend before CH9.</summary>
+/// <summary>CH2 R48 to R50: bank-worker composes the work of Channels, and runs no intake without a backend.</summary>
 public sealed class BankWorkerTests
 {
     [Test]
