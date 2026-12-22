@@ -5,11 +5,29 @@ using MyBank.Primitives;
 
 namespace MyBank.Backends.Fineract;
 
-/// <summary>How a number and a date of Fineract's JSON are read (CH9 R10).</summary>
+/// <summary>How the members of Fineract's JSON are read, and a number and a date among them (CH9 R10).</summary>
 internal static class Wire
 {
     /// <summary>The most digits a decimal holds without rounding, whatever they are.</summary>
     private const int MostDigits = 28;
+
+    /// <summary>The member at a path of names, or null when one of them is missing.</summary>
+    public static JsonElement? Member(JsonElement element, params ReadOnlySpan<string> path)
+    {
+        foreach (var name in path)
+        {
+            if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(name, out element))
+            {
+                return null;
+            }
+        }
+
+        return element;
+    }
+
+    /// <summary>The text at a path of names, or null when it is missing or no text.</summary>
+    public static string? Text(JsonElement element, params ReadOnlySpan<string> path) =>
+        Member(element, path) is { ValueKind: JsonValueKind.String } text ? text.GetString() : null;
 
     /// <summary>The number as a decimal, from its text and exactly, or false when it is in another form.</summary>
     public static bool TryNumber(JsonElement element, out decimal number)
