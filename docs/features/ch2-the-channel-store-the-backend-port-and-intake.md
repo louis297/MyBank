@@ -21,6 +21,7 @@ related:
   - docs/features/sk3-hosts-and-the-local-run.md
   - docs/features/sk4-code-checks-of-the-architecture-test.md
   - docs/features/ch1-the-frame-of-the-outward-contract.md
+  - docs/features/ch4-payment-instructions.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
   - docs/features/ch9-the-fineract-adapter-reading.md
 ---
@@ -69,7 +70,7 @@ It leaves these to later items:
 - serving the feed, cursors, and the corporate customer whose feed it is: CH3;
 - the booking side of the backend port, the booking reference on a movement, and what intake copies from the payments module onto an entry: CH4;
 - what the bank reports for each feed, beyond the alert of a stop: CH7;
-- reading an amount from text: the first item that reads one. CH9 reads a backend's number (ADR 0004 point 38), and CH4 reads a request (ADR 0004 point 36);
+- reading an amount from text: CH4, whose R8 reads one from a request (ADR 0004 point 36). CH9 reads a backend's number (ADR 0004 point 38);
 - `UnroundedAmount`, rounding, the split of an amount, and the bank's time zone as a type: the first item that needs each (ADR 0004 point 42, ADR 0003 point 13);
 - a request id, and a request that is recorded for `bank-worker` (ADR 0007 points 31 to 37): the first operator route that needs each, which is expected in CH5.
 
@@ -134,7 +135,7 @@ Words used below.
 |---|---|---|---|
 | R1 | **`Currency`.** A `Currency` carries a code and the number of decimal places of its minor unit. One is made only from a code of the table that `Primitives` holds in code: `NZD` with 2, `USD` with 2, `JPY` with 0, `KWD` with 3. The code is matched exactly: `nzd`, ` NZD` and `XXX` make none. There is no `Currency` without a code: no value of the type stands for "no currency". Two are equal when their codes are. | ADR 0004 points 1 to 4 | Tests |
 | R2 | **`Money`.** A `Money` is an amount, as a `decimal`, and a `Currency`. Making one fails when the amount has more decimal places than the currency, zeros at the end aside, and when it has more than 15 digits before the point. It never rounds. It may be negative, zero or positive. Two are equal when their currencies and their values are: `10.5000` and `10.50` of NZD are the same money. Money can be added to, subtracted from and compared with money of the same currency, and negated. Each of these across two currencies throws. A result with more than 15 digits before the point fails. There is no conversion between `Money` and `decimal`, in either direction, and no multiplication or division. The amount is read through a property. | ADR 0004 points 6 to 10 | Tests |
-| R3 | **Money as text.** `Primitives` writes the amount of a `Money` in the one form of ADR 0004 point 34, in the invariant culture: `10.50`, `-0.01`, `1050` for JPY, `0.000` for KWD, and zero never with a sign. For a log entry it writes the amount, a space and the code: `10.50 NZD`. Reading an amount from text is left to the item that first reads one. | ADR 0004 points 11 and 34 | Tests |
+| R3 | **Money as text.** `Primitives` writes the amount of a `Money` in the one form of ADR 0004 point 34, in the invariant culture: `10.50`, `-0.01`, `1050` for JPY, `0.000` for KWD, and zero never with a sign. For a log entry it writes the amount, a space and the code: `10.50 NZD`. Reading an amount from text is [CH4](ch4-payment-instructions.md) R8. | ADR 0004 points 11 and 34 | Tests |
 | R4 | **`BusinessDate`.** A `BusinessDate` is one calendar date. It is made from a year, a month and a day, or from a `DateOnly`, and a date that does not exist makes none. It cannot be made from a clock: no member of it takes a `TimeProvider`, a `DateTime` or a `DateTimeOffset`, and none reads one. It can be compared, moved by a number of days, and written as `yyyy-MM-dd`. | ADR 0003 point 14 | Tests |
 
 ### `Platform`
