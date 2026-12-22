@@ -29,6 +29,9 @@ public abstract class ClearingFixture : PaymentsFixture
     protected Task<InjectOutcome> Inject(RequestId request, InwardPayment payment) =>
         new InwardPaymentInjecting(Contexts, Time, Logger<InwardPaymentInjecting>()).Inject(request, payment, Operator, CancellationToken.None);
 
+    protected Task<ReturnOutcome> Return(RequestId request, string paymentId, string reason = "AC04") =>
+        new ReturnRecording(Contexts, Time, Logger<ReturnRecording>()).Record(request, paymentId, ReturnReason.Of(reason), Operator, CancellationToken.None);
+
     protected Task<RequestWindowOutcome> AskForWindow(RequestId request) =>
         new WindowRequesting(Contexts, Time, Logger<WindowRequesting>()).Request(request, Operator, CancellationToken.None);
 

@@ -158,7 +158,7 @@ public abstract class PaymentsFixture
         Has.None.Contains("Harbour").And.None.Contains("Order 88").And.None.Contains("0987654"));
 
     /// <summary>
-    /// The invariants (CH4, test list of R20 to R22): one state and one debit for each record; received exactly when
+    /// The invariants (CH4, test list of R20 to R22): one state and one debit for each record, and one credit at most; received exactly when
     /// there is no answer, and otherwise the answer's word, or a state that follows accepted (CH5 R13); no payment id and
     /// no booking reference twice.
     /// </summary>
@@ -175,7 +175,8 @@ public abstract class PaymentsFixture
         foreach (var instruction in kept)
         {
             Assert.That(instruction.States, Has.Count.EqualTo(1), "one state");
-            Assert.That(instruction.Bookings.Select(row => row.Direction), Is.EqualTo(new[] { "debit" }), "one debit");
+            Assert.That(instruction.Bookings.Count(row => row.Direction == "debit"), Is.EqualTo(1), "one debit");
+            Assert.That(instruction.Bookings.Count(row => row.Direction == "credit"), Is.LessThanOrEqualTo(1), "one credit at most, which sends the payment back (CH5 R12)");
             Assert.That(instruction.Answers, Has.Count.LessThanOrEqualTo(1), "one answer at most");
             Assert.That(
                 instruction.States[0].State is "sent" or "returned" ? "accepted" : instruction.States[0].State,
