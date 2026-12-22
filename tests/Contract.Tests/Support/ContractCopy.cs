@@ -71,6 +71,32 @@ public sealed class ContractCopy : IDisposable
         Write(relative, text[..first] + replacement + text[(first + old.Length)..]);
     }
 
+    /// <summary>
+    /// The version that the copy's description has, read from its file: a test that changes it, or that needs another,
+    /// starts from this one and names none (CH3 R37).
+    /// </summary>
+    public string DescribedVersion =>
+        Tests.Description.Read(Root, Description).Version ?? throw new InvalidOperationException($"{Description} has no version.");
+
+    /// <summary>The minor version after the described one.</summary>
+    public string NextVersion
+    {
+        get
+        {
+            var numbers = DescribedVersion.Split('.');
+            var minor = int.Parse(numbers[1], System.Globalization.CultureInfo.InvariantCulture) + 1;
+            return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{numbers[0]}.{minor}.0");
+        }
+    }
+
+    /// <summary>Gives the description another version, and nothing else.</summary>
+    public void SetDescribedVersion(string version) =>
+        Replace(Description, $"\n  version: {DescribedVersion}\n", $"\n  version: {version}\n");
+
+    /// <summary>Gives the changelog's entry of the described version another heading, and nothing else.</summary>
+    public void SetNewestHeading(string heading) =>
+        Replace(Changelog, $"\n## {DescribedVersion}\n", $"\n## {heading}\n");
+
     public void Append(string relative, string text) => Write(relative, Read(relative) + text);
 
     /// <summary>Writes the row of major version 1 in the table of versions, with the cells given as they are written.</summary>

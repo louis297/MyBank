@@ -2,15 +2,15 @@ openapi: 3.1.1
 info:
   title: MyBank outward contract
   summary: What a corporate customer's system can ask of the bank, and what it gets back.
-  version: 0.1.0
+  version: 0.2.0
   description: |
     This document describes major version 1 of the bank's outward contract. It is written by hand,
     before the code, and it is the bank's word: where the bank and this document disagree, the bank
     is wrong.
 
-    Version 0.1.0 is the frame. It has no route yet. It says what every route will share: how the
-    version is told, how a credential is presented, what a result and an error are, and how values
-    are written.
+    Version 0.2.0 has one route: the statement feed of an account. The rest of this text says what
+    every route shares: how the version is told, how a credential is presented, what a result and
+    an error are, and how values are written. The feed has a section of its own below.
 
     ## Versions
 
@@ -57,13 +57,13 @@ info:
     | Kind | Status | When |
     |---|---|---|
     | `invalidRequest` | `400`, `413`, `415` | The request is not one that this document allows: a body that cannot be read, a field that is missing or unknown, a value outside its form. `413` when the body is too large, and `415` when it is not JSON. |
-    | `unknownCursor` | `400` | The cursor is not one the bank can use for this account. A person must act. |
+    | `unknownCursor` | `400` | The cursor is not one the bank gave for this account, or the bank no longer holds the entry it names. A person must act. |
     | `unauthenticated` | `401` | There is no credential, or the bank does not accept it. |
     | `unknownAccount` | `404` | The account does not exist, or it is not one that the credential may use. The two cases look the same. |
     | `unknownRoute` | `404`, `405` | The path or the method is not in the contract. `405` when the path is, and the method is not. |
     | `instructionIdReused` | `409` | The instruction id was used before, with other content. The first instruction is untouched. |
     | `internalError` | `500` | A fault in the bank. |
-    | `feedStopped` | `503` | The bank cannot answer for this account now. Other accounts are not affected. |
+    | `feedStopped` | `503` | The bank cannot answer for this account now: it holds entries after the cursor that it will not give out yet. Other accounts are not affected. |
     | `unavailable` | `503` | The bank cannot answer now. |
 
     The credential is checked before anything else of a request. A request with no good credential
@@ -87,8 +87,8 @@ info:
       An amount, an id and a date are strings.
     - An enumeration is a string, matched exactly. A closed one is written here with `enum`. An
       open one is written with `x-extensible-enum`, which lists the values it has now.
-    - The other forms are the schemas `Id`, `BusinessDate`, `Instant`, `Text`, `Money` and
-      `AccountNumber`.
+    - The other forms are the schemas `Id`, `BusinessDate`, `Instant`, `Text`, `Money`,
+      `AccountNumber` and `Cursor`.
 
     ## Where a field comes from
 
@@ -97,10 +97,129 @@ info:
     `bank` when it is the bank's own. A field from ISO 20022 names its elements in `x-iso20022`,
     each by ISO's name in words, with the message it is an element of unless it is a data type
     of every message. The messages are `camt.053.001.08` for a statement and `pain.001.001.09`
-    for an instruction.
+    for an instruction. An element of a statement is named by its path below the message's
+    `Statement`.
+
+    ## The statement feed
+
+    An account's feed is its statement entries, in the one order in which the bank added them.
+    A client pulls it page by page, with `GET /v1/accounts/{accountNumber}/entries`.
+
+    **Entries.**
+
+    - An entry never changes and is never taken away. Its `entryId` is unique among all entries
+      of all accounts, for ever.
+    - The order of a feed is the order in which the bank added the entries. It is not the order
+      of their booking dates or of their value dates: an entry may come late and carry a value
+      date in the past.
+    - Nothing in a feed is put right by changing an entry. When the bank takes an earlier entry
+      back, it adds a new entry in the other direction, for the same amount, whose `returnOf` is
+      the `entryId` of the earlier one.
+    - Every movement of money on the account becomes one entry, whoever caused it.
+
+    **Cursors and pages.**
+
+    - A cursor stands for a place in one account's feed: just after one entry, or the start.
+      A request with no cursor starts at the start.
+    - A page holds the entries after the request's cursor, in the feed's order, with none left
+      out, up to the number the request allows. It comes with a new cursor, which stands for the
+      place just after the page's last entry, and with `statementBalance`: the balance of the
+      account as at that new cursor, with every entry up to there counted once.
+    - The statement balance of a page is the statement balance of the page before it, plus the
+      amounts of this page's credit entries, less the amounts of its debit entries.
+    - `hasMore` is true when the bank had entries after the new cursor that it could have given.
+      A client that gets true comes again at once with the new cursor.
+    - When the bank has no entry to give after the cursor, the page is empty: no entries, a
+      cursor for the same place, and the balance there. An empty page means this and nothing
+      else: nothing more has been added to the feed and checked. It is never given in place of
+      an error.
+    - The same cursor always leads to the same entries in the same order. A later request may be
+      given more of them, never other ones. So a page can be asked for again, and a client that
+      stores a page's entries and its new cursor together loses nothing and gets nothing twice.
+    - A cursor never expires. It is good for as long as the account has a feed, under every
+      version of this contract.
+    - A cursor is the bank's to make and to read. Its form may change within its characters and
+      its greatest length, and the bank goes on reading every cursor it has given.
+
+    **How fresh a page is.**
+
+    - The bank gives out an entry only after it has compared the feed with its books and found
+      them equal. So a feed is always a little behind the books, and that is not an error: the
+      client gets what the bank has checked.
+    - `checkedDateTime` is the moment of the last comparison that found them equal. It is of the
+      feed at the time of the answer, not of the cursor. A client that sees it stand still while
+      it gets empty pages knows that the bank has not been able to check, and that "nothing
+      new" may not be the whole truth.
+
+    **When the bank cannot answer.**
+
+    - `unknownAccount`: the account does not exist, has no feed, or is not one that the
+      credential may use. The cases look the same.
+    - `unknownCursor`: the cursor is not one the bank gave for this account, or the bank no
+      longer holds the entry it names. The bank does not guess: it does not start from the
+      start, and it does not give an empty page. Sending the request again does not help.
+    - `feedStopped`: the bank holds entries after the cursor that it will not give out, because
+      the feed and its books do not agree. Entries before that place are given as always. Only
+      this account is affected, and the request succeeds once the bank has put the cause right.
+    - With any error the client keeps the cursor it had.
+
+    **Fields that may be absent.** `entryId`, `direction`, `amount`, `bookingDate`, `valueDate`
+    and `kind` are on every entry. The others are there only when the bank knows them: an entry
+    that no payment through this contract stands behind has no `endToEndId`, and may have no
+    `counterparty` and no `reference`.
 security:
   - standIn: []
-paths: {}
+paths:
+  /v1/accounts/{accountNumber}/entries:
+    get:
+      operationId: listEntries
+      description: |
+        One page of the account's statement feed: the entries after a cursor, a new cursor, and
+        the statement balance as at the new cursor. The rules are in the section "The statement
+        feed" of this document's introduction.
+
+        The errors of its own are `unknownAccount`, `unknownCursor` and `feedStopped`. A
+        parameter that this route does not have, a parameter given twice, and a value outside
+        its form get `invalidRequest`.
+      parameters:
+        - name: accountNumber
+          in: path
+          required: true
+          description: The account whose feed is read. The credential must be allowed to use it.
+          schema:
+            $ref: '#/components/schemas/AccountNumber'
+        - name: cursor
+          in: query
+          required: false
+          description: |
+            The cursor of the page before, as the bank gave it. Without it the page starts at
+            the start of the feed.
+          schema:
+            $ref: '#/components/schemas/Cursor'
+        - name: limit
+          in: query
+          required: false
+          description: |
+            The greatest number of entries the page may hold: a whole number from 1 to 100, in
+            digits. Without it the page may hold 100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: A page. It may be empty.
+          headers:
+            MyBank-Contract-Version:
+              $ref: '#/components/headers/ContractVersion'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EntryPage'
+        default:
+          $ref: '#/components/responses/Error'
 x-error-kinds:
   invalidRequest: [400, 413, 415]
   unknownCursor: [400]
@@ -284,3 +403,204 @@ components:
       type: string
       pattern: '^[0-9]{2}-[0-9]{4}-[0-9]{7}-[0-9]{3}$'
       maxLength: 19
+    Cursor:
+      description: |
+        A cursor: a place in one account's feed. A string of 1 to 200 characters, each a letter
+        `A` to `Z` or `a` to `z`, a digit, or one of `-`, `.`, `_` and `~`, so that it needs no
+        escaping in a URL. The greatest length does not grow within this major version. A client
+        keeps it as it got it and sends it back unchanged. It never parses or builds one.
+      type: string
+      pattern: '^[A-Za-z0-9._~-]+$'
+      minLength: 1
+      maxLength: 200
+    EntryPage:
+      description: One page of an account's statement feed.
+      type: object
+      required: [entries, cursor, hasMore, statementBalance]
+      properties:
+        entries:
+          description: |
+            The entries after the request's cursor, in the feed's order, with none left out.
+            At most 100, and at most the request's `limit`. Empty when the bank has none to give.
+          x-origin: iso20022
+          x-iso20022:
+            - message: camt.053.001.08
+              element: Statement/Entry
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Entry'
+        cursor:
+          description: |
+            The place just after the last entry of this page. With an empty page, the place the
+            request named. A client sends it with its next request.
+          x-origin: bank
+          $ref: '#/components/schemas/Cursor'
+        hasMore:
+          description: |
+            True when the bank had entries after `cursor` that it could have given. False
+            otherwise, and always with an empty page.
+          x-origin: bank
+          type: boolean
+        statementBalance:
+          description: |
+            The balance of the account as at `cursor`: every entry of the feed up to that place
+            counted once, a credit added and a debit taken off. It is in the account's currency
+            and may be negative. It is the balance the bank's feed adds up to, as at a place in
+            the feed. It is not a balance as at a date, and not what is free to spend.
+          x-origin: bank
+          $ref: '#/components/schemas/Money'
+        checkedDateTime:
+          description: |
+            When the bank last compared this account's feed with its books and found them equal.
+            It is of the feed at the time of the answer, not of `cursor`. Absent until the first
+            such comparison.
+          x-origin: bank
+          $ref: '#/components/schemas/Instant'
+    Entry:
+      description: |
+        One statement entry: one movement of money on the account. It never changes.
+      type: object
+      required: [entryId, direction, amount, bookingDate, valueDate, kind]
+      properties:
+        entryId:
+          description: |
+            The bank's id for the entry. Unique among all entries of all accounts, for ever. It
+            carries no meaning and says nothing of the entry's place in the feed.
+          x-origin: iso20022
+          x-iso20022:
+            - message: camt.053.001.08
+              element: Statement/Entry/AccountServicerReference
+          $ref: '#/components/schemas/Id'
+        direction:
+          description: |
+            Whether the money came into the account, `CRDT`, or left it, `DBIT`. ISO 20022's
+            codes. A closed enumeration.
+          x-origin: iso20022
+          x-iso20022:
+            - message: camt.053.001.08
+              element: Statement/Entry/CreditDebitIndicator
+          type: string
+          enum:
+            - CRDT
+            - DBIT
+        amount:
+          description: The amount of the movement, greater than zero, in the account's currency.
+          x-origin: iso20022
+          x-iso20022:
+            - message: camt.053.001.08
+              element: Statement/Entry/Amount
+          $ref: '#/components/schemas/Money'
+        bookingDate:
+          description: |
+            The business date on which the bank recorded the movement. A date of the bank's
+            books, with no time zone, and nothing converts it.
+          x-origin: iso20022
+          x-iso20022:
+            - message: camt.053.001.08
+              element: Statement/Entry/BookingDate/Date
+          $ref: '#/components/schemas/BusinessDate'
+        valueDate:
+          description: |
+            The business date from which the movement counts. A date of the bank's books, with
+            no time zone, and nothing converts it. It may be earlier than the booking date, and
+            earlier than the value date of the entry before.
+          x-origin: iso20022
+          x-iso20022:
+            - message: camt.053.001.08
+              element: Statement/Entry/ValueDate/Date
+          $ref: '#/components/schemas/BusinessDate'
+        kind:
+          description: |
+            What sort of movement the entry is. `ordinary`: money paid in or paid out.
+            `interest`: interest that the bank paid or charged on this account. `tax`: tax that
+            the bank withheld from interest on this account. An entry that takes an earlier one
+            back has the kind of the earlier one. An open enumeration. A client that does not
+            know a value treats the entry as a movement it cannot classify: the entry still
+            counts, with its direction and its amount, in the statement balance.
+          x-origin: bank
+          type: string
+          pattern: '^[a-z][A-Za-z0-9]*$'
+          maxLength: 35
+          x-extensible-enum:
+            - ordinary
+            - interest
+            - tax
+        endToEndId:
+          description: |
+            On an entry that a payment instruction of the account's customer led to, the
+            instruction id as the client sent it, unchanged. Absent on every other entry.
+          x-origin: iso20022
+          x-iso20022:
+            - message: camt.053.001.08
+              element: Statement/Entry/EntryDetails/TransactionDetails/References/EndToEndIdentification
+          $ref: '#/components/schemas/Id'
+        counterparty:
+          description: |
+            The other side of the payment: the payer on a credit entry, the payee on a debit
+            entry. Absent when the bank does not know one.
+          x-origin: iso20022
+          x-iso20022:
+            - message: camt.053.001.08
+              element: Statement/Entry/EntryDetails/TransactionDetails/RelatedParties/Debtor
+            - message: camt.053.001.08
+              element: Statement/Entry/EntryDetails/TransactionDetails/RelatedParties/Creditor
+          $ref: '#/components/schemas/Counterparty'
+        reference:
+          description: |
+            The text that travelled with the payment, as it was given. The bank does not read
+            it. Absent when there is none.
+          x-origin: iso20022
+          x-iso20022:
+            - message: camt.053.001.08
+              element: Statement/Entry/EntryDetails/TransactionDetails/RemittanceInformation/Unstructured
+          maxLength: 140
+          $ref: '#/components/schemas/Text'
+        returnOf:
+          description: |
+            On an entry that sends an earlier entry back or takes it back, the `entryId` of that
+            earlier entry, which is an entry of the same account. The entry has the other
+            direction. Absent on every other entry.
+          x-origin: bank
+          $ref: '#/components/schemas/Id'
+        returnReason:
+          description: |
+            Why a payment came back: a code of ISO 20022's external code set for return reasons,
+            as ISO writes it. The set gains codes, and a client that does not know one treats
+            the entry as a return for a reason it does not know. Absent on an entry with no
+            `returnOf`, and on one by which the bank took an entry of its own back.
+          x-origin: iso20022
+          x-iso20022:
+            - message: camt.053.001.08
+              element: Statement/Entry/EntryDetails/TransactionDetails/ReturnInformation/Reason/Code
+          type: string
+          pattern: '^[A-Za-z0-9]+$'
+          minLength: 1
+          maxLength: 4
+    Counterparty:
+      description: The other side of a payment, as the bank was told it.
+      type: object
+      required: [name, account]
+      properties:
+        name:
+          description: The name of the payer or of the payee.
+          x-origin: iso20022
+          x-iso20022:
+            - message: camt.053.001.08
+              element: Statement/Entry/EntryDetails/TransactionDetails/RelatedParties/Debtor/Party/Name
+            - message: camt.053.001.08
+              element: Statement/Entry/EntryDetails/TransactionDetails/RelatedParties/Creditor/Party/Name
+          maxLength: 140
+          $ref: '#/components/schemas/Text'
+        account:
+          description: |
+            The account of the payer or of the payee, in full, as it was given. It may be an
+            account at another bank, and it has no fixed spelling.
+          x-origin: iso20022
+          x-iso20022:
+            - message: camt.053.001.08
+              element: Statement/Entry/EntryDetails/TransactionDetails/RelatedParties/DebtorAccount/Identification/Other/Identification
+            - message: camt.053.001.08
+              element: Statement/Entry/EntryDetails/TransactionDetails/RelatedParties/CreditorAccount/Identification/Other/Identification
+          maxLength: 34
+          $ref: '#/components/schemas/Text'

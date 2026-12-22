@@ -322,3 +322,13 @@ The [CH1 spec](../features/ch1-the-frame-of-the-outward-contract.md) was accepte
 The [CH9 spec](../features/ch9-the-fineract-adapter-reading.md) was accepted.
 
 - **Point 67.** The stand-in for Fineract's API does not only play recorded responses back. It holds accounts, transactions and a journal, and answers from them, so that a test can follow a second run of intake, and later a payment to its entry. It is the library `FineractStandIn`, and its own tests hold it to canned responses of Fineract 1.16.1: for each, the stand-in in the same state gives every member the adapter reads, with the same value (CH9 R31 to R34). No contract test runs against a real Fineract (CH9 R39).
+
+### 2026-12-22: the statement feed
+
+The [CH3 spec](../features/ch3-the-statement-feed.md) was accepted.
+
+- **Point 49.** The direction of an entry is the second field that holds ISO's codes: `CRDT` and `DBIT`, the credit and debit indicator (CH3 R5).
+- **Point 52.** The greatest length of a cursor is 200 characters (CH3 R2).
+- **Point 67.** The contract tests start both hosts, on a database of their own, and set the bank up through operator routes. They reach a backend's state through the test backend: what a test asks of a backend, in the bank's words, with one implementation for each backend that exists (CH3 R29 to R31).
+- **"What is left open": the time of the last check that agreed.** A page carries it, as `checkedDateTime`, in the form of point 54. It is of the feed at the time of the answer, and is absent until the first check that agreed (CH3 R26).
+- **"What is left open": the reference consumer.** Built by CH3, as code of `Contract.Tests`. It keeps point 23 to the letter, and every contract test that pulls a feed pulls through it (CH3 R34).

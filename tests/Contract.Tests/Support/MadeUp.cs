@@ -12,8 +12,8 @@ public static class MadeUp
     public const string GetPlace = "GET " + Path;
     public const string PostPlace = "POST " + Path;
 
+    /// <summary>What goes under <c>paths</c> of the description.</summary>
     public const string Paths = """
-        paths:
           /v1/accounts/{accountNumber}/things:
             get:
               operationId: getThings
@@ -226,10 +226,11 @@ public static class MadeUp
     public static JsonObject Field(JsonObject description, string schema, string field) =>
         Schema(description, schema)["properties"]![field]!.AsObject();
 
-    /// <summary>Adds the routes, their schemas and their examples to a copy.</summary>
+    /// <summary>Adds the routes, their schemas and their examples to a copy, beside whatever its description holds.</summary>
     public static void AddTo(ContractCopy copy)
     {
-        copy.Replace(ContractCopy.Description, "paths: {}\n", Paths + "\n");
+        var hasPaths = Description.Read(copy.Root, ContractCopy.Description).Json!["paths"] is JsonObject { Count: > 0 };
+        copy.Replace(ContractCopy.Description, hasPaths ? "\npaths:\n" : "\npaths: {}\n", "\npaths:\n" + Paths + "\n");
         copy.Replace(ContractCopy.Description, "\n  schemas:\n", "\n  schemas:\n" + Schemas);
         copy.Write(GetResponseExample, GetResponse);
         copy.Write(PostRequestExample, PostRequest);

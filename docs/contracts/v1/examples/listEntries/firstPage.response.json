@@ -1,0 +1,33 @@
+{
+  "entries": [
+    {
+      "entryId": "bb7d0cf1ee44aca0bcc0f739b77b935f",
+      "direction": "CRDT",
+      "amount": {
+        "amount": "12500.00",
+        "currency": "NZD"
+      },
+      "bookingDate": "2026-11-02",
+      "valueDate": "2026-11-02",
+      "kind": "ordinary"
+    },
+    {
+      "entryId": "6c9b19cb967b563d9d96b341ad4a89a7",
+      "direction": "DBIT",
+      "amount": {
+        "amount": "740.25",
+        "currency": "NZD"
+      },
+      "bookingDate": "2026-11-03",
+      "valueDate": "2026-11-03",
+      "kind": "ordinary"
+    }
+  ],
+  "cursor": "AQAAAAcAAAAAAAAAAjZjOWIxOWNiOTY3YjU2M2Q5ZDk2YjM0MWFkNGE4OWE3",
+  "hasMore": true,
+  "statementBalance": {
+    "amount": "11759.75",
+    "currency": "NZD"
+  },
+  "checkedDateTime": "2026-12-22T03:14:15Z"
+}

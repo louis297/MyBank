@@ -241,7 +241,7 @@ public sealed class ErrorKindAndExampleTests
     public void The_word_fineract_in_the_description_is_a_failure_that_names_the_file_and_the_line()
     {
         using var copy = ContractCopy.Make();
-        copy.Replace(File, "  version: 0.1.0\n", "  version: 0.1.0\n  x-backend: fineract\n");
+        copy.SetDescribedVersion(copy.DescribedVersion + "\n  x-backend: fineract");
         var line = copy.Read(File).Split('\n').ToList().FindIndex(text => text.Contains("fineract", StringComparison.Ordinal)) + 1;
 
         FailureAssert.Has(copy.Check(), File, $"line {line}", "Fineract");

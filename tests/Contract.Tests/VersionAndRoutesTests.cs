@@ -13,13 +13,6 @@ public sealed class VersionAndRoutesTests
         Assert.That(VersionTable.Landed(Root, 1), Is.EqualTo(ContractVersion.Landed));
 
     [Test]
-    public void With_ch1_the_route_table_is_empty_and_the_description_has_no_operation()
-    {
-        Assert.That(RouteTable.Routes, Is.Empty);
-        Assert.That(Operation.All(RealDescription()), Is.Empty);
-    }
-
-    [Test]
     public void The_real_routes_agree_with_the_real_description()
     {
         var landedIsDescribed = VersionTable.Landed(Root, 1) == VersionTable.Described(Root, 1);

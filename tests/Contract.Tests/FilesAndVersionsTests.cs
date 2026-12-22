@@ -70,27 +70,27 @@ public sealed class FilesAndVersionsTests
     public void A_described_version_that_is_not_the_descriptions_is_a_failure_that_names_both()
     {
         using var copy = ContractCopy.Make();
-        copy.SetVersionRow("`0.2.0`", "none");
+        copy.SetVersionRow($"`{copy.NextVersion}`", "none");
 
-        FailureAssert.Has(copy.Check(), ContractCopy.Readme, "0.2.0", "0.1.0");
+        FailureAssert.Has(copy.Check(), ContractCopy.Readme, copy.NextVersion, copy.DescribedVersion);
     }
 
     [Test]
     public void A_changelog_whose_first_heading_is_not_the_described_version_is_a_failure()
     {
         using var copy = ContractCopy.Make();
-        copy.Replace(ContractCopy.Changelog, "## 0.1.0", "## 0.0.9");
+        copy.SetNewestHeading("0.0.9");
 
-        FailureAssert.Has(copy.Check(), ContractCopy.Changelog, "0.0.9", "0.1.0");
+        FailureAssert.Has(copy.Check(), ContractCopy.Changelog, "0.0.9", copy.DescribedVersion);
     }
 
     [Test]
     public void Headings_that_are_not_newest_first_are_a_failure()
     {
         using var copy = ContractCopy.Make();
-        copy.Append(ContractCopy.Changelog, "\n## 0.2.0\n\nBrought by CH3.\n");
+        copy.Append(ContractCopy.Changelog, $"\n## {copy.NextVersion}\n\nBrought by a later item.\n");
 
-        FailureAssert.Has(copy.Check(), ContractCopy.Changelog, "0.2.0", "newest first");
+        FailureAssert.Has(copy.Check(), ContractCopy.Changelog, copy.NextVersion, "newest first");
     }
 
     [TestCase("0.1")]
@@ -108,16 +108,16 @@ public sealed class FilesAndVersionsTests
     public void A_landed_version_above_the_described_one_is_a_failure()
     {
         using var copy = ContractCopy.Make();
-        copy.SetVersionRow("`0.1.0`", "`0.2.0`");
+        copy.SetVersionRow($"`{copy.DescribedVersion}`", $"`{copy.NextVersion}`");
 
-        FailureAssert.Has(copy.Check(), ContractCopy.Readme, "0.2.0", "above");
+        FailureAssert.Has(copy.Check(), ContractCopy.Readme, copy.NextVersion, "above");
     }
 
     [Test]
     public void A_landed_version_with_no_heading_in_the_changelog_is_a_failure()
     {
         using var copy = ContractCopy.Make();
-        copy.SetVersionRow("`0.1.0`", "`0.0.1`");
+        copy.SetVersionRow($"`{copy.DescribedVersion}`", "`0.0.1`");
 
         FailureAssert.Has(copy.Check(), ContractCopy.Readme, "0.0.1", "heading");
     }
@@ -127,7 +127,7 @@ public sealed class FilesAndVersionsTests
     {
         using var copy = ContractCopy.Make();
 
-        copy.SetVersionRow("`0.1.0`", "none");
+        copy.SetVersionRow($"`{copy.DescribedVersion}`", "none");
 
         FailureAssert.None(copy.Check());
     }
@@ -136,7 +136,7 @@ public sealed class FilesAndVersionsTests
     public void A_landed_version_that_is_the_described_one_is_no_failure()
     {
         using var copy = ContractCopy.Make();
-        copy.SetVersionRow("`0.1.0`", "`0.1.0`");
+        copy.SetVersionRow($"`{copy.DescribedVersion}`", $"`{copy.DescribedVersion}`");
 
         FailureAssert.None(copy.Check());
     }
@@ -146,8 +146,8 @@ public sealed class FilesAndVersionsTests
     {
         using var copy = ContractCopy.Make();
         copy.SetVersionRow("`2.0.0`", "none");
-        copy.Replace(ContractCopy.Description, "  version: 0.1.0", "  version: 2.0.0");
-        copy.Replace(ContractCopy.Changelog, "## 0.1.0", "## 2.0.0");
+        copy.SetNewestHeading("2.0.0");
+        copy.SetDescribedVersion("2.0.0");
 
         FailureAssert.Has(copy.Check(), ContractCopy.Readme, "2.0.0", "major");
     }
