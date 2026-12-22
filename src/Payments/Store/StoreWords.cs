@@ -25,6 +25,12 @@ public static class StoreWords
     /// <summary>A clearing booking that the backend has made.</summary>
     public const string Booked = "booked";
 
+    /// <summary>From here on, the states of CH6 R14, of which <see cref="Booked"/> is one. A return debit that a backend is asked for.</summary>
+    public const string Asking = "asking";
+
+    /// <summary>A return debit that the backend refused.</summary>
+    public const string Refused = "refused";
+
     /// <summary>A window that is recorded, and not cut off yet.</summary>
     public const string Requested = "requested";
 

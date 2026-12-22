@@ -9,7 +9,8 @@ using MyBank.Payments.Store;
 namespace MyBank.Payments.Tests.Support;
 
 /// <summary>What the store holds of one inward payment.</summary>
-public sealed record KeptInward(InwardPaymentRecord Record, IReadOnlyList<BookingRecord> Bookings, IReadOnlyList<ClearingBookingRecord> Clearing);
+public sealed record KeptInward(
+    InwardPaymentRecord Record, IReadOnlyList<BookingRecord> Bookings, IReadOnlyList<ClearingBookingRecord> Clearing, RecallRecord? Recall, IReadOnlyList<ReturnDebitRecord> ReturnDebits);
 
 /// <summary>What every test of simulated clearing has, beside what a test of the use cases of CH4 has.</summary>
 public abstract class ClearingFixture : PaymentsFixture
@@ -50,7 +51,12 @@ public abstract class ClearingFixture : PaymentsFixture
         {
             var bookings = await context.Bookings.AsNoTracking().Where(row => row.InwardPaymentId == record.InwardPaymentId).ToListAsync();
             var references = bookings.Select(row => row.BookingReference).ToList();
-            kept.Add(new KeptInward(record, bookings, await context.ClearingBookings.AsNoTracking().Where(row => references.Contains(row.BookingReference)).ToListAsync()));
+            kept.Add(new KeptInward(
+                record,
+                bookings,
+                await context.ClearingBookings.AsNoTracking().Where(row => references.Contains(row.BookingReference)).ToListAsync(),
+                await context.Recalls.AsNoTracking().SingleOrDefaultAsync(row => row.InwardPaymentId == record.InwardPaymentId),
+                await context.ReturnDebits.AsNoTracking().Where(row => row.InwardPaymentId == record.InwardPaymentId).ToListAsync()));
         }
 
         return kept;
