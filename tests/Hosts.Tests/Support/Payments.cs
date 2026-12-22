@@ -22,6 +22,22 @@ internal static class Payments
         await command.ExecuteNonQueryAsync();
     }
 
+    /// <summary>The payment ids of the store.</summary>
+    public static async Task<IReadOnlyList<string>> Ids(TestDatabase database)
+    {
+        await using var connection = new SqlConnection(database.Owner);
+        await connection.OpenAsync();
+        await using var command = new SqlCommand("SELECT PaymentId FROM payments.PaymentInstruction", connection);
+        await using var reader = await command.ExecuteReaderAsync();
+        var ids = new List<string>();
+        while (await reader.ReadAsync())
+        {
+            ids.Add(reader.GetString(0));
+        }
+
+        return ids;
+    }
+
     /// <summary>The answer of an instruction and who wrote it, once there is one, or "no answer" after 30 seconds.</summary>
     public static async Task<string> StateOnceAnswered(TestDatabase database, string paymentId)
     {

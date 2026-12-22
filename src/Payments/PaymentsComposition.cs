@@ -30,6 +30,9 @@ public static class PaymentsComposition
         return services;
     }
 
+    /// <summary>Adds the taking of an instruction (R17 to R22), beside <see cref="AddPayments"/>: what bank-api's payment route hands to.</summary>
+    public static IServiceCollection AddPaymentsTaking(this IServiceCollection services) => services.AddSingleton<InstructionTaking>();
+
     /// <summary>Adds completion (R24), beside <see cref="AddPayments"/>: bank-worker's scheduled work. The host has checked its setting.</summary>
     public static IServiceCollection AddPaymentsCompletion(this IServiceCollection services, IConfiguration configuration)
     {

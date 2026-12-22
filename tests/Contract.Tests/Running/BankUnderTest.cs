@@ -28,6 +28,9 @@ public sealed class BankUnderTest : IAsyncDisposable
     /// <summary>The operationId of the feed route.</summary>
     public const string ListEntries = "listEntries";
 
+    /// <summary>The operationId of the payment route.</summary>
+    public const string SendPaymentInstruction = "sendPaymentInstruction";
+
     private const string EverySecond = "00:00:01";
 
     private static readonly ConcurrentDictionary<string, Lazy<Task<BankUnderTest>>> SharedBanks = new();
@@ -119,6 +122,7 @@ public sealed class BankUnderTest : IAsyncDisposable
     {
         var variables = Variables();
         variables["Channels__Intake__Interval"] = EverySecond;
+        variables["Payments__Completion__Interval"] = EverySecond;
         _worker = HostProcess.Start("bank-worker", HostProcess.FreeLoopbackPort(), variables);
         await IsAlive("bank-worker", _worker);
     }
@@ -154,7 +158,8 @@ public sealed class BankUnderTest : IAsyncDisposable
     }
 
     /// <summary>A reference consumer of an account, with a credential.</summary>
-    public ReferenceConsumer Consumer(string account, string credential = First) => new(request => Send(credential, request, ListEntries), account, Ids);
+    public ReferenceConsumer Consumer(string account, string credential = First) => new(
+        request => Send(credential, request, request.Method == HttpMethod.Post ? SendPaymentInstruction : ListEntries), account, Ids);
 
     /// <summary>
     /// Sends a request with one of the credentials, and passes the response through the check (CH1 R27, CH3 R33). The
@@ -173,6 +178,8 @@ public sealed class BankUnderTest : IAsyncDisposable
         var text = await response.Content.ReadAsStringAsync();
         Assert.That(failures, Is.Empty, $"{request.Method} {request.RequestUri}:\n{string.Join("\n", failures)}\n{text}");
         Assert.That(_secrets.Values.Append(_operatorSecret).Where(secret => text.Contains(secret, StringComparison.Ordinal)), Is.Empty, "a secret in a response");
+        Assert.That(text, Does.Not.Match("MB-[0-9a-f]{32}"), "a booking reference in a response");
+        Assert.That(text, Does.Not.Contain(Backend.Settings["Backend__Name"]).IgnoreCase, "the name of the backend in a response");
         return response;
     }
 

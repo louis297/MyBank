@@ -28,10 +28,13 @@ public interface ITestBackend : IAsyncDisposable
     /// <summary>A new account with no activity, under an account number that no other test has.</summary>
     Task<ITestAccount> NewAccount(string currency = "NZD");
 
-    /// <summary>Hook: every read is unreachable, for every account, until <see cref="ComeBack"/>.</summary>
+    /// <summary>Hook: every read and every booking is unreachable, for every account, until <see cref="ComeBack"/>.</summary>
     Task GoAway();
 
     Task ComeBack();
+
+    /// <summary>Hook (CH4 R52): the next booking that the bank asks for is made, and its answer is lost.</summary>
+    Task LoseTheNextAnswer();
 }
 
 /// <summary>An account of the test backend.</summary>
@@ -52,6 +55,9 @@ public interface ITestAccount
 
     /// <summary>One more item at the end of the activity: the undoing of the movement.</summary>
     Task Undo(BookedMovement movement);
+
+    /// <summary>How many movements the backend holds for the account that the bank asked for (CH4 R52).</summary>
+    Task<int> MovementsAskedFor();
 
     /// <summary>The balance that the backend gives for the account.</summary>
     Task<decimal> Balance();

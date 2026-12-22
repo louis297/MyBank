@@ -1,7 +1,9 @@
+using System.Net;
+
 namespace MyBank.Contract.Tests;
 
 /// <summary>
-/// CH3 R30: the test backend does what its table says, seen through the feed. What /health shows of it is in
+/// CH3 R30 and CH4 R52: the test backend does what its table says, seen through the feed. What /health shows of it is in
 /// <see cref="BankUnderTestTests"/>, and the feed while the backend is away in <see cref="StatementFeedWithoutThemTests"/>.
 /// </summary>
 [TestFixtureSource(typeof(Backends), nameof(Backends.All))]
@@ -35,5 +37,34 @@ public sealed class TestBackendTests(string backend)
         await account.PutRight();
 
         await consumer.PullUntil(_ => consumer.Entries.Count == 1);
+    }
+
+    [Test]
+    public async Task It_counts_the_movements_that_the_bank_asked_for()
+    {
+        var bank = await BankUnderTest.Shared(backend);
+        var (account, consumer) = await PaymentInstructionTests.Funded(bank);
+        Assert.That(await account.MovementsAskedFor(), Is.Zero);
+        var instruction = PaymentInstructionTests.Instruction();
+
+        Assert.That((await consumer.Send(instruction)).Status, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(await account.MovementsAskedFor(), Is.EqualTo(1));
+
+        await consumer.Send(instruction);
+        Assert.That(await account.MovementsAskedFor(), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task With_its_hook_a_booking_is_made_and_its_answer_is_lost()
+    {
+        await using var bank = await BankUnderTest.Start(backend);
+        var (account, consumer) = await PaymentInstructionTests.Funded(bank);
+        await bank.StopWorker();
+        await bank.Backend.LoseTheNextAnswer();
+
+        var sent = await consumer.Send(PaymentInstructionTests.Instruction());
+
+        Assert.That((sent.Status, sent.Kind), Is.EqualTo((HttpStatusCode.ServiceUnavailable, "unavailable")));
+        Assert.That(await account.MovementsAskedFor(), Is.EqualTo(1));
     }
 }
