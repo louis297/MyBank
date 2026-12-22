@@ -6,6 +6,8 @@ namespace MyBank.Channels.Domain;
 /// </summary>
 public sealed record Place
 {
+    public const int EntryIdMaxLength = 35;
+
     private Place(int feedId, long sequenceNumber, string? entryId)
     {
         FeedId = feedId;
@@ -33,5 +35,5 @@ public sealed record Place
 
     /// <summary>The form of an id (ADR 0006 point 50).</summary>
     public static bool IsEntryId(string text) =>
-        text.Length is >= 1 and <= 35 && text.All(character => char.IsAsciiLetterOrDigit(character) || character == '-');
+        text.Length is >= 1 and <= EntryIdMaxLength && text.All(character => char.IsAsciiLetterOrDigit(character) || character == '-');
 }
