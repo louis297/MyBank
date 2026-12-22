@@ -6,6 +6,7 @@ using MyBank.Backends.Port.Domain;
 using MyBank.Channels.Domain;
 using MyBank.Channels.Store;
 using MyBank.Payments;
+using MyBank.Payments.Domain;
 using MyBank.Platform;
 using MyBank.Primitives;
 
@@ -41,8 +42,8 @@ public enum RunEnd
 
 /// <summary>
 /// One run of intake over one feed (CH2 R33, R34 and R40). It opens one connection and takes the feed's application lock
-/// on it, without waiting. It asks the port for the account's activity after the feed's intake position, with no
-/// transaction open, and takes each page in, in one transaction of its own on that connection, until the last page,
+/// on it, without waiting. It asks the port for the account's activity after the feed's intake position, and the payments
+/// module for what it knows of the page's bookings (CH4 R43), with no transaction open, and takes each page in, in one transaction of its own on that connection, until the last page,
 /// whose transaction also makes the backend balance check. A run has no step that undoes anything.
 /// </summary>
 public sealed class IntakeRun(
@@ -55,7 +56,6 @@ public sealed class IntakeRun(
     Func<string>? newEntryId = null)
 {
     private readonly Func<string> _newEntryId = newEntryId ?? EntryIds.New;
-    private readonly IKnownBookings _bookings = bookings;
 
     /// <summary>The name of the application lock of a feed's runs (R33).</summary>
     public static string LockName(int feedId) => string.Create(CultureInfo.InvariantCulture, $"MyBank.Channels.Feed.{feedId}");
@@ -114,7 +114,19 @@ public sealed class IntakeRun(
                         return RunEnd.Fault;
                     }
 
-                    var end = Ended(await held.Run((context, token) => TakeIn(context, feedId, position, found.Page, token), cancellationToken), account);
+                    IReadOnlyDictionary<BookingReference, KnownBooking> known;
+                    try
+                    {
+                        known = await KnownOf(found.Page, cancellationToken);
+                    }
+                    catch (Exception error) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        logger.LogWarning(
+                            error, "The payments module could not say what it knows of the bookings on {Account}. The feed is behind, not stopped.", account.Text);
+                        return RunEnd.PaymentsUnreachable;
+                    }
+
+                    var end = Ended(await held.Run((context, token) => TakeIn(context, feedId, position, found.Page, known, token), cancellationToken), account);
                     if (end != RunEnd.Done || found.Page.IsLast)
                     {
                         return end;
@@ -128,6 +140,25 @@ public sealed class IntakeRun(
             }
         }
     }
+
+    /// <summary>
+    /// What the payments module knows of the booking references that the page's movements carry (CH4 R43), asked in one
+    /// call. A page that carries none asks nothing.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<BookingReference, KnownBooking>> KnownOf(ActivityPage page, CancellationToken cancellationToken)
+    {
+        var references = ReferencesOf(page);
+        if (references.Count == 0)
+        {
+            return PageBookings.None.Known;
+        }
+
+        var known = await bookings.Of(references, cancellationToken);
+        return references.Zip(known).Where(pair => pair.Second is not null).ToDictionary(pair => pair.First, pair => pair.Second!);
+    }
+
+    private static List<BookingReference> ReferencesOf(ActivityPage page) =>
+        [.. page.Items.OfType<Movement>().Select(movement => movement.BookingReference).OfType<BookingReference>().Distinct()];
 
     /// <summary>
     /// The end of a transaction of the run, after it committed, with the alert of what it did to the feed's stop; or
@@ -185,7 +216,8 @@ public sealed class IntakeRun(
         context.Feeds.FromSql($"SELECT * FROM channels.Feed WITH (UPDLOCK) WHERE FeedId = {feedId}").SingleAsync(cancellationToken);
 
     /// <summary>The transaction of one page (R35).</summary>
-    private async Task<Step> TakeIn(ChannelsDbContext context, int feedId, IntakePosition? askedAfter, ActivityPage page, CancellationToken cancellationToken)
+    private async Task<Step> TakeIn(
+        ChannelsDbContext context, int feedId, IntakePosition? askedAfter, ActivityPage page, IReadOnlyDictionary<BookingReference, KnownBooking> known, CancellationToken cancellationToken)
     {
         var feed = await LockedFeed(context, feedId, cancellationToken);
         if (!string.Equals(feed.IntakePosition, askedAfter?.Text, StringComparison.Ordinal))
@@ -196,9 +228,10 @@ public sealed class IntakeRun(
         var ids = page.Items.Select(_ => _newEntryId()).ToList();
         var now = time.GetUtcNow();
         var result = PageIntake.TakeIn(
-            new FeedState(feed.Currency, feed.LastSequenceNumber, feed.LastStatementBalance),
+            new FeedState(AccountNumber.Of(feed.AccountNumber), feed.Currency, feed.LastSequenceNumber, feed.LastStatementBalance),
             page.Items,
             await Known(context, feed, page.Items, cancellationToken),
+            new PageBookings(known, await OnAnEntry(context, page, cancellationToken)),
             ids,
             now);
         if (result is PageIntakeResult.CannotTakeIn refused)
@@ -320,8 +353,26 @@ public sealed class IntakeRun(
                 entry.BookingDate,
                 entry.ValueDate,
                 StoreWords.KindOf(entry.Kind),
+                entry.BookingReference is null ? null : BookingReference.Of(entry.BookingReference),
                 entry.ReturnOf is null ? null : sourceOfReturned.GetValueOrDefault(entry.ReturnOf),
                 undone.Contains(entry.EntryId)));
+    }
+
+    /// <summary>Those of the page's booking references that an entry carries already, of this feed or of another (CH4 R45).</summary>
+    private static async Task<IReadOnlySet<BookingReference>> OnAnEntry(ChannelsDbContext context, ActivityPage page, CancellationToken cancellationToken)
+    {
+        var references = ReferencesOf(page).ConvertAll(reference => reference.Text);
+        if (references.Count == 0)
+        {
+            return PageBookings.None.OnAnEntry;
+        }
+
+        // The second condition names the filter of the index, which SQL Server then knows it can use.
+        var found = await context.StatementEntries.AsNoTracking()
+            .Where(entry => references.Contains(entry.BookingReference!) && entry.BookingReference != null)
+            .Select(entry => entry.BookingReference!)
+            .ToListAsync(cancellationToken);
+        return found.Select(BookingReference.Of).ToHashSet();
     }
 
     private static StatementEntryRecord Record(int feedId, FeedRecord feed, NewEntry entry) => new()
@@ -341,5 +392,10 @@ public sealed class IntakeRun(
         SourceId = entry.Source.Id,
         ReturnOf = entry.ReturnOf,
         AppendedAt = entry.AppendedAt,
+        BookingReference = entry.Payment?.BookingReference.Text,
+        EndToEndId = entry.Payment?.EndToEndId,
+        CounterpartyName = entry.Payment?.Counterparty.Name,
+        CounterpartyAccount = entry.Payment?.Counterparty.Account,
+        Reference = entry.Payment?.Reference,
     };
 }

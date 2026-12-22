@@ -1,4 +1,5 @@
 using MyBank.Backends.Port.Domain;
+using MyBank.Payments.Domain;
 using MyBank.Primitives;
 
 namespace MyBank.Channels.Domain;
@@ -10,13 +11,13 @@ public enum EntryOrigin
     Undoing,
 }
 
-/// <summary>The feed as a page is taken into it: its currency, its last sequence number and its last balance.</summary>
-public sealed record FeedState(Currency Currency, long LastSequenceNumber, Money LastBalance);
+/// <summary>The feed as a page is taken into it: its account, its currency, its last sequence number and its last balance.</summary>
+public sealed record FeedState(AccountNumber Account, Currency Currency, long LastSequenceNumber, Money LastBalance);
 
 /// <summary>
 /// An entry of the feed that the page names by a source reference (CH2 R37 and R38): what it was made from, its content,
 /// for an entry made from an undoing the source reference of the movement it undid, and for an entry made from a
-/// movement whether the feed has undone it.
+/// movement the booking reference it carried, if any (CH4 R34), and whether the feed has undone it.
 /// </summary>
 public sealed record KnownEntry(
     SourceReference Source,
@@ -27,10 +28,24 @@ public sealed record KnownEntry(
     BusinessDate BookingDate,
     BusinessDate ValueDate,
     MovementKind Kind,
+    BookingReference? BookingReference,
     SourceReference? Undoes,
     bool IsUndone);
 
-/// <summary>An entry to append (CH2 R29 to R31, R36 and R37).</summary>
+/// <summary>
+/// The booking references that the page's movements carry (CH4 R43 to R45): for each, what the payments module knows of
+/// the booking, or no such key when it does not know it; and those of them that an entry of any feed carries already.
+/// </summary>
+public sealed record PageBookings(IReadOnlyDictionary<BookingReference, KnownBooking> Known, IReadOnlySet<BookingReference> OnAnEntry)
+{
+    /// <summary>For a page whose movements carry none.</summary>
+    public static readonly PageBookings None = new(new Dictionary<BookingReference, KnownBooking>(), new HashSet<BookingReference>());
+}
+
+/// <summary>What an entry carries of the payment behind it (CH4 R44), copied from what the payments module knew when it was appended.</summary>
+public sealed record EntryPayment(BookingReference BookingReference, string EndToEndId, Counterparty Counterparty, string? Reference);
+
+/// <summary>An entry to append (CH2 R29 to R31, R36 and R37; CH4 R44).</summary>
 public sealed record NewEntry(
     long SequenceNumber,
     string EntryId,
@@ -43,9 +58,10 @@ public sealed record NewEntry(
     MovementKind Kind,
     SourceReference Source,
     string? ReturnOf,
+    EntryPayment? Payment,
     DateTimeOffset AppendedAt);
 
-/// <summary>Why an item cannot be taken in, or a feed stopped (CH2 R39, R40, R42 and R44), as the store writes it.</summary>
+/// <summary>Why an item cannot be taken in, or a feed stopped (CH2 R39, R40, R42 and R44; CH4 R45), as the store writes it.</summary>
 public static class Reasons
 {
     public const string ItemUnreadable = "itemUnreadable";
@@ -55,6 +71,9 @@ public static class Reasons
     public const string ItemUndoneTwice = "itemUndoneTwice";
     public const string ItemChanged = "itemChanged";
     public const string ItemBalanceRange = "itemBalanceRange";
+    public const string ItemBookingUnknown = "itemBookingUnknown";
+    public const string ItemBookingDiffers = "itemBookingDiffers";
+    public const string ItemBookingTwice = "itemBookingTwice";
     public const string BalanceDiffers = "balanceDiffers";
     public const string BalanceCurrency = "balanceCurrency";
     public const string UnknownAccount = "unknownAccount";
@@ -80,15 +99,17 @@ public abstract record PageIntakeResult
 /// </summary>
 public static class PageIntake
 {
-    /// <param name="feed">The feed's currency, last sequence number and last balance.</param>
+    /// <param name="feed">The feed's account, currency, last sequence number and last balance.</param>
     /// <param name="items">The page's items, in its order.</param>
     /// <param name="known">For every source reference the page names, the entry of the feed that carries it, if there is one.</param>
+    /// <param name="bookings">What is known of the booking references that the page's movements carry.</param>
     /// <param name="entryIds">A new entry id for each item, in the same order.</param>
     /// <param name="appendedAt">The system time, the same for every entry of the page.</param>
     public static PageIntakeResult TakeIn(
         FeedState feed,
         IReadOnlyList<ActivityItem> items,
         IReadOnlyDictionary<SourceReference, KnownEntry> known,
+        PageBookings bookings,
         IReadOnlyList<string> entryIds,
         DateTimeOffset appendedAt)
     {
@@ -100,6 +121,9 @@ public static class PageIntake
         var inPage = new Dictionary<SourceReference, KnownEntry>();
         KnownEntry? Find(SourceReference source) =>
             inPage.TryGetValue(source, out var entry) ? entry : known.TryGetValue(source, out entry) ? entry : null;
+
+        // The booking references of this page's entries, beside those of the store.
+        var bookingsInPage = new HashSet<BookingReference>();
 
         for (var at = 0; at < items.Count; at++)
         {
@@ -127,6 +151,19 @@ public static class PageIntake
                         return new PageIntakeResult.CannotTakeIn(Reasons.ItemCurrency, movement.Source, null);
                     }
 
+                    EntryPayment? payment = null;
+                    if (movement.BookingReference is { } reference)
+                    {
+                        if (Refusal(feed, movement, bookings.Known.GetValueOrDefault(reference), bookings.OnAnEntry.Contains(reference) || bookingsInPage.Contains(reference)) is { } bookingRefusal)
+                        {
+                            return new PageIntakeResult.CannotTakeIn(bookingRefusal, movement.Source, null);
+                        }
+
+                        var booking = bookings.Known[reference];
+                        payment = new EntryPayment(reference, booking.EndToEndId, booking.Counterparty, booking.Reference);
+                        bookingsInPage.Add(reference);
+                    }
+
                     if (Next(balance, movement.Direction, movement.Amount) is not { } afterMovement)
                     {
                         return new PageIntakeResult.CannotTakeIn(Reasons.ItemBalanceRange, movement.Source, null);
@@ -135,7 +172,7 @@ public static class PageIntake
                     balance = afterMovement;
                     entry = new NewEntry(
                         sequenceNumber + 1, entryIds[at], EntryOrigin.Movement, movement.Direction, movement.Amount, balance,
-                        movement.BookingDate, movement.ValueDate, movement.Kind, movement.Source, ReturnOf: null, appendedAt);
+                        movement.BookingDate, movement.ValueDate, movement.Kind, movement.Source, ReturnOf: null, payment, appendedAt);
                     break;
                 case Undoing undoing:
                     var undone = Find(undoing.Undoes);
@@ -160,7 +197,7 @@ public static class PageIntake
                     balance = afterUndoing;
                     entry = new NewEntry(
                         sequenceNumber + 1, entryIds[at], EntryOrigin.Undoing, direction, undone.Amount, balance,
-                        undoing.BookingDate, undoing.ValueDate, undone.Kind, undoing.Source, undone.EntryId, appendedAt);
+                        undoing.BookingDate, undoing.ValueDate, undone.Kind, undoing.Source, undone.EntryId, Payment: null, appendedAt);
                     inPage[undone.Source] = undone with { IsUndone = true };
                     break;
                 default:
@@ -171,11 +208,21 @@ public static class PageIntake
             entries.Add(entry);
             inPage[entry.Source] = new KnownEntry(
                 entry.Source, entry.EntryId, entry.MadeFrom, entry.Direction, entry.Amount, entry.BookingDate, entry.ValueDate,
-                entry.Kind, (items[at] as Undoing)?.Undoes, IsUndone: false);
+                entry.Kind, entry.Payment?.BookingReference, (items[at] as Undoing)?.Undoes, IsUndone: false);
         }
 
         return new PageIntakeResult.Taken(entries, sequenceNumber, balance);
     }
+
+    /// <summary>
+    /// Why a movement that carries a booking reference cannot be taken in (CH4 R45), or null: the payments module does
+    /// not know the booking, or knows it for another account, direction or amount, or an entry carries it already.
+    /// </summary>
+    private static string? Refusal(FeedState feed, Movement movement, KnownBooking? booking, bool onAnEntry) =>
+        booking is null ? Reasons.ItemBookingUnknown
+        : booking.Account != feed.Account || booking.Direction != movement.Direction || booking.Amount != movement.Amount ? Reasons.ItemBookingDiffers
+        : onAnEntry ? Reasons.ItemBookingTwice
+        : null;
 
     /// <summary>The balance after an amount in a direction, or null when it is past what money holds (R39).</summary>
     private static Money? Next(Money balance, Direction direction, Money amount) =>
@@ -185,7 +232,8 @@ public static class PageIntake
 
     /// <summary>
     /// Whether an item has the content of the entry that carries its source reference (R38). The content of a movement
-    /// is its direction, amount, booking date, value date and kind; of an undoing, the movement it names and its dates.
+    /// is its direction, amount, booking date, value date, kind and booking reference; of an undoing, the movement it
+    /// names and its dates.
     /// </summary>
     private static bool SameContent(ActivityItem item, KnownEntry entry) => item switch
     {
@@ -194,7 +242,8 @@ public static class PageIntake
             && movement.Amount.Equals(entry.Amount)
             && movement.BookingDate == entry.BookingDate
             && movement.ValueDate == entry.ValueDate
-            && movement.Kind == entry.Kind,
+            && movement.Kind == entry.Kind
+            && movement.BookingReference == entry.BookingReference,
         Undoing undoing => entry.MadeFrom == EntryOrigin.Undoing
             && undoing.Undoes.Equals(entry.Undoes)
             && undoing.BookingDate == entry.BookingDate

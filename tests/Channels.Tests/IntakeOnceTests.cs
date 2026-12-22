@@ -89,7 +89,7 @@ public class IntakeOnceTests
     {
         var again = Movement.Of(Source("1"), direction, Money.Of(amount, Nzd), booked, valued, kind);
 
-        var result = PageIntake.TakeIn(Fed(), [again], Known(Stored("1")), Ids(1), DateTimeOffset.UnixEpoch);
+        var result = PageIntake.TakeIn(Fed(), [again], Known(Stored("1")), PageBookings.None, Ids(1), DateTimeOffset.UnixEpoch);
 
         Assert.That(result, Is.EqualTo(new PageIntakeResult.CannotTakeIn("itemChanged", Source("1"), null)));
     }
@@ -99,7 +99,7 @@ public class IntakeOnceTests
     {
         var again = Movement.Of(Source("1"), Direction.Credit, Money.Of(100.00m, Nzd), Date, Valued, MovementKind.Ordinary);
 
-        var result = PageIntake.TakeIn(Fed(), [again], Known(Stored("1")), Ids(1), DateTimeOffset.UnixEpoch);
+        var result = PageIntake.TakeIn(Fed(), [again], Known(Stored("1")), PageBookings.None, Ids(1), DateTimeOffset.UnixEpoch);
 
         Assert.That(((PageIntakeResult.Taken)result).Entries, Is.Empty);
     }
@@ -110,7 +110,7 @@ public class IntakeOnceTests
         var undoing = Stored("3") with { MadeFrom = EntryOrigin.Undoing, Direction = Direction.Debit, Undoes = Source("1") };
         var again = Undoing.Of(Source("3"), Source("2"), Date, Valued);
 
-        var result = PageIntake.TakeIn(Fed(), [again], Known(Stored("1"), Stored("2"), undoing), Ids(1), DateTimeOffset.UnixEpoch);
+        var result = PageIntake.TakeIn(Fed(), [again], Known(Stored("1"), Stored("2"), undoing), PageBookings.None, Ids(1), DateTimeOffset.UnixEpoch);
 
         Assert.That(result, Is.EqualTo(new PageIntakeResult.CannotTakeIn("itemChanged", Source("3"), null)));
     }
@@ -121,15 +121,15 @@ public class IntakeOnceTests
         var undoing = Stored("3") with { MadeFrom = EntryOrigin.Undoing, Direction = Direction.Debit, Undoes = Source("1") };
         var again = Movement.Of(Source("3"), Direction.Debit, Money.Of(100m, Nzd), Date, Valued, MovementKind.Ordinary);
 
-        var result = PageIntake.TakeIn(Fed(), [again], Known(Stored("1"), undoing), Ids(1), DateTimeOffset.UnixEpoch);
+        var result = PageIntake.TakeIn(Fed(), [again], Known(Stored("1"), undoing), PageBookings.None, Ids(1), DateTimeOffset.UnixEpoch);
 
         Assert.That(result, Is.EqualTo(new PageIntakeResult.CannotTakeIn("itemChanged", Source("3"), null)));
     }
 
-    private static FeedState Fed() => new(Nzd, 1, Money.Of(100m, Nzd));
+    private static FeedState Fed() => new(AccountNumber.Of("99-0001-0000002-000"), Nzd, 1, Money.Of(100m, Nzd));
 
     private static KnownEntry Stored(string id) =>
-        new(Source(id), "e" + id, EntryOrigin.Movement, Direction.Credit, Money.Of(100m, Nzd), Date, Valued, MovementKind.Ordinary, Undoes: null, IsUndone: false);
+        new(Source(id), "e" + id, EntryOrigin.Movement, Direction.Credit, Money.Of(100m, Nzd), Date, Valued, MovementKind.Ordinary, BookingReference: null, Undoes: null, IsUndone: false);
 
     private static Dictionary<SourceReference, KnownEntry> Known(params KnownEntry[] entries) => entries.ToDictionary(entry => entry.Source);
 }
