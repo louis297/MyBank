@@ -22,6 +22,14 @@
     <Using Include="NUnit.Framework" />
   </ItemGroup>
 
+  <!-- What the tests of Channels read the channel store with, and hold to its invariants (CH9, test list of R25). -->
+  <ItemGroup>
+    <Compile Include="../Channels.Tests/Support/Alerts.cs" Link="Support/Channels/Alerts.cs" />
+    <Compile Include="../Channels.Tests/Support/Invariants.cs" Link="Support/Channels/Invariants.cs" />
+    <Compile Include="../Channels.Tests/Support/ListLogger.cs" Link="Support/Channels/ListLogger.cs" />
+    <Compile Include="../Channels.Tests/Support/StoreFixture.cs" Link="Support/Channels/StoreFixture.cs" />
+  </ItemGroup>
+
   <!-- The bodies of Fineract's responses, byte for byte (CH9 R30). -->
   <ItemGroup>
     <None Include="Canned/**/*.json" CopyToOutputDirectory="PreserveNewest" />

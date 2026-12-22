@@ -38,13 +38,13 @@ public abstract class AdapterFixture
     }
 
     /// <summary>
-    /// A stand-in with the product CNZD, whose control account is 3, the account <see cref="Number"/> in NZD, and the
-    /// adapter in front of it.
+    /// A stand-in with the product CNZD, whose control account is 3, one account in NZD, and the adapter in front of it.
+    /// The account is <see cref="Number"/> unless the test gives another.
     /// </summary>
-    private protected async Task<Bank> OpenBank()
+    private protected async Task<Bank> OpenBank(string number = Number)
     {
         var standIn = await StartStandIn();
-        var account = standIn.AddAccount(Number, standIn.AddProduct("CNZD", "NZD", 2, controlAccountId: 3));
+        var account = standIn.AddAccount(number, standIn.AddProduct("CNZD", "NZD", 2, controlAccountId: 3));
         return new Bank(standIn, account, BackendOf(standIn.BaseAddress));
     }
 
