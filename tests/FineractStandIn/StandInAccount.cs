@@ -83,9 +83,11 @@ public sealed class StandInAccount
     }
 
     /// <summary>A deposit. Gives back the id of the transaction, as every method below that books one.</summary>
-    public long Deposit(decimal amount, DateOnly? date = null, bool heldBack = false) => Book(TransactionKind.Deposit, debit: false, amount, date, heldBack);
+    public long Deposit(decimal amount, DateOnly? date = null, bool heldBack = false, string? externalId = null) =>
+        Book(TransactionKind.Deposit, debit: false, amount, date, heldBack, externalId);
 
-    public long Withdraw(decimal amount, DateOnly? date = null, bool heldBack = false) => Book(TransactionKind.Withdrawal, debit: true, amount, date, heldBack);
+    public long Withdraw(decimal amount, DateOnly? date = null, bool heldBack = false, string? externalId = null) =>
+        Book(TransactionKind.Withdrawal, debit: true, amount, date, heldBack, externalId);
 
     /// <summary>An interest posting of the amount the test gives. One of zero has no journal entry (LG6 R19, R41).</summary>
     public long PostInterest(decimal amount, DateOnly? date = null) =>
@@ -158,12 +160,12 @@ public sealed class StandInAccount
     /// Books a transaction with the next id, on the business date, and its entry on the control account with the next
     /// entry id (LG6 R11, R27, R41). With no side there is no entry.
     /// </summary>
-    private long Book(TransactionKind kind, bool? debit, decimal amount, DateOnly? date = null, bool heldBack = false)
+    private long Book(TransactionKind kind, bool? debit, decimal amount, DateOnly? date = null, bool heldBack = false, string? externalId = null)
     {
         lock (_bank.Gate)
         {
             var today = _bank.Today;
-            var transaction = new StandInTransaction(_bank.NextTransactionId++, kind, amount, date ?? today, today, Reversed: false, heldBack);
+            var transaction = new StandInTransaction(_bank.NextTransactionId++, kind, amount, date ?? today, today, Reversed: false, heldBack, externalId);
             _transactions.Add(transaction);
             if (debit is { } side)
             {

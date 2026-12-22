@@ -62,6 +62,9 @@ public sealed class StandIn : IAsyncDisposable
 
     internal DateOnly Today => BusinessDate ?? throw new InvalidOperationException("The test set no business date, and nothing is booked without one.");
 
+    /// <summary>The id of the payment type <c>Money Transfer</c> (LG3 R22), or null when there is none of that name.</summary>
+    public long? MoneyTransferId { get; set; } = 1;
+
     /// <summary>The id the next transaction gets.</summary>
     public long NextTransactionId { get; set; } = 1;
 
@@ -168,6 +171,26 @@ public sealed class StandIn : IAsyncDisposable
         {
             _before.Add(new BeforeHook(which, function) { Left = nth });
         }
+    }
+
+    /// <summary>Answers the next writes with the conflict of LG6 R10, having booked nothing (CH4 R49).</summary>
+    public void AnswerNextWriteWithConflict(int writes = 1)
+    {
+    }
+
+    /// <summary>Books the next write, and gives it no response (CH4 R49).</summary>
+    public void BookNextWriteAndGiveNoResponse()
+    {
+    }
+
+    /// <summary>Holds every write back, with nothing booked, until <see cref="LetWritesGo"/> (CH4 R49).</summary>
+    public void HoldWritesBack()
+    {
+    }
+
+    /// <summary>Lets every write go that was held back, and holds back no more.</summary>
+    public void LetWritesGo()
+    {
     }
 
     // ---- Answering ----

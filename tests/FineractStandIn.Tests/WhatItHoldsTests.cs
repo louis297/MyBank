@@ -201,7 +201,7 @@ public sealed class WhatItHoldsTests
     {
         await using var bank = await Bank.Open();
 
-        var write = await bank.Call.Send($"/savingsaccounts/external-id/{Bank.Number}/transactions?command=deposit", HttpMethod.Post);
+        var write = await bank.Call.Send($"/savingsaccounts/external-id/{Bank.Number}?command=close", HttpMethod.Post);
         var method = await bank.Call.Send("/businessdate", HttpMethod.Post);
         var path = await bank.Call.Send("/clients");
 
