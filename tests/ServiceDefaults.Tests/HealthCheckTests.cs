@@ -130,6 +130,33 @@ public sealed class HealthCheckTests
         Assert.That(body.Checks.TakeLast(2), Is.EqualTo(new[] { ("test:degraded", "degraded"), ("test:unhealthy", "unhealthy") }));
     }
 
+    [Test]
+    public async Task A_field_of_its_own_that_a_check_gives_is_in_its_object_after_the_status_and_in_no_other()
+    {
+        var database = await TestRun.SharedDatabase();
+        var field = new Dictionary<string, object> { ["businessDate"] = "2026-12-06" };
+        await using var program = await SmallProgram.Start(
+            "test-host",
+            Strings(database),
+            builder =>
+            {
+                WithCheck("test:field", HealthCheckResult.Healthy(data: field))(builder);
+                WithCheck("test:degraded", HealthCheckResult.Degraded(data: field))(builder);
+                WithCheck("test:none", HealthCheckResult.Healthy())(builder);
+            });
+
+        using var response = await program.Client.GetAsync("/health");
+
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.That(body.RootElement.GetProperty("checks").EnumerateArray().TakeLast(4).Select(check => check.GetRawText()), Is.EqualTo(new[]
+        {
+            "{\"name\":\"database:payments\",\"status\":\"healthy\"}",
+            "{\"name\":\"test:field\",\"status\":\"healthy\",\"businessDate\":\"2026-12-06\"}",
+            "{\"name\":\"test:degraded\",\"status\":\"degraded\",\"businessDate\":\"2026-12-06\"}",
+            "{\"name\":\"test:none\",\"status\":\"healthy\"}",
+        }));
+    }
+
     private static Action<Microsoft.AspNetCore.Builder.WebApplicationBuilder> WithCheck(string name, HealthCheckResult result) =>
         builder => builder.Services.AddHealthChecks().AddCheck(name, () => result);
 
