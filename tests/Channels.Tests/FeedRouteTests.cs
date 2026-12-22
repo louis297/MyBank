@@ -191,14 +191,14 @@ public class FeedRouteTests
     }
 
     /// <summary>A program that serves the feed route from the store, with one credential of the name.</summary>
-    private static Task<FrameProgram> Program(string channels, string credential)
+    internal static Task<FrameProgram> Program(string channels, string credential)
     {
         var configuration = FrameProgram.Credentials((credential, FrameProgram.Secret));
         configuration["ConnectionStrings:Channels"] = channels;
         return FrameProgram.Start(_ => [FeedRoute.ListEntries], configuration, builder => builder.Services.AddChannelsStore(builder.Configuration));
     }
 
-    private static string Path(string account) => $"/v1/accounts/{account}/entries";
+    internal static string Path(string account) => $"/v1/accounts/{account}/entries";
 
     private static async Task<string> Page(FrameProgram program, string account, string query = "")
     {

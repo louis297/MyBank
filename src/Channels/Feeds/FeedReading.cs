@@ -23,6 +23,9 @@ public abstract record ReadFeedOutcome
 
     /// <summary>The cursor is none that the bank can use for this account (R19).</summary>
     public sealed record UnknownCursor : ReadFeedOutcome;
+
+    /// <summary>The request is at the serving limit of a feed that is stopped (R22). It says not why, and not since when.</summary>
+    public sealed record Stopped : ReadFeedOutcome;
 }
 
 /// <summary>
