@@ -7,8 +7,8 @@ using MyBank.Platform;
 namespace MyBank.Payments;
 
 /// <summary>
-/// Reads what is known of a booking from the payments module's store (CH4 R26), in one statement and with no lock. It
-/// reads the two tables that never change, so it waits for nobody who is at work on an instruction.
+/// Reads what is known of a booking from the payments module's store (CH4 R26, CH5 R22), in one statement and
+/// with no lock. It reads the tables whose rows never change, so it waits for nobody who is at work on a payment.
 /// </summary>
 public sealed class KnownBookings(ModuleContexts<PaymentsDbContext> contexts) : IKnownBookings
 {
@@ -17,21 +17,37 @@ public sealed class KnownBookings(ModuleContexts<PaymentsDbContext> contexts) : 
         ArgumentNullException.ThrowIfNull(references);
         var texts = references.Select(reference => reference.Text).Distinct().ToList();
         await using var context = contexts.Create();
-        var known = await context.Bookings.AsNoTracking()
-            .Where(booking => texts.Contains(booking.BookingReference) && booking.Direction == "debit")
-            .Join(context.Instructions.AsNoTracking(), booking => booking.PaymentId, instruction => instruction.PaymentId, (booking, instruction) => new { booking, instruction })
-            .ToDictionaryAsync(row => row.booking.BookingReference, row => Known(row.booking, row.instruction), StringComparer.Ordinal, cancellationToken);
+        var rows = await context.Bookings.AsNoTracking()
+            .Where(booking => texts.Contains(booking.BookingReference))
+            .Select(booking => new
+            {
+                Booking = booking,
+                Instruction = context.Instructions.SingleOrDefault(instruction => instruction.PaymentId == booking.PaymentId),
+                Inward = context.InwardPayments.SingleOrDefault(inward => inward.InwardPaymentId == booking.InwardPaymentId),
+                Return = context.Returns.SingleOrDefault(back => back.PaymentId == booking.PaymentId),
+                Debit = context.Bookings.Where(debit => debit.PaymentId == booking.PaymentId && debit.Direction == DebitWord).Select(debit => debit.BookingReference).SingleOrDefault(),
+            })
+            .ToListAsync(cancellationToken);
+        var known = rows.ToDictionary(
+            row => row.Booking.BookingReference,
+            row => row.Inward is { } inward ? OfInward(inward)
+                : row.Booking.Direction == DebitWord ? OfDebit(row.Instruction!)
+                : OfReturn(row.Instruction!, row.Debit!, row.Return!),
+            StringComparer.Ordinal);
         return [.. references.Select(reference => known.GetValueOrDefault(reference.Text))];
     }
 
-    private static KnownBooking Known(BookingRecord booking, PaymentInstructionRecord record)
-    {
-        // CH4 records debits alone. The counterparty of a credit is the payer, which CH5 brings.
-        if (StoreWords.DirectionOf(booking.Direction) != Direction.Debit)
-        {
-            throw new InvalidOperationException($"The booking of the payment {booking.PaymentId} is a credit, and nothing is known of whom it is from.");
-        }
+    private static readonly string DebitWord = StoreWords.Of(Direction.Debit);
 
+    private static KnownBooking OfInward(InwardPaymentRecord record)
+    {
+        var payment = record.Content();
+        return new KnownBooking(
+            payment.Account, Direction.Credit, payment.Amount, EndToEndId: null, new Counterparty(payment.Payer.Name, payment.Payer.Account), payment.Reference, Returns: null, ReturnReason: null);
+    }
+
+    private static KnownBooking OfDebit(PaymentInstructionRecord record)
+    {
         var instruction = record.Content();
         return new KnownBooking(
             instruction.Account,
@@ -43,4 +59,8 @@ public sealed class KnownBookings(ModuleContexts<PaymentsDbContext> contexts) : 
             Returns: null,
             ReturnReason: null);
     }
+
+    /// <summary>The credit that sends a payment back: all that is said of its debit, and what it returns and why.</summary>
+    private static KnownBooking OfReturn(PaymentInstructionRecord record, string debit, OutwardReturnRecord back) =>
+        OfDebit(record) with { Direction = Direction.Credit, Returns = BookingReference.Of(debit), ReturnReason = ReturnReason.Of(back.ReturnReason) };
 }
