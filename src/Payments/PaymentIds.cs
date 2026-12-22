@@ -10,8 +10,10 @@ namespace MyBank.Payments;
 public static class PaymentIds
 {
     /// <summary>A payment id: 32 hexadecimal digits in lower case.</summary>
-    public static string NewPaymentId() => string.Empty;
+    public static string NewPaymentId() => SixteenBytes();
 
     /// <summary>A booking reference: <c>MB-</c> and 32 hexadecimal digits in lower case.</summary>
-    public static BookingReference NewBookingReference() => BookingReference.Of("MB-" + new string('0', 32));
+    public static BookingReference NewBookingReference() => BookingReference.Of(BookingReference.Prefix + SixteenBytes());
+
+    private static string SixteenBytes() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
 }

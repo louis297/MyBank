@@ -1,3 +1,4 @@
+using MyBank.Payments.Domain;
 using MyBank.Platform;
 using MyBank.Primitives;
 
@@ -31,6 +32,10 @@ public sealed class PaymentInstructionRecord
     public string? Reference { get; set; }
 
     public DateTimeOffset ReceivedAt { get; set; }
+
+    /// <summary>The instruction as it was received.</summary>
+    public PaymentInstruction Content() =>
+        new(CorporateCustomerId, InstructionId, Backends.Port.Domain.AccountNumber.Of(AccountNumber), Amount, new Payee(PayeeName, PayeeAccount), Reference);
 }
 
 /// <summary>One row of <c>payments.Booking</c>: a booking that a backend is asked to make, never changed.</summary>
