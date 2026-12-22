@@ -282,7 +282,7 @@ public sealed class ReturnTakingTests : GoingBackFixture
         await WriteAnswer(id, "accepted", null);
         await using var context = Contexts.Create();
         await context.States.Where(row => row.PaymentId == id).ExecuteUpdateAsync(set => set.SetProperty(row => row.State, "sent").SetProperty(row => row.WindowNumber, window));
-        Assert.That(await Return(NewRequest(), id), Is.InstanceOf<Clearing.ReturnOutcome.Recorded>());
+        Assert.That(await Return(NewRequest(), id), Is.InstanceOf<MyBank.Payments.Clearing.ReturnOutcome.Recorded>());
         return (await InStore(instruction))!.Bookings.Single(row => row.Direction == "credit").BookingReference;
     }
 }

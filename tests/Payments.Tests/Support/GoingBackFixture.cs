@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using MyBank.Backends.Port;
 using MyBank.Backends.Port.Domain;
+using MyBank.Payments.Clearing;
 using MyBank.Payments.Domain;
 
 namespace MyBank.Payments.Tests.Support;
@@ -41,7 +42,7 @@ public abstract class GoingBackFixture : ClearingFixture
     {
         var content = payment ?? Inward();
         _accounts.Add(content.Account);
-        var id = ((Clearing.InjectOutcome.Recorded)await Inject(NewRequest(), content)).InwardPaymentId;
+        var id = ((InjectOutcome.Recorded)await Inject(NewRequest(), content)).InwardPaymentId;
         var kept = (await InwardInStore(content.Account)).Single(inward => inward.Record.InwardPaymentId == id);
         return new Arrived(id, content, BookingReference.Of(kept.Bookings.Single().BookingReference));
     }
@@ -59,6 +60,11 @@ public abstract class GoingBackFixture : ClearingFixture
     protected Task<TakingOutcome> SendBack(ReturnInstruction instruction, Arrived inward) => SendBack(instruction, inward.Credit);
 
     protected Task<TakingOutcome> SendBack(ReturnInstruction instruction, BookingReference? found) => Returning().Take(instruction, found, CancellationToken.None);
+
+    protected Recalling Recalling(IBackendBooking? backend) => new(Contexts, backend, Time, Meter.Factory, Logger<Recalling>());
+
+    protected Task<RecallOutcome> Recall(RequestId request, string inwardPaymentId, CancellationToken cancellationToken = default) =>
+        Recalling(Backend).Recall(request, inwardPaymentId, Operator, cancellationToken);
 
     protected async Task<KeptInward> InStore(Arrived inward) => (await InwardInStore(inward.Payment.Account)).Single(kept => kept.Record.InwardPaymentId == inward.Id);
 

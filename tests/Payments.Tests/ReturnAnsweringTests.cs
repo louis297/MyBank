@@ -257,6 +257,7 @@ public sealed class ReturnAnsweringTests : GoingBackFixture
         Assert.That((kept.Answers.Count, kept.States.Single().State, kept.ReturnDebits.Single().State, Backend.Held.Count), Is.EqualTo((0, "received", "asking", held)));
         (Backend.Before, Backend.After, Backend.Answer) = (null, null, Booked);
         Assert.That(await SendBack(ReturnFor(inward), inward), Is.EqualTo(Later), "another for the inward payment");
+        Assert.That(await Recall(NewRequest(), inward.Id), Is.EqualTo(new Clearing.RecallOutcome.TryAgainLater()), "a recall of the inward payment");
         Assert.That(await SendBack(instruction, inward), Is.EqualTo(Accepted(kept.Record.PaymentId)));
         Assert.That(Backend.Asked.Select(asked => asked.Reference.Text).Distinct(), Is.EqualTo(new[] { kept.Bookings.Single().BookingReference }));
         Assert.That(Backend.Held, Has.Count.EqualTo(1));

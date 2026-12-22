@@ -67,4 +67,22 @@ public sealed class GoingBackClearingTests : GoingBackFixture
 
         Assert.That(Backend.Asked.Skip(before).Select(booking => booking.Direction), Is.EqualTo(new[] { Direction.Credit }));
     }
+
+    [Test]
+    public async Task An_inward_payment_is_recalled_only_when_its_credit_is_booked_and_a_no_uses_up_no_request_id()
+    {
+        var inward = await Injected();
+        var request = NewRequest();
+        Assert.That(await Recall(request, inward.Id), Is.EqualTo(new RecallOutcome.NotArrived("waiting")));
+        await AskForWindow();
+        Backend.Answer = OutOfReach;
+        var host = await StartClearing();
+        Assert.That(await Recall(request, inward.Id), Is.EqualTo(new RecallOutcome.NotArrived("settling")));
+        Assert.That((await InStore(inward)).Recall, Is.Null);
+
+        Backend.Answer = Booked;
+        await Tick(host);
+
+        Assert.That(await Recall(request, inward.Id), Is.EqualTo(new RecallOutcome.Recalled()));
+    }
 }
