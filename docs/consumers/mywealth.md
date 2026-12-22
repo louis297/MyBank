@@ -3,7 +3,7 @@ title: "Consumer: MyWealth"
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-22
+updated: 2026-12-23
 related:
   - docs/README.md
   - docs/glossary.md
@@ -13,6 +13,7 @@ related:
   - docs/adr/0005-the-channel-layer-owns-its-store.md
   - docs/features/ch3-the-statement-feed.md
   - docs/features/ch4-payment-instructions.md
+  - docs/features/ch5-simulated-clearing.md
 ---
 
 # Consumer: MyWealth
@@ -138,7 +139,7 @@ Where MyWealth's bank port assumes its simulator and differs from ISO 20022 or f
 | Every page carries the balance as at its cursor. | camt.053 is an end-of-day statement with a balance per day; camt.054 has no balance. | **Bank.** The channel store keeps a statement balance for each sequence number, and every page has `statementBalance`, the balance as at the page's new `cursor`, an empty page included (CH3 R20 and R21). |
 | Incremental pull, every minute by default. | An end-of-day statement is not enough. | **Bank.** The statement feed: `GET /v1/accounts/{accountNumber}/entries`, with `cursor` and `limit` (at most 100), in version `0.2.0` of the outward contract. camt.053 is offered separately. |
 | Returning an inward payment gives only the line's id and no payee. MyWealth keeps only a masked payer account. | A pain.001 cannot be built from that; pacs.004 is an interbank message. | **Bank.** The channel API has an operation "return this inward payment", by entry id. |
-| One send call with an immediate answer of accepted or rejected. Later outcomes come only from statement lines. No status query. | pain.002 has no consumer. A payment accepted, then refused in a settlement window without ever being debited, would stay "accepted" in MyWealth for ever. | **Bank.** The call is `POST /v1/accounts/{accountNumber}/payment-instructions`, in version `0.3.0` of the outward contract. Its answer has `paymentId` and `answer`, which is `accepted` or `rejected` (CH4 R2 to R4). An accepted instruction is debited at once, and every accepted instruction ends in a line (ADR 0005 point 48). A clearing failure is a credit line with a return of. |
+| One send call with an immediate answer of accepted or rejected. Later outcomes come only from statement lines. No status query. | pain.002 has no consumer. A payment accepted, then refused in a settlement window without ever being debited, would stay "accepted" in MyWealth for ever. | **Bank.** The call is `POST /v1/accounts/{accountNumber}/payment-instructions`, in version `0.3.0` of the outward contract. Its answer has `paymentId` and `answer`, which is `accepted` or `rejected` (CH4 R2 to R4). An accepted instruction is debited at once, and every accepted instruction ends in a line (ADR 0005 point 48). A clearing failure is a payment that came back after it was debited and sent: a credit line with a `returnOf`, the `endToEndId` of the payment, and a `returnReason`, which is a code of ISO 20022's return reasons (CH5 R4 and R5). |
 | The end-to-end id echoes the instruction id, and MyWealth parses it as a GUID. | The pain `EndToEndId` is at most 35 characters; a GUID with hyphens is 36. | MyWealth's adapter sends the 32-character form without hyphens. **Bank:** echo it unchanged. The debit line carries the instruction id as `endToEndId`, as it came (CH4 R44). An instruction id of 36 characters is refused, with `invalidRequest`. |
 | Only two kinds of line: ordinary and interest. | Once the bank withholds RWT, interest on a trust account brings a tax debit line MyWealth does not know. | Open. Until MyWealth decides, the **bank** pays this product's interest net in one line, or pays none. The contract's `kind` is an open enumeration with `ordinary`, `interest` and `tax`, and says what a client does with a kind it does not know (CH3 R5). |
 | A rejected payment has one of five fixed reasons. | A bank uses ISO reason codes, of which there are many more. The bank writes `rejectionReason` as a code of ISO 20022's status reasons, and so far gives one: `AM04`, the account does not hold the money (CH4 R5). It does not check a payee, so it never rejects for an invalid or a closed account: a payee that cannot be paid shows later as a credit line with a return of. | MyWealth's adapter maps them to the five; unknown ones become "refused". |
@@ -151,7 +152,7 @@ Where MyWealth's bank port assumes its simulator and differs from ISO 20022 or f
 The four that shape the bank's design most:
 
 - **The balance on each page is aligned with the cursor.** An end-of-day statement cannot give that; the channel layer keeps balances by its own sequence.
-- **Every accepted payment ends in a line.** A clearing failure appears as a credit line with a return of.
+- **Every accepted payment ends in a line.** A clearing failure appears as a credit line with a return of and a return reason.
 - **Returning an inward payment is an operation on an entry id**, not an ordinary payment.
 - **Interest on a trust account and RWT**: net, or none, until decided.
 
