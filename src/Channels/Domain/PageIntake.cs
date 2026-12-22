@@ -17,7 +17,8 @@ public sealed record FeedState(AccountNumber Account, Currency Currency, long La
 /// <summary>
 /// An entry of the feed that the page names by a source reference (CH2 R37 and R38): what it was made from, its content,
 /// for an entry made from an undoing the source reference of the movement it undid, and for an entry made from a
-/// movement the booking reference it carried, if any (CH4 R34), and whether the feed has undone it.
+/// movement the booking reference it carried, if any (CH4 R34), and whether an entry made from an undoing returns it: one
+/// made from a movement undoes nothing (CH5 R31).
 /// </summary>
 public sealed record KnownEntry(
     SourceReference Source,
@@ -129,8 +130,10 @@ public static class PageIntake
         KnownEntry? Find(SourceReference source) =>
             inPage.TryGetValue(source, out var entry) ? entry : known.TryGetValue(source, out entry) ? entry : null;
 
-        // The booking references of this page's entries, beside those of the store.
-        var bookingsInPage = new HashSet<BookingReference>();
+        // The booking references of this page's entries, and the entries that carry them, beside those of the store.
+        var bookingsInPage = new Dictionary<BookingReference, ReturnedEntry>();
+        ReturnedEntry? Carrying(BookingReference booking) =>
+            bookingsInPage.TryGetValue(booking, out var entry) ? entry : bookings.Returned.GetValueOrDefault(booking);
 
         for (var at = 0; at < items.Count; at++)
         {
@@ -159,16 +162,29 @@ public static class PageIntake
                     }
 
                     EntryPayment? payment = null;
+                    ReturnedEntry? returned = null;
+                    ReturnReason? returnReason = null;
                     if (movement.BookingReference is { } reference)
                     {
-                        if (Refusal(feed, movement, bookings.Known.GetValueOrDefault(reference), bookings.OnAnEntry.Contains(reference) || bookingsInPage.Contains(reference)) is { } bookingRefusal)
+                        if (Refusal(feed, movement, bookings.Known.GetValueOrDefault(reference), bookings.OnAnEntry.Contains(reference) || bookingsInPage.ContainsKey(reference)) is { } bookingRefusal)
                         {
                             return new PageIntakeResult.CannotTakeIn(bookingRefusal, movement.Source, null);
                         }
 
                         var booking = bookings.Known[reference];
+                        if (booking.Returns is { } returns)
+                        {
+                            // CH5 R29 and R30: the entry that carries what this one returns is there already, and is of the other direction.
+                            returned = Carrying(returns);
+                            returnReason = booking.ReturnReason;
+                            if (returned is null || returned.Direction == movement.Direction)
+                            {
+                                return new PageIntakeResult.CannotTakeIn(Reasons.ItemReturnsUnknown, movement.Source, null);
+                            }
+                        }
+
                         payment = new EntryPayment(reference, booking.EndToEndId, booking.Counterparty, booking.Reference);
-                        bookingsInPage.Add(reference);
+                        bookingsInPage.Add(reference, new ReturnedEntry(entryIds[at], movement.Direction));
                     }
 
                     if (Next(balance, movement.Direction, movement.Amount) is not { } afterMovement)
@@ -179,7 +195,7 @@ public static class PageIntake
                     balance = afterMovement;
                     entry = new NewEntry(
                         sequenceNumber + 1, entryIds[at], EntryOrigin.Movement, movement.Direction, movement.Amount, balance,
-                        movement.BookingDate, movement.ValueDate, movement.Kind, movement.Source, ReturnOf: null, payment, ReturnReason: null, appendedAt);
+                        movement.BookingDate, movement.ValueDate, movement.Kind, movement.Source, returned?.EntryId, payment, returnReason, appendedAt);
                     break;
                 case Undoing undoing:
                     var undone = Find(undoing.Undoes);

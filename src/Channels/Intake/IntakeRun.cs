@@ -231,7 +231,7 @@ public sealed class IntakeRun(
             new FeedState(AccountNumber.Of(feed.AccountNumber), feed.Currency, feed.LastSequenceNumber, feed.LastStatementBalance),
             page.Items,
             await Known(context, feed, page.Items, cancellationToken),
-            new PageBookings(known, await OnAnEntry(context, page, cancellationToken), PageBookings.None.Returned),
+            new PageBookings(known, await OnAnEntry(context, page, cancellationToken), await Returned(context, feedId, known, cancellationToken)),
             ids,
             now);
         if (result is PageIntakeResult.CannotTakeIn refused)
@@ -311,8 +311,8 @@ public sealed class IntakeRun(
 
     /// <summary>
     /// For every source reference the page names, the entry of the feed that carries it: with, for an entry made from
-    /// an undoing, the source reference of the movement it undid, and for an entry made from a movement, whether the
-    /// feed has undone it.
+    /// an undoing, the source reference of the movement it undid, and for an entry made from a movement, whether an entry
+    /// made from an undoing returns it. The entry of a payment that came back returns its debit, and undoes nothing (CH5 R31).
     /// </summary>
     private static async Task<IReadOnlyDictionary<SourceReference, KnownEntry>> Known(
         ChannelsDbContext context, FeedRecord feed, IReadOnlyList<ActivityItem> items, CancellationToken cancellationToken)
@@ -328,14 +328,15 @@ public sealed class IntakeRun(
             .Where(entry => named.Contains(SourceReference.Of(entry.SourceBackend, entry.SourceId)))
             .ToList();
 
+        var undoing = StoreWords.Of(EntryOrigin.Undoing);
         var entryIds = found.Select(entry => entry.EntryId).ToList();
         var undone = (await context.StatementEntries.AsNoTracking()
-                .Where(entry => entry.FeedId == feed.FeedId && entry.ReturnOf != null && entryIds.Contains(entry.ReturnOf))
+                .Where(entry => entry.FeedId == feed.FeedId && entry.MadeFrom == undoing && entry.ReturnOf != null && entryIds.Contains(entry.ReturnOf))
                 .Select(entry => entry.ReturnOf!)
                 .ToListAsync(cancellationToken))
             .ToHashSet(StringComparer.Ordinal);
 
-        var returned = found.Select(entry => entry.ReturnOf).OfType<string>().ToList();
+        var returned = found.Where(entry => entry.MadeFrom == undoing).Select(entry => entry.ReturnOf).OfType<string>().ToList();
         var sourceOfReturned = (await context.StatementEntries.AsNoTracking()
                 .Where(entry => entry.FeedId == feed.FeedId && returned.Contains(entry.EntryId))
                 .Select(entry => new { entry.EntryId, entry.SourceBackend, entry.SourceId })
@@ -373,6 +374,24 @@ public sealed class IntakeRun(
             .Select(entry => entry.BookingReference!)
             .ToListAsync(cancellationToken);
         return found.Select(BookingReference.Of).ToHashSet();
+    }
+
+    /// <summary>For each booking that a booking of the page returns, the entry of this feed that carries it (CH5 R29).</summary>
+    private static async Task<IReadOnlyDictionary<BookingReference, ReturnedEntry>> Returned(
+        ChannelsDbContext context, int feedId, IReadOnlyDictionary<BookingReference, KnownBooking> known, CancellationToken cancellationToken)
+    {
+        var references = known.Values.Select(booking => booking.Returns?.Text).OfType<string>().Distinct().ToList();
+        if (references.Count == 0)
+        {
+            return PageBookings.None.Returned;
+        }
+
+        // The last condition names the filter of the index, as above.
+        var found = await context.StatementEntries.AsNoTracking()
+            .Where(entry => entry.FeedId == feedId && references.Contains(entry.BookingReference!) && entry.BookingReference != null)
+            .Select(entry => new { entry.BookingReference, entry.EntryId, entry.Direction })
+            .ToListAsync(cancellationToken);
+        return found.ToDictionary(entry => BookingReference.Of(entry.BookingReference!), entry => new ReturnedEntry(entry.EntryId, StoreWords.DirectionOf(entry.Direction)));
     }
 
     private static StatementEntryRecord Record(int feedId, FeedRecord feed, NewEntry entry) => new()
