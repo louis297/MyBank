@@ -38,6 +38,22 @@ internal static class StoreFixture
         return await context.CorporateCustomers.AsNoTracking().SingleOrDefaultAsync(customer => customer.CorporateCustomerId == id);
     }
 
+    /// <summary>Makes a corporate customer of the test's own, and gives back its id.</summary>
+    public static async Task<string> MadeCustomer(string connectionString)
+    {
+        var id = CustomerId();
+        await new Customers.CorporateCustomerMaking(Contexts(connectionString), new Microsoft.Extensions.Time.Testing.FakeTimeProvider(Now))
+            .Make(id, "test", CancellationToken.None);
+        return id;
+    }
+
+    /// <summary>To whom a feed is given, or null when it is given to nobody.</summary>
+    public static async Task<CorporateCustomerAccountRecord?> Given(string connectionString, int feedId)
+    {
+        await using var context = Contexts(connectionString).Create();
+        return await context.CorporateCustomerAccounts.AsNoTracking().SingleOrDefaultAsync(given => given.FeedId == feedId);
+    }
+
     /// <summary>Starts a feed for a new account, and gives back its account number and its id.</summary>
     public static async Task<(string Account, int FeedId)> StartedFeed(string connectionString, string currency = "NZD")
     {
