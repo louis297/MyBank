@@ -347,3 +347,10 @@ The [CH5 spec](../features/ch5-simulated-clearing.md) was accepted.
 
 - **Point 16.** Version `0.4.0` adds no route and no field. It says what a client may rely on of two sorts of entry, an inward payment and a payment that came back, and so makes promises about a response stronger. That is a compatible change, and the version is a minor one (CH5 R2).
 - **Point 49.** The return reason is served, from version `0.4.0`: a code of the external code set for return reasons, as an open set. The bank gives six: `AC01`, `AC04`, `AC06`, `AG01`, `MD07` and `MS03` (CH5 R5). It is always there on the entry by which a payment came back, and never on an entry made from an undoing (CH5 R4).
+
+### 2026-12-23: the return of an inward payment
+
+The [CH6 spec](../features/ch6-return-of-an-inward-payment-and-recalls.md) was accepted.
+
+- **Point 48.** A return instruction has two fields, `instructionId` and `returnOf`, and both are the bank's own: ISO 20022 has no message by which a customer returns a payment. Its answer keeps the elements of `pain.002` that the answer to a payment instruction has (CH6 R3 and R4).
+- **Point 49.** From version `0.5.0` a rejection has two more codes of the external code set for status reasons: `AG09`, no inward payment of the account is named, and `FF12`, the inward payment has gone back already (CH6 R4). And there are two more return reasons, on the debit entry of an inward payment that went back: `MS02` when the client sent it back, and `FOCR` when it was recalled. The bank gives these two itself, and takes neither from an operator (CH6 R6).
