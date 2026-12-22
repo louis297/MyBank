@@ -48,6 +48,13 @@ public sealed class Money : IEquatable<Money>, IComparable<Money>
         return true;
     }
 
+    /// <summary>
+    /// Reads the text of an amount of the currency (CH4 R8), or reads none: an optional minus sign, digits with no
+    /// leading zero but a single one before the point, and optionally a point and one digit or more. An amount that is
+    /// finer than its currency is refused, never rounded.
+    /// </summary>
+    public static bool TryRead(string? text, Currency currency, [NotNullWhen(true)] out Money? money) => throw new NotImplementedException();
+
     /// <summary>Zero of the currency.</summary>
     public static Money Zero(Currency currency) => new(0m, currency);
 
