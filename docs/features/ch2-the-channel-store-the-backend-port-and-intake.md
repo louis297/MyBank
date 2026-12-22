@@ -370,6 +370,7 @@ One row for each statement entry. Append-only (R11). The primary key, `PK_Statem
 | `SourceId` | `nvarchar(100)` | No | The backend's id in the source reference. Unique with `FeedId` and `SourceBackend`, `UQ_StatementEntry_Source`. |
 | `ReturnOf` | `nvarchar(35)` | Yes | The entry id of the entry this one returns. `FK_StatementEntry_ReturnOf` points to an entry of the same feed. |
 | `AppendedAt` | `datetimeoffset` | No | The system time at which the entry was appended. It decides nothing. |
+| `BookingReference`, `EndToEndId`, `CounterpartyName`, `CounterpartyAccount`, `Reference` | | Yes | What the entry carries of the payment behind it: [CH4](ch4-payment-instructions.md) R29 and R44. `0005_entry_payment_details.sql` adds them. |
 
 Check constraints keep the three sets of words, an amount above zero, a sequence number from 1, a return of that is not the entry itself, and a return of on every entry made from an undoing.
 

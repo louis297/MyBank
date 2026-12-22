@@ -509,10 +509,14 @@ ALTER TABLE channels.StatementEntry ADD
         BookingReference IS NOT NULL
         OR (EndToEndId IS NULL AND CounterpartyName IS NULL AND Reference IS NULL));
 
+GO
+
 CREATE UNIQUE INDEX IX_StatementEntry_BookingReference
     ON channels.StatementEntry (BookingReference)
     WHERE BookingReference IS NOT NULL;
 ```
+
+The `GO` line is needed: SQL Server reads a whole batch before it runs it, and an index over a column that the same batch adds is refused.
 
 No key of the database ties a state to an answer, or an entry to a booking of the payments module: the first is in two tables of one module, and the second crosses two module schemas (ADR 0001 point 34). The tests assert both. The index of the second script is unique only among the rows that have a booking reference, which a unique constraint cannot say.
 
