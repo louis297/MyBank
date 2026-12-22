@@ -6,7 +6,7 @@ namespace MyBank.Platform;
 
 /// <summary>
 /// Reads every amount of a row back into money of the row's currency (CH2 R7): a stored amount that its currency
-/// cannot hold fails when the row is read.
+/// cannot hold fails when the row is read. An amount that is absent is held to nothing.
 /// </summary>
 internal sealed class AmountCheck : IMaterializationInterceptor
 {
@@ -21,7 +21,11 @@ internal sealed class AmountCheck : IMaterializationInterceptor
                 continue;
             }
 
-            var amount = (decimal)property.GetGetter().GetClrValue(entity)!;
+            if (property.GetGetter().GetClrValue(entity) is not decimal amount)
+            {
+                continue;
+            }
+
             var currency = (Currency)materializationData.EntityType.FindProperty(currencyProperty)!.GetGetter().GetClrValue(entity)!;
             if (!Money.TryOf(amount, currency, out _))
             {
