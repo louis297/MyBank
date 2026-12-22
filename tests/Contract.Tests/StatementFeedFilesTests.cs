@@ -13,15 +13,14 @@ public sealed class StatementFeedFilesTests
         """;
 
     [Test]
-    public void The_described_version_is_0_2_0_and_has_the_one_operation_list_entries()
+    public void The_description_has_the_operation_list_entries()
     {
-        Assert.That(VersionTable.Described(Root, 1), Is.EqualTo("0.2.0"));
-
+        // CH4 R55: it names no version and counts no operation, so a later contract change leaves it standing.
         var operations = Operation.All(Description.Read(Root, ContractPaths.Description(1)).Json!);
 
         Assert.That(
             operations.Select(operation => (operation.OperationId, operation.Place, operation.ResultSchema)),
-            Is.EqualTo(new[] { ("listEntries", "GET /v1/accounts/{accountNumber}/entries", "EntryPage") }));
+            Has.One.EqualTo(("listEntries", "GET /v1/accounts/{accountNumber}/entries", "EntryPage")));
     }
 
     [Test]
