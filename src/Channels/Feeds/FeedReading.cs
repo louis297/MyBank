@@ -45,12 +45,7 @@ public sealed class FeedReading(ModuleContexts<ChannelsDbContext> contexts, ILog
 
         // The first read gives the serving limit and the time of the check as one picture. What the others find at or
         // below that limit can no longer change, so they need no transaction (R24).
-        var found = await (
-                from feedRow in context.Feeds.AsNoTracking()
-                join given in context.CorporateCustomerAccounts on feedRow.FeedId equals given.FeedId
-                where feedRow.AccountNumber == account.Text && given.CorporateCustomerId == caller
-                select feedRow)
-            .SingleOrDefaultAsync(cancellationToken);
+        var found = await AccountReading.FeedOf(context, caller, account, cancellationToken);
         if (found is null)
         {
             return new ReadFeedOutcome.UnknownAccount();

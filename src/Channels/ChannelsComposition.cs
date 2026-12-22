@@ -42,6 +42,7 @@ public static class ChannelsComposition
         services.AddSingleton<FeedStarting>();
         services.AddSingleton<CorporateCustomerMaking>();
         services.AddSingleton<AccountGiving>();
+        services.AddSingleton<AccountReading>();
         services.AddSingleton<FeedReading>();
         services.AddHealthChecks().Add(new HealthCheckRegistration(
             FeedsHealthCheck.Name,

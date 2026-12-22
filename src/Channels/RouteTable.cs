@@ -1,4 +1,5 @@
 using MyBank.Channels.Feeds;
+using MyBank.Channels.Instructions;
 
 namespace MyBank.Channels;
 
@@ -12,5 +13,8 @@ public static class RouteTable
     [
         // CH3 R2: one page of an account's statement feed.
         FeedRoute.ListEntries,
+
+        // CH4 R2: a payment instruction.
+        PaymentRoute.SendPaymentInstruction,
     ];
 }
