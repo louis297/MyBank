@@ -14,8 +14,9 @@ namespace MyBank.Payments;
 public static class PaymentsComposition
 {
     /// <summary>
-    /// Adds the module's store, over the module connection string of Payments; what brings an instruction to its answer,
-    /// with the booking side of the backend that the host gives it, or none (R48); and what is known of a booking (R26).
+    /// Adds the module's store, over the module connection string of Payments; what brings an instruction to its answer, and
+    /// what brings a recall to its outcome (CH6 R24), each with the booking side of the backend that the host gives it, or none
+    /// (R48); and what is known of a booking (R26).
     /// </summary>
     public static IServiceCollection AddPayments(this IServiceCollection services, IConfiguration configuration, Func<IServiceProvider, IBackendBooking>? backend)
     {
@@ -27,6 +28,12 @@ public static class PaymentsComposition
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<IMeterFactory>(),
             provider.GetRequiredService<ILogger<Answering>>()));
+        services.AddSingleton(provider => new Recalling(
+            provider.GetRequiredService<ModuleContexts<PaymentsDbContext>>(),
+            backend?.Invoke(provider),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<IMeterFactory>(),
+            provider.GetRequiredService<ILogger<Recalling>>()));
         services.AddSingleton<IKnownBookings, KnownBookings>();
         return services;
     }

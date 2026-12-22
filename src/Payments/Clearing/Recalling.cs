@@ -117,10 +117,11 @@ public sealed class Recalling
     }
 
     /// <summary>
-    /// Brings a recall that is recorded to its outcome (R24): the one that the store holds, or the one that the backend now
-    /// leads to. One is at work on a recall at a time, and the backend is asked with no transaction open.
+    /// Brings a recall that is recorded to its outcome (R24), for a request and for completion alike: the one that the store
+    /// holds, or the one that the backend now leads to. One is at work on a recall at a time, and the backend is asked with no
+    /// transaction open.
     /// </summary>
-    private async Task<RecallOutcome> Finish(string inwardPaymentId, Answerer answerer, CancellationToken cancellationToken)
+    public async Task<RecallOutcome> Finish(string inwardPaymentId, Answerer answerer, CancellationToken cancellationToken)
     {
         if (_backend is null)
         {

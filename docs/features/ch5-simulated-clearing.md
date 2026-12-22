@@ -316,7 +316,7 @@ Changed (R26). Every row that CH4 wrote keeps its payment id, and has null in th
 |---|---|---|---|
 | `PaymentId` | `nvarchar(35)` | Yes, from CH5 | The instruction the booking is for: its debit, or the credit that sends it back. Null for the booking of an inward payment. |
 | `InwardPaymentId` | `nvarchar(35)` | Yes | The inward payment the booking is for. `FK_Booking_InwardPayment`. `CK_Booking_Payment`: exactly one of the two is there. |
-| `Direction` | `nvarchar(6)` | No | `debit` or `credit`. Unique with each parent that is there, `IX_Booking_PaymentId_Direction` and `IX_Booking_InwardPaymentId_Direction`: an instruction has one debit and one credit at most, and an inward payment has one credit. CH6 writes the debit of an inward payment. From CH6 on the debit of an inward payment is the debit of its recall ([CH6](ch6-return-of-an-inward-payment-and-recalls.md) R31). |
+| `Direction` | `nvarchar(6)` | No | `debit` or `credit`. Unique with each parent that is there, `IX_Booking_PaymentId_Direction` and `IX_Booking_InwardPaymentId_Direction`: an instruction has one debit and one credit at most, and an inward payment has one credit. From CH6 on an inward payment may have a debit too: that of its recall ([CH6](ch6-return-of-an-inward-payment-and-recalls.md) R31). |
 
 The account and the amount of a booking are those of its instruction or of its inward payment. The booking that a credit returns is the debit of the same instruction: the store needs no column for it.
 
