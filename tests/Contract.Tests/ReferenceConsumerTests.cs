@@ -101,7 +101,7 @@ public sealed class ReferenceConsumerTests
     [Test]
     public async Task An_entry_id_that_another_consumer_of_the_run_holds_is_refused()
     {
-        var ids = new RunEntryIds();
+        var ids = new RunIds();
         await new MadeUpBank(Page("one", "10.00", Credit("e1", "10.00"))).Consumer(ids, "99-0001-0000003-000").Pull();
         var consumer = new MadeUpBank(Page("one", "10.00", Credit("e1", "10.00"))).Consumer(ids);
 
@@ -220,7 +220,7 @@ public sealed class ReferenceConsumerTests
 
         public List<string> Asked { get; } = [];
 
-        public ReferenceConsumer Consumer(RunEntryIds? ids = null, string account = Account) => new(Answer, account, ids ?? new RunEntryIds());
+        public ReferenceConsumer Consumer(RunIds? ids = null, string account = Account) => new(Answer, account, ids ?? new RunIds());
 
         /// <summary>A consumer that has pulled so many times, with a limit of 2.</summary>
         public async Task<ReferenceConsumer> ConsumerAfter(int pulls)

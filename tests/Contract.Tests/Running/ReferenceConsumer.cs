@@ -2,25 +2,67 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace MyBank.Contract.Tests;
 
 /// <summary>The reference consumer does not take a page: the bank broke a rule of the feed (CH3 R34). It fails the test.</summary>
 public sealed class PageRefusedException(string message) : Exception(message);
 
-/// <summary>The entry ids that the reference consumers of one run hold, for all accounts of one bank.</summary>
-public sealed class RunEntryIds
+/// <summary>The reference consumer does not take an answer: the bank broke a rule of a payment instruction (CH4 R53). It fails the test.</summary>
+public sealed class AnswerRefusedException(string message) : Exception(message);
+
+/// <summary>The entry ids and the payment ids that the reference consumers of one run hold, for all accounts of one bank.</summary>
+public sealed class RunIds
 {
     private readonly ConcurrentDictionary<string, string> _accounts = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, (string Account, string InstructionId)> _payments = new(StringComparer.Ordinal);
 
     /// <summary>The account whose consumer holds the id, or null.</summary>
     public string? HolderOf(string entryId) => _accounts.GetValueOrDefault(entryId);
 
     public bool TryHold(string entryId, string account) => _accounts.TryAdd(entryId, account);
+
+    /// <summary>Holds the payment id for an instruction. Gives back the instruction it is held for: this one, or another.</summary>
+    public (string Account, string InstructionId) HoldPayment(string paymentId, string account, string instructionId) =>
+        _payments.GetOrAdd(paymentId, (account, instructionId));
 }
 
 /// <summary>The other side of a payment, as an entry gives it.</summary>
 public sealed record ConsumerCounterparty(string Name, string Account);
+
+/// <summary>
+/// A payment instruction as the reference consumer sends it: its id, its amount as it is written, the payee, and the
+/// reference or none.
+/// </summary>
+public sealed record ConsumerInstruction(string InstructionId, string Amount, string Currency, ConsumerCounterparty Payee, string? Reference)
+{
+    /// <summary>The body of the request, by the schema PaymentInstruction of the description.</summary>
+    public byte[] Body()
+    {
+        var json = new JsonObject
+        {
+            ["instructionId"] = InstructionId,
+            ["amount"] = new JsonObject { ["amount"] = Amount, ["currency"] = Currency },
+            ["payee"] = new JsonObject { ["name"] = Payee.Name, ["account"] = Payee.Account },
+        };
+        if (Reference is not null)
+        {
+            json["reference"] = Reference;
+        }
+
+        return JsonSerializer.SerializeToUtf8Bytes(json);
+    }
+}
+
+/// <summary>The answer to an instruction, as it was written.</summary>
+public sealed record ConsumerAnswer(string PaymentId, string Answer, string? RejectionReason);
+
+/// <summary>What sending an instruction got: an answer; an error, with its status and its kind; or a failure.</summary>
+public sealed record Sent(HttpStatusCode? Status, string? Kind, ConsumerAnswer? Answer, string Text)
+{
+    public override string ToString() => $"{(Status is { } status ? (int)status : "no response")} {Text}";
+}
 
 /// <summary>An entry as the reference consumer keeps it: the fields it knows by their names, as they were written.</summary>
 public sealed record ConsumerEntry(
@@ -69,10 +111,15 @@ public sealed record Pulled(HttpStatusCode? Status, string? Kind, ConsumerPage? 
 
 /// <summary>
 /// The reference consumer (CH3 R34): a client that keeps the rules for a client to the letter (ADR 0006 point 23), for
-/// one account. The bank is a function from a request to a response, so a made-up one and a real one look the same.
+/// one account. The bank is a function from a request to a response, so a made-up one and a real one look the same. It
+/// also sends the payment instructions of its account (CH4 R53). One that is told that it only reads knows none of them,
+/// and holds an entry to the rules that need no instruction (CH4 R54).
 /// </summary>
-public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponseMessage>> bank, string account, RunEntryIds ids)
+public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponseMessage>> bank, string account, RunIds ids, bool onlyReads = false)
 {
+    /// <summary>The instructions that the bank may have taken, by their ids, each with its answer once it has one.</summary>
+    private readonly Dictionary<string, (ConsumerInstruction Instruction, ConsumerAnswer? Answer)> _instructions = new(StringComparer.Ordinal);
+
     private readonly List<ConsumerEntry> _entries = [];
 
     /// <summary>Every place it was at, the start first. The last is the one it is at.</summary>
@@ -90,6 +137,32 @@ public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponse
 
     /// <summary>The last page it took, or null before its first.</summary>
     public ConsumerPage? LastPage { get; private set; }
+
+    /// <summary>The answer it holds for an instruction id, or null.</summary>
+    public ConsumerAnswer? AnswerTo(string instructionId) => _instructions.GetValueOrDefault(instructionId).Answer;
+
+    /// <summary>The instruction ids of the accepted instructions that no entry carries yet. A test waits until there is none.</summary>
+    public IReadOnlyList<string> AcceptedWithNoEntry => [];
+
+    /// <summary>
+    /// Sends an instruction for its account, and holds the answer together with the instruction. After an error or a
+    /// failure it holds what it held, and the same instruction can be sent again. The body may be given: the same
+    /// instruction, written another way.
+    /// </summary>
+    public async Task<Sent> Send(ConsumerInstruction instruction, byte[]? body = null)
+    {
+        _ = onlyReads;
+        using var request = new HttpRequestMessage(HttpMethod.Post, Account) { Content = new ByteArrayContent(body ?? instruction.Body()) };
+        try
+        {
+            using var response = await bank(request);
+        }
+        catch (HttpRequestException)
+        {
+        }
+
+        return new Sent(null, null, null, string.Empty);
+    }
 
     /// <summary>
     /// One request with the cursor it holds, or with none at the first. With a page it stores the entries and the new

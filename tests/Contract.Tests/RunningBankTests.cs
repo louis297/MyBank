@@ -20,7 +20,7 @@ public sealed class RunningBankTests
         var accounts = Variable(AccountsVariable, "account numbers that the credential may use, with commas between them");
 
         var check = ResponseCheck.Real();
-        var ids = new RunEntryIds();
+        var ids = new RunIds();
         using var client = new HttpClient { BaseAddress = new Uri(address) };
         foreach (var account in accounts.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
         {

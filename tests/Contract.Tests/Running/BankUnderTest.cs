@@ -52,8 +52,8 @@ public sealed class BankUnderTest : IAsyncDisposable
 
     public HostProcess Worker => _worker ?? throw new InvalidOperationException("bank-worker is stopped.");
 
-    /// <summary>The entry ids that the reference consumers of this bank hold.</summary>
-    public RunEntryIds Ids { get; } = new();
+    /// <summary>The entry ids and the payment ids that the reference consumers of this bank hold.</summary>
+    public RunIds Ids { get; } = new();
 
     /// <summary>
     /// The one bank under test of a backend that the tests share. Each test uses accounts of its own, and none stops a
