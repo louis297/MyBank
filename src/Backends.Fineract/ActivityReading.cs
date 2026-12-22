@@ -4,10 +4,12 @@ using MyBank.Primitives;
 namespace MyBank.Backends.Fineract;
 
 /// <summary>Makes a page of the port from an account's journal (CH9 R14 and R20 to R23).</summary>
-internal sealed class ActivityReading(FineractReads reads)
+internal sealed class ActivityReading(FineractReads reads, Action<string> warn)
 {
     /// <summary>How often one call reads the end of the journal before it gives up on a picture that holds still (R23).</summary>
     private const int MostTries = 3;
+
+    private readonly Action<string> _warn = warn;
 
     public async Task<ActivityAnswer> After(AccountNumber number, JournalPosition? position, CancellationToken cancellationToken)
     {

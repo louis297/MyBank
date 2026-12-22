@@ -21,6 +21,9 @@ public abstract class AdapterFixture
 
     private protected CannedHandler Handler { get; } = new();
 
+    /// <summary>What the adapter handed the host for its log.</summary>
+    protected List<string> Warnings { get; } = [];
+
     protected FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 22, 9, 0, 0, TimeSpan.Zero));
 
     protected static FineractSettings SettingsOf(Uri address) => new(address, Tenant, User, Password);
@@ -52,10 +55,10 @@ public abstract class AdapterFixture
     private protected FineractClient ClientOf(Uri address) => Keep(new FineractClient(SettingsOf(address), FineractClient.Sockets(), Time, FineractClient.DefaultLimit));
 
     /// <summary>The adapter, answered with the canned responses of <see cref="Handler"/>.</summary>
-    protected FineractBackend CannedBackend() => Keep(new FineractBackend(SettingsOf(new Uri("http://fineract.test/api/v1")), Time, Handler, FineractClient.DefaultLimit));
+    protected FineractBackend CannedBackend() => Keep(new FineractBackend(SettingsOf(new Uri("http://fineract.test/api/v1")), Time, Warnings.Add, Handler, FineractClient.DefaultLimit));
 
     /// <summary>The adapter of an address, over sockets, as a host makes it.</summary>
-    protected FineractBackend BackendOf(Uri address) => Keep(new FineractBackend(SettingsOf(address), Time));
+    protected FineractBackend BackendOf(Uri address) => Keep(new FineractBackend(SettingsOf(address), Time, Warnings.Add));
 
     protected T Keep<T>(T disposable)
         where T : IDisposable

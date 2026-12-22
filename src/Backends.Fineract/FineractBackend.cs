@@ -17,16 +17,19 @@ public sealed class FineractBackend : IBackendActivity, IBackendBusinessDate, ID
     private readonly FineractReads _reads;
     private readonly ActivityReading _activity;
 
-    public FineractBackend(FineractSettings settings, TimeProvider time)
-        : this(settings, time, FineractClient.Sockets(), FineractClient.DefaultLimit)
+    /// <param name="settings">Where Fineract is, and as whom it is read.</param>
+    /// <param name="time">The clock that the time limit of a request is measured by (R9).</param>
+    /// <param name="warn">Writes a line to the host's log at level Warning: what the adapter has to say to a person (R5, R22).</param>
+    public FineractBackend(FineractSettings settings, TimeProvider time, Action<string> warn)
+        : this(settings, time, warn, FineractClient.Sockets(), FineractClient.DefaultLimit)
     {
     }
 
-    internal FineractBackend(FineractSettings settings, TimeProvider time, HttpMessageHandler handler, TimeSpan limit)
+    internal FineractBackend(FineractSettings settings, TimeProvider time, Action<string> warn, HttpMessageHandler handler, TimeSpan limit)
     {
         _client = new FineractClient(settings, handler, time, limit);
         _reads = new FineractReads(_client);
-        _activity = new ActivityReading(_reads);
+        _activity = new ActivityReading(_reads, warn);
     }
 
     public string Name => BackendName;
