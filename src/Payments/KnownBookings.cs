@@ -18,7 +18,7 @@ public sealed class KnownBookings(ModuleContexts<PaymentsDbContext> contexts) : 
         var texts = references.Select(reference => reference.Text).Distinct().ToList();
         await using var context = contexts.Create();
         var known = await context.Bookings.AsNoTracking()
-            .Where(booking => texts.Contains(booking.BookingReference))
+            .Where(booking => texts.Contains(booking.BookingReference) && booking.Direction == "debit")
             .Join(context.Instructions.AsNoTracking(), booking => booking.PaymentId, instruction => instruction.PaymentId, (booking, instruction) => new { booking, instruction })
             .ToDictionaryAsync(row => row.booking.BookingReference, row => Known(row.booking, row.instruction), StringComparer.Ordinal, cancellationToken);
         return [.. references.Select(reference => known.GetValueOrDefault(reference.Text))];
@@ -40,6 +40,7 @@ public sealed class KnownBookings(ModuleContexts<PaymentsDbContext> contexts) : 
             instruction.InstructionId,
             new Counterparty(instruction.Payee.Name, instruction.Payee.Account),
             instruction.Reference,
-            Returns: null);
+            Returns: null,
+            ReturnReason: null);
     }
 }

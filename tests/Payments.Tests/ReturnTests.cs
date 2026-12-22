@@ -195,28 +195,9 @@ public sealed class ReturnTests : ClearingFixture
         Assert.That(await Take(instruction), Is.EqualTo(new TakingOutcome.Answered(paymentId, new PaymentAnswer.Accepted())));
     }
 
-    /// <summary>An instruction that a window has sent: its payment id, the window, and the host, which goes on.</summary>
-    private async Task<(string PaymentId, int Window, PaymentsHost Host)> Sent()
-    {
-        await Take(Instruction());
-        var number = await AskForWindow();
-        var host = await StartClearing();
-        var kept = await TheOne();
-        Assert.That(kept.States.Single().State, Is.EqualTo("sent"));
-        return (kept.Record.PaymentId, number, host);
-    }
-
     private async Task<List<OutwardReturnRecord>> Returns()
     {
         await using var context = Contexts.Create();
         return await context.Returns.AsNoTracking().ToListAsync();
-    }
-
-    /// <summary>The credit that sends the one instruction back, and its clearing booking.</summary>
-    private async Task<(BookingRecord Booking, ClearingBookingRecord Clearing)> Credit()
-    {
-        var booking = (await TheOne()).Bookings.Single(row => row.Direction == "credit");
-        await using var context = Contexts.Create();
-        return (booking, await context.ClearingBookings.AsNoTracking().SingleAsync(row => row.BookingReference == booking.BookingReference));
     }
 }

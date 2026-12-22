@@ -89,5 +89,6 @@ public sealed class KnownBookingsTests : PaymentsFixture
         instruction.InstructionId,
         new Counterparty("Harbour Supplies Ltd", "06-0501-0987654-001"),
         instruction.Reference,
-        Returns: null);
+        Returns: null,
+        ReturnReason: null);
 }

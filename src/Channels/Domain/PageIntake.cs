@@ -43,7 +43,7 @@ public sealed record PageBookings(IReadOnlyDictionary<BookingReference, KnownBoo
 }
 
 /// <summary>What an entry carries of the payment behind it (CH4 R44), copied from what the payments module knew when it was appended.</summary>
-public sealed record EntryPayment(BookingReference BookingReference, string EndToEndId, Counterparty Counterparty, string? Reference);
+public sealed record EntryPayment(BookingReference BookingReference, string? EndToEndId, Counterparty Counterparty, string? Reference);
 
 /// <summary>An entry to append (CH2 R29 to R31, R36 and R37; CH4 R44).</summary>
 public sealed record NewEntry(

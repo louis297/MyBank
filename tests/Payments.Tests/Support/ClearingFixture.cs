@@ -84,6 +84,25 @@ public abstract class ClearingFixture : PaymentsFixture
     /// <summary>The credits that the backend was asked for, in order.</summary>
     protected IReadOnlyList<BookingRequest> CreditsAsked => [.. Backend.Asked.Where(asked => asked.Direction == Direction.Credit)];
 
+    /// <summary>An instruction that a window has sent: its payment id, the window, and the host, which goes on.</summary>
+    protected async Task<(string PaymentId, int Window, PaymentsHost Host)> Sent()
+    {
+        await Take(Instruction());
+        var number = await AskForWindow();
+        var host = await StartClearing();
+        var kept = await TheOne();
+        Assert.That(kept.States.Single().State, Is.EqualTo("sent"));
+        return (kept.Record.PaymentId, number, host);
+    }
+
+    /// <summary>The credit that sends the one instruction back, and its clearing booking.</summary>
+    protected async Task<(BookingRecord Booking, ClearingBookingRecord Clearing)> Credit()
+    {
+        var booking = (await TheOne()).Bookings.Single(row => row.Direction == "credit");
+        await using var context = Contexts.Create();
+        return (booking, await context.ClearingBookings.AsNoTracking().SingleAsync(row => row.BookingReference == booking.BookingReference));
+    }
+
     /// <summary>The state of the one clearing booking of an inward payment, and its window.</summary>
     protected async Task<(string State, int? Window)> ClearingOf(InwardPayment payment)
     {
