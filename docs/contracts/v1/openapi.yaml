@@ -2,16 +2,17 @@ openapi: 3.1.1
 info:
   title: MyBank outward contract
   summary: What a corporate customer's system can ask of the bank, and what it gets back.
-  version: 0.3.0
+  version: 0.4.0
   description: |
     This document describes major version 1 of the bank's outward contract. It is written by hand,
     before the code, and it is the bank's word: where the bank and this document disagree, the bank
     is wrong.
 
-    Version 0.3.0 has two routes: the statement feed of an account, and the route that takes a
+    Version 0.4.0 has two routes: the statement feed of an account, and the route that takes a
     payment instruction. The rest of this text says what every route shares: how the version is
     told, how a credential is presented, what a result and an error are, and how values are
-    written. The feed and payment instructions each have a section of their own below.
+    written. The feed, payment instructions, and the payments that show in a feed each have a
+    section of their own below.
 
     ## Versions
 
@@ -226,6 +227,48 @@ info:
     | Code | When |
     |---|---|
     | `AM04` | The account does not hold the money. |
+
+    ## Payments in the feed
+
+    Money moves between this bank and other banks in settlement windows: moments at which what
+    was paid out leaves the bank, and what was paid in arrives. So an entry of the two sorts
+    below comes some time after what caused it, and no request of a client makes it come
+    sooner.
+
+    **An inward payment** is money that someone paid into the account from elsewhere.
+
+    - It is a credit entry with no `returnOf`.
+    - `counterparty` is the payer, by the name and the account that came with the payment.
+      `reference` is the text that came with it, when there was one. The bank checks neither
+      and changes neither.
+    - It has no `endToEndId`. That field is only for an instruction of the client's own.
+
+    **A payment that came back.** A payment that the bank accepted may come back from the
+    payee's bank, which could not or would not pay the payee.
+
+    - It is a credit entry whose `returnOf` is the `entryId` of the payment's debit entry.
+    - It has the amount of that debit entry, and its `endToEndId`, its `counterparty` and its
+      `reference`: the instruction id, the payee and the text of the instruction.
+    - It has `returnReason`, which says why the payment came back.
+    - A payment comes back in whole, and at most once.
+    - A debit entry says that the money has left the account. It does not say that the payee
+      has it. The bank sets no time after which a payment can no longer come back.
+
+    **An entry that the bank took back** is something else: an entry with a `returnOf` and no
+    `returnReason`. The bank adds one when it takes an entry of its own back, as the section
+    on the feed says. It may name the debit entry of a payment, too.
+
+    **Reasons of a return.** `returnReason` is a code of ISO 20022's external code set for
+    return reasons, as ISO writes it. The bank gives these today, and the list grows:
+
+    | Code | When |
+    |---|---|
+    | `AC01` | The payee's account number is wrong, or there is no such account. |
+    | `AC04` | The payee's account is closed. |
+    | `AC06` | The payee's account is blocked. |
+    | `AG01` | The payee's account may not take such a payment. |
+    | `MD07` | The payee has died. |
+    | `MS03` | The payee's bank gave no reason. |
 security:
   - standIn: []
 paths:
@@ -626,7 +669,8 @@ components:
         endToEndId:
           description: |
             On an entry that a payment instruction of the account's customer led to, the
-            instruction id as the client sent it, unchanged. Absent on every other entry.
+            instruction id as the client sent it, unchanged: on the debit entry of the payment,
+            and on the credit entry by which the payment came back. Absent on every other entry.
           x-origin: iso20022
           x-iso20022:
             - message: camt.053.001.08
@@ -635,7 +679,8 @@ components:
         counterparty:
           description: |
             The other side of the payment: the payer on a credit entry, the payee on a debit
-            entry. Absent when the bank does not know one.
+            entry. On the credit entry by which a payment came back, the payee of that payment.
+            Absent when the bank does not know one.
           x-origin: iso20022
           x-iso20022:
             - message: camt.053.001.08
@@ -664,8 +709,9 @@ components:
           description: |
             Why a payment came back: a code of ISO 20022's external code set for return reasons,
             as ISO writes it. The set gains codes, and a client that does not know one treats
-            the entry as a return for a reason it does not know. Absent on an entry with no
-            `returnOf`, and on one by which the bank took an entry of its own back.
+            the entry as a return for a reason it does not know. Always there on the entry by
+            which a payment came back. Absent on an entry with no `returnOf`, and on one by which
+            the bank took an entry of its own back.
           x-origin: iso20022
           x-iso20022:
             - message: camt.053.001.08

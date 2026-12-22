@@ -47,7 +47,7 @@ public sealed record OperatorRequest(
     IReadOnlyDictionary<string, string> Values,
     IServiceProvider Services);
 
-/// <summary>What an operator route gives back (CH2 R61): a result, invalidRequest with a detail, or "try again later".</summary>
+/// <summary>What an operator route gives back (CH2 R61): a result, invalidRequest with a detail, "request id reused", or "try again later".</summary>
 public abstract record OperatorAnswer
 {
     private OperatorAnswer()
@@ -59,6 +59,9 @@ public abstract record OperatorAnswer
 
     /// <summary>A value outside its form: <c>400</c>, <c>invalidRequest</c>, with the detail.</summary>
     public sealed record Invalid(string Detail) : OperatorAnswer;
+
+    /// <summary>The request id was used with other content (CH5 R24): <c>409</c>, <c>requestIdReused</c>, with no detail.</summary>
+    public sealed record RequestIdReused : OperatorAnswer;
 
     /// <summary>The use case gave "try again later" (R9): <c>503</c>, <c>unavailable</c>.</summary>
     public sealed record TryAgainLater : OperatorAnswer;

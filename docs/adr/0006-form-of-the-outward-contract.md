@@ -3,7 +3,7 @@ title: Form of the outward contract
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-22
+updated: 2026-12-23
 related:
   - docs/README.md
   - docs/glossary.md
@@ -340,3 +340,10 @@ The [CH4 spec](../features/ch4-payment-instructions.md) was accepted.
 - **Point 43.** The kinds `instructionIdReused` and `unavailable`, and the statuses `413` and `415` of `invalidRequest`, are first served by the route that takes a payment instruction (CH4 R9 and R13). An amount in another currency than the account's is `invalidRequest`, and leaves no record (CH4 R12).
 - **Point 49.** The reason of a rejection is the third field that holds ISO's codes: a code of the external code set for status reasons, as an open set. CH4 gives `AM04` (CH4 R5). The answer itself, `accepted` or `rejected`, holds the bank's own words, as point 59 writes them: no code of ISO's transaction status means that the account has been debited (CH4 R4).
 - **Point 50.** A payment id takes its meaning from ISO's account servicer reference, in `pain.002.001.10` (CH4 R4).
+
+### 2026-12-23: simulated clearing
+
+The [CH5 spec](../features/ch5-simulated-clearing.md) was accepted.
+
+- **Point 16.** Version `0.4.0` adds no route and no field. It says what a client may rely on of two sorts of entry, an inward payment and a payment that came back, and so makes promises about a response stronger. That is a compatible change, and the version is a minor one (CH5 R2).
+- **Point 49.** The return reason is served, from version `0.4.0`: a code of the external code set for return reasons, as an open set. The bank gives six: `AC01`, `AC04`, `AC06`, `AG01`, `MD07` and `MS03` (CH5 R5). It is always there on the entry by which a payment came back, and never on an entry made from an undoing (CH5 R4).

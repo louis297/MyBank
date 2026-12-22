@@ -3,6 +3,7 @@ using MyBank.Channels;
 using MyBank.Channels.Backend;
 using MyBank.Channels.Intake;
 using MyBank.Payments;
+using MyBank.Payments.Clearing;
 using MyBank.Payments.Completion;
 using MyBank.SchemaApplicator;
 using MyBank.ServiceDefaults;
@@ -11,8 +12,8 @@ using MyBank.ServiceDefaults;
 const string name = "bank-worker";
 
 // CH2 R48 and R49: bank-worker composes the work of Channels: the store, intake and the check channels:feeds. It
-// maps no route of Channels. CH4 R47: it also composes the store of Payments and completion. With no backend neither
-// intake nor completion runs a tick, and there is no backend watch.
+// maps no route of Channels. CH4 R47 and CH5 R33: it also composes the store of Payments, completion and clearing. With no
+// backend none of the three runs a tick, and there is no backend watch.
 var channels = new HostComposition(
     builder =>
     {
@@ -46,17 +47,21 @@ var channels = new HostComposition(
             builder.Configuration,
             HasBackend(builder.Configuration) ? provider => provider.GetRequiredService<FineractBackend>() : null);
         builder.Services.AddPaymentsCompletion(builder.Configuration);
+        builder.Services.AddPaymentsClearing(
+            builder.Configuration,
+            HasBackend(builder.Configuration) ? provider => provider.GetRequiredService<FineractBackend>() : null);
     },
     // The backend is made as the host composes, and says which it is and where.
     app => app.Services.GetService<FineractBackend>());
 
 return await BankHost.RunAsync(args, name, async (configuration, cancellationToken) =>
 {
-    // CH2 R50, CH4 R47, and CH9 R2 and R27: settings that are wrong are configuration that is wrong, found before anything is connected.
+    // CH2 R50, CH4 R47, CH5 R33, and CH9 R2 and R27: settings that are wrong are configuration that is wrong, found before anything is connected.
     var problems = BackendProblems(configuration)
         .Concat(BackendWatchSettings.Check(configuration))
         .Concat(IntakeSettings.Check(configuration))
         .Concat(CompletionSettings.Check(configuration))
+        .Concat(ClearingSettings.Check(configuration))
         .ToList();
     if (problems.Count > 0)
     {

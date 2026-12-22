@@ -1,5 +1,6 @@
 using MyBank.Backends.Port.Domain;
 using MyBank.Channels.Domain;
+using MyBank.Payments.Domain;
 using MyBank.Primitives;
 
 namespace MyBank.Channels.Tests;
@@ -81,6 +82,34 @@ public class PageIntakeTests
         Assert.That(taken.Entries, Is.Empty);
         Assert.That(taken.LastSequenceNumber, Is.EqualTo(3));
         Assert.That(taken.LastBalance, Is.EqualTo(Money.Of(75.50m, nzd)));
+    }
+
+    /// <summary>CH5 R30: what a booking returns is on an entry of the other direction.</summary>
+    [TestCase(Direction.Debit, true)]
+    [TestCase(Direction.Credit, false)]
+    public void A_booking_returns_an_entry_of_the_other_direction_and_none_of_its_own(Direction direction, bool isTaken)
+    {
+        var nzd = Currency.FromCode("NZD");
+        var (debit, credit) = (BookingReference.Of("MB-" + new string('1', 32)), BookingReference.Of("MB-" + new string('2', 32)));
+        var known = new KnownBooking(
+            Account, Direction.Credit, Money.Of(600m, nzd), "pay-1", new Counterparty("Harbour Supplies Ltd", "06-0501-0987654-001"), Reference: null, debit, ReturnReason.Of("AC04"));
+        var bookings = new PageBookings(
+            new Dictionary<BookingReference, KnownBooking> { [credit] = known },
+            new HashSet<BookingReference>(),
+            new Dictionary<BookingReference, ReturnedEntry> { [debit] = new("the-first", direction) });
+        var movement = Movement.Of(Source("2"), Direction.Credit, Money.Of(600m, nzd), Booked, Valued, MovementKind.Ordinary, credit);
+
+        var result = PageIntake.TakeIn(new FeedState(Account, nzd, 1, Money.Zero(nzd)), [movement], new Dictionary<SourceReference, KnownEntry>(), bookings, Ids(1), At);
+
+        if (isTaken)
+        {
+            var entry = ((PageIntakeResult.Taken)result).Entries.Single();
+            Assert.That((entry.ReturnOf, entry.ReturnReason?.Code), Is.EqualTo(("the-first", "AC04")));
+        }
+        else
+        {
+            Assert.That(result, Is.EqualTo(new PageIntakeResult.CannotTakeIn("itemReturnsUnknown", Source("2"), null)));
+        }
     }
 
     internal static SourceReference Source(string id) => SourceReference.Of("canned", id);

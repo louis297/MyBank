@@ -69,6 +69,33 @@ public class EntryPaymentDetailsTests
         Assert.That(await ErrorOf(store, $"UPDATE channels.StatementEntry SET EndToEndId = N'pay-2' WHERE FeedId = {feedId}"), Is.EqualTo(PermissionDenied));
     }
 
+    /// <summary>CH5 R28: a return reason is on the entry of a credit that sends a payment back, and on no other.</summary>
+    [Test]
+    public async Task A_return_reason_is_on_an_entry_of_a_movement_with_a_booking_reference_that_returns_another()
+    {
+        var store = (await TestRun.SharedDatabase()).Channels;
+        var (_, feedId) = await StartedFeed(store);
+        Assert.That(await ErrorOf(store, Entry(feedId, 1, Reference(), "pay-1")), Is.Null);
+        var debit = (await Entries(store, feedId)).Single().EntryId;
+
+        Assert.That(await ErrorOf(store, Credit(feedId, 2, "movement", debit, Reference(), "AC04")), Is.Null);
+        Assert.That((await Entries(store, feedId)).Select(entry => (entry.ReturnOf, entry.ReturnReason)), Is.EqualTo(new[] { (null, null), ((string?)debit, (string?)"AC04") }));
+
+        Assert.Multiple(async () =>
+        {
+            Assert.That(await ErrorOf(store, Credit(feedId, 3, "movement", returnOf: null, Reference(), "AC04")), Is.EqualTo(ConstraintBroken), "it returns none");
+            Assert.That(await ErrorOf(store, Credit(feedId, 4, "movement", debit, bookingReference: null, "AC04")), Is.EqualTo(ConstraintBroken), "it has no booking reference");
+            Assert.That(await ErrorOf(store, Credit(feedId, 5, "undoing", debit, Reference(), "AC04")), Is.EqualTo(ConstraintBroken), "it is made from an undoing");
+            Assert.That(await ErrorOf(store, Credit(feedId, 6, "movement", debit, Reference(), "")), Is.EqualTo(ConstraintBroken), "it is empty");
+        });
+    }
+
+    private static string Credit(int feedId, int number, string madeFrom, string? returnOf, string? bookingReference, string returnReason) =>
+        "INSERT INTO channels.StatementEntry (FeedId, SequenceNumber, EntryId, MadeFrom, Direction, Amount, Currency, StatementBalance, BookingDate, ValueDate, Kind, SourceBackend, SourceId, AppendedAt, "
+        + "ReturnOf, BookingReference, ReturnReason) "
+        + $"VALUES ({feedId}, {number}, N'{RandomNumberGenerator.GetHexString(32, lowercase: true)}', N'{madeFrom}', N'credit', 600.00, 'NZD', 0.00, '2026-12-06', '2026-12-06', N'ordinary', N'canned', N'S{number}', '2026-12-22T09:30:00+00:00', "
+        + $"{Text(returnOf)}, {Text(bookingReference)}, {Text(returnReason)})";
+
     private static string Reference() => "MB-" + RandomNumberGenerator.GetHexString(32, lowercase: true);
 
     private static string Entry(

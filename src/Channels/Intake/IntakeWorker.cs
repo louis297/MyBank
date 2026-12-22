@@ -30,7 +30,7 @@ public sealed class IntakeWorker(
     {
         if (backend is null)
         {
-            _logger.LogWarning("There is no backend: until one is configured, intake runs no tick, and no payment instruction is completed.");
+            _logger.LogWarning("There is no backend: until one is configured, intake runs no tick, no payment instruction is completed, and no settlement window is carried out.");
             return;
         }
 

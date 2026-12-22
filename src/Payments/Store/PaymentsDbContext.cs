@@ -5,8 +5,9 @@ using MyBank.Platform;
 namespace MyBank.Payments.Store;
 
 /// <summary>
-/// The context of the payments module's store (CH4 R14, R27): the four tables of <c>0004_payment_instructions.sql</c>, in
-/// the module schema <c>payments</c>, and no other. It is made through Platform, from <c>ConnectionStrings:Payments</c>.
+/// The context of the payments module's store (CH4 R14, R27; CH5 R26): the four tables of
+/// <c>0004_payment_instructions.sql</c> and the four of <c>0006_simulated_clearing.sql</c>, in the module schema
+/// <c>payments</c>, and no other. It is made through Platform, from <c>ConnectionStrings:Payments</c>.
 /// </summary>
 public sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> options) : DbContext(options)
 {
@@ -20,12 +21,24 @@ public sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> option
 
     public DbSet<PaymentStateRecord> States => Set<PaymentStateRecord>();
 
+    public DbSet<SettlementWindowRecord> Windows => Set<SettlementWindowRecord>();
+
+    public DbSet<InwardPaymentRecord> InwardPayments => Set<InwardPaymentRecord>();
+
+    public DbSet<OutwardReturnRecord> Returns => Set<OutwardReturnRecord>();
+
+    public DbSet<ClearingBookingRecord> ClearingBookings => Set<ClearingBookingRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<PaymentInstructionRecord>(Instruction);
         modelBuilder.Entity<BookingRecord>(Booking);
         modelBuilder.Entity<PaymentAnswerRecord>(Answer);
         modelBuilder.Entity<PaymentStateRecord>(State);
+        modelBuilder.Entity<SettlementWindowRecord>(Window);
+        modelBuilder.Entity<InwardPaymentRecord>(InwardPayment);
+        modelBuilder.Entity<OutwardReturnRecord>(Return);
+        modelBuilder.Entity<ClearingBookingRecord>(ClearingBooking);
     }
 
     private static void Instruction(EntityTypeBuilder<PaymentInstructionRecord> instruction)
@@ -44,16 +57,18 @@ public sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> option
         instruction.Property(row => row.ReceivedAt).AsInstant();
     }
 
-    // The foreign keys are in the model too, so that one save writes the instruction before the rows that name it.
+    // The foreign keys are in the model too, so that one save writes a row before the rows that name it.
     private static void Booking(EntityTypeBuilder<BookingRecord> booking)
     {
         booking.ToTable("Booking", Schema);
         booking.HasKey(row => row.BookingReference);
         Text(booking.Property(row => row.BookingReference), 35);
         Text(booking.Property(row => row.PaymentId), 35);
+        Text(booking.Property(row => row.InwardPaymentId), 35);
         Text(booking.Property(row => row.Direction), 6);
         booking.Property(row => row.RecordedAt).AsInstant();
         booking.HasOne<PaymentInstructionRecord>().WithMany().HasForeignKey(row => row.PaymentId).OnDelete(DeleteBehavior.NoAction);
+        booking.HasOne<InwardPaymentRecord>().WithMany().HasForeignKey(row => row.InwardPaymentId).OnDelete(DeleteBehavior.NoAction);
     }
 
     private static void Answer(EntityTypeBuilder<PaymentAnswerRecord> answer)
@@ -76,6 +91,59 @@ public sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> option
         Text(state.Property(row => row.State), 10);
         state.Property(row => row.Since).AsInstant();
         state.HasOne<PaymentInstructionRecord>().WithOne().HasForeignKey<PaymentStateRecord>(row => row.PaymentId).OnDelete(DeleteBehavior.NoAction);
+        state.HasOne<SettlementWindowRecord>().WithMany().HasForeignKey(row => row.WindowNumber).OnDelete(DeleteBehavior.NoAction);
+    }
+
+    private static void Window(EntityTypeBuilder<SettlementWindowRecord> window)
+    {
+        window.ToTable("SettlementWindow", Schema);
+        window.HasKey(row => row.WindowNumber);
+        window.Property(row => row.WindowNumber).ValueGeneratedOnAdd();
+        Text(window.Property(row => row.RequestId), 35);
+        Text(window.Property(row => row.RequestedBy), 35);
+        window.Property(row => row.RequestedAt).AsInstant();
+        Text(window.Property(row => row.State), 10);
+        window.Property(row => row.CutOffAt).AsInstant();
+        window.Property(row => row.SettledAt).AsInstant();
+    }
+
+    private static void InwardPayment(EntityTypeBuilder<InwardPaymentRecord> payment)
+    {
+        payment.ToTable("InwardPayment", Schema);
+        payment.HasKey(row => row.InwardPaymentId);
+        Text(payment.Property(row => row.InwardPaymentId), 35);
+        Text(payment.Property(row => row.RequestId), 35);
+        Text(payment.Property(row => row.AccountNumber), 19);
+        payment.Property(row => row.Currency).AsCurrency();
+        payment.Amount("Amount", "_amount", nameof(InwardPaymentRecord.Currency));
+        Text(payment.Property(row => row.PayerName), 280);
+        Text(payment.Property(row => row.PayerAccount), 68);
+        Text(payment.Property(row => row.Reference), 280);
+        Text(payment.Property(row => row.InjectedBy), 35);
+        payment.Property(row => row.InjectedAt).AsInstant();
+    }
+
+    private static void Return(EntityTypeBuilder<OutwardReturnRecord> returned)
+    {
+        returned.ToTable("OutwardReturn", Schema);
+        returned.HasKey(row => row.PaymentId);
+        Text(returned.Property(row => row.PaymentId), 35);
+        Text(returned.Property(row => row.RequestId), 35);
+        Text(returned.Property(row => row.ReturnReason), 4);
+        Text(returned.Property(row => row.RequestedBy), 35);
+        returned.Property(row => row.RequestedAt).AsInstant();
+        returned.HasOne<PaymentInstructionRecord>().WithOne().HasForeignKey<OutwardReturnRecord>(row => row.PaymentId).OnDelete(DeleteBehavior.NoAction);
+    }
+
+    private static void ClearingBooking(EntityTypeBuilder<ClearingBookingRecord> clearing)
+    {
+        clearing.ToTable("ClearingBooking", Schema);
+        clearing.HasKey(row => row.BookingReference);
+        Text(clearing.Property(row => row.BookingReference), 35);
+        Text(clearing.Property(row => row.State), 10);
+        clearing.Property(row => row.Since).AsInstant();
+        clearing.HasOne<BookingRecord>().WithOne().HasForeignKey<ClearingBookingRecord>(row => row.BookingReference).OnDelete(DeleteBehavior.NoAction);
+        clearing.HasOne<SettlementWindowRecord>().WithMany().HasForeignKey(row => row.WindowNumber).OnDelete(DeleteBehavior.NoAction);
     }
 
     /// <summary>A text column: nvarchar of its length, matched exactly in the binary collation.</summary>

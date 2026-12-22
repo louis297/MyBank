@@ -1,0 +1,89 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using MyBank.Platform.Operator;
+
+namespace MyBank.Payments.Tests.Support;
+
+/// <summary>A small program with the operator frame, the table of Payments, and the payments module's store, and no backend.</summary>
+public sealed class OperatorRouteProgram : IAsyncDisposable
+{
+    private const string Secret = "ana0123456789abcdefghijklmnopqrstuvw";
+
+    private readonly WebApplication _app;
+
+    private OperatorRouteProgram(WebApplication app, int port)
+    {
+        _app = app;
+        Client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
+        Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Secret);
+    }
+
+    /// <summary>A client of the operator listener, with the credential of the operator ana.</summary>
+    public HttpClient Client { get; }
+
+    public static async Task<OperatorRouteProgram> Start(string payments, TimeProvider time)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var operatorPort = FreePort();
+            var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ASPNETCORE_URLS"] = $"http://127.0.0.1:{FreePort()}",
+                ["Operator:Url"] = $"http://127.0.0.1:{operatorPort}",
+                ["Operator:Credentials:ana"] = Secret,
+                ["ConnectionStrings:Payments"] = payments,
+            });
+            builder.WebHost.UseKestrelCore().UseUrls(builder.Configuration["ASPNETCORE_URLS"]!);
+            builder.Services.AddRoutingCore();
+            builder.Services.AddSingleton(time);
+            builder.Services.AddPayments(builder.Configuration, backend: null);
+            builder.Services.AddPaymentsOperatorUseCases();
+            builder.AddOperatorFrame(OperatorRoutes.Table);
+            var app = builder.Build();
+            app.MapOperatorFrame();
+            try
+            {
+                await app.StartAsync();
+                return new OperatorRouteProgram(app, operatorPort);
+            }
+            catch (IOException) when (attempt < 5)
+            {
+                await app.DisposeAsync();
+            }
+        }
+    }
+
+    /// <summary>Sends a body to a path, and gives back the status and the whole body.</summary>
+    public async Task<(HttpStatusCode Status, string Body)> Post(string path, string json)
+    {
+        using var content = new StringContent(json, Encoding.UTF8, "application/json");
+        using var response = await Client.PostAsync(path, content);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync());
+    }
+
+    public async Task<(HttpStatusCode Status, string Body)> Get(string path)
+    {
+        using var response = await Client.GetAsync(path);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync());
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Client.Dispose();
+        await _app.StopAsync();
+        await _app.DisposeAsync();
+    }
+
+    private static int FreePort()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+}

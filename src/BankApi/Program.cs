@@ -19,8 +19,8 @@ var channels = new HostComposition(
         builder.Services.AddChannelsStore(builder.Configuration);
         builder.AddChannels();
 
-        // CH2 R53 to R56: the operator frame, at the operator listener, before the frame of the outward contract.
-        builder.AddOperatorFrame(OperatorRoutes.Table);
+        // CH2 R53 to R56 and CH5 R24: the operator frame, at the operator listener, before the frame of the outward contract.
+        builder.AddOperatorFrame([.. MyBank.Channels.OperatorRoutes.Table, .. MyBank.Payments.OperatorRoutes.Table]);
 
         // CH9 R1 to R4: the backend that the configuration names. With a problem in its settings there is none to
         // compose, and the check below ends the host.
@@ -46,6 +46,10 @@ var channels = new HostComposition(
             builder.Configuration,
             HasBackend(builder.Configuration) ? provider => provider.GetRequiredService<FineractBackend>() : null);
         builder.Services.AddPaymentsTaking();
+
+        // CH5 R33 and R34: what an operator asks of simulated clearing is recorded here, with a backend or with none.
+        // bank-worker carries it out.
+        builder.Services.AddPaymentsOperatorUseCases();
     },
     app =>
     {

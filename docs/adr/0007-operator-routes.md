@@ -3,7 +3,7 @@ title: Operator routes
 status: accepted
 language: en
 created: 2026-12-21
-updated: 2026-12-22
+updated: 2026-12-23
 related:
   - docs/README.md
   - docs/glossary.md
@@ -187,4 +187,4 @@ What is left open or is weaker than it looks:
 
 ## Amendments
 
-None.
+- **2026-12-23, points 25, 31 and 34 to 36, as first used** ([CH5](../features/ch5-simulated-clearing.md) R8, R11, R21, R24 and R25). The first routes with a request id are the three `POST` routes of simulated clearing: an inward payment, an outward payment that comes back, and a settlement window. A request that the bank answers with a no, such as the return of a payment that has not been sent, records nothing and uses up no request id: nothing was done that a repeat could do twice. A request with no content beside its request id, such as the request for a settlement window, never gets `requestIdReused`. The request for a window is the first that records work for `bank-worker`, and its outcome is read by a `GET` route. An inward payment and a return are recorded in the request itself and then wait for a window, so what became of one is read from its window, and neither has a `GET` route of its own. What answers an operator route may give back "request id reused", which the operator frame writes as `409`, `requestIdReused`.

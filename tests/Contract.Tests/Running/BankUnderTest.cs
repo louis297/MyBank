@@ -31,6 +31,9 @@ public sealed class BankUnderTest : IAsyncDisposable
     /// <summary>The operationId of the payment route.</summary>
     public const string SendPaymentInstruction = "sendPaymentInstruction";
 
+    /// <summary>The account of every payer.</summary>
+    public const string PayerAccount = "12-3456-0123456-000";
+
     private const string EverySecond = "00:00:01";
 
     private static readonly ConcurrentDictionary<string, Lazy<Task<BankUnderTest>>> SharedBanks = new();
@@ -39,6 +42,7 @@ public sealed class BankUnderTest : IAsyncDisposable
     private readonly TestDatabase _database;
     private readonly Dictionary<string, string> _secrets = new() { [First] = Secret(), [Second] = Secret(), [Nobody] = Secret() };
     private readonly string _operatorSecret = Secret();
+    private readonly ConcurrentDictionary<string, bool> _inwardPaymentIds = new();
     private HttpClient? _operator;
     private HostProcess? _api;
     private HostProcess? _worker;
@@ -123,6 +127,7 @@ public sealed class BankUnderTest : IAsyncDisposable
         var variables = Variables();
         variables["Channels__Intake__Interval"] = EverySecond;
         variables["Payments__Completion__Interval"] = EverySecond;
+        variables["Payments__Clearing__Interval"] = EverySecond;
         _worker = HostProcess.Start("bank-worker", HostProcess.FreeLoopbackPort(), variables);
         await IsAlive("bank-worker", _worker);
     }
@@ -147,6 +152,72 @@ public sealed class BankUnderTest : IAsyncDisposable
     /// <summary>Gives an account that has a feed to a corporate customer, through the operator route.</summary>
     public Task Give(ITestAccount account, string customer) =>
         Operate($"corporate-customers/{customer}/accounts", new { accountNumber = account.Number }, "given");
+
+    /// <summary>
+    /// Injects an inward payment for an account, as an operator does (CH5 R35), and gives back its inward payment id. The
+    /// request id is a new one when none is given.
+    /// </summary>
+    public async Task<string> Inject(ITestAccount account, string amount = "250.00", string payer = "Aroha Ngāta", string? requestId = null)
+    {
+        var body = await AskOperator("payments/inward-payments", new
+        {
+            requestId = requestId ?? Guid.NewGuid().ToString("N"),
+            accountNumber = account.Number,
+            amount = new { amount, currency = account.Currency },
+            payer = new { name = payer, account = PayerAccount },
+            reference = "INV 20417",
+        });
+        Assert.That(body.GetProperty("outcome").GetString(), Is.EqualTo("recorded"));
+        var id = body.GetProperty("inwardPaymentId").GetString()!;
+        _inwardPaymentIds.TryAdd(id, true);
+        return id;
+    }
+
+    /// <summary>Says that an outward payment comes back, and gives back the outcome, with the state when there is one.</summary>
+    public async Task<string> ComesBack(string paymentId, string reason = "AC04")
+    {
+        var body = await AskOperator("payments/returned-outward-payments", new { requestId = Guid.NewGuid().ToString("N"), paymentId, returnReason = reason });
+        return body.GetProperty("outcome").GetString() + (body.TryGetProperty("state", out var state) ? $" {state.GetString()}" : "");
+    }
+
+    /// <summary>Asks for a settlement window, and gives back its number.</summary>
+    public async Task<int> AskForWindow() =>
+        (await AskOperator("payments/settlement-windows", new { requestId = Guid.NewGuid().ToString("N") })).GetProperty("windowNumber").GetInt32();
+
+    /// <summary>A settlement window as an operator reads it.</summary>
+    public async Task<JsonElement> ReadWindow(int number)
+    {
+        using var response = await _operator!.GetAsync($"/operator/payments/settlement-windows/{number}");
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), text);
+        using var json = JsonDocument.Parse(text);
+        return json.RootElement.Clone();
+    }
+
+    /// <summary>Reads a window until it has the state, and gives back what was read last.</summary>
+    public async Task<JsonElement> WindowOnceItIs(string state, int number, TimeSpan? within = null)
+    {
+        var limit = within ?? Waiting.Limit;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            var window = await ReadWindow(number);
+            if (window.GetProperty("state").GetString() == state)
+            {
+                return window;
+            }
+
+            if (clock.Elapsed >= limit)
+            {
+                throw new TimeoutException($"The settlement window {number} is not {state} after {limit.TotalSeconds} seconds: {window}\n{Worker.Output}");
+            }
+
+            await Task.Delay(200);
+        }
+    }
+
+    /// <summary>Asks for a settlement window, and waits until it is settled.</summary>
+    public async Task SettleAWindow(TimeSpan? within = null) => await WindowOnceItIs("settled", await AskForWindow(), within);
 
     /// <summary>A new account of the backend with a feed, given to a corporate customer.</summary>
     public async Task<ITestAccount> ServedAccount(string currency = "NZD", string customer = First)
@@ -180,6 +251,8 @@ public sealed class BankUnderTest : IAsyncDisposable
         Assert.That(_secrets.Values.Append(_operatorSecret).Where(secret => text.Contains(secret, StringComparison.Ordinal)), Is.Empty, "a secret in a response");
         Assert.That(text, Does.Not.Match("MB-[0-9a-f]{32}"), "a booking reference in a response");
         Assert.That(text, Does.Not.Contain(Backend.Settings["Backend__Name"]).IgnoreCase, "the name of the backend in a response");
+        Assert.That(text, Does.Not.Contain("window").IgnoreCase, "a settlement window in a response");
+        Assert.That(_inwardPaymentIds.Keys.Where(id => text.Contains(id, StringComparison.Ordinal)), Is.Empty, "an inward payment id in a response");
         return response;
     }
 
@@ -211,13 +284,17 @@ public sealed class BankUnderTest : IAsyncDisposable
         await _database.DisposeAsync();
     }
 
-    private async Task Operate(string path, object body, string outcome)
+    private async Task Operate(string path, object body, string outcome) =>
+        Assert.That((await AskOperator($"channels/{path}", body)).GetProperty("outcome").GetString(), Is.EqualTo(outcome), path);
+
+    /// <summary>Sends a request to an operator route, and gives back its result.</summary>
+    private async Task<JsonElement> AskOperator(string path, object body)
     {
-        using var response = await _operator!.PostAsJsonAsync($"/operator/channels/{path}", body);
+        using var response = await _operator!.PostAsJsonAsync($"/operator/{path}", body);
         var text = await response.Content.ReadAsStringAsync();
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), $"{path}: {text}\n{Api.Output}");
         using var json = JsonDocument.Parse(text);
-        Assert.That(json.RootElement.GetProperty("outcome").GetString(), Is.EqualTo(outcome), path);
+        return json.RootElement.Clone();
     }
 
     /// <summary>What both hosts are given.</summary>

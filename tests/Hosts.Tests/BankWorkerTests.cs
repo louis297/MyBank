@@ -7,21 +7,24 @@ using MyBank.Testing;
 namespace MyBank.Hosts.Tests;
 
 /// <summary>
-/// CH2 R48 to R50, CH4 R24, R47 and R48: bank-worker composes the work of Channels and completion, and runs neither
-/// without a backend.
+/// CH2 R48 to R50, CH4 R24, R47 and R48, CH5 R33 and R34: bank-worker composes the work of Channels, completion and
+/// clearing, and runs none of them without a backend.
 /// </summary>
 public sealed class BankWorkerTests
 {
-    [TestCase("Channels__Intake__Interval")]
-    [TestCase("Payments__Completion__Interval")]
-    public async Task With_an_interval_it_cannot_read_bank_worker_exits_with_2_and_names_the_variable(string variable)
+    [TestCase("Channels__Intake__Interval", "soon")]
+    [TestCase("Payments__Completion__Interval", "soon")]
+    [TestCase("Payments__Clearing__Interval", "soon")]
+    [TestCase("Payments__Clearing__Interval", "00:00:00")]
+    [TestCase("Payments__Clearing__Interval", "01:00:01")]
+    public async Task With_an_interval_it_cannot_read_bank_worker_exits_with_2_and_names_the_variable(string variable, string interval)
     {
         var variables = new Dictionary<string, string>
         {
             ["ConnectionStrings__Core"] = Nowhere("mybank_core"),
             ["ConnectionStrings__Channels"] = Nowhere("mybank_channels"),
             ["ConnectionStrings__Payments"] = Nowhere("mybank_payments"),
-            [variable] = "soon",
+            [variable] = interval,
         };
         await using var process = HostProcess.Start("bank-worker", HostProcess.FreeLoopbackPort(), variables);
 
@@ -53,6 +56,7 @@ public sealed class BankWorkerTests
         var warnings = process.Output.Split('\n').Where(line => line.Contains("warn:", StringComparison.Ordinal)).ToList();
         Assert.That(warnings, Has.Exactly(1).Contains("no backend"), process.Output);
         Assert.That(warnings, Has.Exactly(1).Contains("completed"), "the one entry says that no payment instruction is completed");
+        Assert.That(warnings, Has.Exactly(1).Contains("settlement window"), "and that no settlement window is carried out (CH5 R34)");
     }
 
     [Test]

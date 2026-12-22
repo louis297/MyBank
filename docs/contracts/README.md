@@ -3,7 +3,7 @@ title: The outward contract
 status: note
 language: en
 created: 2026-12-21
-updated: 2026-12-22
+updated: 2026-12-23
 related:
   - docs/README.md
   - docs/glossary.md
@@ -11,6 +11,7 @@ related:
   - docs/features/ch1-the-frame-of-the-outward-contract.md
   - docs/features/ch3-the-statement-feed.md
   - docs/features/ch4-payment-instructions.md
+  - docs/features/ch5-simulated-clearing.md
 ---
 
 # The outward contract
@@ -23,7 +24,7 @@ The rules for the form of the contract are in [ADR 0006](../adr/0006-form-of-the
 
 | Major version | Folder | Described | Landed |
 |---|---|---|---|
-| 1 | [v1/](v1/) | `0.3.0` | `0.3.0` |
+| 1 | [v1/](v1/) | `0.4.0` | `0.4.0` |
 
 - **Described** is the version that the contract description has. It moves when a spec makes a contract change, and may be ahead of the code while that spec's item is being built.
 - **Landed** is the version that the bank serves, and that every response carries in the header `MyBank-Contract-Version`. It moves in the last commit of the item that built it. "none" means that the bank does not serve this major version yet.

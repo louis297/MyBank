@@ -14,6 +14,7 @@ public sealed class StoreRightsTests
     private const int PermissionDenied = 229;
     private const int ConstraintBroken = 547;
     private const int KeyBroken = 2627;
+    private const int IndexBroken = 2601;
     private const string At = "'2026-12-22T09:30:00+00:00'";
 
     [Test]
@@ -55,7 +56,7 @@ public sealed class StoreRightsTests
         await Succeeds(store, Booking(id));
 
         Assert.That(await ErrorOf(store, Answer(id, "accepted", null)), Is.EqualTo(KeyBroken));
-        Assert.That(await ErrorOf(store, Booking(id)), Is.EqualTo(KeyBroken));
+        Assert.That(await ErrorOf(store, Booking(id)), Is.EqualTo(IndexBroken));
     }
 
     [Test]

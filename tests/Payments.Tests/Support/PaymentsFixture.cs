@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
@@ -63,6 +64,8 @@ public abstract class PaymentsFixture
         Store = _database.Payments;
     }
 
+    protected ILogger<T> Logger<T>() => _loggers.CreateLogger<T>();
+
     protected InstructionTaking Taking() => Taking(Backend);
 
     protected InstructionTaking Taking(IBackendBooking? backend) => new(
@@ -103,7 +106,7 @@ public abstract class PaymentsFixture
         await using var context = Contexts.Create();
         var records = await context.Instructions.AsNoTracking().Where(row => row.CorporateCustomerId == whose).OrderBy(row => row.InstructionId).ToListAsync();
         var ids = records.Select(row => row.PaymentId).ToList();
-        var bookings = await context.Bookings.AsNoTracking().Where(row => ids.Contains(row.PaymentId)).ToListAsync();
+        var bookings = await context.Bookings.AsNoTracking().Where(row => ids.Contains(row.PaymentId!)).ToListAsync();
         var answers = await context.Answers.AsNoTracking().Where(row => ids.Contains(row.PaymentId)).ToListAsync();
         var states = await context.States.AsNoTracking().Where(row => ids.Contains(row.PaymentId)).ToListAsync();
         return
@@ -133,14 +136,31 @@ public abstract class PaymentsFixture
         await context.SaveChangesAsync();
     }
 
+    /// <summary>Ends, as the server's administrator, the session that holds a lock on the test's database.</summary>
+    protected async Task EndTheSessionThatHolds(string lockName)
+    {
+        await using var connection = new SqlConnection((await TestRun.Server()).AdministratorConnectionString);
+        await connection.OpenAsync();
+        await using var find = new SqlCommand(
+            "SELECT request_session_id FROM sys.dm_tran_locks WHERE resource_type = 'APPLICATION' AND resource_database_id = DB_ID(@database) AND resource_description LIKE '%' + @name + '%'",
+            connection);
+        find.Parameters.AddWithValue("@database", _database!.Name);
+        find.Parameters.AddWithValue("@name", lockName[..Math.Min(32, lockName.Length)]);
+        var session = await find.ExecuteScalarAsync();
+        Assert.That(session, Is.Not.Null, "a session holds the lock");
+        await using var kill = new SqlCommand($"KILL {session}", connection);
+        await kill.ExecuteNonQueryAsync();
+    }
+
     /// <summary>No log entry holds a payee's name, a payee's account or a reference (R25).</summary>
     protected void AssertNoPayeeIsLogged() => Assert.That(
         Log.Entries.Select(entry => entry.Message),
         Has.None.Contains("Harbour").And.None.Contains("Order 88").And.None.Contains("0987654"));
 
     /// <summary>
-    /// The invariants (CH4, test list of R20 to R22): one state and one debit for each record; received exactly when
-    /// there is no answer, and otherwise the answer's word; no payment id and no booking reference twice.
+    /// The invariants (CH4, test list of R20 to R22): one state and one debit for each record, and one credit at most; received exactly when
+    /// there is no answer, and otherwise the answer's word, or a state that follows accepted (CH5 R13); no payment id and
+    /// no booking reference twice.
     /// </summary>
     [TearDown]
     public async Task TheInvariantsHold()
@@ -155,9 +175,13 @@ public abstract class PaymentsFixture
         foreach (var instruction in kept)
         {
             Assert.That(instruction.States, Has.Count.EqualTo(1), "one state");
-            Assert.That(instruction.Bookings.Select(row => row.Direction), Is.EqualTo(new[] { "debit" }), "one debit");
+            Assert.That(instruction.Bookings.Count(row => row.Direction == "debit"), Is.EqualTo(1), "one debit");
+            Assert.That(instruction.Bookings.Count(row => row.Direction == "credit"), Is.LessThanOrEqualTo(1), "one credit at most, which sends the payment back (CH5 R12)");
             Assert.That(instruction.Answers, Has.Count.LessThanOrEqualTo(1), "one answer at most");
-            Assert.That(instruction.States[0].State, Is.EqualTo(instruction.Answers.SingleOrDefault()?.Answer ?? "received"), "the state is the answer's word");
+            Assert.That(
+                instruction.States[0].State is "sent" or "returned" ? "accepted" : instruction.States[0].State,
+                Is.EqualTo(instruction.Answers.SingleOrDefault()?.Answer ?? "received"),
+                "the state is the answer's word, or follows accepted");
         }
 
         Assert.That(kept.Select(instruction => instruction.Record.PaymentId), Is.Unique);

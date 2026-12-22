@@ -6,7 +6,7 @@ namespace MyBank.Channels.Domain;
 
 /// <summary>
 /// A statement entry as a page gives it (CH3 R4), with its place in the feed and the balance there, and what it carries of
-/// the payment behind it (CH4 R46).
+/// the payment behind it (CH4 R46, CH5 R32).
 /// </summary>
 public sealed record ServedEntry(
     long SequenceNumber,
@@ -20,7 +20,8 @@ public sealed record ServedEntry(
     string? EndToEndId,
     Counterparty? Counterparty,
     string? Reference,
-    string? ReturnOf);
+    string? ReturnOf,
+    string? ReturnReason);
 
 /// <summary>
 /// One page of a feed (CH3 R20 and R21): its entries, the place after the last of them, the statement balance at that

@@ -72,6 +72,7 @@ public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> option
         Text(entry.Property(row => row.CounterpartyName), 280);
         Text(entry.Property(row => row.CounterpartyAccount), 68);
         Text(entry.Property(row => row.Reference), 280);
+        Text(entry.Property(row => row.ReturnReason), 4);
     }
 
     private static void BackendBalanceCheck(EntityTypeBuilder<BackendBalanceCheckRecord> check)

@@ -10,6 +10,27 @@ public static class StoreWords
     public const string Accepted = "accepted";
     public const string Rejected = "rejected";
 
+    /// <summary>From here on, the states of CH5 R13. An instruction that a window took.</summary>
+    public const string Sent = "sent";
+
+    /// <summary>An instruction that came back.</summary>
+    public const string Returned = "returned";
+
+    /// <summary>A clearing booking that waits for a window.</summary>
+    public const string Waiting = "waiting";
+
+    /// <summary>A clearing booking that is in a batch and not booked yet, and a window that is cut off and not settled yet.</summary>
+    public const string Settling = "settling";
+
+    /// <summary>A clearing booking that the backend has made.</summary>
+    public const string Booked = "booked";
+
+    /// <summary>A window that is recorded, and not cut off yet.</summary>
+    public const string Requested = "requested";
+
+    /// <summary>A window whose credits are all booked.</summary>
+    public const string Settled = "settled";
+
     public static string Of(Direction direction) => direction == Direction.Credit ? "credit" : "debit";
 
     /// <summary>The direction a row holds. The database keeps the words.</summary>
@@ -19,6 +40,23 @@ public static class StoreWords
         "debit" => Direction.Debit,
         _ => throw new InvalidOperationException($"'{word}' is no direction of payments.Booking."),
     };
+
+    /// <summary>
+    /// The words of a state and of the one that is to follow it. Throws when it may not follow (CH5 R13), so no write of a
+    /// state goes back.
+    /// </summary>
+    public static (string From, string To) Step(InstructionState from, InstructionState to) => Step(from, to, ClearingStates.MayFollow(from, to));
+
+    /// <inheritdoc cref="Step(InstructionState, InstructionState)"/>
+    public static (string From, string To) Step(ClearingBookingState from, ClearingBookingState to) => Step(from, to, ClearingStates.MayFollow(from, to));
+
+    /// <inheritdoc cref="Step(InstructionState, InstructionState)"/>
+    public static (string From, string To) Step(WindowState from, WindowState to) => Step(from, to, ClearingStates.MayFollow(from, to));
+
+    private static (string From, string To) Step<T>(T from, T to, bool mayFollow)
+        where T : struct, Enum => mayFollow
+            ? (from.ToString().ToLowerInvariant(), to.ToString().ToLowerInvariant())
+            : throw new InvalidOperationException($"The state {to} may not follow {from}.");
 
     public static string Of(Answerer answerer) => answerer == Answerer.Request ? "request" : "completion";
 
