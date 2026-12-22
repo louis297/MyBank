@@ -25,6 +25,8 @@ public sealed class ReturnReasonTests
         Assert.That(reason!.Code, Is.EqualTo(code));
     }
 
+    [TestCase("MS02", Description = "The bank gives it itself, for what a return instruction sent back (CH6 R6)")]
+    [TestCase("FOCR", Description = "The bank gives it itself, for what was recalled (CH6 R6)")]
     [TestCase("AM04")]
     [TestCase("ac04")]
     [TestCase("AC4")]
@@ -143,7 +145,7 @@ public sealed class ReturnTests : ClearingFixture
     public async Task The_next_window_books_the_credit_and_the_payment_is_returned()
     {
         var (paymentId, sentBy, host) = await Sent();
-        var instruction = (await TheOne()).Record.Content();
+        var instruction = (await TheOne()).Record.Payment();
         using var meter = new ClearingMeter(host.Services.GetRequiredService<IMeterFactory>());
         await Return(NewRequest(), paymentId);
         var second = await AskForWindow();
@@ -187,7 +189,7 @@ public sealed class ReturnTests : ClearingFixture
     public async Task The_answer_of_the_instruction_stands_after_the_payment_came_back()
     {
         var (paymentId, _, host) = await Sent();
-        var instruction = (await TheOne()).Record.Content();
+        var instruction = (await TheOne()).Record.Payment();
         await Return(NewRequest(), paymentId);
         await AskForWindow();
         await Tick(host);

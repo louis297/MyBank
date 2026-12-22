@@ -29,11 +29,7 @@ public sealed class SimulatedClearingFilesTests
     [Test]
     public void The_description_has_a_section_on_payments_in_the_feed_that_lists_each_return_reason()
     {
-        var introduction = (string)Description.Read(Root, ContractPaths.Description(1)).Json!["info"]!["description"]!;
-        var from = introduction.IndexOf("## Payments in the feed", StringComparison.Ordinal);
-        Assert.That(from, Is.GreaterThanOrEqualTo(0));
-        var next = introduction.IndexOf("\n## ", from + 1, StringComparison.Ordinal);
-        var section = next < 0 ? introduction[from..] : introduction[from..next];
+        var section = Introduction.Section("Payments in the feed");
 
         foreach (var code in new[] { "AC01", "AC04", "AC06", "AG01", "MD07", "MS03" })
         {

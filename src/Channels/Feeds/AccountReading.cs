@@ -8,7 +8,7 @@ namespace MyBank.Channels.Feeds;
 
 /// <summary>
 /// The read by which a caller reaches an account (CH3 R17): the account's feed, when it has one that is given to the
-/// caller. The feed route and the payment route (CH4 R12) both begin with it.
+/// caller. The feed route, the payment route (CH4 R12) and the return route (CH6 R9) all begin with it.
 /// </summary>
 public sealed class AccountReading(ModuleContexts<ChannelsDbContext> contexts)
 {
@@ -20,6 +20,22 @@ public sealed class AccountReading(ModuleContexts<ChannelsDbContext> contexts)
     {
         await using var context = contexts.Create();
         return (await FeedOf(context, caller, account, cancellationToken))?.Currency;
+    }
+
+    /// <summary>
+    /// The booking reference that an entry of the account's feed carries, or null when the feed has no such entry, when the bank
+    /// has not given the entry out, or when it carries none (CH6 R10). It looks at nothing else of the entry.
+    /// </summary>
+    public async Task<BookingReference?> BookingOf(AccountNumber account, string entryId, CancellationToken cancellationToken)
+    {
+        await using var context = contexts.Create();
+        var reference = await (
+                from feed in context.Feeds
+                join entry in context.StatementEntries on feed.FeedId equals entry.FeedId
+                where feed.AccountNumber == account.Text && entry.EntryId == entryId && entry.SequenceNumber <= feed.ServingLimit
+                select entry.BookingReference)
+            .SingleOrDefaultAsync(cancellationToken);
+        return reference is null ? null : BookingReference.Of(reference);
     }
 
     /// <summary>The feed of the caller's account, or null. The caller is the name of the credential that the request presented (CH3 R11).</summary>

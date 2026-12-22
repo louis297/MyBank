@@ -9,6 +9,7 @@ related:
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
   - docs/features/ch3-the-statement-feed.md
   - docs/features/ch5-simulated-clearing.md
+  - docs/features/ch6-return-of-an-inward-payment-and-recalls.md
 ---
 
 # Operator routes
@@ -22,6 +23,7 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `POST` | `/operator/channels/corporate-customers/{corporateCustomerId}/accounts` | Gives an account that has a feed to a corporate customer, for good. A repeat is harmless: it answers `alreadyGiven`. | [CH3](features/ch3-the-statement-feed.md) R12 |
 | `POST` | `/operator/payments/inward-payments` | Injects an inward payment: money that another bank sends to an account here. It is booked at the next settlement window. A repeat with the same request id is harmless: it answers the same `inwardPaymentId`. | [CH5](features/ch5-simulated-clearing.md) R10 |
 | `POST` | `/operator/payments/returned-outward-payments` | Says that an outward payment comes back, with a return reason. Its credit is booked at the next settlement window. Only a payment that a window has sent can come back, once. A repeat with the same request id is harmless. | [CH5](features/ch5-simulated-clearing.md) R12 |
+| `POST` | `/operator/payments/recalls` | Recalls an inward payment: its payer's bank asks for the money back. The bank answers at once, by whether the account holds the money, and no window is needed. Once for each inward payment. A repeat with the same request id is harmless: it answers the same outcome. | [CH6](features/ch6-return-of-an-inward-payment-and-recalls.md) R30 |
 | `POST` | `/operator/payments/settlement-windows` | Asks for a settlement window, which `bank-worker` carries out. A repeat with the same request id is harmless: it answers the same `windowNumber`. | [CH5](features/ch5-simulated-clearing.md) R11 |
 | `GET` | `/operator/payments/settlement-windows/{windowNumber}` | Reads a settlement window: its state, and what is in its batch. | [CH5](features/ch5-simulated-clearing.md) R21 |
 
@@ -64,7 +66,7 @@ curl -sS -X POST http://127.0.0.1:14412/operator/channels/corporate-customers/lo
 
 ### Simulated clearing
 
-The operator stands for the other banks, and says when a settlement window happens. Nothing arrives and nothing comes back before a window. Each `POST` below has a request id, which the operator makes up: 1 to 35 letters, digits and hyphens, new for each thing that is asked for. The date, what is asked for and a number make a good one, such as `2026-12-23-inward-1`. A request whose answer was lost is sent again as it was, with the same request id, and does nothing twice. The same request id with other content is answered `409`, `requestIdReused`.
+The operator stands for the other banks, and says when a settlement window happens. Nothing arrives and nothing comes back before a window. A recall is the exception: it is answered at once. Each `POST` below has a request id, which the operator makes up: 1 to 35 letters, digits and hyphens, new for each thing that is asked for. The date, what is asked for and a number make a good one, such as `2026-12-23-inward-1`. A request whose answer was lost is sent again as it was, with the same request id, and does nothing twice. The same request id with other content is answered `409`, `requestIdReused`.
 
 #### Inject an inward payment
 
@@ -91,6 +93,21 @@ curl -sS -X POST http://127.0.0.1:14412/operator/payments/returned-outward-payme
   -H "Content-Type: application/json" \
   -d '{"requestId": "2026-12-23-return-1", "paymentId": "9d2f6c1e0b7a4e53a1c8d4f2b6e09a37", "returnReason": "AC04"}'
 ```
+
+The payment id of a return instruction is answered `notAnOutwardPayment`: what a client sent back does not come back.
+
+#### Recall an inward payment
+
+The inward payment id is the one that the bank gave when the payment was injected. The money must have arrived, by a window that is settled:
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/payments/recalls \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"requestId": "2026-12-23-recall-1", "inwardPaymentId": "7c1e9a4b2d6f4c08b5a3e1f09d8c7b6a"}'
+```
+
+The answer is `recalled`, or `notCovered` when the account does not hold the money, and either is for good. `503`, `unavailable`, is no outcome yet: the same request, sent again, tells it once there is one.
 
 #### Ask for a settlement window, and read it
 

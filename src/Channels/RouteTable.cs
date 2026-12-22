@@ -16,5 +16,8 @@ public static class RouteTable
 
         // CH4 R2: a payment instruction.
         PaymentRoute.SendPaymentInstruction,
+
+        // CH6 R2: a return instruction.
+        ReturnRoute.SendReturnInstruction,
     ];
 }

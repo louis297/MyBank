@@ -25,6 +25,12 @@ public static class StoreWords
     /// <summary>A clearing booking that the backend has made.</summary>
     public const string Booked = "booked";
 
+    /// <summary>From here on, the states of CH6 R14, of which <see cref="Booked"/> is one. A return debit that a backend is asked for.</summary>
+    public const string Asking = "asking";
+
+    /// <summary>A return debit that the backend refused.</summary>
+    public const string Refused = "refused";
+
     /// <summary>A window that is recorded, and not cut off yet.</summary>
     public const string Requested = "requested";
 
@@ -42,7 +48,7 @@ public static class StoreWords
     };
 
     /// <summary>
-    /// The words of a state and of the one that is to follow it. Throws when it may not follow (CH5 R13), so no write of a
+    /// The words of a state and of the one that is to follow it. Throws when it may not follow (CH5 R13, CH6 R14), so no write of a
     /// state goes back.
     /// </summary>
     public static (string From, string To) Step(InstructionState from, InstructionState to) => Step(from, to, ClearingStates.MayFollow(from, to));
@@ -52,6 +58,9 @@ public static class StoreWords
 
     /// <inheritdoc cref="Step(InstructionState, InstructionState)"/>
     public static (string From, string To) Step(WindowState from, WindowState to) => Step(from, to, ClearingStates.MayFollow(from, to));
+
+    /// <inheritdoc cref="Step(InstructionState, InstructionState)"/>
+    public static (string From, string To) Step(ReturnDebitState from, ReturnDebitState to) => Step(from, to, ClearingStates.MayFollow(from, to));
 
     private static (string From, string To) Step<T>(T from, T to, bool mayFollow)
         where T : struct, Enum => mayFollow
@@ -67,6 +76,13 @@ public static class StoreWords
         PaymentAnswer.Rejected rejected => (Rejected, rejected.Reason),
         _ => throw new InvalidOperationException("An answer is accepted or rejected."),
     };
+
+    /// <summary>The row of an answer (CH4 R21).</summary>
+    public static PaymentAnswerRecord RowOf(string paymentId, PaymentAnswer answer, Answerer answerer, DateTimeOffset at)
+    {
+        var (word, reason) = Of(answer);
+        return new PaymentAnswerRecord { PaymentId = paymentId, Answer = word, RejectionReason = reason, AnsweredAt = at, AnsweredBy = Of(answerer) };
+    }
 
     /// <summary>The answer a row holds. The database keeps the words, so another one is a fault and is not guessed at.</summary>
     public static PaymentAnswer AnswerOf(PaymentAnswerRecord row)

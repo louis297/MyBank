@@ -8,7 +8,7 @@ using MyBank.Platform.Operator;
 namespace MyBank.Payments;
 
 /// <summary>
-/// The operator routes of Payments (CH5 R24 and R25, ADR 0007 point 43): one public table, which bank-api hands to the
+/// The operator routes of Payments (CH5 R24 and R25, CH6 R30, ADR 0007 point 43): one public table, which bank-api hands to the
 /// operator frame beside that of Channels. Payments maps none of them itself. Each POST has a request id, and is harmless to
 /// repeat by it.
 /// </summary>
@@ -16,6 +16,7 @@ public static class OperatorRoutes
 {
     private const string PaymentIdField = "paymentId";
     private const string ReturnReasonField = "returnReason";
+    private const string InwardPaymentIdField = "inwardPaymentId";
     private const string WindowNumberValue = "windowNumber";
 
     public static IReadOnlyList<OperatorRoute> Table { get; } =
@@ -43,6 +44,16 @@ public static class OperatorRoutes
                 new(ReturnReasonField, required: true, OperatorFieldType.String),
             ],
             RecordReturn),
+
+        // CH6 R30: recalls an inward payment. It is the one route of these whose use case asks a backend.
+        new(
+            "POST",
+            "/operator/payments/recalls",
+            [
+                new(InwardPaymentForm.RequestIdField, required: true, OperatorFieldType.String),
+                new(InwardPaymentIdField, required: true, OperatorFieldType.String),
+            ],
+            Recall),
 
         // R11 and R21: asks for a settlement window, and reads one.
         new("POST", "/operator/payments/settlement-windows", [new(InwardPaymentForm.RequestIdField, required: true, OperatorFieldType.String)], RequestWindow),
@@ -75,7 +86,7 @@ public static class OperatorRoutes
         var paymentId = TextOf(request, PaymentIdField);
         if (paymentId is null || !ContractText.IsId(paymentId))
         {
-            return new OperatorAnswer.Invalid($"The field '{PaymentIdField}' is no payment id: it is 1 to 35 characters, each a letter, a digit or a hyphen.");
+            return NoId(PaymentIdField, "payment id");
         }
 
         if (!ReturnReason.TryOf(TextOf(request, ReturnReasonField), out var reason))
@@ -88,9 +99,37 @@ public static class OperatorRoutes
         {
             ReturnOutcome.Recorded => new OperatorAnswer.Result(new { outcome = "recorded" }),
             ReturnOutcome.UnknownPayment => new OperatorAnswer.Result(new { outcome = "unknownPayment" }),
+            ReturnOutcome.NotAnOutwardPayment => new OperatorAnswer.Result(new { outcome = "notAnOutwardPayment" }),
             ReturnOutcome.AlreadyReturned => new OperatorAnswer.Result(new { outcome = "alreadyReturned" }),
             ReturnOutcome.NotSent notSent => new OperatorAnswer.Result(new { outcome = "notSent", state = notSent.State }),
             ReturnOutcome.RequestIdReused => new OperatorAnswer.RequestIdReused(),
+            _ => new OperatorAnswer.TryAgainLater(),
+        };
+    }
+
+    private static async Task<OperatorAnswer> Recall(OperatorRequest request, CancellationToken cancellationToken)
+    {
+        if (!RequestId.TryOf(TextOf(request, InwardPaymentForm.RequestIdField), out var requestId))
+        {
+            return new OperatorAnswer.Invalid(InwardPaymentForm.NoRequestId);
+        }
+
+        var inwardPaymentId = TextOf(request, InwardPaymentIdField);
+        if (inwardPaymentId is null || !ContractText.IsId(inwardPaymentId))
+        {
+            return NoId(InwardPaymentIdField, "inward payment id");
+        }
+
+        var outcome = await request.Services.GetRequiredService<Recalling>().Recall(requestId, inwardPaymentId, request.OperatorName, cancellationToken);
+        return outcome switch
+        {
+            RecallOutcome.Recalled => new OperatorAnswer.Result(new { outcome = "recalled" }),
+            RecallOutcome.NotCovered => new OperatorAnswer.Result(new { outcome = "notCovered" }),
+            RecallOutcome.UnknownInwardPayment => new OperatorAnswer.Result(new { outcome = "unknownInwardPayment" }),
+            RecallOutcome.AlreadyRecalled recalled => new OperatorAnswer.Result(new { outcome = "alreadyRecalled", state = recalled.State }),
+            RecallOutcome.NotArrived notArrived => new OperatorAnswer.Result(new { outcome = "notArrived", state = notArrived.State }),
+            RecallOutcome.AlreadyReturned => new OperatorAnswer.Result(new { outcome = "alreadyReturned" }),
+            RecallOutcome.RequestIdReused => new OperatorAnswer.RequestIdReused(),
             _ => new OperatorAnswer.TryAgainLater(),
         };
     }
@@ -120,6 +159,9 @@ public static class OperatorRoutes
             ? new OperatorAnswer.Result(WindowBody.Of(window))
             : new OperatorAnswer.Result(new { outcome = "unknownWindow" });
     }
+
+    private static OperatorAnswer.Invalid NoId(string field, string what) =>
+        new($"The field '{field}' is no {what}: it is 1 to 35 characters, each a letter, a digit or a hyphen.");
 
     private static string? TextOf(OperatorRequest request, string field) => InwardPaymentForm.TextOf(request.Fields[field]);
 

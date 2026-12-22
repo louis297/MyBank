@@ -1,0 +1,51 @@
+using Microsoft.EntityFrameworkCore;
+using MyBank.Payments.Domain;
+using MyBank.Payments.Store;
+
+namespace MyBank.Payments.Clearing;
+
+/// <summary>
+/// The debits that would send an inward payment back (CH6 R14): that of a return instruction, and that of a recall. Of those of
+/// one inward payment one at most is asked for or was made, which the database keeps.
+/// </summary>
+internal static class ReturnDebits
+{
+    /// <summary>Adds the booking of a debit that would send an inward payment back, and that it is asked for (CH6 R14).</summary>
+    public static void AddReturnDebit(this PaymentsDbContext context, BookingRecord booking, string inwardPaymentId)
+    {
+        context.Bookings.Add(booking);
+        context.ReturnDebits.Add(new ReturnDebitRecord
+        {
+            BookingReference = booking.BookingReference,
+            InwardPaymentId = inwardPaymentId,
+            State = StoreWords.Asking,
+            Since = booking.RecordedAt,
+        });
+    }
+
+    /// <summary>
+    /// The state of the return debit of an inward payment that is asked for or was made, or null when there is none: one at most
+    /// is not refused (CH6 R14).
+    /// </summary>
+    public static Task<string?> StateOfReturnDebit(this PaymentsDbContext context, string inwardPaymentId, CancellationToken cancellationToken) =>
+        context.ReturnDebits.AsNoTracking()
+            .Where(row => row.InwardPaymentId == inwardPaymentId && (row.State == StoreWords.Asking || row.State == StoreWords.Booked))
+            .Select(row => row.State)
+            .SingleOrDefaultAsync(cancellationToken);
+
+    /// <summary>Moves a return debit from asking to what the backend made of it, in the transaction of the caller.</summary>
+    public static async Task EndReturnDebit(
+        this PaymentsDbContext context, string bookingReference, ReturnDebitState state, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var (from, to) = StoreWords.Step(ReturnDebitState.Asking, state);
+        var debit = await context.ReturnDebits.SingleAsync(row => row.BookingReference == bookingReference && row.State == from, cancellationToken);
+        (debit.State, debit.Since) = (to, now);
+    }
+
+    /// <summary>The inward payment that a return debit would send back.</summary>
+    public static Task<InwardPaymentRecord> InwardPaymentOfReturnDebit(this PaymentsDbContext context, string bookingReference, CancellationToken cancellationToken) =>
+        context.ReturnDebits.AsNoTracking()
+            .Where(debit => debit.BookingReference == bookingReference)
+            .Join(context.InwardPayments, debit => debit.InwardPaymentId, inward => inward.InwardPaymentId, (_, inward) => inward)
+            .SingleAsync(cancellationToken);
+}

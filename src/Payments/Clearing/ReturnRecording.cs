@@ -20,6 +20,9 @@ public abstract record ReturnOutcome
     /// <summary>No instruction has the payment id.</summary>
     public sealed record UnknownPayment : ReturnOutcome;
 
+    /// <summary>The payment id is a return instruction's: what it sent has gone back to its payer, and nothing sends it back again (CH6 R19).</summary>
+    public sealed record NotAnOutwardPayment : ReturnOutcome;
+
     /// <summary>A return is recorded for the payment already, under another request id.</summary>
     public sealed record AlreadyReturned : ReturnOutcome;
 
@@ -79,6 +82,12 @@ public sealed class ReturnRecording(ModuleContexts<PaymentsDbContext> contexts, 
         if (state is null)
         {
             return (new ReturnOutcome.UnknownPayment(), false);
+        }
+
+        var instruction = await context.Instructions.AsNoTracking().SingleAsync(row => row.PaymentId == paymentId, cancellationToken);
+        if (!ClearingStates.MayComeBack(instruction.Content()))
+        {
+            return (new ReturnOutcome.NotAnOutwardPayment(), false);
         }
 
         if (await context.Returns.AnyAsync(row => row.PaymentId == paymentId, cancellationToken))

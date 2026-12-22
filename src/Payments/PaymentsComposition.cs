@@ -14,8 +14,9 @@ namespace MyBank.Payments;
 public static class PaymentsComposition
 {
     /// <summary>
-    /// Adds the module's store, over the module connection string of Payments; what brings an instruction to its answer,
-    /// with the booking side of the backend that the host gives it, or none (R48); and what is known of a booking (R26).
+    /// Adds the module's store, over the module connection string of Payments; what brings an instruction to its answer, and
+    /// what brings a recall to its outcome (CH6 R24), each with the booking side of the backend that the host gives it, or none
+    /// (R48); and what is known of a booking (R26).
     /// </summary>
     public static IServiceCollection AddPayments(this IServiceCollection services, IConfiguration configuration, Func<IServiceProvider, IBackendBooking>? backend)
     {
@@ -27,12 +28,23 @@ public static class PaymentsComposition
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<IMeterFactory>(),
             provider.GetRequiredService<ILogger<Answering>>()));
+        services.AddSingleton(provider => new Recalling(
+            provider.GetRequiredService<ModuleContexts<PaymentsDbContext>>(),
+            backend?.Invoke(provider),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<IMeterFactory>(),
+            provider.GetRequiredService<ILogger<Recalling>>()));
         services.AddSingleton<IKnownBookings, KnownBookings>();
         return services;
     }
 
-    /// <summary>Adds the taking of an instruction (R17 to R22), beside <see cref="AddPayments"/>: what bank-api's payment route hands to.</summary>
-    public static IServiceCollection AddPaymentsTaking(this IServiceCollection services) => services.AddSingleton<InstructionTaking>();
+    /// <summary>
+    /// Adds the taking of an instruction (R17 to R22) and of a return instruction (CH6 R13 to R17), beside
+    /// <see cref="AddPayments"/>: what bank-api's payment route and return route hand to.
+    /// </summary>
+    public static IServiceCollection AddPaymentsTaking(this IServiceCollection services) => services
+        .AddSingleton<InstructionTaking>()
+        .AddSingleton<IReturnTaking, ReturnTaking>();
 
     /// <summary>Adds completion (R24), beside <see cref="AddPayments"/>: bank-worker's scheduled work. The host has checked its setting.</summary>
     public static IServiceCollection AddPaymentsCompletion(this IServiceCollection services, IConfiguration configuration)
@@ -44,7 +56,8 @@ public static class PaymentsComposition
 
     /// <summary>
     /// Adds what an operator asks of simulated clearing (CH5 R10 to R12 and R21), beside <see cref="AddPayments"/>: what the
-    /// routes of <see cref="OperatorRoutes"/> call in bank-api. None of it asks a backend.
+    /// routes of <see cref="OperatorRoutes"/> call in bank-api. None of it asks a backend. What does, the recall of an inward
+    /// payment (CH6 R30), is in <see cref="AddPayments"/>: completion uses it too.
     /// </summary>
     public static IServiceCollection AddPaymentsOperatorUseCases(this IServiceCollection services) => services
         .AddSingleton<InwardPaymentInjecting>()

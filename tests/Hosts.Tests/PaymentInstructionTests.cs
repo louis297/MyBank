@@ -49,7 +49,7 @@ public sealed class PaymentInstructionTests
 
         Assert.That((status, body.GetProperty("kind").GetString()), Is.EqualTo((HttpStatusCode.ServiceUnavailable, "unavailable")), api.Output);
         Assert.That(await Payments.Ids(database), Is.Empty);
-        Assert.That(api.Output.Split('\n').Where(line => line.Contains("warn:", StringComparison.Ordinal)), Has.Exactly(1).Contains("no payment instruction"), api.Output);
+        Assert.That(api.Output.Split('\n').Where(line => line.Contains("warn:", StringComparison.Ordinal)), Has.Exactly(1).Contains("no payment instruction").And.Exactly(1).Contains("no return instruction"), api.Output);
     }
 
     [Test]

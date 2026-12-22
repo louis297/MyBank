@@ -5,11 +5,12 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using MyBank.Backends.Port;
 using MyBank.Platform.Operator;
 
 namespace MyBank.Payments.Tests.Support;
 
-/// <summary>A small program with the operator frame, the table of Payments, and the payments module's store, and no backend.</summary>
+/// <summary>A small program with the operator frame, the table of Payments, and the payments module's store, and the backend that the test gives it, or none.</summary>
 public sealed class OperatorRouteProgram : IAsyncDisposable
 {
     private const string Secret = "ana0123456789abcdefghijklmnopqrstuvw";
@@ -26,7 +27,7 @@ public sealed class OperatorRouteProgram : IAsyncDisposable
     /// <summary>A client of the operator listener, with the credential of the operator ana.</summary>
     public HttpClient Client { get; }
 
-    public static async Task<OperatorRouteProgram> Start(string payments, TimeProvider time)
+    public static async Task<OperatorRouteProgram> Start(string payments, TimeProvider time, IBackendBooking? backend)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -42,7 +43,7 @@ public sealed class OperatorRouteProgram : IAsyncDisposable
             builder.WebHost.UseKestrelCore().UseUrls(builder.Configuration["ASPNETCORE_URLS"]!);
             builder.Services.AddRoutingCore();
             builder.Services.AddSingleton(time);
-            builder.Services.AddPayments(builder.Configuration, backend: null);
+            builder.Services.AddPayments(builder.Configuration, backend is null ? null : _ => backend);
             builder.Services.AddPaymentsOperatorUseCases();
             builder.AddOperatorFrame(OperatorRoutes.Table);
             var app = builder.Build();

@@ -17,7 +17,12 @@ namespace MyBank.Payments.Tests.Support;
 
 /// <summary>What the store holds of one instruction.</summary>
 public sealed record Kept(
-    PaymentInstructionRecord Record, IReadOnlyList<BookingRecord> Bookings, IReadOnlyList<PaymentAnswerRecord> Answers, IReadOnlyList<PaymentStateRecord> States);
+    PaymentInstructionRecord Record, IReadOnlyList<BookingRecord> Bookings, IReadOnlyList<PaymentAnswerRecord> Answers, IReadOnlyList<PaymentStateRecord> States,
+    IReadOnlyList<ReturnDebitRecord> ReturnDebits)
+{
+    /// <summary>Whether it is a return instruction (CH6 R13).</summary>
+    public bool IsReturn => Record.ReturnOf is not null;
+}
 
 /// <summary>
 /// What every test of the use cases has: the payments module over the shared database, with a clock the test controls
@@ -109,13 +114,16 @@ public abstract class PaymentsFixture
         var bookings = await context.Bookings.AsNoTracking().Where(row => ids.Contains(row.PaymentId!)).ToListAsync();
         var answers = await context.Answers.AsNoTracking().Where(row => ids.Contains(row.PaymentId)).ToListAsync();
         var states = await context.States.AsNoTracking().Where(row => ids.Contains(row.PaymentId)).ToListAsync();
+        var references = bookings.Select(row => row.BookingReference).ToList();
+        var debits = await context.ReturnDebits.AsNoTracking().Where(row => references.Contains(row.BookingReference)).ToListAsync();
         return
         [
             .. records.Select(record => new Kept(
                 record,
                 [.. bookings.Where(row => row.PaymentId == record.PaymentId)],
                 [.. answers.Where(row => row.PaymentId == record.PaymentId)],
-                [.. states.Where(row => row.PaymentId == record.PaymentId)])),
+                [.. states.Where(row => row.PaymentId == record.PaymentId)],
+                [.. debits.Where(debit => bookings.Any(row => row.PaymentId == record.PaymentId && row.BookingReference == debit.BookingReference))])),
         ];
     }
 
@@ -158,7 +166,8 @@ public abstract class PaymentsFixture
         Has.None.Contains("Harbour").And.None.Contains("Order 88").And.None.Contains("0987654"));
 
     /// <summary>
-    /// The invariants (CH4, test list of R20 to R22): one state and one debit for each record, and one credit at most; received exactly when
+    /// The invariants (CH4, test list of R20 to R22; CH6, that of R16 to R18): one state for each record, one debit for each
+    /// payment instruction, and one credit at most; the return debit of a return instruction is where its state says; received exactly when
     /// there is no answer, and otherwise the answer's word, or a state that follows accepted (CH5 R13); no payment id and
     /// no booking reference twice.
     /// </summary>
@@ -175,7 +184,16 @@ public abstract class PaymentsFixture
         foreach (var instruction in kept)
         {
             Assert.That(instruction.States, Has.Count.EqualTo(1), "one state");
-            Assert.That(instruction.Bookings.Count(row => row.Direction == "debit"), Is.EqualTo(1), "one debit");
+            if (instruction.IsReturn)
+            {
+                AssertTheReturnDebitFits(instruction);
+            }
+            else
+            {
+                Assert.That(instruction.Bookings.Count(row => row.Direction == "debit"), Is.EqualTo(1), "one debit");
+                Assert.That(instruction.ReturnDebits, Is.Empty, "the debit of a payment instruction sends nothing back");
+            }
+
             Assert.That(instruction.Bookings.Count(row => row.Direction == "credit"), Is.LessThanOrEqualTo(1), "one credit at most, which sends the payment back (CH5 R12)");
             Assert.That(instruction.Answers, Has.Count.LessThanOrEqualTo(1), "one answer at most");
             Assert.That(
@@ -188,5 +206,23 @@ public abstract class PaymentsFixture
         Assert.That(kept.SelectMany(instruction => instruction.Bookings).Select(row => row.BookingReference), Is.Unique);
         _loggers.Dispose();
         Meter.Dispose();
+    }
+
+    /// <summary>
+    /// A return instruction that is received has a return debit that is asking; one that is accepted or sent has one that is
+    /// booked; one that is rejected has one that is refused, or no booking at all; and none is returned.
+    /// </summary>
+    private static void AssertTheReturnDebitFits(Kept instruction)
+    {
+        var state = instruction.States[0].State;
+        var expected = state switch
+        {
+            "received" => "asking",
+            "accepted" or "sent" => "booked",
+            "rejected" => instruction.Bookings.Count == 0 ? null : "refused",
+            _ => throw new AssertionException($"A return instruction is never {state}."),
+        };
+        Assert.That(instruction.Bookings.Select(row => row.Direction), Is.EqualTo(expected is null ? [] : new[] { "debit" }), "the bookings of a return instruction");
+        Assert.That(instruction.ReturnDebits.Select(row => row.State), Is.EqualTo(expected is null ? [] : new[] { expected }), $"the return debit of one that is {state}");
     }
 }

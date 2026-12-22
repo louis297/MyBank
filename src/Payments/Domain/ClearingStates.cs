@@ -45,13 +45,29 @@ public enum WindowState
     Settled,
 }
 
-/// <summary>Which state may follow which (CH5 R13). None ever goes back.</summary>
+/// <summary>The states of a return debit, a booking that would send an inward payment back (CH6 R14).</summary>
+public enum ReturnDebitState
+{
+    /// <summary>A backend is asked for it, or is to be.</summary>
+    Asking,
+
+    /// <summary>The backend has made it: the inward payment has gone back.</summary>
+    Booked,
+
+    /// <summary>The backend refused it. Another may be asked for.</summary>
+    Refused,
+}
+
+/// <summary>Which state may follow which (CH5 R13, CH6 R14). None ever goes back.</summary>
 public static class ClearingStates
 {
     public static bool MayFollow(InstructionState from, InstructionState to) => (from, to) is
         (InstructionState.Received, InstructionState.Accepted or InstructionState.Rejected)
         or (InstructionState.Accepted, InstructionState.Sent)
         or (InstructionState.Sent, InstructionState.Returned);
+
+    /// <summary>Whether a payment that was sent may come back: that of a payment instruction may, and that of a return instruction never (CH6 R19).</summary>
+    public static bool MayComeBack(Instruction instruction) => instruction is not ReturnInstruction;
 
     public static bool MayFollow(ClearingBookingState from, ClearingBookingState to) => (from, to) is
         (ClearingBookingState.Waiting, ClearingBookingState.Settling)
@@ -60,4 +76,7 @@ public static class ClearingStates
     public static bool MayFollow(WindowState from, WindowState to) => (from, to) is
         (WindowState.Requested, WindowState.Settling)
         or (WindowState.Settling, WindowState.Settled);
+
+    public static bool MayFollow(ReturnDebitState from, ReturnDebitState to) => (from, to) is
+        (ReturnDebitState.Asking, ReturnDebitState.Booked or ReturnDebitState.Refused);
 }

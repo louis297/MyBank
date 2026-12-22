@@ -1,5 +1,6 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 using MyBank.Platform.Tests.Support;
 using MyBank.Primitives;
 using MyBank.Testing;
@@ -130,5 +131,68 @@ public class MappingTests
         Assert.That(feed.FindProperty("_lastStatementBalance")!.FindAnnotation(Columns.Annotation)?.Value, Is.EqualTo(Columns.AmountKind));
         Assert.That(feed.FindProperty(nameof(FeedRow.StartedAt))!.FindAnnotation(Columns.Annotation)?.Value, Is.EqualTo(Columns.InstantKind));
         Assert.That(entry.FindProperty(nameof(EntryRow.BookingDate))!.FindAnnotation(Columns.Annotation)?.Value, Is.EqualTo(Columns.BusinessDateKind));
+    }
+
+    [Test]
+    public void An_amount_and_a_currency_that_may_be_absent_are_columns_that_may_be_null()
+    {
+        using var context = new OptionalContext(ModuleDatabase.Options<OptionalContext>("Server=nowhere.invalid;Database=None;User ID=none;Password=none", null));
+        IEntityType? row = null;
+        Assert.That(() => row = context.Model.FindEntityType(typeof(OptionalRow)), Throws.Nothing);
+
+        var (amount, currency) = (row!.FindProperty("_amount")!, row.FindProperty(nameof(OptionalRow.Currency))!);
+        Assert.That((amount.IsNullable, amount.GetColumnName(), amount.GetColumnType()), Is.EqualTo((true, "Amount", "decimal(19,4)")));
+        Assert.That((currency.IsNullable, currency.GetColumnType()), Is.EqualTo((true, "char(3)")));
+        Assert.That(amount.FindAnnotation(Columns.Annotation)?.Value, Is.EqualTo(Columns.AmountKind));
+        Assert.That(amount.FindAnnotation(Columns.CurrencyOfAmount)?.Value, Is.EqualTo(nameof(OptionalRow.Currency)));
+        Assert.That(currency.FindAnnotation(Columns.Annotation)?.Value, Is.EqualTo(Columns.CurrencyKind));
+        Assert.That(row.FindProperty(nameof(OptionalRow.Amount)), Is.Null, "the money itself is not mapped");
+    }
+
+    [Test]
+    public async Task An_amount_that_is_absent_is_read_as_none_and_one_that_is_there_is_held_to_its_currency()
+    {
+        var store = (await TestRun.SharedDatabase()).Channels;
+
+        OptionalRow? absent = null;
+        Assert.That(async () => absent = await Read(null, null), Throws.Nothing);
+        Assert.That((absent!.Amount, absent.Currency), Is.EqualTo(((Money?)null, (Currency?)null)));
+        Assert.That((await Read("10.50", "NZD")).Amount, Is.EqualTo(Money.Of(10.50m, Nzd)));
+        Assert.That(() => Read("10.505", "NZD"), Throws.InvalidOperationException.With.Message.Contains("NZD"));
+
+        async Task<OptionalRow> Read(string? amount, string? currency)
+        {
+            await using var context = new OptionalContext(ModuleDatabase.Options<OptionalContext>(store, null));
+            return await context.Set<OptionalRow>()
+                .FromSql($"SELECT 1 AS Id, CAST({amount} AS decimal(19,4)) AS Amount, CAST({currency} AS char(3)) AS Currency")
+                .SingleAsync();
+        }
+    }
+
+    /// <summary>A row whose amount and currency may be absent. No table of the database has it: a test reads the model, or a row it spells out.</summary>
+    private sealed class OptionalRow
+    {
+        private decimal? _amount;
+
+        public int Id { get; set; }
+
+        public Currency? Currency { get; set; }
+
+        public Money? Amount
+        {
+            get => _amount is { } amount ? Money.Of(amount, Currency!) : null;
+            set => _amount = value?.Amount;
+        }
+    }
+
+    private sealed class OptionalContext(DbContextOptions<OptionalContext> options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<OptionalRow>(row =>
+        {
+            row.ToTable("Optional", "none");
+            row.HasKey(of => of.Id);
+            row.Property(of => of.Currency!).AsCurrency();
+            row.OptionalAmount("Amount", "_amount", nameof(OptionalRow.Currency));
+        });
     }
 }

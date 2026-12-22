@@ -34,7 +34,10 @@ public static class Columns
     private static readonly ValueConverter<DateTimeOffset, DateTimeOffset> InstantConverter =
         new(instant => WithZeroOffset(instant), instant => instant);
 
-    /// <summary>A currency as a <c>char(3)</c> column in the binary collation. A code the table lacks fails when read.</summary>
+    /// <summary>
+    /// A currency as a <c>char(3)</c> column in the binary collation. A code the table lacks fails when read. The column may
+    /// be null when the property may: <c>Property(row => row.Currency!)</c>.
+    /// </summary>
     public static PropertyBuilder<Currency> AsCurrency(this PropertyBuilder<Currency> property) =>
         property
             .HasConversion(CurrencyConverter)
@@ -52,21 +55,14 @@ public static class Columns
     /// named like the column, which gives the money, is not mapped.
     /// </summary>
     public static PropertyBuilder<decimal> Amount<TEntity>(this EntityTypeBuilder<TEntity> entity, string column, string field, string currencyProperty)
-        where TEntity : class
-    {
-        if (typeof(TEntity).GetProperty(column) is not null)
-        {
-            entity.Ignore(column);
-        }
+        where TEntity : class => AmountColumn<TEntity, decimal>(entity, column, field, currencyProperty);
 
-        return entity.Property<decimal>(field)
-            .HasField(field)
-            .HasColumnName(column)
-            .HasColumnType("decimal(19,4)")
-            .HasPrecision(19, 4)
-            .HasAnnotation(Annotation, AmountKind)
-            .HasAnnotation(CurrencyOfAmount, currencyProperty);
-    }
+    /// <summary>
+    /// An amount that may be absent, as a <c>decimal(19,4)</c> column that may be null. The rest is as
+    /// <see cref="Amount{TEntity}"/> has it: its currency is absent exactly when it is, which the table's check keeps.
+    /// </summary>
+    public static PropertyBuilder<decimal?> OptionalAmount<TEntity>(this EntityTypeBuilder<TEntity> entity, string column, string field, string currencyProperty)
+        where TEntity : class => AmountColumn<TEntity, decimal?>(entity, column, field, currencyProperty);
 
     /// <summary>A business date as a <c>date</c> column.</summary>
     public static PropertyBuilder<BusinessDate> AsBusinessDate(this PropertyBuilder<BusinessDate> property) =>
@@ -88,6 +84,23 @@ public static class Columns
             .HasConversion(InstantConverter)
             .HasColumnType("datetimeoffset")
             .HasAnnotation(Annotation, InstantKind);
+
+    private static PropertyBuilder<TAmount> AmountColumn<TEntity, TAmount>(EntityTypeBuilder<TEntity> entity, string column, string field, string currencyProperty)
+        where TEntity : class
+    {
+        if (typeof(TEntity).GetProperty(column) is not null)
+        {
+            entity.Ignore(column);
+        }
+
+        return entity.Property<TAmount>(field)
+            .HasField(field)
+            .HasColumnName(column)
+            .HasColumnType("decimal(19,4)")
+            .HasPrecision(19, 4)
+            .HasAnnotation(Annotation, AmountKind)
+            .HasAnnotation(CurrencyOfAmount, currencyProperty);
+    }
 
     /// <summary>The amount of money for a field that <see cref="Amount{TEntity}"/> maps, held in the currency given.</summary>
     public static decimal AmountOf(Money money, Currency currency)

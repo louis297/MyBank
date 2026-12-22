@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MyBank.Backends.Port;
 using MyBank.Backends.Port.Domain;
+using MyBank.Payments.Clearing;
 using MyBank.Payments.Domain;
 using MyBank.Payments.Store;
 using MyBank.Platform;
@@ -20,7 +21,7 @@ public enum Answerer
 }
 
 /// <summary>
-/// Brings an instruction to its answer (CH4 R20 and R21), for a request and for completion alike. One is at work on an
+/// Brings an instruction of either kind to its answer (CH4 R20 and R21, CH6 R16), for a request and for completion alike. One is at work on an
 /// instruction at a time, under a lock that the session owns; the backend is asked with no transaction open; and the
 /// answer is in the store before anybody is given it.
 /// </summary>
@@ -77,6 +78,7 @@ public sealed class Answering
         ModuleContexts<PaymentsDbContext> contexts, IBackendBooking backend, string paymentId, Answerer answerer, CancellationToken cancellationToken)
     {
         BookingRequest booking;
+        bool sendsBack;
         await using (var context = contexts.Create())
         {
             if (await context.Answers.AsNoTracking().SingleOrDefaultAsync(row => row.PaymentId == paymentId, cancellationToken) is { } there)
@@ -87,17 +89,20 @@ public sealed class Answering
             var instruction = await context.Instructions.AsNoTracking().SingleAsync(row => row.PaymentId == paymentId, cancellationToken);
             var debit = StoreWords.Of(Direction.Debit);
             var row = await context.Bookings.AsNoTracking().SingleAsync(row => row.PaymentId == paymentId && row.Direction == debit, cancellationToken);
-            booking = BookingRequest.Of(
-                AccountNumber.Of(instruction.AccountNumber), Direction.Debit, instruction.Amount, BookingReference.Of(row.BookingReference));
+            sendsBack = instruction.ReturnOf is not null;
+
+            // A return instruction has no amount of its own: an inward payment goes back in whole (CH6 R16).
+            var amount = sendsBack ? (await context.InwardPaymentOfReturnDebit(row.BookingReference, cancellationToken)).Amount : instruction.Amount!;
+            booking = BookingRequest.Of(AccountNumber.Of(instruction.AccountNumber), Direction.Debit, amount, BookingReference.Of(row.BookingReference));
         }
 
         switch (await backend.Book(booking, cancellationToken))
         {
             case BookingAnswer.Booked:
-                return await Write(contexts, paymentId, new PaymentAnswer.Accepted(), answerer, cancellationToken);
+                return await Write(contexts, paymentId, new PaymentAnswer.Accepted(), EndOf(ReturnDebitState.Booked), answerer, cancellationToken);
 
             case BookingAnswer.Refused refused:
-                return await Write(contexts, paymentId, new PaymentAnswer.Rejected(RejectionReason.CodeOf(refused.Reason)), answerer, cancellationToken);
+                return await Write(contexts, paymentId, new PaymentAnswer.Rejected(RejectionReason.CodeOf(refused.Reason)), EndOf(ReturnDebitState.Refused), answerer, cancellationToken);
 
             case BookingAnswer.TryAgainLater later:
                 _logger.LogWarning("The payment {PaymentId} has no answer yet: {Reason}.", paymentId, later.Reason);
@@ -106,31 +111,31 @@ public sealed class Answering
             case var other:
                 throw new InvalidOperationException($"The port gave an answer of the kind {other.GetType().Name}.");
         }
+
+        (string, ReturnDebitState)? EndOf(ReturnDebitState state) => sendsBack ? (booking.Reference.Text, state) : null;
     }
 
     /// <summary>
     /// Writes the answer and the state in one transaction, and gives the answer once that has committed. The key of the
-    /// answer lets the database refuse a second one (R28).
+    /// answer lets the database refuse a second one (R28). With the answer of a return instruction goes the end of its return
+    /// debit (CH6 R16).
     /// </summary>
     private async Task<PaymentAnswer?> Write(
-        ModuleContexts<PaymentsDbContext> contexts, string paymentId, PaymentAnswer answer, Answerer answerer, CancellationToken cancellationToken)
+        ModuleContexts<PaymentsDbContext> contexts, string paymentId, PaymentAnswer answer, (string BookingReference, ReturnDebitState State)? returnDebit, Answerer answerer, CancellationToken cancellationToken)
     {
-        var (word, reason) = StoreWords.Of(answer);
-        var writer = StoreWords.Of(answerer);
         var outcome = await contexts.Run(
             async (context, token) =>
             {
                 var now = _time.GetUtcNow();
-                context.Answers.Add(new PaymentAnswerRecord
-                {
-                    PaymentId = paymentId,
-                    Answer = word,
-                    RejectionReason = reason,
-                    AnsweredAt = now,
-                    AnsweredBy = writer,
-                });
+                var written = StoreWords.RowOf(paymentId, answer, answerer, now);
+                context.Answers.Add(written);
                 var state = await context.States.SingleAsync(row => row.PaymentId == paymentId, token);
-                (state.State, state.Since) = (word, now);
+                (state.State, state.Since) = (written.Answer, now);
+                if (returnDebit is var (bookingReference, end))
+                {
+                    await context.EndReturnDebit(bookingReference, end, now, token);
+                }
+
                 await context.SaveChangesAsync(token);
                 return answer;
             },
@@ -141,9 +146,17 @@ public sealed class Answering
             return null;
         }
 
+        WasWritten(paymentId, answer, answerer);
+        return answer;
+    }
+
+    /// <summary>Counts and logs an answer whose transaction has committed (R25).</summary>
+    internal void WasWritten(string paymentId, PaymentAnswer answer, Answerer answerer)
+    {
+        var (word, reason) = StoreWords.Of(answer);
+        var writer = StoreWords.Of(answerer);
         _answered.Add(1, new("answer", word), new("writer", writer));
         _logger.LogInformation(
             "The payment {PaymentId} is {Answer}{Reason}, written by {Writer}.", paymentId, word, reason is null ? string.Empty : $" with {reason}", writer);
-        return answer;
     }
 }

@@ -37,7 +37,7 @@ public static class PaymentRoute
     {
         if (Problem(request, out var instruction) is { } problem)
         {
-            return Invalid(problem);
+            return InstructionAnswers.Invalid(problem);
         }
 
         var currency = await request.Services.GetRequiredService<AccountReading>().CurrencyOf(request.CredentialName, instruction!.Account, cancellationToken);
@@ -48,16 +48,10 @@ public static class PaymentRoute
 
         if (currency != instruction.Amount.Currency)
         {
-            return Invalid($"The field '{CurrencyCode}' is not the currency of the account.");
+            return InstructionAnswers.Invalid($"The field '{CurrencyCode}' is not the currency of the account.");
         }
 
-        return await request.Services.GetRequiredService<InstructionTaking>().Take(instruction, cancellationToken) switch
-        {
-            TakingOutcome.Answered answered => new ContractAnswer.Result(PaymentAnswerBody.Of(answered)),
-            TakingOutcome.UsedWithOtherContent => new ContractAnswer.Error(ErrorKind.InstructionIdReused),
-            TakingOutcome.TryAgainLater => new ContractAnswer.Error(ErrorKind.Unavailable),
-            var outcome => throw new InvalidOperationException($"The instruction was answered with {outcome.GetType().Name}."),
-        };
+        return InstructionAnswers.Of(await request.Services.GetRequiredService<InstructionTaking>().Take(instruction, cancellationToken));
     }
 
     /// <summary>What is wrong with the form of the instruction (R11), or null and the instruction. It says nothing of the account.</summary>
@@ -67,12 +61,12 @@ public static class PaymentRoute
         var body = request.Body;
         if (!AccountNumber.TryOf(request.Values["accountNumber"], out var account))
         {
-            return "The path parameter 'accountNumber' is no account number: it is written BB-bbbb-AAAAAAA-SSS, in digits.";
+            return InstructionAnswers.NoAccountNumber;
         }
 
         if (!ContractText.IsId(body[InstructionId]))
         {
-            return $"The field '{InstructionId}' is no id: it is 1 to 35 characters, each a letter, a digit or a hyphen.";
+            return InstructionAnswers.NoId(InstructionId);
         }
 
         if (!Currency.TryFromCode(body[CurrencyCode], out var currency))
@@ -97,6 +91,4 @@ public static class PaymentRoute
             request.CredentialName, body[InstructionId], account, amount, new Payee(body[PayeeName], body[PayeeAccount]), body.GetValueOrDefault(Reference));
         return null;
     }
-
-    private static ContractAnswer.Error Invalid(string detail) => new(ErrorKind.InvalidRequest, detail);
 }

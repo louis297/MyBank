@@ -255,7 +255,7 @@ public sealed class PaymentInstructionTests(string backend)
     }
 
     /// <summary>Sends an instruction that is accepted, and gives back its answer.</summary>
-    internal static async Task<ConsumerAnswer> Accepted(ReferenceConsumer consumer, ConsumerInstruction instruction)
+    internal static async Task<ConsumerAnswer> Accepted(ReferenceConsumer consumer, ConsumerSending instruction)
     {
         var sent = await consumer.Send(instruction);
         Assert.That((sent.Status, sent.Answer?.Answer), Is.EqualTo((HttpStatusCode.OK, "accepted")), sent.ToString());
