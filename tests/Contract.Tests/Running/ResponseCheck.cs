@@ -17,12 +17,14 @@ public sealed class ResponseCheck
     private readonly string? _landed;
     private readonly ContractSchemas _schemas;
     private readonly IReadOnlyList<ErrorKinds> _kinds;
+    private readonly IReadOnlyList<Operation> _operations;
 
     private ResponseCheck(string? landed, JsonObject description)
     {
         _landed = landed;
         _schemas = ContractSchemas.Of(description);
         _kinds = ErrorKinds.Of(description);
+        _operations = [.. Operation.All(description)];
     }
 
     /// <summary>The check by the real files: the landed version of R2, and the description of major version 1.</summary>
@@ -73,6 +75,8 @@ public sealed class ResponseCheck
             {
                 failures.Add($"a result as {media ?? "no media type"}, not {ResultMediaType}");
             }
+
+            failures.AddRange(Result(operation, body));
         }
         else if (status is >= 400 and <= 599)
         {
@@ -80,6 +84,17 @@ public sealed class ResponseCheck
         }
 
         return failures;
+    }
+
+    private IEnumerable<string> Result(string? operation, string body)
+    {
+        if (operation is null || _operations.FirstOrDefault(known => known.OperationId == operation)?.ResultSchema is not { } schema)
+        {
+            return [$"a result of {operation ?? "no operation"}, and the description has no operation with a result of that name"];
+        }
+
+        return _schemas.Validate(schema, body.Length == 0 ? "null" : body, closed: true)
+            .Select(error => $"the body is not valid under {schema} in the closed reading: {error}");
     }
 
     private IEnumerable<string> Error(HttpResponseMessage response, int status, string? media, string body)
