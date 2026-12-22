@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MyBank.Backends.Port;
+using MyBank.Channels.Backend;
 using MyBank.Channels.Feeds;
 using MyBank.Channels.Frame;
 using MyBank.Channels.Health;
@@ -48,21 +49,40 @@ public static class ChannelsComposition
 
     /// <summary>
     /// Adds intake (CH2 R32 and R49) with the backend the host gives it, or none: bank-worker's scheduled work. The
-    /// host has checked the settings (R50) and registers the clock.
+    /// host has checked the settings (R50) and registers the clock and the backend.
     /// </summary>
-    public static IServiceCollection AddChannelsIntake(this IServiceCollection services, IConfiguration configuration, IBackendActivity? backend)
+    public static IServiceCollection AddChannelsIntake(this IServiceCollection services, IConfiguration configuration, Func<IServiceProvider, IBackendActivity>? backend)
     {
         services.AddMetrics();
         services.AddSingleton<FeedAlerts>();
         services.AddSingleton(_ => IntakeSettings.From(configuration));
         services.AddHostedService(provider => new IntakeWorker(
             provider.GetRequiredService<ModuleContexts<ChannelsDbContext>>(),
-            backend,
+            backend?.Invoke(provider),
             provider.GetRequiredService<IntakeSettings>(),
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<FeedAlerts>(),
             provider.GetRequiredService<IHostApplicationLifetime>(),
             provider.GetRequiredService<ILoggerFactory>()));
+        return services;
+    }
+
+    /// <summary>
+    /// Adds the backend watch and the health check <c>channels:backend</c> (CH9 R27 and R28), with the backend the host
+    /// gives it, or nothing when it has none. The host has checked the setting, and registers the clock and the backend.
+    /// </summary>
+    public static IServiceCollection AddChannelsBackendWatch(this IServiceCollection services, IConfiguration configuration, Func<IServiceProvider, IBackendBusinessDate>? backend)
+    {
+        if (backend is null)
+        {
+            return services;
+        }
+
+        services.AddMetrics();
+        services.AddSingleton(_ => BackendWatchSettings.From(configuration));
+        services.AddSingleton(provider => ActivatorUtilities.CreateInstance<BackendWatch>(provider, backend(provider)));
+        services.AddHostedService(provider => provider.GetRequiredService<BackendWatch>());
+        services.AddHealthChecks().AddCheck<BackendHealthCheck>(BackendHealthCheck.Name);
         return services;
     }
 

@@ -290,8 +290,16 @@ public class IntakeRunTests
 
         Assert.That(await Run(database.Channels, backend, feedId), Is.EqualTo(RunEnd.Busy));
 
+        // The client has let go when this returns. SQL Server ends the session, and the lock with it, a moment later.
         await connection.DisposeAsync();
-        Assert.That(await Run(database.Channels, backend, feedId), Is.EqualTo(RunEnd.Done));
+        var end = await Run(database.Channels, backend, feedId);
+        for (var waited = 0; end == RunEnd.Busy && waited < 500; waited++)
+        {
+            await Task.Delay(20);
+            end = await Run(database.Channels, backend, feedId);
+        }
+
+        Assert.That(end, Is.EqualTo(RunEnd.Done));
     }
 
     [Test]

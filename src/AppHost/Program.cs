@@ -5,7 +5,10 @@ using Aspire.Hosting.ApplicationModel;
 
 // SK3 R17: with --reset, one step drops the database and builds it again, in place of provisioning and applying.
 var reset = args.Contains("--reset", StringComparer.Ordinal);
-var builder = DistributedApplication.CreateBuilder([.. args.Where(arg => arg != "--reset")]);
+
+// CH9 R40: with --fineract, the hosts have the Fineract of the legacy bank as their backend. Without it they have none.
+var fineract = args.Contains("--fineract", StringComparer.Ordinal);
+var builder = DistributedApplication.CreateBuilder([.. args.Where(arg => arg is not ("--reset" or "--fineract"))]);
 
 // SK3 R19: the ports of the local run, written here once. The dashboard's three are in Properties/launchSettings.json.
 const int SqlServerPort = 14433;
@@ -118,10 +121,26 @@ IResourceBuilder<DotnetProjectResource> Host(string name, string path, int port)
 
 // CH1 R30 and CH2 R64: bank-api gets the stand-in credential local, the operator listener on the loopback interface,
 // and the operator credential local; bank-worker gets none of them.
-Host("bank-api", "../BankApi/MyBank.BankApi.csproj", BankApiPort)
+var bankApi = Host("bank-api", "../BankApi/MyBank.BankApi.csproj", BankApiPort)
     .WithEnvironment("Channels__StandInCredentials__local", localCredential)
     .WithEnvironment("Operator__Url", "http://127.0.0.1:" + OperatorPort.ToString(System.Globalization.CultureInfo.InvariantCulture))
     .WithEnvironment("Operator__Credentials__local", localOperatorCredential);
-Host("bank-worker", "../BankWorker/MyBank.BankWorker.csproj", BankWorkerPort);
+var bankWorker = Host("bank-worker", "../BankWorker/MyBank.BankWorker.csproj", BankWorkerPort);
+
+// CH9 R40: the address and the password are a person's to give: they are set once, and kept in the same store as the
+// passwords above. The AppHost makes neither up, does not start Fineract, and does not wait for it.
+if (fineract)
+{
+    var baseUrl = builder.AddParameter("fineract-base-url");
+    var password = builder.AddParameter("fineract-password", secret: true);
+    foreach (var host in new[] { bankApi, bankWorker })
+    {
+        host.WithEnvironment("Backend__Name", "fineract")
+            .WithEnvironment("Fineract__BaseUrl", baseUrl)
+            .WithEnvironment("Fineract__Tenant", "default")
+            .WithEnvironment("Fineract__User", "mifos")
+            .WithEnvironment("Fineract__Password", password);
+    }
+}
 
 builder.Build().Run();

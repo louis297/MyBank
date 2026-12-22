@@ -6,7 +6,7 @@ A demo core banking system, built in the open to practise three things:
 2. **Integration**: a long-lived channel layer that serves corporate customers a statement feed and accepts payment instructions, contract-first.
 3. **Data migration**: moving from a legacy core that someone else designed ([Apache Fineract](https://fineract.apache.org/)) to a new core, and cutting over while a connected consumer keeps working.
 
-> **Status: the channel layer (CH) is being built.** The solution skeleton and the legacy bank (LG) are done. The frame of the outward contract (CH1) and the channel store, the backend port and intake (CH2) are built: an operator starts a feed for an account, and `bank-worker` takes the account's activity in from a backend once one is configured, which the Fineract adapter (CH9) brings. Fineract, the legacy core, runs locally through the legacy tooling. The design is in [`docs/`](docs/README.md).
+> **Status: the channel layer (CH) is being built.** The solution skeleton and the legacy bank (LG) are done. The frame of the outward contract (CH1), the channel store, the backend port and intake (CH2), and the reading side of the Fineract adapter (CH9) are built: an operator starts a feed for an account, and `bank-worker` takes the account's activity in from Fineract. Fineract, the legacy core, runs locally through the legacy tooling. The design is in [`docs/`](docs/README.md).
 
 ## Build and test
 
@@ -24,6 +24,23 @@ dotnet test tests/Contract.Tests
 ```
 
 CI runs `dotnet test` on every push and pull request (`.github/workflows/ci.yml`, job `build-and-test`), against one test server that `tests/test-server/start.sh` starts for the run, and then `dotnet test` in `legacy/` for the legacy tooling. Changes reach `master` only through a pull request whose `build-and-test` run has passed.
+
+### The legacy-bank checks
+
+No test needs a running Fineract: the Fineract adapter is tested against canned responses and a stand-in. The legacy-bank checks run it against a real one. They only read, and they run when both of these are set; otherwise each is reported as skipped, with a reason that names the variable that is missing:
+
+| Variable | Holds |
+|---|---|
+| `MYBANK_TEST_FINERACT` | The base address of Fineract's API: `http://127.0.0.1:14480/fineract-provider/api/v1`. |
+| `MYBANK_TEST_FINERACT_PASSWORD` | The password of Fineract's user `mifos`. [`legacy/README.md`](legacy/README.md) says how to read it. |
+
+They expect a baseline: a legacy bank that `rebuild` built, or that `restore` put back from a backup of one.
+
+```sh
+dotnet test --filter FullyQualifiedName~LegacyBankChecks
+```
+
+CI sets neither variable.
 
 ### The test server
 
@@ -50,6 +67,7 @@ You need the .NET SDK and Docker. The AppHost (`src/AppHost`) is an Aspire AppHo
 ```sh
 dotnet run --project src/AppHost               # start the bank
 dotnet run --project src/AppHost -- --reset    # start it with the database dropped and built again
+dotnet run --project src/AppHost -- --fineract # start it beside the legacy bank (see below)
 ```
 
 The AppHost starts, in order: `sqlserver`, a SQL Server container with the volume `mybank-sqlserver-data`; `schema-provision` and `schema-apply`, the schema applicator; then `bank-api` and `bank-worker`, once the schema steps have exited with `0`. When a step fails, nothing after it starts. Stopping the AppHost (Ctrl+C) removes the container and keeps the volume.
@@ -69,9 +87,24 @@ The local run uses ports from the range `14400` to `14499`, and nothing else; a 
 
 **The dashboard** is at <http://localhost:14400>. To sign in, open the link with a token that the AppHost prints when it starts (`aspire ps` prints it again). Each host answers `GET /alive` and `GET /health` at its port.
 
-**Health.** `GET /health` gives each check as `healthy`, `degraded` or `unhealthy`: the three database checks, and `channels:feeds`, which is `degraded` for as long as a feed is stopped. A stopped feed is the feed of one account whose activity the bank could not take in, or whose balance differs from the backend's; the host still does its work for every other account, so `degraded` answers `200`. Only `unhealthy` answers `503`. Why a feed stopped is in the host's log, at level `Error`, and in the counter `mybank.channels.feed.stops`.
+**Health.** `GET /health` gives each check as `healthy`, `degraded` or `unhealthy`: the three database checks, `channels:feeds`, which is `degraded` for as long as a feed is stopped, and, when the bank has a backend, `channels:backend` (see below). A stopped feed is the feed of one account whose activity the bank could not take in, or whose balance differs from the backend's; the host still does its work for every other account, so `degraded` answers `200`. Only `unhealthy` answers `503`. Why a feed stopped is in the host's log, at level `Error`, and in the counter `mybank.channels.feed.stops`.
 
-**Intake.** `bank-worker` takes each feed's activity in from a backend, at every tick. No backend is configured until the Fineract adapter (CH9) lands, so `bank-worker` runs no intake, and says so once in its log, at level `Warning`.
+**Intake.** `bank-worker` takes each feed's activity in from a backend, at every tick. Without `--fineract` the bank has no backend: `bank-worker` runs no intake, and says so once in its log, at level `Warning`.
+
+**Beside the legacy bank.** With `--fineract` both hosts have Fineract as their backend. The AppHost does not start Fineract and does not wait for it: the legacy tooling does (see below). It takes Fineract's address and password from two parameters, which you set once. Aspire keeps them in the same store as the local passwords:
+
+```sh
+aspire secret set Parameters:fineract-base-url http://127.0.0.1:14480/fineract-provider/api/v1 --apphost src/AppHost
+aspire secret set Parameters:fineract-password \
+  "$(jq -r .api "${XDG_CONFIG_HOME:-$HOME/.config}/mybank-legacy/passwords.json")" --apphost src/AppHost
+dotnet run --project src/AppHost -- --fineract
+```
+
+While one of the two has no value, Aspire shows it as `ValueMissing`. The database and the schema steps run, and both hosts stay at `Waiting` and do not listen. Set it, and start the AppHost again.
+
+Each host then has a fifth check in `/health`, `channels:backend`, with Fineract's business date in the field `businessDate`. A host asks for the date once a minute. The check is `healthy` when the last question was answered. It is `degraded`, with the last date the host was given, when it was not, and until the first one has ended. `/health` answers `200` either way: a Fineract that is stopped stops no feed, and intake goes on where it was once Fineract is back. The host's log says when the date moves and when Fineract stops answering, and the gauge `mybank.channels.backend.business_date` holds the date as a number, such as `20261206`.
+
+**One legacy bank, one database.** What the bank has stored of a feed names Fineract's own ids, and no two builds of the legacy bank have the same. After a `rebuild`, `restore` or `remove` of the legacy bank, start the AppHost with `--reset --fineract` before the bank runs beside it again. Nothing enforces this: without the reset, feeds stop.
 
 **The outward contract.** `bank-api` serves the outward contract under `/v1/`; it is described in [`docs/contracts/`](docs/contracts/README.md). Every request there needs a stand-in credential: the AppHost gives `bank-api` one, named `local`, whose secret it makes on the first start and keeps with the local passwords (below). With no route yet, a request with the credential is answered `404` `unknownRoute`:
 
@@ -119,9 +152,14 @@ A host starts from its configuration alone: environment variables, command-line 
 | `Operator__Credentials__<name>` (`bank-api` only) | The secret of the operator credential named `<name>`, which is the operator's name: the same forms as a stand-in credential, and never a stand-in credential's secret. With an operator listener and none, `bank-api` starts, logs a warning, and answers every operator route with `401`. |
 | `Channels__Intake__Interval` (`bank-worker` only, optional) | The wait between two ticks of intake, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. Without it, one minute. |
 | `Channels__Intake__MaxConcurrentRuns` (`bank-worker` only, optional) | How many runs of intake go on at once, a whole number from 1 to 32. Without it, 4. |
+| `Backend__Name` (optional) | The backend behind the bank: `fineract`, or empty for none. Give both hosts of one bank the same. Without it the host has no backend, and `bank-worker` runs no intake. |
+| `Fineract__BaseUrl` | The base address of Fineract's API, `http` or `https`, for example `http://127.0.0.1:14480/fineract-provider/api/v1`, with no user name, query or fragment. This and the next three are read only with the backend `fineract`, and then all four are needed. |
+| `Fineract__Tenant`, `Fineract__User` | Fineract's tenant and user: 1 to 100 letters, digits, `-`, `.` or `_` each. |
+| `Fineract__Password` | The password of that user, 1 to 200 characters. |
+| `Channels__BackendWatch__Interval` (optional) | The wait between two questions for the backend's business date, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. Without it, one minute. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` (optional) | Where to send telemetry over OTLP, with `OTEL_EXPORTER_OTLP_PROTOCOL` and `OTEL_EXPORTER_OTLP_HEADERS` if needed. Without it, the host sends none. |
 
-A host never holds the owner's or the administrator's connection string (`ConnectionStrings__Owner`, `ConnectionStrings__Admin`). Before it listens, it checks that the schema journal names exactly the scripts its build carries. It exits with `2` when its configuration is wrong, a credential, the operator listener or a setting of intake outside its form included, with `1` when the check refuses or it cannot start, and with `0` when it is asked to stop.
+A host never holds the owner's or the administrator's connection string (`ConnectionStrings__Owner`, `ConnectionStrings__Admin`). Before it listens, it checks that the schema journal names exactly the scripts its build carries. It exits with `2` when its configuration is wrong, a credential, the operator listener, the backend, or a setting of intake or of the backend watch outside its form included, with `1` when the check refuses or it cannot start, and with `0` when it is asked to stop.
 
 ## Run the legacy bank (Fineract)
 

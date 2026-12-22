@@ -1,4 +1,6 @@
+using MyBank.Backends.Fineract;
 using MyBank.Channels;
+using MyBank.Channels.Backend;
 using MyBank.Platform.Operator;
 using MyBank.SchemaApplicator;
 using MyBank.ServiceDefaults;
@@ -17,24 +19,46 @@ var channels = new HostComposition(
 
         // CH2 R53 to R56: the operator frame, at the operator listener, before the frame of the outward contract.
         builder.AddOperatorFrame(OperatorRoutes.Table);
+
+        // CH9 R1 to R4: the backend that the configuration names. With a problem in its settings there is none to
+        // compose, and the check below ends the host.
+        if (HasBackend(builder.Configuration))
+        {
+            var settings = FineractSettings.From(key => builder.Configuration[key]);
+            builder.Services.AddSingleton(provider =>
+            {
+                var logger = provider.GetRequiredService<ILoggerFactory>().CreateLogger<FineractBackend>();
+                logger.LogInformation("{Host} has the backend {Backend} at {BaseAddress}.", name, FineractBackend.BackendName, settings.BaseAddress);
+                return new FineractBackend(settings, provider.GetRequiredService<TimeProvider>(), line => logger.LogWarning("{Message}", line));
+            });
+        }
+
+        builder.Services.AddChannelsBackendWatch(
+            builder.Configuration,
+            HasBackend(builder.Configuration) ? provider => provider.GetRequiredService<FineractBackend>() : null);
     },
     app =>
     {
         app.MapOperatorFrame();
         app.MapChannels();
+
+        // The backend is made as the host composes, and says which it is and where.
+        app.Services.GetService<FineractBackend>();
     });
 
 return await BankHost.RunAsync(args, name, async (configuration, cancellationToken) =>
 {
-    // CH1 R20 and CH2 R54 and R56: the operator listener and both sets of credentials, checked before anything is
-    // connected. A problem in any of them is configuration that is wrong.
-    var credentialProblems = OperatorListener.Check(configuration)
+    // CH1 R20, CH2 R54 and R56, and CH9 R2 and R27: the operator listener, both sets of credentials, the backend and its watch, checked
+    // before anything is connected. A problem in any of them is configuration that is wrong.
+    var problems = OperatorListener.Check(configuration)
         .Concat(OperatorCredentials.Check(configuration))
         .Concat(StandInCredentials.Check(configuration))
+        .Concat(BackendProblems(configuration))
+        .Concat(BackendWatchSettings.Check(configuration))
         .ToList();
-    if (credentialProblems.Count > 0)
+    if (problems.Count > 0)
     {
-        var wrong = new StartupCheckOutcome(StartupCheckResult.ConfigurationWrong, credentialProblems);
+        var wrong = new StartupCheckOutcome(StartupCheckResult.ConfigurationWrong, problems);
         return new StartGate(wrong.ExitCode, wrong.Problems, string.Empty);
     }
 
@@ -47,3 +71,13 @@ return await BankHost.RunAsync(args, name, async (configuration, cancellationTok
         outcome.Problems,
         $"The schema journal matches this build: {count} script{(count == 1 ? string.Empty : "s")}.");
 }, channels);
+
+// CH9 R1 and R2: the problems of the backend's name, and of its settings when it has one.
+static IReadOnlyList<string> BackendProblems(IConfiguration configuration) =>
+[
+    .. BackendSetting.Check(configuration, FineractBackend.BackendName),
+    .. BackendSetting.Name(configuration, FineractBackend.BackendName) is null ? [] : FineractSettings.Check(key => configuration[key]),
+];
+
+static bool HasBackend(IConfiguration configuration) =>
+    BackendSetting.Name(configuration, FineractBackend.BackendName) is not null && BackendProblems(configuration).Count == 0;

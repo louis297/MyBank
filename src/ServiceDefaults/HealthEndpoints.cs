@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Http;
@@ -53,6 +54,12 @@ internal static class HealthEndpoints
             json.WriteStartObject();
             json.WriteString("name", name);
             json.WriteString("status", Text(entry.Status));
+            foreach (var (field, value) in entry.Data)
+            {
+                // A field of the check's own (CH9 R28). Whoever reaches /health reads it.
+                json.WriteString(field, Convert.ToString(value, CultureInfo.InvariantCulture));
+            }
+
             json.WriteEndObject();
         }
 

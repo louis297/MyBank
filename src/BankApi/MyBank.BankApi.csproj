@@ -4,6 +4,7 @@
     <ProjectReference Include="../ServiceDefaults/MyBank.ServiceDefaults.csproj" />
     <ProjectReference Include="../SchemaApplicator/MyBank.SchemaApplicator.csproj" />
     <ProjectReference Include="../Channels/MyBank.Channels.csproj" />
+    <ProjectReference Include="../Backends.Fineract/MyBank.Backends.Fineract.csproj" />
   </ItemGroup>
 
 </Project>

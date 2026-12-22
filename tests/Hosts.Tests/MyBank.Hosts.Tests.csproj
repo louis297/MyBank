@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <ProjectReference Include="../FineractStandIn/MyBank.FineractStandIn.csproj" />
     <ProjectReference Include="../Testing/MyBank.Testing.csproj" />
   </ItemGroup>
 
@@ -22,9 +23,11 @@
     <Using Include="NUnit.Framework" />
   </ItemGroup>
 
-  <!-- The OTLP endpoint the tests listen on, shared with ServiceDefaults.Tests. -->
+  <!-- The OTLP endpoint the tests listen on, shared with ServiceDefaults.Tests, and the legacy bank of a legacy-bank
+       check (CH9 R36), shared with Backends.Fineract.Tests. -->
   <ItemGroup>
     <Compile Include="../ServiceDefaults.Tests/Support/OtlpReceiver.cs" Link="Support/OtlpReceiver.cs" />
+    <Compile Include="../Backends.Fineract.Tests/Support/LegacyBank.cs" Link="Support/LegacyBank.cs" />
   </ItemGroup>
 
   <!-- Records where each host's built assembly is, as assembly metadata "host:<name>". -->

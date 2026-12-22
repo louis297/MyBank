@@ -56,6 +56,20 @@ While both containers run, Docker brings them back after a restart of Docker or 
 
 The compose file, [`compose.yaml`](compose.yaml), is started by the tooling and by nothing else. Started by hand, Compose refuses: it needs two values that only the tooling hands it.
 
+## Beside the bank
+
+The bank can run with this Fineract as its backend: `dotnet run --project src/AppHost -- --fineract`, which the [README of the repository](../README.md) describes. The bank only reads it, so a baseline stays the baseline. From CH4 on the bank also writes to it, and that legacy bank is then no longer the baseline. Nothing in the tooling enforces this table:
+
+| Verb | While the bank only reads | Once the bank has written |
+|---|---|---|
+| `start`, `stop` | As ever. While Fineract is stopped the bank takes nothing in, and no feed stops for it. | The same. |
+| `advance` | As ever. The bank reports the new business date. | The same. It is the one way the business dates of that legacy bank end. |
+| `book` | As ever. The bank takes the generator's business in like any other. | Never. The generator plans a withdrawal against the balance its own plan gives, and the bank has moved money the plan does not know. |
+| `report`, and the live checks | As ever. The report of a baseline is the baseline's. | They are not the baseline's any more. |
+| The behaviour checks | They write, and leave a bank that is not the baseline. | The same. |
+| `rebuild`, `restore`, `remove` | Reset the bank's database afterwards, by starting the AppHost with `--reset`: it holds ids of the Fineract that is gone. | The same. |
+| `backup` | As ever. | As ever. It is a backup of that bank, and not of the baseline. |
+
 ## Fineract
 
 | What | Address |

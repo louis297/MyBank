@@ -1,4 +1,6 @@
+using MyBank.Backends.Fineract;
 using MyBank.Channels;
+using MyBank.Channels.Backend;
 using MyBank.Channels.Intake;
 using MyBank.SchemaApplicator;
 using MyBank.ServiceDefaults;
@@ -7,23 +9,47 @@ using MyBank.ServiceDefaults;
 const string name = "bank-worker";
 
 // CH2 R48 and R49: bank-worker composes the work of Channels: the store, intake and the check channels:feeds. It
-// maps no route of Channels. No backend is given to it before CH9, so intake runs no tick.
+// maps no route of Channels. With no backend intake runs no tick, and there
+// is no backend watch.
 var channels = new HostComposition(
     builder =>
     {
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddChannelsStore(builder.Configuration);
-        builder.Services.AddChannelsIntake(builder.Configuration, backend: null);
+
+        // CH9 R1 to R4: the backend that the configuration names. With a problem in its settings there is none to
+        // compose, and the check below ends the host.
+        if (HasBackend(builder.Configuration))
+        {
+            var settings = FineractSettings.From(key => builder.Configuration[key]);
+            builder.Services.AddSingleton(provider =>
+            {
+                var logger = provider.GetRequiredService<ILoggerFactory>().CreateLogger<FineractBackend>();
+                logger.LogInformation("{Host} has the backend {Backend} at {BaseAddress}.", name, FineractBackend.BackendName, settings.BaseAddress);
+                return new FineractBackend(settings, provider.GetRequiredService<TimeProvider>(), line => logger.LogWarning("{Message}", line));
+            });
+        }
+
+        builder.Services.AddChannelsIntake(
+            builder.Configuration,
+            HasBackend(builder.Configuration) ? provider => provider.GetRequiredService<FineractBackend>() : null);
+        builder.Services.AddChannelsBackendWatch(
+            builder.Configuration,
+            HasBackend(builder.Configuration) ? provider => provider.GetRequiredService<FineractBackend>() : null);
     },
-    _ => { });
+    // The backend is made as the host composes, and says which it is and where.
+    app => app.Services.GetService<FineractBackend>());
 
 return await BankHost.RunAsync(args, name, async (configuration, cancellationToken) =>
 {
-    // CH2 R50: settings of intake that are wrong are configuration that is wrong, found before anything is connected.
-    var intakeProblems = IntakeSettings.Check(configuration);
-    if (intakeProblems.Count > 0)
+    // CH2 R50, and CH9 R2 and R27: settings that are wrong are configuration that is wrong, found before anything is connected.
+    var problems = BackendProblems(configuration)
+        .Concat(BackendWatchSettings.Check(configuration))
+        .Concat(IntakeSettings.Check(configuration))
+        .ToList();
+    if (problems.Count > 0)
     {
-        var wrong = new StartupCheckOutcome(StartupCheckResult.ConfigurationWrong, intakeProblems);
+        var wrong = new StartupCheckOutcome(StartupCheckResult.ConfigurationWrong, problems);
         return new StartGate(wrong.ExitCode, wrong.Problems, string.Empty);
     }
 
@@ -36,3 +62,13 @@ return await BankHost.RunAsync(args, name, async (configuration, cancellationTok
         outcome.Problems,
         $"The schema journal matches this build: {count} script{(count == 1 ? string.Empty : "s")}.");
 }, channels);
+
+// CH9 R1 and R2: the problems of the backend's name, and of its settings when it has one.
+static IReadOnlyList<string> BackendProblems(IConfiguration configuration) =>
+[
+    .. BackendSetting.Check(configuration, FineractBackend.BackendName),
+    .. BackendSetting.Name(configuration, FineractBackend.BackendName) is null ? [] : FineractSettings.Check(key => configuration[key]),
+];
+
+static bool HasBackend(IConfiguration configuration) =>
+    BackendSetting.Name(configuration, FineractBackend.BackendName) is not null && BackendProblems(configuration).Count == 0;

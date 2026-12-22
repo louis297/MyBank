@@ -6,7 +6,7 @@ using MyBank.Testing;
 
 namespace MyBank.Hosts.Tests;
 
-/// <summary>CH2 R48 to R50: bank-worker composes the work of Channels, with no backend before CH9.</summary>
+/// <summary>CH2 R48 to R50: bank-worker composes the work of Channels, and runs no intake without a backend.</summary>
 public sealed class BankWorkerTests
 {
     [Test]
@@ -40,9 +40,9 @@ public sealed class BankWorkerTests
         await using var process = HostProcess.Start("bank-worker", HostProcess.FreeLoopbackPort(), variables);
         Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
 
-        using var health = await process.Client.GetAsync("/health");
+        using var health = await process.HealthOnceItAnswers(HttpStatusCode.OK);
 
-        Assert.That(health.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(health.StatusCode, Is.EqualTo(HttpStatusCode.OK), process.Output);
         using var body = JsonDocument.Parse(await health.Content.ReadAsStringAsync());
         var fourth = body.RootElement.GetProperty("checks")[3];
         Assert.That((fourth.GetProperty("name").GetString(), fourth.GetProperty("status").GetString()), Is.EqualTo(("channels:feeds", "healthy")));

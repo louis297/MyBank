@@ -30,10 +30,10 @@ public sealed class OperatorListenerTests
         Assert.That(await accounts.Content.ReadAsByteArrayAsync(), Is.Empty);
         Assert.That(accounts.Headers.Contains("MyBank-Contract-Version"), Is.False);
 
-        using var operatorHealth = await listener.GetAsync("/health");
-        using var contractHealth = await process.Client.GetAsync("/health");
-        Assert.That(operatorHealth.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(contractHealth.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        using var operatorHealth = await process.HealthOnceItAnswers(HttpStatusCode.OK, listener);
+        using var contractHealth = await process.HealthOnceItAnswers(HttpStatusCode.OK);
+        Assert.That(operatorHealth.StatusCode, Is.EqualTo(HttpStatusCode.OK), process.Output);
+        Assert.That(contractHealth.StatusCode, Is.EqualTo(HttpStatusCode.OK), process.Output);
     }
 
     [Test]
@@ -175,7 +175,7 @@ public sealed class OperatorListenerTests
 
     internal static HttpClient Client(int port, string secret)
     {
-        var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}"), Timeout = TimeSpan.FromSeconds(10) };
+        var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}"), Timeout = HostProcess.RequestLimit };
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", secret);
         return client;
     }

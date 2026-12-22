@@ -16,6 +16,8 @@ public sealed class CannedBackend(string name = CannedBackend.DefaultName) : IBa
 
     private readonly ConcurrentDictionary<string, CannedAccount> _accounts = new(StringComparer.Ordinal);
 
+    private int _businessDateCalls;
+
     public string Name { get; } = name;
 
     /// <summary>The business date it gives, when the test set one.</summary>
@@ -23,6 +25,12 @@ public sealed class CannedBackend(string name = CannedBackend.DefaultName) : IBa
 
     /// <summary>When set, the business date is answered unreachable with this reason.</summary>
     public string? BusinessDateUnreachable { get; set; }
+
+    /// <summary>When set, awaited before every answer of the business date: a test can keep it waiting, or throw.</summary>
+    public Func<CancellationToken, Task>? BusinessDateBefore { get; set; }
+
+    /// <summary>How often the business date was asked for.</summary>
+    public int BusinessDateCalls => Volatile.Read(ref _businessDateCalls);
 
     /// <summary>The account of the number, made with no activity on first use.</summary>
     public CannedAccount Account(string number, string currency = "NZD") =>
@@ -36,10 +44,18 @@ public sealed class CannedBackend(string name = CannedBackend.DefaultName) : IBa
             ? found.Answer(position, cancellationToken)
             : Task.FromResult<ActivityAnswer>(new ActivityAnswer.UnknownAccount());
 
-    public Task<BusinessDateAnswer> CurrentBusinessDate(CancellationToken cancellationToken) =>
-        Task.FromResult<BusinessDateAnswer>(BusinessDateUnreachable is { } reason
+    public async Task<BusinessDateAnswer> CurrentBusinessDate(CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref _businessDateCalls);
+        if (BusinessDateBefore is { } before)
+        {
+            await before(cancellationToken);
+        }
+
+        return BusinessDateUnreachable is { } reason
             ? new BusinessDateAnswer.Unreachable(reason)
-            : new BusinessDateAnswer.Found(BusinessDate ?? throw new InvalidOperationException("The test set no business date.")));
+            : new BusinessDateAnswer.Found(BusinessDate ?? throw new InvalidOperationException("The test set no business date."));
+    }
 }
 
 /// <summary>One account of the canned backend: its activity and what it answers.</summary>

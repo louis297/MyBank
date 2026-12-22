@@ -31,10 +31,10 @@ public sealed class HostTests(string host)
         await using var process = Start(Variables(database));
 
         Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
-        using var health = await process.Client.GetAsync("/health");
+        using var health = await process.HealthOnceItAnswers(HttpStatusCode.OK);
         using var alive = await process.Client.GetAsync("/alive");
 
-        Assert.That(health.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(health.StatusCode, Is.EqualTo(HttpStatusCode.OK), process.Output);
         Assert.That(await CheckNames(health), Is.EqualTo(new[] { "database:core", "database:channels", "database:payments", "channels:feeds" }));
         Assert.That(alive.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(process.Output, Does.Contain("schema journal matches").IgnoreCase);
@@ -242,9 +242,9 @@ public sealed class HostTests(string host)
         await using var process = Start(Variables(database));
         Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
 
-        using var health = await process.Client.GetAsync("/health");
+        using var health = await process.HealthOnceItAnswers(HttpStatusCode.OK);
 
-        Assert.That(health.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(health.StatusCode, Is.EqualTo(HttpStatusCode.OK), process.Output);
         using var body = JsonDocument.Parse(await health.Content.ReadAsStringAsync());
         Assert.That(body.RootElement.GetProperty("status").GetString(), Is.EqualTo("degraded"));
         Assert.That(body.RootElement.GetProperty("checks")[3].GetProperty("status").GetString(), Is.EqualTo("degraded"));

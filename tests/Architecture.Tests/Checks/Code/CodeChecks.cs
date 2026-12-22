@@ -27,6 +27,7 @@ public static class CodeChecks
             found.AddRange(MemberTableCheck.Rounding(assembly, code));
             found.AddRange(MemberTableCheck.SchemaChange(assembly, code));
             found.AddRange(TableLiteralCheck.Run(assembly, code, owners));
+            found.AddRange(BackendNameCheck.Run(assembly, code));
             found.AddRange(AssemblyCheck.Unresolved(assembly, code));
         }
 

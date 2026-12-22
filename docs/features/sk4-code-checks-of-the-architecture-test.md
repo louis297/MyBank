@@ -16,6 +16,7 @@ related:
   - docs/features/sk2-schema-applicator-and-test-database.md
   - docs/features/sk3-hosts-and-the-local-run.md
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
+  - docs/features/ch9-the-fineract-adapter-reading.md
 ---
 
 # SK4: The code checks of the architecture test
@@ -41,6 +42,8 @@ The lists that ADR 0003 point 7 and ADR 0004 point 39 call "kept with the test" 
 SK4 adds no project, and changes nothing under `src/`: no project there breaks a rule today, and seven of them are still empty. Each check is therefore proved against a case made to break it (SK roadmap, principle 4).
 
 It left to the first spec that adds a table the check that a project maps and names only tables it owns (ADR 0002 point 33). That spec is [CH2](ch2-the-channel-store-the-backend-port-and-intake.md). CH2 R14 adds to `Architecture.Tests` the half that reads the literals of code, and CH2 R15 beside it: no code creates or drops a database or applies an EF migration. The half about what a `DbContext` maps is CH2 R13, in the script tests.
+
+[CH9](ch9-the-fineract-adapter-reading.md) adds one more beside those of CH2: above the hosts, no project but `Backends.Fineract` holds Fineract's name in a literal or in the full name of a type (CH9 R6, ADR 0001 point 9).
 
 ## Rules
 
