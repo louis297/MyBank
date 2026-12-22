@@ -17,14 +17,18 @@ internal static class Writing
         await JsonSerializer.SerializeAsync(context.Response.Body, result, result.GetType(), JsonSerializerOptions.Web, context.RequestAborted);
     }
 
-    /// <summary>An error: the members status, kind, title, detail when there is one, and traceId, in that order.</summary>
-    public static async Task Error(HttpContext context, int status, ErrorKind kind, string traceId, string? detail = null)
+    /// <summary>
+    /// An error: the members status, kind, title, detail when there is one, and traceId, in that order. Its status is
+    /// that of its kind, unless another is given.
+    /// </summary>
+    public static async Task Error(HttpContext context, ErrorKind kind, string traceId, string? detail = null, int? status = null)
     {
-        context.Response.StatusCode = status;
+        var written = status ?? kind.Status;
+        context.Response.StatusCode = written;
         context.Response.ContentType = ErrorMediaType;
         await using var json = new Utf8JsonWriter(context.Response.Body);
         json.WriteStartObject();
-        json.WriteNumber("status", status);
+        json.WriteNumber("status", written);
         json.WriteString("kind", kind.Name);
         json.WriteString("title", kind.Title);
         if (detail is not null)

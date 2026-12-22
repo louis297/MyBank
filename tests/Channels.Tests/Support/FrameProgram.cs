@@ -2,10 +2,10 @@ using System.Collections.Concurrent;
 using System.Net.Http.Headers;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using MyBank.Channels;
+using MyBank.Channels.Frame;
 using MyBank.ServiceDefaults;
 
 namespace MyBank.Channels.Tests.Support;
@@ -51,23 +51,35 @@ public sealed class FrameProgram : IAsyncDisposable
 
     /// <summary>
     /// The made-up routes: GET and POST /v1/things, GET /v1/things/{id}, GET /v1/faults, which throws, and GET
-    /// /v1/late-faults, which throws after it began to write its response. Each call is counted.
+    /// /v1/late-faults, whose result throws after the frame began to write it. GET /v1/asked answers what it was given,
+    /// and has the query parameters cursor and limit. GET /v1/refused gives back an error with no detail, and GET
+    /// /v1/refused-with-detail one with a detail. Each call is counted.
     /// </summary>
     public static IReadOnlyList<ContractRoute> Routes(Calls calls) =>
     [
-        new("GET", "/v1/things", _ => calls.Answer<object>(new { name = "thing", count = 2 })),
-        new("POST", "/v1/things", _ => calls.Answer<object>(new { added = true })),
-        new("GET", "/v1/things/{id}", context => calls.Answer<object>(new { id = (string)context.Request.RouteValues["id"]! })),
-        new("GET", "/v1/faults", _ => calls.Answer<object>(new InvalidOperationException(FaultText))),
-        new("GET", "/v1/late-faults", async context =>
-        {
-            await calls.Answer<object>(new { });
-            context.Response.ContentType = "application/json";
-            await context.Response.Body.WriteAsync("{\"things\": ["u8.ToArray());
-            await context.Response.Body.FlushAsync();
-            throw new InvalidOperationException(FaultText);
-        }),
+        new("GET", "/v1/things", [], (_, _) => calls.Result(new { name = "thing", count = 2 })),
+        new("POST", "/v1/things", [], (_, _) => calls.Result(new { added = true })),
+        new("GET", "/v1/things/{id}", [], (request, _) => calls.Result(new { id = request.Values["id"] })),
+        new("GET", "/v1/faults", [], (_, _) => calls.Answer<ContractAnswer>(new InvalidOperationException(FaultText))),
+        new("GET", "/v1/late-faults", [], (_, _) => calls.Result(new { things = ThingsThatFail() })),
+        new("GET", "/v1/asked", ["cursor", "limit"], (request, _) => calls.Result(new { credential = request.CredentialName, query = request.Query })),
+        new("GET", "/v1/refused", [], (_, _) => calls.Answer<ContractAnswer>(new ContractAnswer.Error(ErrorKind.UnknownAccount))),
+        new("GET", "/v1/refused-with-detail", [], (_, _) => calls.Answer<ContractAnswer>(new ContractAnswer.Error(ErrorKind.InvalidRequest, RefusalDetail))),
     ];
+
+    /// <summary>The detail that GET /v1/refused-with-detail gives.</summary>
+    public const string RefusalDetail = "The things are not in order.";
+
+    /// <summary>More things than the frame holds back before it begins to write, and then a fault.</summary>
+    private static IEnumerable<string> ThingsThatFail()
+    {
+        for (var thing = 0; thing < 10_000; thing++)
+        {
+            yield return "a thing of the test, one of many";
+        }
+
+        throw new InvalidOperationException(FaultText);
+    }
 
     /// <summary>The text of the exception that GET /v1/faults throws.</summary>
     public const string FaultText = "The made-up fault 7f3a.";
@@ -131,6 +143,8 @@ public sealed class FrameProgram : IAsyncDisposable
         private int _count;
 
         public int Count => Volatile.Read(ref _count);
+
+        public Task<ContractAnswer> Result(object body) => Answer<ContractAnswer>(new ContractAnswer.Result(body));
 
         public Task<T> Answer<T>(object answer)
         {

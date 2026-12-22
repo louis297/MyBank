@@ -35,7 +35,7 @@ internal sealed class ContractFrame(Credential credential, RouteMatcher routes, 
             }
 
             context.Response.Clear();
-            await Writing.Error(context, StatusCodes.Status500InternalServerError, ErrorKind.InternalError, traceId);
+            await Writing.Error(context, ErrorKind.InternalError, traceId);
         }
     }
 
@@ -44,7 +44,7 @@ internal sealed class ContractFrame(Credential credential, RouteMatcher routes, 
         if (!credential.IsGood(context.Request.Headers.Authorization))
         {
             context.Response.Headers.WWWAuthenticate = "Bearer";
-            await Writing.Error(context, StatusCodes.Status401Unauthorized, ErrorKind.Unauthenticated, traceId);
+            await Writing.Error(context, ErrorKind.Unauthenticated, traceId);
             return;
         }
 
@@ -53,22 +53,25 @@ internal sealed class ContractFrame(Credential credential, RouteMatcher routes, 
         {
             if (match.Allowed.Count == 0)
             {
-                await Writing.Error(context, StatusCodes.Status404NotFound, ErrorKind.UnknownRoute, traceId);
+                await Writing.Error(context, ErrorKind.UnknownRoute, traceId);
                 return;
             }
 
             context.Response.Headers.Allow = string.Join(", ", match.Allowed.Distinct());
-            await Writing.Error(context, StatusCodes.Status405MethodNotAllowed, ErrorKind.UnknownRoute, traceId);
+            await Writing.Error(context, ErrorKind.UnknownRoute, traceId, status: StatusCodes.Status405MethodNotAllowed);
             return;
         }
 
-        foreach (var (name, value) in match.Values!)
+        var request = new ContractRequest(string.Empty, match.Values!, new Dictionary<string, string>(StringComparer.Ordinal), context.RequestServices);
+        switch (await match.Route.Answer(request, context.RequestAborted))
         {
-            context.Request.RouteValues[name] = value;
-        }
+            case ContractAnswer.Result result:
+                await Writing.Result(context, result.Body);
+                break;
 
-        var result = await match.Route.Answer(context);
-        await Writing.Result(context, result);
+            default:
+                throw new NotImplementedException();
+        }
     }
 
     /// <summary>
