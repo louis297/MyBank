@@ -9,13 +9,16 @@ namespace MyBank.TestSupport.Fineract;
 public sealed record SearchedTransaction(long Id, string Type, decimal Amount, DateOnly Date, DateOnly SubmittedOn, bool Reversed);
 
 /// <summary>
-/// The real Fineract a legacy-bank check runs against (CH9 R36 and R37), and the check's own reads of it. It sends
-/// nothing but GET. Without its two variables the check is skipped, with a reason that names the one that is missing.
+/// The real Fineract a legacy-bank check runs against (CH9 R36 and R37), and the check's own requests to it. Without its
+/// two variables the check is skipped, with a reason that names the one that is missing. A check that writes needs a
+/// third (CH4 R51); any other sends nothing but GET.
 /// </summary>
 public sealed class LegacyBank : IDisposable
 {
     public const string AddressVariable = "MYBANK_TEST_FINERACT";
     public const string PasswordVariable = "MYBANK_TEST_FINERACT_PASSWORD";
+
+    public const string WritesVariable = "MYBANK_TEST_FINERACT_WRITES";
 
     /// <summary>The tenant and the user that LG1 sets up.</summary>
     public const string Tenant = "default";
@@ -60,10 +63,30 @@ public sealed class LegacyBank : IDisposable
         return new LegacyBank(address!, password!);
     }
 
-    /// <summary>One GET, with its status and its body.</summary>
-    public async Task<(int Status, JsonElement Body)> Send(string path, string tenant = Tenant, string? password = null)
+    /// <summary>The legacy bank for a check that writes to it. Skips the test also when the third variable does not hold yes.</summary>
+    public static LegacyBank OpenToWrite()
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, Address + path);
+        var bank = Open();
+        if (Environment.GetEnvironmentVariable(WritesVariable) != "yes")
+        {
+            bank.Dispose();
+            Assert.Ignore($"A legacy-bank check that writes to Fineract: {WritesVariable} does not hold yes.");
+        }
+
+        return bank;
+    }
+
+    /// <summary>One GET, with its status and its body.</summary>
+    public Task<(int Status, JsonElement Body)> Send(string path, string tenant = Tenant, string? password = null) =>
+        Send(new HttpRequestMessage(HttpMethod.Get, Address + path), tenant, password);
+
+    /// <summary>One POST of a check that writes, with its status and its body.</summary>
+    public Task<(int Status, JsonElement Body)> Post(string path, string json) =>
+        Send(new HttpRequestMessage(HttpMethod.Post, Address + path) { Content = new StringContent(json, Encoding.UTF8, "application/json") }, Tenant, null);
+
+    private async Task<(int Status, JsonElement Body)> Send(HttpRequestMessage request, string tenant, string? password)
+    {
+        using var sent = request;
         request.Headers.Add("Fineract-Platform-TenantId", tenant);
         request.Headers.Accept.ParseAdd("application/json");
         request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{User}:{password ?? Password}")));
