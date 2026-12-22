@@ -5,8 +5,8 @@ using System.Text.Json;
 namespace MyBank.Backends.Fineract;
 
 /// <summary>
-/// The adapter's client for Fineract's API (CH9 R7 to R9). It sends GET requests and nothing else, each once, and
-/// each with a time limit that it measures through the clock it was given.
+/// The adapter's client for Fineract's API (CH9 R7 to R9; CH4 R38). It sends each request once, with no
+/// <c>Idempotency-Key</c>, and each with a time limit that it measures through the clock it was given.
 /// </summary>
 internal sealed class FineractClient(FineractSettings settings, HttpMessageHandler handler, TimeProvider time, TimeSpan limit) : IDisposable
 {
@@ -34,14 +34,24 @@ internal sealed class FineractClient(FineractSettings settings, HttpMessageHandl
     /// Reads a path below the base address. Throws <see cref="UnreachableException"/> when there was no answer, the
     /// credential was refused, or the response was unusable (R8).
     /// </summary>
-    public async Task<FineractResponse> Get(string path, string query, CancellationToken cancellationToken)
+    public Task<FineractResponse> Get(string path, string query, CancellationToken cancellationToken) =>
+        Ask(HttpMethod.Get, path, query, json: null, cancellationToken);
+
+    /// <summary>
+    /// Sends a JSON body to a path below the base address. Throws as <see cref="Get"/> does: without an answer, what the
+    /// request asked for may have been done.
+    /// </summary>
+    public Task<FineractResponse> Post(string path, string query, byte[] body, CancellationToken cancellationToken) =>
+        Ask(HttpMethod.Post, path, query, body, cancellationToken);
+
+    private async Task<FineractResponse> Ask(HttpMethod method, string path, string query, byte[]? json, CancellationToken cancellationToken)
     {
-        var read = "GET " + path;
-        var (status, body) = await Send(read, path, query, cancellationToken);
-        var json = Json(body);
+        var read = $"{method} {path}";
+        var (status, body) = await Send(read, method, path, query, json, cancellationToken);
+        var parsed = Json(body);
         if (status is >= 200 and <= 299)
         {
-            return json is { } answer
+            return parsed is { } answer
                 ? new FineractResponse.Answer(read, status, answer)
                 : throw new UnreachableException($"{read}: an unusable answer with the status {status}: its body is not JSON");
         }
@@ -51,7 +61,7 @@ internal sealed class FineractClient(FineractSettings settings, HttpMessageHandl
             throw new UnreachableException($"{read}: the credential was refused, with the status 401");
         }
 
-        if (status is >= 400 and <= 499 && json is { } refused && Code(refused) is { } code)
+        if (status is >= 400 and <= 499 && parsed is { } refused && Code(refused) is { } code)
         {
             return new FineractResponse.Refusal(read, status, code, EntryCodes(refused));
         }
@@ -60,12 +70,17 @@ internal sealed class FineractClient(FineractSettings settings, HttpMessageHandl
     }
 
     /// <summary>Sends the request once and gives back the status and the whole body, both within the time limit.</summary>
-    private async Task<(int Status, byte[] Body)> Send(string read, string path, string query, CancellationToken cancellationToken)
+    private async Task<(int Status, byte[] Body)> Send(
+        string read, HttpMethod method, string path, string query, byte[]? json, CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, _base + path + (query.Length == 0 ? string.Empty : "?" + query));
+        using var request = new HttpRequestMessage(method, _base + path + (query.Length == 0 ? string.Empty : "?" + query));
         request.Headers.Add("Fineract-Platform-TenantId", settings.Tenant);
         request.Headers.Authorization = _credential;
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        if (json is not null)
+        {
+            request.Content = new ByteArrayContent(json) { Headers = { ContentType = new MediaTypeHeaderValue("application/json") } };
+        }
 
         using var timer = new CancellationTokenSource(limit, time);
         using var either = CancellationTokenSource.CreateLinkedTokenSource(timer.Token, cancellationToken);
@@ -76,11 +91,11 @@ internal sealed class FineractClient(FineractSettings settings, HttpMessageHandl
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new UnreachableException($"{read}: no answer within {limit.TotalSeconds:0} seconds");
+            throw new UnreachableException($"{read}: no answer within {limit.TotalSeconds:0} seconds", wasAnswered: false);
         }
         catch (Exception error) when (error is HttpRequestException or IOException)
         {
-            throw new UnreachableException($"{read}: no answer ({(error as HttpRequestException)?.HttpRequestError ?? HttpRequestError.Unknown})");
+            throw new UnreachableException($"{read}: no answer ({(error as HttpRequestException)?.HttpRequestError ?? HttpRequestError.Unknown})", wasAnswered: false);
         }
     }
 

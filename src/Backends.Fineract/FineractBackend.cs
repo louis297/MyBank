@@ -1,4 +1,3 @@
-using System.Text.Json;
 using MyBank.Backends.Port;
 using MyBank.Backends.Port.Domain;
 
@@ -16,6 +15,7 @@ public sealed class FineractBackend : IBackendActivity, IBackendBusinessDate, IB
     private readonly FineractClient _client;
     private readonly FineractReads _reads;
     private readonly ActivityReading _activity;
+    private readonly Booking _booking;
 
     /// <param name="settings">Where Fineract is, and as whom it is read.</param>
     /// <param name="time">The clock that the time limit of a request is measured by (R9).</param>
@@ -31,6 +31,7 @@ public sealed class FineractBackend : IBackendActivity, IBackendBusinessDate, IB
         _client = new FineractClient(settings, handler, time, limit);
         _reads = new FineractReads(_client);
         _activity = new ActivityReading(_reads, warn);
+        _booking = new Booking(_client, _reads, error);
     }
 
     public string Name => BackendName;
@@ -54,23 +55,7 @@ public sealed class FineractBackend : IBackendActivity, IBackendBusinessDate, IB
     {
         try
         {
-            var answer = await _reads.Answer("/businessdate", string.Empty, cancellationToken);
-            if (answer.Body.ValueKind != JsonValueKind.Array)
-            {
-                throw answer.Unusable("it is no list of dates");
-            }
-
-            foreach (var entry in answer.Body.EnumerateArray())
-            {
-                if (Wire.Text(entry, "type") == "BUSINESS_DATE")
-                {
-                    return Wire.Date(entry, "date") is { } date
-                        ? new BusinessDateAnswer.Found(date)
-                        : throw answer.Unusable("the business date has no date that can be read");
-                }
-            }
-
-            throw new UnreachableException($"{answer.Read}: Fineract has no business date");
+            return new BusinessDateAnswer.Found(await _reads.BusinessDate(cancellationToken));
         }
         catch (UnreachableException unreachable)
         {
@@ -79,8 +64,18 @@ public sealed class FineractBackend : IBackendActivity, IBackendBusinessDate, IB
     }
 
     /// <summary>Asks Fineract for a booking, once for each booking reference (CH4 R35 to R39).</summary>
-    public Task<BookingAnswer> Book(BookingRequest booking, CancellationToken cancellationToken) =>
-        Task.FromResult<BookingAnswer>(new BookingAnswer.TryAgainLater("The adapter does not book yet"));
+    public async Task<BookingAnswer> Book(BookingRequest booking, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(booking);
+        try
+        {
+            return await _booking.Book(booking, cancellationToken);
+        }
+        catch (UnreachableException unreachable)
+        {
+            return new BookingAnswer.TryAgainLater(unreachable.Message);
+        }
+    }
 
     public void Dispose() => _client.Dispose();
 }

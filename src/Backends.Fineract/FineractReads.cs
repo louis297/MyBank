@@ -12,12 +12,16 @@ internal sealed record FineractAccount(long Id, long ProductId, Money Balance);
 internal sealed record JournalEntry(long Id, JsonElement Json);
 
 /// <summary>
-/// The reads of an account and of its journal (CH9 R12 to R14 and R21). Each throws
+/// The reads of an account and of its journal (CH9 R12 to R14 and R21), of the business date (CH9 R26), and of what a
+/// booking needs (CH4 R36 and R37). Each throws
 /// <see cref="UnreachableException"/> when Fineract gave no answer that can be used.
 /// </summary>
 internal sealed class FineractReads(FineractClient client)
 {
     private const string NoSuchThing = "error.msg.resource.not.found";
+
+    /// <summary>The entry of the refusal that says no transaction has an external id, in Fineract's spelling (LG6 R25).</summary>
+    private const string NoSuchReference = "error.msg.saving.account.trasaction.external.id.invalid";
 
     /// <summary>The answer to a read whose refusal has no meaning of its own: any refusal is unreachable (R24).</summary>
     public async Task<FineractResponse.Answer> Answer(string path, string query, CancellationToken cancellationToken) =>
@@ -51,6 +55,50 @@ internal sealed class FineractReads(FineractClient client)
         return Wire.Member(answer.Body, "summary", "accountBalance") is { } member && Wire.TryNumber(member, out var amount) && Money.TryOf(amount, currency, out var balance)
             ? new FineractAccount(id, product, balance)
             : throw answer.Unusable($"the account has no balance, or none that fits {currency.Code}");
+    }
+
+    /// <summary>Fineract's business date, and never its COB date (R26).</summary>
+    public async Task<BusinessDate> BusinessDate(CancellationToken cancellationToken)
+    {
+        var answer = await Answer("/businessdate", string.Empty, cancellationToken);
+        return Entry(answer, "type", "BUSINESS_DATE") is not { } entry
+            ? throw new UnreachableException($"{answer.Read}: Fineract has no business date")
+            : Wire.Date(entry, "date") ?? throw answer.Unusable("the business date has no date that can be read");
+    }
+
+    /// <summary>The id of the payment type that a booking is sent with (CH4 R37; LG3 R22).</summary>
+    public async Task<long> MoneyTransfer(CancellationToken cancellationToken)
+    {
+        var answer = await Answer("/paymenttypes", string.Empty, cancellationToken);
+        return Entry(answer, "name", "Money Transfer") is not { } entry
+            ? throw new UnreachableException($"{answer.Read}: Fineract has no payment type Money Transfer")
+            : Wire.Id(entry, "id") ?? throw answer.Unusable("the payment type Money Transfer has no id");
+    }
+
+    /// <summary>The transaction whose external id is the booking reference, read through its account, or the refusal (CH4 R36).</summary>
+    public Task<FineractResponse> Booked(AccountNumber number, BookingReference reference, CancellationToken cancellationToken) =>
+        client.Get($"/savingsaccounts/external-id/{number.Text}/transactions/external-id/{reference.Text}", string.Empty, cancellationToken);
+
+    /// <summary>Whether the refusal of <see cref="Booked"/> says that no transaction has the reference.</summary>
+    public static bool IsNoSuchReference(FineractResponse.Refusal refusal) => refusal.Code == NoSuchThing && refusal.EntryCodes.Contains(NoSuchReference);
+
+    /// <summary>The first entry of a list whose member has the text, or null when there is none.</summary>
+    private static JsonElement? Entry(FineractResponse.Answer answer, string member, string text)
+    {
+        if (answer.Body.ValueKind != JsonValueKind.Array)
+        {
+            throw answer.Unusable("it is no list");
+        }
+
+        foreach (var entry in answer.Body.EnumerateArray())
+        {
+            if (Wire.Text(entry, member) == text)
+            {
+                return entry;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>The GL account the product names as its control account, whichever that is (R13).</summary>

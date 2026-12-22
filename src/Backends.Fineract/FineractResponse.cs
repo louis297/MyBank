@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace MyBank.Backends.Fineract;
 
 /// <summary>What Fineract sent back that the adapter can use (CH9 R8): an answer, or a refusal.</summary>
-/// <param name="Read">The method and the path of the read, for a reason of the port.</param>
+/// <param name="Read">The method and the path of the request, for a reason of the port.</param>
 internal abstract record FineractResponse(string Read, int Status)
 {
     /// <summary>A status from 200 to 299 with a JSON body.</summary>
