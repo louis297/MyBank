@@ -48,7 +48,7 @@ public static class StoreWords
     };
 
     /// <summary>
-    /// The words of a state and of the one that is to follow it. Throws when it may not follow (CH5 R13), so no write of a
+    /// The words of a state and of the one that is to follow it. Throws when it may not follow (CH5 R13, CH6 R14), so no write of a
     /// state goes back.
     /// </summary>
     public static (string From, string To) Step(InstructionState from, InstructionState to) => Step(from, to, ClearingStates.MayFollow(from, to));
@@ -58,6 +58,9 @@ public static class StoreWords
 
     /// <inheritdoc cref="Step(InstructionState, InstructionState)"/>
     public static (string From, string To) Step(WindowState from, WindowState to) => Step(from, to, ClearingStates.MayFollow(from, to));
+
+    /// <inheritdoc cref="Step(InstructionState, InstructionState)"/>
+    public static (string From, string To) Step(ReturnDebitState from, ReturnDebitState to) => Step(from, to, ClearingStates.MayFollow(from, to));
 
     private static (string From, string To) Step<T>(T from, T to, bool mayFollow)
         where T : struct, Enum => mayFollow

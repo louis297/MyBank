@@ -74,5 +74,6 @@ public static class ClearingStates
         (WindowState.Requested, WindowState.Settling)
         or (WindowState.Settling, WindowState.Settled);
 
-    public static bool MayFollow(ReturnDebitState from, ReturnDebitState to) => false;
+    public static bool MayFollow(ReturnDebitState from, ReturnDebitState to) => (from, to) is
+        (ReturnDebitState.Asking, ReturnDebitState.Booked or ReturnDebitState.Refused);
 }
