@@ -127,7 +127,7 @@ public sealed class BankUnderTest : IAsyncDisposable
         var variables = Variables();
         variables["Channels__Intake__Interval"] = EverySecond;
         variables["Payments__Completion__Interval"] = EverySecond;
-        variables["Payments__Clearing__Interval"] = "01:00:00";
+        variables["Payments__Clearing__Interval"] = EverySecond;
         _worker = HostProcess.Start("bank-worker", HostProcess.FreeLoopbackPort(), variables);
         await IsAlive("bank-worker", _worker);
     }
@@ -195,8 +195,9 @@ public sealed class BankUnderTest : IAsyncDisposable
     }
 
     /// <summary>Reads a window until it has the state, and gives back what was read last.</summary>
-    public async Task<JsonElement> WindowOnceItIs(string state, int number)
+    public async Task<JsonElement> WindowOnceItIs(string state, int number, TimeSpan? within = null)
     {
+        var limit = within ?? Waiting.Limit;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         while (true)
         {
@@ -206,9 +207,9 @@ public sealed class BankUnderTest : IAsyncDisposable
                 return window;
             }
 
-            if (clock.Elapsed >= Waiting.Limit)
+            if (clock.Elapsed >= limit)
             {
-                throw new TimeoutException($"The settlement window {number} is not {state} after {Waiting.Limit.TotalSeconds} seconds: {window}\n{Worker.Output}");
+                throw new TimeoutException($"The settlement window {number} is not {state} after {limit.TotalSeconds} seconds: {window}\n{Worker.Output}");
             }
 
             await Task.Delay(200);
@@ -216,7 +217,7 @@ public sealed class BankUnderTest : IAsyncDisposable
     }
 
     /// <summary>Asks for a settlement window, and waits until it is settled.</summary>
-    public async Task SettleAWindow() => await WindowOnceItIs("settled", await AskForWindow());
+    public async Task SettleAWindow(TimeSpan? within = null) => await WindowOnceItIs("settled", await AskForWindow(), within);
 
     /// <summary>A new account of the backend with a feed, given to a corporate customer.</summary>
     public async Task<ITestAccount> ServedAccount(string currency = "NZD", string customer = First)

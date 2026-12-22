@@ -41,7 +41,8 @@ public sealed class SimulatedClearingWithoutThemTests(string backend)
         await bank.Inject(account);
         await bank.Backend.LoseTheNextAnswer();
 
-        await bank.SettleAWindow();
+        // The bank waits 30 seconds for the answer that was lost (CH9 R9), and only then asks again.
+        await bank.SettleAWindow(within: TimeSpan.FromSeconds(75));
 
         await AssertOneCredit(account, consumer);
     }
