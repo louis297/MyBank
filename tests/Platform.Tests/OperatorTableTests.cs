@@ -25,11 +25,12 @@ public class OperatorTableTests
     private static readonly TableRoute Sound = new("Channels", "POST", "/operator/channels/things");
 
     [Test]
-    public void The_real_tables_and_the_real_note_pass_and_the_table_of_Channels_is_found_by_itself()
+    public void The_real_tables_and_the_real_note_pass_and_the_tables_of_Channels_and_of_Payments_are_found_by_themselves()
     {
         var note = File.ReadAllText(Path.Combine(RepositoryRoot(), "docs", "operator-routes.md"));
 
-        Assert.That(OperatorTables.ProjectsWithTables(), Has.Member("Channels"));
+        Assert.That(OperatorTables.ProjectsWithTables(), Is.EquivalentTo(new[] { "Channels", "Payments" }));
+        Assert.That(OperatorTables.Discover().Select(route => route.Project).Distinct(), Is.EquivalentTo(new[] { "Channels", "Payments" }), "neither table is empty");
         Assert.That(OperatorTables.Check(OperatorTables.Discover(), note), Is.Empty);
     }
 

@@ -43,6 +43,16 @@ public static class PaymentsComposition
     }
 
     /// <summary>
+    /// Adds what an operator asks of simulated clearing (CH5 R10 to R12 and R21), beside <see cref="AddPayments"/>: what the
+    /// routes of <see cref="OperatorRoutes"/> call in bank-api. None of it asks a backend.
+    /// </summary>
+    public static IServiceCollection AddPaymentsOperatorUseCases(this IServiceCollection services) => services
+        .AddSingleton<InwardPaymentInjecting>()
+        .AddSingleton<ReturnRecording>()
+        .AddSingleton<WindowRequesting>()
+        .AddSingleton<WindowReading>();
+
+    /// <summary>
     /// Adds clearing (CH5 R14), beside <see cref="AddPayments"/>: bank-worker's work for simulated clearing, with the booking
     /// side of the backend that the host gives it, or none (CH5 R34). The host has checked its setting.
     /// </summary>

@@ -114,7 +114,8 @@ public sealed class OperatorProgram : IAsyncDisposable
     /// <summary>
     /// The made-up routes: GET /operator/test/things, which gives back the operator's name; POST /operator/test/things,
     /// with a field name, a string that must be there, and count, a whole number that may be left out; GET
-    /// /operator/test/faults, which throws; and POST /operator/test/busy, which gives "try again later".
+    /// /operator/test/faults, which throws; POST /operator/test/busy, which gives "try again later"; and POST
+    /// /operator/test/reused, which gives "request id reused".
     /// </summary>
     public static IReadOnlyList<OperatorRoute> Routes(Action called) =>
     [
@@ -137,6 +138,11 @@ public sealed class OperatorProgram : IAsyncDisposable
         {
             called();
             return Task.FromResult<OperatorAnswer>(new OperatorAnswer.TryAgainLater());
+        }),
+        new("POST", "/operator/test/reused", [], (_, _) =>
+        {
+            called();
+            return Task.FromResult<OperatorAnswer>(new OperatorAnswer.RequestIdReused());
         }),
     ];
 

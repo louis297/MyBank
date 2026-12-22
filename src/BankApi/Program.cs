@@ -20,7 +20,7 @@ var channels = new HostComposition(
         builder.AddChannels();
 
         // CH2 R53 to R56: the operator frame, at the operator listener, before the frame of the outward contract.
-        builder.AddOperatorFrame(OperatorRoutes.Table);
+        builder.AddOperatorFrame(MyBank.Channels.OperatorRoutes.Table);
 
         // CH9 R1 to R4: the backend that the configuration names. With a problem in its settings there is none to
         // compose, and the check below ends the host.

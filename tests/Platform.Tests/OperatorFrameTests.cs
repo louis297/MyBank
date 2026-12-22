@@ -95,6 +95,18 @@ public class OperatorFrameTests
         await IsError(response, HttpStatusCode.ServiceUnavailable, "unavailable");
     }
 
+    /// <summary>CH5 R24.</summary>
+    [Test]
+    public async Task A_request_id_that_was_reused_answers_409_with_no_detail()
+    {
+        await using var program = await OperatorProgram.Start();
+
+        using var response = await program.Client.PostAsync("/operator/test/reused", new StringContent("{}", Encoding.UTF8, "application/json"));
+
+        var body = await IsError(response, HttpStatusCode.Conflict, "requestIdReused");
+        Assert.That(body.TryGetProperty("detail", out _), Is.False);
+    }
+
     [Test]
     public async Task Every_request_is_logged_once_with_its_method_path_status_and_trace_id_and_never_its_body()
     {
