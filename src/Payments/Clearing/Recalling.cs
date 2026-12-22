@@ -246,6 +246,9 @@ public sealed class Recalling
             return new RecallOutcome.UnknownInwardPayment();
         }
 
+        // The return debit is read before the recall. A recall and its return debit are written together, so when the debit that
+        // was read is that of another request's recall, the read after it finds the recall.
+        var debit = await context.StateOfReturnDebit(inwardPaymentId, cancellationToken);
         if (await context.Recalls.AnyAsync(row => row.InwardPaymentId == inwardPaymentId, cancellationToken))
         {
             return new RecallOutcome.AlreadyRecalled((await DebitOf(context, inwardPaymentId, cancellationToken)).State);
@@ -256,7 +259,7 @@ public sealed class Recalling
             return new RecallOutcome.NotArrived(credit);
         }
 
-        return await context.StateOfReturnDebit(inwardPaymentId, cancellationToken) switch
+        return debit switch
         {
             StoreWords.Booked => new RecallOutcome.AlreadyReturned(),
             StoreWords.Asking => new RecallOutcome.TryAgainLater(),
