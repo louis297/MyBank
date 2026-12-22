@@ -1,0 +1,227 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text.Json;
+using MyBank.Hosts.Tests.Support;
+using MyBank.Testing;
+
+namespace MyBank.Contract.Tests;
+
+/// <summary>
+/// The bank under test (CH3 R29): bank-api and bank-worker, each a process of its own, on a database that no other bank
+/// under test uses, with the test backend as their backend. It is set up through operator routes and seen through HTTP
+/// (R31): nothing here reads or writes the database.
+/// </summary>
+public sealed class BankUnderTest : IAsyncDisposable
+{
+    /// <summary>The stand-in credential, and the corporate customer, that the tests pull with.</summary>
+    public const string First = "first";
+
+    /// <summary>Another corporate customer.</summary>
+    public const string Second = "second";
+
+    /// <summary>A good credential with no corporate customer behind it.</summary>
+    public const string Nobody = "nobody";
+
+    /// <summary>The operationId of the feed route.</summary>
+    public const string ListEntries = "listEntries";
+
+    private const string EverySecond = "00:00:01";
+
+    private static readonly ConcurrentDictionary<string, Lazy<Task<BankUnderTest>>> SharedBanks = new();
+    private static readonly ResponseCheck Check = ResponseCheck.Real();
+
+    private readonly TestDatabase _database;
+    private readonly Dictionary<string, string> _secrets = new() { [First] = Secret(), [Second] = Secret(), [Nobody] = Secret() };
+    private readonly string _operatorSecret = Secret();
+    private HttpClient? _operator;
+    private HostProcess? _api;
+    private HostProcess? _worker;
+
+    private BankUnderTest(TestDatabase database, ITestBackend backend)
+    {
+        _database = database;
+        Backend = backend;
+    }
+
+    public ITestBackend Backend { get; }
+
+    public HostProcess Api => _api ?? throw new InvalidOperationException("bank-api is stopped.");
+
+    public HostProcess Worker => _worker ?? throw new InvalidOperationException("bank-worker is stopped.");
+
+    /// <summary>The entry ids that the reference consumers of this bank hold.</summary>
+    public RunEntryIds Ids { get; } = new();
+
+    /// <summary>
+    /// The one bank under test of a backend that the tests share. Each test uses accounts of its own, and none stops a
+    /// host or takes the backend away.
+    /// </summary>
+    public static Task<BankUnderTest> Shared(string backend) =>
+        SharedBanks.GetOrAdd(backend, name => new Lazy<Task<BankUnderTest>>(() => Start(name))).Value;
+
+    /// <summary>Ends every shared bank. The run calls it after its last test.</summary>
+    public static async Task EndShared()
+    {
+        foreach (var bank in SharedBanks.Values)
+        {
+            await (await bank.Value).DisposeAsync();
+        }
+    }
+
+    /// <summary>A bank under test of the caller's own, with the corporate customers <see cref="First"/> and <see cref="Second"/>.</summary>
+    public static async Task<BankUnderTest> Start(string backend)
+    {
+        var bank = new BankUnderTest(await TestRun.FreshDatabase(), await Backends.Start(backend));
+        try
+        {
+            await bank.StartHosts();
+            foreach (var customer in new[] { First, Second })
+            {
+                await bank.Operate("corporate-customers", new { corporateCustomerId = customer }, "made");
+            }
+
+            return bank;
+        }
+        catch
+        {
+            await bank.DisposeAsync();
+            throw;
+        }
+    }
+
+    /// <summary>Starts both hosts, at new ports, and waits until each is alive.</summary>
+    public async Task StartHosts()
+    {
+        var operatorAddress = $"http://127.0.0.1:{HostProcess.FreeLoopbackPort()}";
+        var variables = new Dictionary<string, string>(Backend.Settings)
+        {
+            ["ConnectionStrings__Core"] = _database.Core,
+            ["ConnectionStrings__Channels"] = _database.Channels,
+            ["ConnectionStrings__Payments"] = _database.Payments,
+            ["Channels__BackendWatch__Interval"] = EverySecond,
+        };
+        var api = new Dictionary<string, string>(variables)
+        {
+            ["Operator__Url"] = operatorAddress,
+            ["Operator__Credentials__contract-tests"] = _operatorSecret,
+        };
+        foreach (var (name, secret) in _secrets)
+        {
+            api[$"Channels__StandInCredentials__{name}"] = secret;
+        }
+
+        var worker = new Dictionary<string, string>(variables) { ["Channels__Intake__Interval"] = EverySecond };
+        _operator?.Dispose();
+        _operator = new HttpClient { BaseAddress = new Uri(operatorAddress), Timeout = HostProcess.RequestLimit };
+        _operator.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _operatorSecret);
+        _api = HostProcess.Start("bank-api", HostProcess.FreeLoopbackPort(), api);
+        _worker = HostProcess.Start("bank-worker", HostProcess.FreeLoopbackPort(), worker);
+        var alive = await Task.WhenAll(_api.WaitUntilAlive(), _worker.WaitUntilAlive());
+        if (alive.Contains(false))
+        {
+            throw new InvalidOperationException($"The bank under test did not start. bank-api wrote:\n{_api.Output}\nbank-worker wrote:\n{_worker.Output}");
+        }
+    }
+
+    /// <summary>Stops bank-worker, as a container runtime does.</summary>
+    public async Task StopWorker()
+    {
+        await Stop(Worker);
+        _worker = null;
+    }
+
+    /// <summary>Stops bank-api, as a container runtime does.</summary>
+    public async Task StopApi()
+    {
+        await Stop(Api);
+        _api = null;
+    }
+
+    /// <summary>Starts a feed for an account, through the operator route.</summary>
+    public Task StartFeed(ITestAccount account) => Operate("feeds", new { accountNumber = account.Number, currency = account.Currency }, "started");
+
+    /// <summary>Gives an account that has a feed to a corporate customer, through the operator route.</summary>
+    public Task Give(ITestAccount account, string customer) =>
+        Operate($"corporate-customers/{customer}/accounts", new { accountNumber = account.Number }, "given");
+
+    /// <summary>A new account of the backend with a feed, given to a corporate customer.</summary>
+    public async Task<ITestAccount> ServedAccount(string currency = "NZD", string customer = First)
+    {
+        var account = await Backend.NewAccount(currency);
+        await StartFeed(account);
+        await Give(account, customer);
+        return account;
+    }
+
+    /// <summary>A reference consumer of an account, with a credential.</summary>
+    public ReferenceConsumer Consumer(string account, string credential = First) => new(request => Send(credential, request, ListEntries), account, Ids);
+
+    /// <summary>
+    /// Sends a request with one of the credentials, and passes the response through the check (CH1 R27, CH3 R33). The
+    /// operation is the operationId of the one the request is for, or null when it is for none.
+    /// </summary>
+    public Task<HttpResponseMessage> Send(string credential, HttpRequestMessage request, string? operation) =>
+        Send(new AuthenticationHeaderValue("Bearer", _secrets[credential]), request, operation);
+
+    /// <summary>The same, with any header Authorization, or with none.</summary>
+    public async Task<HttpResponseMessage> Send(AuthenticationHeaderValue? authorization, HttpRequestMessage request, string? operation)
+    {
+        request.Headers.Authorization = authorization;
+        var response = await Api.Client.SendAsync(request);
+
+        var failures = await Check.Check(response, operation);
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.That(failures, Is.Empty, $"{request.Method} {request.RequestUri}:\n{string.Join("\n", failures)}\n{text}");
+        Assert.That(_secrets.Values.Append(_operatorSecret).Where(secret => text.Contains(secret, StringComparison.Ordinal)), Is.Empty, "a secret in a response");
+        return response;
+    }
+
+    /// <summary>One check of a host's /health, or null when it has none of the name.</summary>
+    public static JsonElement? HealthCheck(JsonElement health, string name) =>
+        health.GetProperty("checks").EnumerateArray().Where(check => check.GetProperty("name").GetString() == name).Select(check => (JsonElement?)check).FirstOrDefault();
+
+    /// <summary>Asks /health of a host until one of its checks has the status, and fails with the last answer when it never has.</summary>
+    public static async Task WaitForHealth(HostProcess host, string check, string status)
+    {
+        var (code, body) = await host.HealthOnce(health => HealthCheck(health, check)?.GetProperty("status").GetString() == status, Waiting.Limit);
+        using var json = JsonDocument.Parse(body);
+        Assert.That(HealthCheck(json.RootElement, check)?.GetProperty("status").GetString(), Is.EqualTo(status), $"{check}: {body}");
+        Assert.That(code, Is.EqualTo(HttpStatusCode.OK), body);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _operator?.Dispose();
+        foreach (var host in new[] { _api, _worker })
+        {
+            if (host is not null)
+            {
+                await host.DisposeAsync();
+            }
+        }
+
+        await Backend.DisposeAsync();
+        await _database.DisposeAsync();
+    }
+
+    private async Task Operate(string path, object body, string outcome)
+    {
+        using var response = await _operator!.PostAsJsonAsync($"/operator/channels/{path}", body);
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), $"{path}: {text}\n{Api.Output}");
+        using var json = JsonDocument.Parse(text);
+        Assert.That(json.RootElement.GetProperty("outcome").GetString(), Is.EqualTo(outcome), path);
+    }
+
+    private static async Task Stop(HostProcess host)
+    {
+        host.Terminate();
+        await host.WaitForExit(Waiting.Limit);
+        await host.DisposeAsync();
+    }
+
+    private static string Secret() => RandomNumberGenerator.GetString("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789", 32);
+}

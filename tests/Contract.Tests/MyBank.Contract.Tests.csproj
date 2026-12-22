@@ -2,6 +2,7 @@
 
   <!-- Channels is referenced for the landed version and the route table alone (CH1 R26). -->
   <ItemGroup>
+    <ProjectReference Include="../FineractStandIn/MyBank.FineractStandIn.csproj" />
     <ProjectReference Include="../Testing/MyBank.Testing.csproj" />
     <ProjectReference Include="../../src/Channels/MyBank.Channels.csproj" />
   </ItemGroup>
@@ -19,9 +20,10 @@
     <Using Include="NUnit.Framework" />
   </ItemGroup>
 
-  <!-- bank-api is built before the tests, and started from its own build output (CH1 R27), as Hosts.Tests starts it. -->
+  <!-- Both hosts are built before the tests, and started from their own build output (CH3 R29), as Hosts.Tests starts them. -->
   <ItemGroup>
     <HostProject Include="../../src/BankApi/MyBank.BankApi.csproj" HostName="bank-api" />
+    <HostProject Include="../../src/BankWorker/MyBank.BankWorker.csproj" HostName="bank-worker" />
     <ProjectReference Include="@(HostProject)" ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>
 
@@ -29,7 +31,7 @@
     <Compile Include="../Hosts.Tests/Support/HostProcess.cs" Link="Running/HostProcess.cs" />
   </ItemGroup>
 
-  <!-- Records where the host's built assembly is, as assembly metadata "host:<name>". -->
+  <!-- Records where each host's built assembly is, as assembly metadata "host:<name>". -->
   <Target Name="RecordHostAssemblies" BeforeTargets="GetAssemblyAttributes">
     <MSBuild Projects="@(HostProject)" Targets="GetTargetPath">
       <Output TaskParameter="TargetOutputs" ItemName="_HostAssembly" />
