@@ -37,6 +37,21 @@ internal static class Feeds
         await command.ExecuteNonQueryAsync();
     }
 
+    /// <summary>
+    /// Runs something while no one can read the feeds. A read does not wait for a writer (READ_COMMITTED_SNAPSHOT), but
+    /// it does wait for a change to the table itself. That change is never committed.
+    /// </summary>
+    public static async Task WhileUnreadable(TestDatabase database, Func<Task> action)
+    {
+        await using var connection = new SqlConnection(database.Owner);
+        await connection.OpenAsync();
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync();
+        await using var command = new SqlCommand("ALTER TABLE channels.Feed ADD NeverCommitted int NULL", connection, transaction);
+        await command.ExecuteNonQueryAsync();
+        await action();
+        await transaction.RollbackAsync();
+    }
+
     /// <summary>The feeds of the store by account number, once they are as the test expects, or after 60 seconds.</summary>
     public static async Task<IReadOnlyList<FeedRow>> Once(TestDatabase database, Func<IReadOnlyList<FeedRow>, bool> expected)
     {
