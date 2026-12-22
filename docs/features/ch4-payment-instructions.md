@@ -288,7 +288,7 @@ The stand-in's bookings (R49):
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R56 | **The local run.** The AppHost does not change: it gives both hosts the module connection strings already, and the backend with `--fineract` (CH9 R40). From the first instruction that a local bank is sent, the legacy bank beside it is not the baseline, and is advanced and never booked (CH9 R42). | CH9 R40 to R42 | By hand |
+| R56 | **The local run.** The AppHost does not change: it gives both hosts the module connection strings already, and the backend with `--fineract` (CH9 R40). From the first instruction that a local bank is sent, the legacy bank beside it is not the baseline, and is advanced and never booked (CH9 R42). The bank's database is then not reset by itself either: a database that does not know the bookings of the legacy bank beside it stops their feeds (R45). The legacy bank is put back first, and the reset follows (CH9 R41). | CH9 R40 to R42 | By hand |
 | R57 | **Documents.** The root `README.md` says: the payment route, with one request by hand and its two answers; that the same request sent again gets the same answer; the setting of R47; what a `bank-api` with no backend does with an instruction; the third variable of R51; and that a legacy bank the bank has paid out of is no longer the baseline. `legacy/README.md` says what R51 says of the way back. The documents in the table at the end of this spec are changed when it says. | CH roadmap, section 9 | Review |
 
 What these rules do not see:
@@ -937,7 +937,7 @@ No automated test of their own, beyond the run of CH3 R35 with the rule of R54. 
 5. The same instruction id with the amount `600.01` answers `409`, `instructionIdReused`.
 6. An instruction for 500,000.00 answers `200`, `rejected`, `AM04`. Sent again, the same. No entry comes for it.
 7. `stop`, by the legacy tooling. A new instruction answers `503`, `unavailable`. `start`. Within two minutes, with no request sent, the feed has the debit entry of that instruction, and the instruction sent again answers `accepted`. Fineract holds one withdrawal for it.
-8. With the three variables of R51 set, the legacy-bank checks that write pass. Without the third they are skipped, and those of CH9 pass.
+8. On a baseline, so before step 1 or after a `restore`, and with no bank running: without the third variable of R51 the legacy-bank checks that write are skipped, and those of CH9 pass. Then, with all three set, those that write pass. After step 2 the check of CH9 that starts `bank-worker` on a fresh database cannot pass: that database does not know the bank's bookings, and the feed stops as R45 says.
 9. `git status` shows no new file, and no file of the repository holds a secret.
 10. The legacy bank is no longer the baseline. The way back is `restore` or `rebuild`, and then the AppHost with `--reset` (CH9 R41).
 
