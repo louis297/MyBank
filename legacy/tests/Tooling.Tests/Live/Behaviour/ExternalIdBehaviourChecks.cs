@@ -1,6 +1,8 @@
+using System.Text.Json;
+
 namespace MyBank.Legacy.Tooling.Tests;
 
-/// <summary>LG6 R24 to R32: the external id of a transaction, and the <c>Idempotency-Key</c>.</summary>
+/// <summary>LG6 R24 to R32, and R69: the external id of a transaction, and the <c>Idempotency-Key</c>.</summary>
 [FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 public sealed class ExternalIdBehaviourChecks : BehaviourChecks
 {
@@ -76,6 +78,39 @@ public sealed class ExternalIdBehaviourChecks : BehaviourChecks
         var read = Tx.Read(await Get($"{first.Path}/transactions/external-id/{reference}"));
         Assert.That((read.Id, read.Reversed), Is.EqualTo((id, true)));
         AssertIntegrity(await TryDeposit(first, 10.00m, externalId: reference));
+    }
+
+    // ---- R69 ----
+
+    [Test]
+    public async Task R69_a_transaction_read_by_its_id_shows_its_external_id_an_undone_one_too_and_no_member_when_it_has_none()
+    {
+        var account = await OpenAccount();
+        var bare = MoneyBody(November1, 10_000.00m, externalId: null);
+        Assert.That(bare.Remove("externalId"), Is.True);
+        var without = Json.Long(Answered(await Client.Send(HttpMethod.Post, DepositPath(account), bare), "deposit"), "resourceId")!.Value;
+        var depositReference = NewTransactionId();
+        var deposit = await Deposit(account, 100.00m, externalId: depositReference);
+        var withdrawalReference = NewTransactionId();
+        var withdrawal = await Withdraw(account, 50.00m, externalId: withdrawalReference);
+        await PostInterest(account);
+        var posting = (await Listed(account)).First(tx => tx.Kind == "interestPosting").Id;
+
+        Task<JsonElement> Read(long id) => Get($"/savingsaccounts/{account.Id}/transactions/{id}");
+
+        Assert.That(Json.Text(await Read(deposit), "externalId"), Is.EqualTo(depositReference));
+        Assert.That(Json.Text(await Read(withdrawal), "externalId"), Is.EqualTo(withdrawalReference));
+        foreach (var id in new[] { without, posting })
+        {
+            var read = await Read(id);
+            Assert.That(Json.Long(read, "id"), Is.EqualTo(id));
+            Assert.That(read.TryGetProperty("externalId", out _), Is.False, read.GetRawText());
+        }
+
+        Answered(await TransactionCommand(account, depositReference, "undo"), "undo");
+
+        var undone = await Read(deposit);
+        Assert.That((Json.Bool(undone, "reversed"), Json.Text(undone, "externalId")), Is.EqualTo(((bool?)true, depositReference)));
     }
 
     // ---- R28 to R31 ----
