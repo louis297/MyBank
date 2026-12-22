@@ -1,0 +1,283 @@
+using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
+using MyBank.Backends.Port.Domain;
+using MyBank.Channels.Intake;
+using MyBank.Channels.Store;
+using MyBank.Channels.Tests.Support;
+using MyBank.Payments;
+using MyBank.Payments.Domain;
+using MyBank.Payments.Store;
+using MyBank.Payments.Tests.Support;
+using MyBank.Primitives;
+using MyBank.Testing;
+using static MyBank.Channels.Tests.Support.StoreFixture;
+
+namespace MyBank.Channels.Tests;
+
+/// <summary>
+/// CH4 R43 to R45: intake asks the payments module what it knows of a booking, and copies it onto the entry. The
+/// payments module is on the same test database, and the instructions are recorded through it.
+/// </summary>
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
+public sealed class IntakeBookingTests : IDisposable
+{
+    private static readonly BookingReference Nobodys = BookingReference.Of(BookingReference.Prefix + new string('0', BookingReference.Digits));
+
+    private readonly CannedBackend _backend = new();
+    private readonly CannedBookingBackend _booking = new();
+    private readonly AnsweredMeter _meter = new();
+    private readonly ListLogger<IntakeRun> _log = new();
+    private string _channels = string.Empty;
+    private string _payments = string.Empty;
+    private string _account = string.Empty;
+    private int _feedId;
+    private WatchedBookings _bookings = null!;
+
+    [SetUp]
+    public async Task StartAFeed()
+    {
+        var database = await TestRun.SharedDatabase();
+        (_channels, _payments) = (database.Channels, database.Payments);
+        (_account, _feedId) = await StartedFeed(_channels);
+        _bookings = new WatchedBookings(new KnownBookings(PaymentsStore.Contexts(_payments)));
+        _backend.Account(_account);
+    }
+
+    [TearDown]
+    public async Task TheInvariantsHold()
+    {
+        await Invariants.Hold(_channels, _feedId);
+        foreach (var entry in (await Entries(_channels, _feedId)).Where(entry => entry.BookingReference is not null))
+        {
+            var known = (await new KnownBookings(PaymentsStore.Contexts(_payments)).Of([BookingReference.Of(entry.BookingReference!)], CancellationToken.None)).Single();
+            Assert.That(
+                (known?.Account.Text, known?.Direction, known?.Amount, known?.EndToEndId, known?.Counterparty.Name, known?.Counterparty.Account, known?.Reference),
+                Is.EqualTo((_account, MyBank.Channels.Store.StoreWords.DirectionOf(entry.Direction), entry.Amount, entry.EndToEndId, entry.CounterpartyName, entry.CounterpartyAccount, entry.Reference)),
+                "an entry says of its booking what the payments module says");
+        }
+    }
+
+    public void Dispose() => _meter.Dispose();
+
+    [Test]
+    public async Task A_movement_with_a_booking_reference_gets_the_details_and_one_with_none_gets_none()
+    {
+        var booking = await Booked();
+        Activity.Credit("1", 1000m).Add(Debit("2", booking));
+
+        Assert.That(await Run(), Is.EqualTo(RunEnd.Done));
+
+        Assert.That((await Entries(_channels, _feedId)).Select(Details), Is.EqualTo(new[]
+        {
+            (null, null, null, null, null), (booking.Text, "pay-1", "Harbour Supplies Ltd", "06-0501-0987654-001", "Order 88"),
+        }));
+    }
+
+    [Test]
+    public async Task An_instruction_with_no_reference_gives_an_entry_with_a_counterparty_and_no_reference()
+    {
+        var booking = await Booked(reference: null);
+        Activity.Add(Debit("1", booking));
+
+        await Run();
+
+        Assert.That((await Entries(_channels, _feedId)).Select(Details), Is.EqualTo(new[] { (booking.Text, "pay-1", "Harbour Supplies Ltd", "06-0501-0987654-001", (string?)null) }));
+    }
+
+    [Test]
+    public async Task The_payments_module_is_asked_once_for_a_page_with_no_transaction_open()
+    {
+        var (first, second) = (await Booked("pay-1"), await Booked("pay-2"));
+        Activity.PageSize = 3;
+        Activity.Credit("1", 1000m).Add(Debit("2", first)).Add(Debit("3", second)).Credit("4", 1m);
+        _bookings.Before = async () =>
+        {
+            await using var connection = new SqlConnection(_channels);
+            await connection.OpenAsync();
+            await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync();
+            await using var read = new SqlCommand("SET LOCK_TIMEOUT 0; SELECT LastSequenceNumber FROM channels.Feed WITH (UPDLOCK) WHERE FeedId = @id", connection, transaction);
+            read.Parameters.AddWithValue("@id", _feedId);
+            Assert.That(await read.ExecuteScalarAsync(), Is.EqualTo(0L), "nothing of the page is in the store, and nobody holds the feed's row");
+        };
+
+        Assert.That(await Run(), Is.EqualTo(RunEnd.Done));
+
+        Assert.That(_bookings.Asked, Has.Count.EqualTo(1), "once for the first page, and not for the second, which has no booking reference");
+        Assert.That(_bookings.Asked[0], Is.EquivalentTo(new[] { first, second }));
+        Assert.That(await Entries(_channels, _feedId), Has.Count.EqualTo(4));
+    }
+
+    [Test]
+    public async Task When_the_payments_module_cannot_answer_nothing_changes_and_the_next_run_takes_the_page_in()
+    {
+        Activity.Credit("1", 1000m).Add(Debit("2", await Booked()));
+        _bookings.Before = () => throw new InvalidOperationException("The payments module cannot answer.");
+
+        Assert.That(await RunThatMayThrow(), Is.EqualTo(RunEnd.PaymentsUnreachable));
+
+        Assert.That(await Entries(_channels, _feedId), Is.Empty);
+        var feed = await FeedById(_channels, _feedId);
+        Assert.That((feed.IntakePosition, feed.StopReason), Is.EqualTo(((string?)null, (string?)null)));
+        Assert.That(_log.Entries.Select(entry => entry.Level), Is.EqualTo(new[] { LogLevel.Warning }));
+        Assert.That(_log.Entries.Single().Message, Does.Contain(_account));
+
+        _bookings.Before = null;
+        Assert.That(await Run(), Is.EqualTo(RunEnd.Done));
+        Assert.That(await Entries(_channels, _feedId), Has.Count.EqualTo(2));
+    }
+
+    [Test]
+    public async Task An_undoing_of_the_debit_returns_it_and_has_none_of_the_details()
+    {
+        var booking = await Booked();
+        Activity.Add(Debit("1", booking)).Undo("2", undoes: "1");
+
+        await Run();
+
+        var entries = await Entries(_channels, _feedId);
+        Assert.That(entries.Select(Details), Is.EqualTo(new[]
+        {
+            (booking.Text, "pay-1", "Harbour Supplies Ltd", "06-0501-0987654-001", "Order 88"), (null, null, null, null, null),
+        }));
+        Assert.That((entries[1].Direction, entries[1].ReturnOf), Is.EqualTo(("credit", entries[0].EntryId)));
+    }
+
+    [Test]
+    public async Task The_same_page_again_appends_nothing()
+    {
+        Activity.Add(Debit("1", await Booked()));
+        await Run();
+        var entries = await Entries(_channels, _feedId);
+        Assert.That(entries.Single().EndToEndId, Is.EqualTo("pay-1"));
+
+        Activity.Balance = Money.Of(-600m, Currency.FromCode("NZD"));
+        Activity.Add(Activity.Items[0]);
+        Assert.That(await Run(), Is.EqualTo(RunEnd.Done));
+
+        Assert.That((await Entries(_channels, _feedId)).Select(entry => entry.EntryId), Is.EqualTo(entries.Select(entry => entry.EntryId)));
+        Assert.That((await FeedById(_channels, _feedId)).StopReason, Is.Null);
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task The_same_movement_with_another_booking_reference_and_with_none_cannot_be_taken_in(bool another)
+    {
+        Activity.Add(Debit("1", await Booked("pay-1")));
+        await Run();
+        Activity.Add(Debit("1", another ? await Booked("pay-2") : null));
+
+        await AssertStops("itemChanged", "1", entries: 1);
+    }
+
+    [Test]
+    public async Task A_booking_reference_that_the_payments_module_does_not_know_stops_the_feed()
+    {
+        Activity.Credit("1", 1000m).Add(Debit("2", Nobodys));
+
+        await AssertStops("itemBookingUnknown", "2", entries: 0);
+    }
+
+    [TestCase(Direction.Credit, 600)]
+    [TestCase(Direction.Debit, 600.01)]
+    public async Task A_booking_of_another_direction_or_amount_stops_the_feed(Direction direction, decimal amount)
+    {
+        var booking = await Booked();
+        Activity.Credit("1", 1000m).Add(Activity.MovementOf("2", direction, amount, booking: booking));
+
+        await AssertStops("itemBookingDiffers", "2", entries: 0);
+    }
+
+    [Test]
+    public async Task A_booking_of_another_account_stops_the_feed()
+    {
+        Activity.Add(Debit("1", await Booked(account: Account())));
+
+        await AssertStops("itemBookingDiffers", "1", entries: 0);
+    }
+
+    [Test]
+    public async Task A_booking_reference_that_an_entry_has_already_stops_the_feed()
+    {
+        var booking = await Booked();
+        Activity.Add(Debit("1", booking));
+        await Run();
+        Activity.Add(Debit("2", booking));
+
+        await AssertStops("itemBookingTwice", "2", entries: 1);
+    }
+
+    [Test]
+    public async Task A_booking_reference_that_is_twice_in_a_page_stops_the_feed()
+    {
+        var booking = await Booked();
+        Activity.Add(Debit("1", booking)).Add(Debit("2", booking));
+
+        await AssertStops("itemBookingTwice", "2", entries: 0);
+    }
+
+    [Test]
+    public async Task An_item_that_is_put_right_is_taken_in_and_the_feed_starts_again()
+    {
+        Activity.Credit("1", 1000m).Add(Debit("2", Nobodys));
+        await AssertStops("itemBookingUnknown", "2", entries: 0);
+
+        Activity.Replace(1, Debit("2", booking: null));
+        Assert.That(await Run(), Is.EqualTo(RunEnd.Done));
+
+        Assert.That(await Entries(_channels, _feedId), Has.Count.EqualTo(2));
+        var feed = await FeedById(_channels, _feedId);
+        Assert.That((feed.StopReason, feed.StoppedSince, feed.ServingLimit), Is.EqualTo(((string?)null, (DateTimeOffset?)null, 2L)));
+    }
+
+    private CannedAccount Activity => _backend.Account(_account);
+
+    private Movement Debit(string id, BookingReference? booking) => Activity.MovementOf(id, Direction.Debit, 600m, booking: booking);
+
+    private Task<RunEnd> Run() =>
+        new IntakeRun(Contexts(_channels), _backend, _bookings, new FakeTimeProvider(Now), _log, Alerts.Quiet()).Run(_feedId, CancellationToken.None);
+
+    /// <summary>A run, or null when it threw.</summary>
+    private async Task<RunEnd?> RunThatMayThrow()
+    {
+        try
+        {
+            return await Run();
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>An instruction for 600.00 that the payments module has taken, on the feed's account unless the test says another. Gives back the reference of its booking.</summary>
+    private async Task<BookingReference> Booked(string instructionId = "pay-1", string? reference = "Order 88", string? account = null)
+    {
+        var contexts = PaymentsStore.Contexts(_payments);
+        var time = new FakeTimeProvider(Now);
+        var answering = new Answering(contexts, _booking, time, _meter.Factory, NullLogger<Answering>.Instance);
+        var instruction = new PaymentInstruction(
+            CustomerId(), instructionId, AccountNumber.Of(account ?? _account), Money.Of(600m, Currency.FromCode("NZD")), new Payee("Harbour Supplies Ltd", "06-0501-0987654-001"), reference);
+        Assert.That(
+            await new InstructionTaking(contexts, answering, time, NullLogger<InstructionTaking>.Instance).Take(instruction, CancellationToken.None),
+            Is.InstanceOf<TakingOutcome.Answered>());
+        return _booking.Asked[^1].Reference;
+    }
+
+    /// <summary>A run stops the feed at the item, for the reason. Nothing of its page is taken in, and the position does not move.</summary>
+    private async Task AssertStops(string reason, string item, int entries)
+    {
+        var before = await FeedById(_channels, _feedId);
+
+        Assert.That(await Run(), Is.EqualTo(RunEnd.Stopped));
+
+        var feed = await FeedById(_channels, _feedId);
+        Assert.That((feed.StopReason, feed.StopItemBackend, feed.StopItemId, feed.StoppedSince), Is.EqualTo((reason, "canned", item, (DateTimeOffset?)Now)));
+        Assert.That(feed.IntakePosition, Is.EqualTo(before.IntakePosition));
+        Assert.That(await Entries(_channels, _feedId), Has.Count.EqualTo(entries));
+    }
+
+    private static (string?, string?, string?, string?, string?) Details(StatementEntryRecord entry) =>
+        (entry.BookingReference, entry.EndToEndId, entry.CounterpartyName, entry.CounterpartyAccount, entry.Reference);
+}

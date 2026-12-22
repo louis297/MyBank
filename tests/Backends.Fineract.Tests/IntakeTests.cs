@@ -1,8 +1,13 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using MyBank.Backends.Fineract.Tests.Support;
+using MyBank.Backends.Port.Domain;
 using MyBank.Channels.Intake;
 using MyBank.Channels.Store;
 using MyBank.Channels.Tests.Support;
+using MyBank.Payments;
+using MyBank.Payments.Domain;
+using MyBank.Payments.Store;
+using MyBank.Payments.Tests.Support;
 using MyBank.Primitives;
 using MyBank.Testing;
 using static MyBank.Channels.Tests.Support.StoreFixture;
@@ -93,6 +98,32 @@ public sealed class IntakeTests : AdapterFixture
         await AssertAgrees(channels, bank, feedId, count: 3, checks: 2);
     }
 
+    /// <summary>CH4 R40 and R43: an instruction that the payments module has booked through the adapter comes back as an entry.</summary>
+    [Test]
+    public async Task The_debit_of_an_instruction_is_appended_with_what_the_payments_module_knows_of_it()
+    {
+        var (channels, bank, feedId) = await OpenBankWithFeed();
+        bank.Account.Deposit(1000m);
+        var payments = PaymentsStore.Contexts((await TestRun.SharedDatabase()).Payments);
+        using var meter = new AnsweredMeter();
+        var instruction = new PaymentInstruction(
+            CustomerId(), "pay-1", AccountNumber.Of((await FeedById(channels, feedId)).AccountNumber), Nzd(600m), new Payee("Harbour Supplies Ltd", "06-0501-0987654-001"), "Order 88");
+        var taking = new InstructionTaking(
+            payments, new Answering(payments, bank.Backend, Time, meter.Factory, NullLogger<Answering>.Instance), Time, NullLogger<InstructionTaking>.Instance);
+        Assert.That(await taking.Take(instruction, CancellationToken.None), Is.InstanceOf<TakingOutcome.Answered>().With.Property("Answer").EqualTo(new PaymentAnswer.Accepted()));
+
+        Assert.That(await Run(channels, bank, feedId, new KnownBookings(payments)), Is.EqualTo(RunEnd.Done));
+
+        var entries = await Entries(channels, feedId);
+        Assert.That(
+            entries.Select(entry => (entry.Direction, entry.Amount, entry.EndToEndId, entry.CounterpartyName, entry.CounterpartyAccount, entry.Reference)),
+            Is.EqualTo(new (string, Money, string?, string?, string?, string?)[]
+            {
+                ("credit", Nzd(1000m), null, null, null, null), ("debit", Nzd(600m), "pay-1", "Harbour Supplies Ltd", "06-0501-0987654-001", "Order 88"),
+            }));
+        await AssertAgrees(channels, bank, feedId, count: 2, checks: 1);
+    }
+
     private static (long, string, string, Money, Money, BusinessDate, BusinessDate, string, string, bool) What(StatementEntryRecord entry) => (
         entry.SequenceNumber, entry.MadeFrom, entry.Direction, entry.Amount, entry.StatementBalance, entry.BookingDate, entry.ValueDate, entry.Kind, entry.SourceId, entry.ReturnOf is not null);
 
@@ -104,8 +135,8 @@ public sealed class IntakeTests : AdapterFixture
         return (database.Channels, await OpenBank(account), feedId);
     }
 
-    private Task<RunEnd> Run(string channels, Bank bank, int feedId) =>
-        new IntakeRun(Contexts(channels), bank.Backend, Time, NullLogger<IntakeRun>.Instance, Alerts.Quiet()).Run(feedId, CancellationToken.None);
+    private Task<RunEnd> Run(string channels, Bank bank, int feedId, IKnownBookings? bookings = null) =>
+        new IntakeRun(Contexts(channels), bank.Backend, bookings ?? new NoBookings(), Time, NullLogger<IntakeRun>.Instance, Alerts.Quiet()).Run(feedId, CancellationToken.None);
 
     /// <summary>The feed has so many entries, all served, its check agreed with the stand-in's balance, and CH2's invariants hold.</summary>
     private static async Task AssertAgrees(string channels, Bank bank, int feedId, int count, int checks)

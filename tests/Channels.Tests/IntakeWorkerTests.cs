@@ -7,6 +7,7 @@ using Microsoft.Extensions.Time.Testing;
 using MyBank.Backends.Port;
 using MyBank.Channels.Intake;
 using MyBank.Channels.Tests.Support;
+using MyBank.Payments;
 using MyBank.Testing;
 using static MyBank.Channels.Tests.Support.StoreFixture;
 
@@ -201,6 +202,7 @@ public class IntakeWorkerTests
             builder.Services.AddSingleton<TimeProvider>(time);
             builder.Services.AddHealthChecks();
             builder.Services.AddChannelsStore(builder.Configuration);
+            builder.Services.AddSingleton<IKnownBookings, NoBookings>();
             builder.Services.AddChannelsIntake(builder.Configuration, backend is null ? null : _ => backend);
             var host = builder.Build();
             await host.StartAsync();

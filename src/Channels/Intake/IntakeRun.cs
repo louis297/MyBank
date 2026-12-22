@@ -5,6 +5,7 @@ using MyBank.Backends.Port;
 using MyBank.Backends.Port.Domain;
 using MyBank.Channels.Domain;
 using MyBank.Channels.Store;
+using MyBank.Payments;
 using MyBank.Platform;
 using MyBank.Primitives;
 
@@ -28,6 +29,9 @@ public enum RunEnd
     /// <summary>The backend gave no answer that can be used now: the feed is behind, not stopped (R40).</summary>
     Unreachable,
 
+    /// <summary>The payments module could not say what it knows of a page's bookings: the feed is behind, not stopped (CH4 R43).</summary>
+    PaymentsUnreachable,
+
     /// <summary>The adapter failed or broke a rule of the port: nothing of that step was taken in (R40).</summary>
     Fault,
 
@@ -44,12 +48,14 @@ public enum RunEnd
 public sealed class IntakeRun(
     ModuleContexts<ChannelsDbContext> contexts,
     IBackendActivity backend,
+    IKnownBookings bookings,
     TimeProvider time,
     ILogger<IntakeRun> logger,
     FeedAlerts alerts,
     Func<string>? newEntryId = null)
 {
     private readonly Func<string> _newEntryId = newEntryId ?? EntryIds.New;
+    private readonly IKnownBookings _bookings = bookings;
 
     /// <summary>The name of the application lock of a feed's runs (R33).</summary>
     public static string LockName(int feedId) => string.Create(CultureInfo.InvariantCulture, $"MyBank.Channels.Feed.{feedId}");

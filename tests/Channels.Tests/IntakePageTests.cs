@@ -133,6 +133,6 @@ public class IntakePageTests
     }
 
     internal static Task<RunEnd> Run(string connectionString, CannedBackend backend, int feedId, Func<string>? ids = null, TimeProvider? time = null) =>
-        new IntakeRun(Contexts(connectionString), backend, time ?? new FakeTimeProvider(Now), NullLogger<IntakeRun>.Instance, Alerts.Quiet(), ids)
+        new IntakeRun(Contexts(connectionString), backend, new NoBookings(), time ?? new FakeTimeProvider(Now), NullLogger<IntakeRun>.Instance, Alerts.Quiet(), ids)
             .Run(feedId, CancellationToken.None);
 }

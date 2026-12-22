@@ -3,6 +3,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using MyBank.Backends.Port;
 using MyBank.Channels.Store;
+using MyBank.Payments;
 using MyBank.Platform;
 
 namespace MyBank.Channels.Intake;
@@ -15,6 +16,7 @@ namespace MyBank.Channels.Intake;
 public sealed class IntakeWorker(
     ModuleContexts<ChannelsDbContext> contexts,
     IBackendActivity? backend,
+    IKnownBookings bookings,
     IntakeSettings settings,
     TimeProvider time,
     FeedAlerts alerts,
@@ -67,7 +69,7 @@ public sealed class IntakeWorker(
         {
             try
             {
-                await new IntakeRun(contexts, activity, time, _runLogger, alerts).Run(feedId, token);
+                await new IntakeRun(contexts, activity, bookings, time, _runLogger, alerts).Run(feedId, token);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
