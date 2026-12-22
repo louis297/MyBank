@@ -14,7 +14,13 @@ public sealed record CorporateCustomerId
 
     public string Text { get; }
 
-    public static bool TryOf(string? text, [NotNullWhen(true)] out CorporateCustomerId? id) => throw new NotImplementedException();
+    public static bool TryOf(string? text, [NotNullWhen(true)] out CorporateCustomerId? id)
+    {
+        id = text is { Length: >= 1 and <= MaxLength } && text.All(IsAllowed) ? new CorporateCustomerId(text) : null;
+        return id is not null;
+    }
+
+    private static bool IsAllowed(char character) => char.IsAsciiLetterLower(character) || char.IsAsciiDigit(character) || character == '-';
 
     public override string ToString() => Text;
 }
