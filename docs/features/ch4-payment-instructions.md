@@ -382,7 +382,7 @@ One row for each booking that the payments module asks a backend to make. Writte
 | `BookingReference` | `nvarchar(35)` | No | The booking reference (R16). The primary key, `PK_Booking`. |
 | `PaymentId` | `nvarchar(35)` | Yes, from CH5 | The instruction the booking is for. `FK_Booking_PaymentInstruction`. Null for the booking of an inward payment. |
 | `InwardPaymentId` | `nvarchar(35)` | Yes | From CH5: the inward payment the booking is for. Exactly one of the two is there ([CH5](ch5-simulated-clearing.md) R26). |
-| `Direction` | `nvarchar(6)` | No | `debit` or `credit`. CH4 writes `debit`, and CH5 `credit`. Unique with each parent that is there: an instruction has one debit and one credit at most. CH4 kept that by `UQ_Booking_PaymentId_Direction`, which CH5 replaced by two filtered unique indexes. |
+| `Direction` | `nvarchar(6)` | No | `debit` or `credit`. CH4 writes `debit`, and CH5 `credit`. Unique with each parent that is there: an instruction has one debit and one credit at most. CH4 kept that by `UQ_Booking_PaymentId_Direction`, which CH5 replaced by two filtered unique indexes. From CH6 on the debit of a return instruction is a booking of its instruction, and the debit of an inward payment is the debit of its recall ([CH6](ch6-return-of-an-inward-payment-and-recalls.md) R31). |
 | `RecordedAt` | `datetimeoffset` | No | The system time at which the row was written. |
 
 The account and the amount of a booking are those of its instruction, or of its inward payment.
