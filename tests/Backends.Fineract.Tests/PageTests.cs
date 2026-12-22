@@ -154,6 +154,7 @@ public sealed class PageTests : AdapterFixture
     public async Task An_unreadable_entry_is_given_at_its_place_and_the_page_goes_on()
     {
         var bank = await OpenBank();
+        Deposits(bank, 3);
         bank.StandIn.AnswerNextWith(200, Journal([1, 2, 3], entry => entry == 2 ? "S9" : null), Bank.IsJournal);
 
         var page = await bank.OnePage();

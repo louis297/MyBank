@@ -18,7 +18,6 @@ internal sealed record JournalEntry(long Id, JsonElement Json);
 internal sealed class FineractReads(FineractClient client)
 {
     private const string NoSuchThing = "error.msg.resource.not.found";
-    private const string Journal = "/journalentries";
 
     /// <summary>The answer to a read whose refusal has no meaning of its own: any refusal is unreachable (R24).</summary>
     public async Task<FineractResponse.Answer> Answer(string path, string query, CancellationToken cancellationToken) =>
@@ -64,10 +63,26 @@ internal sealed class FineractReads(FineractClient client)
     /// <summary>The entries of the account's journal after the first <paramref name="offset"/>, at most so many, by id (R14, R21).</summary>
     public async Task<IReadOnlyList<JournalEntry>> Entries(FineractAccount account, long controlAccount, long offset, int limit, CancellationToken cancellationToken)
     {
+        var (answer, entries) = await Journal(account, controlAccount, offset, limit, "&transactionDetails=true", cancellationToken);
+        return entries.Any(entry => Wire.Id(entry.Json, "entityId") != account.Id || Wire.Id(entry.Json, "glAccountId") != controlAccount)
+            ? throw answer.Unusable("an entry is of another account")
+            : entries;
+    }
+
+    /// <summary>The ids alone of the same entries, for the second look of R23.</summary>
+    public async Task<IReadOnlyList<long>> Ids(FineractAccount account, long controlAccount, long offset, int limit, CancellationToken cancellationToken)
+    {
+        var (_, entries) = await Journal(account, controlAccount, offset, limit, string.Empty, cancellationToken);
+        return [.. entries.Select(entry => entry.Id)];
+    }
+
+    private async Task<(FineractResponse.Answer Answer, List<JournalEntry> Entries)> Journal(
+        FineractAccount account, long controlAccount, long offset, int limit, string details, CancellationToken cancellationToken)
+    {
         var query = string.Create(
             CultureInfo.InvariantCulture,
-            $"savingsId={account.Id}&glAccountId={controlAccount}&orderBy=id&sortOrder=ASC&offset={offset}&limit={limit}&transactionDetails=true");
-        var answer = await Answer(Journal, query, cancellationToken);
+            $"savingsId={account.Id}&glAccountId={controlAccount}&orderBy=id&sortOrder=ASC&offset={offset}&limit={limit}{details}");
+        var answer = await Answer("/journalentries", query, cancellationToken);
         if (Wire.Member(answer.Body, "pageItems") is not { ValueKind: JsonValueKind.Array } items)
         {
             throw answer.Unusable("it has no list of entries");
@@ -81,24 +96,15 @@ internal sealed class FineractReads(FineractClient client)
         var entries = new List<JournalEntry>(items.GetArrayLength());
         foreach (var item in items.EnumerateArray())
         {
-            if (Wire.Id(item, "id") is not { } id)
-            {
-                throw answer.Unusable("an entry has no id");
-            }
-
+            var id = Wire.Id(item, "id") ?? throw answer.Unusable("an entry has no id");
             if (entries.Count > 0 && entries[^1].Id >= id)
             {
                 throw answer.Unusable("the ids of its entries do not rise");
             }
 
-            if (Wire.Id(item, "entityId") != account.Id || Wire.Id(item, "glAccountId") != controlAccount)
-            {
-                throw answer.Unusable("an entry is of another account");
-            }
-
             entries.Add(new JournalEntry(id, item));
         }
 
-        return entries;
+        return (answer, entries);
     }
 }
