@@ -114,7 +114,8 @@ public sealed record Pulled(HttpStatusCode? Status, string? Kind, ConsumerPage? 
 /// The reference consumer (CH3 R34): a client that keeps the rules for a client to the letter (ADR 0006 point 23), for
 /// one account. The bank is a function from a request to a response, so a made-up one and a real one look the same. It
 /// also sends the payment instructions of its account (CH4 R53). One that is told that it only reads knows none of them,
-/// and holds an entry to the rules that need no instruction (CH4 R54).
+/// and holds an entry to the rules that need no instruction (CH4 R54). It knows an inward payment and a payment that came
+/// back (CH5 R36).
 /// </summary>
 public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponseMessage>> bank, string account, RunIds ids, bool onlyReads = false)
 {
@@ -150,7 +151,9 @@ public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponse
         [.. _instructions.Where(held => held.Value.Answer?.Answer == Accepted).Select(held => held.Key).Where(id => PaymentOf(_entries, id) is null)];
 
     /// <summary>The instructions it holds that have come back, by their ids, each with its return reason (CH5 R36).</summary>
-    public IReadOnlyDictionary<string, string> CameBack => new Dictionary<string, string>();
+    public IReadOnlyDictionary<string, string> CameBack => _entries
+        .Where(entry => entry is { ReturnReason: not null, EndToEndId: { } id } && _instructions.ContainsKey(id))
+        .ToDictionary(entry => entry.EndToEndId!, entry => entry.ReturnReason!, StringComparer.Ordinal);
 
     /// <summary>
     /// Sends an instruction for its account, and holds the answer together with the instruction. After an error or a
@@ -270,6 +273,49 @@ public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponse
     }
 
     /// <summary>
+    /// The rules of an inward payment and of a payment that came back (CH5 R36), none of which needs an instruction. What an
+    /// entry returns is there, and of the other direction: <see cref="CheckNew"/> has seen that.
+    /// </summary>
+    private void CheckClearing(ConsumerPage page)
+    {
+        var known = _entries.Concat(page.Entries).ToDictionary(entry => entry.EntryId, StringComparer.Ordinal);
+        var cameBack = _entries.Where(entry => entry.ReturnReason is not null).Select(entry => entry.ReturnOf!).ToHashSet(StringComparer.Ordinal);
+        foreach (var entry in page.Entries)
+        {
+            if (entry.ReturnReason is not { } reason)
+            {
+                if (entry is { Direction: "CRDT", ReturnOf: null, EndToEndId: { } id })
+                {
+                    throw Refused($"the entry {entry.EntryId} is a credit that returns nothing, and carries the end-to-end id {id}");
+                }
+
+                continue;
+            }
+
+            if (entry.ReturnOf is not { } returned)
+            {
+                throw Refused($"the entry {entry.EntryId} has the return reason {reason}, and returns nothing");
+            }
+
+            if (entry.Direction != "CRDT" || known[returned] is not { Direction: "DBIT", EndToEndId: not null } debit)
+            {
+                throw Refused($"the entry {entry.EntryId} has the return reason {reason}, and is no credit that returns the debit of a payment");
+            }
+
+            if (ConsumerPage.Number(entry.Amount) != ConsumerPage.Number(debit.Amount)
+                || entry.EndToEndId != debit.EndToEndId || entry.Counterparty != debit.Counterparty || entry.Reference != debit.Reference)
+            {
+                throw Refused($"the entry {entry} sends back {debit}, and says something else");
+            }
+
+            if (!cameBack.Add(returned))
+            {
+                throw Refused($"the entry {entry.EntryId} sends back {returned}, which has come back already");
+            }
+        }
+    }
+
+    /// <summary>
     /// One request with the cursor it holds, or with none at the first. With a page it stores the entries and the new
     /// cursor together. With an error or a failure it stores nothing.
     /// </summary>
@@ -285,6 +331,7 @@ public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponse
         CheckMoney(page, place.Balance);
         CheckNew(page);
         CheckPayments(page);
+        CheckClearing(page);
 
         foreach (var entry in page.Entries)
         {
