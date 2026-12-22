@@ -12,6 +12,10 @@ public sealed class RecordingTests : PaymentsFixture
     private static readonly TakingOutcome Later = new TakingOutcome.TryAgainLater();
     private static readonly TakingOutcome OtherContent = new TakingOutcome.UsedWithOtherContent();
 
+    /// <summary>The backend gives no answer: what these tests read is the record alone.</summary>
+    [SetUp]
+    public void NoAnswer() => Backend.Answer = new BookingAnswer.TryAgainLater("no answer in this test");
+
     [Test]
     public async Task A_first_instruction_is_recorded_with_its_debit_and_the_state_received()
     {
@@ -111,7 +115,7 @@ public sealed class RecordingTests : PaymentsFixture
         var after = await TheOne();
         Assert.That((after.Record.PaymentId, after.Record.Amount, after.Record.PayeeName, after.Record.Reference), Is.EqualTo((before.Record.PaymentId, Nzd(600m), "Harbour Supplies Ltd", "Order 88")));
         Assert.That(after.Bookings.Select(row => row.BookingReference), Is.EqualTo(before.Bookings.Select(row => row.BookingReference)));
-        Assert.That(Log.Entries.Where(entry => entry.Level == LogLevel.Warning).Select(entry => entry.Message), Has.One.Contains(before.Record.PaymentId));
+        Assert.That(Log.Entries.Where(entry => entry.Level == LogLevel.Warning && entry.Message.Contains("other content", StringComparison.Ordinal)).Select(entry => entry.Message), Has.One.Contains(before.Record.PaymentId));
         AssertNoPayeeIsLogged();
     }
 
@@ -162,8 +166,4 @@ public sealed class RecordingTests : PaymentsFixture
                 .And.Contain(instruction.Account.Text).And.Contain("600.00 NZD"));
         AssertNoPayeeIsLogged();
     }
-
-    private void AssertNoPayeeIsLogged() => Assert.That(
-        Log.Entries.Select(entry => entry.Message),
-        Has.None.Contains("Harbour").And.None.Contains("Order 88").And.None.Contains("0987654"));
 }

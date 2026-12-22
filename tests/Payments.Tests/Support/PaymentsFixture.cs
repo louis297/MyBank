@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
+using MyBank.Backends.Port;
 using MyBank.Backends.Port.Domain;
 using MyBank.Channels.Tests.Support;
 using MyBank.Payments.Domain;
@@ -36,6 +37,11 @@ public abstract class PaymentsFixture
 
     protected ListLoggerProvider Log { get; } = new();
 
+    /// <summary>The backend. It books when a test says nothing.</summary>
+    protected CannedBookingBackend Backend { get; } = new();
+
+    protected AnsweredMeter Meter { get; } = new();
+
     protected FakeTimeProvider Time { get; } = new(Now);
 
     /// <summary>The module connection string of Payments.</summary>
@@ -49,7 +55,13 @@ public abstract class PaymentsFixture
     [SetUp]
     public async Task OpenTheStore() => Store = (await TestRun.SharedDatabase()).Payments;
 
-    protected InstructionTaking Taking() => new(Contexts, Time, _loggers.CreateLogger<InstructionTaking>());
+    protected InstructionTaking Taking() => Taking(Backend);
+
+    protected InstructionTaking Taking(IBackendBooking? backend) => new(
+        Contexts,
+        new Answering(Contexts, backend, Time, Meter.Factory, _loggers.CreateLogger<Answering>()),
+        Time,
+        _loggers.CreateLogger<InstructionTaking>());
 
     protected Task<TakingOutcome> Take(PaymentInstruction instruction) => Taking().Take(instruction, CancellationToken.None);
 
@@ -113,6 +125,11 @@ public abstract class PaymentsFixture
         await context.SaveChangesAsync();
     }
 
+    /// <summary>No log entry holds a payee's name, a payee's account or a reference (R25).</summary>
+    protected void AssertNoPayeeIsLogged() => Assert.That(
+        Log.Entries.Select(entry => entry.Message),
+        Has.None.Contains("Harbour").And.None.Contains("Order 88").And.None.Contains("0987654"));
+
     /// <summary>
     /// The invariants (CH4, test list of R20 to R22): one state and one debit for each record; received exactly when
     /// there is no answer, and otherwise the answer's word; no payment id and no booking reference twice.
@@ -137,5 +154,6 @@ public abstract class PaymentsFixture
         Assert.That(kept.Select(instruction => instruction.Record.PaymentId), Is.Unique);
         Assert.That(kept.SelectMany(instruction => instruction.Bookings).Select(row => row.BookingReference), Is.Unique);
         _loggers.Dispose();
+        Meter.Dispose();
     }
 }

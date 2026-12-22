@@ -26,10 +26,10 @@ public abstract record TakingOutcome
 }
 
 /// <summary>
-/// The use case that takes a payment instruction (CH4 R17 to R19). It records the instruction before anything else, and
+/// The use case that takes a payment instruction (CH4 R17 to R22). It records the instruction before anything else, and
 /// goes on from the record: of one corporate customer and one instruction id there is one, however often it is sent.
 /// </summary>
-public sealed class InstructionTaking(ModuleContexts<PaymentsDbContext> contexts, TimeProvider time, ILogger<InstructionTaking> logger)
+public sealed class InstructionTaking(ModuleContexts<PaymentsDbContext> contexts, Answering answering, TimeProvider time, ILogger<InstructionTaking> logger)
 {
     /// <summary>SQL Server's error for a row that a unique constraint refuses.</summary>
     private const int UniqueKeyBroken = 2627;
@@ -53,10 +53,12 @@ public sealed class InstructionTaking(ModuleContexts<PaymentsDbContext> contexts
             return new TakingOutcome.UsedWithOtherContent();
         }
 
+        // An answer that is there is given without the lock, which another request may hold (R19).
         await using var context = contexts.Create();
-        return await context.Answers.AsNoTracking().SingleOrDefaultAsync(row => row.PaymentId == record.PaymentId, cancellationToken) is { } answer
-            ? new TakingOutcome.Answered(record.PaymentId, StoreWords.AnswerOf(answer))
-            : new TakingOutcome.TryAgainLater();
+        var answer = await context.Answers.AsNoTracking().SingleOrDefaultAsync(row => row.PaymentId == record.PaymentId, cancellationToken) is { } row
+            ? StoreWords.AnswerOf(row)
+            : await answering.Answer(record.PaymentId, Answerer.Request, cancellationToken);
+        return answer is null ? new TakingOutcome.TryAgainLater() : new TakingOutcome.Answered(record.PaymentId, answer);
     }
 
     /// <summary>
