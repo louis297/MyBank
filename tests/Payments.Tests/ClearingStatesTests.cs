@@ -4,7 +4,7 @@ using MyBank.Payments.Domain;
 
 namespace MyBank.Payments.Tests;
 
-/// <summary>CH5 R13: which state may follow which.</summary>
+/// <summary>CH5 R13 and CH6 R14: which state may follow which.</summary>
 public sealed class ClearingStatesTests
 {
     [Test]
@@ -24,6 +24,13 @@ public sealed class ClearingStatesTests
             (WindowState.Requested, WindowState.Settling), (WindowState.Settling, WindowState.Settled),
         }));
     }
+
+    [Test]
+    public void A_return_debit_is_booked_or_refused_after_it_was_asked_for_and_never_goes_back() =>
+        Assert.That(Pairs<ReturnDebitState>(ClearingStates.MayFollow), Is.EquivalentTo(new[]
+        {
+            (ReturnDebitState.Asking, ReturnDebitState.Booked), (ReturnDebitState.Asking, ReturnDebitState.Refused),
+        }));
 
     private static IEnumerable<(T From, T To)> Pairs<T>(Func<T, T, bool> mayFollow)
         where T : struct, Enum =>

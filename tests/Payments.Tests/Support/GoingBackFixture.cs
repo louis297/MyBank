@@ -66,7 +66,12 @@ public abstract class GoingBackFixture : ClearingFixture
     protected async Task<Kept?> InStore(Instruction instruction) =>
         (await InStore(instruction.CorporateCustomerId)).SingleOrDefault(kept => kept.Record.InstructionId == instruction.InstructionId);
 
-    protected async Task<string> PaymentIdOf(Instruction instruction) => (await InStore(instruction))!.Record.PaymentId;
+    protected async Task<string> PaymentIdOf(Instruction instruction)
+    {
+        var kept = await InStore(instruction);
+        Assert.That(kept, Is.Not.Null, "the instruction is recorded");
+        return kept!.Record.PaymentId;
+    }
 
     protected static TakingOutcome Accepted(string paymentId) => new TakingOutcome.Answered(paymentId, new PaymentAnswer.Accepted());
 
