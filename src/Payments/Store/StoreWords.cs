@@ -12,6 +12,14 @@ public static class StoreWords
 
     public static string Of(Direction direction) => direction == Direction.Credit ? "credit" : "debit";
 
+    /// <summary>The direction a row holds. The database keeps the words.</summary>
+    public static Direction DirectionOf(string word) => word switch
+    {
+        "credit" => Direction.Credit,
+        "debit" => Direction.Debit,
+        _ => throw new InvalidOperationException($"'{word}' is no direction of payments.Booking."),
+    };
+
     public static string Of(Answerer answerer) => answerer == Answerer.Request ? "request" : "completion";
 
     /// <summary>The word of an answer, and its reason when it is a rejection.</summary>
