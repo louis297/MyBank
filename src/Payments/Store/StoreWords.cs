@@ -10,6 +10,9 @@ public static class StoreWords
     public const string Accepted = "accepted";
     public const string Rejected = "rejected";
 
+    /// <summary>The first state of a clearing booking (CH5 R13): it waits for a window.</summary>
+    public const string Waiting = "waiting";
+
     public static string Of(Direction direction) => direction == Direction.Credit ? "credit" : "debit";
 
     /// <summary>The direction a row holds. The database keeps the words.</summary>

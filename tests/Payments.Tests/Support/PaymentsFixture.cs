@@ -63,6 +63,8 @@ public abstract class PaymentsFixture
         Store = _database.Payments;
     }
 
+    protected ILogger<T> Logger<T>() => _loggers.CreateLogger<T>();
+
     protected InstructionTaking Taking() => Taking(Backend);
 
     protected InstructionTaking Taking(IBackendBooking? backend) => new(
