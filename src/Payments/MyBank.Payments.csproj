@@ -7,4 +7,9 @@
     <ProjectReference Include="../Primitives/MyBank.Primitives.csproj" />
   </ItemGroup>
 
+  <!-- For its hosted work and its logging alone: it maps no route (CH4 R14). -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
 </Project>
