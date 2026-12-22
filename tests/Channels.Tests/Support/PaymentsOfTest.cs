@@ -71,6 +71,41 @@ internal sealed class PaymentsOfTest(string payments) : IDisposable
         return BookingReference.Of(await context.Bookings.Where(row => row.PaymentId == paymentId && row.Direction == "credit").Select(row => row.BookingReference).SingleAsync());
     }
 
+    /// <summary>
+    /// Sends the inward payment of a credit back, by a return instruction of a corporate customer of its own, which the backend
+    /// books. Gives back the reference of its debit.
+    /// </summary>
+    public async Task<BookingReference> SentBack(string account, BookingReference credit, string instructionId = "ret-1")
+    {
+        var contexts = PaymentsStore.Contexts(payments);
+        var time = new FakeTimeProvider(StoreFixture.Now);
+        var taking = new ReturnTaking(contexts, new Answering(contexts, Backend, time, _meter.Factory, NullLogger<Answering>.Instance), time, NullLogger<ReturnTaking>.Instance);
+        var instruction = new ReturnInstruction(StoreFixture.CustomerId(), instructionId, AccountNumber.Of(account), Guid.NewGuid().ToString("N"));
+        Assert.That(
+            await taking.Take(instruction, credit, CancellationToken.None),
+            Is.InstanceOf<TakingOutcome.Answered>().With.Property("Answer").EqualTo(new PaymentAnswer.Accepted()));
+        return Backend.Asked[^1].Reference;
+    }
+
+    /// <summary>
+    /// Recalls the inward payment of a credit, which the backend books. Gives back the reference of its debit. The test itself
+    /// marks the credit booked: a tick of clearing would take the payments of every test on the shared database.
+    /// </summary>
+    public async Task<BookingReference> Recalled(BookingReference credit)
+    {
+        var contexts = PaymentsStore.Contexts(payments);
+        var time = new FakeTimeProvider(StoreFixture.Now);
+        var window = (RequestWindowOutcome.Recorded)await new WindowRequesting(contexts, time, NullLogger<WindowRequesting>.Instance).Request(NewRequest(), "ana", CancellationToken.None);
+        await using var context = contexts.Create();
+        await context.ClearingBookings.Where(row => row.BookingReference == credit.Text)
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.State, "booked").SetProperty(row => row.WindowNumber, window.WindowNumber));
+        var inwardPaymentId = await context.Bookings.Where(row => row.BookingReference == credit.Text).Select(row => row.InwardPaymentId).SingleAsync();
+        Assert.That(
+            await new Recalling(contexts, Backend, time, _meter.Factory, NullLogger<Recalling>.Instance).Recall(NewRequest(), inwardPaymentId!, "ana", CancellationToken.None),
+            Is.InstanceOf<RecallOutcome.Recalled>());
+        return Backend.Asked[^1].Reference;
+    }
+
     private static RequestId NewRequest() => RequestId.Of(Guid.NewGuid().ToString("N"));
 
     public void Dispose() => _meter.Dispose();

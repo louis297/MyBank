@@ -12,7 +12,7 @@ using static MyBank.Channels.Tests.Support.StoreFixture;
 namespace MyBank.Channels.Tests;
 
 /// <summary>
-/// CH4 R43 to R45 and CH5 R29 to R31: intake asks the payments module what it knows of a booking, and copies it onto the
+/// CH4 R43 to R45, CH5 R29 to R31 and CH6 R33: intake asks the payments module what it knows of a booking, and copies it onto the
 /// entry. The payments module is on the same test database, and the instructions, the inward payments and the returns are
 /// recorded through it.
 /// </summary>
@@ -324,11 +324,85 @@ public sealed class IntakeBookingTests : IDisposable
         Assert.That((entries[2].MadeFrom, entries[2].Direction, entries[2].ReturnOf, entries[2].ReturnReason), Is.EqualTo(("undoing", "debit", entries[1].EntryId, (string?)null)));
     }
 
+    // ---- CH6 R33: an inward payment that goes back ----
+
+    [TestCase(true, "INV 20417", 1)]
+    [TestCase(true, "INV 20417", 100)]
+    [TestCase(true, null, 100)]
+    [TestCase(false, "INV 20417", 1)]
+    [TestCase(false, "INV 20417", 100)]
+    [TestCase(false, null, 100)]
+    public async Task The_debit_that_sends_an_inward_payment_back_returns_the_entry_of_its_credit_and_says_why(bool byTheCustomer, string? reference, int pageSize)
+    {
+        var credit = await _payments.Inward(_account, reference);
+        var debit = await GoesBack(byTheCustomer, credit);
+        Activity.PageSize = pageSize;
+        Activity.Credit("1", 1000m).Add(Credit("2", credit, 250m)).Add(Debit("3", debit, 250m));
+
+        Assert.That(await Run(), Is.EqualTo(RunEnd.Done));
+
+        var entries = await Entries(_channels, _feedId);
+        Assert.That(entries, Has.Count.EqualTo(3));
+        Assert.That(
+            (entries[2].MadeFrom, entries[2].Direction, entries[2].Kind, entries[2].ReturnOf, entries[2].ReturnReason),
+            Is.EqualTo(("movement", "debit", "ordinary", entries[1].EntryId, byTheCustomer ? "MS02" : "FOCR")));
+        Assert.That(Details(entries[2]), Is.EqualTo((debit.Text, byTheCustomer ? "ret-1" : null, "Aroha Ngāta", "12-3456-0123456-000", reference)));
+        Assert.That(entries[2].StatementBalance, Is.EqualTo(entries[0].StatementBalance));
+        Assert.That((entries[1].ReturnOf, entries[1].ReturnReason), Is.EqualTo(((string?)null, (string?)null)));
+
+        Activity.Add(Activity.Items[2]);
+        Activity.Balance = Money.Of(1000m, Currency.FromCode("NZD"));
+        Assert.That(await Run(), Is.EqualTo(RunEnd.Done), "the same activity again");
+        Assert.That(await Entries(_channels, _feedId), Has.Count.EqualTo(3));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task A_debit_that_returns_a_credit_which_no_entry_of_the_feed_has_stops_the_feed(bool byTheCustomer)
+    {
+        var debit = await GoesBack(byTheCustomer, await _payments.Inward(_account));
+        Activity.Credit("1", 1000m).Add(Debit("2", debit, 250m));
+
+        await AssertStops("itemReturnsUnknown", "2", entries: 0);
+    }
+
+    [TestCase(Direction.Debit, 250.01)]
+    [TestCase(Direction.Credit, 250)]
+    public async Task The_debit_that_sends_an_inward_payment_back_still_has_to_fit_its_booking(Direction direction, decimal amount)
+    {
+        var credit = await _payments.Inward(_account);
+        var debit = await GoesBack(byTheCustomer: true, credit);
+        Activity.Add(Credit("1", credit, 250m)).Add(Activity.MovementOf("2", direction, amount, booking: debit));
+
+        await AssertStops("itemBookingDiffers", "2", entries: 0);
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task The_debit_that_sent_an_inward_payment_back_can_be_undone_and_so_can_its_credit(bool byTheCustomer)
+    {
+        var credit = await _payments.Inward(_account);
+        Activity.Add(Credit("1", credit, 250m)).Add(Debit("2", await GoesBack(byTheCustomer, credit), 250m)).Undo("3", undoes: "2").Undo("4", undoes: "1");
+
+        Assert.That(await Run(), Is.EqualTo(RunEnd.Done));
+
+        var entries = await Entries(_channels, _feedId);
+        Assert.That(entries.Skip(2).Select(entry => (entry.MadeFrom, entry.Direction, entry.ReturnOf, entry.ReturnReason)), Is.EqualTo(new[]
+        {
+            ("undoing", "credit", entries[1].EntryId, (string?)null), ("undoing", "debit", entries[0].EntryId, (string?)null),
+        }));
+        Assert.That(entries.Skip(2).Select(Details), Is.All.EqualTo(((string?)null, (string?)null, (string?)null, (string?)null, (string?)null)));
+    }
+
+    /// <summary>The debit that sends the inward payment of a credit back: that of a return instruction, or that of a recall.</summary>
+    private Task<BookingReference> GoesBack(bool byTheCustomer, BookingReference credit) =>
+        byTheCustomer ? _payments.SentBack(_account, credit) : _payments.Recalled(credit);
+
     private CannedAccount Activity => _backend.Account(_account);
 
     private Movement Credit(string id, BookingReference booking, decimal amount = 600m) => Activity.MovementOf(id, Direction.Credit, amount, booking: booking);
 
-    private Movement Debit(string id, BookingReference? booking) => Activity.MovementOf(id, Direction.Debit, 600m, booking: booking);
+    private Movement Debit(string id, BookingReference? booking, decimal amount = 600m) => Activity.MovementOf(id, Direction.Debit, amount, booking: booking);
 
     private Task<RunEnd> Run() =>
         new IntakeRun(Contexts(_channels), _backend, _bookings, new FakeTimeProvider(Now), _log, Alerts.Quiet()).Run(_feedId, CancellationToken.None);

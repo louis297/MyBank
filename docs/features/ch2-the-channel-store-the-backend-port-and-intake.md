@@ -23,6 +23,7 @@ related:
   - docs/features/ch1-the-frame-of-the-outward-contract.md
   - docs/features/ch4-payment-instructions.md
   - docs/features/ch5-simulated-clearing.md
+  - docs/features/ch6-return-of-an-inward-payment-and-recalls.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
   - docs/features/ch9-the-fineract-adapter-reading.md
 ---
@@ -492,11 +493,11 @@ ADR 0005 leaves the fields of a statement entry to this spec. These are all of t
 | Booking date, value date | The backend, unchanged | CH2 |
 | Kind | The movement. For an undoing, the entry it undoes | CH2. What a client is shown of it is CH3's (CH roadmap, section 7, row 19). |
 | Source reference | The adapter | CH2 |
-| Return of | For an undoing, the entry it undoes. For a booking that returns an earlier one, the entry that carries the earlier booking reference (ADR 0005 point 25) | CH2 for an undoing; CH5 for a return |
+| Return of | For an undoing, the entry it undoes. For a booking that returns an earlier one, the entry that carries the earlier booking reference (ADR 0005 point 25) | CH2 for an undoing; CH5 for a payment that came back, on a credit entry; CH6 for an inward payment that went back, on a debit entry ([CH6](ch6-return-of-an-inward-payment-and-recalls.md) R33) |
 | The system time of appending | The `TimeProvider` | CH2 |
 | Booking reference | The movement | CH4 |
-| End-to-end id, counterparty name, counterparty account, reference text | The payments module, by the booking reference | CH4 and CH5 |
-| Return reason | The payments module. What an undoing shows as its reason is CH3's | CH5 |
+| End-to-end id, counterparty name, counterparty account, reference text | The payments module, by the booking reference. From CH6 on a debit entry may have a payer as its counterparty | CH4, CH5 and CH6 |
+| Return reason | The payments module. What an undoing shows as its reason is CH3's | CH5, on a credit entry; CH6, on a debit entry |
 
 ## Routes and wire shapes
 

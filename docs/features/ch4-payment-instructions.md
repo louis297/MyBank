@@ -420,7 +420,7 @@ Five columns more (R29). Every row that CH2 and CH3 wrote has null in each.
 |---|---|---|---|
 | `BookingReference` | `nvarchar(35)` | Yes | The booking reference that the movement carried, when the payments module knew it. One entry at most carries a reference, `IX_StatementEntry_BookingReference`. |
 | `EndToEndId` | `nvarchar(35)` | Yes | The instruction id of the instruction behind the booking. |
-| `CounterpartyName` | `nvarchar(280)` | Yes | The payee's name on a debit. CH5 writes a payer's on a credit. |
+| `CounterpartyName` | `nvarchar(280)` | Yes | The payee's name on a debit. CH5 writes a payer's on a credit, and CH6 a payer's on the debit that sends an inward payment back, with a return of and a return reason ([CH6](ch6-return-of-an-inward-payment-and-recalls.md) R33). |
 | `CounterpartyAccount` | `nvarchar(68)` | Yes | The counterparty's account. There exactly when the name is. |
 | `Reference` | `nvarchar(280)` | Yes | The reference that travelled with the payment. |
 
