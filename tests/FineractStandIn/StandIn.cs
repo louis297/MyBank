@@ -9,12 +9,15 @@ namespace MyBank.FineractStandIn;
 
 /// <summary>
 /// The Fineract stand-in (CH9 R31 to R33): a small HTTP server on a port of the loopback interface that it picks. It
-/// holds a business date, products, accounts, transactions and journal entries in memory, and serves the four routes
-/// the adapter calls below <see cref="BasePath"/>. A test puts things into it here, in process, and not over HTTP.
+/// holds a business date, products, accounts, transactions and journal entries in memory, and serves the routes the
+/// adapter calls below <see cref="BasePath"/>: its reads, and the two writes of a booking (CH4 R49). A test puts things
+/// into it here, in process.
 /// </summary>
 public sealed class StandIn : IAsyncDisposable
 {
     public const string BasePath = "/fineract-provider/api/v1";
+
+    private const string Accounts = "/savingsaccounts/external-id/";
 
     private readonly WebApplication _app;
     private readonly List<Product> _products = [];
@@ -101,6 +104,9 @@ public sealed class StandIn : IAsyncDisposable
     private readonly List<BeforeHook> _before = [];
     private Task? _wait;
     private int _silent;
+    private int _conflicts;
+    private bool _loseNextAnswer;
+    private TaskCompletionSource? _held;
     private bool _gone;
 
     /// <summary>Every request it was sent, in order.</summary>
@@ -176,21 +182,38 @@ public sealed class StandIn : IAsyncDisposable
     /// <summary>Answers the next writes with the conflict of LG6 R10, having booked nothing (CH4 R49).</summary>
     public void AnswerNextWriteWithConflict(int writes = 1)
     {
+        lock (Gate)
+        {
+            _conflicts = writes;
+        }
     }
 
     /// <summary>Books the next write, and gives it no response (CH4 R49).</summary>
     public void BookNextWriteAndGiveNoResponse()
     {
+        lock (Gate)
+        {
+            _loseNextAnswer = true;
+        }
     }
 
     /// <summary>Holds every write back, with nothing booked, until <see cref="LetWritesGo"/> (CH4 R49).</summary>
     public void HoldWritesBack()
     {
+        lock (Gate)
+        {
+            _held ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
     }
 
     /// <summary>Lets every write go that was held back, and holds back no more.</summary>
     public void LetWritesGo()
     {
+        lock (Gate)
+        {
+            _held?.SetResult();
+            _held = null;
+        }
     }
 
     // ---- Answering ----
@@ -198,11 +221,14 @@ public sealed class StandIn : IAsyncDisposable
     private async Task Answer(HttpContext context)
     {
         var path = context.Request.Path.Value ?? string.Empty;
+        using var reader = new StreamReader(context.Request.Body);
+        var sent = await reader.ReadToEndAsync(context.RequestAborted);
         var request = new StandInRequest(
             context.Request.Method,
             path.StartsWith(BasePath, StringComparison.Ordinal) ? path[BasePath.Length..] : path,
             context.Request.QueryString.Value ?? string.Empty,
-            context.Request.Headers.ToDictionary(header => header.Key, header => header.Value.ToString(), StringComparer.OrdinalIgnoreCase));
+            context.Request.Headers.ToDictionary(header => header.Key, header => header.Value.ToString(), StringComparer.OrdinalIgnoreCase),
+            sent);
 
         Task? wait;
         lock (Gate)
@@ -258,6 +284,12 @@ public sealed class StandIn : IAsyncDisposable
             return;
         }
 
+        if (path.StartsWith(BasePath, StringComparison.Ordinal) && Write(request) is { } write)
+        {
+            await AnswerWrite(context, write);
+            return;
+        }
+
         (int Status, string Body)? served = null;
         if (path.StartsWith(BasePath, StringComparison.Ordinal) && request.Method == HttpMethods.Get)
         {
@@ -275,6 +307,105 @@ public sealed class StandIn : IAsyncDisposable
         {
             await WriteFramework(context, StatusCodes.Status404NotFound);
         }
+    }
+
+    /// <summary>The account number and the kind of a booking, or null when the request is not one of the two writes.</summary>
+    private static (string Number, bool Deposit, string Body)? Write(StandInRequest request)
+    {
+        const string End = "/transactions";
+        return request.Method == HttpMethods.Post
+            && request.Path.StartsWith(Accounts, StringComparison.Ordinal)
+            && request.Path.EndsWith(End, StringComparison.Ordinal)
+            && request.Parameter("command") is "deposit" or "withdrawal"
+                ? (request.Path[Accounts.Length..^End.Length], request.Parameter("command") == "deposit", request.Body)
+                : null;
+    }
+
+    private async Task AnswerWrite(HttpContext context, (string Number, bool Deposit, string Body) write)
+    {
+        Task? held;
+        lock (Gate)
+        {
+            held = _held?.Task;
+        }
+
+        if (held is not null)
+        {
+            await held.WaitAsync(context.RequestAborted);
+        }
+
+        (int Status, string Body) answer;
+        bool lost;
+        lock (Gate)
+        {
+            if (_conflicts > 0)
+            {
+                _conflicts--;
+                (answer, lost) = ((StatusCodes.Status409Conflict, Bodies.Conflict()), false);
+            }
+            else
+            {
+                answer = Book(write.Number, write.Deposit, write.Body);
+                lost = _loseNextAnswer;
+                _loseNextAnswer = false;
+            }
+        }
+
+        if (lost)
+        {
+            await Task.Delay(Timeout.Infinite, context.RequestAborted).ContinueWith(_ => { }, TaskScheduler.Default);
+            return;
+        }
+
+        await Write(context, answer.Status, answer.Body);
+    }
+
+    /// <summary>
+    /// A deposit or a withdrawal, as Fineract books or refuses one (LG6 R9, R11, R14, R24, R40 and R44). No rule of LG6
+    /// says which refusal comes first when two hold; the money is looked at before the external id here.
+    /// </summary>
+    private (int Status, string Body) Book(string number, bool deposit, string json)
+    {
+        const string Transaction = "validation.msg.savingsaccount.transaction.";
+        if (_accounts.Find(found => found.AccountNumber == number) is not { } account)
+        {
+            return (StatusCodes.Status404NotFound, Bodies.NotFound("error.msg.saving.account.id.invalid"));
+        }
+
+        using var document = System.Text.Json.JsonDocument.Parse(json);
+        var body = document.RootElement;
+        if (!body.TryGetProperty("paymentTypeId", out _))
+        {
+            return Bodies.Invalid(Transaction + "paymentTypeId.cannot.be.blank");
+        }
+
+        var amount = decimal.Round(body.GetProperty("transactionAmount").GetDecimal(), account.DecimalPlaces, MidpointRounding.ToEven);
+        if (body.GetProperty("transactionAmount").GetDecimal() <= 0m)
+        {
+            return Bodies.Invalid(Transaction + "transactionAmount.not.greater.than.zero");
+        }
+
+        var date = DateOnly.ParseExact(body.GetProperty("transactionDate").GetString()!, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        if (date > Today)
+        {
+            return Bodies.Invalid("error.msg.savingsaccount.transaction.in.the.future");
+        }
+
+        if (!deposit && amount > account.AvailableBalance)
+        {
+            return Bodies.LackOfMoney();
+        }
+
+        var externalId = body.TryGetProperty("externalId", out var given) ? given.GetString() : null;
+        if (externalId is not null && _accounts.Any(any => any.Transactions.Any(tx => tx.ExternalId == externalId)))
+        {
+            // The refused request has used up an id of the series (LG6 R27).
+            NextTransactionId++;
+            return Bodies.ExternalIdInUse(externalId);
+        }
+
+        var id = deposit ? account.Deposit(amount, date, externalId: externalId) : account.Withdraw(amount, date, externalId: externalId);
+        return (StatusCodes.Status200OK, Bodies.Booked(account, id, body.GetProperty("paymentTypeId").GetInt64()));
     }
 
     private (bool Gone, bool Silent, (int Status, string Body)? Answer) Hooked(StandInRequest request)
@@ -304,14 +435,23 @@ public sealed class StandIn : IAsyncDisposable
         }
     }
 
-    /// <summary>The four routes (R31). None fits: null, which is answered 404.</summary>
+    /// <summary>The routes that read (R31; CH4 R49). None fits: null, which is answered 404.</summary>
     private (int Status, string Body)? Serve(StandInRequest request)
     {
-        const string Accounts = "/savingsaccounts/external-id/";
         const string Products = "/savingsproducts/";
         if (request.Path == "/businessdate")
         {
             return (StatusCodes.Status200OK, Bodies.BusinessDates(BusinessDate));
+        }
+
+        if (request.Path == "/paymenttypes")
+        {
+            return (StatusCodes.Status200OK, Bodies.PaymentTypes(MoneyTransferId));
+        }
+
+        if (Transaction(request.Path) is { } transaction)
+        {
+            return transaction;
         }
 
         if (request.Path.StartsWith(Accounts, StringComparison.Ordinal) && !request.Path[Accounts.Length..].Contains('/'))
@@ -340,6 +480,45 @@ public sealed class StandIn : IAsyncDisposable
             var entries = account?.Entries ?? [];
             return (StatusCodes.Status200OK, Bodies.Journal(
                 account, gl, entries.Count, [.. entries.Skip((int)offset).Take((int)limit)], details: request.Parameter("transactionDetails") == "true"));
+        }
+
+        return null;
+    }
+
+    /// <summary>A transaction read by its external id through its account, or by its id, or null for another path (LG6 R25, R69).</summary>
+    private (int Status, string Body)? Transaction(string path)
+    {
+        const string ById = "/savingsaccounts/";
+        const string Middle = "/transactions/";
+        const string ByExternalId = Middle + "external-id/";
+        (int, string) Found(StandInAccount account, StandInTransaction transaction) =>
+            (StatusCodes.Status200OK, Bodies.Transaction(account, transaction));
+
+        if (path.StartsWith(Accounts, StringComparison.Ordinal) && path.IndexOf(ByExternalId, StringComparison.Ordinal) is > 0 and var at)
+        {
+            var externalId = path[(at + ByExternalId.Length)..];
+            if (_accounts.Find(found => found.AccountNumber == path[Accounts.Length..at]) is not { } account)
+            {
+                return (StatusCodes.Status404NotFound, Bodies.NotFound("error.msg.saving.account.id.invalid"));
+            }
+
+            bool IsIt(StandInTransaction transaction) => transaction.ExternalId == externalId && !transaction.HeldBack;
+            return account.Transactions.FirstOrDefault(IsIt) is { } transaction ? Found(account, transaction)
+                : (StatusCodes.Status404NotFound, Bodies.NotFound(
+                    _accounts.Any(any => any.Transactions.Any(IsIt))
+                        ? "error.msg.saving.account.trasaction.id.invalid"
+                        : "error.msg.saving.account.trasaction.external.id.invalid"));
+        }
+
+        if (path.StartsWith(ById, StringComparison.Ordinal)
+            && path.IndexOf(Middle, StringComparison.Ordinal) is > 0 and var middle
+            && Number(path[ById.Length..middle]) is { } savings
+            && Number(path[(middle + Middle.Length)..]) is { } id)
+        {
+            var account = _accounts.Find(found => found.Id == savings);
+            return account?.Transactions.FirstOrDefault(tx => tx.Id == id && !tx.HeldBack) is { } transaction
+                ? Found(account, transaction)
+                : (StatusCodes.Status404NotFound, Bodies.NotFound("error.msg.saving.account.trasaction.id.invalid"));
         }
 
         return null;

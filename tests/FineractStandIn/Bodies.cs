@@ -106,23 +106,106 @@ internal static class Bodies
         json.WriteEndObject();
     });
 
-    /// <summary>Fineract's own error body, for a thing it does not have.</summary>
-    public static string NotFound(string entryCode) => Text(json =>
+    public static string PaymentTypes(long? moneyTransfer) => Text(json =>
     {
-        const string Message = "The requested resource is not available.";
-        json.WriteStartObject();
-        json.WriteString("developerMessage", Message);
-        json.WriteString("httpStatusCode", "404");
-        json.WriteString("defaultUserMessage", Message);
-        json.WriteString("userMessageGlobalisationCode", "error.msg.resource.not.found");
-        json.WriteStartArray("errors");
-        json.WriteStartObject();
-        json.WriteString("developerMessage", Message);
-        json.WriteString("defaultUserMessage", Message);
-        json.WriteString("userMessageGlobalisationCode", entryCode);
-        json.WriteString("parameterName", "id");
-        json.WriteEndObject();
+        json.WriteStartArray();
+        if (moneyTransfer is { } id)
+        {
+            Type(id, "Money Transfer");
+        }
+
+        Type(moneyTransfer == 2 ? 1 : 2, "Repayment Adjustment Chargeback");
         json.WriteEndArray();
+
+        void Type(long type, string name)
+        {
+            json.WriteStartObject();
+            json.WriteNumber("id", type);
+            json.WriteString("name", name);
+            json.WriteEndObject();
+        }
+    });
+
+    /// <summary>A transaction read by itself. One with no external id has no such member (LG6 R69).</summary>
+    public static string Transaction(StandInAccount account, StandInTransaction transaction) => Text(json =>
+    {
+        var credit = transaction.Kind == TransactionKind.Deposit || transaction.Kind == TransactionKind.InterestPosting || transaction.Kind == TransactionKind.Release;
+        json.WriteStartObject();
+        json.WriteNumber("id", transaction.Id);
+        Coded(json, "transactionType", transaction.Kind.Id, transaction.Kind.Code, transaction.Kind.Value);
+        json.WriteString("entryType", credit ? "CREDIT" : "DEBIT");
+        json.WriteNumber("accountId", account.Id);
+        if (transaction.ExternalId is { } externalId)
+        {
+            json.WriteString("externalId", externalId);
+        }
+
+        Date(json, "date", transaction.Date);
+        Currency(json, account.Currency, account.DecimalPlaces);
+        Amount(json, "amount", transaction.Amount);
+        json.WriteBoolean("reversed", transaction.Reversed);
+        Date(json, "submittedOnDate", transaction.SubmittedOn);
+        json.WriteEndObject();
+    });
+
+    /// <summary>The answer to a booking. The stand-in has no customers: every account is of the customer 1.</summary>
+    public static string Booked(StandInAccount account, long transaction, long paymentType) => Text(json =>
+    {
+        json.WriteStartObject();
+        json.WriteNumber("officeId", 1);
+        json.WriteNumber("clientId", 1);
+        json.WriteNumber("savingsId", account.Id);
+        json.WriteNumber("resourceId", transaction);
+        json.WriteStartObject("changes");
+        json.WriteNumber("paymentTypeId", paymentType);
+        json.WriteEndObject();
+        json.WriteEndObject();
+    });
+
+    /// <summary>Fineract's own error body, for a thing it does not have.</summary>
+    public static string NotFound(string entryCode) => Refusal(404, "error.msg.resource.not.found", "The requested resource is not available.", entryCode);
+
+    /// <summary>What Fineract's validation refuses (LG6 R9).</summary>
+    public static (int Status, string Body) Invalid(string entryCode) =>
+        (400, Refusal(400, "validation.msg.validation.errors.exist", "Validation errors exist.", entryCode));
+
+    /// <summary>A withdrawal the available balance does not cover (LG6 R9, R40).</summary>
+    public static (int Status, string Body) LackOfMoney() =>
+        (403, Refusal(
+            403, "validation.msg.domain.rule.violation", "Errors contain reason for domain rule violation.",
+            "error.msg.savingsaccount.transaction.insufficient.account.balance"));
+
+    /// <summary>An external id that a transaction has (LG6 R24). Its text repeats the message of the database.</summary>
+    public static (int Status, string Body) ExternalIdInUse(string externalId) =>
+        (403, Refusal(
+            403, "error.msg.data.integrity.issue",
+            $"ERROR: duplicate key value violates unique constraint \"uk_m_sat_external_id\" Detail: Key (external_id)=({externalId}) already exists.",
+            "error.msg.data.integrity.issue"));
+
+    /// <summary>Another request is writing to the same account (LG6 R10). It has no entry.</summary>
+    public static string Conflict() => Refusal(
+        409, "error.msg.platform.service.query.conflict",
+        "The server is currently unable to handle the request due to concurrent modification, please try again", entryCode: null);
+
+    private static string Refusal(int status, string code, string message, string? entryCode) => Text(json =>
+    {
+        json.WriteStartObject();
+        json.WriteString("developerMessage", message);
+        json.WriteString("httpStatusCode", status.ToString(CultureInfo.InvariantCulture));
+        json.WriteString("defaultUserMessage", message);
+        json.WriteString("userMessageGlobalisationCode", code);
+        if (entryCode is not null)
+        {
+            json.WriteStartArray("errors");
+            json.WriteStartObject();
+            json.WriteString("developerMessage", message);
+            json.WriteString("defaultUserMessage", message);
+            json.WriteString("userMessageGlobalisationCode", entryCode);
+            json.WriteString("parameterName", "id");
+            json.WriteEndObject();
+            json.WriteEndArray();
+        }
+
         json.WriteEndObject();
     });
 
