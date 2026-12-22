@@ -21,6 +21,7 @@
     <Project Path="tests/Testing.Tests/MyBank.Testing.Tests.csproj" />
     <Project Path="tests/ServiceDefaults.Tests/MyBank.ServiceDefaults.Tests.csproj" />
     <Project Path="tests/Hosts.Tests/MyBank.Hosts.Tests.csproj" />
+    <Project Path="tests/Payments.Tests/MyBank.Payments.Tests.csproj" />
     <Project Path="tests/Channels.Tests/MyBank.Channels.Tests.csproj" />
     <Project Path="tests/Contract.Tests/MyBank.Contract.Tests.csproj" />
     <Project Path="tests/Primitives.Tests/MyBank.Primitives.Tests.csproj" />
