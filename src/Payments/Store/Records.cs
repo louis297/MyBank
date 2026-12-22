@@ -4,10 +4,13 @@ using MyBank.Primitives;
 
 namespace MyBank.Payments.Store;
 
-/// <summary>One row of <c>payments.PaymentInstruction</c>: what was received (CH4 R17), never changed.</summary>
+/// <summary>
+/// One row of <c>payments.PaymentInstruction</c>: what was received (CH4 R17), never changed. It is a payment instruction, or
+/// a return instruction, which names an entry and has no amount, no payee and no reference (CH6 R31).
+/// </summary>
 public sealed class PaymentInstructionRecord
 {
-    private decimal _amount;
+    private decimal? _amount;
 
     public required string PaymentId { get; set; }
 
@@ -17,25 +20,33 @@ public sealed class PaymentInstructionRecord
 
     public required string AccountNumber { get; set; }
 
-    public required Currency Currency { get; set; }
+    /// <summary>The currency of <see cref="Amount"/>. Absent exactly when the amount is.</summary>
+    public Currency? Currency { get; set; }
 
-    public Money Amount
+    /// <summary>The amount of a payment instruction. The amount of a return instruction is that of the inward payment.</summary>
+    public Money? Amount
     {
-        get => Money.Of(_amount, Currency);
-        set => _amount = Columns.AmountOf(value, Currency);
+        get => _amount is { } amount ? Money.Of(amount, Currency!) : null;
+        set => _amount = value is null ? null : Columns.AmountOf(value, Currency!);
     }
 
-    public required string PayeeName { get; set; }
+    public string? PayeeName { get; set; }
 
-    public required string PayeeAccount { get; set; }
+    public string? PayeeAccount { get; set; }
 
     public string? Reference { get; set; }
+
+    /// <summary>The entry id that a return instruction names, as it came. Null for a payment instruction.</summary>
+    public string? ReturnOf { get; set; }
+
+    /// <summary>The booking reference that the channel layer found on that entry, or null when it found none.</summary>
+    public string? ReturnOfBooking { get; set; }
 
     public DateTimeOffset ReceivedAt { get; set; }
 
     /// <summary>The instruction as it was received.</summary>
     public PaymentInstruction Content() =>
-        new(CorporateCustomerId, InstructionId, Backends.Port.Domain.AccountNumber.Of(AccountNumber), Amount, new Payee(PayeeName, PayeeAccount), Reference);
+        new(CorporateCustomerId, InstructionId, Backends.Port.Domain.AccountNumber.Of(AccountNumber), Amount!, new Payee(PayeeName!, PayeeAccount!), Reference);
 }
 
 /// <summary>
@@ -46,10 +57,10 @@ public sealed class BookingRecord
 {
     public required string BookingReference { get; set; }
 
-    /// <summary>The instruction: its debit, or the credit that sends it back.</summary>
+    /// <summary>The instruction, of either kind: its debit, or the credit that sends a payment back.</summary>
     public string? PaymentId { get; set; }
 
-    /// <summary>The inward payment.</summary>
+    /// <summary>The inward payment: its credit, or the debit of its recall (CH6 R31).</summary>
     public string? InwardPaymentId { get; set; }
 
     public required string Direction { get; set; }
@@ -159,6 +170,30 @@ public sealed class ClearingBookingRecord
 
     /// <summary>The window whose batch the booking is in. There from <c>settling</c> on.</summary>
     public int? WindowNumber { get; set; }
+
+    public DateTimeOffset Since { get; set; }
+}
+
+/// <summary>One row of <c>payments.Recall</c>: that an operator recalled an inward payment (CH6 R23), never changed.</summary>
+public sealed class RecallRecord
+{
+    public required string InwardPaymentId { get; set; }
+
+    public required string RequestId { get; set; }
+
+    public required string RequestedBy { get; set; }
+
+    public DateTimeOffset RequestedAt { get; set; }
+}
+
+/// <summary>One row of <c>payments.ReturnDebit</c>: a booking that would send an inward payment back (CH6 R14). Its state changes.</summary>
+public sealed class ReturnDebitRecord
+{
+    public required string BookingReference { get; set; }
+
+    public required string InwardPaymentId { get; set; }
+
+    public required string State { get; set; }
 
     public DateTimeOffset Since { get; set; }
 }

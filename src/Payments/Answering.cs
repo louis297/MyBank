@@ -88,7 +88,7 @@ public sealed class Answering
             var debit = StoreWords.Of(Direction.Debit);
             var row = await context.Bookings.AsNoTracking().SingleAsync(row => row.PaymentId == paymentId && row.Direction == debit, cancellationToken);
             booking = BookingRequest.Of(
-                AccountNumber.Of(instruction.AccountNumber), Direction.Debit, instruction.Amount, BookingReference.Of(row.BookingReference));
+                AccountNumber.Of(instruction.AccountNumber), Direction.Debit, instruction.Amount!, BookingReference.Of(row.BookingReference));
         }
 
         switch (await backend.Book(booking, cancellationToken))

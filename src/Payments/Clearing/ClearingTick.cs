@@ -220,7 +220,7 @@ public sealed class ClearingTick
             {
                 var (parentId, account, amount) = of.Inward is { } inward
                     ? (inward.InwardPaymentId, inward.AccountNumber, inward.Amount)
-                    : (of.Instruction!.PaymentId, of.Instruction.AccountNumber, of.Instruction.Amount);
+                    : (of.Instruction!.PaymentId, of.Instruction.AccountNumber, of.Instruction.Amount!);
                 return new WaitingCredit(
                     of.row.WindowNumber!.Value,
                     parentId,

@@ -5,9 +5,9 @@ using MyBank.Platform;
 namespace MyBank.Payments.Store;
 
 /// <summary>
-/// The context of the payments module's store (CH4 R14, R27; CH5 R26): the four tables of
-/// <c>0004_payment_instructions.sql</c> and the four of <c>0006_simulated_clearing.sql</c>, in the module schema
-/// <c>payments</c>, and no other. It is made through Platform, from <c>ConnectionStrings:Payments</c>.
+/// The context of the payments module's store (CH4 R14, R27; CH5 R26; CH6 R31): the four tables of
+/// <c>0004_payment_instructions.sql</c>, the four of <c>0006_simulated_clearing.sql</c> and the two of
+/// <c>0008_inward_payment_returns.sql</c>, in the module schema <c>payments</c>, and no other. It is made through Platform, from <c>ConnectionStrings:Payments</c>.
 /// </summary>
 public sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> options) : DbContext(options)
 {
@@ -29,6 +29,10 @@ public sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> option
 
     public DbSet<ClearingBookingRecord> ClearingBookings => Set<ClearingBookingRecord>();
 
+    public DbSet<RecallRecord> Recalls => Set<RecallRecord>();
+
+    public DbSet<ReturnDebitRecord> ReturnDebits => Set<ReturnDebitRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<PaymentInstructionRecord>(Instruction);
@@ -39,6 +43,8 @@ public sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> option
         modelBuilder.Entity<InwardPaymentRecord>(InwardPayment);
         modelBuilder.Entity<OutwardReturnRecord>(Return);
         modelBuilder.Entity<ClearingBookingRecord>(ClearingBooking);
+        modelBuilder.Entity<RecallRecord>(Recall);
+        modelBuilder.Entity<ReturnDebitRecord>(ReturnDebit);
     }
 
     private static void Instruction(EntityTypeBuilder<PaymentInstructionRecord> instruction)
@@ -49,11 +55,13 @@ public sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> option
         Text(instruction.Property(row => row.CorporateCustomerId), 35);
         Text(instruction.Property(row => row.InstructionId), 35);
         Text(instruction.Property(row => row.AccountNumber), 19);
-        instruction.Property(row => row.Currency).AsCurrency();
-        instruction.Amount("Amount", "_amount", nameof(PaymentInstructionRecord.Currency));
+        instruction.Property(row => row.Currency!).AsCurrency();
+        instruction.OptionalAmount("Amount", "_amount", nameof(PaymentInstructionRecord.Currency));
         Text(instruction.Property(row => row.PayeeName), 280);
         Text(instruction.Property(row => row.PayeeAccount), 68);
         Text(instruction.Property(row => row.Reference), 280);
+        Text(instruction.Property(row => row.ReturnOf), 35);
+        Text(instruction.Property(row => row.ReturnOfBooking), 35);
         instruction.Property(row => row.ReceivedAt).AsInstant();
     }
 
@@ -144,6 +152,29 @@ public sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> option
         clearing.Property(row => row.Since).AsInstant();
         clearing.HasOne<BookingRecord>().WithOne().HasForeignKey<ClearingBookingRecord>(row => row.BookingReference).OnDelete(DeleteBehavior.NoAction);
         clearing.HasOne<SettlementWindowRecord>().WithMany().HasForeignKey(row => row.WindowNumber).OnDelete(DeleteBehavior.NoAction);
+    }
+
+    private static void Recall(EntityTypeBuilder<RecallRecord> recall)
+    {
+        recall.ToTable("Recall", Schema);
+        recall.HasKey(row => row.InwardPaymentId);
+        Text(recall.Property(row => row.InwardPaymentId), 35);
+        Text(recall.Property(row => row.RequestId), 35);
+        Text(recall.Property(row => row.RequestedBy), 35);
+        recall.Property(row => row.RequestedAt).AsInstant();
+        recall.HasOne<InwardPaymentRecord>().WithOne().HasForeignKey<RecallRecord>(row => row.InwardPaymentId).OnDelete(DeleteBehavior.NoAction);
+    }
+
+    private static void ReturnDebit(EntityTypeBuilder<ReturnDebitRecord> debit)
+    {
+        debit.ToTable("ReturnDebit", Schema);
+        debit.HasKey(row => row.BookingReference);
+        Text(debit.Property(row => row.BookingReference), 35);
+        Text(debit.Property(row => row.InwardPaymentId), 35);
+        Text(debit.Property(row => row.State), 10);
+        debit.Property(row => row.Since).AsInstant();
+        debit.HasOne<BookingRecord>().WithOne().HasForeignKey<ReturnDebitRecord>(row => row.BookingReference).OnDelete(DeleteBehavior.NoAction);
+        debit.HasOne<InwardPaymentRecord>().WithMany().HasForeignKey(row => row.InwardPaymentId).OnDelete(DeleteBehavior.NoAction);
     }
 
     /// <summary>A text column: nvarchar of its length, matched exactly in the binary collation.</summary>

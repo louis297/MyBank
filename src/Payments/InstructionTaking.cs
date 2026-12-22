@@ -100,7 +100,7 @@ public sealed class InstructionTaking(ModuleContexts<PaymentsDbContext> contexts
         {
             logger.LogInformation(
                 "Recorded the payment {PaymentId}: the instruction {InstructionId} of {CorporateCustomerId}, on {Account}, of {Amount}.",
-                record.PaymentId, record.InstructionId, record.CorporateCustomerId, record.AccountNumber, record.Amount.ToLogText());
+                record.PaymentId, record.InstructionId, record.CorporateCustomerId, record.AccountNumber, instruction.Amount.ToLogText());
         }
 
         return record;
