@@ -47,7 +47,7 @@ public sealed record ConsumerReturnInstruction(string InstructionId, string Retu
 {
     public override string Route => "return-instructions";
 
-    public override byte[] Body() => "{}"u8.ToArray();
+    public override byte[] Body() => JsonSerializer.SerializeToUtf8Bytes(new JsonObject { ["instructionId"] = InstructionId, ["returnOf"] = ReturnOf });
 }
 
 /// <summary>
@@ -132,9 +132,9 @@ public sealed record Pulled(HttpStatusCode? Status, string? Kind, ConsumerPage? 
 /// <summary>
 /// The reference consumer (CH3 R34): a client that keeps the rules for a client to the letter (ADR 0006 point 23), for
 /// one account. The bank is a function from a request to a response, so a made-up one and a real one look the same. It
-/// also sends the payment instructions of its account (CH4 R53). One that is told that it only reads knows none of them,
-/// and holds an entry to the rules that need no instruction (CH4 R54). It knows an inward payment and a payment that came
-/// back (CH5 R36).
+/// also sends the payment instructions and the return instructions of its account (CH4 R53, CH6 R38). One that is told that
+/// it only reads knows none of them, and holds an entry to the rules that need no instruction (CH4 R54, CH6 R40). It knows an
+/// inward payment, a payment that came back, and an inward payment that went back (CH5 R36, CH6 R39).
 /// </summary>
 public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponseMessage>> bank, string account, RunIds ids, bool onlyReads = false)
 {
@@ -167,18 +167,20 @@ public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponse
 
     /// <summary>The instruction ids of the accepted instructions that no entry carries yet. A test waits until there is none.</summary>
     public IReadOnlyList<string> AcceptedWithNoEntry =>
-        [.. _instructions.Where(held => held.Value.Answer?.Answer == Accepted).Select(held => held.Key).Where(id => PaymentOf(_entries, id) is null)];
+        [.. _instructions.Where(held => held.Value.Answer?.Answer == Accepted).Select(held => held.Key).Where(id => DebitOf(_entries, id) is null)];
 
     /// <summary>The instructions it holds that have come back, by their ids, each with its return reason (CH5 R36).</summary>
     public IReadOnlyDictionary<string, string> CameBack => _entries
-        .Where(entry => entry is { ReturnReason: not null, EndToEndId: { } id } && _instructions.ContainsKey(id))
+        .Where(entry => entry is { Direction: "CRDT", ReturnReason: not null, EndToEndId: { } id } && _instructions.ContainsKey(id))
         .ToDictionary(entry => entry.EndToEndId!, entry => entry.ReturnReason!, StringComparer.Ordinal);
 
     /// <summary>
     /// The inward payments it holds that have gone back, by the ids of their credit entries, each with its return reason and
     /// with the id of the return instruction that sent it, or none (CH6 R39).
     /// </summary>
-    public IReadOnlyDictionary<string, (string Reason, string? InstructionId)> WentBack => new Dictionary<string, (string Reason, string? InstructionId)>(StringComparer.Ordinal);
+    public IReadOnlyDictionary<string, (string Reason, string? InstructionId)> WentBack => _entries
+        .Where(entry => entry is { Direction: "DBIT", ReturnReason: not null })
+        .ToDictionary(entry => entry.ReturnOf!, entry => (entry.ReturnReason!, entry.EndToEndId), StringComparer.Ordinal);
 
     /// <summary>
     /// Sends an instruction for its account, and holds the answer together with the instruction. After an error or a
@@ -231,7 +233,7 @@ public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponse
             throw NoAnswer(id, $"it was answered {answer}: a rejection has a reason, and nothing else has one");
         }
 
-        if (answer.Answer == Rejected && PaymentOf(_entries, id) is { } entry)
+        if (answer.Answer == Rejected && DebitOf(_entries, id) is { } entry)
         {
             throw NoAnswer(id, $"it was answered {answer}, and the entry {entry.EntryId} carries its id");
         }
@@ -251,30 +253,31 @@ public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponse
         ? payment with { Amount = "" } == same with { Amount = "" } && ConsumerPage.Number(payment.Amount) == ConsumerPage.Number(same.Amount)
         : one == other;
 
-    /// <summary>The entry of the payment with the end-to-end id: one that returns nothing.</summary>
-    private static ConsumerEntry? PaymentOf(IEnumerable<ConsumerEntry> entries, string endToEndId) =>
-        entries.FirstOrDefault(entry => entry.EndToEndId == endToEndId && entry.ReturnOf is null);
+    /// <summary>The debit entry with the end-to-end id: that of a payment instruction, or that of a return instruction.</summary>
+    private static ConsumerEntry? DebitOf(IEnumerable<ConsumerEntry> entries, string endToEndId) =>
+        entries.FirstOrDefault(entry => entry.Direction == "DBIT" && entry.EndToEndId == endToEndId);
 
     /// <summary>
-    /// An entry that carries an end-to-end id is the only one that does and returns nothing; and when it is a debit, it is
-    /// of an instruction that this consumer sent, that it does not hold as rejected, and that says the same (CH4 R53).
+    /// A debit entry that carries an end-to-end id is the only debit entry that does; and it is of an instruction that this
+    /// consumer sent, that it does not hold as rejected, and that says the same (CH4 R53, CH6 R39). An instruction with no
+    /// answer yet may have its entry already.
     /// </summary>
     private void CheckPayments(ConsumerPage page)
     {
         for (var at = 0; at < page.Entries.Count; at++)
         {
             var entry = page.Entries[at];
-            if (entry.EndToEndId is not { } id || entry.ReturnOf is not null)
+            if (entry is not { Direction: "DBIT", EndToEndId: { } id })
             {
                 continue;
             }
 
-            if (PaymentOf(_entries.Concat(page.Entries.Take(at)), id) is { } earlier)
+            if (DebitOf(_entries.Concat(page.Entries.Take(at)), id) is { } earlier)
             {
                 throw Refused($"the entry {entry.EntryId} carries the end-to-end id {id}, and so does {earlier.EntryId}");
             }
 
-            if (onlyReads || entry.Direction != "DBIT")
+            if (onlyReads)
             {
                 continue;
             }
@@ -289,7 +292,17 @@ public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponse
                 throw Refused($"the entry {entry.EntryId} carries the end-to-end id {id}, which was rejected");
             }
 
-            if (held.Instruction is not ConsumerInstruction sent || entry.Currency != sent.Currency || ConsumerPage.Number(entry.Amount) != ConsumerPage.Number(sent.Amount)
+            if (held.Instruction is ConsumerReturnInstruction back && entry.ReturnReason is not null)
+            {
+                if (entry.ReturnOf != back.ReturnOf)
+                {
+                    throw Refused($"the entry {entry} is of the instruction {back}, and returns something else");
+                }
+
+                continue;
+            }
+
+            if (held.Instruction is not ConsumerInstruction sent || entry.ReturnOf is not null || entry.Currency != sent.Currency || ConsumerPage.Number(entry.Amount) != ConsumerPage.Number(sent.Amount)
                 || entry.Counterparty != sent.Payee || entry.Reference != sent.Reference)
             {
                 throw Refused($"the entry {entry} is of the instruction {held.Instruction}, and says something else");
@@ -298,13 +311,14 @@ public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponse
     }
 
     /// <summary>
-    /// The rules of an inward payment and of a payment that came back (CH5 R36), none of which needs an instruction. What an
-    /// entry returns is there, and of the other direction: <see cref="CheckNew"/> has seen that.
+    /// The rules of an inward payment, of a payment that came back, and of an inward payment that went back (CH5 R36, CH6 R39),
+    /// none of which needs an instruction. What an entry returns is there, and of the other direction: <see cref="CheckNew"/>
+    /// has seen that.
     /// </summary>
     private void CheckClearing(ConsumerPage page)
     {
         var known = _entries.Concat(page.Entries).ToDictionary(entry => entry.EntryId, StringComparer.Ordinal);
-        var cameBack = _entries.Where(entry => entry.ReturnReason is not null).Select(entry => entry.ReturnOf!).ToHashSet(StringComparer.Ordinal);
+        var back = _entries.Where(entry => entry.ReturnReason is not null).Select(entry => entry.ReturnOf!).ToHashSet(StringComparer.Ordinal);
         foreach (var entry in page.Entries)
         {
             if (entry.ReturnReason is not { } reason)
@@ -322,20 +336,28 @@ public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponse
                 throw Refused($"the entry {entry.EntryId} has the return reason {reason}, and returns nothing");
             }
 
-            if (entry.Direction != "CRDT" || known[returned] is not { Direction: "DBIT", EndToEndId: not null } debit)
+            var earlier = known[returned];
+            var isACredit = entry.Direction == "CRDT";
+            if (isACredit && earlier is not { EndToEndId: not null, ReturnOf: null })
             {
                 throw Refused($"the entry {entry.EntryId} has the return reason {reason}, and is no credit that returns the debit of a payment");
             }
 
-            if (ConsumerPage.Number(entry.Amount) != ConsumerPage.Number(debit.Amount)
-                || entry.EndToEndId != debit.EndToEndId || entry.Counterparty != debit.Counterparty || entry.Reference != debit.Reference)
+            if (!isACredit && earlier is not { Counterparty: not null, ReturnOf: null })
             {
-                throw Refused($"the entry {entry} sends back {debit}, and says something else");
+                throw Refused($"the entry {entry.EntryId} has the return reason {reason}, and is no debit that returns the credit of an inward payment");
             }
 
-            if (!cameBack.Add(returned))
+            // The end-to-end id of a debit that sends an inward payment back is that of its own instruction, or none.
+            if (ConsumerPage.Number(entry.Amount) != ConsumerPage.Number(earlier.Amount)
+                || (isACredit && entry.EndToEndId != earlier.EndToEndId) || entry.Counterparty != earlier.Counterparty || entry.Reference != earlier.Reference)
             {
-                throw Refused($"the entry {entry.EntryId} sends back {returned}, which has come back already");
+                throw Refused($"the entry {entry} sends back {earlier}, and says something else");
+            }
+
+            if (!back.Add(returned))
+            {
+                throw Refused($"the entry {entry.EntryId} sends back {returned}, which {(isACredit ? "has come" : "has gone")} back already");
             }
         }
     }
