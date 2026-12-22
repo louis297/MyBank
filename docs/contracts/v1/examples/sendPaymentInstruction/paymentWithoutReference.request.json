@@ -1,0 +1,11 @@
+{
+  "instructionId": "PAY-2026-12-000417",
+  "amount": {
+    "amount": "125000",
+    "currency": "NZD"
+  },
+  "payee": {
+    "name": "Te Whānau Trading Company",
+    "account": "NZ-38-9000-0481516-23"
+  }
+}
