@@ -1,7 +1,9 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using MyBank.Backends.Port.Domain;
 using MyBank.Payments;
+using MyBank.Payments.Clearing;
 using MyBank.Payments.Domain;
 using MyBank.Payments.Store;
 using MyBank.Payments.Tests.Support;
@@ -35,6 +37,41 @@ internal sealed class PaymentsOfTest(string payments) : IDisposable
             Is.InstanceOf<TakingOutcome.Answered>());
         return Backend.Asked[^1].Reference;
     }
+
+    /// <summary>
+    /// Injects an inward payment of 250.00 NZD from Aroha Ngāta. Gives back the reference of its credit, which waits for a
+    /// settlement window.
+    /// </summary>
+    public async Task<BookingReference> Inward(string account, string? reference = "INV 20417")
+    {
+        var contexts = PaymentsStore.Contexts(payments);
+        var payment = new InwardPayment(AccountNumber.Of(account), Money.Of(250m, Currency.FromCode("NZD")), new Payer("Aroha Ngāta", "12-3456-0123456-000"), reference);
+        var injected = (InjectOutcome.Recorded)await new InwardPaymentInjecting(contexts, new FakeTimeProvider(StoreFixture.Now), NullLogger<InwardPaymentInjecting>.Instance)
+            .Inject(NewRequest(), payment, "ana", CancellationToken.None);
+        await using var context = contexts.Create();
+        return BookingReference.Of(await context.Bookings.Where(row => row.InwardPaymentId == injected.InwardPaymentId).Select(row => row.BookingReference).SingleAsync());
+    }
+
+    /// <summary>
+    /// Says that the payment of a debit comes back. Gives back the reference of the credit that sends it back. The test
+    /// itself marks the payment sent: a tick of clearing would take the payments of every test on the shared database.
+    /// </summary>
+    public async Task<BookingReference> ComesBack(BookingReference debit, string reason = "AC04")
+    {
+        var contexts = PaymentsStore.Contexts(payments);
+        var time = new FakeTimeProvider(StoreFixture.Now);
+        var window = (RequestWindowOutcome.Recorded)await new WindowRequesting(contexts, time, NullLogger<WindowRequesting>.Instance).Request(NewRequest(), "ana", CancellationToken.None);
+        await using var context = contexts.Create();
+        var paymentId = await context.Bookings.Where(row => row.BookingReference == debit.Text).Select(row => row.PaymentId).SingleAsync();
+        await context.States.Where(row => row.PaymentId == paymentId)
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.State, "sent").SetProperty(row => row.WindowNumber, window.WindowNumber));
+        Assert.That(
+            await new ReturnRecording(contexts, time, NullLogger<ReturnRecording>.Instance).Record(NewRequest(), paymentId!, ReturnReason.Of(reason), "ana", CancellationToken.None),
+            Is.InstanceOf<ReturnOutcome.Recorded>());
+        return BookingReference.Of(await context.Bookings.Where(row => row.PaymentId == paymentId && row.Direction == "credit").Select(row => row.BookingReference).SingleAsync());
+    }
+
+    private static RequestId NewRequest() => RequestId.Of(Guid.NewGuid().ToString("N"));
 
     public void Dispose() => _meter.Dispose();
 }

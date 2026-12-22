@@ -231,7 +231,7 @@ public sealed class IntakeRun(
             new FeedState(AccountNumber.Of(feed.AccountNumber), feed.Currency, feed.LastSequenceNumber, feed.LastStatementBalance),
             page.Items,
             await Known(context, feed, page.Items, cancellationToken),
-            new PageBookings(known, await OnAnEntry(context, page, cancellationToken)),
+            new PageBookings(known, await OnAnEntry(context, page, cancellationToken), PageBookings.None.Returned),
             ids,
             now);
         if (result is PageIntakeResult.CannotTakeIn refused)
@@ -397,5 +397,6 @@ public sealed class IntakeRun(
         CounterpartyName = entry.Payment?.Counterparty.Name,
         CounterpartyAccount = entry.Payment?.Counterparty.Account,
         Reference = entry.Payment?.Reference,
+        ReturnReason = entry.ReturnReason?.Code,
     };
 }
