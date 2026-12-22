@@ -14,27 +14,43 @@ public sealed class FineractBackend : IBackendActivity, IBackendBusinessDate, ID
     public const string BackendName = "fineract";
 
     private readonly FineractClient _client;
+    private readonly FineractReads _reads;
+    private readonly ActivityReading _activity;
 
     public FineractBackend(FineractSettings settings, TimeProvider time)
         : this(settings, time, FineractClient.Sockets(), FineractClient.DefaultLimit)
     {
     }
 
-    internal FineractBackend(FineractSettings settings, TimeProvider time, HttpMessageHandler handler, TimeSpan limit) =>
+    internal FineractBackend(FineractSettings settings, TimeProvider time, HttpMessageHandler handler, TimeSpan limit)
+    {
         _client = new FineractClient(settings, handler, time, limit);
+        _reads = new FineractReads(_client);
+        _activity = new ActivityReading(_reads);
+    }
 
     public string Name => BackendName;
 
     /// <summary>The account's journal after the position, or from its start, as a page of the port (R14, R20 to R25).</summary>
-    public Task<ActivityAnswer> ActivityAfter(AccountNumber account, IntakePosition? position, CancellationToken cancellationToken) =>
-        Task.FromResult<ActivityAnswer>(new ActivityAnswer.Unreachable("not built"));
+    public async Task<ActivityAnswer> ActivityAfter(AccountNumber account, IntakePosition? position, CancellationToken cancellationToken)
+    {
+        var after = JournalPosition.Of(position);
+        try
+        {
+            return await _activity.After(account, after, cancellationToken);
+        }
+        catch (UnreachableException unreachable)
+        {
+            return new ActivityAnswer.Unreachable(unreachable.Message);
+        }
+    }
 
     /// <summary>Fineract's business date (R26). Never its COB date, and never a date of the calendar.</summary>
     public async Task<BusinessDateAnswer> CurrentBusinessDate(CancellationToken cancellationToken)
     {
         try
         {
-            var answer = await Answer("/businessdate", string.Empty, cancellationToken);
+            var answer = await _reads.Answer("/businessdate", string.Empty, cancellationToken);
             if (answer.Body.ValueKind != JsonValueKind.Array)
             {
                 throw answer.Unusable("it is no list of dates");
@@ -57,15 +73,6 @@ public sealed class FineractBackend : IBackendActivity, IBackendBusinessDate, ID
             return new BusinessDateAnswer.Unreachable(unreachable.Message);
         }
     }
-
-    /// <summary>The answer to a read whose refusal has no meaning of its own: any refusal is unreachable (R24).</summary>
-    private async Task<FineractResponse.Answer> Answer(string path, string query, CancellationToken cancellationToken) =>
-        await _client.Get(path, query, cancellationToken) switch
-        {
-            FineractResponse.Answer answer => answer,
-            FineractResponse.Refusal refusal => throw refusal.Unreachable(),
-            var other => throw new InvalidOperationException($"The client gave a response of the kind {other.GetType().Name}."),
-        };
 
     public void Dispose() => _client.Dispose();
 }
