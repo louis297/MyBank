@@ -53,7 +53,7 @@ public sealed class BankApiTests(string backend)
         request.Headers.Authorization = authorization;
         using var response = await _bank.Process.Client.SendAsync(request);
 
-        var failures = await Check.Check(response);
+        var failures = await Check.Check(response, operation: null);
         Assert.That(failures, Is.Empty, $"{method} {path}:\n{string.Join("\n", failures)}");
 
         var text = await response.Content.ReadAsStringAsync();

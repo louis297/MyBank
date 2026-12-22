@@ -6,8 +6,8 @@ namespace MyBank.Contract.Tests;
 
 /// <summary>
 /// The one check that every response of bank-api passes through before a contract test looks at it (CH1 R27). It
-/// reads the response by the description alone. A later item adds the body of each result, valid under the schema of
-/// its route in the closed reading.
+/// reads the response by the description alone. The body of a result is valid, in the closed reading, under the schema
+/// that the description gives for the 200 of the operation that was called (CH3 R33).
 /// </summary>
 public sealed class ResponseCheck
 {
@@ -32,8 +32,11 @@ public sealed class ResponseCheck
         return new ResponseCheck(VersionTable.Landed(root, 1), Description.Read(root, ContractPaths.Description(1)).Json!);
     }
 
-    /// <summary>Everything wrong with a response. Reads its body to the end.</summary>
-    public async Task<IReadOnlyList<string>> Check(HttpResponseMessage response)
+    /// <summary>
+    /// Everything wrong with a response. Reads its body to the end. The operation is the operationId of the one that the
+    /// request was for, or null when it was for none.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> Check(HttpResponseMessage response, string? operation)
     {
         var failures = new List<string>();
         var status = (int)response.StatusCode;
