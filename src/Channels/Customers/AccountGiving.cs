@@ -1,3 +1,6 @@
+using Microsoft.EntityFrameworkCore;
+using MyBank.Backends.Port.Domain;
+using MyBank.Channels.Domain;
 using MyBank.Channels.Store;
 using MyBank.Platform;
 
@@ -37,6 +40,55 @@ public enum GiveAccountOutcome
 /// </summary>
 public sealed class AccountGiving(ModuleContexts<ChannelsDbContext> contexts, TimeProvider time)
 {
-    public Task<GiveAccountOutcome> Give(string corporateCustomerId, string accountNumber, string operatorName, CancellationToken cancellationToken) =>
-        throw new NotImplementedException($"{contexts} {time}");
+    public async Task<GiveAccountOutcome> Give(string corporateCustomerId, string accountNumber, string operatorName, CancellationToken cancellationToken)
+    {
+        if (!CorporateCustomerId.TryOf(corporateCustomerId, out var id))
+        {
+            return GiveAccountOutcome.NotACorporateCustomerId;
+        }
+
+        if (!AccountNumber.TryOf(accountNumber, out var account))
+        {
+            return GiveAccountOutcome.NotAnAccountNumber;
+        }
+
+        var outcome = await contexts.Run(
+            async (context, token) =>
+            {
+                // A corporate customer and a feed are never removed, so neither row needs a lock.
+                if (!await context.CorporateCustomers.AnyAsync(customer => customer.CorporateCustomerId == id.Text, token))
+                {
+                    return GiveAccountOutcome.UnknownCorporateCustomer;
+                }
+
+                var feedId = await context.Feeds.Where(feed => feed.AccountNumber == account.Text).Select(feed => (int?)feed.FeedId).SingleOrDefaultAsync(token);
+                if (feedId is null)
+                {
+                    return GiveAccountOutcome.NoFeed;
+                }
+
+                // The range lock keeps a second request for the account waiting until this one has committed, so it
+                // finds the row this one wrote. It is on this table and not on the feed's row, which intake locks.
+                var given = await context.CorporateCustomerAccounts
+                    .FromSql($"SELECT * FROM channels.CorporateCustomerAccount WITH (UPDLOCK, HOLDLOCK) WHERE FeedId = {feedId}")
+                    .SingleOrDefaultAsync(token);
+                if (given is not null)
+                {
+                    return string.Equals(given.CorporateCustomerId, id.Text, StringComparison.Ordinal) ? GiveAccountOutcome.AlreadyGiven : GiveAccountOutcome.GivenToAnother;
+                }
+
+                context.CorporateCustomerAccounts.Add(new CorporateCustomerAccountRecord
+                {
+                    FeedId = feedId.Value,
+                    CorporateCustomerId = id.Text,
+                    GivenAt = time.GetUtcNow(),
+                    GivenBy = operatorName,
+                });
+                await context.SaveChangesAsync(token);
+                return GiveAccountOutcome.Given;
+            },
+            cancellationToken);
+
+        return outcome is UseCaseOutcome<GiveAccountOutcome>.Done done ? done.Value : GiveAccountOutcome.TryAgainLater;
+    }
 }
