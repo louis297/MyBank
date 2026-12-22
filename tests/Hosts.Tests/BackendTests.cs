@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using Microsoft.Data.SqlClient;
 using MyBank.Hosts.Tests.Support;
 using MyBank.Testing;
 
@@ -115,48 +114,16 @@ public sealed class IntakeFromFineractTests
         account.Deposit(20.50m);
         account.Deposit(3m);
         account.Withdraw(40m);
-        await StartFeed(database, number);
+        await Feeds.Start(database, number, "NZD");
         var variables = Variables.Of(database).WithFineract(standIn);
         variables["Channels__Intake__Interval"] = "00:00:01";
         await using var process = HostProcess.Start("bank-worker", HostProcess.FreeLoopbackPort(), variables);
 
         Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
-        var feed = await FeedOnceItServes(database, 4);
+        var feeds = await Feeds.Once(database, feeds => feeds[0].Limit == 4);
 
-        Assert.That(feed, Is.EqualTo((4L, 4L, 83.50m, false)), process.Output);
+        Assert.That(feeds, Is.EqualTo(new[] { new FeedRow(number, 4, 4, 83.50m, Stopped: false) }), process.Output);
         Assert.That(standIn.Requests.Select(request => request.Method).Distinct(), Is.EqualTo(new[] { "GET" }));
         Assert.That(process.Output, Does.Not.Contain(Variables.FineractPassword));
-    }
-
-    private static async Task StartFeed(TestDatabase database, string number)
-    {
-        await using var connection = new SqlConnection(database.Owner);
-        await connection.OpenAsync();
-        await using var command = new SqlCommand(
-            "INSERT INTO channels.Feed (AccountNumber, Currency, StartedAt, StartedBy, LastSequenceNumber, LastStatementBalance, ServingLimit) " +
-            "VALUES (@number, 'NZD', '2026-12-22T00:00:00+00:00', N'test', 0, 0, 0)",
-            connection);
-        command.Parameters.AddWithValue("@number", number);
-        await command.ExecuteNonQueryAsync();
-    }
-
-    /// <summary>The one feed of the store, once its serving limit is so many, or after 60 seconds.</summary>
-    private static async Task<(long Limit, long Last, decimal Balance, bool Stopped)> FeedOnceItServes(TestDatabase database, long limit)
-    {
-        await using var connection = new SqlConnection(database.Owner);
-        await connection.OpenAsync();
-        for (var n = 0; ; n++)
-        {
-            await using var command = new SqlCommand("SELECT ServingLimit, LastSequenceNumber, LastStatementBalance, StoppedSince FROM channels.Feed", connection);
-            await using var reader = await command.ExecuteReaderAsync();
-            await reader.ReadAsync();
-            var feed = (reader.GetInt64(0), reader.GetInt64(1), reader.GetDecimal(2), !reader.IsDBNull(3));
-            if (feed.Item1 == limit || n == 300)
-            {
-                return feed;
-            }
-
-            await Task.Delay(200);
-        }
     }
 }
