@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The Fineract stand-in (CH9 R31): a library the tests start a small HTTP server from. It references no project under
+    src/, so that a mistake of the adapter is not made twice, and declares no package.
+  -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+</Project>

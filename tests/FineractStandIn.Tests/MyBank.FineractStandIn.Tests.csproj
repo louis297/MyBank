@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../FineractStandIn/MyBank.FineractStandIn.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="NUnit3TestAdapter" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="NUnit.Framework" />
+  </ItemGroup>
+
+  <!-- The canned responses the stand-in is held to (CH9 R34), which Backends.Fineract.Tests keeps. -->
+  <ItemGroup>
+    <None Include="../Backends.Fineract.Tests/Canned/**/*.json" LinkBase="Canned" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

@@ -1,2 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The Fineract adapter (ADR 0001 points 9 and 31). It declares no package and no framework but the base class library (CH9 R5). -->
+  <ItemGroup>
+    <ProjectReference Include="../Backends.Port/MyBank.Backends.Port.csproj" />
+    <ProjectReference Include="../Primitives/MyBank.Primitives.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MyBank.Backends.Fineract.Tests" />
+  </ItemGroup>
+
 </Project>

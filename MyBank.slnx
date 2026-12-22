@@ -26,5 +26,8 @@
     <Project Path="tests/Primitives.Tests/MyBank.Primitives.Tests.csproj" />
     <Project Path="tests/Platform.Tests/MyBank.Platform.Tests.csproj" />
     <Project Path="tests/Backends.Port.Tests/MyBank.Backends.Port.Tests.csproj" />
+    <Project Path="tests/Backends.Fineract.Tests/MyBank.Backends.Fineract.Tests.csproj" />
+    <Project Path="tests/FineractStandIn/MyBank.FineractStandIn.csproj" />
+    <Project Path="tests/FineractStandIn.Tests/MyBank.FineractStandIn.Tests.csproj" />
   </Folder>
 </Solution>
