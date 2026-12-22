@@ -146,7 +146,9 @@ public sealed class HostProcess : IAsyncDisposable
     }
 
     /// <summary>
-    /// Asks /health until its body is as the test expects, or the time runs out, and gives back the last status and body.
+    /// Asks /health until it answers 200 with a body as the test expects, or the time runs out, and gives back the last
+    /// status and body. One check can be as expected while another, of a host that has just started, still makes the
+    /// answer 503: see <see cref="HealthOnceItAnswers"/>.
     /// </summary>
     public async Task<(HttpStatusCode Status, string Body)> HealthOnce(Func<JsonElement, bool> expected, TimeSpan? limit = null)
     {
@@ -156,7 +158,7 @@ public sealed class HostProcess : IAsyncDisposable
             using var response = await _client.GetAsync("/health");
             var body = await response.Content.ReadAsStringAsync();
             using var json = JsonDocument.Parse(body);
-            if (expected(json.RootElement) || clock.Elapsed >= (limit ?? TimeSpan.FromSeconds(60)))
+            if ((response.StatusCode == HttpStatusCode.OK && expected(json.RootElement)) || clock.Elapsed >= (limit ?? TimeSpan.FromSeconds(60)))
             {
                 return (response.StatusCode, body);
             }
