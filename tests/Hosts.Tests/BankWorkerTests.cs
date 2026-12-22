@@ -6,23 +6,27 @@ using MyBank.Testing;
 
 namespace MyBank.Hosts.Tests;
 
-/// <summary>CH2 R48 to R50: bank-worker composes the work of Channels, and runs no intake without a backend.</summary>
+/// <summary>
+/// CH2 R48 to R50, CH4 R24, R47 and R48: bank-worker composes the work of Channels and completion, and runs neither
+/// without a backend.
+/// </summary>
 public sealed class BankWorkerTests
 {
-    [Test]
-    public async Task With_an_interval_it_cannot_read_bank_worker_exits_with_2_and_names_the_variable()
+    [TestCase("Channels__Intake__Interval")]
+    [TestCase("Payments__Completion__Interval")]
+    public async Task With_an_interval_it_cannot_read_bank_worker_exits_with_2_and_names_the_variable(string variable)
     {
         var variables = new Dictionary<string, string>
         {
             ["ConnectionStrings__Core"] = Nowhere("mybank_core"),
             ["ConnectionStrings__Channels"] = Nowhere("mybank_channels"),
             ["ConnectionStrings__Payments"] = Nowhere("mybank_payments"),
-            ["Channels__Intake__Interval"] = "soon",
+            [variable] = "soon",
         };
         await using var process = HostProcess.Start("bank-worker", HostProcess.FreeLoopbackPort(), variables);
 
         Assert.That(await process.WaitForExit(), Is.EqualTo(2), process.Output);
-        Assert.That(process.Output, Does.Contain("Channels__Intake__Interval"));
+        Assert.That(process.Output, Does.Contain(variable));
         Assert.That(process.Output, Does.Not.Contain("nowhere.invalid"));
         Assert.That(process.EverAnswered, Is.False);
     }
@@ -48,6 +52,28 @@ public sealed class BankWorkerTests
         Assert.That((fourth.GetProperty("name").GetString(), fourth.GetProperty("status").GetString()), Is.EqualTo(("channels:feeds", "healthy")));
         var warnings = process.Output.Split('\n').Where(line => line.Contains("warn:", StringComparison.Ordinal)).ToList();
         Assert.That(warnings, Has.Exactly(1).Contains("no backend"), process.Output);
+        Assert.That(warnings, Has.Exactly(1).Contains("completed"), "the one entry says that no payment instruction is completed");
+    }
+
+    [Test]
+    public async Task Bank_worker_brings_an_instruction_with_no_answer_to_its_answer()
+    {
+        const string number = "99-0001-0000002-000";
+        const string id = "5f7a0c1d2e3b4a5968778695a4b3c2d1";
+        await using var database = await TestRun.FreshDatabase();
+        await using var standIn = await Variables.StartStandIn();
+        var account = standIn.AddAccount(number, standIn.AddProduct("CNZD", "NZD", 2, controlAccountId: 3));
+        account.Deposit(1000m);
+        await Payments.Received(database, id, number);
+        var variables = Variables.Of(database).WithFineract(standIn);
+        variables["Payments__Completion__Interval"] = "00:00:01";
+        await using var process = HostProcess.Start("bank-worker", HostProcess.FreeLoopbackPort(), variables);
+        Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
+
+        Assert.That(await Payments.StateOnceAnswered(database, id), Is.EqualTo("accepted by completion"), process.Output);
+
+        Assert.That(account.Transactions.Where(tx => tx.ExternalId == "MB-" + id).Select(tx => tx.Amount), Is.EqualTo(new[] { 600m }));
+        Assert.That(process.Output, Does.Not.Contain("Harbour"));
     }
 
     private static string Nowhere(string login) => new SqlConnectionStringBuilder

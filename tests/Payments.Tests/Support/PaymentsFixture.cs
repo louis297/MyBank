@@ -28,6 +28,7 @@ public abstract class PaymentsFixture
 
     private readonly List<string> _customers = [];
     private readonly LoggerFactory _loggers = new();
+    private TestDatabase? _database;
 
     protected PaymentsFixture()
     {
@@ -52,8 +53,15 @@ public abstract class PaymentsFixture
     /// <summary>The customer: a corporate customer of the test's own.</summary>
     protected string Customer { get; }
 
+    /// <summary>Whether each test has a database to itself: one that reads every instruction of the store does.</summary>
+    protected virtual bool OnAFreshDatabase => false;
+
     [SetUp]
-    public async Task OpenTheStore() => Store = (await TestRun.SharedDatabase()).Payments;
+    public async Task OpenTheStore()
+    {
+        _database = OnAFreshDatabase ? await TestRun.FreshDatabase() : await TestRun.SharedDatabase();
+        Store = _database.Payments;
+    }
 
     protected InstructionTaking Taking() => Taking(Backend);
 
@@ -137,6 +145,7 @@ public abstract class PaymentsFixture
     [TearDown]
     public async Task TheInvariantsHold()
     {
+        await using var database = _database;
         var kept = new List<Kept>();
         foreach (var customer in _customers)
         {

@@ -1,0 +1,39 @@
+using System.Diagnostics.Metrics;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using MyBank.Backends.Port;
+using MyBank.Payments.Completion;
+using MyBank.Payments.Store;
+using MyBank.Platform;
+
+namespace MyBank.Payments;
+
+/// <summary>What a host adds of the payments module (CH4 R14 and R47). The host registers the clock and the backend.</summary>
+public static class PaymentsComposition
+{
+    /// <summary>
+    /// Adds the module's store, over the module connection string of Payments, and what brings an instruction to its
+    /// answer, with the booking side of the backend that the host gives it, or none (R48).
+    /// </summary>
+    public static IServiceCollection AddPayments(this IServiceCollection services, IConfiguration configuration, Func<IServiceProvider, IBackendBooking>? backend)
+    {
+        services.AddMetrics();
+        services.AddSingleton(_ => PaymentsStore.Contexts(configuration.GetConnectionString(PaymentsStore.ConnectionStringName) ?? string.Empty));
+        services.AddSingleton(provider => new Answering(
+            provider.GetRequiredService<ModuleContexts<PaymentsDbContext>>(),
+            backend?.Invoke(provider),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<IMeterFactory>(),
+            provider.GetRequiredService<ILogger<Answering>>()));
+        return services;
+    }
+
+    /// <summary>Adds completion (R24), beside <see cref="AddPayments"/>: bank-worker's scheduled work. The host has checked its setting.</summary>
+    public static IServiceCollection AddPaymentsCompletion(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddSingleton(_ => CompletionSettings.From(configuration));
+        services.AddHostedService<CompletionWorker>();
+        return services;
+    }
+}
