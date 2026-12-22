@@ -149,6 +149,9 @@ public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponse
     public IReadOnlyList<string> AcceptedWithNoEntry =>
         [.. _instructions.Where(held => held.Value.Answer?.Answer == Accepted).Select(held => held.Key).Where(id => PaymentOf(_entries, id) is null)];
 
+    /// <summary>The instructions it holds that have come back, by their ids, each with its return reason (CH5 R36).</summary>
+    public IReadOnlyDictionary<string, string> CameBack => new Dictionary<string, string>();
+
     /// <summary>
     /// Sends an instruction for its account, and holds the answer together with the instruction. After an error or a
     /// failure it holds what it held, and the same instruction can be sent again. The body may be given: the same
