@@ -130,6 +130,10 @@ public sealed class InwardPaymentRecord
     public required string InjectedBy { get; set; }
 
     public DateTimeOffset InjectedAt { get; set; }
+
+    /// <summary>The content as it was injected.</summary>
+    public InwardPayment Content() =>
+        new(Backends.Port.Domain.AccountNumber.Of(AccountNumber), Amount, new Payer(PayerName, PayerAccount), Reference);
 }
 
 /// <summary>One row of <c>payments.OutwardReturn</c>: that an outward payment comes back, and why (CH5 R12), never changed.</summary>
