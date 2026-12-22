@@ -100,6 +100,49 @@ public class IntakeCheckTests
         await Invariants.Hold(database.Channels, feedId);
     }
 
+    /// <summary>CH3 R26: the time of the last check that agreed.</summary>
+    [Test]
+    public async Task A_check_that_agrees_writes_its_time_on_the_feed_and_one_that_does_not_leaves_it()
+    {
+        var database = await TestRun.SharedDatabase();
+        var (account, feedId) = await StartedFeed(database.Channels);
+        var backend = new CannedBackend();
+        var time = new FakeTimeProvider(Now.AddMilliseconds(900));
+        var canned = backend.Account(account).Credit("1", 1m);
+        Assert.That((await FeedById(database.Channels, feedId)).LastAgreedCheckAt, Is.Null, "before the first run");
+
+        await Run(database.Channels, backend, feedId, time: time);
+        Assert.That((await FeedById(database.Channels, feedId)).LastAgreedCheckAt, Is.EqualTo(Now.AddMilliseconds(900)));
+        Assert.That((await Checks(database.Channels, feedId)).Single().CheckedAt, Is.EqualTo(Now.AddMilliseconds(900)));
+
+        time.Advance(TimeSpan.FromMinutes(1));
+        await Run(database.Channels, backend, feedId, time: time);
+        var agreed = Now.AddMilliseconds(900).AddMinutes(1);
+        Assert.That((await FeedById(database.Channels, feedId)).LastAgreedCheckAt, Is.EqualTo(agreed), "after a run that agrees and appends nothing");
+
+        canned.Balance = Money.Of(2m, Nzd);
+        time.Advance(TimeSpan.FromMinutes(1));
+        await Run(database.Channels, backend, feedId, time: time);
+        Assert.That((await FeedById(database.Channels, feedId)).LastAgreedCheckAt, Is.EqualTo(agreed), "after a run whose check differs");
+
+        canned.Balance = Money.Of(1m, Currency.FromCode("USD"));
+        await Run(database.Channels, backend, feedId, time: time);
+        Assert.That((await FeedById(database.Channels, feedId)).LastAgreedCheckAt, Is.EqualTo(agreed), "after a run with no comparison");
+    }
+
+    [Test]
+    public async Task A_feed_whose_first_check_differs_has_no_time_of_a_check_that_agreed()
+    {
+        var database = await TestRun.SharedDatabase();
+        var (account, feedId) = await StartedFeed(database.Channels);
+        var backend = new CannedBackend();
+        backend.Account(account).Credit("1", 1m).Balance = Money.Of(2m, Nzd);
+
+        await Run(database.Channels, backend, feedId);
+
+        Assert.That((await FeedById(database.Channels, feedId)).LastAgreedCheckAt, Is.Null);
+    }
+
     [Test]
     public async Task A_backend_balance_in_another_currency_stops_the_feed_and_writes_no_check()
     {
