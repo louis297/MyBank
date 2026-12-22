@@ -34,6 +34,17 @@ public abstract class AdapterFixture
         return standIn;
     }
 
+    /// <summary>
+    /// A stand-in with the product CNZD, whose control account is 3, the account <see cref="Number"/> in NZD, and the
+    /// adapter in front of it.
+    /// </summary>
+    private protected async Task<Bank> OpenBank()
+    {
+        var standIn = await StartStandIn();
+        var account = standIn.AddAccount(Number, standIn.AddProduct("CNZD", "NZD", 2, controlAccountId: 3));
+        return new Bank(standIn, account, BackendOf(standIn.BaseAddress));
+    }
+
     /// <summary>A client that is answered with the canned responses of <see cref="Handler"/>.</summary>
     private protected FineractClient CannedClient() => Keep(new FineractClient(SettingsOf(new Uri("http://fineract.test/api/v1")), Handler, Time, FineractClient.DefaultLimit));
 
@@ -65,7 +76,7 @@ public abstract class AdapterFixture
     }
 
     /// <summary>A reason of the port holds no secret, no header, no query and no text of Fineract's (R3, R24).</summary>
-    protected static void AssertClean(string reason) => Assert.That(
+    internal static void AssertClean(string reason) => Assert.That(
         reason,
         Does.Not.Contain(Password).And.Not.Contain(Credential).And.Not.Contain("Basic").And.Not.Contain("Authorization").And.Not.Contain("TenantId")
             .And.Not.Contain("?").And.Not.Contain("requested resource").And.Not.Contain("does not exist"));

@@ -8,7 +8,7 @@ namespace MyBank.Backends.Fineract;
 /// The Fineract adapter: the reading side of the backend port over Fineract's API (CH9). It remembers nothing from one
 /// call to the next (R5).
 /// </summary>
-public sealed class FineractBackend : IBackendBusinessDate, IDisposable
+public sealed class FineractBackend : IBackendActivity, IBackendBusinessDate, IDisposable
 {
     /// <summary>The name of this backend, in the configuration and in every source reference (R1).</summary>
     public const string BackendName = "fineract";
@@ -22,6 +22,12 @@ public sealed class FineractBackend : IBackendBusinessDate, IDisposable
 
     internal FineractBackend(FineractSettings settings, TimeProvider time, HttpMessageHandler handler, TimeSpan limit) =>
         _client = new FineractClient(settings, handler, time, limit);
+
+    public string Name => BackendName;
+
+    /// <summary>The account's journal after the position, or from its start, as a page of the port (R14, R20 to R25).</summary>
+    public Task<ActivityAnswer> ActivityAfter(AccountNumber account, IntakePosition? position, CancellationToken cancellationToken) =>
+        Task.FromResult<ActivityAnswer>(new ActivityAnswer.Unreachable("not built"));
 
     /// <summary>Fineract's business date (R26). Never its COB date, and never a date of the calendar.</summary>
     public async Task<BusinessDateAnswer> CurrentBusinessDate(CancellationToken cancellationToken)
