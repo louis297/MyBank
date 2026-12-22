@@ -332,3 +332,11 @@ The [CH3 spec](../features/ch3-the-statement-feed.md) was accepted.
 - **Point 67.** The contract tests start both hosts, on a database of their own, and set the bank up through operator routes. They reach a backend's state through the test backend: what a test asks of a backend, in the bank's words, with one implementation for each backend that exists (CH3 R29 to R31).
 - **"What is left open": the time of the last check that agreed.** A page carries it, as `checkedDateTime`, in the form of point 54. It is of the feed at the time of the answer, and is absent until the first check that agreed (CH3 R26).
 - **"What is left open": the reference consumer.** Built by CH3, as code of `Contract.Tests`. It keeps point 23 to the letter, and every contract test that pulls a feed pulls through it (CH3 R34).
+
+### 2026-12-22: payment instructions
+
+The [CH4 spec](../features/ch4-payment-instructions.md) was accepted.
+
+- **Point 43.** The kinds `instructionIdReused` and `unavailable`, and the statuses `413` and `415` of `invalidRequest`, are first served by the route that takes a payment instruction (CH4 R9 and R13). An amount in another currency than the account's is `invalidRequest`, and leaves no record (CH4 R12).
+- **Point 49.** The reason of a rejection is the third field that holds ISO's codes: a code of the external code set for status reasons, as an open set. CH4 gives `AM04` (CH4 R5). The answer itself, `accepted` or `rejected`, holds the bank's own words, as point 59 writes them: no code of ISO's transaction status means that the account has been debited (CH4 R4).
+- **Point 50.** A payment id takes its meaning from ISO's account servicer reference, in `pain.002.001.10` (CH4 R4).
