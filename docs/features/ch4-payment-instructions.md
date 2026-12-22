@@ -24,6 +24,7 @@ related:
   - docs/features/ch9-the-fineract-adapter-reading.md
   - docs/features/lg3-the-generator.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
+  - docs/features/ch6-return-of-an-inward-payment-and-recalls.md
 ---
 
 # CH4: Payment instructions
@@ -355,7 +356,7 @@ All text is matched exactly, in the binary collation. No column has a default. A
 
 ### `payments.PaymentInstruction`
 
-One row for each instruction that was recorded: what was received. Written once (R28). With the row of its answer it is the idempotency record.
+One row for each instruction that was recorded: what was received. Written once (R28). With the row of its answer it is the idempotency record. From CH6 on an instruction is a payment instruction or a return instruction ([CH6](ch6-return-of-an-inward-payment-and-recalls.md) R31), and `0008_inward_payment_returns.sql` changes the table: a payment instruction has everything below but the last two columns, as before, and a return instruction has `ReturnOf`, and no amount, no payee and no reference. `CK_PaymentInstruction_Kind` keeps each to its kind.
 
 | Column | Type | Null | Holds |
 |---|---|---|---|
@@ -363,11 +364,13 @@ One row for each instruction that was recorded: what was received. Written once 
 | `CorporateCustomerId` | `nvarchar(35)` | No | The channel layer's id for the corporate customer, as a plain value (ADR 0001 point 34). |
 | `InstructionId` | `nvarchar(35)` | No | The instruction id, as it came. Unique with `CorporateCustomerId`, `UQ_PaymentInstruction_Instruction`. |
 | `AccountNumber` | `nvarchar(19)` | No | The account to pay out of. |
-| `Amount` | `decimal(19,4)` | No | The amount, above zero. |
-| `Currency` | `char(3)` | No | The currency of `Amount`. |
-| `PayeeName` | `nvarchar(280)` | No | The payee's name, as it came. |
-| `PayeeAccount` | `nvarchar(68)` | No | The payee's account, as it came. |
+| `Amount` | `decimal(19,4)` | Yes, from CH6 | The amount, above zero. Null for a return instruction. |
+| `Currency` | `char(3)` | Yes, from CH6 | The currency of `Amount`. Null exactly when `Amount` is. |
+| `PayeeName` | `nvarchar(280)` | Yes, from CH6 | The payee's name, as it came. Null for a return instruction. |
+| `PayeeAccount` | `nvarchar(68)` | Yes, from CH6 | The payee's account, as it came. Null for a return instruction. |
 | `Reference` | `nvarchar(280)` | Yes | The reference, as it came. Null when the instruction had none. |
+| `ReturnOf` | `nvarchar(35)` | Yes | From CH6: the entry id that a return instruction names, as it came. |
+| `ReturnOfBooking` | `nvarchar(35)` | Yes | From CH6: the booking reference that the channel layer found on that entry, or null when it found none. |
 | `ReceivedAt` | `datetimeoffset` | No | The system time at which the row was written. It decides nothing. |
 
 ### `payments.Booking`

@@ -45,4 +45,11 @@ CREATE TABLE payments.ReturnDebit
     CONSTRAINT CK_ReturnDebit_State CHECK (State IN (N'asking', N'booked', N'refused'))
 );
 
+CREATE UNIQUE INDEX IX_ReturnDebit_InwardPaymentId
+    ON payments.ReturnDebit (InwardPaymentId)
+    WHERE State IN (N'asking', N'booked');
+
 CREATE INDEX IX_ReturnDebit_State ON payments.ReturnDebit (State, Since);
+
+DENY UPDATE, DELETE ON payments.Recall TO payments_module;
+DENY DELETE ON payments.ReturnDebit TO payments_module;
