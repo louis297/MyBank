@@ -439,8 +439,8 @@ CREATE TABLE payments.PaymentInstruction
     CONSTRAINT UQ_PaymentInstruction_Instruction UNIQUE (CorporateCustomerId, InstructionId),
     CONSTRAINT CK_PaymentInstruction_Amount CHECK (Amount > 0),
     CONSTRAINT CK_PaymentInstruction_Texts CHECK (
-        InstructionId <> N'' AND PayeeName <> N'' AND PayeeAccount <> N''
-        AND (Reference IS NULL OR Reference <> N''))
+        DATALENGTH(InstructionId) > 0 AND DATALENGTH(PayeeName) > 0 AND DATALENGTH(PayeeAccount) > 0
+        AND (Reference IS NULL OR DATALENGTH(Reference) > 0))
 );
 
 CREATE TABLE payments.Booking
@@ -515,6 +515,8 @@ CREATE UNIQUE INDEX IX_StatementEntry_BookingReference
 ```
 
 No key of the database ties a state to an answer, or an entry to a booking of the payments module: the first is in two tables of one module, and the second crosses two module schemas (ADR 0001 point 34). The tests assert both. The index of the second script is unique only among the rows that have a booking reference, which a unique constraint cannot say.
+
+`CK_PaymentInstruction_Texts` asks for the length of a text and does not compare it with an empty one: T-SQL ignores the spaces at the end of a text it compares, so a payee's name of spaces alone, which the contract takes and R11 does not trim, would count as empty.
 
 ## Routes and wire shapes
 
@@ -779,6 +781,7 @@ In `SchemaApplicator.Tests`, by the tests that are there: both scripts keep SK2 
 In `Payments.Tests`, as `mybank_payments`:
 
 - A record, a booking, an answer and a state are inserted. An `UPDATE` of the record is refused with SQL Server's error 229, and so is a `DELETE` of it. The same for the booking and for the answer. A `DELETE` of the state is refused, and an `UPDATE` of its `State` succeeds.
+- A payee's name, a payee's account and a reference of spaces alone are inserted. An empty one is refused.
 - The database refuses: a second record with the same corporate customer and instruction id; a second answer for one payment id; a second booking of the direction `debit` for one payment id; an answer `rejected` with no reason; an answer `accepted` with one; an amount of zero; a state `pending`; a booking for a payment id that no record has.
 - A `SELECT` from `channels.StatementEntry` is refused.
 

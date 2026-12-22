@@ -1,4 +1,5 @@
 using MyBank.Channels.Store;
+using MyBank.Payments.Store;
 using MyBank.SchemaApplicator.Tests.Checks;
 using MyBank.SchemaApplicator.Tests.Support;
 using MyBank.Testing;
@@ -11,9 +12,10 @@ public sealed class ModelTests
     private const string Channels = "Channels";
 
     [Test]
-    public void The_test_finds_the_DbContext_of_Channels_by_itself()
+    public void The_test_finds_the_DbContext_of_each_module_by_itself()
     {
         Assert.That(ModelCheck.Discover(), Has.Member(new ContextUnderTest(typeof(ChannelsDbContext), Channels)));
+        Assert.That(ModelCheck.Discover(), Has.Member(new ContextUnderTest(typeof(PaymentsDbContext), "Payments")));
     }
 
     [Test]

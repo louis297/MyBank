@@ -17,8 +17,8 @@ CREATE TABLE payments.PaymentInstruction
     CONSTRAINT UQ_PaymentInstruction_Instruction UNIQUE (CorporateCustomerId, InstructionId),
     CONSTRAINT CK_PaymentInstruction_Amount CHECK (Amount > 0),
     CONSTRAINT CK_PaymentInstruction_Texts CHECK (
-        InstructionId <> N'' AND PayeeName <> N'' AND PayeeAccount <> N''
-        AND (Reference IS NULL OR Reference <> N''))
+        DATALENGTH(InstructionId) > 0 AND DATALENGTH(PayeeName) > 0 AND DATALENGTH(PayeeAccount) > 0
+        AND (Reference IS NULL OR DATALENGTH(Reference) > 0))
 );
 
 CREATE TABLE payments.Booking
@@ -63,3 +63,8 @@ CREATE TABLE payments.PaymentState
 );
 
 CREATE INDEX IX_PaymentState_State ON payments.PaymentState (State, Since);
+
+DENY UPDATE, DELETE ON payments.PaymentInstruction TO payments_module;
+DENY UPDATE, DELETE ON payments.Booking TO payments_module;
+DENY UPDATE, DELETE ON payments.PaymentAnswer TO payments_module;
+DENY DELETE ON payments.PaymentState TO payments_module;
