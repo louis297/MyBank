@@ -25,6 +25,8 @@ public static class RejectionReason
     /// <summary>The code of a reason for which the bank itself refuses a return instruction.</summary>
     public static string CodeOf(NoReturn reason) => reason switch
     {
+        NoReturn.NoInwardPayment => "AG09",
+        NoReturn.GoneBack => "FF12",
         _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "The bank has no code for this reason."),
     };
 }

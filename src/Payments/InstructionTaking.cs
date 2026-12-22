@@ -52,20 +52,7 @@ public sealed class InstructionTaking(ModuleContexts<PaymentsDbContext> contexts
             return new TakingOutcome.TryAgainLater();
         }
 
-        if (record.Content() != instruction)
-        {
-            logger.LogWarning(
-                "{CorporateCustomerId} sent the instruction id {InstructionId} again with other content. The payment {PaymentId} is as it was.",
-                instruction.CorporateCustomerId, instruction.InstructionId, record.PaymentId);
-            return new TakingOutcome.UsedWithOtherContent();
-        }
-
-        // An answer that is there is given without the lock, which another request may hold (R19).
-        await using var context = contexts.Create();
-        var answer = await context.Answers.AsNoTracking().SingleOrDefaultAsync(row => row.PaymentId == record.PaymentId, cancellationToken) is { } row
-            ? StoreWords.AnswerOf(row)
-            : await answering.Answer(record.PaymentId, Answerer.Request, cancellationToken);
-        return answer is null ? new TakingOutcome.TryAgainLater() : new TakingOutcome.Answered(record.PaymentId, answer);
+        return await contexts.GoOn(answering, record, instruction, logger, cancellationToken);
     }
 
     /// <summary>
@@ -79,7 +66,7 @@ public sealed class InstructionTaking(ModuleContexts<PaymentsDbContext> contexts
         try
         {
             outcome = await contexts.Run(
-                async (context, token) => await Find(context, instruction, token) is { } found
+                async (context, token) => await context.Find(instruction, token) is { } found
                     ? (found, false)
                     : (await Write(context, instruction, token), true),
                 cancellationToken);
@@ -87,7 +74,7 @@ public sealed class InstructionTaking(ModuleContexts<PaymentsDbContext> contexts
         catch (DbUpdateException error) when (error.InnerException is SqlException { Number: UniqueKeyBroken })
         {
             await using var context = contexts.Create();
-            return await Find(context, instruction, cancellationToken) ?? throw new InvalidOperationException(
+            return await context.Find(instruction, cancellationToken) ?? throw new InvalidOperationException(
                 "A unique key refused the record of an instruction, and the store has no record under its instruction id.", error);
         }
 
@@ -105,10 +92,6 @@ public sealed class InstructionTaking(ModuleContexts<PaymentsDbContext> contexts
 
         return record;
     }
-
-    private static Task<PaymentInstructionRecord?> Find(PaymentsDbContext context, PaymentInstruction instruction, CancellationToken cancellationToken) =>
-        context.Instructions.AsNoTracking().SingleOrDefaultAsync(
-            row => row.CorporateCustomerId == instruction.CorporateCustomerId && row.InstructionId == instruction.InstructionId, cancellationToken);
 
     /// <summary>Writes the three rows of a first instruction: what was received, its debit, and that it is received.</summary>
     private async Task<PaymentInstructionRecord> Write(PaymentsDbContext context, PaymentInstruction instruction, CancellationToken cancellationToken)

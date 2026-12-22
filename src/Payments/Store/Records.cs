@@ -44,8 +44,13 @@ public sealed class PaymentInstructionRecord
 
     public DateTimeOffset ReceivedAt { get; set; }
 
-    /// <summary>The instruction as it was received.</summary>
-    public PaymentInstruction Content() =>
+    /// <summary>The instruction as it was received, of the kind it is. The table's check keeps what each kind has.</summary>
+    public Instruction Content() => ReturnOf is null
+        ? Payment()
+        : new ReturnInstruction(CorporateCustomerId, InstructionId, Backends.Port.Domain.AccountNumber.Of(AccountNumber), ReturnOf);
+
+    /// <summary>The payment instruction as it was received. Not for a return instruction.</summary>
+    public PaymentInstruction Payment() =>
         new(CorporateCustomerId, InstructionId, Backends.Port.Domain.AccountNumber.Of(AccountNumber), Amount!, new Payee(PayeeName!, PayeeAccount!), Reference);
 }
 

@@ -85,6 +85,12 @@ public sealed class Answering
             }
 
             var instruction = await context.Instructions.AsNoTracking().SingleAsync(row => row.PaymentId == paymentId, cancellationToken);
+            if (instruction.ReturnOf is not null)
+            {
+                // The debit of a return instruction is asked for from the next step of CH6 on (R16).
+                return null;
+            }
+
             var debit = StoreWords.Of(Direction.Debit);
             var row = await context.Bookings.AsNoTracking().SingleAsync(row => row.PaymentId == paymentId && row.Direction == debit, cancellationToken);
             booking = BookingRequest.Of(
@@ -115,22 +121,14 @@ public sealed class Answering
     private async Task<PaymentAnswer?> Write(
         ModuleContexts<PaymentsDbContext> contexts, string paymentId, PaymentAnswer answer, Answerer answerer, CancellationToken cancellationToken)
     {
-        var (word, reason) = StoreWords.Of(answer);
-        var writer = StoreWords.Of(answerer);
         var outcome = await contexts.Run(
             async (context, token) =>
             {
                 var now = _time.GetUtcNow();
-                context.Answers.Add(new PaymentAnswerRecord
-                {
-                    PaymentId = paymentId,
-                    Answer = word,
-                    RejectionReason = reason,
-                    AnsweredAt = now,
-                    AnsweredBy = writer,
-                });
+                var written = StoreWords.RowOf(paymentId, answer, answerer, now);
+                context.Answers.Add(written);
                 var state = await context.States.SingleAsync(row => row.PaymentId == paymentId, token);
-                (state.State, state.Since) = (word, now);
+                (state.State, state.Since) = (written.Answer, now);
                 await context.SaveChangesAsync(token);
                 return answer;
             },
@@ -141,9 +139,17 @@ public sealed class Answering
             return null;
         }
 
+        WasWritten(paymentId, answer, answerer);
+        return answer;
+    }
+
+    /// <summary>Counts and logs an answer whose transaction has committed (R25).</summary>
+    internal void WasWritten(string paymentId, PaymentAnswer answer, Answerer answerer)
+    {
+        var (word, reason) = StoreWords.Of(answer);
+        var writer = StoreWords.Of(answerer);
         _answered.Add(1, new("answer", word), new("writer", writer));
         _logger.LogInformation(
             "The payment {PaymentId} is {Answer}{Reason}, written by {Writer}.", paymentId, word, reason is null ? string.Empty : $" with {reason}", writer);
-        return answer;
     }
 }

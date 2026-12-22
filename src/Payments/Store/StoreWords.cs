@@ -74,6 +74,13 @@ public static class StoreWords
         _ => throw new InvalidOperationException("An answer is accepted or rejected."),
     };
 
+    /// <summary>The row of an answer (CH4 R21).</summary>
+    public static PaymentAnswerRecord RowOf(string paymentId, PaymentAnswer answer, Answerer answerer, DateTimeOffset at)
+    {
+        var (word, reason) = Of(answer);
+        return new PaymentAnswerRecord { PaymentId = paymentId, Answer = word, RejectionReason = reason, AnsweredAt = at, AnsweredBy = Of(answerer) };
+    }
+
     /// <summary>The answer a row holds. The database keeps the words, so another one is a fault and is not guessed at.</summary>
     public static PaymentAnswer AnswerOf(PaymentAnswerRecord row)
     {

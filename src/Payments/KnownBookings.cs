@@ -48,7 +48,7 @@ public sealed class KnownBookings(ModuleContexts<PaymentsDbContext> contexts) : 
 
     private static KnownBooking OfDebit(PaymentInstructionRecord record)
     {
-        var instruction = record.Content();
+        var instruction = record.Payment();
         return new KnownBooking(
             instruction.Account,
             Direction.Debit,

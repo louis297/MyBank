@@ -45,7 +45,7 @@ public sealed class KnownClearingBookingsTests : ClearingFixture
     public async Task Of_the_credit_that_sends_a_payment_back_it_knows_the_debit_and_the_reason()
     {
         var (paymentId, _, host) = await Sent();
-        var instruction = (await TheOne()).Record.Content();
+        var instruction = (await TheOne()).Record.Payment();
         await Return(NewRequest(), paymentId);
         var debit = Backend.Asked[0].Reference;
         var credit = BookingReference.Of((await Credit()).Booking.BookingReference);
