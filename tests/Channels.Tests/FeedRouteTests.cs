@@ -11,7 +11,7 @@ using static MyBank.Channels.Tests.Support.StoreFixture;
 
 namespace MyBank.Channels.Tests;
 
-/// <summary>CH3 R4, R5, R16, R17 and R25, and CH4 R46: the feed route in the frame, with a test database behind it.</summary>
+/// <summary>CH3 R4, R5, R16, R17 and R25, CH4 R46 and CH5 R32: the feed route in the frame, with a test database behind it.</summary>
 public class FeedRouteTests
 {
     [Test]
@@ -80,6 +80,41 @@ public class FeedRouteTests
         Assert.That(entries.SelectMany(entry => entry.Keys).Distinct(), Is.EquivalentTo(
             new[] { "entryId", "direction", "amount", "bookingDate", "valueDate", "kind", "returnOf", "endToEndId", "counterparty", "reference" }));
         Assert.That(body, Does.Not.Contain("null").And.Not.Contain("MB-"));
+    }
+
+    [Test]
+    public async Task Money_that_arrives_is_written_with_its_payer_and_a_payment_that_came_back_with_what_it_returns_and_why()
+    {
+        var database = await TestRun.SharedDatabase();
+        var feed = await ServedFeed.Empty(database.Channels);
+        using var payments = new PaymentsOfTest(database.Payments);
+        feed.Bookings = payments.Known;
+        var debit = await payments.Booked(feed.Account);
+        feed.Canned.Add(feed.Canned.MovementOf("1", Direction.Credit, 250m, booking: await payments.Inward(feed.Account)))
+            .Add(feed.Canned.MovementOf("2", Direction.Debit, 600m, booking: debit))
+            .Add(feed.Canned.MovementOf("3", Direction.Credit, 600m, booking: await payments.ComesBack(debit)))
+            .Undo("4", "2");
+        await feed.Run();
+        var ids = (await feed.Stored()).Select(entry => entry.EntryId).ToList();
+        await using var program = await Program(database.Channels, feed.Caller);
+
+        var body = await Page(program, feed.Account);
+
+        using var json = JsonDocument.Parse(body);
+        var entries = json.RootElement.GetProperty("entries").EnumerateArray()
+            .Select(entry => string.Join(' ', entry.EnumerateObject().Where(field => field.Name is not ("entryId" or "amount" or "bookingDate" or "valueDate" or "kind")).Select(field => $"{field.Name}={Text(field.Value)}")));
+        Assert.That(entries, Is.EqualTo(new[]
+        {
+            "direction=CRDT counterparty=(Aroha Ngāta, 12-3456-0123456-000) reference=INV 20417",
+            "direction=DBIT endToEndId=pay-1 counterparty=(Harbour Supplies Ltd, 06-0501-0987654-001) reference=Order 88",
+            $"direction=CRDT endToEndId=pay-1 counterparty=(Harbour Supplies Ltd, 06-0501-0987654-001) reference=Order 88 returnOf={ids[1]} returnReason=AC04",
+            $"direction=CRDT returnOf={ids[1]}",
+        }));
+        Assert.That(body, Does.Not.Contain("null").And.Not.Contain("MB-"));
+
+        static string Text(JsonElement value) => value.ValueKind == JsonValueKind.Object
+            ? $"({string.Join(", ", value.EnumerateObject().Select(member => member.Value.GetString()))})"
+            : value.GetString()!;
     }
 
     [Test]
