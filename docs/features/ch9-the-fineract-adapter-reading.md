@@ -1,6 +1,6 @@
 ---
 title: "CH9: The Fineract adapter: reading"
-status: draft
+status: accepted
 language: en
 created: 2026-12-22
 updated: 2026-12-22
