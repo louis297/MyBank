@@ -42,6 +42,7 @@ public static partial class FeedRoute
             ReadFeedOutcome.Page page => new ContractAnswer.Result(EntryPageBody.Of(page.Of, page.LastAgreedCheckAt)),
             ReadFeedOutcome.UnknownAccount => new ContractAnswer.Error(ErrorKind.UnknownAccount),
             ReadFeedOutcome.UnknownCursor => new ContractAnswer.Error(ErrorKind.UnknownCursor),
+            ReadFeedOutcome.Stopped => new ContractAnswer.Error(ErrorKind.FeedStopped),
             _ => throw new InvalidOperationException($"The feed was answered with {outcome.GetType().Name}."),
         };
     }

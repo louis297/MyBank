@@ -78,6 +78,13 @@ public sealed class FeedReading(ModuleContexts<ChannelsDbContext> contexts, ILog
             }
         }
 
+        // Below the limit a stopped feed is served as any other. At the limit an empty page would say that nothing is
+        // new, which nobody has checked (R22).
+        if (found.StoppedSince is not null && place.SequenceNumber == found.ServingLimit)
+        {
+            return new ReadFeedOutcome.Stopped();
+        }
+
         var entries = await context.StatementEntries.AsNoTracking()
             .Where(entry => entry.FeedId == found.FeedId && entry.SequenceNumber > place.SequenceNumber && entry.SequenceNumber <= found.ServingLimit)
             .OrderBy(entry => entry.SequenceNumber)
