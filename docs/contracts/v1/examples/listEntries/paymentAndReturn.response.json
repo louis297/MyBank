@@ -1,0 +1,62 @@
+{
+  "entries": [
+    {
+      "entryId": "1678360789cf84139e88815b3e10fd19",
+      "direction": "CRDT",
+      "amount": {
+        "amount": "250.00",
+        "currency": "NZD"
+      },
+      "bookingDate": "2026-12-07",
+      "valueDate": "2026-12-07",
+      "kind": "ordinary",
+      "counterparty": {
+        "name": "Aroha Ngāta",
+        "account": "12-3456-0123456-000"
+      },
+      "reference": "INV 20417"
+    },
+    {
+      "entryId": "3a3b35e28ce04b52238cc76bf947d8b0",
+      "direction": "DBIT",
+      "amount": {
+        "amount": "600.00",
+        "currency": "NZD"
+      },
+      "bookingDate": "2026-12-07",
+      "valueDate": "2026-12-07",
+      "kind": "ordinary",
+      "endToEndId": "5f0c2b9e7a4d4c1f8e3a6b7d9c0e1f2a",
+      "counterparty": {
+        "name": "Harbour Supplies Ltd",
+        "account": "06-0501-0987654-001"
+      },
+      "reference": "Order 88"
+    },
+    {
+      "entryId": "4fe425d6b235e7e3f72d03ca8d273654",
+      "direction": "CRDT",
+      "amount": {
+        "amount": "600.00",
+        "currency": "NZD"
+      },
+      "bookingDate": "2026-12-08",
+      "valueDate": "2026-12-08",
+      "kind": "ordinary",
+      "endToEndId": "5f0c2b9e7a4d4c1f8e3a6b7d9c0e1f2a",
+      "counterparty": {
+        "name": "Harbour Supplies Ltd",
+        "account": "06-0501-0987654-001"
+      },
+      "returnOf": "3a3b35e28ce04b52238cc76bf947d8b0",
+      "returnReason": "AC04"
+    }
+  ],
+  "cursor": "AQAAAAcAAAAAAAAARDRmZTQyNWQ2YjIzNWU3ZTNmNzJkMDNjYThkMjczNjU0",
+  "hasMore": false,
+  "statementBalance": {
+    "amount": "390009.25",
+    "currency": "NZD"
+  },
+  "checkedDateTime": "2026-12-22T03:14:15Z"
+}
