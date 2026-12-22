@@ -200,7 +200,7 @@ public class IntakeWorkerTests
             builder.Services.AddSingleton<TimeProvider>(time);
             builder.Services.AddHealthChecks();
             builder.Services.AddChannelsStore(builder.Configuration);
-            builder.Services.AddChannelsIntake(builder.Configuration, backend);
+            builder.Services.AddChannelsIntake(builder.Configuration, backend is null ? null : _ => backend);
             var host = builder.Build();
             await host.StartAsync();
             return new WorkerHost(host, time, logs);
