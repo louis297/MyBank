@@ -8,6 +8,7 @@ namespace MyBank.Backends.Fineract;
 /// <summary>
 /// What one entry of Fineract's journal becomes on the port (CH9 R15 to R19). It is given the entry and gives an item
 /// back, and reaches nothing: an item is made from one journal entry and from nothing else.
+/// A booking reference is not in the entry, and is added to the item after (CH4 R40).
 /// </summary>
 internal static class JournalItem
 {
@@ -47,6 +48,13 @@ internal static class JournalItem
             ? Movement.Of(transaction, read.Side, read.Amount, read.SubmittedOn, read.TransactionDate, kind)
             : Undoing.Of(own, transaction, read.SubmittedOn, read.TransactionDate);
     }
+
+    /// <summary>
+    /// The id of the transaction of a deposit or of a withdrawal, which are the ones a booking makes, and null for
+    /// interest and for tax, which Fineract makes itself (CH4 R40).
+    /// </summary>
+    public static long? BookedTransaction(Movement movement) =>
+        movement.Kind == MovementKind.Ordinary ? long.Parse(movement.Source.Id.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture) : null;
 
     /// <summary>What makes the entry unreadable (R19), or null, with what was read of it.</summary>
     private static string? Wrong(JsonElement entry, out ReadEntry? read)
