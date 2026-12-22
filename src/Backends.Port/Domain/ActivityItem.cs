@@ -34,6 +34,7 @@ public sealed record Movement : ActivityItem
         BookingDate = bookingDate;
         ValueDate = valueDate;
         Kind = kind;
+        BookingReference = bookingReference;
     }
 
     public override SourceReference Source { get; }

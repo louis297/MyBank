@@ -30,6 +30,8 @@ public sealed record BookingRequest
         ArgumentNullException.ThrowIfNull(account);
         ArgumentNullException.ThrowIfNull(amount);
         ArgumentNullException.ThrowIfNull(reference);
-        return new BookingRequest(account, direction, amount, reference);
+        return amount > Money.Zero(amount.Currency)
+            ? new BookingRequest(account, direction, amount, reference)
+            : throw new ArgumentException("The amount of a booking is above zero.", nameof(amount));
     }
 }
