@@ -4,6 +4,7 @@ using Microsoft.Extensions.Time.Testing;
 using MyBank.Backends.Port.Domain;
 using MyBank.Channels.Intake;
 using MyBank.Channels.Tests.Support;
+using MyBank.Payments;
 using MyBank.Primitives;
 using MyBank.Testing;
 using static MyBank.Channels.Tests.Support.StoreFixture;
@@ -132,7 +133,7 @@ public class IntakePageTests
         Assert.That(await Entries(database.Channels, otherFeed), Is.Empty);
     }
 
-    internal static Task<RunEnd> Run(string connectionString, CannedBackend backend, int feedId, Func<string>? ids = null, TimeProvider? time = null) =>
-        new IntakeRun(Contexts(connectionString), backend, new NoBookings(), time ?? new FakeTimeProvider(Now), NullLogger<IntakeRun>.Instance, Alerts.Quiet(), ids)
+    internal static Task<RunEnd> Run(string connectionString, CannedBackend backend, int feedId, Func<string>? ids = null, TimeProvider? time = null, IKnownBookings? bookings = null) =>
+        new IntakeRun(Contexts(connectionString), backend, bookings ?? new NoBookings(), time ?? new FakeTimeProvider(Now), NullLogger<IntakeRun>.Instance, Alerts.Quiet(), ids)
             .Run(feedId, CancellationToken.None);
 }

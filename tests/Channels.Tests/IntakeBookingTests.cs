@@ -1,15 +1,10 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using MyBank.Backends.Port.Domain;
 using MyBank.Channels.Intake;
 using MyBank.Channels.Store;
 using MyBank.Channels.Tests.Support;
-using MyBank.Payments;
-using MyBank.Payments.Domain;
-using MyBank.Payments.Store;
-using MyBank.Payments.Tests.Support;
 using MyBank.Primitives;
 using MyBank.Testing;
 using static MyBank.Channels.Tests.Support.StoreFixture;
@@ -26,22 +21,21 @@ public sealed class IntakeBookingTests : IDisposable
     private static readonly BookingReference Nobodys = BookingReference.Of(BookingReference.Prefix + new string('0', BookingReference.Digits));
 
     private readonly CannedBackend _backend = new();
-    private readonly CannedBookingBackend _booking = new();
-    private readonly AnsweredMeter _meter = new();
     private readonly ListLogger<IntakeRun> _log = new();
     private string _channels = string.Empty;
-    private string _payments = string.Empty;
     private string _account = string.Empty;
     private int _feedId;
+    private PaymentsOfTest _payments = null!;
     private WatchedBookings _bookings = null!;
 
     [SetUp]
     public async Task StartAFeed()
     {
         var database = await TestRun.SharedDatabase();
-        (_channels, _payments) = (database.Channels, database.Payments);
+        _channels = database.Channels;
+        _payments = new PaymentsOfTest(database.Payments);
         (_account, _feedId) = await StartedFeed(_channels);
-        _bookings = new WatchedBookings(new KnownBookings(PaymentsStore.Contexts(_payments)));
+        _bookings = new WatchedBookings(_payments.Known);
         _backend.Account(_account);
     }
 
@@ -51,15 +45,15 @@ public sealed class IntakeBookingTests : IDisposable
         await Invariants.Hold(_channels, _feedId);
         foreach (var entry in (await Entries(_channels, _feedId)).Where(entry => entry.BookingReference is not null))
         {
-            var known = (await new KnownBookings(PaymentsStore.Contexts(_payments)).Of([BookingReference.Of(entry.BookingReference!)], CancellationToken.None)).Single();
+            var known = (await _payments.Known.Of([BookingReference.Of(entry.BookingReference!)], CancellationToken.None)).Single();
             Assert.That(
                 (known?.Account.Text, known?.Direction, known?.Amount, known?.EndToEndId, known?.Counterparty.Name, known?.Counterparty.Account, known?.Reference),
-                Is.EqualTo((_account, MyBank.Channels.Store.StoreWords.DirectionOf(entry.Direction), entry.Amount, entry.EndToEndId, entry.CounterpartyName, entry.CounterpartyAccount, entry.Reference)),
+                Is.EqualTo((_account, StoreWords.DirectionOf(entry.Direction), entry.Amount, entry.EndToEndId, entry.CounterpartyName, entry.CounterpartyAccount, entry.Reference)),
                 "an entry says of its booking what the payments module says");
         }
     }
 
-    public void Dispose() => _meter.Dispose();
+    public void Dispose() => _payments?.Dispose();
 
     [Test]
     public async Task A_movement_with_a_booking_reference_gets_the_details_and_one_with_none_gets_none()
@@ -251,19 +245,9 @@ public sealed class IntakeBookingTests : IDisposable
         }
     }
 
-    /// <summary>An instruction for 600.00 that the payments module has taken, on the feed's account unless the test says another. Gives back the reference of its booking.</summary>
-    private async Task<BookingReference> Booked(string instructionId = "pay-1", string? reference = "Order 88", string? account = null)
-    {
-        var contexts = PaymentsStore.Contexts(_payments);
-        var time = new FakeTimeProvider(Now);
-        var answering = new Answering(contexts, _booking, time, _meter.Factory, NullLogger<Answering>.Instance);
-        var instruction = new PaymentInstruction(
-            CustomerId(), instructionId, AccountNumber.Of(account ?? _account), Money.Of(600m, Currency.FromCode("NZD")), new Payee("Harbour Supplies Ltd", "06-0501-0987654-001"), reference);
-        Assert.That(
-            await new InstructionTaking(contexts, answering, time, NullLogger<InstructionTaking>.Instance).Take(instruction, CancellationToken.None),
-            Is.InstanceOf<TakingOutcome.Answered>());
-        return _booking.Asked[^1].Reference;
-    }
+    /// <summary>The reference of the booking of a new instruction, on the feed's account unless the test says another.</summary>
+    private Task<BookingReference> Booked(string instructionId = "pay-1", string? reference = "Order 88", string? account = null) =>
+        _payments.Booked(account ?? _account, instructionId, reference);
 
     /// <summary>A run stops the feed at the item, for the reason. Nothing of its page is taken in, and the position does not move.</summary>
     private async Task AssertStops(string reason, string item, int entries)
