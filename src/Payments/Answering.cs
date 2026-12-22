@@ -1,6 +1,8 @@
 using System.Diagnostics.Metrics;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MyBank.Backends.Port;
+using MyBank.Backends.Port.Domain;
 using MyBank.Payments.Domain;
 using MyBank.Payments.Store;
 using MyBank.Platform;
@@ -17,23 +19,131 @@ public enum Answerer
     Completion,
 }
 
-/// <summary>Brings an instruction to its answer (CH4 R20 and R21).</summary>
-public sealed class Answering(
-    ModuleContexts<PaymentsDbContext> contexts, IBackendBooking? backend, TimeProvider time, IMeterFactory meters, ILogger<Answering> logger)
+/// <summary>
+/// Brings an instruction to its answer (CH4 R20 and R21), for a request and for completion alike. One is at work on an
+/// instruction at a time, under a lock that the session owns; the backend is asked with no transaction open; and the
+/// answer is in the store before anybody is given it.
+/// </summary>
+public sealed class Answering
 {
     public const string MeterName = "MyBank.Payments";
     public const string AnsweredCounter = "mybank.payments.instructions.answered";
 
+    private readonly ModuleContexts<PaymentsDbContext> _contexts;
+    private readonly IBackendBooking? _backend;
+    private readonly TimeProvider _time;
+    private readonly Counter<long> _answered;
+    private readonly ILogger<Answering> _logger;
+
+    /// <param name="contexts">The contexts of the payments module's store.</param>
+    /// <param name="backend">The booking side of the backend, or null when the host has none (R48).</param>
+    /// <param name="time">The clock of the times that are written.</param>
+    /// <param name="meters">Makes the meter of the counter of R25.</param>
+    /// <param name="logger">The log.</param>
+    public Answering(
+        ModuleContexts<PaymentsDbContext> contexts, IBackendBooking? backend, TimeProvider time, IMeterFactory meters, ILogger<Answering> logger)
+    {
+        ArgumentNullException.ThrowIfNull(meters);
+        _contexts = contexts;
+        _backend = backend;
+        _time = time;
+        _answered = meters.Create(MeterName).CreateCounter<long>(AnsweredCounter, description: "Payment instructions that were given their answer.");
+        _logger = logger;
+    }
+
     /// <summary>Whether there is a backend to ask (R48).</summary>
-    public bool HasBackend => backend is not null;
+    public bool HasBackend => _backend is not null;
 
     /// <summary>The name of the instruction lock (R20).</summary>
     public static string LockName(string paymentId) => "MyBank.Payments." + paymentId;
 
-    /// <summary>The answer of the instruction, or null for "try again later".</summary>
-    public Task<PaymentAnswer?> Answer(string paymentId, Answerer answerer, CancellationToken cancellationToken)
+    /// <summary>
+    /// The answer of the instruction: the one the store holds, or the one the backend now leads to. Null for "try again
+    /// later": another is at work on the instruction, or the backend gave no answer.
+    /// </summary>
+    public async Task<PaymentAnswer?> Answer(string paymentId, Answerer answerer, CancellationToken cancellationToken)
     {
-        _ = (contexts, time, meters, logger);
-        return Task.FromResult<PaymentAnswer?>(null);
+        if (_backend is null)
+        {
+            return null;
+        }
+
+        await using var connection = await _contexts.OpenConnection(cancellationToken);
+        await using var held = await SessionLock.TryTake(connection, LockName(paymentId), cancellationToken);
+        return held is null ? null : await AnswerLocked(_contexts.On(connection), _backend, paymentId, answerer, cancellationToken);
+    }
+
+    private async Task<PaymentAnswer?> AnswerLocked(
+        ModuleContexts<PaymentsDbContext> contexts, IBackendBooking backend, string paymentId, Answerer answerer, CancellationToken cancellationToken)
+    {
+        BookingRequest booking;
+        await using (var context = contexts.Create())
+        {
+            if (await context.Answers.AsNoTracking().SingleOrDefaultAsync(row => row.PaymentId == paymentId, cancellationToken) is { } there)
+            {
+                return StoreWords.AnswerOf(there);
+            }
+
+            var instruction = await context.Instructions.AsNoTracking().SingleAsync(row => row.PaymentId == paymentId, cancellationToken);
+            var debit = StoreWords.Of(Direction.Debit);
+            var row = await context.Bookings.AsNoTracking().SingleAsync(row => row.PaymentId == paymentId && row.Direction == debit, cancellationToken);
+            booking = BookingRequest.Of(
+                AccountNumber.Of(instruction.AccountNumber), Direction.Debit, instruction.Amount, BookingReference.Of(row.BookingReference));
+        }
+
+        switch (await backend.Book(booking, cancellationToken))
+        {
+            case BookingAnswer.Booked:
+                return await Write(contexts, paymentId, new PaymentAnswer.Accepted(), answerer, cancellationToken);
+
+            case BookingAnswer.Refused refused:
+                return await Write(contexts, paymentId, new PaymentAnswer.Rejected(RejectionReason.CodeOf(refused.Reason)), answerer, cancellationToken);
+
+            case BookingAnswer.TryAgainLater later:
+                _logger.LogWarning("The payment {PaymentId} has no answer yet: {Reason}.", paymentId, later.Reason);
+                return null;
+
+            case var other:
+                throw new InvalidOperationException($"The port gave an answer of the kind {other.GetType().Name}.");
+        }
+    }
+
+    /// <summary>
+    /// Writes the answer and the state in one transaction, and gives the answer once that has committed. The key of the
+    /// answer lets the database refuse a second one (R28).
+    /// </summary>
+    private async Task<PaymentAnswer?> Write(
+        ModuleContexts<PaymentsDbContext> contexts, string paymentId, PaymentAnswer answer, Answerer answerer, CancellationToken cancellationToken)
+    {
+        var (word, reason) = StoreWords.Of(answer);
+        var writer = StoreWords.Of(answerer);
+        var outcome = await contexts.Run(
+            async (context, token) =>
+            {
+                var now = _time.GetUtcNow();
+                context.Answers.Add(new PaymentAnswerRecord
+                {
+                    PaymentId = paymentId,
+                    Answer = word,
+                    RejectionReason = reason,
+                    AnsweredAt = now,
+                    AnsweredBy = writer,
+                });
+                var state = await context.States.SingleAsync(row => row.PaymentId == paymentId, token);
+                (state.State, state.Since) = (word, now);
+                await context.SaveChangesAsync(token);
+                return answer;
+            },
+            cancellationToken);
+        if (outcome is not UseCaseOutcome<PaymentAnswer>.Done)
+        {
+            _logger.LogWarning("The payment {PaymentId} has no answer yet: the store did not grant its locks three times.", paymentId);
+            return null;
+        }
+
+        _answered.Add(1, new("answer", word), new("writer", writer));
+        _logger.LogInformation(
+            "The payment {PaymentId} is {Answer}{Reason}, written by {Writer}.", paymentId, word, reason is null ? string.Empty : $" with {reason}", writer);
+        return answer;
     }
 }

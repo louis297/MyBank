@@ -27,7 +27,8 @@ public abstract record TakingOutcome
 
 /// <summary>
 /// The use case that takes a payment instruction (CH4 R17 to R22). It records the instruction before anything else, and
-/// goes on from the record: of one corporate customer and one instruction id there is one, however often it is sent.
+/// goes on from the record: of one corporate customer and one instruction id there is one, however often it is sent. A
+/// stop at any place leaves nothing half done: the next request, or completion, goes on from what the store holds.
 /// </summary>
 public sealed class InstructionTaking(ModuleContexts<PaymentsDbContext> contexts, Answering answering, TimeProvider time, ILogger<InstructionTaking> logger)
 {
@@ -37,6 +38,12 @@ public sealed class InstructionTaking(ModuleContexts<PaymentsDbContext> contexts
     public async Task<TakingOutcome> Take(PaymentInstruction instruction, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(instruction);
+        if (!answering.HasBackend)
+        {
+            // Nobody could bring it to an answer, so nothing is recorded (R21, R48).
+            return new TakingOutcome.TryAgainLater();
+        }
+
         if (await Recorded(instruction, cancellationToken) is not { } record)
         {
             logger.LogWarning(

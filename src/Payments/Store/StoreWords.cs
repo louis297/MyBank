@@ -12,6 +12,16 @@ public static class StoreWords
 
     public static string Of(Direction direction) => direction == Direction.Credit ? "credit" : "debit";
 
+    public static string Of(Answerer answerer) => answerer == Answerer.Request ? "request" : "completion";
+
+    /// <summary>The word of an answer, and its reason when it is a rejection.</summary>
+    public static (string Word, string? Reason) Of(PaymentAnswer answer) => answer switch
+    {
+        PaymentAnswer.Accepted => (Accepted, null),
+        PaymentAnswer.Rejected rejected => (Rejected, rejected.Reason),
+        _ => throw new InvalidOperationException("An answer is accepted or rejected."),
+    };
+
     /// <summary>The answer a row holds. The database keeps the words, so another one is a fault and is not guessed at.</summary>
     public static PaymentAnswer AnswerOf(PaymentAnswerRecord row)
     {

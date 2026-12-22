@@ -6,5 +6,9 @@ namespace MyBank.Payments.Domain;
 public static class RejectionReason
 {
     /// <summary>The code of a reason for which a backend refuses a booking.</summary>
-    public static string CodeOf(RefusalReason reason) => string.Empty;
+    public static string CodeOf(RefusalReason reason) => reason switch
+    {
+        RefusalReason.InsufficientFunds => "AM04",
+        _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "The bank has no code for this reason."),
+    };
 }
