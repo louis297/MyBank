@@ -36,7 +36,7 @@ public static class Waiting
     /// Sends an instruction again, with a short pause, for as long as the bank answers unavailable: another may be at work
     /// on it (CH4 R20). Gives back what the last sending got.
     /// </summary>
-    public static async Task<Sent> SendUntilAnswered(this ReferenceConsumer consumer, ConsumerInstruction instruction)
+    public static async Task<Sent> SendUntilAnswered(this ReferenceConsumer consumer, ConsumerSending instruction)
     {
         var clock = Stopwatch.StartNew();
         while (true)

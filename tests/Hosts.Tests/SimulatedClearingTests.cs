@@ -92,6 +92,44 @@ public sealed class SimulatedClearingTests
     }
 
     [Test]
+    public async Task A_return_instruction_is_debited_in_Fineract_and_shows_in_the_feed_with_no_window()
+    {
+        await using var database = await WithAccount();
+        await using var standIn = await Variables.StartStandIn();
+        var account = standIn.AddAccount(Number, standIn.AddProduct("CNZD", "NZD", 2, controlAccountId: 3));
+        var operatorPort = HostProcess.FreeLoopbackPort();
+        await using var api = StartApi(Variables.Of(database).WithFineract(standIn), operatorPort);
+        await using var worker = StartWorker(Variables.Of(database).WithFineract(standIn));
+        Assert.That(await api.WaitUntilAlive() && await worker.WaitUntilAlive(), Is.True, api.Output + worker.Output);
+        using var listener = OperatorListenerTests.Client(operatorPort, OperatorSecret);
+        await RecallOfAnArrived(listener, worker);
+        var credit = (await Entries(api, 1))[0].GetProperty("entryId").GetString()!;
+
+        Assert.That(await SendBack(api, credit), Does.Contain("\"answer\":\"accepted\""), api.Output);
+
+        var withdrawal = account.Transactions[^1];
+        Assert.That((account.Transactions.Count, withdrawal.Amount), Is.EqualTo((2, 250m)));
+        Assert.That(withdrawal.ExternalId, Does.Match("^MB-[0-9a-f]{32}$"));
+        var debit = (await Entries(api, 2))[1];
+        Assert.That(
+            (debit.GetProperty("direction").GetString(), debit.GetProperty("returnOf").GetString(), debit.GetProperty("returnReason").GetString(), debit.GetProperty("endToEndId").GetString()),
+            Is.EqualTo(("DBIT", credit, "MS02", "ret-1")));
+        Assert.That(api.Output + worker.Output, Does.Not.Contain("Aroha").And.Not.Contain("INV 20417").And.Not.Contain(Secret));
+    }
+
+    [Test]
+    public async Task With_no_backend_bank_api_takes_no_return_instruction_and_records_none()
+    {
+        await using var database = await WithAccount();
+        await using var api = StartApi(Variables.Of(database), HostProcess.FreeLoopbackPort());
+        Assert.That(await api.WaitUntilAlive(), Is.True, api.Output);
+
+        Assert.That(await SendBack(api, new string('0', 32)), Does.Contain("\"kind\":\"unavailable\""), api.Output);
+
+        Assert.That(await Payments.Ids(database), Is.Empty);
+    }
+
+    [Test]
     public async Task A_recall_that_Fineract_did_not_answer_is_finished_by_bank_worker()
     {
         await using var database = await WithAccount();
@@ -150,6 +188,15 @@ public sealed class SimulatedClearingTests
     {
         using var answer = JsonDocument.Parse(await Ask(listener, "inward-payments", Injection));
         return answer.RootElement.GetProperty("inwardPaymentId").GetString()!;
+    }
+
+    /// <summary>Sends the return instruction ret-1 for an entry of the account, and gives back the body of the answer.</summary>
+    private static async Task<string> SendBack(HostProcess api, string returnOf)
+    {
+        api.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Secret);
+        using var content = new StringContent($$"""{ "instructionId": "ret-1", "returnOf": "{{returnOf}}" }""", Encoding.UTF8, "application/json");
+        using var response = await api.Client.PostAsync($"/v1/accounts/{Number}/return-instructions", content);
+        return await response.Content.ReadAsStringAsync();
     }
 
     private static string Recall(string inwardPaymentId) => $$"""{ "requestId": "recall-1", "inwardPaymentId": "{{inwardPaymentId}}" }""";

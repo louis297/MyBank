@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using MyBank.Hosts.Tests.Support;
 using MyBank.Testing;
 
@@ -30,6 +31,9 @@ public sealed class BankUnderTest : IAsyncDisposable
 
     /// <summary>The operationId of the payment route.</summary>
     public const string SendPaymentInstruction = "sendPaymentInstruction";
+
+    /// <summary>The operationId of the return route.</summary>
+    public const string SendReturnInstruction = "sendReturnInstruction";
 
     /// <summary>The account of every payer.</summary>
     public const string PayerAccount = "12-3456-0123456-000";
@@ -157,16 +161,21 @@ public sealed class BankUnderTest : IAsyncDisposable
     /// Injects an inward payment for an account, as an operator does (CH5 R35), and gives back its inward payment id. The
     /// request id is a new one when none is given.
     /// </summary>
-    public async Task<string> Inject(ITestAccount account, string amount = "250.00", string payer = "Aroha Ngāta", string? requestId = null)
+    public async Task<string> Inject(ITestAccount account, string amount = "250.00", string payer = "Aroha Ngāta", string? requestId = null, string? reference = "INV 20417")
     {
-        var body = await AskOperator("payments/inward-payments", new
+        var injection = new JsonObject
         {
-            requestId = requestId ?? Guid.NewGuid().ToString("N"),
-            accountNumber = account.Number,
-            amount = new { amount, currency = account.Currency },
-            payer = new { name = payer, account = PayerAccount },
-            reference = "INV 20417",
-        });
+            ["requestId"] = requestId ?? Guid.NewGuid().ToString("N"),
+            ["accountNumber"] = account.Number,
+            ["amount"] = new JsonObject { ["amount"] = amount, ["currency"] = account.Currency },
+            ["payer"] = new JsonObject { ["name"] = payer, ["account"] = PayerAccount },
+        };
+        if (reference is not null)
+        {
+            injection["reference"] = reference;
+        }
+
+        var body = await AskOperator("payments/inward-payments", injection);
         Assert.That(body.GetProperty("outcome").GetString(), Is.EqualTo("recorded"));
         var id = body.GetProperty("inwardPaymentId").GetString()!;
         _inwardPaymentIds.TryAdd(id, true);
@@ -177,7 +186,18 @@ public sealed class BankUnderTest : IAsyncDisposable
     public async Task<string> ComesBack(string paymentId, string reason = "AC04")
     {
         var body = await AskOperator("payments/returned-outward-payments", new { requestId = Guid.NewGuid().ToString("N"), paymentId, returnReason = reason });
-        return body.GetProperty("outcome").GetString() + (body.TryGetProperty("state", out var state) ? $" {state.GetString()}" : "");
+        return OutcomeOf(body);
+    }
+
+    /// <summary>
+    /// Recalls an inward payment, as an operator does (CH6 R37), and gives back the outcome, with the state when there is one, or
+    /// the kind of the error. The request id is a new one when none is given.
+    /// </summary>
+    public async Task<string> Recall(string inwardPaymentId, string? requestId = null)
+    {
+        using var response = await _operator!.PostAsJsonAsync("/operator/payments/recalls", new { requestId = requestId ?? Guid.NewGuid().ToString("N"), inwardPaymentId });
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return response.StatusCode == HttpStatusCode.OK ? OutcomeOf(json.RootElement) : json.RootElement.GetProperty("kind").GetString()!;
     }
 
     /// <summary>Asks for a settlement window, and gives back its number.</summary>
@@ -230,7 +250,7 @@ public sealed class BankUnderTest : IAsyncDisposable
 
     /// <summary>A reference consumer of an account, with a credential.</summary>
     public ReferenceConsumer Consumer(string account, string credential = First) => new(
-        request => Send(credential, request, request.Method == HttpMethod.Post ? SendPaymentInstruction : ListEntries), account, Ids);
+        request => Send(credential, request, OperationOf(request)), account, Ids);
 
     /// <summary>
     /// Sends a request with one of the credentials, and passes the response through the check (CH1 R27, CH3 R33). The
@@ -296,6 +316,15 @@ public sealed class BankUnderTest : IAsyncDisposable
         using var json = JsonDocument.Parse(text);
         return json.RootElement.Clone();
     }
+
+    private static string OutcomeOf(JsonElement body) =>
+        body.GetProperty("outcome").GetString() + (body.TryGetProperty("state", out var state) ? $" {state.GetString()}" : "");
+
+    /// <summary>The operationId of a request of the reference consumer.</summary>
+    private static string OperationOf(HttpRequestMessage request) =>
+        request.Method != HttpMethod.Post ? ListEntries
+        : request.RequestUri!.OriginalString.EndsWith("/return-instructions", StringComparison.Ordinal) ? SendReturnInstruction
+        : SendPaymentInstruction;
 
     /// <summary>What both hosts are given.</summary>
     private Dictionary<string, string> Variables() => new(Backend.Settings)
