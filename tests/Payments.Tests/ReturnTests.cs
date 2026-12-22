@@ -25,6 +25,8 @@ public sealed class ReturnReasonTests
         Assert.That(reason!.Code, Is.EqualTo(code));
     }
 
+    [TestCase("MS02", Description = "The bank gives it itself, for what a return instruction sent back (CH6 R6)")]
+    [TestCase("FOCR", Description = "The bank gives it itself, for what was recalled (CH6 R6)")]
     [TestCase("AM04")]
     [TestCase("ac04")]
     [TestCase("AC4")]
