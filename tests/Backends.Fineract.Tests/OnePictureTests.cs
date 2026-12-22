@@ -9,7 +9,7 @@ namespace MyBank.Backends.Fineract.Tests;
 public sealed class OnePictureTests : AdapterFixture
 {
     [Test]
-    public async Task Quiet_it_reads_the_account_the_product_the_journal_the_account_and_the_end_of_the_journal()
+    public async Task Quiet_it_reads_the_account_the_product_the_journal_the_account_the_end_of_the_journal_and_the_transactions()
     {
         var bank = await OpenBank();
         Deposits(bank, 3);
@@ -24,6 +24,9 @@ public sealed class OnePictureTests : AdapterFixture
             "/journalentries?savingsId=1&glAccountId=3&orderBy=id&sortOrder=ASC&offset=0&limit=200&transactionDetails=true",
             "/savingsaccounts/external-id/99-0001-0000002-000",
             "/journalentries?savingsId=1&glAccountId=3&orderBy=id&sortOrder=ASC&offset=2&limit=2",
+            "/savingsaccounts/1/transactions/1",
+            "/savingsaccounts/1/transactions/2",
+            "/savingsaccounts/1/transactions/3",
         }));
     }
 
@@ -46,7 +49,7 @@ public sealed class OnePictureTests : AdapterFixture
         Deposits(bank, 200);
 
         Assert.That((await bank.OnePage()).IsLast, Is.False);
-        Assert.That(bank.StandIn.Requests, Has.Count.EqualTo(3));
+        Assert.That(bank.StandIn.Requests.Count(request => !Bank.IsTransaction(request)), Is.EqualTo(3));
     }
 
     [Test]

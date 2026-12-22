@@ -82,6 +82,10 @@ internal sealed class FineractReads(FineractClient client)
     /// <summary>Whether the refusal of <see cref="Booked"/> says that no transaction has the reference.</summary>
     public static bool IsNoSuchReference(FineractResponse.Refusal refusal) => refusal.Code == NoSuchThing && refusal.EntryCodes.Contains(NoSuchReference);
 
+    /// <summary>The booking reference that the account's transaction was sent with, or none (CH4 R40).</summary>
+    public Task<BookingReference?> BookingReference(FineractAccount account, long transaction, CancellationToken cancellationToken) =>
+        Task.FromResult<BookingReference?>(null);
+
     /// <summary>The first entry of a list whose member has the text, or null when there is none.</summary>
     private static JsonElement? Entry(FineractResponse.Answer answer, string member, string text)
     {

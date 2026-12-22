@@ -6,7 +6,7 @@ namespace MyBank.Backends.Fineract.Tests.Support;
 /// <summary>A stand-in with one account, and the adapter in front of it.</summary>
 internal sealed record Bank(StandIn StandIn, StandInAccount Account, FineractBackend Backend)
 {
-    public static bool IsAccount(StandInRequest request) => request.Path.StartsWith("/savingsaccounts/", StringComparison.Ordinal);
+    public static bool IsAccount(StandInRequest request) => request.Path.Split('/') is ["", "savingsaccounts", "external-id", _];
 
     public static bool IsProduct(StandInRequest request) => request.Path.StartsWith("/savingsproducts/", StringComparison.Ordinal);
 
@@ -17,6 +17,11 @@ internal sealed record Bank(StandIn StandIn, StandInAccount Account, FineractBac
 
     /// <summary>One of the two writes of a booking (CH4 R38).</summary>
     public static bool IsWrite(StandInRequest request) => request.Method == "POST";
+
+    /// <summary>The read of one transaction by its id, for its booking reference (CH4 R40).</summary>
+    public static bool IsTransaction(StandInRequest request) => request.Method == "GET" && IsTransactionPath(request.Path.Split('/'));
+
+    private static bool IsTransactionPath(string[] parts) => parts is ["", "savingsaccounts", _, "transactions", _];
 
     /// <summary>The look for a booking reference (CH4 R36).</summary>
     public static bool IsBookingLook(StandInRequest request) => request.Path.Contains("/transactions/external-id/", StringComparison.Ordinal);
