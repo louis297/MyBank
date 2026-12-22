@@ -24,3 +24,6 @@ CREATE TABLE channels.CorporateCustomerAccount
 );
 
 ALTER TABLE channels.Feed ADD LastAgreedCheckAt datetimeoffset NULL;
+
+DENY UPDATE, DELETE ON channels.CorporateCustomer TO channels_module;
+DENY UPDATE, DELETE ON channels.CorporateCustomerAccount TO channels_module;

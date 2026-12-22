@@ -38,6 +38,8 @@ public sealed class MadeUpFeed
 
     public string? StopItemId { get; set; }
 
+    public DateTimeOffset? LastAgreedCheckAt { get; set; }
+
     public int Missing { get; set; }
 }
 
