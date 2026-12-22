@@ -87,7 +87,7 @@ public sealed class FrameProgram : IAsyncDisposable
     public static Task<FrameProgram> Start(IReadOnlyDictionary<string, string?>? configuration = null) =>
         Start(Routes, configuration ?? Credentials(("local", Secret)));
 
-    public static async Task<FrameProgram> Start(Func<Calls, IReadOnlyList<ContractRoute>> made, IReadOnlyDictionary<string, string?> configuration)
+    public static async Task<FrameProgram> Start(Func<Calls, IReadOnlyList<ContractRoute>> made, IReadOnlyDictionary<string, string?> configuration, Action<WebApplicationBuilder>? more = null)
     {
         var calls = new Calls();
         var routes = made(calls);
@@ -99,6 +99,7 @@ public sealed class FrameProgram : IAsyncDisposable
 
         builder.AddServiceDefaults("test-host");
         builder.AddChannels(routes);
+        more?.Invoke(builder);
 
         var app = builder.Build();
         FrameProgram? program = null;
