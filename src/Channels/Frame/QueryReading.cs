@@ -36,5 +36,6 @@ internal static class QueryReading
         return new Reading(parameters, null);
     }
 
-    private static string Shown(string name) => $"'{string.Concat(name.EnumerateRunes().Take(NameShown))}'";
+    /// <summary>A name that a client sent, as a detail shows it.</summary>
+    public static string Shown(string name) => $"'{string.Concat(name.EnumerateRunes().Take(NameShown))}'";
 }

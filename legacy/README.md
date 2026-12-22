@@ -58,7 +58,7 @@ The compose file, [`compose.yaml`](compose.yaml), is started by the tooling and 
 
 ## Beside the bank
 
-The bank can run with this Fineract as its backend: `dotnet run --project src/AppHost -- --fineract`, which the [README of the repository](../README.md) describes. The bank only reads it, so a baseline stays the baseline. From CH4 on the bank also writes to it, and that legacy bank is then no longer the baseline. Nothing in the tooling enforces this table:
+The bank can run with this Fineract as its backend: `dotnet run --project src/AppHost -- --fineract`, which the [README of the repository](../README.md) describes. For as long as no client sends the bank a payment instruction, the bank only reads it, and a baseline stays the baseline. From the first accepted instruction on the bank has written to it, and that legacy bank is no longer the baseline. Nothing in the tooling enforces this table:
 
 | Verb | While the bank only reads | Once the bank has written |
 |---|---|---|
@@ -69,6 +69,17 @@ The bank can run with this Fineract as its backend: `dotnet run --project src/Ap
 | The behaviour checks | They write, and leave a bank that is not the baseline. | The same. |
 | `rebuild`, `restore`, `remove` | Reset the bank's database afterwards, by starting the AppHost with `--reset`: it holds ids of the Fineract that is gone. | The same. |
 | `backup` | As ever. | As ever. It is a backup of that bank, and not of the baseline. |
+
+A booking of the bank is a withdrawal or a deposit whose external id begins with `MB-`. The generator's begin with `GEN-`. Fineract's search shows them, here the newest transactions of one account first:
+
+```sh
+curl -s -u "mifos:$(jq -r .api "${XDG_CONFIG_HOME:-$HOME/.config}/mybank-legacy/passwords.json")" \
+  -H 'Fineract-Platform-TenantId: default' \
+  'http://127.0.0.1:14480/fineract-provider/api/v1/savingsaccounts/external-id/99-0001-0000002-000/transactions/search?offset=0&limit=20&orderBy=id&sortOrder=DESC' \
+  | jq '.content[] | {id, type: .transactionType.value, amount, date, externalId, reversed}'
+```
+
+The bank's own legacy-bank checks write too when `MYBANK_TEST_FINERACT_WRITES` holds `yes`: they book on `99-0001-0000002-000`, under references of their own that no bank knows, and leave the account's balance as it was. Run them with no bank running beside this Fineract. After them, as after a bank that has paid, the legacy bank is not the baseline. The way back is `restore` from a backup of the baseline, or `rebuild`, and then a reset of the bank's database, by starting the AppHost with `--reset`.
 
 ## Fineract
 
@@ -279,4 +290,4 @@ dotnet run --project legacy/src/Tooling -- restore ~/mybank-backups/baseline
 
 A failing check says that a rule of LG6 is wrong or that Fineract has changed: the rule is corrected, and every spec that cites it is read again. When the pinned images change, run `rebuild`, the live checks, and then the behaviour checks, before anything else is built on the new Fineract.
 
-On the machine LG6 was built on, the first 68 behaviour checks, which open about 70 accounts, took about two and a half minutes on a baseline, and 2 minutes 19 seconds for a second run on the same Fineract. The 72 there are now took 2 minutes 37 seconds on a Fineract that earlier runs had written to. Most checks take one to three seconds.
+On the machine LG6 was built on, the first 68 behaviour checks, which open about 70 accounts, took about two and a half minutes on a baseline, and 2 minutes 19 seconds for a second run on the same Fineract. Later runs took 2 minutes 37 seconds for 72 checks and 2 minutes 42 seconds for the 73 there are now, both on a Fineract that earlier runs had written to. Most checks take one to three seconds.

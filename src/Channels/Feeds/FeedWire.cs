@@ -28,7 +28,7 @@ internal sealed record EntryPageBody(
     private static string Instant(DateTimeOffset at) => at.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
 }
 
-/// <summary>A statement entry on the wire: the schema Entry, with the fields that CH3 fills (R4).</summary>
+/// <summary>A statement entry on the wire: the schema Entry, with the fields that CH3 (R4) and CH4 (R46) fill.</summary>
 internal sealed record EntryBody(
     string EntryId,
     string Direction,
@@ -36,6 +36,9 @@ internal sealed record EntryBody(
     string BookingDate,
     string ValueDate,
     string Kind,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EndToEndId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CounterpartyBody? Counterparty,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reference,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReturnOf)
 {
     public static EntryBody Of(ServedEntry entry) => new(
@@ -45,6 +48,9 @@ internal sealed record EntryBody(
         entry.BookingDate.ToString(),
         entry.ValueDate.ToString(),
         KindWord(entry.Kind),
+        entry.EndToEndId,
+        entry.Counterparty is { } other ? new CounterpartyBody(other.Name, other.Account) : null,
+        entry.Reference,
         entry.ReturnOf);
 
     /// <summary>ISO 20022's codes of the credit and debit indicator (R5).</summary>
@@ -63,6 +69,9 @@ internal sealed record EntryBody(
         _ => throw new InvalidOperationException($"The contract has no kind {kind}."),
     };
 }
+
+/// <summary>The other side of a payment on the wire: the schema Counterparty.</summary>
+internal sealed record CounterpartyBody(string Name, string Account);
 
 /// <summary>An amount and its currency on the wire: the schema Money.</summary>
 internal sealed record MoneyBody(string Amount, string Currency)

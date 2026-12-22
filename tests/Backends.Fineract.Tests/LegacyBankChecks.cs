@@ -124,7 +124,7 @@ public sealed class LegacyBankChecks
         var (answered, body) = await bank.Send(path, status == 400 ? "nosuch" : LegacyBank.Tenant, status == 401 ? "not-the-password" : null);
 
         Assert.That(answered, Is.EqualTo(status));
-        AssertShape(body, canned, members);
+        Shape.AssertIs(body, "baseline/" + canned, members);
     }
 
     [TestCase("journalentries_savingsId=1_glAccountId=3_offset=0_limit=4_transactionDetails=true")]
@@ -140,11 +140,11 @@ public sealed class LegacyBankChecks
         var (answered, body) = await bank.Send("/journalentries?" + canned["journalentries_".Length..].Replace('_', '&') + "&orderBy=id&sortOrder=ASC");
 
         Assert.That(answered, Is.EqualTo(200));
-        AssertShape(body, canned, ["pageItems", .. EntryMembers.Concat(details ? DetailMembers : []).Select(member => "pageItems[]." + member)]);
+        Shape.AssertIs(body, "baseline/" + canned, ["pageItems", .. EntryMembers.Concat(details ? DetailMembers : []).Select(member => "pageItems[]." + member)]);
     }
 
     private FineractBackend Backend(LegacyBank bank) =>
-        new(new FineractSettings(new Uri(bank.Address), LegacyBank.Tenant, LegacyBank.User, bank.Password), TimeProvider.System, _warnings.Add);
+        new(new FineractSettings(new Uri(bank.Address), LegacyBank.Tenant, LegacyBank.User, bank.Password), TimeProvider.System, _warnings.Add, _warnings.Add);
 
     private static string Text(Movement movement) =>
         $"{movement.Source} {movement.Direction} {movement.Amount.ToLogText()} booked {movement.BookingDate} value {movement.ValueDate} {movement.Kind}";
@@ -167,34 +167,5 @@ public sealed class LegacyBankChecks
         var answer = await backend.ActivityAfter(AccountNumber.Of(number), after, CancellationToken.None);
         Assert.That(answer, Is.InstanceOf<ActivityAnswer.Found>(), answer.ToString());
         return ((ActivityAnswer.Found)answer).Page;
-    }
-
-    /// <summary>Each member is there, wherever the canned response has it, and has the JSON type it has there.</summary>
-    private static void AssertShape(JsonElement body, string canned, string[] members)
-    {
-        var expected = Canned.Element(Canned.Text("baseline/" + canned));
-        foreach (var member in members)
-        {
-            Assert.That(Kinds(body, member).Distinct(), Is.EquivalentTo(Kinds(expected, member).Distinct()), member);
-        }
-    }
-
-    /// <summary>The JSON type at a path: <c>a.b</c> goes into a member, and <c>a[]</c> into each element.</summary>
-    private static IEnumerable<string> Kinds(JsonElement element, string path)
-    {
-        if (path.Length == 0)
-        {
-            return [element.ValueKind.ToString()];
-        }
-
-        if (path.StartsWith("[]", StringComparison.Ordinal))
-        {
-            return element.EnumerateArray().SelectMany(item => Kinds(item, path[2..].TrimStart('.')));
-        }
-
-        var end = path.IndexOfAny(['.', '[']);
-        return element.ValueKind == JsonValueKind.Object && element.TryGetProperty(end < 0 ? path : path[..end], out var member)
-            ? Kinds(member, end < 0 ? string.Empty : path[end..].TrimStart('.'))
-            : ["missing"];
     }
 }

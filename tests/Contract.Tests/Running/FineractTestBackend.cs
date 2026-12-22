@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using MyBank.FineractStandIn;
 
 namespace MyBank.Contract.Tests;
@@ -8,7 +9,7 @@ namespace MyBank.Contract.Tests;
 /// The test backend for Fineract (CH3 R30): a Fineract stand-in in the test's process (CH9 R31). No other file of this
 /// project names the stand-in.
 /// </summary>
-internal sealed class FineractTestBackend : ITestBackend
+internal sealed partial class FineractTestBackend : ITestBackend
 {
     private const string Tenant = "default";
     private const string User = "mifos";
@@ -77,9 +78,15 @@ internal sealed class FineractTestBackend : ITestBackend
         return Task.CompletedTask;
     }
 
+    public Task LoseTheNextAnswer()
+    {
+        _standIn.BookNextWriteAndGiveNoResponse();
+        return Task.CompletedTask;
+    }
+
     public ValueTask DisposeAsync() => _standIn.DisposeAsync();
 
-    private sealed class Account(StandInAccount account) : ITestAccount
+    private sealed partial class Account(StandInAccount account) : ITestAccount
     {
         private decimal _shift;
 
@@ -107,6 +114,9 @@ internal sealed class FineractTestBackend : ITestBackend
             return Task.CompletedTask;
         }
 
+        public Task<int> MovementsAskedFor() =>
+            Task.FromResult(account.Transactions.Count(transaction => transaction.ExternalId is { } id && BookingReference().IsMatch(id)));
+
         public Task<decimal> Balance() => Task.FromResult(account.Balance);
 
         public Task DifferBy(decimal amount)
@@ -122,6 +132,10 @@ internal sealed class FineractTestBackend : ITestBackend
             _shift = 0m;
             return Task.CompletedTask;
         }
+
+        /// <summary>The form that the bank gives a booking reference (CH4 R16).</summary>
+        [GeneratedRegex(@"\AMB-[0-9a-f]{32}\z")]
+        private static partial Regex BookingReference();
 
         private static Task<BookedMovement> Booked(long transaction) =>
             Task.FromResult(new BookedMovement(transaction.ToString(CultureInfo.InvariantCulture)));

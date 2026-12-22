@@ -1,2 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Payments declares no package: EF Core reaches it through Platform (CH2 R5; CH4, "Behaviour commits"). -->
+  <ItemGroup>
+    <ProjectReference Include="../Backends.Port/MyBank.Backends.Port.csproj" />
+    <ProjectReference Include="../Platform/MyBank.Platform.csproj" />
+    <ProjectReference Include="../Primitives/MyBank.Primitives.csproj" />
+  </ItemGroup>
+
+  <!-- For its hosted work and its logging alone: it maps no route (CH4 R14). -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
 </Project>

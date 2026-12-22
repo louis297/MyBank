@@ -3,8 +3,8 @@ using System.Net.Http.Headers;
 namespace MyBank.Contract.Tests;
 
 /// <summary>
-/// CH3 R35: the reference consumer against a bank that is already running. It sends nothing but GET requests. It is
-/// skipped without its three variables, and CI sets none of them.
+/// CH3 R35 and CH4 R54: the reference consumer against a bank that is already running. It sends nothing but GET requests,
+/// and knows no payment instruction. It is skipped without its three variables, and CI sets none of them.
 /// </summary>
 public sealed class RunningBankTests
 {
@@ -20,11 +20,11 @@ public sealed class RunningBankTests
         var accounts = Variable(AccountsVariable, "account numbers that the credential may use, with commas between them");
 
         var check = ResponseCheck.Real();
-        var ids = new RunEntryIds();
+        var ids = new RunIds();
         using var client = new HttpClient { BaseAddress = new Uri(address) };
         foreach (var account in accounts.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
         {
-            var consumer = new ReferenceConsumer(Send, account, ids);
+            var consumer = new ReferenceConsumer(Send, account, ids, onlyReads: true);
             var pages = 0;
             ConsumerPage page;
             do

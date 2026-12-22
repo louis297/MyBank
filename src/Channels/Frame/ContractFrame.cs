@@ -6,8 +6,8 @@ namespace MyBank.Channels.Frame;
 
 /// <summary>
 /// The frame (CH1 R15): what every request to a contract path passes through. In order, it checks the credential,
-/// looks for the route, reads the query (CH3 R14) and calls the route, and stops at the first that answers. Whatever answers, the response carries the
-/// headers of R17. A fault is answered internalError (R22).
+/// looks for the route, reads the query (CH3 R14) and the body of a POST (CH4 R9) and calls the route, and stops at the
+/// first that answers. Whatever answers, the response carries the headers of R17. A fault is answered internalError (R22).
 /// </summary>
 internal sealed class ContractFrame(Credential credential, RouteMatcher routes, ILogger<ContractFrame> logger)
 {
@@ -69,7 +69,16 @@ internal sealed class ContractFrame(Credential credential, RouteMatcher routes, 
             return;
         }
 
-        var request = new ContractRequest(credentialName, match.Values!, query.Parameters, context.RequestServices);
+        var body = HttpMethods.IsPost(match.Route.Method)
+            ? await BodyReading.Read(context.Request, match.Route.Body, context.RequestAborted)
+            : BodyReading.None;
+        if (body.Strings is null)
+        {
+            await Writing.Error(context, ErrorKind.InvalidRequest, traceId, body.Problem, body.Status);
+            return;
+        }
+
+        var request = new ContractRequest(credentialName, match.Values!, query.Parameters, body.Strings, context.RequestServices);
         switch (await match.Route.Answer(request, context.RequestAborted))
         {
             case ContractAnswer.Result result:

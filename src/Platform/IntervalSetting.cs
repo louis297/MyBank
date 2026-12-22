@@ -1,12 +1,12 @@
 using System.Globalization;
 
-namespace MyBank.Channels;
+namespace MyBank.Platform;
 
 /// <summary>
-/// An interval in the configuration of Channels: a time span written <c>hh:mm:ss</c>, from 1 second to 1 hour (CH2 R50,
-/// CH9 R27).
+/// An interval in the configuration of a module: a time span written <c>hh:mm:ss</c>, from 1 second to 1 hour (CH2 R50,
+/// CH4 R47, CH9 R27).
 /// </summary>
-internal static class IntervalSetting
+public static class IntervalSetting
 {
     private static readonly TimeSpan Shortest = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan Longest = TimeSpan.FromHours(1);

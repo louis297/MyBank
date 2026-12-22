@@ -14,8 +14,12 @@ public sealed record TransactionKind(int Id, string Name, string Value)
     public string Code => "savingsAccountTransactionType." + Name;
 }
 
-/// <summary>A transaction the stand-in holds. An undo marks it in place (LG6 R33).</summary>
-public sealed record StandInTransaction(long Id, TransactionKind Kind, decimal Amount, DateOnly Date, DateOnly SubmittedOn, bool Reversed, bool HeldBack);
+/// <summary>
+/// A transaction the stand-in holds. An undo marks it in place (LG6 R33). It has the external id it was sent with, or
+/// none (LG6 R24, R69).
+/// </summary>
+public sealed record StandInTransaction(
+    long Id, TransactionKind Kind, decimal Amount, DateOnly Date, DateOnly SubmittedOn, bool Reversed, bool HeldBack, string? ExternalId);
 
 /// <summary>A journal entry the stand-in holds, on the control account of its account's product.</summary>
 public sealed record StandInEntry(long Id, long TransactionId, TransactionKind Kind, bool Debit, decimal Amount, DateOnly TransactionDate, DateOnly SubmittedOn);

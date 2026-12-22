@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using MyBank.Platform;
 
 namespace MyBank.Channels.Backend;
 

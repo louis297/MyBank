@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.Extensions.Configuration;
+using MyBank.Platform;
 
 namespace MyBank.Channels.Intake;
 

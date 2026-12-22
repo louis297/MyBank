@@ -5,8 +5,8 @@ using MyBank.Platform;
 namespace MyBank.Channels.Store;
 
 /// <summary>
-/// The context of the channel store (CH2 R10, CH3 R27): the three tables of <c>0002_channel_store.sql</c> and the two of
-/// <c>0003_corporate_customers.sql</c>, in the module schema <c>channels</c>, and no other. It is made through Platform, from <c>ConnectionStrings:Channels</c> (R6).
+/// The context of the channel store (CH2 R10, CH3 R27, CH4 R29): the three tables of <c>0002_channel_store.sql</c>, with
+/// the columns that <c>0005_entry_payment_details.sql</c> adds, and the two of <c>0003_corporate_customers.sql</c>, in the module schema <c>channels</c>, and no other. It is made through Platform, from <c>ConnectionStrings:Channels</c> (R6).
 /// </summary>
 public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> options) : DbContext(options)
 {
@@ -67,6 +67,11 @@ public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> option
         Text(entry.Property(row => row.SourceId), 100);
         Text(entry.Property(row => row.ReturnOf), 35);
         entry.Property(row => row.AppendedAt).AsInstant();
+        Text(entry.Property(row => row.BookingReference), 35);
+        Text(entry.Property(row => row.EndToEndId), 35);
+        Text(entry.Property(row => row.CounterpartyName), 280);
+        Text(entry.Property(row => row.CounterpartyAccount), 68);
+        Text(entry.Property(row => row.Reference), 280);
     }
 
     private static void BackendBalanceCheck(EntityTypeBuilder<BackendBalanceCheckRecord> check)

@@ -7,6 +7,7 @@ using Microsoft.Extensions.Time.Testing;
 using MyBank.Backends.Port;
 using MyBank.Channels.Intake;
 using MyBank.Channels.Tests.Support;
+using MyBank.Payments;
 using MyBank.Testing;
 using static MyBank.Channels.Tests.Support.StoreFixture;
 
@@ -15,7 +16,8 @@ namespace MyBank.Channels.Tests;
 /// <summary>CH2 R32, R48 and R49: the ticks of intake, in a small host of the test's, each on a fresh database.</summary>
 public class IntakeWorkerTests
 {
-    private const string NextTick = "next tick";
+    /// <summary>What the worker says when a tick has ended. The line about a run that failed speaks of the next tick too.</summary>
+    private const string NextTick = "for its next tick";
 
     [Test]
     public async Task The_first_tick_comes_when_the_host_has_started_and_the_next_one_interval_after()
@@ -200,6 +202,7 @@ public class IntakeWorkerTests
             builder.Services.AddSingleton<TimeProvider>(time);
             builder.Services.AddHealthChecks();
             builder.Services.AddChannelsStore(builder.Configuration);
+            builder.Services.AddSingleton<IKnownBookings, NoBookings>();
             builder.Services.AddChannelsIntake(builder.Configuration, backend is null ? null : _ => backend);
             var host = builder.Build();
             await host.StartAsync();

@@ -31,4 +31,23 @@ public static class Waiting
             await Task.Delay(Pause);
         }
     }
+
+    /// <summary>
+    /// Sends an instruction again, with a short pause, for as long as the bank answers unavailable: another may be at work
+    /// on it (CH4 R20). Gives back what the last sending got.
+    /// </summary>
+    public static async Task<Sent> SendUntilAnswered(this ReferenceConsumer consumer, ConsumerInstruction instruction)
+    {
+        var clock = Stopwatch.StartNew();
+        while (true)
+        {
+            var sent = await consumer.Send(instruction);
+            if (sent.Kind != "unavailable" || clock.Elapsed >= Limit)
+            {
+                return sent;
+            }
+
+            await Task.Delay(Pause);
+        }
+    }
 }

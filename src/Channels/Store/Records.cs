@@ -85,6 +85,17 @@ public sealed class StatementEntryRecord
     public string? ReturnOf { get; set; }
 
     public DateTimeOffset AppendedAt { get; set; }
+
+    /// <summary>The booking reference the movement carried (CH4 R29 and R44). With none, the four that follow are null too.</summary>
+    public string? BookingReference { get; set; }
+
+    public string? EndToEndId { get; set; }
+
+    public string? CounterpartyName { get; set; }
+
+    public string? CounterpartyAccount { get; set; }
+
+    public string? Reference { get; set; }
 }
 
 /// <summary>One row of <c>channels.BackendBalanceCheck</c>: the result of one backend balance check (CH2 R42).</summary>

@@ -323,7 +323,7 @@ A spec is written when the item before it is close to landed. The CH1 spec is wr
 | CH2 The channel store, the backend port and intake | [ch2-the-channel-store-the-backend-port-and-intake.md](../features/ch2-the-channel-store-the-backend-port-and-intake.md), `accepted` | Landed |
 | CH9 The Fineract adapter: reading | [ch9-the-fineract-adapter-reading.md](../features/ch9-the-fineract-adapter-reading.md), `accepted` | Landed |
 | CH3 The statement feed | [ch3-the-statement-feed.md](../features/ch3-the-statement-feed.md), `accepted` | Landed |
-| CH4 Payment instructions | [ch4-payment-instructions.md](../features/ch4-payment-instructions.md), `accepted` | Spec accepted |
+| CH4 Payment instructions | [ch4-payment-instructions.md](../features/ch4-payment-instructions.md), `accepted` | Landed |
 | CH5 Simulated clearing | | Not started |
 | CH6 Return of an inward payment, and recalls | | Not started |
 | CH7 Credentials, and what the bank reports | | Not started |

@@ -22,13 +22,45 @@ internal sealed class Caller : IDisposable
             "Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{standIn.User}:{password ?? standIn.Password}")));
     }
 
-    public async Task<(int Status, JsonElement Body)> Send(string pathAndQuery, HttpMethod? method = null, CancellationToken token = default)
+    public async Task<(int Status, JsonElement Body)> Send(string pathAndQuery, HttpMethod? method = null, string? json = null, CancellationToken token = default)
     {
         using var request = new HttpRequestMessage(method ?? HttpMethod.Get, _base.AbsoluteUri + pathAndQuery);
+        if (json is not null)
+        {
+            request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+        }
+
         using var response = await _http.SendAsync(request, token);
         using var body = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(token));
         return ((int)response.StatusCode, body.RootElement.Clone());
     }
+
+    /// <summary>A booking, as the adapter sends one (CH4 R38). A member that is given as null is left out.</summary>
+    public Task<(int Status, JsonElement Body)> Write(
+        string command, string amount, string? externalId = null, string number = Bank.Number, string date = "2026-12-06", string? paymentType = "1", CancellationToken token = default) =>
+        Send(
+            $"/savingsaccounts/external-id/{number}/transactions?command={command}",
+            HttpMethod.Post,
+            "{" + string.Join(',', new[]
+            {
+                $"\"transactionDate\":\"{date}\"",
+                $"\"transactionAmount\":{amount}",
+                paymentType is null ? null : $"\"paymentTypeId\":{paymentType}",
+                externalId is null ? null : $"\"externalId\":\"{externalId}\"",
+                "\"dateFormat\":\"yyyy-MM-dd\"",
+                "\"locale\":\"en\"",
+            }.OfType<string>()) + "}",
+            token);
+
+    /// <summary>The error codes of a refusal: the one at the top, and those of its entries.</summary>
+    public static string[] Codes(JsonElement refusal) =>
+    [
+        Code(refusal),
+        .. refusal.TryGetProperty("errors", out var entries) ? entries.EnumerateArray().Select(Code) : [],
+    ];
+
+    private static string Code(JsonElement element) =>
+        element.TryGetProperty("userMessageGlobalisationCode", out var code) ? code.GetString()! : "none";
 
     public async Task<JsonElement> Get(string pathAndQuery)
     {

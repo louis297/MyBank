@@ -127,14 +127,15 @@ public sealed class CannedAccount(string backend, Currency currency)
         return this;
     }
 
-    public Movement MovementOf(string id, Direction direction, decimal amount, MovementKind kind = MovementKind.Ordinary, BusinessDate? booked = null, BusinessDate? valued = null, string? currency = null) =>
+    public Movement MovementOf(string id, Direction direction, decimal amount, MovementKind kind = MovementKind.Ordinary, BusinessDate? booked = null, BusinessDate? valued = null, string? currency = null, BookingReference? booking = null) =>
         Movement.Of(
             Source(id),
             direction,
             Money.Of(amount, currency is null ? Currency : Currency.FromCode(currency)),
             booked ?? DefaultDate,
             valued ?? booked ?? DefaultDate,
-            kind);
+            kind,
+            booking);
 
     public CannedAccount Credit(string id, decimal amount, MovementKind kind = MovementKind.Ordinary, BusinessDate? booked = null, BusinessDate? valued = null) =>
         Add(MovementOf(id, Direction.Credit, amount, kind, booked, valued));

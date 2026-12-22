@@ -12,6 +12,7 @@ using MyBank.Channels.Frame;
 using MyBank.Channels.Health;
 using MyBank.Channels.Intake;
 using MyBank.Channels.Store;
+using MyBank.Payments;
 using MyBank.Platform;
 
 namespace MyBank.Channels;
@@ -41,6 +42,7 @@ public static class ChannelsComposition
         services.AddSingleton<FeedStarting>();
         services.AddSingleton<CorporateCustomerMaking>();
         services.AddSingleton<AccountGiving>();
+        services.AddSingleton<AccountReading>();
         services.AddSingleton<FeedReading>();
         services.AddHealthChecks().Add(new HealthCheckRegistration(
             FeedsHealthCheck.Name,
@@ -53,7 +55,8 @@ public static class ChannelsComposition
 
     /// <summary>
     /// Adds intake (CH2 R32 and R49) with the backend the host gives it, or none: bank-worker's scheduled work. The
-    /// host has checked the settings (R50) and registers the clock and the backend.
+    /// host has checked the settings (R50), registers the clock and the backend, and adds the payments module, which
+    /// intake asks what it knows of a booking (CH4 R43).
     /// </summary>
     public static IServiceCollection AddChannelsIntake(this IServiceCollection services, IConfiguration configuration, Func<IServiceProvider, IBackendActivity>? backend)
     {
@@ -63,6 +66,7 @@ public static class ChannelsComposition
         services.AddHostedService(provider => new IntakeWorker(
             provider.GetRequiredService<ModuleContexts<ChannelsDbContext>>(),
             backend?.Invoke(provider),
+            provider.GetRequiredService<IKnownBookings>(),
             provider.GetRequiredService<IntakeSettings>(),
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<FeedAlerts>(),

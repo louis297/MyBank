@@ -1,26 +1,69 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace MyBank.Contract.Tests;
 
 /// <summary>The reference consumer does not take a page: the bank broke a rule of the feed (CH3 R34). It fails the test.</summary>
 public sealed class PageRefusedException(string message) : Exception(message);
 
-/// <summary>The entry ids that the reference consumers of one run hold, for all accounts of one bank.</summary>
-public sealed class RunEntryIds
+/// <summary>The reference consumer does not take an answer: the bank broke a rule of a payment instruction (CH4 R53). It fails the test.</summary>
+public sealed class AnswerRefusedException(string message) : Exception(message);
+
+/// <summary>The entry ids and the payment ids that the reference consumers of one run hold, for all accounts of one bank.</summary>
+public sealed class RunIds
 {
     private readonly ConcurrentDictionary<string, string> _accounts = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, (string Account, string InstructionId)> _payments = new(StringComparer.Ordinal);
 
     /// <summary>The account whose consumer holds the id, or null.</summary>
     public string? HolderOf(string entryId) => _accounts.GetValueOrDefault(entryId);
 
     public bool TryHold(string entryId, string account) => _accounts.TryAdd(entryId, account);
+
+    /// <summary>Holds the payment id for an instruction. Gives back the instruction it is held for: this one, or another.</summary>
+    public (string Account, string InstructionId) HoldPayment(string paymentId, string account, string instructionId) =>
+        _payments.GetOrAdd(paymentId, (account, instructionId));
 }
 
 /// <summary>The other side of a payment, as an entry gives it.</summary>
 public sealed record ConsumerCounterparty(string Name, string Account);
+
+/// <summary>
+/// A payment instruction as the reference consumer sends it: its id, its amount as it is written, the payee, and the
+/// reference or none.
+/// </summary>
+public sealed record ConsumerInstruction(string InstructionId, string Amount, string Currency, ConsumerCounterparty Payee, string? Reference)
+{
+    /// <summary>The body of the request, by the schema PaymentInstruction of the description.</summary>
+    public byte[] Body()
+    {
+        var json = new JsonObject
+        {
+            ["instructionId"] = InstructionId,
+            ["amount"] = new JsonObject { ["amount"] = Amount, ["currency"] = Currency },
+            ["payee"] = new JsonObject { ["name"] = Payee.Name, ["account"] = Payee.Account },
+        };
+        if (Reference is not null)
+        {
+            json["reference"] = Reference;
+        }
+
+        return JsonSerializer.SerializeToUtf8Bytes(json);
+    }
+}
+
+/// <summary>The answer to an instruction, as it was written.</summary>
+public sealed record ConsumerAnswer(string PaymentId, string Answer, string? RejectionReason);
+
+/// <summary>What sending an instruction got: an answer; an error, with its status and its kind; or a failure.</summary>
+public sealed record Sent(HttpStatusCode? Status, string? Kind, ConsumerAnswer? Answer, string Text)
+{
+    public override string ToString() => $"{(Status is { } status ? (int)status : "no response")} {Text}";
+}
 
 /// <summary>An entry as the reference consumer keeps it: the fields it knows by their names, as they were written.</summary>
 public sealed record ConsumerEntry(
@@ -69,10 +112,18 @@ public sealed record Pulled(HttpStatusCode? Status, string? Kind, ConsumerPage? 
 
 /// <summary>
 /// The reference consumer (CH3 R34): a client that keeps the rules for a client to the letter (ADR 0006 point 23), for
-/// one account. The bank is a function from a request to a response, so a made-up one and a real one look the same.
+/// one account. The bank is a function from a request to a response, so a made-up one and a real one look the same. It
+/// also sends the payment instructions of its account (CH4 R53). One that is told that it only reads knows none of them,
+/// and holds an entry to the rules that need no instruction (CH4 R54).
 /// </summary>
-public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponseMessage>> bank, string account, RunEntryIds ids)
+public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponseMessage>> bank, string account, RunIds ids, bool onlyReads = false)
 {
+    private const string Accepted = "accepted";
+    private const string Rejected = "rejected";
+
+    /// <summary>The instructions that the bank may have taken, by their ids, each with its answer once it has one.</summary>
+    private readonly Dictionary<string, (ConsumerInstruction Instruction, ConsumerAnswer? Answer)> _instructions = new(StringComparer.Ordinal);
+
     private readonly List<ConsumerEntry> _entries = [];
 
     /// <summary>Every place it was at, the start first. The last is the one it is at.</summary>
@@ -91,6 +142,130 @@ public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponse
     /// <summary>The last page it took, or null before its first.</summary>
     public ConsumerPage? LastPage { get; private set; }
 
+    /// <summary>The answer it holds for an instruction id, or null.</summary>
+    public ConsumerAnswer? AnswerTo(string instructionId) => _instructions.GetValueOrDefault(instructionId).Answer;
+
+    /// <summary>The instruction ids of the accepted instructions that no entry carries yet. A test waits until there is none.</summary>
+    public IReadOnlyList<string> AcceptedWithNoEntry =>
+        [.. _instructions.Where(held => held.Value.Answer?.Answer == Accepted).Select(held => held.Key).Where(id => PaymentOf(_entries, id) is null)];
+
+    /// <summary>
+    /// Sends an instruction for its account, and holds the answer together with the instruction. After an error or a
+    /// failure it holds what it held, and the same instruction can be sent again. The body may be given: the same
+    /// instruction, written another way.
+    /// </summary>
+    public async Task<Sent> Send(ConsumerInstruction instruction, byte[]? body = null)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/v1/accounts/{Account}/payment-instructions");
+        request.Content = new ByteArrayContent(body ?? instruction.Body());
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        var (status, text, json) = await Exchange(request);
+        using (json)
+        {
+            var kind = status == HttpStatusCode.OK || json is null ? null : Text(json.RootElement, "kind");
+            if (status is null or HttpStatusCode.OK || (int)status >= 500)
+            {
+                // The bank may have taken it, whatever became of the answer. With a status of 4xx it has not.
+                _instructions.TryAdd(instruction.InstructionId, (instruction, null));
+            }
+
+            if (status != HttpStatusCode.OK || json is null)
+            {
+                return new Sent(status, kind, null, text);
+            }
+
+            var answer = new ConsumerAnswer(Needed(json.RootElement, "paymentId"), Needed(json.RootElement, "answer"), Text(json.RootElement, "rejectionReason"));
+            Hold(instruction, answer);
+            return new Sent(status, null, answer, text);
+        }
+    }
+
+    /// <summary>Holds an answer with its instruction, when it is one that the bank may give (CH4 R53).</summary>
+    private void Hold(ConsumerInstruction instruction, ConsumerAnswer answer)
+    {
+        var id = instruction.InstructionId;
+        var (held, before) = _instructions[id];
+        if (!IsSame(held, instruction))
+        {
+            throw NoAnswer(id, $"{instruction} was answered {answer}, and the instruction id is held for {held}");
+        }
+
+        if (before is not null && answer != before)
+        {
+            throw NoAnswer(id, $"it was answered {answer}, and {before} before");
+        }
+
+        if (answer.Answer is not (Accepted or Rejected) || (answer.Answer == Rejected) != (answer.RejectionReason is not null))
+        {
+            throw NoAnswer(id, $"it was answered {answer}: a rejection has a reason, and nothing else has one");
+        }
+
+        if (answer.Answer == Rejected && PaymentOf(_entries, id) is { } entry)
+        {
+            throw NoAnswer(id, $"it was answered {answer}, and the entry {entry.EntryId} carries its id");
+        }
+
+        if (ids.HoldPayment(answer.PaymentId, Account, id) is var holder && holder != (Account, id))
+        {
+            throw NoAnswer(id, $"the payment id {answer.PaymentId} is held for {holder.InstructionId} of {holder.Account}");
+        }
+
+        _instructions[id] = (held, answer);
+    }
+
+    private AnswerRefusedException NoAnswer(string instructionId, string reason) => new($"{Account}, {instructionId}: {reason}");
+
+    /// <summary>Whether two instructions have one content. An amount is compared as a number, however it is written.</summary>
+    private static bool IsSame(ConsumerInstruction one, ConsumerInstruction other) =>
+        one with { Amount = "" } == other with { Amount = "" } && ConsumerPage.Number(one.Amount) == ConsumerPage.Number(other.Amount);
+
+    /// <summary>The entry of the payment with the end-to-end id: one that returns nothing.</summary>
+    private static ConsumerEntry? PaymentOf(IEnumerable<ConsumerEntry> entries, string endToEndId) =>
+        entries.FirstOrDefault(entry => entry.EndToEndId == endToEndId && entry.ReturnOf is null);
+
+    /// <summary>
+    /// An entry that carries an end-to-end id is the only one that does and returns nothing; and when it is a debit, it is
+    /// of an instruction that this consumer sent, that it does not hold as rejected, and that says the same (CH4 R53).
+    /// </summary>
+    private void CheckPayments(ConsumerPage page)
+    {
+        for (var at = 0; at < page.Entries.Count; at++)
+        {
+            var entry = page.Entries[at];
+            if (entry.EndToEndId is not { } id || entry.ReturnOf is not null)
+            {
+                continue;
+            }
+
+            if (PaymentOf(_entries.Concat(page.Entries.Take(at)), id) is { } earlier)
+            {
+                throw Refused($"the entry {entry.EntryId} carries the end-to-end id {id}, and so does {earlier.EntryId}");
+            }
+
+            if (onlyReads || entry.Direction != "DBIT")
+            {
+                continue;
+            }
+
+            if (!_instructions.TryGetValue(id, out var held))
+            {
+                throw Refused($"the entry {entry.EntryId} carries the end-to-end id {id}, which was never sent");
+            }
+
+            if (held.Answer?.Answer == Rejected)
+            {
+                throw Refused($"the entry {entry.EntryId} carries the end-to-end id {id}, which was rejected");
+            }
+
+            var (sent, _) = held;
+            if (entry.Currency != sent.Currency || ConsumerPage.Number(entry.Amount) != ConsumerPage.Number(sent.Amount)
+                || entry.Counterparty != sent.Payee || entry.Reference != sent.Reference)
+            {
+                throw Refused($"the entry {entry} is of the instruction {sent}, and says something else");
+            }
+        }
+    }
+
     /// <summary>
     /// One request with the cursor it holds, or with none at the first. With a page it stores the entries and the new
     /// cursor together. With an error or a failure it stores nothing.
@@ -106,6 +281,7 @@ public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponse
 
         CheckMoney(page, place.Balance);
         CheckNew(page);
+        CheckPayments(page);
 
         foreach (var entry in page.Entries)
         {
@@ -189,6 +365,21 @@ public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponse
         string[] query = [.. cursor is null ? [] : new[] { $"cursor={cursor}" }, .. limit is null ? [] : new[] { $"limit={limit}" }];
         var uri = $"/v1/accounts/{Account}/entries{(query.Length == 0 ? "" : "?")}{string.Join('&', query)}";
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        var (status, text, json) = await Exchange(request);
+        using (json)
+        {
+            return json is null ? new Pulled(status, null, null, text)
+                : status == HttpStatusCode.OK ? new Pulled(status, null, PageOf(json.RootElement), text)
+                : new Pulled(status, Text(json.RootElement, "kind"), null, text);
+        }
+    }
+
+    /// <summary>
+    /// Sends a request and reads the response to its end: its status, its text, and the text as JSON when it is that.
+    /// With no response there is no status, and the text says why.
+    /// </summary>
+    private async Task<(HttpStatusCode? Status, string Text, JsonDocument? Json)> Exchange(HttpRequestMessage request)
+    {
         HttpResponseMessage response;
         try
         {
@@ -196,27 +387,19 @@ public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponse
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
         {
-            return new Pulled(null, null, null, error.Message);
+            return (null, error.Message, null);
         }
 
         using (response)
         {
             var text = await response.Content.ReadAsStringAsync();
-            JsonDocument json;
             try
             {
-                json = JsonDocument.Parse(text);
+                return (response.StatusCode, text, JsonDocument.Parse(text));
             }
             catch (JsonException)
             {
-                return new Pulled(response.StatusCode, null, null, text);
-            }
-
-            using (json)
-            {
-                return response.StatusCode == HttpStatusCode.OK
-                    ? new Pulled(response.StatusCode, null, PageOf(json.RootElement), text)
-                    : new Pulled(response.StatusCode, Text(json.RootElement, "kind"), null, text);
+                return (response.StatusCode, text, null);
             }
         }
     }

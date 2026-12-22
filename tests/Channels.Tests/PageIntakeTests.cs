@@ -8,6 +8,7 @@ namespace MyBank.Channels.Tests;
 public class PageIntakeTests
 {
     private static readonly DateTimeOffset At = new(2026, 12, 22, 9, 30, 0, TimeSpan.Zero);
+    private static readonly AccountNumber Account = AccountNumber.Of("99-0001-0000002-000");
     private static readonly BusinessDate Booked = BusinessDate.Of(2026, 12, 6);
     private static readonly BusinessDate Valued = BusinessDate.Of(2026, 12, 3);
 
@@ -17,7 +18,7 @@ public class PageIntakeTests
         var nzd = Currency.FromCode("NZD");
         ActivityItem[] items = [Move("1", Direction.Credit, 100m, nzd), Move("2", Direction.Debit, 30m, nzd), Move("3", Direction.Credit, 5.50m, nzd)];
 
-        var taken = Take(new FeedState(nzd, 0, Money.Zero(nzd)), items);
+        var taken = Take(new FeedState(Account, nzd, 0, Money.Zero(nzd)), items);
 
         Assert.That(taken.Entries.Select(entry => entry.SequenceNumber), Is.EqualTo(new long[] { 1, 2, 3 }));
         Assert.That(taken.Entries.Select(entry => entry.StatementBalance), Is.EqualTo(new[] { Money.Of(100m, nzd), Money.Of(70m, nzd), Money.Of(75.50m, nzd) }));
@@ -41,7 +42,7 @@ public class PageIntakeTests
     {
         var nzd = Currency.FromCode("NZD");
 
-        var taken = Take(new FeedState(nzd, 3, Money.Of(75.50m, nzd)), [Move("4", Direction.Debit, 100m, nzd)]);
+        var taken = Take(new FeedState(Account, nzd, 3, Money.Of(75.50m, nzd)), [Move("4", Direction.Debit, 100m, nzd)]);
 
         Assert.That(taken.Entries.Single().SequenceNumber, Is.EqualTo(4));
         Assert.That(taken.Entries.Single().StatementBalance, Is.EqualTo(Money.Of(-24.50m, nzd)));
@@ -54,7 +55,7 @@ public class PageIntakeTests
         var currency = Currency.FromCode(code);
         ActivityItem[] items = [Move("1", Direction.Credit, Number(first), currency), Move("2", Direction.Credit, Number(second), currency)];
 
-        var taken = Take(new FeedState(currency, 0, Money.Zero(currency)), items);
+        var taken = Take(new FeedState(Account, currency, 0, Money.Zero(currency)), items);
 
         Assert.That(taken.Entries.Select(entry => entry.StatementBalance), Is.EqualTo(new[] { Money.Of(Number(firstBalance), currency), Money.Of(Number(secondBalance), currency) }));
     }
@@ -65,7 +66,7 @@ public class PageIntakeTests
     {
         var nzd = Currency.FromCode("NZD");
 
-        var taken = Take(new FeedState(nzd, 0, Money.Zero(nzd)), [Move("1", Direction.Credit, 38m, nzd, kind)]);
+        var taken = Take(new FeedState(Account, nzd, 0, Money.Zero(nzd)), [Move("1", Direction.Credit, 38m, nzd, kind)]);
 
         Assert.That(taken.Entries.Single().Kind, Is.EqualTo(kind));
     }
@@ -75,7 +76,7 @@ public class PageIntakeTests
     {
         var nzd = Currency.FromCode("NZD");
 
-        var taken = Take(new FeedState(nzd, 3, Money.Of(75.50m, nzd)), []);
+        var taken = Take(new FeedState(Account, nzd, 3, Money.Of(75.50m, nzd)), []);
 
         Assert.That(taken.Entries, Is.Empty);
         Assert.That(taken.LastSequenceNumber, Is.EqualTo(3));
@@ -88,7 +89,7 @@ public class PageIntakeTests
         Movement.Of(Source(id), direction, Money.Of(amount, currency), Booked, Valued, kind);
 
     internal static PageIntakeResult.Taken Take(FeedState feed, IReadOnlyList<ActivityItem> items, IReadOnlyDictionary<SourceReference, KnownEntry>? known = null) =>
-        (PageIntakeResult.Taken)PageIntake.TakeIn(feed, items, known ?? new Dictionary<SourceReference, KnownEntry>(), Ids(items.Count), At);
+        (PageIntakeResult.Taken)PageIntake.TakeIn(feed, items, known ?? new Dictionary<SourceReference, KnownEntry>(), PageBookings.None, Ids(items.Count), At);
 
     internal static string[] Ids(int count) => [.. Enumerable.Range(0, count).Select(n => $"id{n}")];
 

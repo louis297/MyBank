@@ -28,7 +28,7 @@ public sealed class FrameTests
     {
         await using var program = await FrameProgram.Start();
 
-        using var response = await program.Client.PostAsync("/v1/things", null);
+        using var response = await program.Client.PostAsync("/v1/things", new StringContent("{}", null, "application/json"));
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         Responses.HasContractHeaders(response);

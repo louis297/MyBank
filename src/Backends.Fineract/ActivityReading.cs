@@ -4,7 +4,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Backends.Fineract;
 
-/// <summary>Makes a page of the port from an account's journal (CH9 R14 and R20 to R23).</summary>
+/// <summary>Makes a page of the port from an account's journal (CH9 R14 and R20 to R23), with the booking references of its movements (CH4 R40).</summary>
 internal sealed class ActivityReading(FineractReads reads, Action<string> warn)
 {
     /// <summary>How often one call reads the end of the journal before it gives up on a picture that holds still (R23).</summary>
@@ -38,7 +38,7 @@ internal sealed class ActivityReading(FineractReads reads, Action<string> warn)
 
             if (entries.Count == ActivityPage.MaxItems)
             {
-                return Page(entries, end, balance: null);
+                return await Page(account, entries, end, balance: null, cancellationToken);
             }
 
             // The end of the journal: the balance is read between two looks at it (R23).
@@ -50,10 +50,10 @@ internal sealed class ActivityReading(FineractReads reads, Action<string> warn)
             switch (await SecondLook(account, controlAccount, end, cancellationToken))
             {
                 case EndOfJournal.Same:
-                    return Page(entries, end, now.Balance);
+                    return await Page(account, entries, end, now.Balance, cancellationToken);
 
                 case EndOfJournal.Grown when entries.Count > 0:
-                    return Page(entries, end, balance: null);
+                    return await Page(account, entries, end, balance: null, cancellationToken);
 
                 case EndOfJournal.Gone:
                     Rewind(number, end!);
@@ -85,9 +85,26 @@ internal sealed class ActivityReading(FineractReads reads, Action<string> warn)
     private void Rewind(AccountNumber number, JournalPosition position) => warn(
         $"The intake position {position.ToIntakePosition()} of the account {number.Text} no longer holds: the entry {position.EntryId.ToString(CultureInfo.InvariantCulture)} is not at the place {position.Place.ToString(CultureInfo.InvariantCulture)} of its journal. The journal is read again from its start.");
 
-    /// <summary>The page. It is the last exactly when it has the balance.</summary>
-    private static ActivityAnswer.Found Page(IReadOnlyList<JournalEntry> entries, JournalPosition? end, Money? balance) =>
-        new(ActivityPage.Of(Items(entries), end?.ToIntakePosition(), isLast: balance is not null, balance));
+    /// <summary>
+    /// The page. It is the last exactly when it has the balance. The booking references are read once its entries are
+    /// final, since the external id of a transaction never changes (CH4 R40).
+    /// </summary>
+    private async Task<ActivityAnswer> Page(
+        FineractAccount account, IReadOnlyList<JournalEntry> entries, JournalPosition? end, Money? balance, CancellationToken cancellationToken)
+    {
+        var items = Items(entries);
+        for (var at = 0; at < items.Count; at++)
+        {
+            if (items[at] is Movement movement && JournalItem.BookedTransaction(movement) is { } transaction
+                && await reads.BookingReference(account, transaction, cancellationToken) is { } reference)
+            {
+                items[at] = Movement.Of(
+                    movement.Source, movement.Direction, movement.Amount, movement.BookingDate, movement.ValueDate, movement.Kind, reference);
+            }
+        }
+
+        return new ActivityAnswer.Found(ActivityPage.Of(items, end?.ToIntakePosition(), isLast: balance is not null, balance));
+    }
 
     private async Task<EndOfJournal> SecondLook(FineractAccount account, long controlAccount, JournalPosition? end, CancellationToken cancellationToken)
     {

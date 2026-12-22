@@ -3,6 +3,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using MyBank.Backends.Port;
 using MyBank.Channels.Store;
+using MyBank.Payments;
 using MyBank.Platform;
 
 namespace MyBank.Channels.Intake;
@@ -10,11 +11,12 @@ namespace MyBank.Channels.Intake;
 /// <summary>
 /// Intake in bank-worker (CH2 R32 and R49): at each tick, one run for each feed of the store, a stopped feed included,
 /// at most so many at once. The first tick is when the host has started; the next begins one interval after the one
-/// before it has ended. With no backend it runs no tick, and says so once.
+/// before it has ended. With no backend it runs no tick, and says so once, for completion too (CH4 R48).
 /// </summary>
 public sealed class IntakeWorker(
     ModuleContexts<ChannelsDbContext> contexts,
     IBackendActivity? backend,
+    IKnownBookings bookings,
     IntakeSettings settings,
     TimeProvider time,
     FeedAlerts alerts,
@@ -28,7 +30,7 @@ public sealed class IntakeWorker(
     {
         if (backend is null)
         {
-            _logger.LogWarning("There is no backend: intake runs no tick until a backend is configured.");
+            _logger.LogWarning("There is no backend: until one is configured, intake runs no tick, and no payment instruction is completed.");
             return;
         }
 
@@ -67,7 +69,7 @@ public sealed class IntakeWorker(
         {
             try
             {
-                await new IntakeRun(contexts, activity, time, _runLogger, alerts).Run(feedId, token);
+                await new IntakeRun(contexts, activity, bookings, time, _runLogger, alerts).Run(feedId, token);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {

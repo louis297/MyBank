@@ -22,6 +22,21 @@ internal static class Feeds
         await command.ExecuteNonQueryAsync();
     }
 
+    /// <summary>Makes a corporate customer and gives it the account, which has a feed.</summary>
+    public static async Task Give(TestDatabase database, string number, string customer)
+    {
+        await using var connection = new SqlConnection(database.Owner);
+        await connection.OpenAsync();
+        await using var command = new SqlCommand(
+            "INSERT INTO channels.CorporateCustomer (CorporateCustomerId, MadeAt, MadeBy) VALUES (@customer, '2026-12-22T00:00:00+00:00', N'test'); " +
+            "INSERT INTO channels.CorporateCustomerAccount (FeedId, CorporateCustomerId, GivenAt, GivenBy) " +
+            "SELECT FeedId, @customer, '2026-12-22T00:00:00+00:00', N'test' FROM channels.Feed WHERE AccountNumber = @number;",
+            connection);
+        command.Parameters.AddWithValue("@customer", customer);
+        command.Parameters.AddWithValue("@number", number);
+        await command.ExecuteNonQueryAsync();
+    }
+
     /// <summary>The feeds of the store by account number, once they are as the test expects, or after 60 seconds.</summary>
     public static async Task<IReadOnlyList<FeedRow>> Once(TestDatabase database, Func<IReadOnlyList<FeedRow>, bool> expected)
     {

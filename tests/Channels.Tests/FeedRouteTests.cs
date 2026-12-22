@@ -11,7 +11,7 @@ using static MyBank.Channels.Tests.Support.StoreFixture;
 
 namespace MyBank.Channels.Tests;
 
-/// <summary>CH3 R4, R5, R16, R17 and R25: the feed route in the frame, with a test database behind it.</summary>
+/// <summary>CH3 R4, R5, R16, R17 and R25, and CH4 R46: the feed route in the frame, with a test database behind it.</summary>
 public class FeedRouteTests
 {
     [Test]
@@ -55,6 +55,31 @@ public class FeedRouteTests
         Assert.That(entries.SelectMany(entry => entry.EnumerateObject()).Select(field => field.Name).Distinct(), Is.EquivalentTo(
             new[] { "entryId", "direction", "amount", "bookingDate", "valueDate", "kind", "returnOf" }));
         Assert.That(entries.Take(2).Any(entry => entry.TryGetProperty("returnOf", out _)), Is.False);
+    }
+
+    [Test]
+    public async Task An_entry_says_what_is_known_of_the_payment_behind_it_and_leaves_out_what_is_not()
+    {
+        var database = await TestRun.SharedDatabase();
+        var feed = await ServedFeed.Empty(database.Channels);
+        using var payments = new PaymentsOfTest(database.Payments);
+        feed.Bookings = payments.Known;
+        var (with, without) = (await payments.Booked(feed.Account, "pay-1"), await payments.Booked(feed.Account, "pay-2", reference: null));
+        feed.Canned.Add(feed.Canned.MovementOf("1", Direction.Debit, 600m, booking: with)).Add(feed.Canned.MovementOf("2", Direction.Debit, 600m, booking: without)).Undo("3", "1");
+        await feed.Run();
+        await using var program = await Program(database.Channels, feed.Caller);
+
+        var body = await Page(program, feed.Account);
+
+        using var json = JsonDocument.Parse(body);
+        var entries = json.RootElement.GetProperty("entries").EnumerateArray().Select(entry => entry.EnumerateObject().ToDictionary(field => field.Name, field => field.Value.GetRawText())).ToList();
+        const string payee = """{"name":"Harbour Supplies Ltd","account":"06-0501-0987654-001"}""";
+        Assert.That(
+            entries.Select(entry => (entry.GetValueOrDefault("endToEndId"), entry.GetValueOrDefault("counterparty"), entry.GetValueOrDefault("reference"))),
+            Is.EqualTo(new (string?, string?, string?)[] { ("\"pay-1\"", payee, "\"Order 88\""), ("\"pay-2\"", payee, null), (null, null, null) }));
+        Assert.That(entries.SelectMany(entry => entry.Keys).Distinct(), Is.EquivalentTo(
+            new[] { "entryId", "direction", "amount", "bookingDate", "valueDate", "kind", "returnOf", "endToEndId", "counterparty", "reference" }));
+        Assert.That(body, Does.Not.Contain("null").And.Not.Contain("MB-"));
     }
 
     [Test]

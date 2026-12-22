@@ -212,7 +212,7 @@ An instruction that stops (R22). "The next" is a request with the same instructi
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
 | R35 | **How a booking reference is carried.** A booking is a savings transaction of Fineract, a withdrawal for a debit and a deposit for a credit, whose `externalId` is the booking reference. The reference is in no other field. No request of the adapter carries an `Idempotency-Key`. A transfer between accounts is never asked for. | ADR 0005 point 47 and "What is left open"; LG6 R24, R26, R29, R30, R45 and R57; CH roadmap, section 7, row 20 | Tests |
-| R36 | **The look.** A call for a booking begins with one read: `GET /savingsaccounts/external-id/{account number}/transactions/external-id/{booking reference}`. When it gives a transaction, the booking was made before. The answer is booked when the transaction is of the direction's type, its amount is the amount and its currency the amount's, whether or not it is marked reversed: the booking was made, and its undoing is activity of its own. With another type, amount or currency the answer is "try again later", and the adapter hands the host one line for the log at level `Error`. The refusal `error.msg.resource.not.found` with the entry `error.msg.saving.account.trasaction.external.id.invalid` says that the reference is not there, and the call goes on. Every other outcome of the read is "try again later". | LG6 R25, R26 and R56; ADR 0005 point 47 | Tests |
+| R36 | **The look.** A call for a booking begins with one read: `GET /savingsaccounts/external-id/{account number}/transactions/external-id/{booking reference}`. When it gives a transaction, the booking was made before. The answer is booked when the transaction is of the direction's type, its amount is the amount and its currency the amount's, whether or not it is marked reversed: the booking was made, and its undoing is activity of its own. With another type, amount or currency the answer is "try again later", and the adapter hands the host one line for the log at level `Error`. The refusal `error.msg.resource.not.found` with the entry `error.msg.saving.account.trasaction.external.id.invalid` says that the reference is not there, and the call goes on. Every other outcome of the read is "try again later". When that outcome is another refusal, such as the one of an account that Fineract does not have, the adapter also hands the host one line for the log at level `Error`, with the status and the error codes: nothing of it gets better by itself. A read that got no answer gives no such line. | LG6 R25, R26 and R56; ADR 0005 point 47 | Tests |
 | R37 | **Before the write, three reads more.** The account, as CH9 R12 reads it: when Fineract has no such account, or its currency is not the amount's, the answer is "try again later", with one line for the log at level `Error`. The business date, as CH9 R26 reads it. And `GET /paymenttypes`, for the id of the payment type named `Money Transfer`. A read that does not give what it is for makes the answer "try again later". The adapter keeps none of the three from one call to the next (CH9 R5). | LG6 R11, R44 and R58; LG3 R22; ADR 0003 point 17; ADR 0004 point 16 | Tests |
 | R38 | **The write.** `POST /savingsaccounts/external-id/{account number}/transactions?command=withdrawal`, or `deposit`, with the headers of CH9 R7 and `Content-Type: application/json`. The body has `transactionDate`, which is the business date just read, as `yyyy-MM-dd`; `transactionAmount`, a JSON number written from the amount's decimal in the invariant culture, with exactly the decimal places of its currency; `paymentTypeId`; `externalId`, the booking reference; `dateFormat` `yyyy-MM-dd`; and `locale` `en`. It has no other member. The amount comes out of a `Money`, so Fineract is sent nothing it would round. | LG3 R26; LG6 R11, R14 and R58 | Tests |
 | R39 | **Reading the answer of a write.** The table "The answer of a write" below. A conflict has booked nothing (LG6 R10), so the write is sent again at once, and a call sends at most three writes. A write that got no answer may have been booked, so it is not sent again in the same call: the next call looks first. A refusal that the table does not name is "try again later", and the adapter hands the host one line for the log at level `Error` with the status and the error codes: it is not turned into a rejection, which would be for ever. The time limit of a request is that of CH9 R9. | LG6 R9, R10, R24, R56 and R59; ADR 0003 point 35 | Tests |
@@ -288,13 +288,14 @@ The stand-in's bookings (R49):
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R56 | **The local run.** The AppHost does not change: it gives both hosts the module connection strings already, and the backend with `--fineract` (CH9 R40). From the first instruction that a local bank is sent, the legacy bank beside it is not the baseline, and is advanced and never booked (CH9 R42). | CH9 R40 to R42 | By hand |
+| R56 | **The local run.** The AppHost does not change: it gives both hosts the module connection strings already, and the backend with `--fineract` (CH9 R40). From the first instruction that a local bank is sent, the legacy bank beside it is not the baseline, and is advanced and never booked (CH9 R42). The bank's database is then not reset by itself either: a database that does not know the bookings of the legacy bank beside it stops their feeds (R45). The legacy bank is put back first, and the reset follows (CH9 R41). | CH9 R40 to R42 | By hand |
 | R57 | **Documents.** The root `README.md` says: the payment route, with one request by hand and its two answers; that the same request sent again gets the same answer; the setting of R47; what a `bank-api` with no backend does with an instruction; the third variable of R51; and that a legacy bank the bank has paid out of is no longer the baseline. `legacy/README.md` says what R51 says of the way back. The documents in the table at the end of this spec are changed when it says. | CH roadmap, section 9 | Review |
 
 What these rules do not see:
 
 - **A wrong payee.** The bank keeps the payee as it was given and pays whoever clearing finds there. In CH4 nothing leaves the bank at all: the debit is on the account, and the money stands on the settlement side of the backend until CH5 sends it on or back.
 - **An instruction that never gets an answer.** A backend that stays out of reach, a closed account, and a refusal the adapter has no rule for all leave an instruction `received`. Its client gets `unavailable` each time, and completion logs a warning at each tick. Nothing gives it up and no health check shows it. What the bank reports is CH7's.
+- **A hundred instructions that never get an answer.** A tick of completion takes the 100 that wait longest (R24). If 100 can never be answered, every tick takes the same 100, and completion takes up none that came after them. Such a later instruction is then answered only when its client sends it again.
 - **A booking that lands after a rejection was recorded.** A request that died while its write was on the way cannot call the write back. If Fineract refuses a later write of the same booking for lack of money, the rejection is recorded, and the first write is then booked after all, the account has a debit for an instruction that was answered rejected. Fineract writes to one account one request at a time (LG6 R10), so the first write would have to wait inside Fineract while money came in. Nothing was seen that makes this happen. The entry would be taken in with the instruction's details, and the reference consumer of R53 refuses exactly that entry.
 - **An undoing of a booking the bank asked for.** Only a hand in Fineract makes one. It reaches the feed as an entry that takes the debit back (CH2 R37), and the payments module is not told: the instruction stays accepted. CH5 says what a payment is that has come back.
 - **A wrong counterparty that adds up.** R45 holds a movement to the account, the direction and the amount of its booking. A payments module that gave the wrong payee for the right booking would be seen by nobody but the customer.
@@ -439,8 +440,8 @@ CREATE TABLE payments.PaymentInstruction
     CONSTRAINT UQ_PaymentInstruction_Instruction UNIQUE (CorporateCustomerId, InstructionId),
     CONSTRAINT CK_PaymentInstruction_Amount CHECK (Amount > 0),
     CONSTRAINT CK_PaymentInstruction_Texts CHECK (
-        InstructionId <> N'' AND PayeeName <> N'' AND PayeeAccount <> N''
-        AND (Reference IS NULL OR Reference <> N''))
+        DATALENGTH(InstructionId) > 0 AND DATALENGTH(PayeeName) > 0 AND DATALENGTH(PayeeAccount) > 0
+        AND (Reference IS NULL OR DATALENGTH(Reference) > 0))
 );
 
 CREATE TABLE payments.Booking
@@ -509,12 +510,18 @@ ALTER TABLE channels.StatementEntry ADD
         BookingReference IS NOT NULL
         OR (EndToEndId IS NULL AND CounterpartyName IS NULL AND Reference IS NULL));
 
+GO
+
 CREATE UNIQUE INDEX IX_StatementEntry_BookingReference
     ON channels.StatementEntry (BookingReference)
     WHERE BookingReference IS NOT NULL;
 ```
 
+The `GO` line is needed: SQL Server reads a whole batch before it runs it, and an index over a column that the same batch adds is refused.
+
 No key of the database ties a state to an answer, or an entry to a booking of the payments module: the first is in two tables of one module, and the second crosses two module schemas (ADR 0001 point 34). The tests assert both. The index of the second script is unique only among the rows that have a booking reference, which a unique constraint cannot say.
+
+`CK_PaymentInstruction_Texts` asks for the length of a text and does not compare it with an empty one: T-SQL ignores the spaces at the end of a text it compares, so a payee's name of spaces alone, which the contract takes and R11 does not trim, would count as empty.
 
 ## Routes and wire shapes
 
@@ -779,6 +786,7 @@ In `SchemaApplicator.Tests`, by the tests that are there: both scripts keep SK2 
 In `Payments.Tests`, as `mybank_payments`:
 
 - A record, a booking, an answer and a state are inserted. An `UPDATE` of the record is refused with SQL Server's error 229, and so is a `DELETE` of it. The same for the booking and for the answer. A `DELETE` of the state is refused, and an `UPDATE` of its `State` succeeds.
+- A payee's name, a payee's account and a reference of spaces alone are inserted. An empty one is refused.
 - The database refuses: a second record with the same corporate customer and instruction id; a second answer for one payment id; a second booking of the direction `debit` for one payment id; an answer `rejected` with no reason; an answer `accepted` with one; an amount of zero; a state `pending`; a booking for a payment id that no record has.
 - A `SELECT` from `channels.StatementEntry` is refused.
 
@@ -929,7 +937,7 @@ No automated test of their own, beyond the run of CH3 R35 with the rule of R54. 
 5. The same instruction id with the amount `600.01` answers `409`, `instructionIdReused`.
 6. An instruction for 500,000.00 answers `200`, `rejected`, `AM04`. Sent again, the same. No entry comes for it.
 7. `stop`, by the legacy tooling. A new instruction answers `503`, `unavailable`. `start`. Within two minutes, with no request sent, the feed has the debit entry of that instruction, and the instruction sent again answers `accepted`. Fineract holds one withdrawal for it.
-8. With the three variables of R51 set, the legacy-bank checks that write pass. Without the third they are skipped, and those of CH9 pass.
+8. On a baseline, so before step 1 or after a `restore`, and with no bank running: without the third variable of R51 the legacy-bank checks that write are skipped, and those of CH9 pass. Then, with all three set, those that write pass. After step 2 the check of CH9 that starts `bank-worker` on a fresh database cannot pass: that database does not know the bank's bookings, and the feed stops as R45 says.
 9. `git status` shows no new file, and no file of the repository holds a secret.
 10. The legacy bank is no longer the baseline. The way back is `restore` or `rebuild`, and then the AppHost with `--reset` (CH9 R41).
 

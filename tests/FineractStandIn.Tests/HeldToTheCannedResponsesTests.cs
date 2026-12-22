@@ -112,6 +112,117 @@ public sealed class HeldToTheCannedResponsesTests
             bank, Caller.JournalPath(219, Deposits, 0, 200), "checks/journalentries_savingsId=219_glAccountId=3_offset=0_limit=200_transactionDetails=true", 200, Entries);
     }
 
+    // ---- Bookings (CH4 R50) ----
+
+    private const string Corporate = "99-0001-0000002-000";
+    private const string Transactions = "/savingsaccounts/external-id/" + Corporate + "/transactions";
+    private const string CannedWrite = "bookings/POST_savingsaccounts_external-id_" + Corporate + "_transactions_command=";
+    private const string CannedLook = "bookings/savingsaccounts_external-id_" + Corporate + "_transactions_external-id_";
+    private const string Withdrawn = "MB-e3574a3a1409d9c928dce2a6fd8da81c";
+    private const string Undone = "MB-253a1385230d0966d9272e0dfcaf9555";
+    private const string Unused = "MB-aaaa643cd801c69f3bef2f7fa0579539";
+
+    private static readonly string[] Codes = ["userMessageGlobalisationCode", "errors[].userMessageGlobalisationCode"];
+
+    private static readonly string[] Written = ["officeId", "clientId", "savingsId", "resourceId", "changes.paymentTypeId"];
+
+    private static readonly string[] Transaction =
+        ["id", "transactionType.code", "entryType", "accountId", "externalId", "date", "currency.code", "amount", "reversed", "submittedOnDate"];
+
+    /// <summary>The corporate account as it was when the canned bookings were taken, with the next transaction id 1989.</summary>
+    private static async Task<(StandIn Bank, StandInAccount Account)> BeforeTheBookings()
+    {
+        var bank = await Empty();
+        bank.BusinessDate = new DateOnly(2026, 12, 6);
+        var account = bank.AddAccount(Corporate, bank.AddProduct("CNZD", "NZD", 2, Deposits, id: 3), id: 1);
+        account.Deposit(390609.25m);
+        bank.NextTransactionId = 1989;
+        return (bank, account);
+    }
+
+    private static Func<Caller, Task<(int, JsonElement)>> Write(string command, string amount, string externalId) =>
+        call => call.Write(command, amount, externalId);
+
+    [Test]
+    public async Task The_payment_types()
+    {
+        await using var bank = await Empty();
+        using var call = new Caller(bank);
+
+        var (status, body) = await call.Send("/paymenttypes");
+        using var expected = JsonDocument.Parse(Canned("baseline/paymenttypes"));
+
+        Assert.That(status, Is.EqualTo(200), body.GetRawText());
+        Assert.That(MoneyTransfer(body), Is.EqualTo(MoneyTransfer(expected.RootElement)).And.Not.Empty);
+
+        static List<string> MoneyTransfer(JsonElement types) =>
+            [.. types.EnumerateArray().Where(type => type.GetProperty("name").GetString() == "Money Transfer").Select(type => type.GetProperty("id").GetRawText())];
+    }
+
+    [Test]
+    public async Task A_withdrawal_that_was_booked_and_the_transaction_it_made_read_by_both_its_ids()
+    {
+        var (bank, _) = await BeforeTheBookings();
+        await using var held = bank;
+
+        await AssertSame(bank, Write("withdrawal", "600.50", Withdrawn), CannedWrite + "withdrawal", 200, Written);
+        await AssertSame(bank, $"{Transactions}/external-id/{Withdrawn}", CannedLook + Withdrawn, 200, Transaction);
+        await AssertSame(bank, "/savingsaccounts/1/transactions/1989", "bookings/savingsaccounts_1_transactions_1989", 200, Transaction);
+    }
+
+    [Test]
+    public async Task A_deposit_that_was_booked_and_the_same_deposit_undone()
+    {
+        var (bank, account) = await BeforeTheBookings();
+        await using var held = bank;
+        bank.NextTransactionId = 1990;
+
+        await AssertSame(bank, Write("deposit", "250.00", Undone), CannedWrite + "deposit", 200, Written);
+        account.Undo(1990);
+        await AssertSame(bank, $"{Transactions}/external-id/{Undone}", CannedLook + Undone, 200, Transaction);
+    }
+
+    [Test]
+    public async Task The_refusals_of_a_write()
+    {
+        var (bank, account) = await BeforeTheBookings();
+        await using var held = bank;
+        account.Withdraw(600.50m, externalId: Withdrawn);
+
+        await AssertSame(bank, Write("withdrawal", "99999999.00", Unused), CannedWrite + "withdrawal_lack-of-money.403", 403, Codes);
+        await AssertSame(bank, Write("withdrawal", "600.50", Withdrawn), CannedWrite + "withdrawal_external-id-in-use.403", 403, Codes);
+        bank.AnswerNextWriteWithConflict();
+        await AssertSame(bank, Write("deposit", "1.00", Unused), CannedWrite + "deposit_conflict.409", 409, ["userMessageGlobalisationCode", "errors"]);
+    }
+
+    [Test]
+    public async Task The_two_refusals_of_a_look()
+    {
+        var (bank, account) = await BeforeTheBookings();
+        await using var held = bank;
+        bank.AddAccount("99-0001-0000045-000", account.ProductId, id: 8);
+        account.Withdraw(600.50m, externalId: Withdrawn);
+
+        await AssertSame(bank, $"{Transactions}/external-id/{Unused}", CannedLook + Unused + ".404", 404, Codes);
+        await AssertSame(
+            bank, $"/savingsaccounts/external-id/99-0001-0000045-000/transactions/external-id/{Withdrawn}",
+            $"bookings/savingsaccounts_external-id_99-0001-0000045-000_transactions_external-id_{Withdrawn}.404", 404, Codes);
+    }
+
+    [Test]
+    public async Task A_transaction_with_the_generators_external_id_and_an_interest_posting_with_none()
+    {
+        await using var bank = await Empty();
+        var product = bank.AddProduct("CNZD", "NZD", 2, Deposits, id: 3);
+        var corporate = bank.AddAccount(Corporate, product, id: 1);
+        var personal = bank.AddAccount("99-0001-0000045-000", product, id: 8);
+        Book(bank, new(2026, 11, 1), 1, 1, () => corporate.Deposit(250_000m, externalId: "GEN-20261101-00105"));
+        Book(bank, new(2026, 12, 1), 1279, 2232, () => personal.PostInterest(22.86m));
+
+        await AssertSame(bank, "/savingsaccounts/1/transactions/1", "baseline/savingsaccounts_1_transactions_1", 200, Transaction);
+        await AssertSame(bank, "/savingsaccounts/8/transactions/1279", "baseline/savingsaccounts_8_transactions_1279", 200, Transaction);
+    }
+
     [TestCase("baseline/businessdate_unknown-tenant.400", 400)]
     [TestCase("baseline/businessdate_wrong-password.401", 401)]
     public async Task A_request_it_does_not_let_in(string canned, int status)
@@ -141,10 +252,21 @@ public sealed class HeldToTheCannedResponsesTests
         await AssertSame(call, path, canned, status, members);
     }
 
-    private static async Task AssertSame(Caller call, string path, string canned, int status, string[] members)
+    private static Task AssertSame(Caller call, string path, string canned, int status, string[] members) =>
+        AssertSame(call, caller => caller.Send(path), canned, status, members);
+
+    private static async Task AssertSame(StandIn bank, Func<Caller, Task<(int, JsonElement)>> send, string canned, int status, string[] members)
     {
-        var (answered, body) = await call.Send(path);
-        using var expected = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(TestContext.CurrentContext.TestDirectory, "Canned", canned + ".json")));
+        using var call = new Caller(bank);
+        await AssertSame(call, send, canned, status, members);
+    }
+
+    private static byte[] Canned(string name) => File.ReadAllBytes(Path.Combine(TestContext.CurrentContext.TestDirectory, "Canned", name + ".json"));
+
+    private static async Task AssertSame(Caller call, Func<Caller, Task<(int, JsonElement)>> send, string canned, int status, string[] members)
+    {
+        var (answered, body) = await send(call);
+        using var expected = JsonDocument.Parse(Canned(canned));
 
         Assert.That(answered, Is.EqualTo(status), body.GetRawText());
         foreach (var member in members)

@@ -1,6 +1,7 @@
 using MyBank.Backends.Fineract;
 using MyBank.Channels;
 using MyBank.Channels.Backend;
+using MyBank.Payments;
 using MyBank.Platform.Operator;
 using MyBank.SchemaApplicator;
 using MyBank.ServiceDefaults;
@@ -9,7 +10,8 @@ using MyBank.ServiceDefaults;
 const string name = "bank-api";
 
 // CH1 R13 and CH2 R48: bank-api composes Channels: the frame of the outward contract, the store and the check
-// channels:feeds. It runs no intake.
+// channels:feeds. It runs no intake. CH4 R47: it also composes the store of Payments and the taking of an instruction,
+// which the payment route hands to.
 var channels = new HostComposition(
     builder =>
     {
@@ -29,21 +31,33 @@ var channels = new HostComposition(
             {
                 var logger = provider.GetRequiredService<ILoggerFactory>().CreateLogger<FineractBackend>();
                 logger.LogInformation("{Host} has the backend {Backend} at {BaseAddress}.", name, FineractBackend.BackendName, settings.BaseAddress);
-                return new FineractBackend(settings, provider.GetRequiredService<TimeProvider>(), line => logger.LogWarning("{Message}", line));
+                return new FineractBackend(
+                    settings,
+                    provider.GetRequiredService<TimeProvider>(),
+                    line => logger.LogWarning("{Message}", line),
+                    line => logger.LogError("{Message}", line));
             });
         }
 
         builder.Services.AddChannelsBackendWatch(
             builder.Configuration,
             HasBackend(builder.Configuration) ? provider => provider.GetRequiredService<FineractBackend>() : null);
+        builder.Services.AddPayments(
+            builder.Configuration,
+            HasBackend(builder.Configuration) ? provider => provider.GetRequiredService<FineractBackend>() : null);
+        builder.Services.AddPaymentsTaking();
     },
     app =>
     {
         app.MapOperatorFrame();
         app.MapChannels();
 
-        // The backend is made as the host composes, and says which it is and where.
-        app.Services.GetService<FineractBackend>();
+        // The backend is made as the host composes, and says which it is and where. With none, the host says what it does
+        // not do (CH4 R48).
+        if (app.Services.GetService<FineractBackend>() is null)
+        {
+            app.Logger.LogWarning("There is no backend: until one is configured, {Host} takes no payment instruction.", name);
+        }
     });
 
 return await BankHost.RunAsync(args, name, async (configuration, cancellationToken) =>

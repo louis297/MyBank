@@ -4,6 +4,7 @@
     <ProjectReference Include="../Testing/MyBank.Testing.csproj" />
     <ProjectReference Include="../../src/Channels/MyBank.Channels.csproj" />
     <ProjectReference Include="../../src/Backends.Port/MyBank.Backends.Port.csproj" />
+    <ProjectReference Include="../../src/Payments/MyBank.Payments.csproj" />
     <ProjectReference Include="../../src/Primitives/MyBank.Primitives.csproj" />
     <ProjectReference Include="../../src/Platform/MyBank.Platform.csproj" />
     <ProjectReference Include="../../src/ServiceDefaults/MyBank.ServiceDefaults.csproj" />
@@ -19,6 +20,12 @@
 
   <ItemGroup>
     <Using Include="NUnit.Framework" />
+  </ItemGroup>
+
+  <!-- The backend that the payments module books with in these tests, shared with Payments.Tests (CH4). -->
+  <ItemGroup>
+    <Compile Include="../Payments.Tests/Support/CannedBookingBackend.cs" Link="Support/Payments/CannedBookingBackend.cs" />
+    <Compile Include="../Payments.Tests/Support/AnsweredMeter.cs" Link="Support/Payments/AnsweredMeter.cs" />
   </ItemGroup>
 
   <!-- The OTLP endpoint the tests listen on, shared with ServiceDefaults.Tests. -->

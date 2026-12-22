@@ -6,6 +6,7 @@ using MyBank.Channels.Domain;
 using MyBank.Channels.Feeds;
 using MyBank.Channels.Intake;
 using MyBank.Channels.Store;
+using MyBank.Payments;
 using static MyBank.Channels.Tests.Support.StoreFixture;
 
 namespace MyBank.Channels.Tests.Support;
@@ -78,8 +79,11 @@ internal sealed class ServedFeed
         return feed;
     }
 
+    /// <summary>What intake asks for what it knows of a booking. With none set, the activity carries no booking reference.</summary>
+    public IKnownBookings? Bookings { get; set; }
+
     /// <summary>One run of intake over the feed.</summary>
-    public Task<RunEnd> Run() => IntakePageTests.Run(_connectionString, _backend, FeedId, time: Time);
+    public Task<RunEnd> Run() => IntakePageTests.Run(_connectionString, _backend, FeedId, time: Time, bookings: Bookings);
 
     public Task<ReadFeedOutcome> Read(string? cursor = null, int limit = FeedRoute.MaxLimit, string? caller = null, string? account = null) =>
         Reading.Read(caller ?? Caller, AccountNumber.Of(account ?? Account), cursor, limit, CancellationToken.None);
