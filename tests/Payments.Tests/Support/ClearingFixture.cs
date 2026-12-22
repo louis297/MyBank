@@ -26,6 +26,14 @@ public abstract class ClearingFixture : PaymentsFixture
     protected Task<InjectOutcome> Inject(RequestId request, InwardPayment payment) =>
         new InwardPaymentInjecting(Contexts, Time, Logger<InwardPaymentInjecting>()).Inject(request, payment, Operator, CancellationToken.None);
 
+    protected Task<RequestWindowOutcome> AskForWindow(RequestId request) =>
+        new WindowRequesting(Contexts, Time, Logger<WindowRequesting>()).Request(request, Operator, CancellationToken.None);
+
+    /// <summary>Asks for a window under a request id of its own. Gives back its number.</summary>
+    protected async Task<int> AskForWindow() => ((RequestWindowOutcome.Recorded)await AskForWindow(NewRequest())).WindowNumber;
+
+    protected Task<WindowReport?> Read(int windowNumber) => new WindowReading(Contexts).Read(windowNumber, CancellationToken.None);
+
     /// <summary>What the store holds for an account of inward payments, in the order of their ids.</summary>
     protected async Task<IReadOnlyList<KeptInward>> InwardInStore(AccountNumber account)
     {

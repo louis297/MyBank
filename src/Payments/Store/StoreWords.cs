@@ -13,6 +13,12 @@ public static class StoreWords
     /// <summary>The first state of a clearing booking (CH5 R13): it waits for a window.</summary>
     public const string Waiting = "waiting";
 
+    /// <summary>The first state of a window (CH5 R13): it is recorded, and not cut off yet.</summary>
+    public const string Requested = "requested";
+
+    /// <summary>The state of a clearing booking that the backend has made.</summary>
+    public const string Booked = "booked";
+
     public static string Of(Direction direction) => direction == Direction.Credit ? "credit" : "debit";
 
     /// <summary>The direction a row holds. The database keeps the words.</summary>
