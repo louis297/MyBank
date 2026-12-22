@@ -251,7 +251,7 @@ public abstract class BehaviourChecks
     /// <summary>One transaction, as Fineract gives it, with the fields a check reads.</summary>
     protected sealed record Tx(
         long Id, string Kind, DateOnly Date, DateOnly SubmittedOn, decimal Amount, decimal RunningBalance, bool Reversed,
-        string? ExternalId, bool IsReversal, long OriginalId, long ReleaseId)
+        string? ExternalId, bool IsReversal, long OriginalId, long ReleaseId, string? Side)
     {
         public static Tx Read(JsonElement element) => new(
             Json.Long(element, "id")!.Value,
@@ -264,7 +264,8 @@ public abstract class BehaviourChecks
             Json.Text(element, "externalId"),
             Json.Bool(element, "isReversal") == true,
             Json.Long(element, "originalTransactionId") ?? 0,
-            Json.Long(element, "releaseTransactionId") ?? 0);
+            Json.Long(element, "releaseTransactionId") ?? 0,
+            Json.Text(element, "entryType"));
     }
 
     /// <summary>The account's transactions as the account lists them (<c>associations=transactions</c>), by id.</summary>

@@ -22,7 +22,7 @@ public sealed class HoldsGlTransfersBehaviourChecks : BehaviourChecks
 
         var read = await Get(account.Path);
         var held = (await Listed(account)).Single(tx => tx.ExternalId == hold);
-        Assert.That((held.Kind, held.RunningBalance), Is.EqualTo(("onHold", 16.00m)));
+        Assert.That((held.Kind, held.Side, held.RunningBalance), Is.EqualTo(("onHold", "DEBIT", 16.00m)));
         Assert.That(
             (Figure(Summary(read), "accountBalance"), Figure(Summary(read), "availableBalance"), Figure(read, "savingsAmountOnHold")),
             Is.EqualTo((21.00m, 16.00m, 5.00m)));
@@ -41,7 +41,7 @@ public sealed class HoldsGlTransfersBehaviourChecks : BehaviourChecks
 
         var listed = await Listed(account);
         var release = listed.Single(tx => tx.Kind == "release");
-        Assert.That(release.RunningBalance, Is.EqualTo(31.00m));
+        Assert.That((release.Side, release.RunningBalance), Is.EqualTo(("CREDIT", 31.00m)));
         Assert.That(listed.Single(tx => tx.ExternalId == hold).ReleaseId, Is.EqualTo(release.Id));
         Assert.That(Figure(Summary(await Get(account.Path)), "availableBalance"), Is.EqualTo(31.00m));
         Assert.That(await JournalEntries(release.Id), Is.Empty);
