@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MyBank.Backends.Port;
 using MyBank.Channels.Backend;
+using MyBank.Channels.Customers;
 using MyBank.Channels.Feeds;
 using MyBank.Channels.Frame;
 using MyBank.Channels.Health;
@@ -38,6 +39,8 @@ public static class ChannelsComposition
     {
         services.AddSingleton(_ => ChannelsStore.Contexts(configuration.GetConnectionString(ChannelsStore.ConnectionStringName) ?? string.Empty));
         services.AddSingleton<FeedStarting>();
+        services.AddSingleton<CorporateCustomerMaking>();
+        services.AddSingleton<AccountGiving>();
         services.AddHealthChecks().Add(new HealthCheckRegistration(
             FeedsHealthCheck.Name,
             provider => ActivatorUtilities.CreateInstance<FeedsHealthCheck>(provider),
