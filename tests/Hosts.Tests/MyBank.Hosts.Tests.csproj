@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <ProjectReference Include="../FineractStandIn/MyBank.FineractStandIn.csproj" />
     <ProjectReference Include="../Testing/MyBank.Testing.csproj" />
   </ItemGroup>
 
