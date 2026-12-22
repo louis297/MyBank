@@ -115,6 +115,9 @@ internal sealed class OperatorFrame(IReadOnlyList<OperatorRoute> routes, Operato
             case OperatorAnswer.Invalid invalid:
                 await Error(context, OperatorErrorKind.InvalidRequest, traceId, invalid.Detail);
                 break;
+            case OperatorAnswer.RequestIdReused:
+                await Error(context, OperatorErrorKind.RequestIdReused, traceId);
+                break;
             default:
                 await Error(context, OperatorErrorKind.Unavailable, traceId);
                 break;

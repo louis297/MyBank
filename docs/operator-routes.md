@@ -3,11 +3,12 @@ title: Operator routes
 status: note
 language: en
 created: 2026-12-22
-updated: 2026-12-22
+updated: 2026-12-23
 related:
   - docs/adr/0007-operator-routes.md
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
   - docs/features/ch3-the-statement-feed.md
+  - docs/features/ch5-simulated-clearing.md
 ---
 
 # Operator routes
@@ -19,6 +20,10 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `POST` | `/operator/channels/feeds` | Starts a feed for an account, in its currency. A repeat is harmless: it answers `alreadyStarted`. | [CH2](features/ch2-the-channel-store-the-backend-port-and-intake.md) R62 |
 | `POST` | `/operator/channels/corporate-customers` | Makes a corporate customer, under the id that the operator gives. A repeat is harmless: it answers `alreadyThere`. | [CH3](features/ch3-the-statement-feed.md) R12 |
 | `POST` | `/operator/channels/corporate-customers/{corporateCustomerId}/accounts` | Gives an account that has a feed to a corporate customer, for good. A repeat is harmless: it answers `alreadyGiven`. | [CH3](features/ch3-the-statement-feed.md) R12 |
+| `POST` | `/operator/payments/inward-payments` | Injects an inward payment: money that another bank sends to an account here. It is booked at the next settlement window. A repeat with the same request id is harmless: it answers the same `inwardPaymentId`. | [CH5](features/ch5-simulated-clearing.md) R10 |
+| `POST` | `/operator/payments/returned-outward-payments` | Says that an outward payment comes back, with a return reason. Its credit is booked at the next settlement window. Only a payment that a window has sent can come back, once. A repeat with the same request id is harmless. | [CH5](features/ch5-simulated-clearing.md) R12 |
+| `POST` | `/operator/payments/settlement-windows` | Asks for a settlement window, which `bank-worker` carries out. A repeat with the same request id is harmless: it answers the same `windowNumber`. | [CH5](features/ch5-simulated-clearing.md) R11 |
+| `GET` | `/operator/payments/settlement-windows/{windowNumber}` | Reads a settlement window: its state, and what is in its batch. | [CH5](features/ch5-simulated-clearing.md) R21 |
 
 ## Requests
 
@@ -55,4 +60,50 @@ curl -sS -X POST http://127.0.0.1:14412/operator/channels/corporate-customers/lo
   -H "Authorization: Bearer $OPERATOR_SECRET" \
   -H "Content-Type: application/json" \
   -d '{"accountNumber": "99-0001-0000045-000"}'
+```
+
+### Simulated clearing
+
+The operator stands for the other banks, and says when a settlement window happens. Nothing arrives and nothing comes back before a window. Each `POST` below has a request id, which the operator makes up: 1 to 35 letters, digits and hyphens, new for each thing that is asked for. The date, what is asked for and a number make a good one, such as `2026-12-23-inward-1`. A request whose answer was lost is sent again as it was, with the same request id, and does nothing twice. The same request id with other content is answered `409`, `requestIdReused`.
+
+#### Inject an inward payment
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/payments/inward-payments \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "requestId": "2026-12-23-inward-1",
+    "accountNumber": "99-0001-0000045-000",
+    "amount": { "amount": "250.00", "currency": "NZD" },
+    "payer": { "name": "Aroha Ngāta", "account": "12-3456-0123456-000" },
+    "reference": "INV 20417"
+  }'
+```
+
+#### Say that an outward payment comes back
+
+The payment id is the one that the bank gave in its answer to the payment instruction. The return reason is one of `AC01`, `AC04`, `AC06`, `AG01`, `MD07` and `MS03`.
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/payments/returned-outward-payments \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"requestId": "2026-12-23-return-1", "paymentId": "9d2f6c1e0b7a4e53a1c8d4f2b6e09a37", "returnReason": "AC04"}'
+```
+
+#### Ask for a settlement window, and read it
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/payments/settlement-windows \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"requestId": "2026-12-23-window-1"}'
+```
+
+The answer has the number of the window. It is `settled` when every credit of its batch is booked:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/payments/settlement-windows/1 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
 ```
