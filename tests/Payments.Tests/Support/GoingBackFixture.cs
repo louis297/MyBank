@@ -41,7 +41,11 @@ public abstract class GoingBackFixture : ClearingFixture
     protected async Task<Arrived> Injected(InwardPayment? payment = null)
     {
         var content = payment ?? Inward();
-        _accounts.Add(content.Account);
+        lock (_accounts)
+        {
+            _accounts.Add(content.Account);
+        }
+
         var id = ((InjectOutcome.Recorded)await Inject(NewRequest(), content)).InwardPaymentId;
         var kept = (await InwardInStore(content.Account)).Single(inward => inward.Record.InwardPaymentId == id);
         return new Arrived(id, content, BookingReference.Of(kept.Bookings.Single().BookingReference));
