@@ -92,38 +92,35 @@ public sealed class BankUnderTest : IAsyncDisposable
         }
     }
 
-    /// <summary>Starts both hosts, at new ports, and waits until each is alive.</summary>
-    public async Task StartHosts()
+    /// <summary>Starts both hosts, and waits until each is alive.</summary>
+    public Task StartHosts() => Task.WhenAll(StartApi(), StartWorker());
+
+    /// <summary>Starts bank-api, at new ports, and waits until it is alive.</summary>
+    public async Task StartApi()
     {
         var operatorAddress = $"http://127.0.0.1:{HostProcess.FreeLoopbackPort()}";
-        var variables = new Dictionary<string, string>(Backend.Settings)
-        {
-            ["ConnectionStrings__Core"] = _database.Core,
-            ["ConnectionStrings__Channels"] = _database.Channels,
-            ["ConnectionStrings__Payments"] = _database.Payments,
-            ["Channels__BackendWatch__Interval"] = EverySecond,
-        };
-        var api = new Dictionary<string, string>(variables)
-        {
-            ["Operator__Url"] = operatorAddress,
-            ["Operator__Credentials__contract-tests"] = _operatorSecret,
-        };
+        var variables = Variables();
+        variables["Operator__Url"] = operatorAddress;
+        variables["Operator__Credentials__contract-tests"] = _operatorSecret;
         foreach (var (name, secret) in _secrets)
         {
-            api[$"Channels__StandInCredentials__{name}"] = secret;
+            variables[$"Channels__StandInCredentials__{name}"] = secret;
         }
 
-        var worker = new Dictionary<string, string>(variables) { ["Channels__Intake__Interval"] = EverySecond };
         _operator?.Dispose();
         _operator = new HttpClient { BaseAddress = new Uri(operatorAddress), Timeout = HostProcess.RequestLimit };
         _operator.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _operatorSecret);
-        _api = HostProcess.Start("bank-api", HostProcess.FreeLoopbackPort(), api);
-        _worker = HostProcess.Start("bank-worker", HostProcess.FreeLoopbackPort(), worker);
-        var alive = await Task.WhenAll(_api.WaitUntilAlive(), _worker.WaitUntilAlive());
-        if (alive.Contains(false))
-        {
-            throw new InvalidOperationException($"The bank under test did not start. bank-api wrote:\n{_api.Output}\nbank-worker wrote:\n{_worker.Output}");
-        }
+        _api = HostProcess.Start("bank-api", HostProcess.FreeLoopbackPort(), variables);
+        await IsAlive("bank-api", _api);
+    }
+
+    /// <summary>Starts bank-worker, at a new port, and waits until it is alive.</summary>
+    public async Task StartWorker()
+    {
+        var variables = Variables();
+        variables["Channels__Intake__Interval"] = EverySecond;
+        _worker = HostProcess.Start("bank-worker", HostProcess.FreeLoopbackPort(), variables);
+        await IsAlive("bank-worker", _worker);
     }
 
     /// <summary>Stops bank-worker, as a container runtime does.</summary>
@@ -214,6 +211,23 @@ public sealed class BankUnderTest : IAsyncDisposable
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), $"{path}: {text}\n{Api.Output}");
         using var json = JsonDocument.Parse(text);
         Assert.That(json.RootElement.GetProperty("outcome").GetString(), Is.EqualTo(outcome), path);
+    }
+
+    /// <summary>What both hosts are given.</summary>
+    private Dictionary<string, string> Variables() => new(Backend.Settings)
+    {
+        ["ConnectionStrings__Core"] = _database.Core,
+        ["ConnectionStrings__Channels"] = _database.Channels,
+        ["ConnectionStrings__Payments"] = _database.Payments,
+        ["Channels__BackendWatch__Interval"] = EverySecond,
+    };
+
+    private static async Task IsAlive(string name, HostProcess host)
+    {
+        if (!await host.WaitUntilAlive())
+        {
+            throw new InvalidOperationException($"{name} did not start. It wrote:\n{host.Output}");
+        }
     }
 
     private static async Task Stop(HostProcess host)
