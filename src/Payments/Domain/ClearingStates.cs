@@ -48,9 +48,16 @@ public enum WindowState
 /// <summary>Which state may follow which (CH5 R13). None ever goes back.</summary>
 public static class ClearingStates
 {
-    public static bool MayFollow(InstructionState from, InstructionState to) => false;
+    public static bool MayFollow(InstructionState from, InstructionState to) => (from, to) is
+        (InstructionState.Received, InstructionState.Accepted or InstructionState.Rejected)
+        or (InstructionState.Accepted, InstructionState.Sent)
+        or (InstructionState.Sent, InstructionState.Returned);
 
-    public static bool MayFollow(ClearingBookingState from, ClearingBookingState to) => false;
+    public static bool MayFollow(ClearingBookingState from, ClearingBookingState to) => (from, to) is
+        (ClearingBookingState.Waiting, ClearingBookingState.Settling)
+        or (ClearingBookingState.Settling, ClearingBookingState.Booked);
 
-    public static bool MayFollow(WindowState from, WindowState to) => false;
+    public static bool MayFollow(WindowState from, WindowState to) => (from, to) is
+        (WindowState.Requested, WindowState.Settling)
+        or (WindowState.Settling, WindowState.Settled);
 }

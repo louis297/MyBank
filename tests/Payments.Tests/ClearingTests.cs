@@ -88,7 +88,7 @@ public sealed class ClearingTests : ClearingFixture
         var said = SaidByClearing(host);
         Assert.That(said, Is.EqualTo(new[]
         {
-            $"Cut off the settlement window {number}: it sends 1 payments, and has 1 credits to book.",
+            $"Cut off the settlement window {number}. Payments sent: 1. Credits to book: 1.",
             $"Booked the credit of the inward payment {kept.Record.InwardPaymentId}, in the settlement window {number}.",
             $"The settlement window {number} is settled.",
         }));
@@ -412,7 +412,7 @@ public sealed class ClearingTests : ClearingFixture
         foreach (var number in windows)
         {
             Assert.That((await Read(number))!.State, Is.EqualTo("settled"));
-            Assert.That(Log.Entries.Count(entry => entry.Message.StartsWith($"Cut off the settlement window {number}:", StringComparison.Ordinal)), Is.EqualTo(1));
+            Assert.That(Log.Entries.Count(entry => entry.Message.StartsWith($"Cut off the settlement window {number}.", StringComparison.Ordinal)), Is.EqualTo(1));
         }
 
         Assert.That((CreditsAsked.Count, CreditsAsked.Select(asked => asked.Reference).Distinct().Count(), Backend.MostAtOnce), Is.EqualTo((10, 10, 1)));
