@@ -32,14 +32,33 @@ public sealed class RunIds
 /// <summary>The other side of a payment, as an entry gives it.</summary>
 public sealed record ConsumerCounterparty(string Name, string Account);
 
+/// <summary>An instruction of either kind as the reference consumer sends it. The two kinds share their instruction ids.</summary>
+public abstract record ConsumerSending(string InstructionId)
+{
+    /// <summary>The last part of the path that takes an instruction of this kind.</summary>
+    public abstract string Route { get; }
+
+    /// <summary>The body of the request, by the schema that the description has for the route.</summary>
+    public abstract byte[] Body();
+}
+
+/// <summary>A return instruction: its id, and the entry id of the inward payment's credit entry (CH6 R38).</summary>
+public sealed record ConsumerReturnInstruction(string InstructionId, string ReturnOf) : ConsumerSending(InstructionId)
+{
+    public override string Route => "return-instructions";
+
+    public override byte[] Body() => "{}"u8.ToArray();
+}
+
 /// <summary>
 /// A payment instruction as the reference consumer sends it: its id, its amount as it is written, the payee, and the
 /// reference or none.
 /// </summary>
-public sealed record ConsumerInstruction(string InstructionId, string Amount, string Currency, ConsumerCounterparty Payee, string? Reference)
+public sealed record ConsumerInstruction(string InstructionId, string Amount, string Currency, ConsumerCounterparty Payee, string? Reference) : ConsumerSending(InstructionId)
 {
-    /// <summary>The body of the request, by the schema PaymentInstruction of the description.</summary>
-    public byte[] Body()
+    public override string Route => "payment-instructions";
+
+    public override byte[] Body()
     {
         var json = new JsonObject
         {
@@ -123,7 +142,7 @@ public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponse
     private const string Rejected = "rejected";
 
     /// <summary>The instructions that the bank may have taken, by their ids, each with its answer once it has one.</summary>
-    private readonly Dictionary<string, (ConsumerInstruction Instruction, ConsumerAnswer? Answer)> _instructions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (ConsumerSending Instruction, ConsumerAnswer? Answer)> _instructions = new(StringComparer.Ordinal);
 
     private readonly List<ConsumerEntry> _entries = [];
 
@@ -156,13 +175,19 @@ public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponse
         .ToDictionary(entry => entry.EndToEndId!, entry => entry.ReturnReason!, StringComparer.Ordinal);
 
     /// <summary>
+    /// The inward payments it holds that have gone back, by the ids of their credit entries, each with its return reason and
+    /// with the id of the return instruction that sent it, or none (CH6 R39).
+    /// </summary>
+    public IReadOnlyDictionary<string, (string Reason, string? InstructionId)> WentBack => new Dictionary<string, (string Reason, string? InstructionId)>(StringComparer.Ordinal);
+
+    /// <summary>
     /// Sends an instruction for its account, and holds the answer together with the instruction. After an error or a
     /// failure it holds what it held, and the same instruction can be sent again. The body may be given: the same
     /// instruction, written another way.
     /// </summary>
-    public async Task<Sent> Send(ConsumerInstruction instruction, byte[]? body = null)
+    public async Task<Sent> Send(ConsumerSending instruction, byte[]? body = null)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"/v1/accounts/{Account}/payment-instructions");
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/v1/accounts/{Account}/{instruction.Route}");
         request.Content = new ByteArrayContent(body ?? instruction.Body());
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
         var (status, text, json) = await Exchange(request);
@@ -187,7 +212,7 @@ public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponse
     }
 
     /// <summary>Holds an answer with its instruction, when it is one that the bank may give (CH4 R53).</summary>
-    private void Hold(ConsumerInstruction instruction, ConsumerAnswer answer)
+    private void Hold(ConsumerSending instruction, ConsumerAnswer answer)
     {
         var id = instruction.InstructionId;
         var (held, before) = _instructions[id];
@@ -222,8 +247,9 @@ public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponse
     private AnswerRefusedException NoAnswer(string instructionId, string reason) => new($"{Account}, {instructionId}: {reason}");
 
     /// <summary>Whether two instructions have one content. An amount is compared as a number, however it is written.</summary>
-    private static bool IsSame(ConsumerInstruction one, ConsumerInstruction other) =>
-        one with { Amount = "" } == other with { Amount = "" } && ConsumerPage.Number(one.Amount) == ConsumerPage.Number(other.Amount);
+    private static bool IsSame(ConsumerSending one, ConsumerSending other) => (one, other) is (ConsumerInstruction payment, ConsumerInstruction same)
+        ? payment with { Amount = "" } == same with { Amount = "" } && ConsumerPage.Number(payment.Amount) == ConsumerPage.Number(same.Amount)
+        : one == other;
 
     /// <summary>The entry of the payment with the end-to-end id: one that returns nothing.</summary>
     private static ConsumerEntry? PaymentOf(IEnumerable<ConsumerEntry> entries, string endToEndId) =>
@@ -263,11 +289,10 @@ public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponse
                 throw Refused($"the entry {entry.EntryId} carries the end-to-end id {id}, which was rejected");
             }
 
-            var (sent, _) = held;
-            if (entry.Currency != sent.Currency || ConsumerPage.Number(entry.Amount) != ConsumerPage.Number(sent.Amount)
+            if (held.Instruction is not ConsumerInstruction sent || entry.Currency != sent.Currency || ConsumerPage.Number(entry.Amount) != ConsumerPage.Number(sent.Amount)
                 || entry.Counterparty != sent.Payee || entry.Reference != sent.Reference)
             {
-                throw Refused($"the entry {entry} is of the instruction {sent}, and says something else");
+                throw Refused($"the entry {entry} is of the instruction {held.Instruction}, and says something else");
             }
         }
     }
