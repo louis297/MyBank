@@ -6,7 +6,7 @@ namespace MyBank.Backends.Fineract.Tests.Support;
 
 /// <summary>
 /// What every test of the adapter has: a clock the test controls, a stand-in when it asks for one, or canned
-/// responses. When a test ends, each request that was sent is held to CH9 R7 and R11.
+/// responses. When a test ends, each request that was sent is held to CH9 R7 and R11, and each line for the log to CH4.
 /// </summary>
 [Parallelizable(ParallelScope.All)]
 public abstract class AdapterFixture
@@ -23,6 +23,9 @@ public abstract class AdapterFixture
 
     /// <summary>What the adapter handed the host for its log.</summary>
     protected List<string> Warnings { get; } = [];
+
+    /// <summary>What the adapter handed the host for its log at level Error.</summary>
+    protected List<string> Errors { get; } = [];
 
     protected FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 22, 9, 0, 0, TimeSpan.Zero));
 
@@ -55,10 +58,10 @@ public abstract class AdapterFixture
     private protected FineractClient ClientOf(Uri address) => Keep(new FineractClient(SettingsOf(address), FineractClient.Sockets(), Time, FineractClient.DefaultLimit));
 
     /// <summary>The adapter, answered with the canned responses of <see cref="Handler"/>.</summary>
-    protected FineractBackend CannedBackend() => Keep(new FineractBackend(SettingsOf(new Uri("http://fineract.test/api/v1")), Time, Warnings.Add, Handler, FineractClient.DefaultLimit));
+    protected FineractBackend CannedBackend() => Keep(new FineractBackend(SettingsOf(new Uri("http://fineract.test/api/v1")), Time, Warnings.Add, Errors.Add, Handler, FineractClient.DefaultLimit));
 
     /// <summary>The adapter of an address, over sockets, as a host makes it.</summary>
-    protected FineractBackend BackendOf(Uri address) => Keep(new FineractBackend(SettingsOf(address), Time, Warnings.Add));
+    protected FineractBackend BackendOf(Uri address) => Keep(new FineractBackend(SettingsOf(address), Time, Warnings.Add, Errors.Add));
 
     protected T Keep<T>(T disposable)
         where T : IDisposable
@@ -82,15 +85,17 @@ public abstract class AdapterFixture
     internal static void AssertClean(string reason) => Assert.That(
         reason,
         Does.Not.Contain(Password).And.Not.Contain(Credential).And.Not.Contain("Basic").And.Not.Contain("Authorization").And.Not.Contain("TenantId")
-            .And.Not.Contain("?").And.Not.Contain("requested resource").And.Not.Contain("does not exist"));
+            .And.Not.Contain("?").And.Not.Contain("requested resource").And.Not.Contain("does not exist")
+            .And.Not.Contain("duplicate key").And.Not.Contain("Insufficient").And.Not.Contain("Errors contain").And.Not.Contain("unable to handle")
+            .And.Not.Contain("Validation errors"));
 
     private static string Credential => Convert.ToBase64String(Encoding.UTF8.GetBytes($"{User}:{Password}"));
 
     [TearDown]
-    public async Task EveryRequestWasARead()
+    public async Task EveryRequestWasAReadOrABooking()
     {
-        var sent = Handler.Sent.Select(request => (request.Method, request.Headers))
-            .Concat(_standIns.SelectMany(standIn => standIn.Requests).Select(request => (request.Method, request.Headers)))
+        var sent = Handler.Sent.Select(request => (request.Method, Url: request.Url, request.Headers))
+            .Concat(_standIns.SelectMany(standIn => standIn.Requests).Select(request => (request.Method, Url: request.PathAndQuery, request.Headers)))
             .ToList();
         foreach (var open in _open)
         {
@@ -102,9 +107,18 @@ public abstract class AdapterFixture
             await standIn.DisposeAsync();
         }
 
-        foreach (var (method, headers) in sent)
+        foreach (var line in Warnings.Concat(Errors))
         {
-            Assert.That(method, Is.EqualTo("GET"));
+            AssertClean(line);
+        }
+
+        foreach (var (method, url, headers) in sent)
+        {
+            // The two writes of a booking (CH4 R38, R41), and no other request that is not a read.
+            Assert.That(
+                method == "GET" || (method == "POST" && (url.EndsWith("/transactions?command=deposit", StringComparison.Ordinal) || url.EndsWith("/transactions?command=withdrawal", StringComparison.Ordinal))),
+                Is.True,
+                $"{method} {url}");
             Assert.That(headers.GetValueOrDefault("Fineract-Platform-TenantId"), Is.EqualTo(Tenant));
             Assert.That(headers.GetValueOrDefault("Authorization"), Is.EqualTo("Basic " + Credential));
             Assert.That(headers.GetValueOrDefault("Accept"), Is.EqualTo("application/json"));

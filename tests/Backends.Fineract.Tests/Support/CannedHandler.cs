@@ -25,14 +25,17 @@ internal sealed class CannedHandler : HttpMessageHandler
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        using var body = request.Content?.ReadAsStream(cancellationToken) ?? Stream.Null;
+        using var reader = new StreamReader(body);
         _sent.Add(new SentRequest(
             request.Method.Method,
             request.RequestUri!.AbsoluteUri,
-            request.Headers.ToDictionary(header => header.Key, header => string.Join(",", header.Value), StringComparer.OrdinalIgnoreCase)));
-        var (status, body) = _answers.Dequeue();
-        return Task.FromResult(new HttpResponseMessage((HttpStatusCode)status) { Content = new ByteArrayContent(body) });
+            request.Headers.ToDictionary(header => header.Key, header => string.Join(",", header.Value), StringComparer.OrdinalIgnoreCase),
+            reader.ReadToEnd()));
+        var (status, answer) = _answers.Dequeue();
+        return Task.FromResult(new HttpResponseMessage((HttpStatusCode)status) { Content = new ByteArrayContent(answer) });
     }
 }
 
 /// <summary>A request the adapter sent.</summary>
-internal sealed record SentRequest(string Method, string Url, IReadOnlyDictionary<string, string> Headers);
+internal sealed record SentRequest(string Method, string Url, IReadOnlyDictionary<string, string> Headers, string Body);

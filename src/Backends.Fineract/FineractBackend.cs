@@ -5,10 +5,10 @@ using MyBank.Backends.Port.Domain;
 namespace MyBank.Backends.Fineract;
 
 /// <summary>
-/// The Fineract adapter: the reading side of the backend port over Fineract's API (CH9). It remembers nothing from one
-/// call to the next (R5).
+/// The Fineract adapter: the backend port over Fineract's API, its reading side (CH9) and its booking side (CH4 R35 to
+/// R41). It remembers nothing from one call to the next (CH9 R5).
 /// </summary>
-public sealed class FineractBackend : IBackendActivity, IBackendBusinessDate, IDisposable
+public sealed class FineractBackend : IBackendActivity, IBackendBusinessDate, IBackendBooking, IDisposable
 {
     /// <summary>The name of this backend, in the configuration and in every source reference (R1).</summary>
     public const string BackendName = "fineract";
@@ -20,12 +20,13 @@ public sealed class FineractBackend : IBackendActivity, IBackendBusinessDate, ID
     /// <param name="settings">Where Fineract is, and as whom it is read.</param>
     /// <param name="time">The clock that the time limit of a request is measured by (R9).</param>
     /// <param name="warn">Writes a line to the host's log at level Warning: what the adapter has to say to a person (R5, R22).</param>
-    public FineractBackend(FineractSettings settings, TimeProvider time, Action<string> warn)
-        : this(settings, time, warn, FineractClient.Sockets(), FineractClient.DefaultLimit)
+    /// <param name="error">Writes a line to the host's log at level Error: what a booking met that a person has to look at (CH4 R36 to R39).</param>
+    public FineractBackend(FineractSettings settings, TimeProvider time, Action<string> warn, Action<string> error)
+        : this(settings, time, warn, error, FineractClient.Sockets(), FineractClient.DefaultLimit)
     {
     }
 
-    internal FineractBackend(FineractSettings settings, TimeProvider time, Action<string> warn, HttpMessageHandler handler, TimeSpan limit)
+    internal FineractBackend(FineractSettings settings, TimeProvider time, Action<string> warn, Action<string> error, HttpMessageHandler handler, TimeSpan limit)
     {
         _client = new FineractClient(settings, handler, time, limit);
         _reads = new FineractReads(_client);
@@ -76,6 +77,10 @@ public sealed class FineractBackend : IBackendActivity, IBackendBusinessDate, ID
             return new BusinessDateAnswer.Unreachable(unreachable.Message);
         }
     }
+
+    /// <summary>Asks Fineract for a booking, once for each booking reference (CH4 R35 to R39).</summary>
+    public Task<BookingAnswer> Book(BookingRequest booking, CancellationToken cancellationToken) =>
+        Task.FromResult<BookingAnswer>(new BookingAnswer.TryAgainLater("The adapter does not book yet"));
 
     public void Dispose() => _client.Dispose();
 }

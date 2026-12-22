@@ -144,7 +144,7 @@ public sealed class LegacyBankChecks
     }
 
     private FineractBackend Backend(LegacyBank bank) =>
-        new(new FineractSettings(new Uri(bank.Address), LegacyBank.Tenant, LegacyBank.User, bank.Password), TimeProvider.System, _warnings.Add);
+        new(new FineractSettings(new Uri(bank.Address), LegacyBank.Tenant, LegacyBank.User, bank.Password), TimeProvider.System, _warnings.Add, _warnings.Add);
 
     private static string Text(Movement movement) =>
         $"{movement.Source} {movement.Direction} {movement.Amount.ToLogText()} booked {movement.BookingDate} value {movement.ValueDate} {movement.Kind}";

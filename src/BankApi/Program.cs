@@ -29,7 +29,11 @@ var channels = new HostComposition(
             {
                 var logger = provider.GetRequiredService<ILoggerFactory>().CreateLogger<FineractBackend>();
                 logger.LogInformation("{Host} has the backend {Backend} at {BaseAddress}.", name, FineractBackend.BackendName, settings.BaseAddress);
-                return new FineractBackend(settings, provider.GetRequiredService<TimeProvider>(), line => logger.LogWarning("{Message}", line));
+                return new FineractBackend(
+                    settings,
+                    provider.GetRequiredService<TimeProvider>(),
+                    line => logger.LogWarning("{Message}", line),
+                    line => logger.LogError("{Message}", line));
             });
         }
 

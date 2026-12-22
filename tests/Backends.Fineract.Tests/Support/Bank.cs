@@ -15,6 +15,12 @@ internal sealed record Bank(StandIn StandIn, StandInAccount Account, FineractBac
     /// <summary>The second look at the end of the journal (CH9 R23), which asks for no details.</summary>
     public static bool IsLook(StandInRequest request) => request.Path == "/journalentries" && request.Parameter("transactionDetails") is null;
 
+    /// <summary>One of the two writes of a booking (CH4 R38).</summary>
+    public static bool IsWrite(StandInRequest request) => request.Method == "POST";
+
+    /// <summary>The look for a booking reference (CH4 R36).</summary>
+    public static bool IsBookingLook(StandInRequest request) => request.Path.Contains("/transactions/external-id/", StringComparison.Ordinal);
+
     public Task<ActivityAnswer> Ask(IntakePosition? after = null, StandInAccount? account = null) =>
         Backend.ActivityAfter(AccountNumber.Of((account ?? Account).AccountNumber), after, CancellationToken.None);
 
