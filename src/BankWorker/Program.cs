@@ -1,5 +1,6 @@
 using MyBank.Backends.Fineract;
 using MyBank.Channels;
+using MyBank.Channels.Backend;
 using MyBank.Channels.Intake;
 using MyBank.SchemaApplicator;
 using MyBank.ServiceDefaults;
@@ -8,7 +9,8 @@ using MyBank.ServiceDefaults;
 const string name = "bank-worker";
 
 // CH2 R48 and R49: bank-worker composes the work of Channels: the store, intake and the check channels:feeds. It
-// maps no route of Channels. With no backend intake runs no tick.
+// maps no route of Channels. With no backend intake runs no tick, and there
+// is no backend watch.
 var channels = new HostComposition(
     builder =>
     {
@@ -31,14 +33,20 @@ var channels = new HostComposition(
         builder.Services.AddChannelsIntake(
             builder.Configuration,
             HasBackend(builder.Configuration) ? provider => provider.GetRequiredService<FineractBackend>() : null);
+        builder.Services.AddChannelsBackendWatch(
+            builder.Configuration,
+            HasBackend(builder.Configuration) ? provider => provider.GetRequiredService<FineractBackend>() : null);
     },
     // The backend is made as the host composes, and says which it is and where.
     app => app.Services.GetService<FineractBackend>());
 
 return await BankHost.RunAsync(args, name, async (configuration, cancellationToken) =>
 {
-    // CH2 R50 and CH9 R2: settings that are wrong are configuration that is wrong, found before anything is connected.
-    var problems = BackendProblems(configuration).Concat(IntakeSettings.Check(configuration)).ToList();
+    // CH2 R50, and CH9 R2 and R27: settings that are wrong are configuration that is wrong, found before anything is connected.
+    var problems = BackendProblems(configuration)
+        .Concat(BackendWatchSettings.Check(configuration))
+        .Concat(IntakeSettings.Check(configuration))
+        .ToList();
     if (problems.Count > 0)
     {
         var wrong = new StartupCheckOutcome(StartupCheckResult.ConfigurationWrong, problems);

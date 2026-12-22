@@ -1,5 +1,6 @@
 using MyBank.Backends.Fineract;
 using MyBank.Channels;
+using MyBank.Channels.Backend;
 using MyBank.Platform.Operator;
 using MyBank.SchemaApplicator;
 using MyBank.ServiceDefaults;
@@ -31,6 +32,10 @@ var channels = new HostComposition(
                 return new FineractBackend(settings, provider.GetRequiredService<TimeProvider>(), line => logger.LogWarning("{Message}", line));
             });
         }
+
+        builder.Services.AddChannelsBackendWatch(
+            builder.Configuration,
+            HasBackend(builder.Configuration) ? provider => provider.GetRequiredService<FineractBackend>() : null);
     },
     app =>
     {
@@ -43,12 +48,13 @@ var channels = new HostComposition(
 
 return await BankHost.RunAsync(args, name, async (configuration, cancellationToken) =>
 {
-    // CH1 R20, CH2 R54 and R56, and CH9 R2: the operator listener, both sets of credentials and the backend, checked
+    // CH1 R20, CH2 R54 and R56, and CH9 R2 and R27: the operator listener, both sets of credentials, the backend and its watch, checked
     // before anything is connected. A problem in any of them is configuration that is wrong.
     var problems = OperatorListener.Check(configuration)
         .Concat(OperatorCredentials.Check(configuration))
         .Concat(StandInCredentials.Check(configuration))
         .Concat(BackendProblems(configuration))
+        .Concat(BackendWatchSettings.Check(configuration))
         .ToList();
     if (problems.Count > 0)
     {

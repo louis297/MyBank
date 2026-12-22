@@ -34,7 +34,7 @@ public sealed class IntakeWorker(
 
         try
         {
-            await Started(stoppingToken);
+            await lifetime.Started(stoppingToken);
             while (true)
             {
                 await Tick(backend, stoppingToken);
@@ -45,14 +45,6 @@ public sealed class IntakeWorker(
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
         }
-    }
-
-    /// <summary>Waits until the host has started: the first tick is then (R32).</summary>
-    private async Task Started(CancellationToken stoppingToken)
-    {
-        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var registration = lifetime.ApplicationStarted.Register(() => started.TrySetResult());
-        await started.Task.WaitAsync(stoppingToken);
     }
 
     /// <summary>One run for each feed of the store, at most so many at once. A run that fails ends neither the tick nor the host.</summary>
