@@ -23,8 +23,14 @@ public sealed class HostProcess : IAsyncDisposable
     {
         _process = process;
         Port = port;
-        _client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}"), Timeout = TimeSpan.FromSeconds(10) };
+        _client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}"), Timeout = RequestLimit };
     }
+
+    /// <summary>
+    /// How long one request of a test may take. The first request that uses a module's store is slow on a busy machine:
+    /// the host then compiles EF Core and builds the module's model.
+    /// </summary>
+    public static readonly TimeSpan RequestLimit = TimeSpan.FromSeconds(60);
 
     public int Port { get; }
 
@@ -92,6 +98,27 @@ public sealed class HostProcess : IAsyncDisposable
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Asks /health until it answers with the given status, or the time runs out, and gives back the last answer. Each
+    /// check has 5 seconds (SK3 R8, CH2 R47), and the first answer of a host that has just started can be 503 on a busy
+    /// machine, for the reason <see cref="RequestLimit"/> gives. It says how the host is at that moment, not for good.
+    /// </summary>
+    public async Task<HttpResponseMessage> HealthOnceItAnswers(HttpStatusCode status, HttpClient? client = null, TimeSpan? limit = null)
+    {
+        var clock = Stopwatch.StartNew();
+        while (true)
+        {
+            var response = await (client ?? _client).GetAsync("/health");
+            if (response.StatusCode == status || clock.Elapsed >= (limit ?? TimeSpan.FromSeconds(60)))
+            {
+                return response;
+            }
+
+            response.Dispose();
+            await Task.Delay(200);
+        }
     }
 
     /// <summary>Waits for the process to exit, asking /alive all the while; gives back the exit code.</summary>
