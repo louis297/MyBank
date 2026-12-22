@@ -80,7 +80,9 @@ public class StoppedFeedTests
 
         var body = await Responses.IsError(response, HttpStatusCode.ServiceUnavailable, "feedStopped");
         Assert.That(body.TryGetProperty("detail", out _), Is.False);
-        Assert.That(body.GetRawText(), Does.Not.Contain("balanceDiffers").And.Not.Contain("120").And.Not.Contain("NZD"));
+        // The trace id is left out: it is random digits, and may hold any three of them.
+        var said = body.GetRawText().Replace(body.GetProperty("traceId").GetString()!, string.Empty, StringComparison.Ordinal);
+        Assert.That(said, Does.Not.Contain("balanceDiffers").And.Not.Contain("120").And.Not.Contain("NZD"));
     }
 
     /// <summary>The feed of the test list, with three entries served, five in the store, and a check that did not agree.</summary>
