@@ -6,7 +6,7 @@ A demo core banking system, built in the open to practise three things:
 2. **Integration**: a long-lived channel layer that serves corporate customers a statement feed and accepts payment instructions, contract-first.
 3. **Data migration**: moving from a legacy core that someone else designed ([Apache Fineract](https://fineract.apache.org/)) to a new core, and cutting over while a connected consumer keeps working.
 
-> **Status: the channel layer (CH) is being built.** The solution skeleton and the legacy bank (LG) are done. The frame of the outward contract (CH1), the channel store, the backend port and intake (CH2), the reading side of the Fineract adapter (CH9), the statement feed (CH3) and payment instructions (CH4) are built: an operator starts a feed for an account and gives the account to a corporate customer, `bank-worker` takes the account's activity in from Fineract, and the corporate customer's system pulls it, page by page, from `bank-api`, and sends it payment instructions. An accepted instruction is debited once in Fineract, and the debit comes back in the feed. No money leaves the bank yet: that is simulated clearing (CH5). Fineract, the legacy core, runs locally through the legacy tooling. The design is in [`docs/`](docs/README.md).
+> **Status: the channel layer (CH) is being built.** The solution skeleton and the legacy bank (LG) are done. The frame of the outward contract (CH1), the channel store, the backend port and intake (CH2), the reading side of the Fineract adapter (CH9), the statement feed (CH3), payment instructions (CH4) and simulated clearing (CH5) are built: an operator starts a feed for an account and gives the account to a corporate customer, `bank-worker` takes the account's activity in from Fineract, and the corporate customer's system pulls it, page by page, from `bank-api`, and sends it payment instructions. An accepted instruction is debited once in Fineract, and the debit comes back in the feed. Simulated clearing sends accepted payments on, brings in the money that an operator says other banks sent, and brings back a payment that an operator says was returned, each at a settlement window. Fineract, the legacy core, runs locally through the legacy tooling. The design is in [`docs/`](docs/README.md).
 
 ## Build and test
 
@@ -113,7 +113,7 @@ The local run uses ports from the range `14400` to `14499`, and nothing else; a 
 
 **Health.** `GET /health` gives each check as `healthy`, `degraded` or `unhealthy`: the three database checks, `channels:feeds`, which is `degraded` for as long as a feed is stopped, and, when the bank has a backend, `channels:backend` (see below). A stopped feed is the feed of one account whose activity the bank could not take in, or whose balance differs from the backend's; the host still does its work for every other account, so `degraded` answers `200`. Only `unhealthy` answers `503`. Why a feed stopped is in the host's log, at level `Error`, and in the counter `mybank.channels.feed.stops`.
 
-**Intake.** `bank-worker` takes each feed's activity in from a backend, at every tick. Without `--fineract` the bank has no backend: `bank-worker` runs neither intake nor completion, `bank-api` takes no payment instruction, and each says so once in its log, at level `Warning`.
+**Intake.** `bank-worker` takes each feed's activity in from a backend, at every tick. Without `--fineract` the bank has no backend: `bank-worker` runs neither intake nor completion nor clearing, `bank-api` takes no payment instruction, and each says so once in its log, at level `Warning`.
 
 **Beside the legacy bank.** With `--fineract` both hosts have Fineract as their backend. The AppHost does not start Fineract and does not wait for it: the legacy tooling does (see below). It takes Fineract's address and password from two parameters, which you set once. Aspire keeps them in the same store as the local passwords:
 
@@ -130,7 +130,7 @@ Each host then has a fifth check in `/health`, `channels:backend`, with Fineract
 
 **One legacy bank, one database.** What the bank has stored of a feed names Fineract's own ids, and no two builds of the legacy bank have the same. After a `rebuild`, `restore` or `remove` of the legacy bank, start the AppHost with `--reset --fineract` before the bank runs beside it again. Nothing enforces this: without the reset, feeds stop.
 
-**Once the bank has paid.** From the first payment instruction it accepts, the bank has written to the legacy bank, which is then no longer the baseline: advance it, and never `book` it again. The two then belong together for good. `--reset` alone makes a bank that knows nothing of the bookings that Fineract holds, and it stops the feed of each account that has one. So put the legacy bank back first, with `restore` or `rebuild`, and then start the AppHost with `--reset --fineract`.
+**Once the bank has paid.** From the first payment instruction it accepts, or the first credit that a settlement window books, the bank has written to the legacy bank, which is then no longer the baseline: advance it, and never `book` it again. The two then belong together for good. `--reset` alone makes a bank that knows nothing of the bookings that Fineract holds, and it stops the feed of each account that has one. So put the legacy bank back first, with `restore` or `rebuild`, and then start the AppHost with `--reset --fineract`.
 
 **The outward contract.** `bank-api` serves the outward contract under `/v1/`; it is described in [`docs/contracts/`](docs/contracts/README.md). Every request there needs a stand-in credential: the AppHost gives `bank-api` one, named `local`, whose secret it makes on the first start and keeps with the local passwords (below). Without the header `Authorization` the answer is `401` `unauthenticated`. Every answer under `/v1/` carries `MyBank-Contract-Version`, and every error a `traceId`, under which the dashboard shows the request's trace.
 
@@ -170,6 +170,36 @@ There are two answers, both with the status `200`:
 
 `503` `unavailable` is no answer. The instruction may have been recorded, and may have been debited: send the same request again until it is answered. If nobody does, `bank-worker` brings the instruction to its answer itself, a minute later or once Fineract is back. A `bank-api` with no backend answers `unavailable` to every instruction, and records none.
 
+**Simulated clearing.** No other bank is behind this one, so an operator stands for them all. Money arrives when the operator injects an inward payment, and an outward payment comes back when the operator says so. Neither moves at once: both wait for a settlement window, which happens when the operator asks for one and at no other time. Nothing arrives before a window. `bank-worker` carries a window out within about ten seconds: it sends on every payment that was accepted by then, and books the credits that were waiting. Within a minute the credits are in the feed.
+
+There are three requests, and a read. `$operator_secret` is the operator's secret, as under "Operator routes" below. Each request has a request id that the operator makes up, new for each thing that is asked for. The same request sent again gets the same answer, and does nothing twice:
+
+```sh
+# 1. Inject an inward payment.
+curl -i -X POST http://127.0.0.1:14412/operator/payments/inward-payments \
+  -H "Authorization: Bearer $operator_secret" -H "Content-Type: application/json" \
+  -d '{"requestId": "inward-1", "accountNumber": "99-0001-0000002-000",
+       "amount": {"amount": "250.00", "currency": "NZD"},
+       "payer": {"name": "Aroha Ngāta", "account": "12-3456-0123456-000"}, "reference": "INV 20417"}'
+
+# 2. Say that an outward payment comes back, and why. Its paymentId is in the answer to the payment instruction.
+curl -i -X POST http://127.0.0.1:14412/operator/payments/returned-outward-payments \
+  -H "Authorization: Bearer $operator_secret" -H "Content-Type: application/json" \
+  -d '{"requestId": "return-1", "paymentId": "9d2f6c1e0b7a4e53a1c8d4f2b6e09a37", "returnReason": "AC04"}'
+
+# 3. Ask for a settlement window. The answer has its windowNumber.
+curl -i -X POST http://127.0.0.1:14412/operator/payments/settlement-windows \
+  -H "Authorization: Bearer $operator_secret" -H "Content-Type: application/json" \
+  -d '{"requestId": "window-1"}'
+
+# Read the window.
+curl -i http://127.0.0.1:14412/operator/payments/settlement-windows/1 -H "Authorization: Bearer $operator_secret"
+```
+
+A window is `requested`, then `settling`, and `settled` once every credit of its batch is booked. While Fineract is stopped a window stays `settling`, and `bank-worker` goes on with it once Fineract is back. A payment can come back once, and only after a window has sent it: before that the second request answers `notSent`. Its credit names the debit entry in `returnOf`, and has the `returnReason`.
+
+A `bank-worker` with no backend carries no window out: a window that is asked for stays `requested` until a `bank-worker` with a backend runs. `bank-api` takes the three requests with or without a backend.
+
 **Operator routes.** What an operator can do, such as start a feed, is listed in [`docs/operator-routes.md`](docs/operator-routes.md), each with a `curl` request to copy. `bank-api` serves operator routes at its operator listener, `http://127.0.0.1:14412`, and nowhere else: at `14410` an operator path answers `404`, and at `14412` a path of the outward contract does. Every operator route needs an operator credential: the AppHost gives `bank-api` one, named `local`, whose secret it makes on the first start and keeps beside the stand-in credential's. The two secrets differ, and neither opens what the other opens:
 
 ```sh
@@ -208,14 +238,15 @@ A host starts from its configuration alone: environment variables, command-line 
 | `Channels__Intake__Interval` (`bank-worker` only, optional) | The wait between two ticks of intake, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. Without it, one minute. |
 | `Channels__Intake__MaxConcurrentRuns` (`bank-worker` only, optional) | How many runs of intake go on at once, a whole number from 1 to 32. Without it, 4. |
 | `Payments__Completion__Interval` (`bank-worker` only, optional) | The wait between two ticks of completion, which brings a payment instruction that has no answer yet to one, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. An instruction is taken up no sooner than one such wait after it was received. Without it, one minute. |
-| `Backend__Name` (optional) | The backend behind the bank: `fineract`, or empty for none. Give both hosts of one bank the same. Without it the host has no backend: `bank-worker` runs neither intake nor completion, and `bank-api` answers every payment instruction with `503` `unavailable`. |
+| `Payments__Clearing__Interval` (`bank-worker` only, optional) | The wait between two ticks of clearing, which carries out the settlement windows that an operator asked for, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. Without it, 10 seconds. |
+| `Backend__Name` (optional) | The backend behind the bank: `fineract`, or empty for none. Give both hosts of one bank the same. Without it the host has no backend: `bank-worker` runs neither intake nor completion nor clearing, and `bank-api` answers every payment instruction with `503` `unavailable`. |
 | `Fineract__BaseUrl` | The base address of Fineract's API, `http` or `https`, for example `http://127.0.0.1:14480/fineract-provider/api/v1`, with no user name, query or fragment. This and the next three are read only with the backend `fineract`, and then all four are needed. |
 | `Fineract__Tenant`, `Fineract__User` | Fineract's tenant and user: 1 to 100 letters, digits, `-`, `.` or `_` each. |
 | `Fineract__Password` | The password of that user, 1 to 200 characters. |
 | `Channels__BackendWatch__Interval` (optional) | The wait between two questions for the backend's business date, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. Without it, one minute. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` (optional) | Where to send telemetry over OTLP, with `OTEL_EXPORTER_OTLP_PROTOCOL` and `OTEL_EXPORTER_OTLP_HEADERS` if needed. Without it, the host sends none. |
 
-A host never holds the owner's or the administrator's connection string (`ConnectionStrings__Owner`, `ConnectionStrings__Admin`). Before it listens, it checks that the schema journal names exactly the scripts its build carries. It exits with `2` when its configuration is wrong, a credential, the operator listener, the backend, or a setting of intake, of completion or of the backend watch outside its form included, with `1` when the check refuses or it cannot start, and with `0` when it is asked to stop.
+A host never holds the owner's or the administrator's connection string (`ConnectionStrings__Owner`, `ConnectionStrings__Admin`). Before it listens, it checks that the schema journal names exactly the scripts its build carries. It exits with `2` when its configuration is wrong, a credential, the operator listener, the backend, or a setting of intake, of completion, of clearing or of the backend watch outside its form included, with `1` when the check refuses or it cannot start, and with `0` when it is asked to stop.
 
 ## Run the legacy bank (Fineract)
 
