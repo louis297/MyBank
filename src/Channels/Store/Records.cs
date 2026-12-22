@@ -96,6 +96,9 @@ public sealed class StatementEntryRecord
     public string? CounterpartyAccount { get; set; }
 
     public string? Reference { get; set; }
+
+    /// <summary>Why a payment came back (CH5 R28), on the entry of the credit that sent it back.</summary>
+    public string? ReturnReason { get; set; }
 }
 
 /// <summary>One row of <c>channels.BackendBalanceCheck</c>: the result of one backend balance check (CH2 R42).</summary>
