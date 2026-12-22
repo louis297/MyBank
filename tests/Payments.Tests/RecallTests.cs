@@ -158,6 +158,20 @@ public sealed class RecallTests : GoingBackFixture
         Assert.That(Backend.Asked, Has.Count.EqualTo(1));
     }
 
+    [Test]
+    public async Task A_recall_that_another_request_makes_between_two_reads_is_already_recalled([Range(1, 5)] int beforeTheStatement)
+    {
+        var inward = await Arrives();
+        var other = new BeforeAStatement(beforeTheStatement, async () => Assert.That(await Recall(NewRequest(), inward.Id), Is.EqualTo(Recalled)));
+        var recalling = new Recalling(other.Contexts(Store), Backend, Time, Meter.Factory, Logger<Recalling>());
+
+        var outcome = await recalling.Recall(NewRequest(), inward.Id, Operator, CancellationToken.None);
+
+        Assert.That(other.Happened, Is.True);
+        Assert.That(outcome, Is.EqualTo(new RecallOutcome.AlreadyRecalled("booked")));
+        Assert.That(Backend.Asked, Has.Count.EqualTo(1));
+    }
+
     // ---- A recall and a return instruction ----
 
     [Test]
