@@ -3,17 +3,28 @@ title: "Changelog of the outward contract, major version 1"
 status: note
 language: en
 created: 2026-12-21
-updated: 2026-12-22
+updated: 2026-12-23
 related:
   - docs/contracts/README.md
   - docs/features/ch1-the-frame-of-the-outward-contract.md
   - docs/features/ch3-the-statement-feed.md
   - docs/features/ch4-payment-instructions.md
+  - docs/features/ch5-simulated-clearing.md
 ---
 
 # Changelog of the outward contract, major version 1
 
 One entry for each version, newest first. Each names the roadmap item that brought it. Below `1.0.0` any version may break a client.
+
+## 0.4.0
+
+Brought by [CH5](../../features/ch5-simulated-clearing.md). Simulated clearing: money that arrives, and payments that come back. No route and no field.
+
+- The rules of two sorts of entry, in the description's introduction, under "Payments in the feed". An inward payment is a credit entry with the payer as `counterparty`, with no `endToEndId` and no `returnOf`. A payment that came back is a credit entry whose `returnOf` is the payment's debit entry, with the amount, the `endToEndId`, the `counterparty` and the `reference` of that entry, and with a `returnReason`. A payment comes back in whole and at most once.
+- `returnReason` is served for the first time. Its form is that of `0.2.0`. The bank gives six codes today: `AC01`, `AC04`, `AC06`, `AG01`, `MD07` and `MS03`.
+- `returnReason` is always there on the entry by which a payment came back. `endToEndId` and `counterparty` say what they hold on such an entry.
+- The example `listEntries/paymentAndReturn.response.json`: the entry by which the payment came back now has the `reference` of the debit entry.
+- No change to the shapes that `0.3.0` described.
 
 ## 0.3.0
 
