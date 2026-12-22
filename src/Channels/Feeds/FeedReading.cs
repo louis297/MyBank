@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using MyBank.Backends.Port.Domain;
 using MyBank.Channels.Domain;
 using MyBank.Channels.Store;
+using MyBank.Payments.Domain;
 using MyBank.Platform;
 using MyBank.Primitives;
 
@@ -110,5 +111,8 @@ public sealed class FeedReading(ModuleContexts<ChannelsDbContext> contexts, ILog
         entry.BookingDate,
         entry.ValueDate,
         StoreWords.KindOf(entry.Kind),
+        entry.EndToEndId,
+        entry is { CounterpartyName: { } name, CounterpartyAccount: { } account } ? new Counterparty(name, account) : null,
+        entry.Reference,
         entry.ReturnOf);
 }

@@ -1,9 +1,13 @@
 using MyBank.Backends.Port.Domain;
+using MyBank.Payments.Domain;
 using MyBank.Primitives;
 
 namespace MyBank.Channels.Domain;
 
-/// <summary>A statement entry as a page gives it (CH3 R4), with its place in the feed and the balance there.</summary>
+/// <summary>
+/// A statement entry as a page gives it (CH3 R4), with its place in the feed and the balance there, and what it carries of
+/// the payment behind it (CH4 R46).
+/// </summary>
 public sealed record ServedEntry(
     long SequenceNumber,
     string EntryId,
@@ -13,6 +17,9 @@ public sealed record ServedEntry(
     BusinessDate BookingDate,
     BusinessDate ValueDate,
     MovementKind Kind,
+    string? EndToEndId,
+    Counterparty? Counterparty,
+    string? Reference,
     string? ReturnOf);
 
 /// <summary>
