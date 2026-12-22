@@ -2,17 +2,18 @@ openapi: 3.1.1
 info:
   title: MyBank outward contract
   summary: What a corporate customer's system can ask of the bank, and what it gets back.
-  version: 0.4.0
+  version: 0.5.0
   description: |
     This document describes major version 1 of the bank's outward contract. It is written by hand,
     before the code, and it is the bank's word: where the bank and this document disagree, the bank
     is wrong.
 
-    Version 0.4.0 has two routes: the statement feed of an account, and the route that takes a
-    payment instruction. The rest of this text says what every route shares: how the version is
-    told, how a credential is presented, what a result and an error are, and how values are
-    written. The feed, payment instructions, and the payments that show in a feed each have a
-    section of their own below.
+    Version 0.5.0 has three routes: the statement feed of an account, the route that takes a
+    payment instruction, and the route that takes a return instruction. The rest of this text
+    says what every route shares: how the version is told, how a credential is presented, what
+    a result and an error are, and how values are written. The feed, payment instructions,
+    return instructions, and the payments that show in a feed each have a section of their own
+    below.
 
     ## Versions
 
@@ -228,6 +229,48 @@ info:
     |---|---|
     | `AM04` | The account does not hold the money. |
 
+    ## Return instructions
+
+    A client sends an inward payment back to its payer with
+    `POST /v1/accounts/{accountNumber}/return-instructions`. The instruction names the credit
+    entry of the inward payment, by its `entryId`, in `returnOf`. It names no payee, no amount
+    and no reason: the bank knows who paid and how much, and sends back what came.
+
+    **What goes back.**
+
+    - An inward payment goes back in whole, to the payer and the account that it came from.
+    - It goes back at most once: by a return instruction, or by a recall, which the section
+      "Payments in the feed" describes.
+    - The bank sets no time after which an inward payment can no longer be sent back.
+
+    **The instruction id.**
+
+    - A return instruction has an instruction id, as a payment instruction has, and what the
+      section "Payment instructions" says of the instruction id holds for it.
+    - The two kinds of instruction share their instruction ids. An id that the corporate
+      customer has used for one kind gets `instructionIdReused` when it comes with the other.
+    - The content of a return instruction is the account in the path and `returnOf`.
+
+    **The answer.**
+
+    - The answer is the answer to a payment instruction, `PaymentAnswer`, and what the section
+      "Payment instructions" says of an answer, and of an error, holds for it.
+    - `accepted` means that the bank has debited the account for the amount of the inward
+      payment. The debit waits for nothing.
+    - An accepted return instruction shows in the account's feed as a debit entry whose
+      `returnOf` is the credit entry and whose `endToEndId` is the instruction id. A rejected
+      one never shows.
+    - An account whose feed gets `feedStopped` still takes return instructions.
+
+    **Reasons of a rejection.** A return instruction is rejected with one of these codes of
+    ISO 20022's external code set for status reasons, and the list grows:
+
+    | Code | When |
+    |---|---|
+    | `AG09` | `returnOf` names no inward payment of this account: no entry of the account's feed, or an entry that is not the credit entry of an inward payment. |
+    | `FF12` | The inward payment has gone back already. |
+    | `AM04` | The account does not hold the money. |
+
     ## Payments in the feed
 
     Money moves between this bank and other banks in settlement windows: moments at which what
@@ -254,12 +297,32 @@ info:
     - A debit entry says that the money has left the account. It does not say that the payee
       has it. The bank sets no time after which a payment can no longer come back.
 
+    **An inward payment that went back.** An inward payment goes back to its payer in one of
+    two ways. The client sends it back, with a return instruction. Or the payer's bank asks
+    for it and the bank gives it back, which is a recall. Either way:
+
+    - It is a debit entry whose `returnOf` is the `entryId` of the inward payment's credit
+      entry.
+    - It has the amount of that credit entry, and its `counterparty` and its `reference`: the
+      payer, and the text that came with the payment.
+    - It has `returnReason`, which says which of the two ways it was.
+    - When the client sent the payment back, the entry has `endToEndId`: the instruction id
+      of the return instruction. When the payment was recalled, it has none: no instruction
+      of the client stands behind it.
+    - An inward payment goes back in whole, and at most once.
+    - A recall comes with no request of the client. The bank gives a payment back to the
+      payer's bank only when the account holds the money.
+    - Neither waits for a settlement window: the debit is in the bank's books when the bank
+      accepts the return instruction, or takes the recall.
+
     **An entry that the bank took back** is something else: an entry with a `returnOf` and no
     `returnReason`. The bank adds one when it takes an entry of its own back, as the section
-    on the feed says. It may name the debit entry of a payment, too.
+    on the feed says. It may name the debit entry of a payment, or the credit entry of an
+    inward payment, too.
 
     **Reasons of a return.** `returnReason` is a code of ISO 20022's external code set for
-    return reasons, as ISO writes it. The bank gives these today, and the list grows:
+    return reasons, as ISO writes it. The bank gives these today, and the list grows. On a
+    payment that came back:
 
     | Code | When |
     |---|---|
@@ -269,6 +332,13 @@ info:
     | `AG01` | The payee's account may not take such a payment. |
     | `MD07` | The payee has died. |
     | `MS03` | The payee's bank gave no reason. |
+
+    On an inward payment that went back:
+
+    | Code | When |
+    |---|---|
+    | `MS02` | The client sent the payment back, with a return instruction. |
+    | `FOCR` | The payer's bank asked for the payment, and the bank gave it back. |
 security:
   - standIn: []
 paths:
@@ -346,6 +416,47 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PaymentInstruction'
+      responses:
+        '200':
+          description: The answer to the instruction, accepted or rejected.
+          headers:
+            MyBank-Contract-Version:
+              $ref: '#/components/headers/ContractVersion'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentAnswer'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/accounts/{accountNumber}/return-instructions:
+    post:
+      operationId: sendReturnInstruction
+      description: |
+        Gives the bank a return instruction: send this inward payment back to its payer, in
+        whole. The answer is accepted or rejected, and it is a result either way. The rules
+        are in the section "Return instructions" of this document's introduction.
+
+        The errors of its own are `unknownAccount`, `instructionIdReused` and `unavailable`.
+        A body that cannot be read, a field that is missing or unknown, and a value outside
+        its form get `invalidRequest`. An entry that is not there is not an error: the
+        instruction is rejected.
+      parameters:
+        - name: accountNumber
+          in: path
+          required: true
+          description: |
+            The account that the inward payment arrived on. The credential must be allowed
+            to use it.
+          schema:
+            $ref: '#/components/schemas/AccountNumber'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReturnInstruction'
       responses:
         '200':
           description: The answer to the instruction, accepted or rejected.
@@ -668,9 +779,10 @@ components:
             - tax
         endToEndId:
           description: |
-            On an entry that a payment instruction of the account's customer led to, the
-            instruction id as the client sent it, unchanged: on the debit entry of the payment,
-            and on the credit entry by which the payment came back. Absent on every other entry.
+            On an entry that an instruction of the account's customer led to, the instruction
+            id as the client sent it, unchanged: on the debit entry of a payment, on the credit
+            entry by which the payment came back, and on the debit entry by which the customer
+            sent an inward payment back. Absent on every other entry.
           x-origin: iso20022
           x-iso20022:
             - message: camt.053.001.08
@@ -680,6 +792,7 @@ components:
           description: |
             The other side of the payment: the payer on a credit entry, the payee on a debit
             entry. On the credit entry by which a payment came back, the payee of that payment.
+            On the debit entry by which an inward payment went back, the payer of that payment.
             Absent when the bank does not know one.
           x-origin: iso20022
           x-iso20022:
@@ -707,11 +820,12 @@ components:
           $ref: '#/components/schemas/Id'
         returnReason:
           description: |
-            Why a payment came back: a code of ISO 20022's external code set for return reasons,
-            as ISO writes it. The set gains codes, and a client that does not know one treats
-            the entry as a return for a reason it does not know. Always there on the entry by
-            which a payment came back. Absent on an entry with no `returnOf`, and on one by which
-            the bank took an entry of its own back.
+            Why a payment came back or went back: a code of ISO 20022's external code set for
+            return reasons, as ISO writes it. The set gains codes, and a client that does not
+            know one treats the entry as a return for a reason it does not know. Always there on
+            the entry by which a payment came back, and on the entry by which an inward payment
+            went back. Absent on an entry with no `returnOf`, and on one by which the bank took
+            an entry of its own back.
           x-origin: iso20022
           x-iso20022:
             - message: camt.053.001.08
@@ -815,16 +929,40 @@ components:
               element: PaymentInformation/CreditTransferTransactionInformation/CreditorAccount/Identification/Other/Identification
           maxLength: 34
           $ref: '#/components/schemas/Text'
+    ReturnInstruction:
+      description: |
+        A return instruction: a corporate customer's request to send an inward payment back
+        to its payer, in whole. The account is named in the path. The instruction names no
+        payee and no amount.
+      type: object
+      required: [instructionId, returnOf]
+      additionalProperties: false
+      properties:
+        instructionId:
+          description: |
+            The client's own id for the instruction, unique for the corporate customer among
+            its payment instructions and its return instructions. It makes the request safe
+            to send again: the same id with the same content gets the first answer. The bank
+            carries it unchanged to the debit entry, as `endToEndId`.
+          x-origin: bank
+          $ref: '#/components/schemas/Id'
+        returnOf:
+          description: |
+            The `entryId` of the credit entry of the inward payment to send back, as the
+            bank gave it in the feed of this account.
+          x-origin: bank
+          $ref: '#/components/schemas/Id'
     PaymentAnswer:
       description: |
-        The bank's answer to a payment instruction. It is given once and never changes: the
-        same instruction, sent again, gets this answer again.
+        The bank's answer to a payment instruction or to a return instruction. It is given
+        once and never changes: the same instruction, sent again, gets this answer again.
       type: object
       required: [paymentId, answer]
       properties:
         paymentId:
           description: |
-            The bank's id for the payment. Unique for ever. A rejected instruction has one too.
+            The bank's id for the payment, or for the return of one. Unique for ever. A
+            rejected instruction has one too.
           x-origin: iso20022
           x-iso20022:
             - message: pain.002.001.10

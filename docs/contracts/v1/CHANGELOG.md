@@ -10,11 +10,25 @@ related:
   - docs/features/ch3-the-statement-feed.md
   - docs/features/ch4-payment-instructions.md
   - docs/features/ch5-simulated-clearing.md
+  - docs/features/ch6-return-of-an-inward-payment-and-recalls.md
 ---
 
 # Changelog of the outward contract, major version 1
 
 One entry for each version, newest first. Each names the roadmap item that brought it. Below `1.0.0` any version may break a client.
+
+## 0.5.0
+
+Brought by [CH6](../../features/ch6-return-of-an-inward-payment-and-recalls.md). The return of an inward payment: the route by which a client sends one back, and the entries of an inward payment that went back.
+
+- The route `POST /v1/accounts/{accountNumber}/return-instructions`.
+- The return instruction, `ReturnInstruction`: `instructionId`, and `returnOf`, the `entryId` of the credit entry of the inward payment. It names no payee, no amount and no reason.
+- Its answer is `PaymentAnswer`, the answer to a payment instruction, whose shape does not change. A return instruction is rejected with `AG09` when `returnOf` names no inward payment of the account, with `FF12` when the inward payment has gone back already, and with `AM04` when the account does not hold the money.
+- The rules of a return instruction, in the description's introduction, under "Return instructions": an inward payment goes back in whole and at most once; a return instruction and a payment instruction share their instruction ids; the content of a return instruction is the account and `returnOf`; and `accepted` means that the account has been debited.
+- The rules of one more sort of entry, under "Payments in the feed". An inward payment that went back is a debit entry whose `returnOf` is the inward payment's credit entry, with the amount, the `counterparty` and the `reference` of that entry, and with a `returnReason`: `MS02` when the client sent it back, and `FOCR` when the payer's bank asked for it, which is a recall. The first has the instruction id of the return instruction as its `endToEndId`, and the second has none.
+- `endToEndId`, `counterparty` and `returnReason` say what they hold on such an entry. A `returnReason` may now be on a debit entry.
+- The examples of `sendReturnInstruction`, and `listEntries/inwardPaymentsSentBack.response.json`: two inward payments, one that the client sent back and one that was recalled.
+- No change to the shapes that `0.4.0` described.
 
 ## 0.4.0
 
