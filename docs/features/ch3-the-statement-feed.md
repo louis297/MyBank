@@ -23,6 +23,7 @@ related:
   - docs/features/ch1-the-frame-of-the-outward-contract.md
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
   - docs/features/ch9-the-fineract-adapter-reading.md
+  - docs/features/ch4-payment-instructions.md
 ---
 
 # CH3: The statement feed
@@ -490,7 +491,7 @@ Unless a test says otherwise, "the feed" is a feed of an account in NZD that is 
 In `Contract.Tests`, with no bank:
 
 - Every check of CH1 R1 to R11 runs on the real files and finds nothing. This is the test of CH1 R12, and it holds with the contract change in the tree.
-- The described version is `0.2.0`, and the description has one operation: `listEntries`, `GET /v1/accounts/{accountNumber}/entries`.
+- The description has the operation `listEntries`, `GET /v1/accounts/{accountNumber}/entries`, with the result `EntryPage`. The test names no version and counts no operation ([CH4](ch4-payment-instructions.md) R55).
 - Each of the five examples of `listEntries` is valid under `EntryPage` in the closed reading.
 - **Values that must pass and values that must not**, as in CH1 R7 and R8. `Cursor` takes `AQAAAAcAAAAAAAAAAA` and a text of 200 characters, and refuses an empty text, a text of 201, and a text with `/`, `+`, `=` or a space. `Entry` takes an entry with the six fields, and one with all eleven. It refuses one without `kind`; a `direction` of `credit`; an `amount` that is a number; a `bookingDate` with a time; a `returnReason` of five characters; and a `counterparty` without `account`. In the closed reading it refuses a `kind` of `fee` and a field `note`. In the open reading it takes both.
 

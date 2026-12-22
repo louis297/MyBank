@@ -2,15 +2,16 @@ openapi: 3.1.1
 info:
   title: MyBank outward contract
   summary: What a corporate customer's system can ask of the bank, and what it gets back.
-  version: 0.2.0
+  version: 0.3.0
   description: |
     This document describes major version 1 of the bank's outward contract. It is written by hand,
     before the code, and it is the bank's word: where the bank and this document disagree, the bank
     is wrong.
 
-    Version 0.2.0 has one route: the statement feed of an account. The rest of this text says what
-    every route shares: how the version is told, how a credential is presented, what a result and
-    an error are, and how values are written. The feed has a section of its own below.
+    Version 0.3.0 has two routes: the statement feed of an account, and the route that takes a
+    payment instruction. The rest of this text says what every route shares: how the version is
+    told, how a credential is presented, what a result and an error are, and how values are
+    written. The feed and payment instructions each have a section of their own below.
 
     ## Versions
 
@@ -96,9 +97,11 @@ info:
     meaning of an ISO 20022 element unchanged, `rfc9457` for a member of problem details, and
     `bank` when it is the bank's own. A field from ISO 20022 names its elements in `x-iso20022`,
     each by ISO's name in words, with the message it is an element of unless it is a data type
-    of every message. The messages are `camt.053.001.08` for a statement and `pain.001.001.09`
-    for an instruction. An element of a statement is named by its path below the message's
-    `Statement`.
+    of every message. The messages are `camt.053.001.08` for a statement, `pain.001.001.09` for
+    an instruction and `pain.002.001.10` for the answer to one. An element of a statement is
+    named by its path below the message's `Statement`, an element of an instruction by its path
+    below `PaymentInformation`, and an element of an answer by its path below
+    `OriginalPaymentInformationAndStatus`.
 
     ## The statement feed
 
@@ -167,6 +170,62 @@ info:
     and `kind` are on every entry. The others are there only when the bank knows them: an entry
     that no payment through this contract stands behind has no `endToEndId`, and may have no
     `counterparty` and no `reference`.
+
+    ## Payment instructions
+
+    A client asks the bank to pay money out of an account with
+    `POST /v1/accounts/{accountNumber}/payment-instructions`.
+
+    **The instruction id.**
+
+    - The client gives every instruction an id of its own, `instructionId`. It is unique for
+      the corporate customer: not for one account, and not for one credential.
+    - The instruction id makes the request safe to send again. When the outcome of a request
+      is not known, the client sends the same instruction again, with the same instruction id.
+      There is no limit on how much later that may be.
+    - The same instruction id with the same content gets the first answer, with the same
+      `paymentId`, for ever. Nothing is paid twice.
+    - The same instruction id with other content gets the error `instructionIdReused`, and the
+      first instruction is untouched. The content is the account in the path, the amount and
+      its currency, the payee's name and account, and the reference. An amount is compared by
+      its value: `"600.5"` and `"600.50"` are the same amount. A text is compared character by
+      character.
+
+    **The answer.**
+
+    - An answer is `accepted` or `rejected`. It is given once and never changes. Either answer
+      uses up the instruction id.
+    - `accepted` means that the bank has taken the instruction and has debited the account.
+      The debit is in the bank's books when the answer is given. No money is put on hold first.
+    - `rejected` means that the bank will not carry the instruction out. Nothing was debited,
+      and no entry will appear for it. `rejectionReason` says why. A customer that wants to
+      try again sends a new instruction, with a new instruction id.
+    - The answer does not say whether the payee was paid. An accepted instruction shows in the
+      account's feed as a debit entry whose `endToEndId` is the instruction id. If the payment
+      later comes back, that shows as a credit entry whose `returnOf` is the debit entry. The
+      feed is a little behind the books, so the debit entry comes a little after the answer.
+    - The bank does not check the payee. A payee that cannot be paid is found on the way, and
+      the money then comes back.
+    - There is no route that asks for the state of a payment.
+
+    **When the bank cannot answer.**
+
+    - An error is not an answer, and it does not say that nothing happened. With `unavailable`
+      or `internalError` the bank may have recorded the instruction, and may carry it out
+      later. The client learns the answer by sending the same instruction again.
+    - `invalidRequest`: the request is not one that this document allows. That includes an
+      amount of zero, an amount that is finer than its currency, and an amount in another
+      currency than the account's. Nothing was recorded, and the instruction id is not used
+      up.
+    - `unknownAccount`: as for the feed.
+    - An account whose feed gets `feedStopped` still takes payment instructions.
+
+    **Reasons of a rejection.** `rejectionReason` is a code of ISO 20022's external code set
+    for status reasons, as ISO writes it. The bank gives these today, and the list grows:
+
+    | Code | When |
+    |---|---|
+    | `AM04` | The account does not hold the money. |
 security:
   - standIn: []
 paths:
@@ -218,6 +277,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EntryPage'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/accounts/{accountNumber}/payment-instructions:
+    post:
+      operationId: sendPaymentInstruction
+      description: |
+        Gives the bank a payment instruction: pay this amount out of this account to this
+        payee. The answer is accepted or rejected, and it is a result either way. The rules
+        are in the section "Payment instructions" of this document's introduction.
+
+        The errors of its own are `unknownAccount`, `instructionIdReused` and `unavailable`.
+        A body that cannot be read, a field that is missing or unknown, a value outside its
+        form, and an amount that the account cannot take get `invalidRequest`.
+      parameters:
+        - name: accountNumber
+          in: path
+          required: true
+          description: The account to pay out of. The credential must be allowed to use it.
+          schema:
+            $ref: '#/components/schemas/AccountNumber'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentInstruction'
+      responses:
+        '200':
+          description: The answer to the instruction, accepted or rejected.
+          headers:
+            MyBank-Contract-Version:
+              $ref: '#/components/headers/ContractVersion'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentAnswer'
         default:
           $ref: '#/components/responses/Error'
 x-error-kinds:
@@ -604,3 +701,110 @@ components:
               element: Statement/Entry/EntryDetails/TransactionDetails/RelatedParties/CreditorAccount/Identification/Other/Identification
           maxLength: 34
           $ref: '#/components/schemas/Text'
+    PaymentInstruction:
+      description: |
+        A payment instruction: a corporate customer's request to pay money out of its account
+        to a payee. The account is named in the path.
+      type: object
+      required: [instructionId, amount, payee]
+      additionalProperties: false
+      properties:
+        instructionId:
+          description: |
+            The client's own id for the instruction, unique for the corporate customer. It
+            makes the request safe to send again: the same id with the same content gets the
+            first answer. The bank carries it unchanged to the debit entry, as `endToEndId`.
+          x-origin: iso20022
+          x-iso20022:
+            - message: pain.001.001.09
+              element: PaymentInformation/CreditTransferTransactionInformation/PaymentIdentification/EndToEndIdentification
+          $ref: '#/components/schemas/Id'
+        amount:
+          description: |
+            The amount to pay, greater than zero, in the currency of the account. An amount
+            that is finer than its currency is refused, never rounded.
+          x-origin: iso20022
+          x-iso20022:
+            - message: pain.001.001.09
+              element: PaymentInformation/CreditTransferTransactionInformation/Amount/InstructedAmount
+          $ref: '#/components/schemas/Money'
+        payee:
+          description: Who is to be paid.
+          x-origin: iso20022
+          x-iso20022:
+            - message: pain.001.001.09
+              element: PaymentInformation/CreditTransferTransactionInformation/Creditor
+          $ref: '#/components/schemas/Payee'
+        reference:
+          description: |
+            A text that travels with the payment to the payee. The bank does not read it. It
+            may be left out.
+          x-origin: iso20022
+          x-iso20022:
+            - message: pain.001.001.09
+              element: PaymentInformation/CreditTransferTransactionInformation/RemittanceInformation/Unstructured
+          maxLength: 140
+          $ref: '#/components/schemas/Text'
+    Payee:
+      description: Who a payment instruction pays, as the client names it.
+      type: object
+      required: [name, account]
+      additionalProperties: false
+      properties:
+        name:
+          description: The name of the payee.
+          x-origin: iso20022
+          x-iso20022:
+            - message: pain.001.001.09
+              element: PaymentInformation/CreditTransferTransactionInformation/Creditor/Name
+          maxLength: 140
+          $ref: '#/components/schemas/Text'
+        account:
+          description: |
+            The account of the payee, in full. It may be an account at another bank, and it
+            has no fixed spelling. The bank keeps it as it was given and does not check it.
+          x-origin: iso20022
+          x-iso20022:
+            - message: pain.001.001.09
+              element: PaymentInformation/CreditTransferTransactionInformation/CreditorAccount/Identification/Other/Identification
+          maxLength: 34
+          $ref: '#/components/schemas/Text'
+    PaymentAnswer:
+      description: |
+        The bank's answer to a payment instruction. It is given once and never changes: the
+        same instruction, sent again, gets this answer again.
+      type: object
+      required: [paymentId, answer]
+      properties:
+        paymentId:
+          description: |
+            The bank's id for the payment. Unique for ever. A rejected instruction has one too.
+          x-origin: iso20022
+          x-iso20022:
+            - message: pain.002.001.10
+              element: OriginalPaymentInformationAndStatus/TransactionInformationAndStatus/AccountServicerReference
+          $ref: '#/components/schemas/Id'
+        answer:
+          description: |
+            `accepted`: the bank has taken the instruction and has debited the account.
+            `rejected`: the bank will not carry the instruction out, and nothing was debited.
+            A closed enumeration.
+          x-origin: bank
+          type: string
+          enum:
+            - accepted
+            - rejected
+        rejectionReason:
+          description: |
+            Why the instruction was rejected: a code of ISO 20022's external code set for
+            status reasons, as ISO writes it. The set gains codes, and a client that does not
+            know one treats the instruction as rejected for a reason it does not know. Always
+            there when `answer` is `rejected`, and never when it is `accepted`.
+          x-origin: iso20022
+          x-iso20022:
+            - message: pain.002.001.10
+              element: OriginalPaymentInformationAndStatus/TransactionInformationAndStatus/StatusReasonInformation/Reason/Code
+          type: string
+          pattern: '^[A-Za-z0-9]+$'
+          minLength: 1
+          maxLength: 4

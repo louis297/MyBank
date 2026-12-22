@@ -8,11 +8,24 @@ related:
   - docs/contracts/README.md
   - docs/features/ch1-the-frame-of-the-outward-contract.md
   - docs/features/ch3-the-statement-feed.md
+  - docs/features/ch4-payment-instructions.md
 ---
 
 # Changelog of the outward contract, major version 1
 
 One entry for each version, newest first. Each names the roadmap item that brought it. Below `1.0.0` any version may break a client.
+
+## 0.3.0
+
+Brought by [CH4](../../features/ch4-payment-instructions.md). Payment instructions: the first route that takes an instruction.
+
+- The route `POST /v1/accounts/{accountNumber}/payment-instructions`.
+- The instruction, `PaymentInstruction`: `instructionId`, `amount` and `payee`, and `reference`, which may be left out. The payee, `Payee`: `name` and `account`.
+- The answer, `PaymentAnswer`: `paymentId`, and `answer`, which is `accepted` or `rejected` and is closed. With `rejected`, `rejectionReason`: a code of ISO 20022's external code set for status reasons. The bank gives `AM04` today.
+- The rules of an instruction, in the description's introduction: what the instruction id is unique for, what "the same content" compares, that either answer uses up the instruction id, that an accepted instruction is debited at once and shows in the feed as a debit entry with its `endToEndId`, and that an error is not an answer.
+- The error kinds `instructionIdReused` and `unavailable`, and the statuses `413` and `415` of `invalidRequest`, are served for the first time. They were described from `0.1.0`.
+- An entry of the feed now carries `endToEndId`, `counterparty` and `reference` when a payment instruction led to it. Their forms are those of `0.2.0`.
+- No change to what `0.2.0` described.
 
 ## 0.2.0
 
