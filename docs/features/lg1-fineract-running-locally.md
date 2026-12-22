@@ -3,7 +3,7 @@ title: "LG1: Fineract running locally"
 status: accepted
 language: en
 created: 2026-12-19
-updated: 2026-12-21
+updated: 2026-12-22
 related:
   - docs/README.md
   - docs/glossary.md
@@ -353,7 +353,7 @@ The stand-in for Docker plays `pg_dump` by giving back bytes the test chose, and
 - **Refused.** A folder that holds a file; a folder inside the working tree; a server that is not running; a server that lacks one of the two databases. Each exits with `1`, and nothing was written.
 - **A dump fails.** `pg_dump` of the second database fails: the command exits with `1`, and the folder has no manifest.
 - **A restore.** From the folder the first test made, Docker was asked, in this order: to stop `fineract`; to start `db` and wait; for each database to drop it, create it and run `pg_restore` with the bytes of its dump; and to start `fineract`. Then the command waited for the health route and signed in, and exited with `0`.
-- **A folder that is not a backup.** No manifest; a manifest of form `2`; a manifest that names one database, or a third; a dump that is missing; a dump with one byte changed; a dump that is shorter; an image that differs from the one Compose names. Each exits with `1` and names the problem, and nothing was asked of Docker but the names of the images.
+- **A folder that is not a backup.** No manifest; a manifest of form `2`; a manifest that names one database, or a third, or one of the two twice; a dump that is missing; a dump with one byte changed; a dump that is shorter; an image that differs from the one Compose names. Each exits with `1` and names the problem, and nothing was asked of Docker but the names of the images.
 - Two things wrong with a folder are both reported.
 - **A load fails.** `pg_restore` of the first database fails: the command exits with `1`, says that the databases are not a bank, did not load the second and did not start `fineract`.
 

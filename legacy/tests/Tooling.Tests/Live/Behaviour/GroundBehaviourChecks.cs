@@ -22,6 +22,7 @@ public sealed class GroundBehaviourChecks : BehaviourChecks
             new[] { "submittedOnDate", "approvedOnDate", "activatedOnDate" }.Select(name => Json.Date(timeline, name)),
             Is.EqualTo(new DateOnly?[] { November1, November1, November1 }));
         Assert.That(Json.Date(customer, "activationDate"), Is.EqualTo(November1));
+        Assert.That(Json.Date(Json.Property(customer, "timeline"), "submittedOnDate"), Is.EqualTo(November1));
         Assert.That(Json.Long(customer, "id"), Is.EqualTo(account.ClientId));
     }
 

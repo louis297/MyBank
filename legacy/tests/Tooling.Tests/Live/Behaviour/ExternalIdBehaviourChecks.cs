@@ -119,6 +119,24 @@ public sealed class ExternalIdBehaviourChecks : BehaviourChecks
     }
 
     [Test]
+    public async Task R28_a_key_on_a_GET_does_nothing_the_read_is_made_anew_and_the_key_is_not_taken()
+    {
+        var account = await OpenAccount();
+        await Deposit(account, 7.00m);
+        var key = NewKey();
+
+        var first = await SendRaw(HttpMethod.Get, account.Path, key: key);
+        await Deposit(account, 5.00m);
+        var again = await SendRaw(HttpMethod.Get, account.Path, key: key);
+        var deposit = await SendRaw(HttpMethod.Post, DepositPath(account), MoneyBody(November1, 1.00m, NewTransactionId()), key);
+
+        Assert.That((first.Status, first.FromCache, Figure(Summary(first.Json), "accountBalance")), Is.EqualTo((200, false, 7.00m)), first.Text);
+        Assert.That((again.Status, again.FromCache, Figure(Summary(again.Json), "accountBalance")), Is.EqualTo((200, false, 12.00m)), again.Text);
+        Assert.That((deposit.Status, deposit.FromCache), Is.EqualTo((200, false)), deposit.Text);
+        Assert.That(await Balance(account), Is.EqualTo(13.00m));
+    }
+
+    [Test]
     public async Task R29_a_key_belongs_to_the_kind_of_request_and_not_to_the_account()
     {
         var (account, key, first) = await AKeyedDeposit();
@@ -194,5 +212,6 @@ public sealed class ExternalIdBehaviourChecks : BehaviourChecks
 
         Assert.That(job.Active, Is.False);
         Assert.That(Json.Bool(setting, "enabled"), Is.False);
+        Assert.That(Json.Long(setting, "value"), Is.EqualTo(30));
     }
 }

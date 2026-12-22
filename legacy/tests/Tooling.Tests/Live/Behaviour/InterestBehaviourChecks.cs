@@ -93,6 +93,19 @@ public sealed class InterestBehaviourChecks : BehaviourChecks
             Is.EqualTo(before.GetProperty("transactions").EnumerateArray().Select(Tx.Read)));
     }
 
+    [Test]
+    public async Task R21_after_a_deposit_and_after_a_withdrawal_the_interest_not_yet_posted_is_as_at_the_business_date()
+    {
+        var account = await OpenAccount();
+
+        await Deposit(account, 10_000.00m, November1);
+        var afterDeposit = Json.Date(Summary(await Get(account.Path)), "lastInterestCalculationDate");
+        await Withdraw(account, 100.00m, new DateOnly(2026, 11, 2));
+        var afterWithdrawal = Json.Date(Summary(await Get(account.Path)), "lastInterestCalculationDate");
+
+        Assert.That((afterDeposit, afterWithdrawal), Is.EqualTo(((DateOnly?)Today, (DateOnly?)Today)));
+    }
+
     private static (decimal Balance, decimal NotPosted, DateOnly? AsAt) Figures(System.Text.Json.JsonElement account) =>
         (Figure(Summary(account), "accountBalance"), Figure(Summary(account), "interestNotPosted"), Json.Date(Summary(account), "lastInterestCalculationDate"));
 
@@ -104,6 +117,7 @@ public sealed class InterestBehaviourChecks : BehaviourChecks
         var job = await RunJob("SA_PINT");
 
         Assert.That(job.Status, Is.EqualTo(Job.Success));
+        Assert.That(job.ErrorMessage, Is.Null.Or.Empty);
         Assert.That(job.Active, Is.False);
         Assert.That((await Listed(account)).Select(tx => tx.Kind), Is.EqualTo(new[] { "deposit" }));
 

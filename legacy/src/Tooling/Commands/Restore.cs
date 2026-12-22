@@ -114,6 +114,11 @@ public static class Restore
             problems.Add($"The manifest names a dump of {extra ?? "no database"}, which is not one of the two databases.");
         }
 
+        foreach (var repeated in LegacyBank.DatabaseNames.Where(name => named.Count(given => given == name) > 1))
+        {
+            problems.Add($"The manifest names more than one dump of {repeated}.");
+        }
+
         foreach (var dump in dumps.Where(dump => LegacyBank.DatabaseNames.Contains(Text(dump, "database"))))
         {
             var file = $"{Text(dump, "database")}.dump";

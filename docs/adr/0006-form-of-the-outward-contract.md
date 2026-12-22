@@ -316,3 +316,9 @@ The [CH1 spec](../features/ch1-the-frame-of-the-outward-contract.md) was accepte
 [ADR 0007](0007-operator-routes.md) was accepted.
 
 - **Point 3.** The path of every operator route begins with `/operator/`, and an operator route is served at the operator listener, which is another address than the one that serves the outward contract. A contract path gets `404` with no body there, and an operator path gets the same at the contract's address (ADR 0007 points 7 and 11). An operator route is written by the conventions of this ADR that ADR 0007 point 22 names, and is bound by none of its promises to a client (ADR 0007 point 27).
+
+### 2026-12-22: the stand-in for Fineract
+
+The [CH9 spec](../features/ch9-the-fineract-adapter-reading.md) was accepted.
+
+- **Point 67.** The stand-in for Fineract's API does not only play recorded responses back. It holds accounts, transactions and a journal, and answers from them, so that a test can follow a second run of intake, and later a payment to its entry. It is the library `FineractStandIn`, and its own tests hold it to canned responses of Fineract 1.16.1: for each, the stand-in in the same state gives every member the adapter reads, with the same value (CH9 R31 to R34). No contract test runs against a real Fineract (CH9 R39).

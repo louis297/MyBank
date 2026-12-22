@@ -251,7 +251,7 @@ public abstract class BehaviourChecks
     /// <summary>One transaction, as Fineract gives it, with the fields a check reads.</summary>
     protected sealed record Tx(
         long Id, string Kind, DateOnly Date, DateOnly SubmittedOn, decimal Amount, decimal RunningBalance, bool Reversed,
-        string? ExternalId, bool IsReversal, long OriginalId, long ReleaseId)
+        string? ExternalId, bool IsReversal, long OriginalId, long ReleaseId, string? Side)
     {
         public static Tx Read(JsonElement element) => new(
             Json.Long(element, "id")!.Value,
@@ -264,7 +264,8 @@ public abstract class BehaviourChecks
             Json.Text(element, "externalId"),
             Json.Bool(element, "isReversal") == true,
             Json.Long(element, "originalTransactionId") ?? 0,
-            Json.Long(element, "releaseTransactionId") ?? 0);
+            Json.Long(element, "releaseTransactionId") ?? 0,
+            Json.Text(element, "entryType"));
     }
 
     /// <summary>The account's transactions as the account lists them (<c>associations=transactions</c>), by id.</summary>
@@ -292,8 +293,12 @@ public abstract class BehaviourChecks
     /// <summary>One journal entry, with the fields a check reads.</summary>
     protected sealed record Entry(
         long Id, string GlCode, bool Debit, decimal Amount, DateOnly Date, DateOnly SubmittedOn, bool Reversed,
-        bool Computed, decimal RunningBalance, string TransactionId, string Currency)
+        bool Computed, decimal RunningBalance, string TransactionId, string Currency,
+        long GlAccountId, string? EntityType, long? EntityId, bool HasDetails, long? DetailsTransactionId, string? DetailsKind)
     {
+        /// <summary>What the entry adds to a liability account: its amount for a credit, and less its amount for a debit.</summary>
+        public decimal Signed => Debit ? -Amount : Amount;
+
         public static Entry Read(JsonElement element) => new(
             Json.Long(element, "id")!.Value,
             Json.Text(element, "glAccountCode")!,
@@ -305,7 +310,14 @@ public abstract class BehaviourChecks
             Json.Bool(element, "runningBalanceComputed") == true,
             Json.Decimal(element, "organizationRunningBalance") ?? 0m,
             Json.Text(element, "transactionId")!,
-            Json.Text(Json.Property(element, "currency"), "code")!);
+            Json.Text(Json.Property(element, "currency"), "code")!,
+            Json.Long(element, "glAccountId") ?? 0,
+            Json.Text(Json.Property(element, "entityType"), "value"),
+            Json.Long(element, "entityId"),
+            Json.Property(element, "transactionDetails") is not null,
+            Json.Long(Json.Property(element, "transactionDetails"), "transactionId"),
+            Json.Text(Json.Property(Json.Property(element, "transactionDetails"), "transactionType"), "code")
+                ?.Replace("savingsAccountTransactionType.", string.Empty, StringComparison.Ordinal));
     }
 
     /// <summary>The journal entries of one savings transaction, by id.</summary>
@@ -313,6 +325,19 @@ public abstract class BehaviourChecks
     {
         var page = await Get($"/journalentries?transactionId=S{transactionId}&orderBy=id&sortOrder=ASC&limit=100&runningBalance=true");
         return [.. page.GetProperty("pageItems").EnumerateArray().Select(Entry.Read).OrderBy(entry => entry.Id)];
+    }
+
+    /// <summary>
+    /// R67: one read of the journal of a savings account on one GL account, by id, from <paramref name="offset"/>, of
+    /// at most <paramref name="limit"/> entries, with <c>transactionDetails</c> when asked. Gives back Fineract's count
+    /// of all the entries the two filters match, and the entries in the order Fineract gave them.
+    /// </summary>
+    protected async Task<(long Total, List<Entry> Entries)> AccountJournal(long savingsId, long glAccountId, int offset, int limit, bool details = false)
+    {
+        var page = await Get(
+            $"/journalentries?savingsId={savingsId}&glAccountId={glAccountId}&orderBy=id&sortOrder=ASC&offset={offset}&limit={limit}" +
+            (details ? "&transactionDetails=true" : string.Empty));
+        return (Json.Long(page, "totalFilteredRecords") ?? -1, [.. page.GetProperty("pageItems").EnumerateArray().Select(Entry.Read)]);
     }
 
     /// <summary>Fineract's id of each GL account, by <c>glCode</c>.</summary>

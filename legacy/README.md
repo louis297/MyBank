@@ -265,4 +265,4 @@ dotnet run --project legacy/src/Tooling -- restore ~/mybank-backups/baseline
 
 A failing check says that a rule of LG6 is wrong or that Fineract has changed: the rule is corrected, and every spec that cites it is read again. When the pinned images change, run `rebuild`, the live checks, and then the behaviour checks, before anything else is built on the new Fineract.
 
-On the machine LG6 was built on, the 68 behaviour checks, which open about 70 accounts, took about two and a half minutes on a baseline, and 2 minutes 19 seconds for a second run on the same Fineract. Most checks take one to three seconds.
+On the machine LG6 was built on, the first 68 behaviour checks, which open about 70 accounts, took about two and a half minutes on a baseline, and 2 minutes 19 seconds for a second run on the same Fineract. The 72 there are now took 2 minutes 37 seconds on a Fineract that earlier runs had written to. Most checks take one to three seconds.

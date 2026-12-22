@@ -3,9 +3,11 @@ title: "LG6: Verifying Fineract's behaviour"
 status: accepted
 language: en
 created: 2026-12-20
-updated: 2026-12-21
+updated: 2026-12-22
 related:
   - docs/README.md
+  - docs/roadmaps/ch-channel-layer.md
+  - docs/features/ch9-the-fineract-adapter-reading.md
   - docs/glossary.md
   - docs/overview.md
   - docs/roadmaps/README.md
@@ -35,7 +37,8 @@ It adds:
 - a second environment variable, without which no behaviour check runs, so that a run of the other live checks never writes;
 - the rules R46 to R53: what was seen by hand and no check can make again, each with the reason;
 - the rules R54 to R65, for whoever writes to Fineract or reads from it: the legacy tooling, the Fineract adapter and MG6;
-- a section of `legacy/README.md`.
+- a section of `legacy/README.md`;
+- the rules R67 and R68, added on 2026-12-22 for the Fineract adapter ([CH9](ch9-the-fineract-adapter-reading.md) R43): what the journal shows of one account, and what a journal entry says of its transaction. Each has a behaviour check.
 
 It adds no production code and no verb: a behaviour check is a test.
 
@@ -78,8 +81,8 @@ It makes the choices the roadmap left to it (LG roadmap, section 7), and some th
 
 LG6 leaves these to later items:
 
-- canned responses of the Fineract adapter, and the adapter itself: CH2. Nothing under `tests/` refers to `legacy/` (LG roadmap, section 6);
-- how the Fineract adapter finds an undoing, makes its position safe and gets one picture of activity and balance: CH2, with R34, R51 and R52 as what it has to work with;
+- canned responses of the Fineract adapter, and the adapter itself: CH9. Nothing under `tests/` refers to `legacy/` (LG roadmap, section 6);
+- how the Fineract adapter finds an undoing, makes its position safe and gets one picture of activity and balance: CH9, with R34, R51, R52, R67 and R68 as what it has to work with;
 - how a booking reference is carried into Fineract, by external id, by key or by both: CH4, with R24 to R32;
 - a transfer between accounts in the legacy bank, which needs a change to the reference data: the item that first needs one (R45);
 - undone and back-dated transactions in the baseline, and every other kind of dirty data: MG6, with R33 to R39;
@@ -105,7 +108,7 @@ Amounts are in NZD unless a rule says otherwise. The daily rate of `SNZD` is 0.0
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R1 | **A behaviour check** is a live check (LG1 R4) that writes. It makes Fineract do one thing, reads what Fineract then holds, and asserts what one rule of R9 to R45 says. It is a test in `Tooling.Tests`, beside the live checks. It uses the real client for every request the client can send. A request that carries the header `Idempotency-Key`, or whose response header or exact text the check reads, the check sends itself, with the same address, tenant and credential, as the live checks of LG1 do for the health route. The client does not change. | LG roadmap, principle 8 | Review |
+| R1 | **A behaviour check** is a live check (LG1 R4) that writes. It makes Fineract do one thing, reads what Fineract then holds, and asserts what one rule of R9 to R45, or R67 or R68, says. It is a test in `Tooling.Tests`, beside the live checks. It uses the real client for every request the client can send. A request that carries the header `Idempotency-Key`, or whose response header or exact text the check reads, the check sends itself, with the same address, tenant and credential, as the live checks of LG1 do for the health route. The client does not change. | LG roadmap, principle 8 | Review |
 | R2 | **Two variables.** A behaviour check runs only when `MYBANK_LEGACY_TEST_FINERACT` holds the address Fineract listens at (LG1 R4) and `MYBANK_LEGACY_TEST_FINERACT_WRITES` holds `yes`. Without the first it is skipped as a live check is. With the first and without the second it is skipped with a reason that names the second variable and says that the check writes to Fineract. So the commands that run the live checks of LG1 to LG5 run no behaviour check, and leave a baseline as it is. No behaviour check runs in CI (LG1 R5). | LG roadmap, principle 7 and section 7 row 5 | Behaviour checks |
 | R3 | **Which Fineract.** The checks are run against a baseline: one that `rebuild` built, or that `restore` put back from a backup of one. Every date a check sends is a fixed date from 2026-10-01 to 2026-12-03, the business date Fineract has, or the day after it. So each check first reads the business date, and when it is not from 2026-12-04 to 2026-12-31 the check fails, before it writes anything, and says which dates it needs. The baseline's is 2026-12-06 (LG4 R17). | LG4 R17 and R20 | Behaviour checks |
 | R4 | **What a check may write.** A check creates customers with the external id `CHK-C-<h>`, accounts with `CHK-A-<h>`, and transactions with `CHK-T-<h>`, and sends keys `CHK-K-<h>`, where `<h>` is eight hexadecimal digits drawn for the purpose, with a suffix where a check needs several. Every other request of a check that writes names a check account or a transaction of one. A check sends no request that writes to a customer or an account of the generator, no `POST /businessdate`, no `PUT` and no `DELETE`, and it changes no setting, currency, GL account, tax, password or product of the legacy bank. The three exceptions are R5, R22 and R43. The ids are drawn at random: principle 3 speaks of the bank the tooling builds, and a bank the checks have written to is not that bank (R7). | LG roadmap, section 7 row 15, and principle 2 | Review; behaviour checks |
@@ -185,7 +188,7 @@ Away from a half, `K5NZ` posted 9.90 for 2,409.00 held 30 days and 0.55 for 401.
 | R25 | **A transaction is read by its external id**, through a route that names its account: `GET /savingsaccounts/external-id/{account}/transactions/external-id/{id}`. An external id that no transaction has is the refusal `error.msg.resource.not.found`, with the status `404` and the entry `error.msg.saving.account.trasaction.external.id.invalid`. The external id of a transaction of another account is the same refusal with the entry `error.msg.saving.account.trasaction.id.invalid`. Both entries are in Fineract's spelling. | ADR 0005, "What is left open" | Behaviour checks |
 | R26 | **An undone transaction keeps its external id.** After an undo (R33) the transaction is still read by its external id, with `reversed` true, and a new transaction with that external id is refused as in R24. An external id is used once, for good. | Seen while this spec was written | Behaviour checks |
 | R27 | **One series of ids.** Fineract numbers the savings transactions of all accounts in one series: a transaction booked later has a higher id, whatever its account and whatever its date. A request that was refused by R24 uses up an id: after two such refusals the next transaction's id was three higher than the last. | ADR 0005, "What is left open"; LG3, as seen | Behaviour checks |
-| R28 | **A repeat with the same `Idempotency-Key`** is answered with the first response, byte for byte, and with the header `x-served-from-cache: true`. It books nothing. Fineract does not compare the two requests: a deposit of another amount on another date under the same key gets the first deposit's answer. That a key on a `GET` does nothing was seen while this spec was written, and no check makes it again: none was written for it (LG roadmap, section 7, row 19). | ADR 0005, "What is left open" | Behaviour checks |
+| R28 | **A repeat with the same `Idempotency-Key`** is answered with the first response, byte for byte, and with the header `x-served-from-cache: true`. It books nothing. Fineract does not compare the two requests: a deposit of another amount on another date under the same key gets the first deposit's answer. A key on a `GET` does nothing. A read with a key is made anew: it has no `x-served-from-cache`, and a second read under the same key shows what Fineract holds then, not what the first showed. And the key is not taken: a deposit under it afterwards is carried out. | ADR 0005, "What is left open" | Behaviour checks |
 | R29 | **What a key belongs to.** Fineract keeps a key with the kind of request, and not with the account. The key of a deposit to one account, sent with a deposit to another account, is answered with the first deposit's answer, which names the first account, and nothing is booked on the second. The same key sent with a withdrawal is a new request, and is booked. A key of 50 characters is taken. One of 51 is refused, with the status `403` and the error code `error.msg.data.integrity.issue`, and nothing is booked. | Seen while this spec was written | Behaviour checks |
 | R30 | **A key remembers a refusal.** A withdrawal that is refused for lack of money, sent again with the same key after a deposit that covers it, is answered with the same refusal and `x-served-from-cache: true`, and nothing is booked. A refused booking leaves no transaction, so only the key remembers it. | ADR 0005, "What is left open"; LG3 R30 | Behaviour checks |
 | R31 | **A repeat while the first try is still running** is answered with the first try's answer. Three deposits with one key, sent at the same moment, booked one transaction: one response was the answer, and the other two were the same answer with `x-served-from-cache: true`. That was so in four tries of four. | LG roadmap, item LG6 | Behaviour checks |
@@ -287,7 +290,16 @@ These hold for the legacy tooling, for the Fineract adapter (CH2, CH4) and for M
 |---|---|---|---|
 | R66 | **Documents.** `legacy/README.md` says: what a behaviour check is and that it writes; the second variable; that the checks are run against a baseline and what they leave behind; how to get the baseline back; and how long a run was seen to take. LG1 R4 says that the live checks of LG6 write and need the second variable. The amendments to ADR 0003, ADR 0004 and ADR 0005, and the other changes of the table at the end of this spec, are made when LG6 lands. | LG roadmap, item LG6 and section 9 | Review |
 
-What this spec takes from Fineract as seen. Everything in the rules was seen on 2026-12-20, on the pinned image, through its API, on a baseline that `rebuild` had built: its business date was 2026-12-06. The baseline was backed up with `backup` before the first write. Every write was made on a customer and an account opened for the purpose, dated in the past as R6 says, with three exceptions, each named in its rule: the business date was moved (R46), a GL account was named for transfers (R50), and `calculateInterest` was sent for one account of the generator (R48). The two check products were made, and the jobs `SA_PINT` and `ACC_RBAL` were started, as R5, R22 and R43 say. The requests were sent by hand, by scripts that are not in the repository. Afterwards the baseline was put back with `restore`, and its control report had the SHA-256 that the live check of LG5 holds. Where a rule repeats what an earlier spec saw and it was not seen again on that day, the rule says so: the two tax figures of LG2 in R16. A behaviour check of R16 has made those two since.
+### The journal of one account
+
+Added on 2026-12-22, for the Fineract adapter (CH9 R43).
+
+| Id | Rule | Comes from | Kept by |
+|---|---|---|---|
+| R67 | **The journal of one account.** `GET /journalentries` with `savingsId` and `glAccountId` gives the journal entries that name that savings account (`entityType` `SAVING`, with the account's id as `entityId`) on that GL account, and no other. With `orderBy=id` and `sortOrder=ASC` they come in the order of their ids. `offset` leaves out that many from the start, and `limit` gives at most that many: 1,000 were given at once, by a read of the baseline. An offset at the end or past it gives no entry, with the status `200`. `totalFilteredRecords` counts every entry the two filters match, whatever the offset and the limit. A `savingsId` that no account has gives no entry and a total of zero, not a refusal. A hold and a release add no entry (R41), and an undo adds one (R34). So the credits less the debits of these entries on Customer deposits are the account's `accountBalance` (R42), by one request and not one for each transaction. | CH9 R43; CH roadmap, principle 6 | Behaviour checks |
+| R68 | **A journal entry names its transaction.** With `transactionDetails=true`, a journal entry of a savings transaction carries `transactionDetails`, with `transactionId`, the id of the savings transaction, which is the number after `S` in the entry's own `transactionId`, and `transactionType`, with the `code` the transaction itself has: `savingsAccountTransactionType.deposit`, `.withdrawal`, `.interestPosting` or `.withholdTax`. Without the parameter the member is not there. The entries that an undo adds (R34) carry the same `transactionDetails` as the first ones: the undo of a withdrawal added a credit on Customer deposits with the type of a withdrawal, and the posting and the tax that the undo made anew (R35) left a debit with the type of an interest posting and a credit with the type of a tax. Of the entries of one transaction on Customer deposits, the one with the lowest id is on the side R41 gives its kind, and the one an undo adds is on the other. | CH9 R43; CH roadmap, principle 6 | Behaviour checks |
+
+What this spec takes from Fineract as seen. Everything in the rules R9 to R66 was seen on 2026-12-20, on the pinned image, through its API, on a baseline that `rebuild` had built: its business date was 2026-12-06. The baseline was backed up with `backup` before the first write. Every write was made on a customer and an account opened for the purpose, dated in the past as R6 says, with three exceptions, each named in its rule: the business date was moved (R46), a GL account was named for transfers (R50), and `calculateInterest` was sent for one account of the generator (R48). The two check products were made, and the jobs `SA_PINT` and `ACC_RBAL` were started, as R5, R22 and R43 say. The requests were sent by hand, by scripts that are not in the repository. Afterwards the baseline was put back with `restore`, and its control report had the SHA-256 that the live check of LG5 holds. Where a rule repeats what an earlier spec saw and it was not seen again on that day, the rule says so: the two tax figures of LG2 in R16. A behaviour check of R16 has made those two since. R67 and R68 were seen on 2026-12-22, on the same image: by reads of a baseline, and, for what an undo adds, by their checks. What R28 says of a key on a `GET` was seen again on that day, by its check. The baseline was backed up before those checks and put back after them, and its control report was the same text before and after.
 
 What these rules do not see:
 
@@ -296,13 +308,14 @@ What these rules do not see:
 - **Other settings.** Every rule is for the legacy bank's settings (LG2 R7 to R10): `rounding-mode` 6, `allow-backdated-transaction-before-interest-posting` on, interest on the daily balance over 365 days, compounded and posted monthly, cash accounting. Another rounding mode, a Fineract that refuses a transaction dated before an interest posting, daily compounding and accrual accounting were not tried here.
 - **USD.** Every check is in NZD. The products in USD differ from those in NZD by their rate and their GL accounts alone (LG2).
 - **A year of 366 days.** No check crosses a 29 February. MG8 says what Fineract does then (LG2).
-- **A key whose first try never answered.** What a repeat gets when Fineract stopped half way through the first try was not tried. Nor was a key on any write but a deposit, a withdrawal and a transfer. A key on a `GET` was seen by hand only (R28).
+- **A key whose first try never answered.** What a repeat gets when Fineract stopped half way through the first try was not tried. Nor was a key on any write but a deposit, a withdrawal and a transfer.
 - **`postInterestValidationOnClosure`.** Fineract's description of its API names this field of `close`. LG3 closed without it, and the try behind R23 sent it as false: both left the interest. It was not tried with the value true.
 - **More of `reverse`.** A reverse of a withdrawal with no posting after it, a second reverse, and an undo of a reversed transaction were not tried: nothing sends `reverse` (R54).
 - **An undo of a transfer**, and what the journal shows of one.
 - **Races.** R10 and R31 say what was seen in a few tries on one machine. R51 and R52 cannot be made to happen. None of the four is proof of what Fineract does under load.
-- **A larger bank, and time.** The 68 checks open about 70 accounts and send several hundred requests. A run took about two and a half minutes on a baseline, and 2 minutes 19 seconds a second time on the same Fineract (`legacy/README.md`). How the time grows with a larger bank was not tried.
+- **A larger bank, and time.** The 72 checks open about 75 accounts and send several hundred requests. A run of the first 68 took about two and a half minutes on a baseline, and 2 minutes 19 seconds a second time on the same Fineract. A run of the 72 took 2 minutes 37 seconds on a Fineract that earlier runs had written to (`legacy/README.md`). How the time grows with a larger bank was not tried.
 - **Another Fineract.** Every rule is for the two pinned images (LG1 R6).
+- **A long journal.** R67 was tried on an account with five entries, and read on an account of the baseline with 65. How long a read takes at a high offset, and whether an entry of a transaction that is booked while the journal is read can show at a place before one already read, were not tried (R52).
 
 ## Routes and wire shapes
 
@@ -329,9 +342,13 @@ What a check reads beyond those:
 | `GET /journalentries?transactionId=S1765&orderBy=id&sortOrder=ASC&runningBalance=true` | `{"totalFilteredRecords":4,"pageItems":[ … ]}`. An entry is shown below. |
 | `GET /journalentries?glAccountId=3&orderBy=id&sortOrder=DESC&limit=1&runningBalance=true` | The same shape: the entry with the highest id of the GL account, which LG5 R15 reads (R43). |
 | `GET /journalentries?glAccountId=3&fromDate=2026-12-06&toDate=2026-12-06&dateFormat=yyyy-MM-dd&locale=en&orderBy=id&sortOrder=DESC&limit=1&runningBalance=true` | The same shape: the entry with the highest id among those of one date. |
-| `GET /jobs/short-name/COM_PURG`, and `SA_PINT` | A job as LG4 gives it: `active` false. |
+| `GET /jobs/short-name/COM_PURG`, and `SA_PINT` | A job as LG4 gives it: `active` false. A run that ended well has no `jobRunErrorMessage` in its `lastRunHistory`. |
+| `GET /clients/external-id/{customer}` | The customer as LG3 gives it: `activationDate`, and `timeline` with `submittedOnDate`. |
+| `GET /savingsaccounts/external-id/{account}`, with the header `Idempotency-Key: CHK-K-1a2b3c4d` | The account as LG3 gives it, without the header `x-served-from-cache` (R28). |
 | `GET /configurations/name/purge-processed-commands-older-than-days` | One setting, in the shape of an entry of `GET /configurations` as LG2 gives it: `enabled` false and `value` 30. |
 | `GET /financialactivityaccounts` | An array of the financial activity mappings: empty in the legacy bank (R45). |
+| `GET /journalentries?savingsId=245&glAccountId=3&orderBy=id&sortOrder=ASC&offset=0&limit=200` | `{"totalFilteredRecords":9,"pageItems":[ … ]}`: the entries of one account on one GL account, by id (R67). With an offset at the end or past it, and for a `savingsId` no account has, `pageItems` is empty. |
+| The same with `&transactionDetails=true` | The same, and each entry has `transactionDetails`, shown below (R68). |
 
 A transaction that was undone, as read by its id. One that a `reverse` added has `"reversed": false`, `"isReversal": true` and the original's id as its `originalTransactionId`:
 
@@ -359,6 +376,24 @@ A journal entry. The two entries of a withdrawal of 300.00, and the two that its
   "transactionId": "S1981", "manualEntry": false, "reversed": false,
   "entityType": { "id": 2, "code": "productType.saving", "value": "SAVING" }, "entityId": 222,
   "runningBalanceComputed": false, "organizationRunningBalance": 0.0
+}
+```
+
+A journal entry read with `transactionDetails=true`, as far as a check reads it: the entry of a deposit of the baseline. A deposit and a withdrawal carry `paymentDetails`, and an interest posting and a tax do not. The entry that the undo of a withdrawal added had `"transactionId": "S2068"`, the `entryType` `CREDIT`, and in its `transactionDetails` the `transactionId` 2068 and the code `savingsAccountTransactionType.withdrawal`:
+
+```json
+{
+  "id": 44, "glAccountId": 3, "glAccountCode": "2010-NZD",
+  "transactionDate": [2026, 11, 1], "submittedOnDate": [2026, 11, 1],
+  "entryType": { "id": 1, "code": "journalEntryType.credit", "value": "CREDIT" },
+  "amount": 4731.810000, "currency": { "code": "NZD" },
+  "transactionId": "S25", "manualEntry": false, "reversed": false,
+  "entityType": { "id": 2, "code": "productType.saving", "value": "SAVING" }, "entityId": 8,
+  "transactionDetails": {
+    "transactionId": 25,
+    "paymentDetails": { "id": 44, "paymentType": { "id": 1, "name": "Money Transfer" } },
+    "transactionType": { "id": 1, "code": "savingsAccountTransactionType.deposit", "value": "Deposit" }
+  }
 }
 ```
 
@@ -402,7 +437,7 @@ Each check starts as R2 and R3 say. Unless a check says otherwise, "an account" 
 
 - Without `MYBANK_LEGACY_TEST_FINERACT` every behaviour check is reported as skipped, with a reason that names that variable.
 - With it, and without `MYBANK_LEGACY_TEST_FINERACT_WRITES`, every behaviour check is reported as skipped, with a reason that names the second variable and says that the check writes. The same when the second variable holds anything but `yes`.
-- A check customer and a check account dated 2026-11-01 are created, with the external ids of R4. The account is active, its `timeline` has the three dates 2026-11-01, and the customer's activation date is 2026-11-01 (R12).
+- A check customer and a check account dated 2026-11-01 are created, with the external ids of R4. The account is active, its `timeline` has the three dates 2026-11-01, and the customer's activation date and the `submittedOnDate` of its `timeline` are 2026-11-01 (R12).
 - `K5NZ` and `KMNZ` are found or created, and each then differs from `SNZD` in its name, its short name and its one field alone (R5).
 - No automated test shows R3's refusal of a business date outside December 2026, R4's limits or R7. R4 is for review: the checks are read for what they send. R3 and R7 are shown by hand, below.
 
@@ -437,7 +472,8 @@ Each check starts as R2 and R3 say. Unless a check says otherwise, "an account" 
 - **Nothing earned.** An account on `SNZD` with no transaction, and `postInterest`: one interest posting of zero, no tax, and no journal entry under its `transactionId`. An account on `CNZD` with 10,000.00 from 2026-11-01, and `postInterest`: no transaction beside the deposit.
 - **Running balances.** On the account of "Interest does not see the tax": the running balance beside the interest posting of 2026-11-01 is 10,031.00 and beside its tax 10,025.58, and those of 2026-12-01 are 10,055.67 and 10,050.40, whatever the ids of the four are (R20).
 - **Interest not yet posted.** After the `postInterest` of "One month", the account's `interestNotPosted` is 10,030.00 times 0.0001 times the days from 2026-12-01 to the business date, both counted, rounded half to even, and its `lastInterestCalculationDate` is the business date. `calculateInterest` is answered, and the account then has the same transactions, the same balance and the same two figures (R21).
-- **The job.** An account with 10,000.00 from 2026-11-01. The check starts `SA_PINT` and waits for its run to end, as an advance waits for `ACC_RBAL` (LG4 R11). The run has the `status` `success`. The account has no transaction beside its deposit. `SA_PINT` is not active. A `postInterest` then posts 30.00 and 5.25 (R22).
+- **As at the business date after a write.** On an account, after a deposit of 10,000.00 dated 2026-11-01 its `lastInterestCalculationDate` is the business date, and after a withdrawal of 100.00 dated 2026-11-02 it is the business date (R21).
+- **The job.** An account with 10,000.00 from 2026-11-01. The check starts `SA_PINT` and waits for its run to end, as an advance waits for `ACC_RBAL` (LG4 R11). The run has the `status` `success` and no error message. The account has no transaction beside its deposit. `SA_PINT` is not active. A `postInterest` then posts 30.00 and 5.25 (R22).
 - **Closing.** An account with 10,000.00 from 2026-11-01. `close` without `withdrawBalance` is refused, with `400` and the entry of R23. `close` with `withdrawBalance` true, dated the business date, is answered: the account is closed, it has a withdrawal of 10,000.00 dated the business date and no interest posting, and its `interestNotPosted` is above zero.
 
 ### R24 to R32 External ids and the key
@@ -447,10 +483,11 @@ Each check starts as R2 and R3 say. Unless a check says otherwise, "an account" 
 - **One series, with gaps.** The next deposit on the second account has an id higher by more than one than the first deposit's (R27).
 - **An undone transaction keeps its id.** After an undo of the first deposit it is still read by `X`, with `reversed` true, and a new deposit with `X` is refused as before (R26).
 - **A repeat.** A deposit of 7.00 with a key is answered. The same request again has the same status and the same body, byte for byte, and the header `x-served-from-cache: true`. So has a deposit of 9,999.00 on another date under that key. The account's balance is 7.00.
+- **A key on a `GET`.** An account with a deposit of 7.00 is read with a new key: the status `200`, not from the cache, and a balance of 7.00. After a deposit of 5.00, the same read with the same key: `200`, not from the cache, and a balance of 12.00. A deposit of 1.00 under that key is answered, not from the cache, and the balance is 13.00 (R28).
 - **What a key belongs to.** That key with a deposit to another account: the first answer again, from the cache, and the other account holds nothing. That key with a withdrawal of 1.00 from the first account: an answer that is not from the cache, and a balance of 6.00. A deposit with a key of 50 characters is answered. One with a key of 51 is refused, with `403` and `error.msg.data.integrity.issue`, and books nothing.
 - **A refusal is remembered.** A withdrawal of 50.00 with a key, from an account that holds nothing: refused for lack of money. After a deposit of 500.00, the same request with the same key: the same refusal, from the cache, and a balance of 500.00. The same request without a key is answered.
 - **Three at once.** Three deposits of 3.00 with one key are sent to one account at the same moment. Each response has the status `200` and names the same transaction, at least two have `x-served-from-cache: true`, and the balance has risen by 3.00.
-- **Keys are kept.** `COM_PURG` is not active, and the setting `purge-processed-commands-older-than-days` is not enabled.
+- **Keys are kept.** `COM_PURG` is not active, and the setting `purge-processed-commands-older-than-days` is not enabled and has the value 30.
 
 ### R33 to R39 Changing history
 
@@ -466,7 +503,7 @@ Each check starts as R2 and R3 say. Unless a check says otherwise, "an account" 
 
 ### R40 Holds
 
-- On an account on `CNZD` with one deposit of 21.00, a hold of 5.00 dated the business date: listed as `onHold`, with a running balance of 16.00; `accountBalance` 21.00, `availableBalance` 16.00, `savingsAmountOnHold` 5.00; no journal entry. A deposit of 10.00: its running balance is 26.00, and the balance is 31.00. A withdrawal of 30.00 is refused for lack of money. A hold dated 2026-12-02 is refused, with `400` and its entry. The hold is released: a `release` with a running balance of 31.00, the hold names it in `releaseTransactionId`, and the available balance is 31.00. A second release is refused, with `400` and its entry.
+- On an account on `CNZD` with one deposit of 21.00, a hold of 5.00 dated the business date: listed as `onHold`, with the `entryType` `DEBIT` and a running balance of 16.00; `accountBalance` 21.00, `availableBalance` 16.00, `savingsAmountOnHold` 5.00; no journal entry. A deposit of 10.00: its running balance is 26.00, and the balance is 31.00. A withdrawal of 30.00 is refused for lack of money. A hold dated 2026-12-02 is refused, with `400` and its entry. The hold is released: a `release` with the `entryType` `CREDIT` and a running balance of 31.00, the hold names it in `releaseTransactionId`, and the available balance is 31.00. A second release is refused, with `400` and its entry.
 
 ### R41 to R43 The GL
 
@@ -477,6 +514,11 @@ Each check starts as R2 and R3 say. Unless a check says otherwise, "an account" 
 
 - A second customer with a check customer's external id, and a second account with a check account's, are refused, with `403` and the error codes of R44. `approve` of a check account that is active is refused, with `400` and its entry. A deposit without a `paymentTypeId` is refused, with `400` and its entry.
 - A transfer of 100.00 between two check accounts on `CNZD`, the first of which holds 1,000.00, is refused, with `404`, `error.msg.resource.not.found` and the entry of R45. Neither account has a transaction more. When Fineract's list of financial activity mappings is not empty, the check fails and says that the legacy bank has a mapping that LG2 does not load.
+
+### R67 and R68 The journal of one account
+
+- **The journal of one account.** On an account on `CNZD`: deposits of 100.00, 200.00 and 300.00 dated 2026-11-01 to 2026-11-03, a withdrawal of 50.00 dated 2026-11-04, a hold of 10.00 dated the business date, its release, and an undo of the deposit of 200.00. Read with the account's `savingsId` and the `glAccountId` of `2010-NZD`, by id, with a limit of 200: `totalFilteredRecords` is 5, and the five entries are, in the order given, credits of 100.00, 200.00 and 300.00 and debits of 50.00 and 200.00. Their ids rise. Each has the `entityType` `SAVING`, the account's id as `entityId` and the GL account asked for. The credits less the debits are the account's `accountBalance`. Each offset from 0 to 6 with a limit of 2 gives the entries of those places, none from 5 on, and a total of 5. A `savingsId` of 999,999,999 gives no entry and a total of 0 (R67).
+- **An entry names its transaction.** An account with 10,000.00 on 2026-11-01 and a withdrawal of 2,000.00 on 2026-11-21, and `postInterest`. Its journal on `2010-NZD`, read with `transactionDetails=true`, has four entries: a credit of the type deposit, a debit of the type withdrawal, a credit of the type interest posting and a debit of the type tax. The withdrawal is undone. Every entry then has `transactionDetails`, its `transactionId` is `S` and the id in the details, and the type in the details is the kind of the transaction with that id as the account lists it. Five entries were added, with higher ids: a credit of the type withdrawal, of 2,000.00, under the withdrawal's id; a debit of the type interest posting and a credit of the type tax; and a credit of the type interest posting and a debit of the type tax. Of the entries of each transaction, the one with the lowest id is a debit for a withdrawal and a tax, and a credit for a deposit and an interest posting. The credits less the debits are the account's balance. Read without the parameter, the same entries come, and none has `transactionDetails` (R68).
 
 ### R46 to R65
 
@@ -513,6 +555,12 @@ A rule that a check shows to be wrong is corrected in the commit of that check, 
 7. **Holds, the GL, customers and transfers** (R40 to R45).
 8. **Wiring: how to work** (R7, R66). `legacy/README.md`, LG1 R33, and the seven steps shown by hand, with the time seen in step 3.
 9. **Docs: what is verified** (R66). The amendments to the three ADRs and the other changes of the table below that are made when LG6 lands.
+
+After LG closed, on 2026-12-22:
+
+10. **What the review of 2026-12-21 left** (LG roadmap, section 7, row 19 (a)). The checks of R12, R21, R22, R32 and R40 assert what their rules say and they had left out, and R28 has its check of a key on a `GET`: the rule now says what that check saw. Each new assertion was shown to fail with its expected value changed, and the checks were run against a baseline.
+
+11. **The journal of one account** (R67 and R68), for CH9 (CH9 R43). No red, as above: each check was shown to assert, and passed against a baseline. The check of R68 showed what a read of the baseline could not: that the entries an undo adds carry the type of their transaction.
 
 `Tooling.Tests` declares no new package.
 
