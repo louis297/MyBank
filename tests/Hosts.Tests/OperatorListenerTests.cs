@@ -52,15 +52,17 @@ public sealed class OperatorListenerTests
         Assert.That(await response.Content.ReadAsStringAsync(), Is.EqualTo("{\"outcome\":\"started\"}"));
     }
 
-    [Test]
-    public async Task At_the_contract_address_an_operator_path_answers_404_with_no_body()
+    [TestCase("/operator/channels/feeds")]
+    [TestCase("/operator/channels/corporate-customers")]
+    [TestCase("/operator/channels/corporate-customers/harbour-traders/accounts")]
+    public async Task At_the_contract_address_an_operator_path_answers_404_with_no_body(string path)
     {
         var database = await TestRun.SharedDatabase();
         await using var process = HostProcess.Start("bank-api", HostProcess.FreeLoopbackPort(), Variables(database, HostProcess.FreeLoopbackPort()));
         Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
         process.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", OperatorSecret);
 
-        using var response = await process.Client.PostAsync("/operator/channels/feeds", Body());
+        using var response = await process.Client.PostAsync(path, Body());
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
         Assert.That(await response.Content.ReadAsByteArrayAsync(), Is.Empty);
