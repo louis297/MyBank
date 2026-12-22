@@ -10,14 +10,26 @@ public static class StoreWords
     public const string Accepted = "accepted";
     public const string Rejected = "rejected";
 
-    /// <summary>The first state of a clearing booking (CH5 R13): it waits for a window.</summary>
+    /// <summary>From here on, the states of CH5 R13. An instruction that a window took.</summary>
+    public const string Sent = "sent";
+
+    /// <summary>An instruction that came back.</summary>
+    public const string Returned = "returned";
+
+    /// <summary>A clearing booking that waits for a window.</summary>
     public const string Waiting = "waiting";
 
-    /// <summary>The first state of a window (CH5 R13): it is recorded, and not cut off yet.</summary>
+    /// <summary>A clearing booking that is in a batch and not booked yet, and a window that is cut off and not settled yet.</summary>
+    public const string Settling = "settling";
+
+    /// <summary>A clearing booking that the backend has made.</summary>
+    public const string Booked = "booked";
+
+    /// <summary>A window that is recorded, and not cut off yet.</summary>
     public const string Requested = "requested";
 
-    /// <summary>The state of a clearing booking that the backend has made.</summary>
-    public const string Booked = "booked";
+    /// <summary>A window whose credits are all booked.</summary>
+    public const string Settled = "settled";
 
     public static string Of(Direction direction) => direction == Direction.Credit ? "credit" : "debit";
 

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
+using MyBank.Backends.Port;
 using MyBank.Backends.Port.Domain;
 using MyBank.Payments.Clearing;
 using MyBank.Payments.Domain;
@@ -15,6 +16,8 @@ public abstract class ClearingFixture : PaymentsFixture
 {
     /// <summary>The operator of every request of these tests.</summary>
     protected const string Operator = "ana";
+
+    private readonly List<PaymentsHost> _hosts = [];
 
     /// <summary>A request id drawn for the test.</summary>
     protected static RequestId NewRequest() => RequestId.Of("req-" + RandomNumberGenerator.GetHexString(16, lowercase: true));
@@ -48,6 +51,83 @@ public abstract class ClearingFixture : PaymentsFixture
         }
 
         return kept;
+    }
+
+    // ---- Clearing ----
+
+    /// <summary>Clearing in a small host, whose first tick has ended.</summary>
+    protected async Task<PaymentsHost> StartClearing(IBackendBooking? backend = null)
+    {
+        var host = await PaymentsHost.StartClearing(Store, backend ?? Backend, Time);
+        _hosts.Add(host);
+        await host.WaitForTicks(1);
+        return host;
+    }
+
+    /// <summary>Moves the time on by the interval, and waits until the tick that comes has ended.</summary>
+    protected async Task Tick(PaymentsHost host, int times = 1)
+    {
+        for (var tick = 0; tick < times; tick++)
+        {
+            var next = host.Ticks + 1;
+            Time.Advance(ClearingSettings.Default.Interval);
+            await host.WaitForTicks(next);
+        }
+    }
+
+    /// <summary>One tick of clearing with no host, for a test that has its own way to repeat it or to end it.</summary>
+    protected ClearingTick OneTick(IBackendBooking? backend = null) => new(Contexts, backend ?? Backend, Time, Meter.Factory, Logger<ClearingTick>());
+
+    /// <summary>The credits that the backend was asked for, in order.</summary>
+    protected IReadOnlyList<BookingRequest> CreditsAsked => [.. Backend.Asked.Where(asked => asked.Direction == Direction.Credit)];
+
+    /// <summary>The state of the one clearing booking of an inward payment, and its window.</summary>
+    protected async Task<(string State, int? Window)> ClearingOf(InwardPayment payment)
+    {
+        var row = (await InwardInStore(payment.Account)).Single().Clearing.Single();
+        return (row.State, row.WindowNumber);
+    }
+
+    /// <summary>
+    /// The invariants of simulated clearing (CH5, test list of R13 to R18), over the whole store of a test that has a
+    /// database to itself. And whatever the test did, nobody's name, account or reference is in the log of a host.
+    /// </summary>
+    [TearDown]
+    public async Task TheInvariantsOfClearingHold()
+    {
+        foreach (var host in _hosts)
+        {
+            await host.DisposeAsync();
+            AssertNobodyIsLogged(host.Logs.Entries.Select(entry => entry.Message));
+        }
+
+        if (!OnAFreshDatabase)
+        {
+            return;
+        }
+
+        await using var context = Contexts.Create();
+        var bookings = await context.Bookings.AsNoTracking().ToListAsync();
+        var clearing = await context.ClearingBookings.AsNoTracking().ToListAsync();
+        var windows = await context.Windows.AsNoTracking().ToListAsync();
+        var states = await context.States.AsNoTracking().ToListAsync();
+        var answers = await context.Answers.AsNoTracking().ToListAsync();
+        Assert.That(clearing.Select(row => row.BookingReference), Is.SubsetOf(bookings.Select(row => row.BookingReference)), "every clearing booking has a booking");
+        Assert.That(bookings.Select(row => (row.PaymentId is null) != (row.InwardPaymentId is null)), Is.All.True, "every booking has exactly one parent");
+        var creditsBooked = clearing.Where(row => row.State == "booked")
+            .Join(bookings, row => row.BookingReference, booking => booking.BookingReference, (_, booking) => booking.PaymentId).OfType<string>();
+        Assert.That(states.Where(row => row.State == "returned").Select(row => row.PaymentId), Is.EquivalentTo(creditsBooked), "returned exactly when the credit is booked");
+        Assert.That(
+            states.Where(row => row.State is "sent" or "returned").Select(row => row.PaymentId),
+            Is.SubsetOf(answers.Where(row => row.Answer == "accepted").Select(row => row.PaymentId)),
+            "what was sent was accepted");
+        Assert.That(
+            windows.Where(window => window.State == "settled").Select(window => window.WindowNumber)
+                .Intersect(clearing.Where(row => row.State == "settling").Select(row => row.WindowNumber!.Value)),
+            Is.Empty,
+            "a settled window has every credit booked");
+        Assert.That(bookings.Select(row => row.BookingReference), Is.Unique);
+        Assert.That(Backend.Held.Select(held => held.Reference), Is.Unique);
     }
 
     /// <summary>No log entry holds a payer's name, a payer's account or a reference (R23), and none a payee's (CH4 R25).</summary>

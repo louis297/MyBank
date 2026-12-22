@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MyBank.Backends.Port;
+using MyBank.Payments.Clearing;
 using MyBank.Payments.Completion;
 using MyBank.Payments.Store;
 using MyBank.Platform;
@@ -38,6 +39,23 @@ public static class PaymentsComposition
     {
         services.AddSingleton(_ => CompletionSettings.From(configuration));
         services.AddHostedService<CompletionWorker>();
+        return services;
+    }
+
+    /// <summary>
+    /// Adds clearing (CH5 R14), beside <see cref="AddPayments"/>: bank-worker's work for simulated clearing, with the booking
+    /// side of the backend that the host gives it, or none (CH5 R34). The host has checked its setting.
+    /// </summary>
+    public static IServiceCollection AddPaymentsClearing(this IServiceCollection services, IConfiguration configuration, Func<IServiceProvider, IBackendBooking>? backend)
+    {
+        services.AddSingleton(_ => ClearingSettings.From(configuration));
+        services.AddSingleton(provider => new ClearingTick(
+            provider.GetRequiredService<ModuleContexts<PaymentsDbContext>>(),
+            backend?.Invoke(provider),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<IMeterFactory>(),
+            provider.GetRequiredService<ILogger<ClearingTick>>()));
+        services.AddHostedService<ClearingWorker>();
         return services;
     }
 }

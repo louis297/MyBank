@@ -4,19 +4,20 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using MyBank.Backends.Port;
 using MyBank.Channels.Tests.Support;
+using MyBank.Payments.Clearing;
 using MyBank.Payments.Completion;
 
 namespace MyBank.Payments.Tests.Support;
 
-/// <summary>Completion, composed as bank-worker composes it, into a small host of the test's.</summary>
-internal sealed class CompletionHost : IAsyncDisposable
+/// <summary>Completion or clearing, composed as bank-worker composes it, into a small host of the test's.</summary>
+public sealed class PaymentsHost : IAsyncDisposable
 {
     /// <summary>What the worker says when a tick has ended.</summary>
     private const string TickEnded = "for its next tick";
 
     private readonly IHost _host;
 
-    private CompletionHost(IHost host, ListLoggerProvider logs)
+    private PaymentsHost(IHost host, ListLoggerProvider logs)
     {
         _host = host;
         Logs = logs;
@@ -27,12 +28,21 @@ internal sealed class CompletionHost : IAsyncDisposable
     /// <summary>How many ticks have ended.</summary>
     public int Ticks => Logs.Entries.Count(entry => entry.Message.Contains(TickEnded, StringComparison.Ordinal));
 
-    public static async Task<CompletionHost> Start(string payments, IBackendBooking? backend, TimeProvider time, string? interval = null)
+    public IServiceProvider Services => _host.Services;
+
+    public static Task<PaymentsHost> StartCompletion(string payments, IBackendBooking? backend, TimeProvider time, string? interval = null) =>
+        Start(payments, backend, time, CompletionSettings.IntervalKey, interval, (services, configuration) => services.AddPaymentsCompletion(configuration));
+
+    public static Task<PaymentsHost> StartClearing(string payments, IBackendBooking? backend, TimeProvider time, string? interval = null) =>
+        Start(payments, backend, time, ClearingSettings.IntervalKey, interval, (services, configuration) => services.AddPaymentsClearing(configuration, backend is null ? null : _ => backend));
+
+    private static async Task<PaymentsHost> Start(
+        string payments, IBackendBooking? backend, TimeProvider time, string intervalKey, string? interval, Action<IServiceCollection, IConfiguration> addWork)
     {
         var values = new Dictionary<string, string?> { ["ConnectionStrings:Payments"] = payments };
         if (interval is not null)
         {
-            values[CompletionSettings.IntervalKey] = interval;
+            values[intervalKey] = interval;
         }
 
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
@@ -41,10 +51,10 @@ internal sealed class CompletionHost : IAsyncDisposable
         builder.Logging.SetMinimumLevel(LogLevel.Debug).AddProvider(logs);
         builder.Services.AddSingleton(time);
         builder.Services.AddPayments(builder.Configuration, backend is null ? null : _ => backend);
-        builder.Services.AddPaymentsCompletion(builder.Configuration);
+        addWork(builder.Services, builder.Configuration);
         var host = builder.Build();
         await host.StartAsync();
-        return new CompletionHost(host, logs);
+        return new PaymentsHost(host, logs);
     }
 
     /// <summary>Waits until so many ticks have ended, and the worker waits for the next.</summary>

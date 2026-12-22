@@ -19,6 +19,9 @@ public sealed class CannedBookingBackend : IBackendBooking
     /// <summary>What it answers for a booking it does not hold. It books when a test says nothing.</summary>
     public BookingAnswer Answer { get; set; } = new BookingAnswer.Booked();
 
+    /// <summary>When set, asked first what is answered for a booking it does not hold. Null leaves it to <see cref="Answer"/>.</summary>
+    public Func<BookingRequest, BookingAnswer?>? AnswerTo { get; set; }
+
     /// <summary>When set, awaited before it decides anything: a test can keep a call waiting, read the store, or throw.</summary>
     public Func<BookingRequest, CancellationToken, Task>? Before { get; set; }
 
@@ -93,12 +96,13 @@ public sealed class CannedBookingBackend : IBackendBooking
                 return held == booking ? new BookingAnswer.Booked() : new BookingAnswer.TryAgainLater("the reference holds another booking");
             }
 
-            if (Answer is BookingAnswer.Booked)
+            var answer = AnswerTo?.Invoke(booking) ?? Answer;
+            if (answer is BookingAnswer.Booked)
             {
                 _held.Add(booking.Reference, booking);
             }
 
-            return Answer;
+            return answer;
         }
     }
 }

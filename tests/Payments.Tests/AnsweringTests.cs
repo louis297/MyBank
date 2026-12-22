@@ -132,7 +132,7 @@ public sealed class AnsweringTests : PaymentsFixture
         var first = Take(instruction);
         Assert.That(await Task.WhenAny(inside, first), Is.SameAs(inside), "the first call is inside the backend");
 
-        await EndTheSessionOf((await TheOne()).Record.PaymentId);
+        await EndTheSessionThatHolds(Answering.LockName((await TheOne()).Record.PaymentId));
         Backend.Before = null;
         Assert.That(AnswerOf(await Take(instruction)), Is.EqualTo(Accepted));
         go();
@@ -325,22 +325,5 @@ public sealed class AnsweringTests : PaymentsFixture
         Assert.That((await TheOne()).Answers, Has.Count.EqualTo(1));
         Assert.That(Backend.Asked.Select(asked => asked.Reference.Text).Distinct(), Is.EqualTo(new[] { kept.Bookings.Single().BookingReference }));
         Assert.That(Backend.Held, Has.Count.EqualTo(1));
-    }
-
-    /// <summary>Ends, as the server's administrator, the session that holds the instruction lock of a payment.</summary>
-    private static async Task EndTheSessionOf(string paymentId)
-    {
-        var database = await TestRun.SharedDatabase();
-        await using var connection = new SqlConnection((await TestRun.Server()).AdministratorConnectionString);
-        await connection.OpenAsync();
-        await using var find = new SqlCommand(
-            "SELECT request_session_id FROM sys.dm_tran_locks WHERE resource_type = 'APPLICATION' AND resource_database_id = DB_ID(@database) AND resource_description LIKE '%' + @name + '%'",
-            connection);
-        find.Parameters.AddWithValue("@database", database.Name);
-        find.Parameters.AddWithValue("@name", Answering.LockName(paymentId)[..32]);
-        var session = await find.ExecuteScalarAsync();
-        Assert.That(session, Is.Not.Null, "a session holds the lock");
-        await using var kill = new SqlCommand($"KILL {session}", connection);
-        await kill.ExecuteNonQueryAsync();
     }
 }
