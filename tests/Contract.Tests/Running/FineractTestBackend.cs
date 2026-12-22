@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using MyBank.FineractStandIn;
 
@@ -43,7 +44,11 @@ internal sealed class FineractTestBackend : ITestBackend
 
     public DateOnly BusinessDate => _standIn.BusinessDate!.Value;
 
-    public Task SetBusinessDate(DateOnly date) => Task.CompletedTask;
+    public Task SetBusinessDate(DateOnly date)
+    {
+        _standIn.BusinessDate = date;
+        return Task.CompletedTask;
+    }
 
     public Task<ITestAccount> NewAccount(string currency = "NZD")
     {
@@ -60,28 +65,65 @@ internal sealed class FineractTestBackend : ITestBackend
         }
     }
 
-    public Task GoAway() => Task.CompletedTask;
+    public Task GoAway()
+    {
+        _standIn.GoAway();
+        return Task.CompletedTask;
+    }
 
-    public Task ComeBack() => Task.CompletedTask;
+    public Task ComeBack()
+    {
+        _standIn.ComeBack();
+        return Task.CompletedTask;
+    }
 
     public ValueTask DisposeAsync() => _standIn.DisposeAsync();
 
     private sealed class Account(StandInAccount account) : ITestAccount
     {
+        private decimal _shift;
+
         public string Number => account.AccountNumber;
 
         public string Currency => account.Currency;
 
-        public Task<BookedMovement> Credit(decimal amount, DateOnly? valueDate, MovementSort sort) => Task.FromResult(new BookedMovement("0"));
+        public Task<BookedMovement> Credit(decimal amount, DateOnly? valueDate, MovementSort sort) => Booked(sort switch
+        {
+            MovementSort.Ordinary => account.Deposit(amount, valueDate),
+            MovementSort.Interest => account.PostInterest(amount, valueDate),
+            _ => throw new ArgumentException($"Fineract books no credit of the sort {sort}.", nameof(sort)),
+        });
 
-        public Task<BookedMovement> Debit(decimal amount, DateOnly? valueDate, MovementSort sort) => Task.FromResult(new BookedMovement("0"));
+        public Task<BookedMovement> Debit(decimal amount, DateOnly? valueDate, MovementSort sort) => Booked(sort switch
+        {
+            MovementSort.Ordinary => account.Withdraw(amount, valueDate),
+            MovementSort.Tax => account.WithholdTax(amount, valueDate),
+            _ => throw new ArgumentException($"Fineract books no debit of the sort {sort}.", nameof(sort)),
+        });
 
-        public Task Undo(BookedMovement movement) => Task.CompletedTask;
+        public Task Undo(BookedMovement movement)
+        {
+            account.Undo(long.Parse(movement.Handle, CultureInfo.InvariantCulture));
+            return Task.CompletedTask;
+        }
 
         public Task<decimal> Balance() => Task.FromResult(account.Balance);
 
-        public Task DifferBy(decimal amount) => Task.CompletedTask;
+        public Task DifferBy(decimal amount)
+        {
+            account.ShiftBalance(amount);
+            _shift += amount;
+            return Task.CompletedTask;
+        }
 
-        public Task PutRight() => Task.CompletedTask;
+        public Task PutRight()
+        {
+            account.ShiftBalance(-_shift);
+            _shift = 0m;
+            return Task.CompletedTask;
+        }
+
+        private static Task<BookedMovement> Booked(long transaction) =>
+            Task.FromResult(new BookedMovement(transaction.ToString(CultureInfo.InvariantCulture)));
     }
 }
