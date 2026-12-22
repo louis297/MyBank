@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MyBank.Payments.Domain;
 using MyBank.Payments.Store;
@@ -25,9 +26,40 @@ public abstract record RequestWindowOutcome
 /// </summary>
 public sealed class WindowRequesting(ModuleContexts<PaymentsDbContext> contexts, TimeProvider time, ILogger<WindowRequesting> logger)
 {
-    public Task<RequestWindowOutcome> Request(RequestId requestId, string operatorName, CancellationToken cancellationToken)
+    public async Task<RequestWindowOutcome> Request(RequestId requestId, string operatorName, CancellationToken cancellationToken)
     {
-        _ = (contexts, time, logger);
-        throw new NotImplementedException();
+        ArgumentNullException.ThrowIfNull(requestId);
+        var outcome = await contexts.RecordOnce(
+            async (context, token) =>
+            {
+                if (await context.Windows.AsNoTracking().SingleOrDefaultAsync(row => row.RequestId == requestId.Text, token) is { } there)
+                {
+                    return (there.WindowNumber, IsNew: false);
+                }
+
+                var window = new SettlementWindowRecord
+                {
+                    RequestId = requestId.Text,
+                    RequestedBy = operatorName,
+                    RequestedAt = time.GetUtcNow(),
+                    State = StoreWords.Requested,
+                };
+                context.Windows.Add(window);
+                await context.SaveChangesAsync(token);
+                return (window.WindowNumber, IsNew: true);
+            },
+            cancellationToken);
+        if (outcome is not UseCaseOutcome<(int WindowNumber, bool IsNew)>.Done { Value: var (number, isNew) })
+        {
+            logger.LogWarning("The settlement window of the request {RequestId} could not be recorded now: the store did not grant its locks three times.", requestId.Text);
+            return new RequestWindowOutcome.TryAgainLater();
+        }
+
+        if (isNew)
+        {
+            logger.LogInformation("Recorded the settlement window {WindowNumber}, asked for by {Operator}.", number, operatorName);
+        }
+
+        return new RequestWindowOutcome.Recorded(number);
     }
 }

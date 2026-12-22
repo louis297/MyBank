@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using MyBank.Payments.Store;
 using MyBank.Platform;
 
@@ -28,9 +29,21 @@ public sealed record WindowReport(
 public sealed class WindowReading(ModuleContexts<PaymentsDbContext> contexts)
 {
     /// <summary>The window of the number, or null when no window has it.</summary>
-    public Task<WindowReport?> Read(int windowNumber, CancellationToken cancellationToken)
+    public async Task<WindowReport?> Read(int windowNumber, CancellationToken cancellationToken)
     {
-        _ = contexts;
-        throw new NotImplementedException();
+        await using var context = contexts.Create();
+        return await context.Windows.AsNoTracking()
+            .Where(window => window.WindowNumber == windowNumber)
+            .Select(window => new WindowReport(
+                window.WindowNumber,
+                window.State,
+                window.RequestedBy,
+                window.RequestedAt,
+                window.CutOffAt,
+                window.SettledAt,
+                context.States.Count(state => state.WindowNumber == window.WindowNumber),
+                context.ClearingBookings.Count(booking => booking.WindowNumber == window.WindowNumber),
+                context.ClearingBookings.Count(booking => booking.WindowNumber == window.WindowNumber && booking.State != StoreWords.Booked)))
+            .SingleOrDefaultAsync(cancellationToken);
     }
 }
