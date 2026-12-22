@@ -109,5 +109,6 @@ public sealed class FeedReading(ModuleContexts<ChannelsDbContext> contexts, ILog
         entry.EndToEndId,
         entry is { CounterpartyName: { } name, CounterpartyAccount: { } account } ? new Counterparty(name, account) : null,
         entry.Reference,
-        entry.ReturnOf);
+        entry.ReturnOf,
+        entry.ReturnReason);
 }

@@ -28,7 +28,7 @@ internal sealed record EntryPageBody(
     private static string Instant(DateTimeOffset at) => at.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
 }
 
-/// <summary>A statement entry on the wire: the schema Entry, with the fields that CH3 (R4) and CH4 (R46) fill.</summary>
+/// <summary>A statement entry on the wire: the schema Entry, with the fields that CH3 (R4), CH4 (R46) and CH5 (R32) fill.</summary>
 internal sealed record EntryBody(
     string EntryId,
     string Direction,
@@ -39,7 +39,8 @@ internal sealed record EntryBody(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EndToEndId,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CounterpartyBody? Counterparty,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reference,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReturnOf)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReturnOf,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReturnReason)
 {
     public static EntryBody Of(ServedEntry entry) => new(
         entry.EntryId,
@@ -51,7 +52,8 @@ internal sealed record EntryBody(
         entry.EndToEndId,
         entry.Counterparty is { } other ? new CounterpartyBody(other.Name, other.Account) : null,
         entry.Reference,
-        entry.ReturnOf);
+        entry.ReturnOf,
+        entry.ReturnReason);
 
     /// <summary>ISO 20022's codes of the credit and debit indicator (R5).</summary>
     private static string DirectionWord(Direction direction) => direction switch
