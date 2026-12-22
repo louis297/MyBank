@@ -26,5 +26,11 @@ public sealed record FeedPage(IReadOnlyList<ServedEntry> Entries, Place After, M
     /// entries that the store gave after it, in the order of their sequence numbers and none above the serving limit.
     /// </summary>
     public static FeedPage Of(long servingLimit, Place place, Money balanceAtPlace, IReadOnlyList<ServedEntry> entries) =>
-        throw new NotImplementedException();
+        entries.Count == 0
+            ? new FeedPage([], place, balanceAtPlace, HasMore: false)
+            : new FeedPage(
+                entries,
+                Place.After(place.FeedId, entries[^1].SequenceNumber, entries[^1].EntryId),
+                entries[^1].StatementBalance,
+                HasMore: entries[^1].SequenceNumber < servingLimit);
 }
