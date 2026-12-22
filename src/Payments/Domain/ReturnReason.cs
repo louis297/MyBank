@@ -9,7 +9,7 @@ namespace MyBank.Payments.Domain;
 public sealed record ReturnReason
 {
     /// <summary>The codes, in the order of the table "The return reasons" of CH5.</summary>
-    public static IReadOnlyList<string> Codes { get; } = [];
+    public static IReadOnlyList<string> Codes { get; } = ["AC01", "AC04", "AC06", "AG01", "MD07", "MS03"];
 
     private ReturnReason(string code) => Code = code;
 

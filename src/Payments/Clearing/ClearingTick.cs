@@ -37,6 +37,7 @@ public sealed class ClearingTick
     private static readonly (string From, string To) CreditTaken = StoreWords.Step(ClearingBookingState.Waiting, ClearingBookingState.Settling);
     private static readonly (string From, string To) CreditBooked = StoreWords.Step(ClearingBookingState.Settling, ClearingBookingState.Booked);
     private static readonly (string From, string To) PaymentSent = StoreWords.Step(InstructionState.Accepted, InstructionState.Sent);
+    private static readonly (string From, string To) PaymentReturned = StoreWords.Step(InstructionState.Sent, InstructionState.Returned);
 
     private readonly ModuleContexts<PaymentsDbContext> _contexts;
     private readonly IBackendBooking? _backend;
@@ -95,7 +96,7 @@ public sealed class ClearingTick
                 return;
             }
 
-            await Guarded(() => Book(contexts, _backend, credit, cancellationToken), "booking the credit of the inward payment", credit.ParentId, cancellationToken);
+            await Guarded(() => Book(contexts, _backend, credit, cancellationToken), "booking the", credit.What, cancellationToken);
         }
 
         foreach (var number in await WindowsThatAre(contexts, StoreWords.Settling, cancellationToken))
@@ -104,8 +105,15 @@ public sealed class ClearingTick
         }
     }
 
-    /// <summary>A credit that is in a batch and not booked yet: what it is for, and what the backend is asked for.</summary>
-    private sealed record WaitingCredit(int WindowNumber, string ParentId, BookingRequest Booking);
+    /// <summary>
+    /// A credit that is in a batch and not booked yet: of an inward payment, or of an outward payment that comes back, by the
+    /// id of either; and what the backend is asked for.
+    /// </summary>
+    private sealed record WaitingCredit(int WindowNumber, string ParentId, bool IsReturn, BookingRequest Booking)
+    {
+        /// <summary>What it is, for the log.</summary>
+        public string What => IsReturn ? $"credit that sends the payment {ParentId} back" : $"credit of the inward payment {ParentId}";
+    }
 
     /// <summary>One step. A failure of it is logged, and ends neither the tick nor the host.</summary>
     private async Task Guarded(Func<Task> step, string doing, object of, CancellationToken cancellationToken)
@@ -198,16 +206,27 @@ public sealed class ClearingTick
             .Where(row => row.State == StoreWords.Settling)
             .OrderBy(row => row.WindowNumber).ThenBy(row => row.BookingReference)
             .Take(MostInATick)
-            .Join(context.Bookings, row => row.BookingReference, booking => booking.BookingReference, (row, booking) => new { row, booking })
-            .Join(context.InwardPayments, of => of.booking.InwardPaymentId, inward => inward.InwardPaymentId, (of, inward) => new { of.row, inward })
+            .Join(context.Bookings, row => row.BookingReference, booking => booking.BookingReference, (row, booking) => new
+            {
+                row,
+                Inward = context.InwardPayments.SingleOrDefault(inward => inward.InwardPaymentId == booking.InwardPaymentId),
+                Instruction = context.Instructions.SingleOrDefault(instruction => instruction.PaymentId == booking.PaymentId),
+            })
             .OrderBy(of => of.row.WindowNumber).ThenBy(of => of.row.BookingReference)
             .ToListAsync(cancellationToken);
         return
         [
-            .. rows.Select(of => new WaitingCredit(
-                of.row.WindowNumber!.Value,
-                of.inward.InwardPaymentId,
-                BookingRequest.Of(AccountNumber.Of(of.inward.AccountNumber), Direction.Credit, of.inward.Amount, BookingReference.Of(of.row.BookingReference)))),
+            .. rows.Select(of =>
+            {
+                var (parentId, account, amount) = of.Inward is { } inward
+                    ? (inward.InwardPaymentId, inward.AccountNumber, inward.Amount)
+                    : (of.Instruction!.PaymentId, of.Instruction.AccountNumber, of.Instruction.Amount);
+                return new WaitingCredit(
+                    of.row.WindowNumber!.Value,
+                    parentId,
+                    IsReturn: of.Inward is null,
+                    BookingRequest.Of(AccountNumber.Of(account), Direction.Credit, amount, BookingReference.Of(of.row.BookingReference)));
+            }),
         ];
     }
 
@@ -222,15 +241,15 @@ public sealed class ClearingTick
 
             case BookingAnswer.TryAgainLater later:
                 _logger.LogWarning(
-                    "The credit of the inward payment {InwardPaymentId}, in the settlement window {WindowNumber}, is not booked yet: {Reason}.",
-                    credit.ParentId, credit.WindowNumber, later.Reason);
+                    "The {Credit}, in the settlement window {WindowNumber}, is not booked yet: {Reason}.",
+                    credit.What, credit.WindowNumber, later.Reason);
                 break;
 
             case BookingAnswer.Refused refused:
                 // The port has no reason for which a credit is refused (CH4 R32), so this is a fault. It is never given up.
                 _logger.LogError(
-                    "The backend refused the credit of the inward payment {InwardPaymentId}, in the settlement window {WindowNumber}, with {Reason}. It is asked for again.",
-                    credit.ParentId, credit.WindowNumber, refused.Reason);
+                    "The backend refused the {Credit}, in the settlement window {WindowNumber}, with {Reason}. It is asked for again.",
+                    credit.What, credit.WindowNumber, refused.Reason);
                 break;
 
             case var other:
@@ -238,6 +257,7 @@ public sealed class ClearingTick
         }
     }
 
+    /// <summary>Writes that a credit is booked and, when it sends a payment back, that the payment is returned: both or neither.</summary>
     private async Task WriteBooked(ModuleContexts<PaymentsDbContext> contexts, WaitingCredit credit, CancellationToken cancellationToken)
     {
         var reference = credit.Booking.Reference.Text;
@@ -245,19 +265,31 @@ public sealed class ClearingTick
             async (context, token) =>
             {
                 var now = _time.GetUtcNow();
-                return await context.ClearingBookings
+                var changed = await context.ClearingBookings
                     .Where(row => row.BookingReference == reference && row.State == CreditBooked.From)
                     .ExecuteUpdateAsync(set => set.SetProperty(row => row.State, CreditBooked.To).SetProperty(row => row.Since, now), token);
+                if (changed == 1 && credit.IsReturn)
+                {
+                    var returned = await context.States
+                        .Where(row => row.PaymentId == credit.ParentId && row.State == PaymentReturned.From)
+                        .ExecuteUpdateAsync(set => set.SetProperty(row => row.State, PaymentReturned.To).SetProperty(row => row.Since, now), token);
+                    if (returned != 1)
+                    {
+                        throw new InvalidOperationException($"The payment {credit.ParentId} comes back, and is not sent.");
+                    }
+                }
+
+                return changed;
             },
             cancellationToken);
         switch (outcome)
         {
             case UseCaseOutcome<int>.Done { Value: 1 }:
-                _booked.Add(1, new KeyValuePair<string, object?>("kind", "inwardPayment"));
-                _logger.LogInformation("Booked the credit of the inward payment {InwardPaymentId}, in the settlement window {WindowNumber}.", credit.ParentId, credit.WindowNumber);
+                _booked.Add(1, new KeyValuePair<string, object?>("kind", credit.IsReturn ? "return" : "inwardPayment"));
+                _logger.LogInformation("Booked the {Credit}, in the settlement window {WindowNumber}.", credit.What, credit.WindowNumber);
                 break;
             case UseCaseOutcome<int>.TryAgainLater:
-                _logger.LogWarning("The credit of the inward payment {InwardPaymentId} is booked, and not marked so yet: the store did not grant its locks three times.", credit.ParentId);
+                _logger.LogWarning("The {Credit} is booked, and not marked so yet: the store did not grant its locks three times.", credit.What);
                 break;
         }
     }
