@@ -3,7 +3,7 @@ title: "SK: Solution skeleton"
 status: note
 language: en
 created: 2026-12-18
-updated: 2026-12-19
+updated: 2026-12-22
 related:
   - docs/README.md
   - docs/glossary.md
@@ -84,7 +84,7 @@ At the end, a spec of the next roadmap can start with a failing test and nothing
   - nothing under `src/` or `tests/` refers to `legacy/` (ADR 0001 point 48);
   - nothing under `src/` references a test project or `Testing` (ADR 0001 point 46);
   - a project under `src/` that is not in the table fails the test.
-- CI: on every push and pull request, build the solution and run every test project.
+- CI: on every pull request and every push to `master`, build the solution and run every test project.
 - The root `README.md` says how to build and how to run the tests.
 
 ### SK2 Schema applicator and the test database
@@ -148,7 +148,7 @@ The lists of members that ADR 0003 point 7 and ADR 0004 point 39 call "kept with
 | 4 | **SK4 inside SK, or later.** The code checks could wait for the first business code (CH2 or CL1). They are built in SK: ADR 0001 point 44 asks for them from the skeleton on, and the first business spec should not also carry the reading of code. | Decided 2026-12-18. |
 | 5 | **References of an empty project.** None. A reference is declared in the change that first uses it, the hosts' references to the modules included. The checks are proved by principle 4, not by the references the real solution happens to have. | Decided 2026-12-18. |
 | 6 | **Build files.** The file that pins the SDK, the shared properties (nullable reference types on, warnings as errors), central package versions, and the format of the solution file. | Decided in the SK1 spec: SK1 R1 and R3 to R5. |
-| 7 | **CI.** GitHub Actions, since the repository is hosted on GitHub; one workflow, on every push and pull request; SQL Server as a container of the job (ADR 0002 point 26). **`master` takes no change that CI has not passed.** That is kept by a setting of the repository, outside git, which the user switches on once SK1's workflow exists. SK1 R11 and R12 say what the workflow runs and what the setting requires. | Decided 2026-12-18. |
+| 7 | **CI.** GitHub Actions, since the repository is hosted on GitHub; one workflow, on every pull request and every push to `master`; SQL Server as a container of the job (ADR 0002 point 26). **`master` takes no change that CI has not passed.** That is kept by a setting of the repository, outside git, which the user switches on once SK1's workflow exists. SK1 R11 and R12 say what the workflow runs and what the setting requires. | Decided 2026-12-18. |
 | 8 | **How the architecture test reads code.** ADR 0001 says it reads project files for references and assemblies for the `Domain` rule. Every code check reads the compiled assemblies, and none the source: an assembly holds what the compiler bound, so a `using static`, an alias or a query that EF Core translates hides nothing. `Architecture.Tests` builds every project under `src/` before it runs, and a failure names the source file and the line from the symbols. | Decided in the SK4 spec: SK4 R1, R2 and R11. |
 | 9 | **The schema journal and the first script.** The schema applicator creates the journal itself, before the first script, and script `0001` creates the module schemas and the roles, the journal reader among them. | Decided 2026-12-18. SK2 R11 and R19 fix the details. |
 | 10 | **Reset.** A verb of the schema applicator that needs the administrator's connection string. The VPS configuration never holds one (ADR 0002 point 12), so a reset cannot be run there by a wrong setting alone. | Decided 2026-12-18. SK2 R4 and R21 fix the details. |

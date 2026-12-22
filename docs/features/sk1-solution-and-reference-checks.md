@@ -3,7 +3,7 @@ title: "SK1: Solution, projects and the reference checks"
 status: accepted
 language: en
 created: 2026-12-18
-updated: 2026-12-19
+updated: 2026-12-22
 related:
   - docs/README.md
   - docs/glossary.md
@@ -70,7 +70,7 @@ Two words are used below.
 | R8 | `Primitives` declares no package. A package whose id begins with `Aspire.`, and an SDK whose name begins with `Aspire.`, appear only in `AppHost` and `ServiceDefaults`. | ADR 0001 points 11 and 43 | Architecture test |
 | R9 | No project file or shared build file outside `legacy/` names a path that leads into `legacy/`. No project file or shared build file under `legacy/` names a path that leads into `src/` or `tests/`. A path is looked for in every attribute value, and in the text of every element that has no child element. The value is split at `;`, and each piece is read as a path from the file's own folder, with `/` and `\` both taken as separators. | ADR 0001 points 44 and 48 | Architecture test |
 | R10 | A broken rule is reported as a failure that names the file by its path from the root, what was found in it, and the ADR point it breaks. A check reports every failure it finds, not only the first. The architecture test runs every check on the real repository and expects no failure. It finds the root by walking up from its own assembly to the folder that holds `MyBank.slnx`. | ADR 0001 point 44 | Architecture test |
-| R11 | CI is one GitHub Actions workflow, `.github/workflows/ci.yml`, with one job named `build-and-test`, on a Linux runner. It runs on every push to any branch and on every pull request, with no filter on paths. It checks out the commit, installs the SDK that `global.json` names, and runs `dotnet test` at the root. After the bank's tests it runs `dotnet test` in `legacy/`, which builds and tests the legacy tooling's own solution (LG1 R5). It fails when the build warns or a test fails. | SK roadmap, section 7 row 7 | The workflow's own runs |
+| R11 | CI is one GitHub Actions workflow, `.github/workflows/ci.yml`, with one job named `build-and-test`, on a Linux runner. It runs on every pull request, again at each push to its branch, and on every push to `master`, with no filter on paths. A branch with no pull request is not run. It checks out the commit, installs the SDK that `global.json` names, and runs `dotnet test` at the root. After the bank's tests it runs `dotnet test` in `legacy/`, which builds and tests the legacy tooling's own solution (LG1 R5). It fails when the build warns or a test fails. | SK roadmap, section 7 row 7 | The workflow's own runs |
 | R12 | `master` takes no change that CI has not passed. A change is committed on a branch and reaches `master` through a pull request, and the pull request is merged only after `build-and-test` has passed on its last commit. Nothing merges a pull request whose run failed or has not finished. The repository keeps this with a ruleset on `master`: `build-and-test` is a required check, a pull request is required, a force push and a deletion are refused, and no one may bypass it. | SK roadmap, section 7 row 7 | The repository's ruleset, set by the user |
 
 The allow-list of R7 and the lists of R8 are written out in `Architecture.Tests` as data, one entry for each row of ADR 0001 point 5, all fifteen rows. A project that does not exist yet is in the data all the same, so that the change which creates it needs no change to the test. A change to the table is made in ADR 0001 and in that data in the same change (ADR 0001 point 6).
@@ -177,7 +177,7 @@ Steps marked "wiring" have no logic and are exempt from test-first. The tree bui
 3. **References** (R6, R7). Red, then green.
 4. **Packages** (R8). Red, then green.
 5. **`legacy/`** (R9). Red, then green.
-6. **Wiring: CI** (R11). The workflow, pushed on a branch, with a run that passes.
+6. **Wiring: CI** (R11). The workflow, on a pull request, with a run that passes.
 7. **Wiring: how to work.** The root `README.md` says how to build and test, and its status line no longer says there is no code. `CLAUDE.md` gets the working rule of R12: work on a branch, and `master` only through a pull request that CI has passed.
 8. **Outside git: the ruleset** (R12). The user switches it on after the workflow has passed once on `master`.
 

@@ -25,7 +25,7 @@ dotnet test tests/Contract.Tests
 
 They start `bank-api` and `bank-worker` as processes, on a test database, with a Fineract stand-in in the test's own process as their backend. They set the bank up through operator routes, and pull every feed with the reference consumer, a client that keeps the contract's rules to the letter.
 
-CI runs `dotnet test` on every push and pull request (`.github/workflows/ci.yml`, job `build-and-test`), against one test server that `tests/test-server/start.sh` starts for the run, and then `dotnet test` in `legacy/` for the legacy tooling. Changes reach `master` only through a pull request whose `build-and-test` run has passed.
+CI runs `dotnet test` on every pull request and every push to `master` (`.github/workflows/ci.yml`, job `build-and-test`), against one test server that `tests/test-server/start.sh` starts for the run, and then `dotnet test` in `legacy/` for the legacy tooling. Changes reach `master` only through a pull request whose `build-and-test` run has passed.
 
 ### The legacy-bank checks
 
