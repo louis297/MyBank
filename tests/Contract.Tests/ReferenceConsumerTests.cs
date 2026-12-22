@@ -79,7 +79,7 @@ public sealed class ReferenceConsumerTests
         yield return Case("A balance that is off by one cent", "11.01", Page("two", "11.01", Credit("e2", "1.00")));
         yield return Case("A balance that moves with no entry", "10.01", Page("one", "10.01"));
         yield return Case("An entry in USD in a feed in NZD", "USD", Page("two", "11.00", Credit("e2", "1.00", currency: "USD")));
-        yield return Case("A balance in USD in a feed in NZD", "USD", Page("two", "11.00", "USD", Credit("e2", "1.00")));
+        yield return Case("A balance in USD in a feed in NZD", "USD", PageIn("USD", "two", "11.00", Credit("e2", "1.00")));
         yield return Case("A return of an entry that it does not hold", "e9", Page("two", "9.00", Debit("e2", "1.00", returnOf: "e9")));
         yield return Case("A return of an entry of the same direction", "e1", Page("two", "20.00", Credit("e2", "10.00", returnOf: "e1")));
         yield return Case("A return of an entry that comes after it", "e3", Page("two", "10.00", Debit("e2", "1.00", returnOf: "e3"), Credit("e3", "1.00")));
@@ -201,9 +201,9 @@ public sealed class ReferenceConsumerTests
           "bookingDate": "2026-12-05", "valueDate": "2026-12-02", "kind": "ordinary"{{(returnOf is null ? "" : $", \"returnOf\": \"{returnOf}\"")}} }
         """;
 
-    private static Func<HttpResponseMessage> Page(string cursor, string balance, params string[] entries) => Page(cursor, balance, "NZD", entries);
+    private static Func<HttpResponseMessage> Page(string cursor, string balance, params string[] entries) => PageIn("NZD", cursor, balance, entries);
 
-    private static Func<HttpResponseMessage> Page(string cursor, string balance, string currency, params string[] entries) => Answer(
+    private static Func<HttpResponseMessage> PageIn(string currency, string cursor, string balance, params string[] entries) => Answer(
         HttpStatusCode.OK,
         $$"""
         { "entries": [ {{string.Join(", ", entries)}} ], "cursor": "{{cursor}}", "hasMore": false,
