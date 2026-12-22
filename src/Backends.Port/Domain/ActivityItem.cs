@@ -15,11 +15,18 @@ public abstract record ActivityItem
 
 /// <summary>
 /// Money that came into the account or left it (CH2 R20): an amount above zero, the booking date and the value date
-/// as the backend recorded them, and its kind.
+/// as the backend recorded them, its kind, and the booking reference of the booking that made it, or none (CH4 R34).
 /// </summary>
 public sealed record Movement : ActivityItem
 {
-    private Movement(SourceReference source, Direction direction, Money amount, BusinessDate bookingDate, BusinessDate valueDate, MovementKind kind)
+    private Movement(
+        SourceReference source,
+        Direction direction,
+        Money amount,
+        BusinessDate bookingDate,
+        BusinessDate valueDate,
+        MovementKind kind,
+        BookingReference? bookingReference)
     {
         Source = source;
         Direction = direction;
@@ -41,13 +48,23 @@ public sealed record Movement : ActivityItem
 
     public MovementKind Kind { get; }
 
+    /// <summary>The reference of the booking that the bank asked for and that made this movement, or none.</summary>
+    public BookingReference? BookingReference { get; }
+
     /// <summary>The movement. Throws when the amount is not above zero.</summary>
-    public static Movement Of(SourceReference source, Direction direction, Money amount, BusinessDate bookingDate, BusinessDate valueDate, MovementKind kind)
+    public static Movement Of(
+        SourceReference source,
+        Direction direction,
+        Money amount,
+        BusinessDate bookingDate,
+        BusinessDate valueDate,
+        MovementKind kind,
+        BookingReference? bookingReference = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(amount);
         return amount > Money.Zero(amount.Currency)
-            ? new Movement(source, direction, amount, bookingDate, valueDate, kind)
+            ? new Movement(source, direction, amount, bookingDate, valueDate, kind, bookingReference)
             : throw new ArgumentException("The amount of a movement is above zero.", nameof(amount));
     }
 }
