@@ -15,6 +15,9 @@ internal static class StoreFixture
     public static string Account() =>
         string.Create(CultureInfo.InvariantCulture, $"96-{RandomNumberGenerator.GetInt32(10000):D4}-{RandomNumberGenerator.GetInt32(10000000):D7}-{RandomNumberGenerator.GetInt32(1000):D3}");
 
+    /// <summary>A corporate customer id that no other test uses.</summary>
+    public static string CustomerId() => "c-" + RandomNumberGenerator.GetHexString(16, lowercase: true);
+
     public static ModuleContexts<ChannelsDbContext> Contexts(string connectionString) => ChannelsStore.Contexts(connectionString);
 
     public static async Task<FeedRecord?> Feed(string connectionString, string account)
@@ -27,6 +30,28 @@ internal static class StoreFixture
     {
         await using var context = Contexts(connectionString).Create();
         return await context.Feeds.AsNoTracking().SingleAsync(feed => feed.FeedId == feedId);
+    }
+
+    public static async Task<CorporateCustomerRecord?> Customer(string connectionString, string id)
+    {
+        await using var context = Contexts(connectionString).Create();
+        return await context.CorporateCustomers.AsNoTracking().SingleOrDefaultAsync(customer => customer.CorporateCustomerId == id);
+    }
+
+    /// <summary>Makes a corporate customer of the test's own, and gives back its id.</summary>
+    public static async Task<string> MadeCustomer(string connectionString)
+    {
+        var id = CustomerId();
+        await new Customers.CorporateCustomerMaking(Contexts(connectionString), new Microsoft.Extensions.Time.Testing.FakeTimeProvider(Now))
+            .Make(id, "test", CancellationToken.None);
+        return id;
+    }
+
+    /// <summary>To whom a feed is given, or null when it is given to nobody.</summary>
+    public static async Task<CorporateCustomerAccountRecord?> Given(string connectionString, int feedId)
+    {
+        await using var context = Contexts(connectionString).Create();
+        return await context.CorporateCustomerAccounts.AsNoTracking().SingleOrDefaultAsync(given => given.FeedId == feedId);
     }
 
     /// <summary>Starts a feed for a new account, and gives back its account number and its id.</summary>

@@ -6,7 +6,7 @@ namespace MyBank.Channels.Frame;
 
 /// <summary>
 /// The frame (CH1 R15): what every request to a contract path passes through. In order, it checks the credential,
-/// looks for the route and calls it, and stops at the first that answers. Whatever answers, the response carries the
+/// looks for the route, reads the query (CH3 R14) and calls the route, and stops at the first that answers. Whatever answers, the response carries the
 /// headers of R17. A fault is answered internalError (R22).
 /// </summary>
 internal sealed class ContractFrame(Credential credential, RouteMatcher routes, ILogger<ContractFrame> logger)
@@ -35,16 +35,16 @@ internal sealed class ContractFrame(Credential credential, RouteMatcher routes, 
             }
 
             context.Response.Clear();
-            await Writing.Error(context, StatusCodes.Status500InternalServerError, ErrorKind.InternalError, traceId);
+            await Writing.Error(context, ErrorKind.InternalError, traceId);
         }
     }
 
     private async Task Serve(HttpContext context, string traceId)
     {
-        if (!credential.IsGood(context.Request.Headers.Authorization))
+        if (credential.NameOf(context.Request.Headers.Authorization) is not { } credentialName)
         {
             context.Response.Headers.WWWAuthenticate = "Bearer";
-            await Writing.Error(context, StatusCodes.Status401Unauthorized, ErrorKind.Unauthenticated, traceId);
+            await Writing.Error(context, ErrorKind.Unauthenticated, traceId);
             return;
         }
 
@@ -53,22 +53,36 @@ internal sealed class ContractFrame(Credential credential, RouteMatcher routes, 
         {
             if (match.Allowed.Count == 0)
             {
-                await Writing.Error(context, StatusCodes.Status404NotFound, ErrorKind.UnknownRoute, traceId);
+                await Writing.Error(context, ErrorKind.UnknownRoute, traceId);
                 return;
             }
 
             context.Response.Headers.Allow = string.Join(", ", match.Allowed.Distinct());
-            await Writing.Error(context, StatusCodes.Status405MethodNotAllowed, ErrorKind.UnknownRoute, traceId);
+            await Writing.Error(context, ErrorKind.UnknownRoute, traceId, status: StatusCodes.Status405MethodNotAllowed);
             return;
         }
 
-        foreach (var (name, value) in match.Values!)
+        var query = QueryReading.Read(context.Request.QueryString, match.Route.QueryParameters);
+        if (query.Parameters is null)
         {
-            context.Request.RouteValues[name] = value;
+            await Writing.Error(context, ErrorKind.InvalidRequest, traceId, query.Problem);
+            return;
         }
 
-        var result = await match.Route.Answer(context);
-        await Writing.Result(context, result);
+        var request = new ContractRequest(credentialName, match.Values!, query.Parameters, context.RequestServices);
+        switch (await match.Route.Answer(request, context.RequestAborted))
+        {
+            case ContractAnswer.Result result:
+                await Writing.Result(context, result.Body);
+                break;
+
+            case ContractAnswer.Error error:
+                await Writing.Error(context, error.Kind, traceId, error.Detail);
+                break;
+
+            default:
+                throw new InvalidOperationException("A route gives back a result or an error.");
+        }
     }
 
     /// <summary>

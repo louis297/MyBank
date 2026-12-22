@@ -37,6 +37,9 @@ public sealed class FeedRecord
     public string? StopItemBackend { get; set; }
 
     public string? StopItemId { get; set; }
+
+    /// <summary>The system time of the feed's last backend balance check that agreed (CH3 R26). Null until one has.</summary>
+    public DateTimeOffset? LastAgreedCheckAt { get; set; }
 }
 
 /// <summary>One row of <c>channels.StatementEntry</c>: one statement entry (CH2 R29), never changed.</summary>
@@ -111,4 +114,26 @@ public sealed class BackendBalanceCheckRecord
     }
 
     public DateTimeOffset CheckedAt { get; set; }
+}
+
+/// <summary>One row of <c>channels.CorporateCustomer</c>: one corporate customer (CH3 R7), never changed.</summary>
+public sealed class CorporateCustomerRecord
+{
+    public required string CorporateCustomerId { get; set; }
+
+    public DateTimeOffset MadeAt { get; set; }
+
+    public required string MadeBy { get; set; }
+}
+
+/// <summary>One row of <c>channels.CorporateCustomerAccount</c>: a feed given to a corporate customer (CH3 R8), never changed.</summary>
+public sealed class CorporateCustomerAccountRecord
+{
+    public int FeedId { get; set; }
+
+    public required string CorporateCustomerId { get; set; }
+
+    public DateTimeOffset GivenAt { get; set; }
+
+    public required string GivenBy { get; set; }
 }

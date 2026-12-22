@@ -1,16 +1,17 @@
 namespace MyBank.Contract.Tests;
 
 /// <summary>
-/// The backends that the contract tests run against, once each (CH1 R29). With CH1 there is none, and they run once,
-/// against a bank-api that has no backend.
+/// The backends that exist, each with its test backend. The contract tests that call the bank run once for each (CH1
+/// R29, CH3 R36).
 /// </summary>
 public static class Backends
 {
-    public const string None = "none";
+    private static readonly Dictionary<string, Func<Task<ITestBackend>>> TestBackends = new()
+    {
+        ["fineract"] = FineractTestBackend.Start,
+    };
 
-    public static IEnumerable<string> All { get; } = [None];
+    public static IEnumerable<string> All => TestBackends.Keys;
 
-    /// <summary>The configuration that gives bank-api a backend. None for a bank-api with no backend.</summary>
-    public static IReadOnlyDictionary<string, string> Variables(string backend) =>
-        backend == None ? new Dictionary<string, string>() : throw new ArgumentException($"No backend {backend}.", nameof(backend));
+    public static Task<ITestBackend> Start(string backend) => TestBackends[backend]();
 }

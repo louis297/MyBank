@@ -10,7 +10,7 @@ public static partial class Responses
 {
     private static readonly string[] Members = ["status", "kind", "title", "detail", "traceId"];
 
-    /// <summary>The kinds of the description at 0.1.0.</summary>
+    /// <summary>The error kinds of the description.</summary>
     private static readonly string[] Kinds =
     [
         "invalidRequest", "unknownCursor", "unauthenticated", "unknownAccount", "unknownRoute",

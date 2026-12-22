@@ -5,22 +5,56 @@ using MyBank.Channels;
 
 namespace MyBank.Contract.Tests;
 
-/// <summary>CH1 R27: the check of a response, proved against responses that the test builds.</summary>
+/// <summary>CH1 R27 and CH3 R33: the check of a response, proved against responses that the test builds.</summary>
 public sealed class ResponseCheckTests
 {
     private const string Problem = "application/problem+json";
+    private const string ListEntries = "listEntries";
     private static readonly ResponseCheck Check = ResponseCheck.Real();
 
     [Test]
     public async Task An_error_as_the_bank_writes_it_passes() =>
-        Assert.That(await Check.Check(Error(HttpStatusCode.NotFound, "unknownRoute")), Is.Empty);
+        Assert.That(await Check.Check(Error(HttpStatusCode.NotFound, "unknownRoute"), operation: null), Is.Empty);
 
-    [Test]
-    public async Task A_result_as_the_bank_writes_it_passes()
+    private static IEnumerable<TestCaseData> Examples() =>
+        Directory.GetFiles(Path.Combine(RepositoryRoot.Find(), ContractPaths.Examples(1), ListEntries), "*.response.json")
+            .Select(file => new TestCaseData(File.ReadAllText(file)).SetName($"The example {Path.GetFileName(file)} passes"));
+
+    [TestCaseSource(nameof(Examples))]
+    public async Task A_result_as_the_bank_writes_it_passes(string body)
+    {
+        using var response = Response(HttpStatusCode.OK, "application/json", body);
+
+        Assert.That(await Check.Check(response, ListEntries), Is.Empty);
+    }
+
+    [TestCase("\"hasMore\": false", "\"hasMore\": false, \"note\": \"new\"", "note")]
+    [TestCase(", \"kind\": \"ordinary\"", "", "/entries/0", "kind")]
+    [TestCase("\"kind\": \"ordinary\"", "\"kind\": \"fee\"", "/entries/0/kind")]
+    [TestCase("\"amount\": \"10.00\"", "\"amount\": 10.00", "/entries/0/amount/amount")]
+    [TestCase("\"hasMore\": false", "\"hasMore\": false, \"checkedDateTime\": null", "/checkedDateTime")]
+    public async Task A_result_that_is_not_as_the_description_has_it_is_a_failure_that_names_the_place(string old, string changed, params string[] words)
+    {
+        const string page =
+            """
+            { "entries": [ { "entryId": "a1", "direction": "CRDT", "amount": { "amount": "10.00", "currency": "NZD" },
+            "bookingDate": "2026-12-22", "valueDate": "2026-12-22", "kind": "ordinary" } ],
+            "cursor": "abc", "hasMore": false, "statementBalance": { "amount": "10.50", "currency": "NZD" } }
+            """;
+        using var good = Response(HttpStatusCode.OK, "application/json", page);
+        Assert.That(await Check.Check(good, ListEntries), Is.Empty, "the page before the change");
+        using var response = Response(HttpStatusCode.OK, "application/json", page.Replace(old, changed, StringComparison.Ordinal));
+
+        await AssertFailure(response, ListEntries, ["EntryPage", .. words]);
+    }
+
+    [TestCase(null)]
+    [TestCase("listThings")]
+    public async Task A_result_of_no_operation_of_the_description_is_a_failure(string? operation)
     {
         using var response = Response(HttpStatusCode.OK, "application/json", """{ "things": [] }""");
 
-        Assert.That(await Check.Check(response), Is.Empty);
+        await AssertFailure(response, operation, ["operation"]);
     }
 
     [Test]
@@ -110,9 +144,11 @@ public sealed class ResponseCheckTests
         await AssertFailure(response, "204");
     }
 
-    private static async Task AssertFailure(HttpResponseMessage response, params string[] words)
+    private static Task AssertFailure(HttpResponseMessage response, params string[] words) => AssertFailure(response, null, words);
+
+    private static async Task AssertFailure(HttpResponseMessage response, string? operation, string[] words)
     {
-        var failures = await Check.Check(response);
+        var failures = await Check.Check(response, operation);
         Assert.That(
             failures.Any(failure => words.All(word => failure.Contains(word, StringComparison.Ordinal))),
             Is.True,

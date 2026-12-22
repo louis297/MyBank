@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
 
 namespace MyBank.Channels.Frame;
 
@@ -35,14 +34,14 @@ internal sealed class RouteMatcher(IReadOnlyList<ContractRoute> routes)
         return new Match(null, null, allowed);
     }
 
-    private static RouteValueDictionary? Values(string[] pattern, string[] segments)
+    private static Dictionary<string, string>? Values(string[] pattern, string[] segments)
     {
         if (pattern.Length != segments.Length)
         {
             return null;
         }
 
-        var values = new RouteValueDictionary();
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
         for (var index = 0; index < pattern.Length; index++)
         {
             if (pattern[index] is ['{', .. var name, '}'])
@@ -59,5 +58,5 @@ internal sealed class RouteMatcher(IReadOnlyList<ContractRoute> routes)
     }
 
     /// <summary>The route found and its values; or no route, and the methods that the path has.</summary>
-    public sealed record Match(ContractRoute? Route, RouteValueDictionary? Values, IReadOnlyList<string> Allowed);
+    public sealed record Match(ContractRoute? Route, IReadOnlyDictionary<string, string>? Values, IReadOnlyList<string> Allowed);
 }

@@ -6,7 +6,7 @@ A demo core banking system, built in the open to practise three things:
 2. **Integration**: a long-lived channel layer that serves corporate customers a statement feed and accepts payment instructions, contract-first.
 3. **Data migration**: moving from a legacy core that someone else designed ([Apache Fineract](https://fineract.apache.org/)) to a new core, and cutting over while a connected consumer keeps working.
 
-> **Status: the channel layer (CH) is being built.** The solution skeleton and the legacy bank (LG) are done. The frame of the outward contract (CH1), the channel store, the backend port and intake (CH2), and the reading side of the Fineract adapter (CH9) are built: an operator starts a feed for an account, and `bank-worker` takes the account's activity in from Fineract. Fineract, the legacy core, runs locally through the legacy tooling. The design is in [`docs/`](docs/README.md).
+> **Status: the channel layer (CH) is being built.** The solution skeleton and the legacy bank (LG) are done. The frame of the outward contract (CH1), the channel store, the backend port and intake (CH2), the reading side of the Fineract adapter (CH9) and the statement feed (CH3) are built: an operator starts a feed for an account and gives the account to a corporate customer, `bank-worker` takes the account's activity in from Fineract, and the corporate customer's system pulls it, page by page, from `bank-api`. Fineract, the legacy core, runs locally through the legacy tooling. The design is in [`docs/`](docs/README.md).
 
 ## Build and test
 
@@ -17,11 +17,13 @@ dotnet build   # build every project; warnings are errors
 dotnet test    # build, then run every test project
 ```
 
-The contract tests, which check the files of [`docs/contracts/`](docs/contracts/README.md) and call `bank-api` over HTTP, are a test project of their own:
+The contract tests, which check the files of [`docs/contracts/`](docs/contracts/README.md) and call the bank over HTTP, are a test project of their own:
 
 ```sh
 dotnet test tests/Contract.Tests
 ```
+
+They start `bank-api` and `bank-worker` as processes, on a test database, with a Fineract stand-in in the test's own process as their backend. They set the bank up through operator routes, and pull every feed with the reference consumer, a client that keeps the contract's rules to the letter.
 
 CI runs `dotnet test` on every push and pull request (`.github/workflows/ci.yml`, job `build-and-test`), against one test server that `tests/test-server/start.sh` starts for the run, and then `dotnet test` in `legacy/` for the legacy tooling. Changes reach `master` only through a pull request whose `build-and-test` run has passed.
 
@@ -41,6 +43,24 @@ dotnet test --filter FullyQualifiedName~LegacyBankChecks
 ```
 
 CI sets neither variable.
+
+### The reference consumer against a running bank
+
+One contract test pulls the feeds of a bank that is already running, such as the local run below, and holds them to the rules of the contract. It sends only `GET` requests. It runs when all three of these are set; otherwise it is reported as skipped, with a reason that names the variable that is missing:
+
+| Variable | Holds |
+|---|---|
+| `MYBANK_TEST_BANK` | The address at which `bank-api` serves the outward contract: `http://localhost:14410` for the local run. |
+| `MYBANK_TEST_BANK_CREDENTIAL` | The secret of a credential of that bank. |
+| `MYBANK_TEST_BANK_ACCOUNTS` | The account numbers to pull, with commas between them. The credential's corporate customer must have been given each. |
+
+```sh
+export MYBANK_TEST_BANK=http://localhost:14410 MYBANK_TEST_BANK_ACCOUNTS=99-0001-0000002-000
+export MYBANK_TEST_BANK_CREDENTIAL="$(aspire secret get Parameters:stand-in-credential-local --apphost src/AppHost | tail -n 1)"
+dotnet test tests/Contract.Tests --filter FullyQualifiedName~RunningBankTests --logger "console;verbosity=detailed"
+```
+
+It writes one line for each account: how many pages and entries, the last statement balance, and when the bank last checked the feed. CI sets none of the three.
 
 ### The test server
 
@@ -106,14 +126,22 @@ Each host then has a fifth check in `/health`, `channels:backend`, with Fineract
 
 **One legacy bank, one database.** What the bank has stored of a feed names Fineract's own ids, and no two builds of the legacy bank have the same. After a `rebuild`, `restore` or `remove` of the legacy bank, start the AppHost with `--reset --fineract` before the bank runs beside it again. Nothing enforces this: without the reset, feeds stop.
 
-**The outward contract.** `bank-api` serves the outward contract under `/v1/`; it is described in [`docs/contracts/`](docs/contracts/README.md). Every request there needs a stand-in credential: the AppHost gives `bank-api` one, named `local`, whose secret it makes on the first start and keeps with the local passwords (below). With no route yet, a request with the credential is answered `404` `unknownRoute`:
+**The outward contract.** `bank-api` serves the outward contract under `/v1/`; it is described in [`docs/contracts/`](docs/contracts/README.md). Every request there needs a stand-in credential: the AppHost gives `bank-api` one, named `local`, whose secret it makes on the first start and keeps with the local passwords (below). Without the header `Authorization` the answer is `401` `unauthenticated`. Every answer under `/v1/` carries `MyBank-Contract-Version`, and every error a `traceId`, under which the dashboard shows the request's trace.
+
+**The statement feed.** The contract has one route: `GET /v1/accounts/{accountNumber}/entries`, one page of an account's statement feed. An operator lets a client read an account in three steps, each a `curl` request in [`docs/operator-routes.md`](docs/operator-routes.md):
+
+1. Make a corporate customer. Its id is the name of the stand-in credential that its system presents: that one name is all that ties the two together. An id is in lower case, so a credential whose name has a capital letter can use no account. For the local run the name is `local`.
+2. Start a feed for the account.
+3. Give the account to the corporate customer. This cannot be taken back.
+
+Then, once `bank-worker` has taken the account's activity in, which it does once a minute:
 
 ```sh
 secret="$(aspire secret get Parameters:stand-in-credential-local --apphost src/AppHost | tail -n 1)"
-curl -i -H "Authorization: Bearer $secret" http://localhost:14410/v1/accounts
+curl -i -H "Authorization: Bearer $secret" "http://localhost:14410/v1/accounts/99-0001-0000002-000/entries?limit=50"
 ```
 
-Without the header the answer is `401` `unauthenticated`. Every answer under `/v1/` carries `MyBank-Contract-Version` and a `traceId`, under which the dashboard shows the request's trace.
+A page holds `entries`, at most `limit` of them and never more than 100; `cursor`, to send with the next request as `?cursor=`; `hasMore`; `statementBalance`, the balance as at the cursor; and `checkedDateTime`, when the bank last compared the feed with its backend and found them equal. At the end of the feed a page is empty and has the same cursor. The feed is served from the bank's own store, so it goes on while the backend is stopped. An account that the credential may not use, or that has no feed, answers `404` `unknownAccount`, and does not say which. A stopped feed gives the entries it had, and `503` `feedStopped` at its end.
 
 **Operator routes.** What an operator can do, such as start a feed, is listed in [`docs/operator-routes.md`](docs/operator-routes.md), each with a `curl` request to copy. `bank-api` serves operator routes at its operator listener, `http://127.0.0.1:14412`, and nowhere else: at `14410` an operator path answers `404`, and at `14412` a path of the outward contract does. Every operator route needs an operator credential: the AppHost gives `bank-api` one, named `local`, whose secret it makes on the first start and keeps beside the stand-in credential's. The two secrets differ, and neither opens what the other opens:
 

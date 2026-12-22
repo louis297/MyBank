@@ -1,3 +1,5 @@
+using MyBank.Channels.Feeds;
+
 namespace MyBank.Channels;
 
 /// <summary>
@@ -6,5 +8,9 @@ namespace MyBank.Channels;
 /// </summary>
 public static class RouteTable
 {
-    public static IReadOnlyList<ContractRoute> Routes { get; } = [];
+    public static IReadOnlyList<ContractRoute> Routes { get; } =
+    [
+        // CH3 R2: one page of an account's statement feed.
+        FeedRoute.ListEntries,
+    ];
 }

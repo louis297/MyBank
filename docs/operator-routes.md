@@ -7,6 +7,7 @@ updated: 2026-12-22
 related:
   - docs/adr/0007-operator-routes.md
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
+  - docs/features/ch3-the-statement-feed.md
 ---
 
 # Operator routes
@@ -16,6 +17,8 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | Method | Path | What it does | Spec |
 |---|---|---|---|
 | `POST` | `/operator/channels/feeds` | Starts a feed for an account, in its currency. A repeat is harmless: it answers `alreadyStarted`. | [CH2](features/ch2-the-channel-store-the-backend-port-and-intake.md) R62 |
+| `POST` | `/operator/channels/corporate-customers` | Makes a corporate customer, under the id that the operator gives. A repeat is harmless: it answers `alreadyThere`. | [CH3](features/ch3-the-statement-feed.md) R12 |
+| `POST` | `/operator/channels/corporate-customers/{corporateCustomerId}/accounts` | Gives an account that has a feed to a corporate customer, for good. A repeat is harmless: it answers `alreadyGiven`. | [CH3](features/ch3-the-statement-feed.md) R12 |
 
 ## Requests
 
@@ -32,4 +35,24 @@ curl -sS -X POST http://127.0.0.1:14412/operator/channels/feeds \
   -H "Authorization: Bearer $OPERATOR_SECRET" \
   -H "Content-Type: application/json" \
   -d '{"accountNumber": "99-0001-0000045-000", "currency": "NZD"}'
+```
+
+### Let a client read an account
+
+Three requests, in this order. The first makes the corporate customer. Its id is the name of the stand-in credential that its system presents: `local` for the local run.
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/channels/corporate-customers \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"corporateCustomerId": "local"}'
+```
+
+The second starts a feed for the account, as above. The third gives the account to the corporate customer. It cannot be taken back, and the account can be given to no other.
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/channels/corporate-customers/local/accounts \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"accountNumber": "99-0001-0000045-000"}'
 ```

@@ -258,7 +258,7 @@ public sealed class IntakeRun(
 
     /// <summary>
     /// The backend balance check, in the transaction of the last page (R42 to R45). A check that agrees moves the serving
-    /// limit and starts the feed again. One that differs stops it. A balance in another currency is no comparison.
+    /// limit, writes its time on the feed (CH3 R26) and starts the feed again. One that differs stops it. A balance in another currency is no comparison.
     /// </summary>
     private static StopChange Check(ChannelsDbContext context, FeedRecord feed, Money backendBalance, DateTimeOffset now)
     {
@@ -282,6 +282,7 @@ public sealed class IntakeRun(
         {
             var before = feed.StopReason;
             feed.ServingLimit = feed.LastSequenceNumber;
+            feed.LastAgreedCheckAt = now;
             feed.StoppedSince = null;
             feed.StopReason = null;
             feed.StopItemBackend = null;

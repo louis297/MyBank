@@ -6,8 +6,8 @@ namespace MyBank.Contract.Tests;
 
 /// <summary>
 /// The one check that every response of bank-api passes through before a contract test looks at it (CH1 R27). It
-/// reads the response by the description alone. A later item adds the body of each result, valid under the schema of
-/// its route in the closed reading.
+/// reads the response by the description alone. The body of a result is valid, in the closed reading, under the schema
+/// that the description gives for the 200 of the operation that was called (CH3 R33).
 /// </summary>
 public sealed class ResponseCheck
 {
@@ -17,12 +17,14 @@ public sealed class ResponseCheck
     private readonly string? _landed;
     private readonly ContractSchemas _schemas;
     private readonly IReadOnlyList<ErrorKinds> _kinds;
+    private readonly IReadOnlyList<Operation> _operations;
 
     private ResponseCheck(string? landed, JsonObject description)
     {
         _landed = landed;
         _schemas = ContractSchemas.Of(description);
         _kinds = ErrorKinds.Of(description);
+        _operations = [.. Operation.All(description)];
     }
 
     /// <summary>The check by the real files: the landed version of R2, and the description of major version 1.</summary>
@@ -32,8 +34,11 @@ public sealed class ResponseCheck
         return new ResponseCheck(VersionTable.Landed(root, 1), Description.Read(root, ContractPaths.Description(1)).Json!);
     }
 
-    /// <summary>Everything wrong with a response. Reads its body to the end.</summary>
-    public async Task<IReadOnlyList<string>> Check(HttpResponseMessage response)
+    /// <summary>
+    /// Everything wrong with a response. Reads its body to the end. The operation is the operationId of the one that the
+    /// request was for, or null when it was for none.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> Check(HttpResponseMessage response, string? operation)
     {
         var failures = new List<string>();
         var status = (int)response.StatusCode;
@@ -70,6 +75,8 @@ public sealed class ResponseCheck
             {
                 failures.Add($"a result as {media ?? "no media type"}, not {ResultMediaType}");
             }
+
+            failures.AddRange(Result(operation, body));
         }
         else if (status is >= 400 and <= 599)
         {
@@ -77,6 +84,17 @@ public sealed class ResponseCheck
         }
 
         return failures;
+    }
+
+    private IEnumerable<string> Result(string? operation, string body)
+    {
+        if (operation is null || _operations.FirstOrDefault(known => known.OperationId == operation)?.ResultSchema is not { } schema)
+        {
+            return [$"a result of {operation ?? "no operation"}, and the description has no operation with a result of that name"];
+        }
+
+        return _schemas.Validate(schema, body.Length == 0 ? "null" : body, closed: true)
+            .Select(error => $"the body is not valid under {schema} in the closed reading: {error}");
     }
 
     private IEnumerable<string> Error(HttpResponseMessage response, int status, string? media, string body)

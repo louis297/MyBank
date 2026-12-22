@@ -17,14 +17,28 @@ public static class StoreWords
         _ => "tax",
     };
 
-    public static Direction DirectionOf(string word) => word == "credit" ? Direction.Credit : Direction.Debit;
+    public static Direction DirectionOf(string word) => word switch
+    {
+        "credit" => Direction.Credit,
+        "debit" => Direction.Debit,
+        _ => throw Unknown(word),
+    };
 
-    public static EntryOrigin OriginOf(string word) => word == "movement" ? EntryOrigin.Movement : EntryOrigin.Undoing;
+    public static EntryOrigin OriginOf(string word) => word switch
+    {
+        "movement" => EntryOrigin.Movement,
+        "undoing" => EntryOrigin.Undoing,
+        _ => throw Unknown(word),
+    };
 
     public static MovementKind KindOf(string word) => word switch
     {
         "ordinary" => MovementKind.Ordinary,
         "interest" => MovementKind.Interest,
-        _ => MovementKind.Tax,
+        "tax" => MovementKind.Tax,
+        _ => throw Unknown(word),
     };
+
+    /// <summary>The database keeps the words (CH2, "Tables"), so another one is a fault and is not guessed at (CH3 R5).</summary>
+    private static InvalidOperationException Unknown(string word) => new($"'{word}' is no word of channels.StatementEntry.");
 }

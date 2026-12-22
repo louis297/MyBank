@@ -10,5 +10,15 @@ namespace MyBank.Contract.Tests;
 public sealed class RunFixture
 {
     [OneTimeTearDown]
-    public Task EndTheRun() => TestRun.End();
+    public async Task EndTheRun()
+    {
+        try
+        {
+            await BankUnderTest.EndShared();
+        }
+        finally
+        {
+            await TestRun.End();
+        }
+    }
 }
