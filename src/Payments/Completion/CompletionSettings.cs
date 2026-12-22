@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using MyBank.Platform;
 
 namespace MyBank.Payments.Completion;
 
@@ -14,9 +15,13 @@ public sealed record CompletionSettings(TimeSpan Interval)
 
     /// <summary>The problem with the setting, as one line that names the variable, or none.</summary>
     public static IReadOnlyList<string> Check(IConfiguration configuration) =>
-        [];
+        configuration[IntervalKey] is { } interval && IntervalSetting.Read(interval) is null
+            ? [IntervalSetting.Problem(IntervalKey, "completion")]
+            : [];
 
     /// <summary>The settings of a configuration that <see cref="Check"/> found no problem with.</summary>
     public static CompletionSettings From(IConfiguration configuration) =>
-        Default;
+        configuration[IntervalKey] is { } interval
+            ? new(IntervalSetting.Read(interval) ?? throw new InvalidOperationException(Check(configuration)[0]))
+            : Default;
 }
