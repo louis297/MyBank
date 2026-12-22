@@ -77,7 +77,21 @@ For production code, work test-first.
 - Do not make a failing test pass by weakening it unless the spec was wrong. If it was, fix the spec in the same change and tell the user.
 - Bug fixes start with a test that reproduces the bug.
 - Exempt from test-first: docs, config, CI, wiring with no logic, generated files, pure renames. Still build and run the affected tests before you commit.
-- While iterating, run only the tests of the behaviour, with a filter. Before each green or refactor commit, and before a push, run every test project. (The suite is small for now; split it into partitions once a full run takes more than a minute or two.)
+- Which tests to run, and when:
+  - **While iterating**: only the tests of the behaviour, with a filter.
+  - **Before each green or refactor commit**: the whole of `Architecture.Tests`, of each test project the change touches, and of the test project of each part it changes, as the table below says. When in doubt, run every test project.
+  - **Before a push**: every test project, with `dotnet test` at the root, and `dotnet test` in `legacy/` too if the branch changes anything there.
+
+  | Changed | Test projects |
+  | --- | --- |
+  | A project under `src/` or `tests/` that has a test project of its own | `<Project>.Tests` |
+  | `Primitives`, `Platform`, `Backends.Port`, `Testing`, or a build file at the root | Every test project: the others build on these |
+  | `BankApi`, `BankWorker`, or how a host is composed or configured | `Hosts.Tests` |
+  | A route, a wire shape, or `docs/contracts/` | `Contract.Tests` |
+  | `database/schema/` | `SchemaApplicator.Tests`, and the test project of the module that owns the table |
+  | `legacy/` | `dotnet test` in `legacy/` |
+
+- For a run of more than one test project, set `MYBANK_TEST_SQLSERVER` in the same command, as the root `README.md` says. Without it each project starts a SQL Server container of its own.
 - Automated tests do not need a running Fineract. The Fineract adapter is tested against canned responses in the wire shape Fineract documents. Runs against a real Fineract are manual or opt-in.
 - The channel layer's contract tests must pass against every backend that exists.
 
