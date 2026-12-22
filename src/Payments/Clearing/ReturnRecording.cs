@@ -84,6 +84,12 @@ public sealed class ReturnRecording(ModuleContexts<PaymentsDbContext> contexts, 
             return (new ReturnOutcome.UnknownPayment(), false);
         }
 
+        var instruction = await context.Instructions.AsNoTracking().SingleAsync(row => row.PaymentId == paymentId, cancellationToken);
+        if (!ClearingStates.MayComeBack(instruction.Content()))
+        {
+            return (new ReturnOutcome.NotAnOutwardPayment(), false);
+        }
+
         if (await context.Returns.AnyAsync(row => row.PaymentId == paymentId, cancellationToken))
         {
             return (new ReturnOutcome.AlreadyReturned(), false);

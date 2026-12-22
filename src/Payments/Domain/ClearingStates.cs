@@ -67,7 +67,7 @@ public static class ClearingStates
         or (InstructionState.Sent, InstructionState.Returned);
 
     /// <summary>Whether a payment that was sent may come back: that of a payment instruction may, and that of a return instruction never (CH6 R19).</summary>
-    public static bool MayComeBack(Instruction instruction) => instruction is Instruction;
+    public static bool MayComeBack(Instruction instruction) => instruction is not ReturnInstruction;
 
     public static bool MayFollow(ClearingBookingState from, ClearingBookingState to) => (from, to) is
         (ClearingBookingState.Waiting, ClearingBookingState.Settling)

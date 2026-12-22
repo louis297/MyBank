@@ -88,6 +88,7 @@ public static class OperatorRoutes
         {
             ReturnOutcome.Recorded => new OperatorAnswer.Result(new { outcome = "recorded" }),
             ReturnOutcome.UnknownPayment => new OperatorAnswer.Result(new { outcome = "unknownPayment" }),
+            ReturnOutcome.NotAnOutwardPayment => new OperatorAnswer.Result(new { outcome = "notAnOutwardPayment" }),
             ReturnOutcome.AlreadyReturned => new OperatorAnswer.Result(new { outcome = "alreadyReturned" }),
             ReturnOutcome.NotSent notSent => new OperatorAnswer.Result(new { outcome = "notSent", state = notSent.State }),
             ReturnOutcome.RequestIdReused => new OperatorAnswer.RequestIdReused(),
