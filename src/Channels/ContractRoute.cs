@@ -4,13 +4,15 @@ namespace MyBank.Channels;
 
 /// <summary>
 /// What a route of the outward contract is given (CH3 R13): the name of the credential that the request presented, the
-/// values of the path's parameters, the query parameters that the request has, each decoded, and the services of the
-/// host, through which it reaches its use case.
+/// values of the path's parameters, the query parameters that the request has, each decoded, the strings of its body as
+/// they were sent, each by its path, such as payee.account (CH4 R9), and the services of the host, through which it
+/// reaches its use case.
 /// </summary>
 public sealed record ContractRequest(
     string CredentialName,
     IReadOnlyDictionary<string, string> Values,
     IReadOnlyDictionary<string, string> Query,
+    IReadOnlyDictionary<string, string> Body,
     IServiceProvider Services);
 
 /// <summary>What a route of the outward contract gives back (CH3 R13): a result or an error. The frame writes either.</summary>
@@ -36,4 +38,8 @@ public sealed record ContractRoute(
     string Method,
     string Path,
     IReadOnlyList<string> QueryParameters,
-    Func<ContractRequest, CancellationToken, Task<ContractAnswer>> Answer);
+    Func<ContractRequest, CancellationToken, Task<ContractAnswer>> Answer)
+{
+    /// <summary>The fields of the body of a POST (CH4 R9). The body of a GET is not read.</summary>
+    public IReadOnlyList<BodyField> Body { get; init; } = [];
+}

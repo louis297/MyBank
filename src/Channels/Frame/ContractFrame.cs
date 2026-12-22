@@ -69,7 +69,7 @@ internal sealed class ContractFrame(Credential credential, RouteMatcher routes, 
             return;
         }
 
-        var request = new ContractRequest(credentialName, match.Values!, query.Parameters, context.RequestServices);
+        var request = new ContractRequest(credentialName, match.Values!, query.Parameters, new Dictionary<string, string>(), context.RequestServices);
         switch (await match.Route.Answer(request, context.RequestAborted))
         {
             case ContractAnswer.Result result:
