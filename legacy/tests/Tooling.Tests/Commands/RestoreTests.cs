@@ -70,6 +70,11 @@ public sealed class RestoreTests : LegacyBankFixture
         {
             ["database"] = "fineract_extra", ["file"] = "fineract_extra.dump", ["bytes"] = 1, ["sha256"] = "00",
         }))), "fineract_extra").SetName("A manifest that names a third database");
+        yield return new TestCaseData((Action<RestoreTests>)(test => test.EditManifest(manifest =>
+        {
+            var dumps = manifest["dumps"]!.AsArray();
+            dumps.Add(dumps[0]!.DeepClone());
+        })), "more than one dump of fineract_tenants").SetName("A manifest that names a database twice");
         yield return new TestCaseData((Action<RestoreTests>)(test => File.Delete(Path.Combine(test.Source, "fineract_default.dump"))), "fineract_default.dump").SetName("A dump that is missing");
         yield return new TestCaseData((Action<RestoreTests>)(test => test.ChangeDump(bytes => bytes[^1] ^= 0xff)), "fineract_tenants.dump").SetName("A dump with one byte changed");
         yield return new TestCaseData((Action<RestoreTests>)(test => test.ChangeDump(bytes => bytes[..^1])), "fineract_tenants.dump").SetName("A dump that is shorter");
