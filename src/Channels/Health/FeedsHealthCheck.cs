@@ -9,7 +9,7 @@ namespace MyBank.Channels.Health;
 /// The health check <c>channels:feeds</c> (CH2 R47): healthy when no feed is stopped, degraded while one or more are,
 /// and unhealthy when the store did not answer within 5 seconds. It says how many feeds there are and how they stand (CH7
 /// R28), and names none: /health asks for no credential. A feed that is behind changes no status, and one that is withdrawn is
-/// not counted (CH10 R27).
+/// not counted (CH10 R27). It is degraded too while the bank is held at a jump of the business date, and says at which (CH10 R33).
 /// </summary>
 public sealed class FeedsHealthCheck(ModuleContexts<ChannelsDbContext> contexts) : IHealthCheck
 {
@@ -58,6 +58,14 @@ public sealed class FeedsHealthCheck(ModuleContexts<ChannelsDbContext> contexts)
             data[OldestCheckedField] = InstantText.Of(oldest);
         }
 
-        return all?.Stopped > 0 ? HealthCheckResult.Degraded("A feed is stopped.", data: data) : HealthCheckResult.Healthy(data: data);
+        var jump = await store.OpenJump(cancellationToken);
+        if (jump is not null)
+        {
+            data[HeldBusinessDateField] = jump.ToDate.ToString();
+        }
+
+        return all?.Stopped > 0 ? HealthCheckResult.Degraded("A feed is stopped.", data: data)
+            : jump is not null ? HealthCheckResult.Degraded("The bank is held at a jump of the business date.", data: data)
+            : HealthCheckResult.Healthy(data: data);
     }
 }

@@ -1,4 +1,6 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using MyBank.Channels.Domain;
 using MyBank.Channels.Store;
 using MyBank.Platform;
 using MyBank.Primitives;
@@ -34,9 +36,53 @@ public abstract record ConfirmBusinessDateOutcome
 /// </summary>
 public sealed class BusinessDateConfirming(ModuleContexts<ChannelsDbContext> contexts, TimeProvider time, ILogger<BusinessDateConfirming> logger)
 {
-    public Task<ConfirmBusinessDateOutcome> Confirm(string businessDate, string operatorName, CancellationToken cancellationToken)
+    /// <summary>How long it waits at most for a tick that decides at the same time.</summary>
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(5);
+
+    public async Task<ConfirmBusinessDateOutcome> Confirm(string businessDate, string operatorName, CancellationToken cancellationToken)
     {
-        _ = (contexts, time, logger);
-        return Task.FromResult<ConfirmBusinessDateOutcome>(new ConfirmBusinessDateOutcome.TryAgainLater());
+        if (!BusinessDateText.TryRead(businessDate, out var date))
+        {
+            return new ConfirmBusinessDateOutcome.NotADate();
+        }
+
+        var ran = await contexts.Run((context, token) => ReadAndWrite(context, date.Value, operatorName, token), cancellationToken);
+        var outcome = ran is UseCaseOutcome<ConfirmBusinessDateOutcome>.Done done ? done.Value : new ConfirmBusinessDateOutcome.TryAgainLater();
+        switch (outcome)
+        {
+            case ConfirmBusinessDateOutcome.Confirmed:
+                logger.LogInformation("{Operator} confirmed the business date {BusinessDate}. The jump to it has ended.", operatorName, date.Value);
+                break;
+            case ConfirmBusinessDateOutcome.TryAgainLater:
+                logger.LogWarning("The business date {BusinessDate} could not be confirmed now.", date.Value);
+                break;
+        }
+
+        return outcome;
+    }
+
+    private async Task<ConfirmBusinessDateOutcome> ReadAndWrite(ChannelsDbContext context, BusinessDate date, string operatorName, CancellationToken cancellationToken)
+    {
+        if (!await TransactionLock.TryTake(context, BusinessDateTaking.LockName, Wait, cancellationToken))
+        {
+            return new ConfirmBusinessDateOutcome.TryAgainLater();
+        }
+
+        if (await context.AcceptedBusinessDates.AnyAsync(row => row.BusinessDate == date, cancellationToken))
+        {
+            return new ConfirmBusinessDateOutcome.AlreadyAccepted();
+        }
+
+        var open = await context.OpenJump(cancellationToken);
+        if (open is null || open.ToDate != date)
+        {
+            return new ConfirmBusinessDateOutcome.NotHeld(open?.ToDate);
+        }
+
+        var now = time.GetUtcNow();
+        context.AcceptedBusinessDates.Add(new AcceptedBusinessDateRecord { BusinessDate = date, AcceptedAt = now, ConfirmedBy = operatorName });
+        open.EndedAt = now;
+        await context.SaveChangesAsync(cancellationToken);
+        return new ConfirmBusinessDateOutcome.Confirmed();
     }
 }

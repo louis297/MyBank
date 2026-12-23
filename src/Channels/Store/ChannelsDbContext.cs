@@ -55,6 +55,10 @@ public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> option
     public Task<bool> HasEnded(CorporateCustomerAccountRecord giving, CancellationToken cancellationToken) =>
         AccountWithdrawals.AnyAsync(end => end.GivingId == giving.GivingId, cancellationToken);
 
+    /// <summary>The jump of the business date that has not ended (CH10 R33), or null when the bank is held at none. A key keeps it at one.</summary>
+    public Task<BusinessDateJumpRecord?> OpenJump(CancellationToken cancellationToken) =>
+        BusinessDateJumps.SingleOrDefaultAsync(jump => jump.EndedAt == null, cancellationToken);
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<FeedRecord>(Feed);

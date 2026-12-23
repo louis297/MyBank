@@ -9,5 +9,9 @@ public static class BusinessDateJump
     /// The date that a jump comes from: the latest accepted business date that is not after the given one, when the given one is
     /// more than so many days after it. Null when the bank takes the given date as right.
     /// </summary>
-    public static BusinessDate? From(IEnumerable<BusinessDate> accepted, BusinessDate given, int limit) => given;
+    public static BusinessDate? From(IEnumerable<BusinessDate> accepted, BusinessDate given, int limit)
+    {
+        var before = accepted.Where(date => date <= given).Select(date => (BusinessDate?)date).Max();
+        return before is { } from && given.ToDateOnly().DayNumber - from.ToDateOnly().DayNumber > limit ? from : null;
+    }
 }

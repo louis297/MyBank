@@ -1,4 +1,6 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace MyBank.Platform;
 
@@ -12,9 +14,15 @@ public static class TransactionLock
     /// Takes the lock in the transaction that the context is in, waiting for it at most so long. False when it was not granted:
     /// the transaction goes on, without the lock.
     /// </summary>
-    public static Task<bool> TryTake(DbContext context, string name, TimeSpan wait, CancellationToken cancellationToken)
+    public static async Task<bool> TryTake(DbContext context, string name, TimeSpan wait, CancellationToken cancellationToken)
     {
-        _ = (context, name, wait, cancellationToken);
-        return Task.FromResult(true);
+        var transaction = context.Database.CurrentTransaction ?? throw new InvalidOperationException("A lock that a transaction owns is taken in one.");
+        await using var command = new SqlCommand(
+            "DECLARE @result int; EXEC @result = sp_getapplock @Resource = @name, @LockMode = N'Exclusive', @LockOwner = N'Transaction', @LockTimeout = @wait; SELECT @result;",
+            (SqlConnection)context.Database.GetDbConnection(),
+            (SqlTransaction)transaction.GetDbTransaction());
+        command.Parameters.AddWithValue("@name", name);
+        command.Parameters.AddWithValue("@wait", (int)wait.TotalMilliseconds);
+        return (int)(await command.ExecuteScalarAsync(cancellationToken))! >= 0;
     }
 }

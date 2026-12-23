@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using MyBank.Channels.Credentials;
 using MyBank.Channels.Customers;
 using MyBank.Channels.Feeds;
+using MyBank.Channels.Intake;
 using MyBank.Platform;
 using MyBank.Platform.Operator;
 
@@ -68,6 +69,13 @@ public static class OperatorRoutes
                 new("reason", required: true, OperatorFieldType.String),
             ],
             WithdrawFeed),
+
+        // CH10 R39: confirms the business date that the bank is held at. The request names a state, as above.
+        new(
+            "POST",
+            "/operator/channels/confirmed-business-dates",
+            [new("businessDate", required: true, OperatorFieldType.String)],
+            ConfirmBusinessDate),
     ];
 
     private const string AccountNumberForm = "The field 'accountNumber' is no account number: it is written BB-bbbb-AAAAAAA-SSS, in digits.";
@@ -213,6 +221,20 @@ public static class OperatorRoutes
             WithdrawFeedOutcome.NotARequestId => new OperatorAnswer.Invalid(RequestIdForm),
             WithdrawFeedOutcome.NotAnAccountNumber => new OperatorAnswer.Invalid(AccountNumberForm),
             WithdrawFeedOutcome.NotAReason => new OperatorAnswer.Invalid(ReasonForm),
+            _ => new OperatorAnswer.TryAgainLater(),
+        };
+    }
+
+    private static async Task<OperatorAnswer> ConfirmBusinessDate(OperatorRequest request, CancellationToken cancellationToken)
+    {
+        var confirming = request.Services.GetRequiredService<BusinessDateConfirming>();
+        return await confirming.Confirm(request.Fields["businessDate"].GetString()!, request.OperatorName, cancellationToken) switch
+        {
+            ConfirmBusinessDateOutcome.Confirmed => new OperatorAnswer.Result(new { outcome = "confirmed" }),
+            ConfirmBusinessDateOutcome.AlreadyAccepted => new OperatorAnswer.Result(new { outcome = "alreadyAccepted" }),
+            ConfirmBusinessDateOutcome.NotHeld { HeldAt: { } held } => new OperatorAnswer.Result(new { outcome = "notHeld", heldBusinessDate = held.ToString() }),
+            ConfirmBusinessDateOutcome.NotHeld => new OperatorAnswer.Result(new { outcome = "notHeld" }),
+            ConfirmBusinessDateOutcome.NotADate => new OperatorAnswer.Invalid("The field 'businessDate' is no business date: it is a date of the calendar, written YYYY-MM-DD, in digits."),
             _ => new OperatorAnswer.TryAgainLater(),
         };
     }

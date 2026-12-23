@@ -25,6 +25,7 @@ public sealed class IntakeWorker(
     IntakeSettings settings,
     TimeProvider time,
     FeedAlerts alerts,
+    BusinessDateTaking dates,
     IHostApplicationLifetime lifetime,
     ILoggerFactory loggers) : BackgroundService
 {
@@ -56,7 +57,8 @@ public sealed class IntakeWorker(
 
     /// <summary>
     /// One run for each live feed of the store, at most so many at once. A run that fails ends neither the tick nor the host. The
-    /// business date is asked for once, before the first run reads any activity, and every run is given it (CH8 R12).
+    /// business date is asked for once, before the first run reads any activity, and every run is given it (CH8 R12), when the bank
+    /// takes it as right (CH10 R32).
     /// </summary>
     private async Task Tick(IntakeBackend backend, CancellationToken stoppingToken)
     {
@@ -73,7 +75,7 @@ public sealed class IntakeWorker(
         }
 
         alerts.Keep(feeds);
-        var businessDate = await CurrentBusinessDate(backend.BusinessDate, stoppingToken);
+        var businessDate = await CurrentBusinessDate(backend.BusinessDate, stoppingToken) is { } given ? await dates.Take(given, stoppingToken) : null;
         var options = new ParallelOptions { MaxDegreeOfParallelism = settings.MaxConcurrentRuns, CancellationToken = stoppingToken };
         await Parallel.ForEachAsync(feeds, options, async (feedId, token) =>
         {

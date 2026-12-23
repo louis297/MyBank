@@ -54,6 +54,7 @@ public static class ChannelsComposition
         services.AddSingleton<AccountReading>();
         services.AddSingleton<FeedReading>();
         services.AddSingleton<StatementReading>();
+        services.AddSingleton<BusinessDateConfirming>();
         services.AddHealthChecks().Add(new HealthCheckRegistration(
             FeedsHealthCheck.Name,
             provider => ActivatorUtilities.CreateInstance<FeedsHealthCheck>(provider),
@@ -83,6 +84,7 @@ public static class ChannelsComposition
         services.AddMetrics();
         services.AddSingleton<FeedAlerts>();
         services.AddSingleton(_ => IntakeSettings.From(configuration));
+        services.AddSingleton<BusinessDateTaking>();
         services.AddHostedService(provider => new IntakeWorker(
             provider.GetRequiredService<ModuleContexts<ChannelsDbContext>>(),
             backend?.Invoke(provider),
@@ -90,6 +92,7 @@ public static class ChannelsComposition
             provider.GetRequiredService<IntakeSettings>(),
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<FeedAlerts>(),
+            provider.GetRequiredService<BusinessDateTaking>(),
             provider.GetRequiredService<IHostApplicationLifetime>(),
             provider.GetRequiredService<ILoggerFactory>()));
         return services;

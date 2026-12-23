@@ -129,6 +129,9 @@ public sealed class BankUnderTest : IAsyncDisposable
     {
         var variables = Variables();
         variables["Channels__Intake__Interval"] = EverySecond;
+
+        // CH10 R47: the tests move the business date on many times in one run, and two ticks may be several days apart.
+        variables["Channels__Intake__BusinessDateJumpLimit"] = "366";
         variables["Payments__Completion__Interval"] = EverySecond;
         variables["Payments__Clearing__Interval"] = EverySecond;
         _worker = HostProcess.Start("bank-worker", HostProcess.FreeLoopbackPort(), variables);

@@ -28,6 +28,7 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `GET` | `/operator/channels/corporate-customers/{corporateCustomerId}/credentials` | Reads the credentials of a corporate customer: who issued and withdrew each, and when. It gives no secret. | [CH7](features/ch7-credentials-and-what-the-bank-reports.md) R19 |
 | `POST` | `/operator/channels/withdrawn-credentials` | Withdraws a credential, for good. The next request that presents it is refused. A repeat is harmless: it answers `alreadyWithdrawn`. | [CH7](features/ch7-credentials-and-what-the-bank-reports.md) R17 |
 | `POST` | `/operator/channels/withdrawn-feeds` | Withdraws the feed of an account, when it was started wrongly: only one that has never agreed with the backend. The account may then get a new feed, in any currency. A repeat with the same request id is harmless: it answers `withdrawn`. | [CH10](features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R25 |
+| `POST` | `/operator/channels/confirmed-business-dates` | Confirms the business date at which the bank is held, because the backend's date jumped. From the next tick on, dates end by it, for good. A repeat is harmless: it answers `alreadyAccepted`. | [CH10](features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R34 |
 | `POST` | `/operator/payments/inward-payments` | Injects an inward payment: money that another bank sends to an account here. It is booked at the next settlement window. A repeat with the same request id is harmless: it answers the same `inwardPaymentId`. | [CH5](features/ch5-simulated-clearing.md) R10 |
 | `POST` | `/operator/payments/returned-outward-payments` | Says that an outward payment comes back, with a return reason. Its credit is booked at the next settlement window. Only a payment that a window has sent can come back, once. A repeat with the same request id is harmless. | [CH5](features/ch5-simulated-clearing.md) R12 |
 | `POST` | `/operator/payments/recalls` | Recalls an inward payment: its payer's bank asks for the money back. The bank answers at once, by whether the account holds the money, and no window is needed. Once for each inward payment. A repeat with the same request id is harmless: it answers the same outcome. | [CH6](features/ch6-return-of-an-inward-payment-and-recalls.md) R30 |
@@ -128,6 +129,19 @@ curl -sS -X POST http://127.0.0.1:14412/operator/channels/withdrawn-credentials 
   -H "Content-Type: application/json" \
   -d '{"credentialId": "8a1d5c0e7b2f4936a4e1c7d9b6f02e58"}'
 ```
+
+### Confirm a business date that jumped
+
+The backend's business date moves on by a day at a time. When it moves on by more days than `Channels:Intake:BusinessDateJumpLimit` allows, `/health` shows `channels:feeds` as `degraded`, with the date in `heldBusinessDate`. Entries are still served, and no statement is made. When the date is wrong, put it right in the backend: the bank goes on by itself. When it is right, confirm it:
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/channels/confirmed-business-dates \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"businessDate": "2027-01-01"}'
+```
+
+It is answered `confirmed`. Every date before it then ends for each feed, and none can be taken back. Another date than the one at which the bank is held is answered `notHeld`.
 
 ### Simulated clearing
 
