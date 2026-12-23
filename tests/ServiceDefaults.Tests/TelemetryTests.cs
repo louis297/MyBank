@@ -67,6 +67,24 @@ public sealed class TelemetryTests
         Assert.That(receiver.Spans.Select(Path), Has.None.EqualTo("/alive").And.None.EqualTo("/health"));
     }
 
+    /// <summary>The last two digits of a traceparent say whether the caller records the trace: 01 when it does, 00 when not.</summary>
+    [TestCase("01")]
+    [TestCase("00")]
+    public async Task It_sends_a_span_for_a_request_whatever_the_caller_says_of_recording_the_trace(string flags)
+    {
+        const string TraceId = "0af7651916cd43dd8448eb211c80319c";
+        using var receiver = OtlpReceiver.Start();
+        await using (var program = await SmallProgram.Start(Name, Configuration(receiver)))
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/nothing");
+            request.Headers.Add("traceparent", $"00-{TraceId}-b7ad6b7169203331-{flags}");
+            (await program.Client.SendAsync(request)).Dispose();
+            await program.Stop();
+        }
+
+        Assert.That(receiver.Spans.Where(span => Path(span) == "/nothing").Select(span => span.TraceId), Is.EqualTo(new[] { TraceId }));
+    }
+
     [Test]
     public async Task Given_no_endpoint_it_starts_and_answers()
     {
