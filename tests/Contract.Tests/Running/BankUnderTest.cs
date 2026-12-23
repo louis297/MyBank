@@ -307,11 +307,21 @@ public sealed class BankUnderTest : IAsyncDisposable
     public async Task<HttpResponseMessage> Send(AuthenticationHeaderValue? authorization, HttpRequestMessage request, string? operation)
     {
         request.Headers.Authorization = authorization;
-        var response = await Api.Client.SendAsync(request);
+        return await Checked(await Api.Client.SendAsync(request), $"{request.Method} {request.RequestUri}", operation);
+    }
 
+    /// <summary>
+    /// The same for a request with no body that is sent byte for byte: its method and its path go out as they are written here
+    /// (CH11 R19).
+    /// </summary>
+    public async Task<HttpResponseMessage> SendAsWritten(string customer, string method, string path, string? operation) => await Checked(
+        await WrittenByHand.Send(Api.Client.BaseAddress!, method, path, $"Authorization: Bearer {_secrets[customer]}"), $"{method} {path}", operation);
+
+    private async Task<HttpResponseMessage> Checked(HttpResponseMessage response, string request, string? operation)
+    {
         var failures = await Check.Check(response, operation);
         var text = await response.Content.ReadAsStringAsync();
-        Assert.That(failures, Is.Empty, $"{request.Method} {request.RequestUri}:\n{string.Join("\n", failures)}\n{text}");
+        Assert.That(failures, Is.Empty, $"{request}:\n{string.Join("\n", failures)}\n{text}");
         Assert.That(_everySecret.Append(_operatorSecret).Where(secret => text.Contains(secret, StringComparison.Ordinal)), Is.Empty, "a secret in a response");
         Assert.That(text, Does.Not.Match("MB-[0-9a-f]{32}"), "a booking reference in a response");
         Assert.That(text, Does.Not.Contain(Backend.Settings["Backend__Name"]).IgnoreCase, "the name of the backend in a response");
