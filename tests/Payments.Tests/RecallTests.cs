@@ -8,7 +8,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Payments.Tests;
 
-/// <summary>CH6 R21 to R26, and R28: an operator recalls an inward payment.</summary>
+/// <summary>CH6 R21 to R26, and R28, and CH10 R11 and R12: an operator recalls an inward payment.</summary>
 public sealed class RecallTests : GoingBackFixture
 {
     private static readonly RecallOutcome Recalled = new RecallOutcome.Recalled();
@@ -96,7 +96,8 @@ public sealed class RecallTests : GoingBackFixture
         using var meter = new RecallMeter(Meter.Factory);
         Backend.Answer = Refused;
         Assert.That(await Recall(request, inward.Id), Is.EqualTo(NotCovered));
-        Assert.That((await InStore(inward)).ReturnDebits.Single().State, Is.EqualTo("refused"));
+        var debit = (await InStore(inward)).ReturnDebits.Single();
+        Assert.That((debit.State, debit.RefusalReason), Is.EqualTo(("refused", "insufficientFunds")));
         Backend.Answer = Booked;
 
         Assert.That(await Recall(request, inward.Id), Is.EqualTo(NotCovered));
@@ -104,6 +105,46 @@ public sealed class RecallTests : GoingBackFixture
 
         Assert.That(Backend.Asked, Has.Count.EqualTo(1));
         Assert.That(meter.Counted, Is.EqualTo(new[] { (1L, "notCovered") }));
+    }
+
+    [TestCaseSource(nameof(TheFourReasons))]
+    public async Task What_the_backend_refuses_for_another_reason_is_refused_with_the_reason_for_good(RefusalReason reason, string word, string code)
+    {
+        var inward = await Arrives();
+        var request = NewRequest();
+        using var meter = new RecallMeter(Meter.Factory);
+        Backend.Answer = new BookingAnswer.Refused(reason);
+
+        Assert.That(await Recall(request, inward.Id), Is.EqualTo(new RecallOutcome.Refused(word)));
+
+        var debit = (await InStore(inward)).ReturnDebits.Single();
+        Assert.That((debit.State, debit.RefusalReason), Is.EqualTo(("refused", word)));
+        Backend.Answer = Booked;
+        Assert.That(await Recall(request, inward.Id), Is.EqualTo(new RecallOutcome.Refused(word)));
+        Assert.That(Backend.Asked, Has.Count.EqualTo(1));
+        Assert.That(meter.Counted, Is.EqualTo(new[] { (1L, "refused") }));
+        Assert.That(
+            Log.Entries.Where(entry => entry.Level == LogLevel.Information).Select(entry => entry.Message),
+            Has.One.EqualTo($"The recall of the inward payment {inward.Id} is refused with {word}, written by request."));
+
+        // The inward payment is free: the customer may still send it back.
+        var instruction = ReturnFor(inward);
+        Assert.That(await SendBack(instruction, inward), Is.EqualTo(Accepted(await PaymentIdOf(instruction))));
+    }
+
+    [Test]
+    public async Task A_return_debit_that_was_refused_before_there_were_reasons_was_not_covered()
+    {
+        var inward = await Arrives();
+        var request = NewRequest();
+        Backend.Answer = OutOfReach;
+        Assert.That(await Recall(request, inward.Id), Is.EqualTo(LaterRecall));
+        Assert.That(await Statements.ErrorOf(Store, $"UPDATE payments.ReturnDebit SET State = N'refused' WHERE InwardPaymentId = N'{inward.Id}'"), Is.Null);
+        Backend.Answer = Booked;
+
+        Assert.That(await Recall(request, inward.Id), Is.EqualTo(NotCovered));
+
+        Assert.That(Backend.Asked, Has.Count.EqualTo(1));
     }
 
     // ---- The noes ----

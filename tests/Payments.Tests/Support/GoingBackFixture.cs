@@ -21,6 +21,15 @@ public abstract class GoingBackFixture : ClearingFixture
     protected static readonly BookingAnswer Booked = new BookingAnswer.Booked();
     protected static readonly BookingAnswer Refused = new BookingAnswer.Refused(RefusalReason.InsufficientFunds);
 
+    /// <summary>The four reasons of CH10: every reason of a refusal but the lack of money, each with its word and its code.</summary>
+    protected static readonly object[] TheFourReasons =
+    [
+        new object[] { RefusalReason.AccountClosed, "accountClosed", "AC04" },
+        new object[] { RefusalReason.AccountBlocked, "accountBlocked", "AC06" },
+        new object[] { RefusalReason.UnknownAccount, "unknownAccount", "AC01" },
+        new object[] { RefusalReason.CurrencyDiffers, "currencyDiffers", "AM03" },
+    ];
+
     /// <summary>
     /// Injects an inward payment, whose credit a settled window has booked. The test writes that itself: a tick of clearing
     /// would take the payments of every test on the shared database.

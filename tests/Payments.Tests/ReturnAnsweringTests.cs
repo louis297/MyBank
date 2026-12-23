@@ -9,7 +9,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Payments.Tests;
 
-/// <summary>CH6 R14 to R17, and R20 for the answer: the debit of a return instruction, its answer, and a stop after each step.</summary>
+/// <summary>CH6 R14 to R17, and R20 for the answer, and CH10 R11: the debit of a return instruction, its answer, and a stop after each step.</summary>
 public sealed class ReturnAnsweringTests : GoingBackFixture
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
@@ -94,6 +94,7 @@ public sealed class ReturnAnsweringTests : GoingBackFixture
         var kept = await InStore(first);
         Assert.That(rejected, Is.EqualTo(Rejected(kept!.Record.PaymentId, "AM04")));
         Assert.That((kept.States.Single().State, kept.ReturnDebits.Single().State), Is.EqualTo(("rejected", "refused")));
+        Assert.That(kept.ReturnDebits.Single().RefusalReason, Is.EqualTo("insufficientFunds"));
         Backend.Answer = Booked;
 
         Assert.That(await SendBack(first, inward), Is.EqualTo(rejected));
@@ -101,6 +102,22 @@ public sealed class ReturnAnsweringTests : GoingBackFixture
         Assert.That(await SendBack(second, inward), Is.EqualTo(Accepted(await PaymentIdOf(second))));
 
         Assert.That((await InStore(inward)).ReturnDebits.Select(row => row.State), Is.EquivalentTo(new[] { "refused", "booked" }));
+    }
+
+    [TestCaseSource(nameof(TheFourReasons))]
+    public async Task A_refusal_for_another_reason_is_kept_with_the_return_debit_and_leaves_the_inward_payment_free(RefusalReason reason, string word, string code)
+    {
+        var inward = await Arrives();
+        var (first, second) = (ReturnFor(inward), ReturnFor(inward));
+        Backend.Answer = new BookingAnswer.Refused(reason);
+
+        Assert.That(await SendBack(first, inward), Is.EqualTo(Rejected(await PaymentIdOf(first), code)));
+
+        var kept = (await InStore(first))!.ReturnDebits.Single();
+        Assert.That((kept.State, kept.RefusalReason), Is.EqualTo(("refused", word)));
+        Backend.Answer = Booked;
+        Assert.That(await SendBack(second, inward), Is.EqualTo(Accepted(await PaymentIdOf(second))));
+        Assert.That((await InStore(second))!.ReturnDebits.Select(row => (row.State, row.RefusalReason)), Is.EqualTo(new[] { ("booked", (string?)null) }));
     }
 
     [Test]

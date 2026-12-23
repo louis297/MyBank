@@ -164,8 +164,11 @@ public sealed class OperatorRouteTests : GoingBackFixture
     [Test]
     public async Task A_recall_that_is_not_booked_is_a_result_that_says_why()
     {
-        var (uncovered, sentBack, waiting) = (await Arrives(), await Arrives(), await Injected());
+        var (uncovered, closed, sentBack, waiting) = (await Arrives(), await Arrives(), await Arrives(), await Injected());
         await SendBack(ReturnFor(sentBack), sentBack);
+        Backend.Answer = new BookingAnswer.Refused(RefusalReason.AccountClosed);
+        Assert.That(await SayRecalled("c-0", closed.Id), Is.EqualTo((HttpStatusCode.OK, """{"outcome":"refused","reason":"accountClosed"}""")));
+        Assert.That(await SayRecalled("c-0", closed.Id), Is.EqualTo((HttpStatusCode.OK, """{"outcome":"refused","reason":"accountClosed"}""")));
         Backend.Answer = Refused;
 
         Assert.That(await SayRecalled("c-1", uncovered.Id), Is.EqualTo((HttpStatusCode.OK, """{"outcome":"notCovered"}""")));

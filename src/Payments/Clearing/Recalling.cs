@@ -22,6 +22,12 @@ public abstract record RecallOutcome
     /// <summary>The account did not hold the money, and nothing was booked. For good.</summary>
     public sealed record NotCovered : RecallOutcome;
 
+    /// <summary>
+    /// The backend refused the debit for another reason than lack of money, and nothing was booked (CH10 R12). For good. The
+    /// reason is in the port's words.
+    /// </summary>
+    public sealed record Refused(string Reason) : RecallOutcome;
+
     /// <summary>No inward payment has the id.</summary>
     public sealed record UnknownInwardPayment : RecallOutcome;
 
