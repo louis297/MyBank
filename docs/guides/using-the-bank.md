@@ -47,6 +47,10 @@ curl -i -H "Authorization: Bearer $secret" "http://localhost:14410/v1/accounts/9
 
 A page holds `entries`, at most `limit` of them and never more than 100; `cursor`, to send with the next request as `?cursor=`; `hasMore`; `statementBalance`, the balance as at the cursor; and `checkedDateTime`, when the bank last compared the feed with its backend and found them equal. At the end of the feed a page is empty and has the same cursor. The feed is served from the bank's own store, so it goes on while the backend is stopped. An account that the credential may not use, or that has no feed, answers `404` `unknownAccount`, and does not say which. A stopped feed gives the entries it had, and `503` `feedStopped` at its end.
 
+Each feed has a pace of its own, so one account for which the backend is slow holds up no other. While a feed's run of intake has not ended, every tick passes that feed over, and `bank-worker` logs one entry at level `Warning` with the account number, and since when the run goes on or waits. A feed that is passed over is late, and not stopped.
+
+`bank-worker` logs a feed that is stopped once at level `Error`, with the account number and the reason, and at level `Warning` at each run after that. A `bank-worker` that starts knows of no stop yet, and so it logs every feed that is stopped, and a business date at which the bank is held, once more at level `Error`. After a start such an entry may be of a stop that is not new: `/operator/channels/feeds` says since when a feed is stopped.
+
 ## End-of-day statements
 
 `GET /v1/accounts/{accountNumber}/statements/{statementDate}` gives the statement of an account for one business date, as one XML document: ISO 20022's `camt.053.001.08`.
