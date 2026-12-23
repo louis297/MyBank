@@ -13,6 +13,7 @@ related:
   - docs/features/ch4-payment-instructions.md
   - docs/features/ch5-simulated-clearing.md
   - docs/features/ch6-return-of-an-inward-payment-and-recalls.md
+  - docs/features/ch7-credentials-and-what-the-bank-reports.md
 ---
 
 # The outward contract
@@ -25,7 +26,7 @@ The rules for the form of the contract are in [ADR 0006](../adr/0006-form-of-the
 
 | Major version | Folder | Described | Landed |
 |---|---|---|---|
-| 1 | [v1/](v1/) | `0.5.0` | `0.5.0` |
+| 1 | [v1/](v1/) | `0.6.0` | `0.5.0` |
 
 - **Described** is the version that the contract description has. It moves when a spec makes a contract change, and may be ahead of the code while that spec's item is being built.
 - **Landed** is the version that the bank serves, and that every response carries in the header `MyBank-Contract-Version`. It moves in the last commit of the item that built it. "none" means that the bank does not serve this major version yet.

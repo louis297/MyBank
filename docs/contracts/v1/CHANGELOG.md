@@ -11,11 +11,22 @@ related:
   - docs/features/ch4-payment-instructions.md
   - docs/features/ch5-simulated-clearing.md
   - docs/features/ch6-return-of-an-inward-payment-and-recalls.md
+  - docs/features/ch7-credentials-and-what-the-bank-reports.md
 ---
 
 # Changelog of the outward contract, major version 1
 
 One entry for each version, newest first. Each names the roadmap item that brought it. Below `1.0.0` any version may break a client.
+
+## 0.6.0
+
+Brought by [CH7](../../features/ch7-credentials-and-what-the-bank-reports.md). Credentials: how a client presents one, in place of the stand-in. No route and no field.
+
+- The security scheme is `credential`, in place of `standIn`. A client still sends a secret in the header `Authorization`, with the scheme `Bearer`.
+- The secret is now one that the bank issues to a corporate customer, once, outside the contract. It is a string of at most 200 characters, each a letter, a digit, or one of `-`, `.`, `_` and `~`, and a client never parses or builds one. A secret of the stand-in is no longer taken.
+- The rules of a credential, in the description's introduction, under "Credentials": it does not expire, and is good until the bank withdraws it; a withdrawn credential gets `unauthenticated`, as one that was never issued does; a corporate customer may have a second credential, which replaces the first, and both are good until the first is withdrawn; and another credential of the same corporate customer changes nothing that a client holds: a cursor, an entry id, a payment id and the answer to an instruction id stay as they are.
+- `unauthenticated` says that the cases look the same.
+- No change to the routes and the shapes that `0.5.0` described.
 
 ## 0.5.0
 
