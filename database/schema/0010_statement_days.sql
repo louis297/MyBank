@@ -23,3 +23,5 @@ CREATE TABLE channels.StatementDay
 ALTER TABLE channels.Feed ADD NextStatementDate date NULL;
 
 ALTER TABLE channels.BackendBalanceCheck ADD BusinessDate date NULL;
+
+DENY UPDATE, DELETE ON channels.StatementDay TO channels_module;
