@@ -115,6 +115,18 @@ public sealed class BankWorkerTests
         Assert.That(await Feeds.StatementDates(database, count: 0), Is.Empty);
     }
 
+    [Test]
+    public async Task Bank_worker_serves_no_statement_route()
+    {
+        await using var database = await TestRun.FreshDatabase();
+        await using var process = HostProcess.Start("bank-worker", HostProcess.FreeLoopbackPort(), Variables.Of(database));
+        Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
+
+        using var response = await process.Client.GetAsync("/v1/accounts/99-0001-0000002-000/statements/2026-12-06");
+
+        Assert.That((response.StatusCode, await response.Content.ReadAsStringAsync()), Is.EqualTo((HttpStatusCode.NotFound, "")));
+    }
+
     private static string Nowhere(string login) => new SqlConnectionStringBuilder
     {
         DataSource = "nowhere.invalid",

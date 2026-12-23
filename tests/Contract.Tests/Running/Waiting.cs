@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 
 namespace MyBank.Contract.Tests;
 
@@ -30,6 +31,38 @@ public static class Waiting
 
             await Task.Delay(Pause);
         }
+    }
+
+    /// <summary>
+    /// Asks for the statement of a date, with a short pause between two requests, until the test finds what it waits for, and
+    /// gives back what the last request got (CH8 R34).
+    /// </summary>
+    public static async Task<Stated> AskStatementUntil(this ReferenceConsumer consumer, string date, Func<Stated, bool> there)
+    {
+        var clock = Stopwatch.StartNew();
+        while (true)
+        {
+            var stated = await consumer.AskStatement(date);
+            if (there(stated))
+            {
+                return stated;
+            }
+
+            if (clock.Elapsed >= Limit)
+            {
+                throw new TimeoutException($"{consumer.Account}: what the test waits for did not come for {date} in {Limit.TotalSeconds} seconds. The last request got {stated}");
+            }
+
+            await Task.Delay(Pause);
+        }
+    }
+
+    /// <summary>The statement of a date that has ended, once it is there. An error of the client's own ends the wait: no waiting changes it.</summary>
+    public static async Task<Stated> StatementOnceThere(this ReferenceConsumer consumer, string date)
+    {
+        var stated = await consumer.AskStatementUntil(date, got => got.Statement is not null || got.Status is >= HttpStatusCode.BadRequest and < HttpStatusCode.InternalServerError);
+        Assert.That(stated.Statement, Is.Not.Null, $"{consumer.Account}, {date}: {stated}");
+        return stated;
     }
 
     /// <summary>
