@@ -23,6 +23,8 @@ The contract tests, which check the files of [`docs/contracts/`](docs/contracts/
 dotnet test tests/Contract.Tests
 ```
 
+One of them compares two descriptions of the contract: `docs/contracts/v1/openapi.yaml`, which a change to the contract edits, and `docs/contracts/v1/openapi.landed.yaml`, which describes what the bank serves now. It writes out every change that would break a client, such as a route or a field that is gone. Below `1.0.0` such a change only needs a new version; from `1.0.0` on it fails the test. The landed description is never edited by hand: the commit that moves "Landed" copies `openapi.yaml` over it.
+
 They start `bank-api` and `bank-worker` as processes, on a test database, with a Fineract stand-in in the test's own process as their backend. They set the bank up through operator routes, and pull every feed with the reference consumer, a client that keeps the contract's rules to the letter.
 
 Each end-of-day statement in the tests is held to the schema that ISO 20022 publishes for `camt.053.001.08`. The file is in [`tests/Testing/Iso20022/`](tests/Testing/Iso20022), unchanged. Only the tests read it: the bank writes its document by hand.
@@ -113,11 +115,11 @@ The local run uses ports from the range `14400` to `14499`, and nothing else; a 
 
 **The dashboard** is at <http://localhost:14400>. To sign in, open the link with a token that the AppHost prints when it starts (`aspire ps` prints it again). Each host answers `GET /alive` and `GET /health` at its port.
 
-**Health.** `GET /health` gives each check as `healthy`, `degraded` or `unhealthy`: the three database checks; `channels:feeds`, which is `degraded` for as long as a feed is stopped; `channels:backend`, when the bank has a backend (see below); and `payments:waiting`, which is `degraded` while a payment instruction, a return instruction, a recall or a credit of clearing has waited longer than five minutes for the backend. None of them names an account. A stopped feed is the feed of one account whose activity the bank could not take in, or whose balance differs from the backend's; the host still does its work for every other account, so `degraded` answers `200`. Only `unhealthy` answers `503`. Why a feed stopped is in the host's log, at level `Error`, and in the counter `mybank.channels.feed.stops`.
+**Health.** `GET /health` gives each check as `healthy`, `degraded` or `unhealthy`: the three database checks; `channels:feeds`, which is `degraded` for as long as a feed is stopped, or the bank is held at a business date (see "A business date that jumps" below); `channels:backend`, when the bank has a backend (see below); and `payments:waiting`, which is `degraded` while a payment instruction, a return instruction, a recall or a credit of clearing has waited longer than five minutes for the backend. None of them names an account; the operator routes that do are under "Operator routes" below. A stopped feed is the feed of one account whose activity the bank could not take in, or whose balance differs from the backend's; the host still does its work for every other account, so `degraded` answers `200`. Only `unhealthy` answers `503`. Why a feed stopped is in the host's log, at level `Error`, and in the counter `mybank.channels.feed.stops`.
 
 | Check | Its fields |
 |---|---|
-| `channels:feeds` | `feeds`, `stopped` and `unchecked`: how many feeds there are, how many are stopped, and how many were never compared with the backend and found equal. `oldestCheckedDateTime`: the earliest of the feeds' last checks that agreed. A feed that is far behind shows here before anything stops. |
+| `channels:feeds` | `feeds`, `stopped` and `unchecked`: how many feeds there are, how many are stopped, and how many were never compared with the backend and found equal. A withdrawn feed is in none of the three. `oldestCheckedDateTime`: the earliest of the feeds' last checks that agreed. A feed that is far behind shows here before anything stops. `heldBusinessDate`: the business date at which the bank is held, while it is. |
 | `channels:backend` | `businessDate` and `answeredDateTime`: what the backend last answered this host, and when. `unreachableSinceDateTime`: since when it has not answered, while it does not. |
 | `payments:waiting` | `instructions`, `recalls` and `clearingBookings`: how many of each wait too long. `waitingSinceDateTime`: since when the oldest of them waits. |
 
@@ -138,6 +140,14 @@ While one of the two has no value, Aspire shows it as `ValueMissing`. The databa
 
 Each host then has one more check in `/health`, `channels:backend`, with Fineract's business date in the field `businessDate`. A host asks for the date once a minute. The check is `healthy` when the last question was answered. It is `degraded`, with the last date the host was given, when it was not, and until the first one has ended. `/health` answers `200` either way: a Fineract that is stopped stops no feed, and intake goes on where it was once Fineract is back. The host's log says when the date moves and when Fineract stops answering, and the gauge `mybank.channels.backend.business_date` holds the date as a number, such as `20261206`.
 
+**A business date that jumps.** Fineract's business date moves on by a day at a time, and each date that passes ends for good: its statements never change. So the bank does not follow a date that moves on by more than five days at once. It is held there: `/health` of both hosts shows `channels:feeds` as `degraded`, with the date in `heldBusinessDate`, and `bank-worker` logs one entry at level `Error`. Entries are still taken in and served, and no statement is made:
+
+```json
+{ "name": "channels:feeds", "status": "degraded", "feeds": "2", "stopped": "0", "unchecked": "0", "oldestCheckedDateTime": "2026-12-23T01:02:03Z", "heldBusinessDate": "2027-01-01" }
+```
+
+When the date is wrong, put it right in the backend, and the bank goes on by itself. When it is right, an operator confirms it, with a request under "Confirm a business date that jumped" in [`docs/operator-routes.md`](docs/operator-routes.md), and the statements of every date before it are made. In the local run this happens when `advance` was used six times or more since the bank last asked for the date, for example while it was stopped. The limit is the setting `Channels__Intake__BusinessDateJumpLimit` (below).
+
 **One legacy bank, one database.** What the bank has stored of a feed names Fineract's own ids, and no two builds of the legacy bank have the same. After a `rebuild`, `restore` or `remove` of the legacy bank, start the AppHost with `--reset --fineract` before the bank runs beside it again. Nothing enforces this: without the reset, feeds stop.
 
 **Once the bank has paid.** From the first payment instruction or return instruction it accepts, the first recall it books, or the first credit that a settlement window books, the bank has written to the legacy bank, which is then no longer the baseline: advance it, and never `book` it again. The two then belong together for good. `--reset` alone makes a bank that knows nothing of the bookings that Fineract holds, and it stops the feed of each account that has one. So put the legacy bank back first, with `restore` or `rebuild`, and then start the AppHost with `--reset --fineract`.
@@ -148,10 +158,15 @@ Each host then has one more check in `/health`, `channels:backend`, with Finerac
 
 1. Make a corporate customer, under an id that the operator makes up, in lower case. For the local run it is `local`.
 2. Start a feed for the account.
-3. Give the account to the corporate customer. This cannot be taken back.
+3. Give the account to the corporate customer. No other can have it at the same time.
 4. Issue a credential to the corporate customer. The answer holds its `secret`, and is the only time that the bank gives it: the bank keeps a hash. The AppHost makes no credential, so the local run needs this step too, and needs it again after each `--reset`.
 
 To replace a credential, issue a second one: a corporate customer may have two. Both are good, and are the same corporate customer, until the first is withdrawn. Nothing that the client holds changes: its cursors, and the answers to its instructions, are as good under the second. A withdrawn credential is refused from the next request on, for good. A secret that was lost cannot be read again: withdraw its credential, and issue another. The trace of a request names the corporate customer and the credential that was presented, by its id, which is no secret. The setting `Channels__StandInCredentials__<name>`, which held the secrets before the bank issued them, is gone: nothing reads it.
+
+**Put right what was done wrongly.** Each is a `curl` request in [`docs/operator-routes.md`](docs/operator-routes.md), with a reason that the bank keeps:
+
+- **A feed that was started wrongly**, in another currency than the account's or for an account that the backend does not have, stops at its first run. Withdraw it, start a feed for the account again, and give the account again. This works for as long as the feed has never agreed with the backend. After that it is for good.
+- **An account of the wrong corporate customer**, or one that is to go to another: end the use, and give the account to the other one, which reads the whole feed from its start. The first is answered `404` `unknownAccount` from its next request on. When it gets the account back, its cursors and the answers to its instructions are good as before.
 
 **The statement feed.** `GET /v1/accounts/{accountNumber}/entries` gives one page of an account's statement feed. Once `bank-worker` has taken the account's activity in, which it does once a minute:
 
@@ -195,7 +210,17 @@ There are two answers, both with the status `200`:
 { "paymentId": "c07e5a9134bd4f6282d1e9f0a3b56c48", "answer": "rejected", "rejectionReason": "AM04" }
 ```
 
-`accepted` means that the account has been debited. Within a minute the feed has the debit, with the instruction id as `endToEndId`, the payee as `counterparty` and the `reference`. `AM04` means that the account did not have the money. An answer is for good: the same request sent again gets the same answer, with the same payment id, and debits nothing more. The same `instructionId` with other content answers `409` `instructionIdReused`.
+`accepted` means that the account has been debited. Within a minute the feed has the debit, with the instruction id as `endToEndId`, the payee as `counterparty` and the `reference`. A rejection says why:
+
+| `rejectionReason` | The account that was to pay |
+|---|---|
+| `AM04` | does not have the money. |
+| `AC04` | is closed. |
+| `AC06` | is blocked. |
+| `AC01` | is not in the bank's books. |
+| `AM03` | is kept in another currency. |
+
+None of them is about the payee. The bank rejects such an instruction once, and does not answer `unavailable` for it. An answer is for good, also when the block is taken off or money comes in: a new instruction needs a new `instructionId`. The same request sent again gets the same answer, with the same payment id, and debits nothing more. The same `instructionId` with other content answers `409` `instructionIdReused`.
 
 `503` `unavailable` is no answer. The instruction may have been recorded, and may have been debited: send the same request again until it is answered. If nobody does, `bank-worker` brings the instruction to its answer itself, a minute later or once Fineract is back. A `bank-api` with no backend answers `unavailable` to every instruction, and records none.
 
@@ -209,7 +234,7 @@ curl -i -X POST "http://localhost:14410/v1/accounts/99-0001-0000002-000/return-i
   -d '{"instructionId": "'"$return_instruction"'", "returnOf": "'"$entry"'"}'
 ```
 
-It is answered as a payment instruction is, and is as safe to send again. `accepted` means that the account has been debited for the whole amount. Within a minute the feed has the debit, with the instruction id as `endToEndId`, the payer as `counterparty`, the credit entry in `returnOf`, and the `returnReason` `MS02`. An inward payment goes back in whole, and once. A rejection has one of three reasons: `AG09` when `returnOf` names no inward payment of this account, `FF12` when the payment has gone back already, and `AM04` when the account does not hold the money. The two kinds of instruction share their instruction ids: an id that was used for one kind answers `409` `instructionIdReused` for the other.
+It is answered as a payment instruction is, and is as safe to send again. `accepted` means that the account has been debited for the whole amount. Within a minute the feed has the debit, with the instruction id as `endToEndId`, the payer as `counterparty`, the credit entry in `returnOf`, and the `returnReason` `MS02`. An inward payment goes back in whole, and once. A rejection has one of the five reasons above, or one of two more: `AG09` when `returnOf` names no inward payment of this account, and `FF12` when the payment has gone back already. After one of the five the payment has not gone back, and a new return instruction may send it. The two kinds of instruction share their instruction ids: an id that was used for one kind answers `409` `instructionIdReused` for the other.
 
 **Simulated clearing.** No other bank is behind this one, so an operator stands for them all. Money arrives when the operator injects an inward payment, and an outward payment comes back when the operator says so. Neither moves at once: both wait for a settlement window, which happens when the operator asks for one and at no other time. Nothing arrives before a window. `bank-worker` carries a window out within about ten seconds: it sends on every payment that was accepted by then, and books the credits that were waiting. Within a minute the credits are in the feed.
 
@@ -237,7 +262,9 @@ curl -i -X POST http://127.0.0.1:14412/operator/payments/settlement-windows \
 curl -i http://127.0.0.1:14412/operator/payments/settlement-windows/1 -H "Authorization: Bearer $operator_secret"
 ```
 
-A window is `requested`, then `settling`, and `settled` once every credit of its batch is booked. While Fineract is stopped a window stays `settling`, and `bank-worker` goes on with it once Fineract is back. A payment can come back once, and only after a window has sent it: before that the second request answers `notSent`. Its credit names the debit entry in `returnOf`, and has the `returnReason`.
+A window is `requested`, then `settling`, and `settled` once every credit of its batch has ended, booked or refused. While Fineract is stopped a window stays `settling`, and `bank-worker` goes on with it once Fineract is back. A payment can come back once, and only after a window has sent it: before that the second request answers `notSent`. Its credit names the debit entry in `returnOf`, and has the `returnReason`.
+
+**Refused credits.** Fineract may refuse a credit: the account is closed, blocked, unknown to it, or in another currency. Such a credit ends as refused, for good. No entry ever comes for it, the read of the window counts it in `bookingsRefused`, and `bank-worker` logs it at level `Error`. An operator reads the refused credits, with the reason of each, at `/operator/payments/refused-credits`. When one is the credit of an outward payment that came back, the bank still holds the customer's money, and the read gives the sum. The work that still waits for Fineract, with what Fineract last said of each booking, is at `/operator/payments/waiting-work`.
 
 **Recalls.** The payer's bank may ask for an inward payment back. The operator stands for that bank too, and recalls the payment by the `inwardPaymentId` that its injection was answered with:
 
@@ -247,13 +274,13 @@ curl -i -X POST http://127.0.0.1:14412/operator/payments/recalls \
   -d '{"requestId": "recall-1", "inwardPaymentId": "7c1e9a4b2d6f4c08b5a3e1f09d8c7b6a"}'
 ```
 
-The bank does not ask its customer, only whether the account holds the money. `recalled` means that the account has been debited: within a minute the feed has the debit, with the credit entry in `returnOf`, the `returnReason` `FOCR`, and no `endToEndId`. `notCovered` means that the account does not hold the money, and that nothing was booked. Either is for good, and the same request sent again is told the same. The other answers record nothing: `notArrived` before a window has booked the payment, `alreadyReturned` when the customer has sent it back, `alreadyRecalled` when another request recalled it, and `unknownInwardPayment`. `503` `unavailable` is no outcome: send the same request again, or leave it to `bank-worker`, which brings the recall to its outcome as it does an instruction.
+The bank does not ask its customer, only whether the account holds the money. `recalled` means that the account has been debited: within a minute the feed has the debit, with the credit entry in `returnOf`, the `returnReason` `FOCR`, and no `endToEndId`. `notCovered` means that the account does not hold the money, and `refused` that Fineract does not make the debit for another reason, which the answer gives; in both nothing was booked. Each of the three is for good, and the same request sent again is told the same. The other answers record nothing: `notArrived` before a window has booked the payment, `alreadyReturned` when the customer has sent it back, `alreadyRecalled` when another request recalled it, and `unknownInwardPayment`. `503` `unavailable` is no outcome: send the same request again, or leave it to `bank-worker`, which brings the recall to its outcome as it does an instruction.
 
 Neither a return instruction nor a recall waits for a settlement window: each is a debit, and is booked when it is asked for.
 
 A `bank-worker` with no backend carries no window out: a window that is asked for stays `requested` until a `bank-worker` with a backend runs. `bank-api` takes the three requests with or without a backend. A recall needs one.
 
-**Operator routes.** What an operator can do, such as start a feed, is listed in [`docs/operator-routes.md`](docs/operator-routes.md), each with a `curl` request to copy. `bank-api` serves operator routes at its operator listener, `http://127.0.0.1:14412`, and nowhere else: at `14410` an operator path answers `404`, and at `14412` a path of the outward contract does. Every operator route needs an operator credential: the AppHost gives `bank-api` one, named `local`, whose secret it makes on the first start and keeps with the local passwords (below). It opens no route of the outward contract, and the credential of a corporate customer opens no operator route:
+**Operator routes.** What an operator can do, such as start a feed or read why one is stopped, is listed in [`docs/operator-routes.md`](docs/operator-routes.md), each with a `curl` request to copy. `bank-api` serves operator routes at its operator listener, `http://127.0.0.1:14412`, and nowhere else: at `14410` an operator path answers `404`, and at `14412` a path of the outward contract does. Every operator route needs an operator credential: the AppHost gives `bank-api` one, named `local`, whose secret it makes on the first start and keeps with the local passwords (below). It opens no route of the outward contract, and the credential of a corporate customer opens no operator route:
 
 ```sh
 operator_secret="$(aspire secret get Parameters:operator-credential-local --apphost src/AppHost | tail -n 1)"
@@ -289,6 +316,7 @@ A host starts from its configuration alone: environment variables, command-line 
 | `Operator__Credentials__<name>` (`bank-api` only) | The secret of the operator credential named `<name>`, which is the operator's name: 32 to 128 letters, digits, `-`, `.`, `_` or `~`. A name is 1 to 35 letters, digits or hyphens. With an operator listener and none, `bank-api` starts, logs a warning, and answers every operator route with `401`. |
 | `Channels__Intake__Interval` (`bank-worker` only, optional) | The wait between two ticks of intake, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. Without it, one minute. |
 | `Channels__Intake__MaxConcurrentRuns` (`bank-worker` only, optional) | How many runs of intake go on at once, a whole number from 1 to 32. Without it, 4. |
+| `Channels__Intake__BusinessDateJumpLimit` (`bank-worker` only, optional) | By how many days the backend's business date may move on at once before the bank is held and an operator has to confirm the date, a whole number from 1 to 366. Without it, 5. |
 | `Payments__Completion__Interval` (`bank-worker` only, optional) | The wait between two ticks of completion, which brings a payment instruction or a return instruction that has no answer yet to one, and a recall to its outcome, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. Each is taken up no sooner than one such wait after it was recorded. Without it, one minute. |
 | `Payments__Clearing__Interval` (`bank-worker` only, optional) | The wait between two ticks of clearing, which carries out the settlement windows that an operator asked for, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. Without it, 10 seconds. |
 | `Payments__Waiting__Limit` (optional) | How long a payment instruction, a return instruction, a recall or a credit of clearing may wait for the backend before `payments:waiting` counts it, as `hh:mm:ss`, from `00:00:01` to `1.00:00:00`, which is one day. Without it, five minutes. |
