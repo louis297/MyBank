@@ -3,7 +3,7 @@ title: "CH6: Return of an inward payment, and recalls"
 status: accepted
 language: en
 created: 2026-12-23
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - docs/README.md
   - docs/glossary.md
@@ -28,6 +28,7 @@ related:
   - docs/features/ch9-the-fineract-adapter-reading.md
   - docs/features/ch7-credentials-and-what-the-bank-reports.md
   - docs/features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md
+  - docs/features/ch11-work-that-holds-up-other-work-and-small-corrections.md
 ---
 
 # CH6: Return of an inward payment, and recalls
@@ -191,7 +192,7 @@ A return instruction that stops (R17). "The next" is a request with the same ins
 | R24 | **Asking the backend, and the outcome.** After the transaction of R23 has committed, the use case takes the recall lock: an exclusive application lock (`sp_getapplock`) named for the inward payment id, owned by the session, without waiting, as CH4 R20 has the instruction lock. When the lock is not free it gives "try again later". Under the lock: (1) it reads the state of the recall's return debit, and when that is not `asking` it gives the outcome that the state says. (2) It asks the port to book a debit on the account and for the amount of the inward payment, under the booking reference of the recall, with no transaction open. (3) When the port answers **booked**, one transaction moves the return debit to `booked`, and the outcome is **recalled**. When it answers **refused**, one transaction moves the return debit to `refused`, with the port's reason, and the outcome is **not covered** for lack of money and **refused**, with the reason, for any other ([CH10](ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R12): the bank has answered the recall, for good, and has booked nothing. When it answers **try again later**, the return debit stays `asking`, one entry of level `Warning` is logged, from CH10 on what the port said is kept ([CH10](ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R16), and the use case gives "try again later". (4) It releases the lock. The outcome is written before it is given. Once a recall has an outcome, nothing asks a backend for its debit again. The outcome is the state of the return debit: the recall itself is written once. | ADR 0005 points 47 and 48; ADR 0003 point 35; ADR 0007 points 23, 28 and 33; CH4 R20 and R21, as the pattern; CH roadmap, section 7, row 25 | Tests |
 | R25 | **A repeat.** A request with the request id and the inward payment id of a recall that is recorded gets the recall's outcome: recalled, not covered, or refused with its reason, however often it is sent. While the recall has no outcome, the repeat goes on from the record, as (1) to (4) of R24 say: it books nothing twice. The same request id with another inward payment id is "request id reused". This is how an operator learns what became of a recall. | ADR 0007 points 29, 31, 32 and 36; CH5 R8 | Tests |
 | R26 | **A stop after each step leaves nothing half done.** The table "A recall that stops" below says what the store and the backend hold after a stop at each place, and what comes next. | CH roadmap, principle 3; ADR 0002 point 38 | Tests |
-| R27 | **Completion takes up a recall.** At a tick, after the instructions of CH4 R24, completion reads the recalls whose return debit is `asking` and has been so for at least one interval of completion, the oldest first and at most 100 of them. For each, one after the other, it does what (1) to (4) of R24 say. A recall that the backend does not answer for is taken up again at the next tick, for as long as it takes. So an inward payment is never left asked for because an operator did not come again. A failure on one recall ends neither the tick nor the host. This adds to CH4 R24. | ADR 0005 point 48; ADR 0001 points 23 and 25; CH4 R24 | Tests |
+| R27 | **Completion takes up a recall.** At a tick, after the instructions of CH4 R24, completion reads the recalls whose return debit is `asking` and has been so for at least one interval of completion, and takes up at most 100 of them. Their order is the time since which the return debit is so, and then the inward payment id. They have a round of their own, as the instructions have ([CH11](ch11-work-that-holds-up-other-work-and-small-corrections.md) R8). For each, one after the other, it does what (1) to (4) of R24 say. A recall that the backend does not answer for is taken up again in each round, for as long as it takes. So an inward payment is never left asked for because an operator did not come again. A failure on one recall ends neither the tick nor the host. This adds to CH4 R24. | ADR 0005 point 48; ADR 0001 points 23 and 25; CH4 R24 | Tests |
 | R28 | **What is logged and counted.** One entry of level `Information` when a recall is recorded, with the inward payment id and the operator's name, and one when its outcome is written, with the inward payment id, the outcome, and whether a request or completion wrote it. The meter `MyBank.Payments` has one counter more, `mybank.payments.recalls.answered`, which goes up by 1 with each outcome that is written, with the outcome, `recalled`, `notCovered` or `refused`, as its attribute. No log entry holds a payer's name, a payer's account or a reference. | CH4 R25; CH5 R23; ADR 0007 point 39 | Tests |
 
 A recall that stops (R26). "The next" is a request with the same request id, or completion, whichever comes first. "Another" is a return instruction for the entry of the same inward payment.
@@ -268,7 +269,7 @@ What these rules do not see:
 - **An inward payment for an account with no feed.** No client can name its entry. A recall of it is carried out, and no entry is made until a feed is started (CH2 R27).
 - **How long an inward payment can go back.** For as long as the bank exists. A real clearing has a time limit.
 - **Where the money goes.** A return debit is a debit of the account, and the other side is the settlement account of the backend (CH5 R19). Nothing delivers the money to a payer: the payer is at a bank that an operator stands for.
-- **A hundred recalls that are never answered.** A tick of completion takes the 100 that wait longest (R27), as it does for instructions.
+- **A tick that is long.** A hundred recalls that are never answered keep no later one from being taken up ([CH11](ch11-work-that-holds-up-other-work-and-small-corrections.md) R8). A tick that asks for 100 in vain is as long as for instructions (CH4, "What these rules do not see").
 - **What a client does with a rejection.** That a consumer maps `AG09` to a reason of its own, and takes a code it does not know as "refused", is its own to keep.
 - **Whether an ISO code is the right one for a case.** That each exists was read in one copy ("What was found while this spec was written"). The name of `FF12` was not found in a second source.
 

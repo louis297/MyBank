@@ -14,5 +14,5 @@ public static class Round
     /// <param name="after">The work that stands after the place, in its order. With no place, all of it does.</param>
     /// <param name="upToThePlace">The work from the start of the order up to the place, the place included, in its order.</param>
     /// <param name="most">How many a tick takes up at most.</param>
-    public static IReadOnlyList<T> Of<T>(IEnumerable<T> after, IEnumerable<T> upToThePlace, int most) => throw new NotImplementedException();
+    public static IReadOnlyList<T> Of<T>(IEnumerable<T> after, IEnumerable<T> upToThePlace, int most) => [.. after.Concat(upToThePlace).Distinct().Take(most)];
 }

@@ -7,7 +7,7 @@ namespace MyBank.Payments.Tests;
 
 /// <summary>
 /// CH11 R7, R8 and R10: completion goes on at each tick where the one before it ended, and round again, in a small host of the
-/// test's, each on a fresh database. What waits is named by its booking reference, and is recorded a millisecond after the one before it.
+/// test's, each on a fresh database. What waits is named by its booking reference, and is recorded a millisecond after the one before it when a test says nothing else.
 /// </summary>
 public sealed class CompletionRoundTests : GoingBackFixture
 {
@@ -88,6 +88,18 @@ public sealed class CompletionRoundTests : GoingBackFixture
     }
 
     [Test]
+    public async Task Of_those_that_wait_since_the_same_time_the_payment_id_decides()
+    {
+        await Waiting(Kind.Instructions, 150, apart: TimeSpan.Zero);
+        var all = (await InStore()).OrderBy(kept => kept.Record.PaymentId, StringComparer.Ordinal).Select(kept => kept.Bookings.Single().BookingReference).ToList();
+        Time.Advance(Interval);
+
+        await using var host = await PaymentsHost.StartCompletion(Store, Backend, Time);
+        Assert.That(await AskedInTick(host, 1), Is.EqualTo(all[..100]));
+        Assert.That(await AskedInTick(host, 2), Is.EqualTo(all[100..].Concat(all[..50])));
+    }
+
+    [Test]
     public async Task One_that_has_not_waited_for_an_interval_is_not_asked_for_wherever_the_place_is()
     {
         var old = await Waiting(Kind.Instructions, 3);
@@ -134,7 +146,7 @@ public sealed class CompletionRoundTests : GoingBackFixture
     }
 
     /// <summary>Records so many that get no answer from the backend. Gives back their booking references, in the order in which they wait.</summary>
-    private async Task<List<string>> Waiting(Kind kind, int count)
+    private async Task<List<string>> Waiting(Kind kind, int count, TimeSpan? apart = null)
     {
         Backend.Answer = OutOfReach;
         var arrived = new List<Arrived>();
@@ -149,7 +161,7 @@ public sealed class CompletionRoundTests : GoingBackFixture
         {
             await (kind == Kind.Recalls ? Recall(NewRequest(), arrived[n].Id) : (Task)Take(Instruction() with { Account = account }));
             references.Add(Backend.Asked[^1].Reference.Text);
-            Time.Advance(TimeSpan.FromMilliseconds(1));
+            Time.Advance(apart ?? TimeSpan.FromMilliseconds(1));
         }
 
         _seen = Backend.Asked.Count;

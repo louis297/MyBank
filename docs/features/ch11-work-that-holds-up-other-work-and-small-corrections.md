@@ -28,6 +28,7 @@ related:
   - docs/features/ch8-the-end-of-day-statement-as-camt-053.md
   - docs/features/ch9-the-fineract-adapter-reading.md
   - docs/features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md
+  - docs/features/ch11-work-that-holds-up-other-work-and-small-corrections.md
 ---
 
 # CH11: Work that holds up other work, and small corrections
@@ -263,7 +264,7 @@ In `Payments.Tests`, for the domain code:
 
 Against a test database, with a canned booking backend that says "try again later" for the references that the test names:
 
-- **A hundred that never end.** With 100 instructions that never get an answer, and 20 that were recorded after them and that the backend books: at the first tick the backend is asked for the 100, and at the second for the 20, which are then `accepted`. At the third it is asked for the 100 again.
+- **A hundred that never end.** With 100 instructions that never get an answer, and 20 that were recorded after them and that the backend books: at the first tick the backend is asked for the 100, and at the second for the 20, which are then `accepted`, and after them for the 1st to the 80th. At the third it is asked for the 100 again, from the 81st on.
 - **The round.** With 250 instructions that never get an answer: the first tick asks for the 1st to the 100th, the second for the 101st to the 200th, the third for the 201st to the 250th and the 1st to the 50th, in that order, and the fourth for the 51st to the 150th. No tick asks for one twice.
 - **Fewer than a hundred.** With 30 that never get an answer: each tick asks for the 30, once each. This is the test of CH4's list "at most 100 a tick" for a small number, and that test still passes: with 120 that the backend books, 100 calls at the first tick and 20 at the next.
 - **Still one interval.** An instruction that has been `received` for less than one interval is not asked for, wherever the place is.
