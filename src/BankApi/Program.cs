@@ -18,6 +18,7 @@ var channels = new HostComposition(
     {
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddChannelsStore(builder.Configuration);
+        builder.Services.AddChannelsCredentials();
         builder.AddChannels();
 
         // CH2 R53 to R56 and CH5 R24: the operator frame, at the operator listener, before the frame of the outward contract.

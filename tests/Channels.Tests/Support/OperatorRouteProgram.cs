@@ -53,6 +53,7 @@ internal sealed class OperatorRouteProgram : IAsyncDisposable
             builder.Services.AddRoutingCore();
             builder.Services.AddSingleton<TimeProvider>(new FakeTimeProvider(Now));
             builder.Services.AddChannelsStore(builder.Configuration);
+            builder.Services.AddChannelsCredentials();
             builder.AddOperatorFrame(OperatorRoutes.Table);
             var app = builder.Build();
             app.MapOperatorFrame();

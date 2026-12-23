@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MyBank.Backends.Port;
 using MyBank.Channels.Backend;
+using MyBank.Channels.Credentials;
 using MyBank.Channels.Customers;
 using MyBank.Channels.Feeds;
 using MyBank.Channels.Frame;
@@ -52,6 +53,15 @@ public static class ChannelsComposition
             timeout: FeedsHealthCheck.Limit));
         return services;
     }
+
+    /// <summary>
+    /// Adds the issuing, the withdrawing and the reading of credentials (CH7 R34), beside <see cref="AddChannelsStore"/>: what
+    /// the routes of <see cref="OperatorRoutes"/> call in bank-api.
+    /// </summary>
+    public static IServiceCollection AddChannelsCredentials(this IServiceCollection services) => services
+        .AddSingleton<CredentialIssuing>()
+        .AddSingleton<CredentialWithdrawing>()
+        .AddSingleton<CredentialReading>();
 
     /// <summary>
     /// Adds intake (CH2 R32 and R49) with the backend the host gives it, or none: bank-worker's scheduled work. The
