@@ -58,10 +58,12 @@ public sealed class RecallTests : GoingBackFixture
         Backend.Before = async (_, _) =>
         {
             seen = await InStore(inward);
+
+            // By the primary key: a read by the inward payment alone goes through every row, and meets the locks of other tests.
             locked = await Statements.ErrorOf(
                 Store,
                 "SELECT d.State FROM payments.ReturnDebit d WITH (XLOCK, NOWAIT) JOIN payments.Recall r WITH (XLOCK, NOWAIT) ON r.InwardPaymentId = d.InwardPaymentId "
-                + $"WHERE d.InwardPaymentId = N'{inward.Id}'");
+                + $"WHERE d.BookingReference = N'{seen.ReturnDebits.Single().BookingReference}'");
         };
 
         await Recall(NewRequest(), inward.Id);
