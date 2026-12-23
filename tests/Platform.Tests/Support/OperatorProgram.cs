@@ -125,8 +125,9 @@ public sealed class OperatorProgram : IAsyncDisposable
     }
 
     /// <summary>
-    /// The made-up routes: GET /operator/test/things, which gives back the operator's name; POST /operator/test/things,
-    /// with a field name, a string that must be there, and count, a whole number that may be left out; GET
+    /// The made-up routes: GET /operator/test/things, which gives back the operator's name; GET /operator/test/things/{thing}, which
+    /// gives back the value of its parameter; POST /operator/test/things, with a field name, a string that must be there, and count, a
+    /// whole number that may be left out; GET
     /// /operator/test/faults, which throws; POST /operator/test/busy, which gives "try again later"; and POST
     /// /operator/test/reused, which gives "request id reused".
     /// </summary>
@@ -136,6 +137,11 @@ public sealed class OperatorProgram : IAsyncDisposable
         {
             called();
             return Task.FromResult<OperatorAnswer>(new OperatorAnswer.Result(new { operatorName = request.OperatorName }));
+        }),
+        new("GET", "/operator/test/things/{thing}", [], (request, _) =>
+        {
+            called();
+            return Task.FromResult<OperatorAnswer>(new OperatorAnswer.Result(new { thing = request.Values["thing"] }));
         }),
         new("POST", "/operator/test/things", [new("name", true, OperatorFieldType.String), new("count", false, OperatorFieldType.WholeNumber)], (_, _) =>
         {
