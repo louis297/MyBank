@@ -2,9 +2,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using MyBank.Backends.Port;
+using MyBank.Backends.Port.Domain;
 using MyBank.Channels.Store;
 using MyBank.Payments;
 using MyBank.Platform;
+using MyBank.Primitives;
 
 namespace MyBank.Channels.Intake;
 
@@ -52,7 +54,10 @@ public sealed class IntakeWorker(
         }
     }
 
-    /// <summary>One run for each feed of the store, at most so many at once. A run that fails ends neither the tick nor the host.</summary>
+    /// <summary>
+    /// One run for each feed of the store, at most so many at once. A run that fails ends neither the tick nor the host. The
+    /// business date is asked for once, before the first run reads any activity, and every run is given it (CH8 R12).
+    /// </summary>
     private async Task Tick(IntakeBackend backend, CancellationToken stoppingToken)
     {
         List<int> feeds;
@@ -67,12 +72,13 @@ public sealed class IntakeWorker(
             return;
         }
 
+        var businessDate = await CurrentBusinessDate(backend.BusinessDate, stoppingToken);
         var options = new ParallelOptions { MaxDegreeOfParallelism = settings.MaxConcurrentRuns, CancellationToken = stoppingToken };
         await Parallel.ForEachAsync(feeds, options, async (feedId, token) =>
         {
             try
             {
-                await new IntakeRun(contexts, backend.Activity, bookings, time, _runLogger, alerts).Run(feedId, businessDate: null, token);
+                await new IntakeRun(contexts, backend.Activity, bookings, time, _runLogger, alerts).Run(feedId, businessDate, token);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
@@ -83,5 +89,33 @@ public sealed class IntakeWorker(
                 _logger.LogError(error, "The run of intake for the feed {FeedId} failed. The next tick runs it again.", feedId);
             }
         });
+    }
+
+    /// <summary>The backend's business date, or null when it gives none now: the runs of the tick then end no date.</summary>
+    private async Task<BusinessDate?> CurrentBusinessDate(IBackendBusinessDate backend, CancellationToken stoppingToken)
+    {
+        BusinessDateAnswer answer;
+        try
+        {
+            answer = await backend.CurrentBusinessDate(stoppingToken);
+        }
+        catch (Exception error) when (!stoppingToken.IsCancellationRequested)
+        {
+            _logger.LogError(error, "The backend failed while intake asked for its business date. No date ends in this tick.");
+            return null;
+        }
+
+        switch (answer)
+        {
+            case BusinessDateAnswer.Found found:
+                return found.Date;
+
+            case BusinessDateAnswer.Unreachable unreachable:
+                _logger.LogWarning("The backend did not give intake its business date: {Reason}. No date ends in this tick.", unreachable.Reason);
+                return null;
+
+            default:
+                throw new InvalidOperationException($"The port gave an answer of the kind {answer.GetType().Name}.");
+        }
     }
 }

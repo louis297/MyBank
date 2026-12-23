@@ -77,7 +77,7 @@ public sealed class IntakeRun(
         var locked = contexts.On(connection);
         try
         {
-            return await RunLocked(locked, feedId, cancellationToken);
+            return await RunLocked(locked, feedId, businessDate, cancellationToken);
         }
         finally
         {
@@ -106,7 +106,7 @@ public sealed class IntakeRun(
         }
     }
 
-    private async Task<RunEnd> RunLocked(ModuleContexts<ChannelsDbContext> held, int feedId, CancellationToken cancellationToken)
+    private async Task<RunEnd> RunLocked(ModuleContexts<ChannelsDbContext> held, int feedId, BusinessDate? businessDate, CancellationToken cancellationToken)
     {
         FeedRecord feed;
         await using (var context = held.Create())
@@ -165,7 +165,7 @@ public sealed class IntakeRun(
                         return RunEnd.PaymentsUnreachable;
                     }
 
-                    var end = Ended(await held.Run((context, token) => TakeIn(context, feedId, position, found.Page, known, token), cancellationToken), account);
+                    var end = Ended(await held.Run((context, token) => TakeIn(context, feedId, position, found.Page, known, businessDate, token), cancellationToken), account);
                     if (end != RunEnd.Done || found.Page.IsLast)
                     {
                         return end;
@@ -256,7 +256,8 @@ public sealed class IntakeRun(
 
     /// <summary>The transaction of one page (R35).</summary>
     private async Task<Step> TakeIn(
-        ChannelsDbContext context, int feedId, IntakePosition? askedAfter, ActivityPage page, IReadOnlyDictionary<BookingReference, KnownBooking> known, CancellationToken cancellationToken)
+        ChannelsDbContext context, int feedId, IntakePosition? askedAfter, ActivityPage page, IReadOnlyDictionary<BookingReference, KnownBooking> known,
+        BusinessDate? businessDate, CancellationToken cancellationToken)
     {
         var feed = await LockedFeed(context, feedId, cancellationToken);
         if (!string.Equals(feed.IntakePosition, askedAfter?.Text, StringComparison.Ordinal))
@@ -289,7 +290,7 @@ public sealed class IntakeRun(
         feed.IntakePosition = page.Position?.Text ?? feed.IntakePosition;
         feed.LastSequenceNumber = taken.LastSequenceNumber;
         feed.LastStatementBalance = taken.LastBalance;
-        var change = page.IsLast ? Check(context, feed, page.Balance!, now) : null;
+        var change = page.IsLast ? Check(context, feed, page.Balance!, businessDate, now) : null;
         await context.SaveChangesAsync(cancellationToken);
         return new Step(RunEnd.Done, change);
     }
@@ -297,8 +298,9 @@ public sealed class IntakeRun(
     /// <summary>
     /// The backend balance check, in the transaction of the last page (R42 to R45). A check that agrees moves the serving
     /// limit, writes its time on the feed (CH3 R26) and starts the feed again. One that differs stops it. A balance in another currency is no comparison.
+    /// The row of either keeps the business date that the run was given (CH8 R13).
     /// </summary>
-    private static StopChange Check(ChannelsDbContext context, FeedRecord feed, Money backendBalance, DateTimeOffset now)
+    private static StopChange Check(ChannelsDbContext context, FeedRecord feed, Money backendBalance, BusinessDate? businessDate, DateTimeOffset now)
     {
         var result = BalanceCheck.Compare(feed.LastStatementBalance, backendBalance);
         if (result == CheckResult.OtherCurrency)
@@ -314,6 +316,7 @@ public sealed class IntakeRun(
             StatementBalance = feed.LastStatementBalance,
             BackendBalance = backendBalance,
             CheckedAt = now,
+            BusinessDate = businessDate,
         });
 
         if (result == CheckResult.Agreed)
