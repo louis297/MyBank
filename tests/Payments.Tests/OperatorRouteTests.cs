@@ -6,13 +6,15 @@ using MyBank.Payments.Tests.Support;
 
 namespace MyBank.Payments.Tests;
 
-/// <summary>CH5 R24 and R25, and CH6 R30: the operator routes of Payments, in the operator frame, each test on a fresh database.</summary>
+/// <summary>CH5 R24 and R25, CH6 R30, and CH10 R40: the operator routes of Payments, in the operator frame, each test on a fresh database.</summary>
 public sealed class OperatorRouteTests : GoingBackFixture
 {
     private const string InwardPayments = "/operator/payments/inward-payments";
     private const string Returns = "/operator/payments/returned-outward-payments";
     private const string Windows = "/operator/payments/settlement-windows";
     private const string Recalls = "/operator/payments/recalls";
+    private const string WaitingWork = "/operator/payments/waiting-work";
+    private const string RefusedCredits = "/operator/payments/refused-credits";
 
     private const string Injection =
         """
@@ -232,6 +234,124 @@ public sealed class OperatorRouteTests : GoingBackFixture
         Assert.That((await InStore(inward)).Recall, Is.Null);
     }
 
+    // ---- CH10 R40: the three reads ----
+
+    [Test]
+    public async Task With_nothing_to_show_the_waiting_work_and_the_refused_credits_have_their_empty_forms()
+    {
+        Assert.That(await _program.Get(WaitingWork), Is.EqualTo((HttpStatusCode.OK, """{"instructions":0,"recalls":0,"clearingBookings":0,"waiting":[]}""")));
+        Assert.That(await _program.Get(RefusedCredits), Is.EqualTo((HttpStatusCode.OK, """{"inwardPayments":0,"returns":0,"heldForCustomers":[],"refused":[]}""")));
+    }
+
+    [Test]
+    public async Task The_waiting_work_is_read_with_the_fields_of_each_kind()
+    {
+        var recalled = await Arrives();
+        Backend.Answer = new BookingAnswer.TryAgainLater("no answer within 30 seconds");
+        var instruction = Instruction();
+        await Take(instruction);
+        Time.Advance(TimeSpan.FromMinutes(1));
+        await SayRecalled("c-1", recalled.Id);
+        Time.Advance(TimeSpan.FromMinutes(1));
+        var inward = await Injected();
+        await AskForWindow();
+        await OneTick().Run(CancellationToken.None);
+
+        var (status, body) = await _program.Get(WaitingWork);
+
+        Assert.That(status, Is.EqualTo(HttpStatusCode.OK), body);
+        Assert.That(body, Is.EqualTo(
+            """{"instructions":1,"recalls":1,"clearingBookings":1,"waiting":["""
+            + $$$"""{"kind":"instruction","paymentId":"{{{await PaymentIdOf(instruction)}}}","corporateCustomerId":"{{{Customer}}}","instructionId":"{{{instruction.InstructionId}}}","returnInstruction":false,"accountNumber":"{{{instruction.Account.Text}}}","amount":{"amount":"600.00","currency":"NZD"},"sinceDateTime":"2026-12-22T09:30:00Z","asked":{"times":1,"lastDateTime":"2026-12-22T09:30:00Z","lastReason":"no answer within 30 seconds"}},"""
+            + $$$"""{"kind":"recall","inwardPaymentId":"{{{recalled.Id}}}","accountNumber":"{{{recalled.Payment.Account.Text}}}","amount":{"amount":"250.00","currency":"NZD"},"sinceDateTime":"2026-12-22T09:31:00Z","asked":{"times":1,"lastDateTime":"2026-12-22T09:31:00Z","lastReason":"no answer within 30 seconds"}},"""
+            + $$$"""{"kind":"clearingBooking","of":"inwardPayment","inwardPaymentId":"{{{inward.Id}}}","windowNumber":2,"accountNumber":"{{{inward.Payment.Account.Text}}}","amount":{"amount":"250.00","currency":"NZD"},"sinceDateTime":"2026-12-22T09:32:00Z","asked":{"times":1,"lastDateTime":"2026-12-22T09:32:00Z","lastReason":"no answer within 30 seconds"}}]}"""));
+        AssertNothingSecretIsIn(body);
+    }
+
+    [Test]
+    public async Task The_refused_credits_are_read_with_what_the_bank_holds_for_its_customers()
+    {
+        await Take(Instruction());
+        await AskForWindow();
+        await OneTick().Run(CancellationToken.None);
+        var payment = (await TheOne()).Record;
+        await SayReturned("r-1", payment.PaymentId);
+        var inward = await Injected();
+        Backend.Answer = new BookingAnswer.Refused(RefusalReason.AccountClosed);
+        Backend.AnswerTo = asked => asked.Account == inward.Payment.Account ? OutOfReach : null;
+        await AskForWindow();
+        await OneTick().Run(CancellationToken.None);
+        (Backend.Answer, Backend.AnswerTo) = (new BookingAnswer.Refused(RefusalReason.CurrencyDiffers), null);
+        Time.Advance(TimeSpan.FromMinutes(1));
+        await OneTick().Run(CancellationToken.None);
+
+        var (status, body) = await _program.Get(RefusedCredits);
+
+        Assert.That(status, Is.EqualTo(HttpStatusCode.OK), body);
+        Assert.That(body, Is.EqualTo(
+            """{"inwardPayments":1,"returns":1,"heldForCustomers":[{"amount":"600.00","currency":"NZD"}],"refused":["""
+            + $$$"""{"of":"inwardPayment","inwardPaymentId":"{{{inward.Id}}}","accountNumber":"{{{inward.Payment.Account.Text}}}","amount":{"amount":"250.00","currency":"NZD"},"reason":"currencyDiffers","refusedDateTime":"2026-12-22T09:31:00Z","windowNumber":2},"""
+            + $$$"""{"of":"return","paymentId":"{{{payment.PaymentId}}}","accountNumber":"{{{payment.AccountNumber}}}","amount":{"amount":"600.00","currency":"NZD"},"reason":"accountClosed","refusedDateTime":"2026-12-22T09:30:00Z","windowNumber":2}]}"""));
+        AssertNothingSecretIsIn(body);
+    }
+
+    [Test]
+    public async Task An_inward_payment_is_read_with_what_became_of_it()
+    {
+        var inward = await Injected();
+        var path = $"{InwardPayments}/{inward.Id}";
+        var start = $$$"""{"outcome":"found","inwardPaymentId":"{{{inward.Id}}}","accountNumber":"{{{inward.Payment.Account.Text}}}","amount":{"amount":"250.00","currency":"NZD"},"injectedBy":"ana","injectedDateTime":"2026-12-22T09:30:00Z","credit":""";
+        Assert.That(await _program.Get(path), Is.EqualTo((HttpStatusCode.OK, start + """{"state":"waiting","sinceDateTime":"2026-12-22T09:30:00Z"},"returnDebits":[]}""")));
+
+        await AskForWindow();
+        await OneTick().Run(CancellationToken.None);
+        Backend.Answer = Refused;
+        var instruction = ReturnFor(inward);
+        await SendBack(instruction, inward);
+        Backend.Answer = Booked;
+        Time.Advance(TimeSpan.FromMinutes(1));
+        await SayRecalled("c-1", inward.Id);
+        var (status, body) = await _program.Get(path);
+        Assert.That(status, Is.EqualTo(HttpStatusCode.OK), body);
+        Assert.That(body, Is.EqualTo(
+            start + """{"state":"booked","windowNumber":1,"sinceDateTime":"2026-12-22T09:30:00Z"},"returnDebits":["""
+            + $$$"""{"by":"returnInstruction","paymentId":"{{{await PaymentIdOf(instruction)}}}","state":"refused","reason":"insufficientFunds","sinceDateTime":"2026-12-22T09:30:00Z"},"""
+            + """{"by":"recall","requestedBy":"ana","requestedDateTime":"2026-12-22T09:31:00Z","state":"booked","sinceDateTime":"2026-12-22T09:31:00Z"}]}"""));
+        AssertNothingSecretIsIn(body);
+    }
+
+    [Test]
+    public async Task The_credit_that_was_refused_is_read_from_its_inward_payment_with_the_reason()
+    {
+        var inward = await Injected();
+        await AskForWindow();
+        Backend.Answer = new BookingAnswer.Refused(RefusalReason.UnknownAccount);
+        await OneTick().Run(CancellationToken.None);
+
+        Assert.That((await _program.Get($"{InwardPayments}/{inward.Id}")).Body, Does.EndWith(
+            """"credit":{"state":"refused","windowNumber":1,"sinceDateTime":"2026-12-22T09:30:00Z","reason":"unknownAccount"},"returnDebits":[]}""""));
+    }
+
+    [Test]
+    public async Task An_inward_payment_that_is_not_there_is_unknown_and_a_value_that_is_no_id_answers_400()
+    {
+        Assert.That(await _program.Get($"{InwardPayments}/9d2f6c1e0b7a4e53a1c8d4f2b6e09a37"), Is.EqualTo((HttpStatusCode.OK, """{"outcome":"unknownInwardPayment"}""")));
+        AssertInvalid(await _program.Get($"{InwardPayments}/a_b"), "inwardPaymentId");
+        AssertInvalid(await _program.Get($"{InwardPayments}/123456789012345678901234567890123456"), "inwardPaymentId");
+    }
+
+    [Test]
+    public async Task With_no_backend_each_read_is_answered()
+    {
+        var inward = await Injected();
+        await using var program = await OperatorRouteProgram.Start(Store, Time, backend: null);
+
+        foreach (var path in new[] { WaitingWork, RefusedCredits, $"{InwardPayments}/{inward.Id}" })
+        {
+            Assert.That((await program.Get(path)).Status, Is.EqualTo(HttpStatusCode.OK), path);
+        }
+    }
+
     [Test]
     public async Task With_no_good_credential_each_route_answers_401_and_writes_nothing()
     {
@@ -243,6 +363,9 @@ public sealed class OperatorRouteTests : GoingBackFixture
         Assert.That((await SayReturned("r-1", "9d2f6c1e0b7a4e53a1c8d4f2b6e09a37")).Status, Is.EqualTo(HttpStatusCode.Unauthorized));
         Assert.That((await _program.Get($"{Windows}/1")).Status, Is.EqualTo(HttpStatusCode.Unauthorized));
         Assert.That((await SayRecalled("c-1", inward.Id)).Status, Is.EqualTo(HttpStatusCode.Unauthorized));
+        Assert.That((await _program.Get(WaitingWork)).Status, Is.EqualTo(HttpStatusCode.Unauthorized));
+        Assert.That((await _program.Get(RefusedCredits)).Status, Is.EqualTo(HttpStatusCode.Unauthorized));
+        Assert.That((await _program.Get($"{InwardPayments}/{inward.Id}")).Status, Is.EqualTo(HttpStatusCode.Unauthorized));
 
         await using var context = Contexts.Create();
         Assert.That((await context.InwardPayments.CountAsync(), await context.Windows.CountAsync(), await context.Recalls.CountAsync()), Is.EqualTo((1, 1, 0)), "what the test made, and no more");
@@ -257,6 +380,25 @@ public sealed class OperatorRouteTests : GoingBackFixture
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.MethodNotAllowed));
         Assert.That(response.Content.Headers.Allow, Is.EqualTo(new[] { "POST" }));
         Assert.That(Text(await response.Content.ReadAsStringAsync(), "kind"), Is.EqualTo("unknownRoute"));
+    }
+
+    [TestCase(WaitingWork)]
+    [TestCase(RefusedCredits)]
+    [TestCase($"{InwardPayments}/9d2f6c1e0b7a4e53a1c8d4f2b6e09a37")]
+    public async Task What_is_only_read_answers_405_to_a_POST(string path)
+    {
+        using var response = await _program.Client.PostAsync(path, content: null);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.MethodNotAllowed));
+        Assert.That(response.Content.Headers.Allow, Is.EqualTo(new[] { "GET" }));
+        Assert.That(Text(await response.Content.ReadAsStringAsync(), "kind"), Is.EqualTo("unknownRoute"));
+    }
+
+    /// <summary>No read holds a booking reference, a payer, a payee or a reference (CH10 R17).</summary>
+    private void AssertNothingSecretIsIn(string body)
+    {
+        Assert.That(body, Does.Not.Contain("MB-"));
+        AssertNobodyIsLogged([body]);
     }
 
     private Task<(HttpStatusCode Status, string Body)> SayReturned(string requestId, string paymentId, string reason = "AC04") =>
