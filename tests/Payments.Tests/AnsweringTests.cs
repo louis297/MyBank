@@ -164,6 +164,38 @@ public sealed class AnsweringTests : PaymentsFixture
         Assert.That((answer.Answer, answer.RejectionReason, answer.AnsweredBy, kept.States.Single().State), Is.EqualTo(("rejected", "AM04", "request", "rejected")));
     }
 
+    [TestCase(RefusalReason.InsufficientFunds, "AM04", null)]
+    [TestCase(RefusalReason.AccountClosed, "AC04", null)]
+    [TestCase(RefusalReason.AccountBlocked, "AC06", null)]
+    [TestCase(RefusalReason.UnknownAccount, "AC01", "unknownAccount")]
+    [TestCase(RefusalReason.CurrencyDiffers, "AM03", "currencyDiffers")]
+    public async Task Each_reason_of_a_refusal_is_a_rejection_with_its_code_that_stands(RefusalReason reason, string code, string? loggedAsError)
+    {
+        var instruction = Instruction();
+        Backend.Answer = new BookingAnswer.Refused(reason);
+        TakingOutcome? outcome = null;
+        Assert.That(async () => outcome = await Take(instruction), Throws.Nothing);
+
+        var kept = await TheOne();
+        var id = kept.Record.PaymentId;
+        Assert.That(outcome, Is.EqualTo(new TakingOutcome.Answered(id, new PaymentAnswer.Rejected(code))));
+        Assert.That((kept.Answers.Single().Answer, kept.Answers.Single().RejectionReason, kept.States.Single().State), Is.EqualTo(("rejected", code, "rejected")));
+
+        Backend.Answer = new BookingAnswer.Booked();
+        Assert.That(await Take(instruction), Is.EqualTo(outcome));
+        Assert.That(Backend.Asked, Has.Count.EqualTo(1), "a rejection stands, whatever the backend would do now");
+
+        // The bank's own records and the backend do not agree about the account: an operator is told (CH10 R10).
+        var errors = Log.Entries.Where(entry => entry.Level == LogLevel.Error).Select(entry => entry.Message).ToList();
+        Assert.That(errors, Has.Count.EqualTo(loggedAsError is null ? 0 : 1));
+        if (loggedAsError is not null)
+        {
+            Assert.That(errors[0], Does.Contain(id).And.Contain(instruction.Account.Text).And.Contain(loggedAsError));
+        }
+
+        AssertNoPayeeIsLogged();
+    }
+
     [Test]
     public async Task Try_again_later_writes_nothing_and_the_next_call_asks_for_the_same_booking()
     {

@@ -20,9 +20,21 @@ public abstract record BookingAnswer
     public sealed record TryAgainLater(string Reason) : BookingAnswer;
 }
 
-/// <summary>Why a backend will not make a booking (CH4 R32).</summary>
+/// <summary>Why a backend will not make a booking (CH4 R32, CH10 R5). All but the first are for a debit and for a credit.</summary>
 public enum RefusalReason
 {
-    /// <summary>The account does not hold the money.</summary>
+    /// <summary>The account does not hold the money, for a debit alone.</summary>
     InsufficientFunds,
+
+    /// <summary>The backend has the account, and takes no booking on it any more.</summary>
+    AccountClosed,
+
+    /// <summary>The backend has the account, and takes no booking of this direction on it now.</summary>
+    AccountBlocked,
+
+    /// <summary>The backend has no account with this number.</summary>
+    UnknownAccount,
+
+    /// <summary>The backend keeps the account in another currency than the amount's.</summary>
+    CurrencyDiffers,
 }
