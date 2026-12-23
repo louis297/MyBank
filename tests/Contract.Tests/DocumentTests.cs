@@ -263,7 +263,7 @@ public sealed class DocumentTests
     public void A_security_on_the_operation_is_a_failure_that_names_the_operation()
     {
         using var copy = ContractCopy.Make().WithMadeUpRoutes();
-        copy.EditDescription(json => MadeUp.Get(json)["security"] = new JsonArray(new JsonObject { ["standIn"] = new JsonArray() }));
+        copy.EditDescription(json => MadeUp.Get(json)["security"] = new JsonArray(new JsonObject { ["credential"] = new JsonArray() }));
 
         FailureAssert.Has(copy.Check(), File, MadeUp.GetPlace, "security");
     }
