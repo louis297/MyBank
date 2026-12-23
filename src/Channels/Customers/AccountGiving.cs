@@ -68,9 +68,10 @@ public sealed class AccountGiving(ModuleContexts<ChannelsDbContext> contexts, Ti
                 }
 
                 // The range lock keeps a second request for the account waiting until this one has committed, so it
-                // finds the row this one wrote. It is on this table and not on the feed's row, which intake locks.
+                // finds the row this one wrote. It is on this table and not on the feed's row, which intake locks. The seek
+                // keeps the locks to this feed: a scan would wait for the giving of every other one.
                 var given = await context.CorporateCustomerAccounts
-                    .FromSql($"SELECT * FROM channels.CorporateCustomerAccount WITH (UPDLOCK, HOLDLOCK) WHERE FeedId = {feedId}")
+                    .FromSql($"SELECT * FROM channels.CorporateCustomerAccount WITH (UPDLOCK, HOLDLOCK, FORCESEEK) WHERE FeedId = {feedId}")
                     .SingleOrDefaultAsync(token);
                 if (given is not null)
                 {

@@ -50,9 +50,10 @@ public sealed class FeedStarting(ModuleContexts<ChannelsDbContext> contexts, Tim
             async (context, token) =>
             {
                 // The range lock keeps a second request for the account waiting until this one has committed, so it
-                // finds the feed this one wrote and is answered as a repeat.
+                // finds the feed this one wrote and is answered as a repeat. The seek keeps the locks to this account: a
+                // scan would wait for the feed's row of every other one, which intake locks.
                 var found = await context.Feeds
-                    .FromSql($"SELECT * FROM channels.Feed WITH (UPDLOCK, HOLDLOCK) WHERE AccountNumber = {account.Text}")
+                    .FromSql($"SELECT * FROM channels.Feed WITH (UPDLOCK, HOLDLOCK, FORCESEEK) WHERE AccountNumber = {account.Text}")
                     .SingleOrDefaultAsync(token);
                 if (found is not null)
                 {
