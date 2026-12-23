@@ -36,6 +36,7 @@ public sealed class HostTests(string host)
 
         Assert.That(health.StatusCode, Is.EqualTo(HttpStatusCode.OK), process.Output);
         Assert.That(await CheckNames(health), Is.EqualTo(new[] { "database:core", "database:channels", "database:payments", "channels:feeds" }));
+        Assert.That(await health.Content.ReadAsStringAsync(), Does.Contain("""{"name":"channels:feeds","status":"healthy","feeds":"0","stopped":"0","unchecked":"0"}"""));
         Assert.That(alive.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(process.Output, Does.Contain("schema journal matches").IgnoreCase);
         Assert.That(process.Output, Does.Contain($"{ScriptSet.Carried.Count} script"));
