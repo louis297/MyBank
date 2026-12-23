@@ -133,6 +133,13 @@ public sealed class ContractCopy : IDisposable
         return this;
     }
 
+    /// <summary>Adds the made-up route whose result is a document, and its example (CH8 R29).</summary>
+    public ContractCopy WithMadeUpPaper()
+    {
+        MadeUpPaper.AddTo(this);
+        return this;
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(Root))

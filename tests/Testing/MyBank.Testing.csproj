@@ -14,4 +14,9 @@
     <EmbeddedResource Include="../../database/sqlserver-image" LogicalName="sqlserver-image" />
   </ItemGroup>
 
+  <!-- CH8 R30: the schemas that ISO 20022 publishes for its messages, each unchanged and named for its message. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Iso20022/*.xsd" LogicalName="iso20022/%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>
