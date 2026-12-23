@@ -2,13 +2,13 @@ openapi: 3.1.1
 info:
   title: MyBank outward contract
   summary: What a corporate customer's system can ask of the bank, and what it gets back.
-  version: 0.7.1
+  version: 0.8.0
   description: |
     This document describes major version 1 of the bank's outward contract. It is written by hand,
     before the code, and it is the bank's word: where the bank and this document disagree, the bank
     is wrong.
 
-    Version 0.7.1 has four routes: the statement feed of an account, the route that takes a
+    Version 0.8.0 has four routes: the statement feed of an account, the route that takes a
     payment instruction, the route that takes a return instruction, and the end-of-day
     statement of an account for one business date. The rest of this text says what every route
     shares: how the version is told, how a credential is presented, what a result and an error
@@ -53,6 +53,12 @@ info:
     - The bank knows the corporate customer from the credential alone: no path, field or other
       header names it. A request names an account, and the credential decides whether it may be
       used.
+    - Which accounts a corporate customer may use is the bank's to say, outside this contract.
+      The bank may end a corporate customer's use of an account. From then on every request of
+      that corporate customer that names the account gets `unknownAccount`, as for an account
+      that was never its own, also a request that sends an earlier instruction again. What the
+      client had read stays as it read it. If the bank gives the account back, the cursors,
+      the entry ids and the answers that the client holds are good again.
     - A credential does not expire. It is good until the bank withdraws it. A request with a
       credential that the bank has withdrawn gets `unauthenticated`, as one with a credential
       that the bank never issued does. The two cases look the same.
@@ -261,6 +267,16 @@ info:
     | Code | When |
     |---|---|
     | `AM04` | The account does not hold the money. |
+    | `AC04` | The account is closed. |
+    | `AC06` | The account is blocked: the bank's books take no such booking on it now. |
+    | `AC01` | The bank's books have no account with this number. |
+    | `AM03` | The bank's books keep the account in another currency than the amount's. |
+
+    Each of them is about the account in the path, which is the customer's own, and never
+    about the payee. A rejection is the answer for good, also when its cause has passed: an
+    account that was blocked and is free again takes a new instruction, with a new
+    instruction id. `AC01` and `AM03` say that the bank has made a mistake in what it lets
+    the corporate customer use, and the bank has to put that right.
 
     ## Return instructions
 
@@ -303,6 +319,11 @@ info:
     | `AG09` | `returnOf` names no inward payment of this account: no entry of the account's feed, or an entry that is not the credit entry of an inward payment. |
     | `FF12` | The inward payment has gone back already. |
     | `AM04` | The account does not hold the money. |
+    | `AC04`, `AC06`, `AC01`, `AM03` | As for a payment instruction: the account is closed, is blocked, is not in the bank's books, or is kept there in another currency. |
+
+    After a rejection with `AM04`, `AC04`, `AC06`, `AC01` or `AM03` the inward payment has
+    not gone back, and a later return instruction, with a new instruction id, may send it
+    back.
 
     ## Payments in the feed
 
