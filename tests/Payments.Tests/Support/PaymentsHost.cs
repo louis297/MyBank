@@ -74,6 +74,14 @@ public sealed class PaymentsHost : IAsyncDisposable
         Assert.That(condition(), Is.True, "what the test waits for did not come about in 10 seconds");
     }
 
+    /// <summary>Asks the host to stop, and gives back its end once the work has been told and has had a moment to stop at once.</summary>
+    public async Task<Task> AskToStop()
+    {
+        var end = _host.StopAsync();
+        await Task.Delay(300);
+        return end;
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _host.StopAsync();

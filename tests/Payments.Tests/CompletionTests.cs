@@ -191,7 +191,33 @@ public sealed class CompletionTests : PaymentsFixture
     }
 
     [Test]
-    public async Task A_host_asked_to_stop_while_completion_waits_inside_the_backend_stops()
+    public async Task A_host_asked_to_stop_ends_the_instruction_it_is_at_and_takes_up_no_other()
+    {
+        Backend.Answer = OutOfReach;
+        await Take(Instruction());
+        await Take(Instruction());
+        Time.Advance(Interval);
+        Backend.Answer = Booked;
+        var inside = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answers = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Backend.Before = async (_, token) =>
+        {
+            inside.TrySetResult();
+            await answers.Task.WaitAsync(token);
+        };
+        await using var host = await PaymentsHost.StartCompletion(Store, Backend, Time);
+        await PaymentsHost.Until(() => inside.Task.IsCompleted);
+
+        var end = await host.AskToStop();
+        answers.SetResult();
+        await end.WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.That((await InStore()).Select(kept => kept.States.Single().State), Is.EquivalentTo(new[] { "accepted", "received" }));
+        Assert.That(Backend.Asked, Has.Count.EqualTo(3), "the two requests asked, and completion for one");
+    }
+
+    [Test]
+    public async Task A_host_asked_to_stop_waits_20_seconds_for_a_backend_that_does_not_answer()
     {
         await Unanswered();
         var inside = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -200,10 +226,15 @@ public sealed class CompletionTests : PaymentsFixture
             inside.TrySetResult();
             return Task.Delay(Timeout.Infinite, token);
         };
-        var host = await PaymentsHost.StartCompletion(Store, Backend, Time);
+        await using var host = await PaymentsHost.StartCompletion(Store, Backend, Time);
         await PaymentsHost.Until(() => inside.Task.IsCompleted);
 
-        await host.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(20));
+        var end = await host.AskToStop();
+        Time.Advance(TimeSpan.FromSeconds(19));
+        await Task.Delay(300);
+        Assert.That(end.IsCompleted, Is.False);
+        Time.Advance(TimeSpan.FromSeconds(1));
+        await end.WaitAsync(TimeSpan.FromSeconds(20));
 
         Assert.That((await TheOne()).States.Single().State, Is.EqualTo("received"));
     }
