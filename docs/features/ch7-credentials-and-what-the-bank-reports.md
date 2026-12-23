@@ -60,15 +60,15 @@ It adds no project and no package, and no contract example: no route and no shap
 
 It leaves these to later items:
 
-- version `1.0.0` of the outward contract. The user declares it (CH roadmap, section 7, row 27). With this item, how a credential is presented is fixed, which is what ADR 0006 point 15 waits for. The check that finds a breaking change is built by the change that declares `1.0.0`, or that change says why not (CH1, "The choices the roadmap left");
+- version `1.0.0` of the outward contract. The user declares it (CH roadmap, section 7, row 27). With this item, how a credential is presented is fixed, which is what ADR 0006 point 15 waits for. The check that finds a breaking change is built by CH10 (CH roadmap, section 7, row 8);
 - a credential that ends by itself at a time: when one is needed. A credential ends when an operator withdraws it (R17);
 - a credential that may do less than its corporate customer may: read and not pay, or use some accounts and not others. Every credential of a corporate customer opens everything that corporate customer may use;
-- taking an account away from a corporate customer: the item that first needs it (CH3, "It leaves these to later items");
+- taking an account away from a corporate customer: CH10 (CH3, "It leaves these to later items");
 - a limit on how often a client may call, a wrong credential included: when one is needed (ADR 0006 point 44);
 - when a credential was last presented, kept in the store: when someone needs it. Until then the trace of a request names its credential (R14);
 - where TLS ends, and whether the health checks answer at the contract's address on the VPS: CO1 (ADR 0007, "What is left open");
 - a judgement that a feed is too far behind, and a message sent to a person: CO1, with the viewer on the VPS. The bank gives the numbers (R28, R29);
-- reading one feed, or one piece of waiting work, through an operator route: the item that first needs it, or the operator console ([../overview.md](../overview.md), section 7);
+- reading one feed, or one piece of waiting work, through an operator route: CH10 ([CH roadmap](../roadmaps/ch-channel-layer.md), section 5);
 - how an operator's own credential is kept: it stays configuration (ADR 0007 point 20).
 
 ### The choices the roadmap left

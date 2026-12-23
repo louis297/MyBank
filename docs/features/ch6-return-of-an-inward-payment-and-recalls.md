@@ -69,7 +69,7 @@ It leaves these to later items:
 - a second recall of one inward payment, after one that the account did not cover (R23);
 - a return of an inward payment that the payer's bank cannot take: a later candidate, with the clearing house as a service of its own ([../overview.md](../overview.md), section 7). Until then nothing that went back comes back (R19);
 - a time after which an inward payment can no longer go back: a real clearing has one, and simulated clearing has none;
-- reading one inward payment or one recall through an operator route: the item that first needs it. The route of a recall tells its outcome, and tells it again when it is asked again (R25);
+- reading one inward payment or one recall through an operator route: CH10 ([CH roadmap](../roadmaps/ch-channel-layer.md), section 5). The route of a recall tells its outcome, and tells it again when it is asked again (R25);
 - what the bank reports of a return debit that the backend never answers for, beyond a log entry: CH7;
 - how an inward payment that went back is written in camt.053: CH8.
 

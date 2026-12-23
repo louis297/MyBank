@@ -64,8 +64,8 @@ It leaves these to later items:
 - the mechanism of a credential, and issuing, replacing and withdrawing one: CH7. CH3 binds the stand-in credential of CH1 to a corporate customer (R11);
 - what the bank reports for each feed in its health checks and its telemetry: CH7. It finds the time of the last check that agreed on the feed's row (R26);
 - the end-of-day statement, and how a kind and an entry that takes another back are written in camt.053: CH8;
-- a check that finds a breaking change: the item that takes the contract to `1.0.0` (CH1, "The choices the roadmap left");
-- reading the corporate customers and their accounts through an operator route, and taking an account away from one: the item that first needs either;
+- a check that finds a breaking change: CH10 (CH roadmap, section 7, row 8);
+- reading the corporate customers and their accounts through an operator route, and taking an account away from one: CH10 ([CH roadmap](../roadmaps/ch-channel-layer.md), section 5);
 - a limit on how often a client may call: when one is needed (ADR 0006 point 44).
 
 ### The choices the roadmap left
@@ -208,7 +208,7 @@ For Fineract: an account is an account of the stand-in under a product of its cu
 
 What these rules do not see:
 
-- **An account given to the wrong corporate customer.** It cannot be taken back (R8, R28), and that customer may have pulled it. On a local machine the way out is a reset. A way to end a corporate customer's use of an account is built when it is needed, as a new record and not as a change to this one.
+- **An account given to the wrong corporate customer.** It cannot be taken back (R8, R28), and that customer may have pulled it. On a local machine the way out is a reset. CH10 builds a way to end a corporate customer's use of an account, as a new record and not as a change to this one.
 - **How long an answer takes.** The three cases of R17 make different reads. That a client cannot tell them apart by the time they take is not promised and not tested.
 - **A database that cannot be reached.** The read fails, and the request is answered `500`, `internalError`, by CH1 R22. That status says "may succeed later", which is true. The kind `unavailable` is first served by CH4.
 - **What a client does with a page.** That a consumer stores a page's entries and its cursor together, and never parses a cursor, is its own to keep. The reference consumer does, and no test can make another client do it.

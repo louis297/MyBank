@@ -59,7 +59,7 @@ It leaves these to later items:
 - the corporate customer behind a credential, and the accounts it may use: CH3 (CH roadmap, section 7, row 4);
 - the mechanism of a credential: CH7;
 - a backend. With CH1 alone the contract tests ran against a `bank-api` that had none. Since CH3 they run once for each backend, against the bank under test ([CH3](ch3-the-statement-feed.md) R29 and R36);
-- a check that finds a breaking change. It is built by the item that takes the contract to `1.0.0` (see "The choices the roadmap left").
+- a check that finds a breaking change. [CH10](../roadmaps/ch-channel-layer.md) builds it (see "The choices the roadmap left").
 
 ### The choices the roadmap left
 
@@ -71,7 +71,7 @@ The CH roadmap left these choices to this spec (section 7, rows 7 to 10).
 | The stand-in for a credential | A secret in the header `Authorization`, with the scheme `Bearer`. The secrets were configuration of `bank-api` until [CH7](ch7-credentials-and-what-the-bank-reports.md), whose credentials are presented in the same way. | R19, R20 |
 | How an example file is named | By the route's `operationId` and a case, or by the error kind. | R10 |
 | The tool that checks a response | `Microsoft.OpenApi.YamlReader` reads the description and says whether it is valid OpenAPI. `LateApexEarlySpeed.Json.Schema` checks a JSON value against a schema. | R26 |
-| A check for breaking changes | Not in CH1. Below `1.0.0` a breaking change is allowed, and there is no landed version to compare with before CH3. The item that takes the contract to `1.0.0` builds it, or says why not. | |
+| A check for breaking changes | Not in CH1. Below `1.0.0` a breaking change is allowed, and there is no landed version to compare with before CH3. It was left to the item that takes the contract to `1.0.0`, and is CH10's since 2026-12-23 (CH roadmap, section 7, row 8). | |
 | How an account is named | By its account number, in the one spelling `BB-bbbb-AAAAAAA-SSS`. In a path it is a segment, and in a body the field is `accountNumber`. | R8; the schema `AccountNumber` |
 | Which characters a text may hold | Any, of any script, but a control character, a line or paragraph separator, U+FFFE and U+FFFF. A text is at least one character long. | R8; the schema `Text` |
 | Whether the frame has a route | No. The contract tests of CH1 see errors only. | R27 |
