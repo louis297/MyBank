@@ -26,6 +26,7 @@
   <!-- What the tests of Channels read the channel store with, and hold to its invariants (CH9, test list of R25). -->
   <ItemGroup>
     <Compile Include="../Channels.Tests/Support/Alerts.cs" Link="Support/Channels/Alerts.cs" />
+    <Compile Include="../Channels.Tests/Support/FeedMeters.cs" Link="Support/Channels/FeedMeters.cs" />
     <Compile Include="../Channels.Tests/Support/Invariants.cs" Link="Support/Channels/Invariants.cs" />
     <Compile Include="../Channels.Tests/Support/KnownBookingsOfTests.cs" Link="Support/Channels/KnownBookingsOfTests.cs" />
     <Compile Include="../Channels.Tests/Support/ListLogger.cs" Link="Support/Channels/ListLogger.cs" />

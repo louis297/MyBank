@@ -26,6 +26,30 @@ internal static class StoreFixture
         return await context.Feeds.AsNoTracking().SingleOrDefaultAsync(feed => feed.AccountNumber == account);
     }
 
+    /// <summary>Every feed of an account, live and withdrawn, in the order in which they were started.</summary>
+    public static async Task<IReadOnlyList<FeedRecord>> FeedsOf(string connectionString, string account)
+    {
+        await using var context = Contexts(connectionString).Create();
+        return await context.Feeds.AsNoTracking().Where(feed => feed.AccountNumber == account).OrderBy(feed => feed.FeedId).ToListAsync();
+    }
+
+    /// <summary>Every column of a feed's row, as text: for a test that says that the row is as it was.</summary>
+    public static string All(FeedRecord feed) =>
+        string.Join(' ', typeof(FeedRecord).GetProperties().Select(column => $"{column.Name}={column.GetValue(feed)}"));
+
+    /// <summary>Withdraws the live feed of an account, under a request id of its own.</summary>
+    public static async Task Withdrawn(string connectionString, string account) => Assert.That(
+        await new Feeds.FeedWithdrawing(Contexts(connectionString), new Microsoft.Extensions.Time.Testing.FakeTimeProvider(Now), new ListLogger<Feeds.FeedWithdrawing>())
+            .Withdraw(Guid.NewGuid().ToString("N"), account, "Started wrongly", "test", CancellationToken.None),
+        Is.EqualTo(Feeds.WithdrawFeedOutcome.Withdrawn));
+
+    /// <summary>Starts a feed for an account that has no live one, and gives back its id.</summary>
+    public static async Task<int> StartedAgain(string connectionString, string account, string currency = "NZD")
+    {
+        await new Feeds.FeedStarting(Contexts(connectionString), new Microsoft.Extensions.Time.Testing.FakeTimeProvider(Now)).Start(account, currency, "test", CancellationToken.None);
+        return (await FeedsOf(connectionString, account))[^1].FeedId;
+    }
+
     public static async Task<FeedRecord> FeedById(string connectionString, int feedId)
     {
         await using var context = Contexts(connectionString).Create();

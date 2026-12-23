@@ -27,6 +27,9 @@ public enum RunEnd
     /// <summary>Another run held the feed's lock: this one changed nothing (R33).</summary>
     Busy,
 
+    /// <summary>The feed is withdrawn: nothing was written (CH10 R27).</summary>
+    Withdrawn,
+
     /// <summary>The backend gave no answer that can be used now: the feed is behind, not stopped (R40).</summary>
     Unreachable,
 

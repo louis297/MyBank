@@ -28,6 +28,8 @@ internal sealed class WorkerHost : IAsyncDisposable
 
     public ListLoggerProvider Logs { get; }
 
+    public IServiceProvider Services => _host.Services;
+
     public static async Task<WorkerHost> Start(string channels, CannedBackend? backend, string? interval = null, string? runs = null)
     {
         var values = new Dictionary<string, string?> { ["ConnectionStrings:Channels"] = channels };

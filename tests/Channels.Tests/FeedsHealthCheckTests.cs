@@ -43,6 +43,25 @@ public class FeedsHealthCheckTests
     }
 
     [Test]
+    public async Task A_withdrawn_feed_is_not_counted_and_the_one_that_replaces_it_is()
+    {
+        await using var database = await TestRun.FreshDatabase();
+        var (account, feedId) = await StoreFixture.StartedFeed(database.Channels, "USD");
+        var backend = new CannedBackend();
+        backend.Account(account).Credit("1", 1m);
+        await IntakeRunTests.Run(database.Channels, backend, feedId);
+        Assert.That((await Status(database.Channels), await Fields(database.Channels)), Is.EqualTo((HealthStatus.Degraded, "feeds=1 stopped=1 unchecked=1")));
+
+        await StoreFixture.Withdrawn(database.Channels, account);
+        Assert.That((await Status(database.Channels), await Fields(database.Channels)), Is.EqualTo((HealthStatus.Healthy, "feeds=0 stopped=0 unchecked=0")));
+
+        await IntakeRunTests.Run(database.Channels, backend, await StoreFixture.StartedAgain(database.Channels, account));
+        Assert.That(
+            (await Status(database.Channels), await Fields(database.Channels)),
+            Is.EqualTo((HealthStatus.Healthy, "feeds=1 stopped=0 unchecked=0 oldestCheckedDateTime=2026-12-22T09:30:00Z")));
+    }
+
+    [Test]
     public async Task With_no_feed_every_number_is_0_and_there_is_no_time()
     {
         await using var database = await TestRun.FreshDatabase();

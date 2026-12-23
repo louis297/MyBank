@@ -158,6 +158,22 @@ public class AccountGivingTests
         Assert.That(await giving.Give(customer, account, "ana", CancellationToken.None), Is.EqualTo(GiveAccountOutcome.Given));
     }
 
+    [Test]
+    public async Task An_account_whose_only_feed_is_withdrawn_cannot_be_given_and_the_feed_that_replaces_it_can()
+    {
+        var database = await TestRun.SharedDatabase();
+        var customer = await MadeCustomer(database.Channels);
+        var (account, first) = await StartedFeed(database.Channels, "USD");
+        await Give(database.Channels, customer, account);
+        await Withdrawn(database.Channels, account);
+        Assert.That(await Give(database.Channels, customer, account), Is.EqualTo(GiveAccountOutcome.NoFeed));
+
+        var second = await StartedAgain(database.Channels, account);
+        Assert.That(await Give(database.Channels, customer, account), Is.EqualTo(GiveAccountOutcome.Given));
+
+        Assert.That((await Given(database.Channels, first))!.GivingId, Is.Not.EqualTo((await Given(database.Channels, second))!.GivingId));
+    }
+
     private static Task<GiveAccountOutcome> Give(string connectionString, string customer, string account, string operatorName = "ana", DateTimeOffset? at = null) =>
         new AccountGiving(Contexts(connectionString), new FakeTimeProvider(at ?? Now)).Give(customer, account, operatorName, CancellationToken.None);
 }
