@@ -12,11 +12,26 @@ related:
   - docs/features/ch5-simulated-clearing.md
   - docs/features/ch6-return-of-an-inward-payment-and-recalls.md
   - docs/features/ch7-credentials-and-what-the-bank-reports.md
+  - docs/features/ch8-the-end-of-day-statement-as-camt-053.md
 ---
 
 # Changelog of the outward contract, major version 1
 
 One entry for each version, newest first. Each names the roadmap item that brought it. Below `1.0.0` any version may break a client.
+
+## 0.7.0
+
+Brought by [CH8](../../features/ch8-the-end-of-day-statement-as-camt-053.md). The end-of-day statement: one account's statement for one business date, as a `camt.053.001.08` document of ISO 20022.
+
+- The route `GET /v1/accounts/{accountNumber}/statements/{statementDate}`. Its result is an XML document, with the media type `application/xml`: the one result of the contract that is not JSON. Its errors are JSON, as every error is.
+- The description gives no schema for the document. It names the message, in `x-iso20022-message`, and lists the elements that the bank writes, in `x-iso20022-elements`. The document is valid under the schema that ISO 20022 publishes for `camt.053.001.08`.
+- The rules of a statement, in the description's introduction, under "End-of-day statements": a statement holds entries of the account's feed, those that the bank booked on its date; its opening and closing balances are statement balances of the feed, and the opening balance of one statement is the closing balance of the one before; a statement is made once its date has ended and the bank has since found the feed equal to its books; and a statement never changes.
+- How an entry is written in the document: `entryId` as the account servicer reference, `kind` as a bank transaction code of the bank's own, `returnOf` as a reference of the bank's own, and a reversal indicator on an entry by which the bank took an entry of its own back. A balance has no sign in the document: a credit or debit indicator says it.
+- Two error kinds. `unknownStatement`, with the status `404`: the date is before the account's first statement. `statementNotReady`, with the status `503`: the bank has not made the statement of the date yet.
+- `feedStopped` is also what a request gets for a statement that the bank cannot make now, because the account's feed and its books do not agree.
+- A client ignores an element of a statement that it does not know.
+- The examples of `getStatement`, each an XML document, and of the two error kinds.
+- No change to the routes and the shapes that `0.6.0` described.
 
 ## 0.6.0
 

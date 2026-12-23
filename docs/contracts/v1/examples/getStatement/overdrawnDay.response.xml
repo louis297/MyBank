@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08">
+  <BkToCstmrStmt>
+    <GrpHdr>
+      <MsgId>3e5a7c9b1d2f4a6c8e0b2d4f6a8c0e1b</MsgId>
+      <CreDtTm>2026-12-24T03:10:02Z</CreDtTm>
+    </GrpHdr>
+    <Stmt>
+      <Id>3e5a7c9b1d2f4a6c8e0b2d4f6a8c0e1b</Id>
+      <Acct>
+        <Id>
+          <Othr>
+            <Id>99-0001-0000003-000</Id>
+          </Othr>
+        </Id>
+        <Ccy>NZD</Ccy>
+      </Acct>
+      <Bal>
+        <Tp>
+          <CdOrPrtry>
+            <Cd>OPBD</Cd>
+          </CdOrPrtry>
+        </Tp>
+        <Amt Ccy="NZD">100.00</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Dt>
+          <Dt>2026-12-07</Dt>
+        </Dt>
+      </Bal>
+      <Bal>
+        <Tp>
+          <CdOrPrtry>
+            <Cd>CLBD</Cd>
+          </CdOrPrtry>
+        </Tp>
+        <Amt Ccy="NZD">150.00</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Dt>
+          <Dt>2026-12-07</Dt>
+        </Dt>
+      </Bal>
+      <Ntry>
+        <Amt Ccy="NZD">250.00</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts>
+          <Cd>BOOK</Cd>
+        </Sts>
+        <BookgDt>
+          <Dt>2026-12-07</Dt>
+        </BookgDt>
+        <ValDt>
+          <Dt>2026-12-07</Dt>
+        </ValDt>
+        <AcctSvcrRef>2c4e6a8b0d1f4357a9c1e3b5d7f90a2c</AcctSvcrRef>
+        <BkTxCd>
+          <Prtry>
+            <Cd>tax</Cd>
+          </Prtry>
+        </BkTxCd>
+      </Ntry>
+    </Stmt>
+  </BkToCstmrStmt>
+</Document>
