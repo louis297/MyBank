@@ -50,19 +50,19 @@ curl -sS -X POST http://127.0.0.1:14412/operator/channels/feeds \
 
 ### Let a client read an account
 
-Four requests, in this order. The first makes the corporate customer, under an id that the operator makes up: here `harbour-traders`.
+Four requests, in this order. The first makes the corporate customer, under an id that the operator makes up: `local` for the local run.
 
 ```sh
 curl -sS -X POST http://127.0.0.1:14412/operator/channels/corporate-customers \
   -H "Authorization: Bearer $OPERATOR_SECRET" \
   -H "Content-Type: application/json" \
-  -d '{"corporateCustomerId": "harbour-traders"}'
+  -d '{"corporateCustomerId": "local"}'
 ```
 
 The second starts a feed for the account, as above. The third gives the account to the corporate customer. It cannot be taken back, and the account can be given to no other.
 
 ```sh
-curl -sS -X POST http://127.0.0.1:14412/operator/channels/corporate-customers/harbour-traders/accounts \
+curl -sS -X POST http://127.0.0.1:14412/operator/channels/corporate-customers/local/accounts \
   -H "Authorization: Bearer $OPERATOR_SECRET" \
   -H "Content-Type: application/json" \
   -d '{"accountNumber": "99-0001-0000045-000"}'
@@ -71,7 +71,7 @@ curl -sS -X POST http://127.0.0.1:14412/operator/channels/corporate-customers/ha
 The fourth issues a credential, whose secret the client presents with each request, as `Authorization: Bearer <the secret>`. The request id is made up by the operator, as below under "Simulated clearing".
 
 ```sh
-curl -sS -X POST http://127.0.0.1:14412/operator/channels/corporate-customers/harbour-traders/credentials \
+curl -sS -X POST http://127.0.0.1:14412/operator/channels/corporate-customers/local/credentials \
   -H "Authorization: Bearer $OPERATOR_SECRET" \
   -H "Content-Type: application/json" \
   -d '{"requestId": "2026-12-23-credential-1"}'
@@ -84,7 +84,7 @@ The answer holds the `credentialId`, which is no secret, and the `secret`. The b
 To replace a credential, issue a second one, as above, and give its secret to the client's people. Both are good until the first is withdrawn. A corporate customer that has two live credentials is answered `twoLive`: withdraw one first. This reads which there are:
 
 ```sh
-curl -sS http://127.0.0.1:14412/operator/channels/corporate-customers/harbour-traders/credentials \
+curl -sS http://127.0.0.1:14412/operator/channels/corporate-customers/local/credentials \
   -H "Authorization: Bearer $OPERATOR_SECRET"
 ```
 
