@@ -102,7 +102,16 @@ public sealed class Answering
                 return await Write(contexts, paymentId, new PaymentAnswer.Accepted(), EndOf(ReturnDebitState.Booked), answerer, cancellationToken);
 
             case BookingAnswer.Refused refused:
-                return await Write(contexts, paymentId, new PaymentAnswer.Rejected(RejectionReason.CodeOf(refused.Reason)), EndOf(ReturnDebitState.Refused), answerer, cancellationToken);
+                var rejected = await Write(contexts, paymentId, new PaymentAnswer.Rejected(RejectionReason.CodeOf(refused.Reason)), EndOf(ReturnDebitState.Refused), answerer, cancellationToken);
+                if (rejected is not null && refused.Reason is RefusalReason.UnknownAccount or RefusalReason.CurrencyDiffers)
+                {
+                    // The bank's own records and the backend do not agree about the account. An operator has to put that right (CH10 R10).
+                    _logger.LogError(
+                        "The backend refused the debit of the payment {PaymentId} on the account {AccountNumber} with {Reason}: it does not know the account as the bank does.",
+                        paymentId, booking.Account.Text, StoreWords.Of(refused.Reason));
+                }
+
+                return rejected;
 
             case BookingAnswer.TryAgainLater later:
                 _logger.LogWarning("The payment {PaymentId} has no answer yet: {Reason}.", paymentId, later.Reason);

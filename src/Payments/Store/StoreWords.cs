@@ -67,6 +67,17 @@ public static class StoreWords
             ? (from.ToString().ToLowerInvariant(), to.ToString().ToLowerInvariant())
             : throw new InvalidOperationException($"The state {to} may not follow {from}.");
 
+    /// <summary>The word of a reason for which a backend refuses a booking (CH10 R5): the words of the refusal reasons of the tables.</summary>
+    public static string Of(RefusalReason reason) => reason switch
+    {
+        RefusalReason.InsufficientFunds => "insufficientFunds",
+        RefusalReason.AccountClosed => "accountClosed",
+        RefusalReason.AccountBlocked => "accountBlocked",
+        RefusalReason.UnknownAccount => "unknownAccount",
+        RefusalReason.CurrencyDiffers => "currencyDiffers",
+        _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "The store has no word for this reason."),
+    };
+
     public static string Of(Answerer answerer) => answerer == Answerer.Request ? "request" : "completion";
 
     /// <summary>The word of an answer, and its reason when it is a rejection.</summary>
