@@ -16,7 +16,7 @@ ALTER TABLE payments.ClearingBooking ADD
     CONSTRAINT CK_ClearingBooking_State CHECK (
         (State = N'waiting' AND WindowNumber IS NULL AND RefusalReason IS NULL)
         OR (State IN (N'settling', N'booked') AND WindowNumber IS NOT NULL AND RefusalReason IS NULL)
-        OR (State = N'refused' AND WindowNumber IS NOT NULL AND RefusalReason IN (
+        OR (State = N'refused' AND WindowNumber IS NOT NULL AND RefusalReason IS NOT NULL AND RefusalReason IN (
             N'accountClosed', N'accountBlocked', N'unknownAccount', N'currencyDiffers')));
 
 CREATE TABLE payments.BookingWait
@@ -31,3 +31,5 @@ CREATE TABLE payments.BookingWait
     CONSTRAINT CK_BookingWait_Times CHECK (Times >= 1),
     CONSTRAINT CK_BookingWait_LastReason CHECK (DATALENGTH(LastReason) > 0)
 );
+
+DENY DELETE ON payments.BookingWait TO payments_module;

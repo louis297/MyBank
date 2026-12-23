@@ -27,6 +27,7 @@ related:
   - docs/features/ch5-simulated-clearing.md
   - docs/features/ch9-the-fineract-adapter-reading.md
   - docs/features/ch7-credentials-and-what-the-bank-reports.md
+  - docs/features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md
 ---
 
 # CH6: Return of an inward payment, and recalls
@@ -334,6 +335,7 @@ One row for each booking that would send an inward payment back. Its rows change
 | `InwardPaymentId` | `nvarchar(35)` | No | The inward payment that the booking would send back. `FK_ReturnDebit_InwardPayment`. |
 | `State` | `nvarchar(10)` | No | `asking`, `booked` or `refused`. |
 | `Since` | `datetimeoffset` | No | The system time at which the booking came into this state. |
+| `RefusalReason` | `nvarchar(20)` | Yes | Why the backend refused the booking, on a row that is `refused` ([CH10](ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R11 and R41). A `refused` row with none was refused before CH10, for lack of money. |
 
 `IX_ReturnDebit_InwardPaymentId` is a unique index over `InwardPaymentId`, among the rows whose state is `asking` or `booked`: the key of R14. `IX_ReturnDebit_State` is over `State` and `Since`, for the recalls that completion takes up.
 

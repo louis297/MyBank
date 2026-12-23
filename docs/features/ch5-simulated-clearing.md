@@ -28,6 +28,7 @@ related:
   - docs/features/lg6-verifying-fineracts-behaviour.md
   - docs/features/ch6-return-of-an-inward-payment-and-recalls.md
   - docs/features/ch7-credentials-and-what-the-bank-reports.md
+  - docs/features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md
 ---
 
 # CH5: Simulated clearing
@@ -328,9 +329,10 @@ One row for each booking that waits for a settlement window, or waited for one. 
 | Column | Type | Null | Holds |
 |---|---|---|---|
 | `BookingReference` | `nvarchar(35)` | No | The booking. The primary key, `PK_ClearingBooking`. `FK_ClearingBooking_Booking`. |
-| `State` | `nvarchar(10)` | No | `waiting`, `settling` or `booked`. |
+| `State` | `nvarchar(10)` | No | `waiting`, `settling` or `booked`, and from [CH10](ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R41 on `refused`. |
 | `WindowNumber` | `int` | Yes | The window whose batch the booking is in. `FK_ClearingBooking_SettlementWindow`. There from `settling` on. |
 | `Since` | `datetimeoffset` | No | The system time at which the booking came into this state. |
+| `RefusalReason` | `nvarchar(20)` | Yes | Why the backend refused the booking, on a row that is `refused` (CH10 R13 and R41). |
 
 `IX_ClearingBooking_State` is over `State` and `WindowNumber`, for the bookings that a tick asks for and for the counts of a window.
 
