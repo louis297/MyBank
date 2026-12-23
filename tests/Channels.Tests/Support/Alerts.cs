@@ -7,13 +7,14 @@ namespace MyBank.Channels.Tests.Support;
 
 /// <summary>
 /// The alerts of one test: a logger the test reads, and a meter factory of its own, so that the counter it listens to
-/// counts its own feeds and no other test's.
+/// counts its own feeds and no other test's. It listens to the gauges of a feed too (CH7 R29).
 /// </summary>
 public sealed class Alerts : IDisposable
 {
     private readonly ServiceProvider _services;
     private readonly MeterListener _listener = new();
     private readonly List<(long Value, string? Reason)> _stops = [];
+    private readonly Dictionary<(string Gauge, string Account), long> _gauges = [];
 
     public Alerts()
     {
@@ -22,25 +23,31 @@ public sealed class Alerts : IDisposable
         Feed = new FeedAlerts(Log, factory);
         _listener.InstrumentPublished = (instrument, listener) =>
         {
-            if (instrument.Meter.Name == FeedAlerts.MeterName && instrument.Name == FeedAlerts.StopsCounter && ReferenceEquals(instrument.Meter.Scope, factory))
+            if (instrument.Meter.Name == FeedAlerts.MeterName && ReferenceEquals(instrument.Meter.Scope, factory))
             {
                 listener.EnableMeasurementEvents(instrument);
             }
         };
-        _listener.SetMeasurementEventCallback<long>((_, value, tags, _) =>
+        _listener.SetMeasurementEventCallback<long>((instrument, value, tags, _) =>
         {
             string? reason = null;
+            string? account = null;
             foreach (var tag in tags)
             {
-                if (tag.Key == "reason")
-                {
-                    reason = tag.Value as string;
-                }
+                reason = tag.Key == "reason" ? tag.Value as string : reason;
+                account = tag.Key == "account" ? tag.Value as string : account;
             }
 
             lock (_stops)
             {
-                _stops.Add((value, reason));
+                if (instrument.Name == FeedAlerts.StopsCounter)
+                {
+                    _stops.Add((value, reason));
+                }
+                else
+                {
+                    _gauges[(instrument.Name, account ?? "no account")] = value;
+                }
             }
         });
         _listener.Start();
@@ -59,6 +66,15 @@ public sealed class Alerts : IDisposable
             {
                 return [.. _stops];
             }
+        }
+    }
+
+    /// <summary>The last value of a gauge for each account.</summary>
+    public IReadOnlyList<(string Account, long Value)> Gauge(string name)
+    {
+        lock (_stops)
+        {
+            return [.. _gauges.Where(value => value.Key.Gauge == name).Select(value => (value.Key.Account, value.Value))];
         }
     }
 

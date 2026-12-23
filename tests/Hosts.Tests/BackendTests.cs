@@ -3,10 +3,11 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using MyBank.Hosts.Tests.Support;
 using MyBank.Testing;
+using MyBank.TestSupport.Otlp;
 
 namespace MyBank.Hosts.Tests;
 
-/// <summary>CH9 R4, and CH7 R26: a host with Fineract as its backend. The Fineract is a stand-in.</summary>
+/// <summary>CH9 R4, and CH7 R26 and R29: a host with Fineract as its backend. The Fineract is a stand-in.</summary>
 [TestFixture("bank-api")]
 [TestFixture("bank-worker")]
 public sealed partial class BackendTests(string host)
@@ -77,6 +78,46 @@ public sealed partial class BackendTests(string host)
         standIn.ComeBack();
         var (_, back) = await process.HealthOnce(IsBackend("healthy", "2026-12-06"));
         Assert.That(Backend(back), Does.Contain("\"healthy\"").And.Not.Contain("unreachableSince"), process.Output);
+    }
+
+    /// <summary>CH7 R29: intake reports each feed, and so bank-worker does and bank-api does not.</summary>
+    [Test]
+    public async Task Bank_worker_alone_sends_the_two_gauges_of_a_feed_with_its_account_number()
+    {
+        const string number = "99-0001-0000002-000";
+        await using var database = await TestRun.FreshDatabase();
+        await using var standIn = await Variables.StartStandIn();
+        var account = standIn.AddAccount(number, standIn.AddProduct("CNZD", "NZD", 2, controlAccountId: 3));
+        account.Deposit(100m);
+        await Feeds.Start(database, number, "NZD");
+        using var receiver = OtlpReceiver.Start();
+        var variables = Watching(database).WithFineract(standIn);
+        variables["Channels__Intake__Interval"] = "00:00:01";
+        variables["OTEL_EXPORTER_OTLP_ENDPOINT"] = receiver.Endpoint.ToString();
+        variables["OTEL_EXPORTER_OTLP_PROTOCOL"] = "http/protobuf";
+        await using var process = HostProcess.Start(host, HostProcess.FreeLoopbackPort(), variables);
+        Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
+        await process.HealthOnce(IsBackend("healthy", "2026-12-06"));
+        if (host == "bank-worker")
+        {
+            // The second run begins after the first has reported.
+            await Feeds.Once(database, feeds => feeds[0].Limit == 1);
+            account.Deposit(1m);
+            await Feeds.Once(database, feeds => feeds[0].Limit == 2);
+        }
+
+        // A host sends the metrics it still holds when it stops.
+        process.Terminate();
+        Assert.That(await process.WaitForExit(), Is.EqualTo(0), process.Output);
+
+        Assert.That(receiver.Metrics.Select(metric => metric.Name), Does.Contain("mybank.channels.backend.reachable"), "the host sent its metrics");
+        var feeds = receiver.Metrics
+            .Where(metric => metric.Name.StartsWith("mybank.channels.feed.", StringComparison.Ordinal))
+            .Select(metric => (metric.Name, metric.Attributes.GetValueOrDefault("account")))
+            .Distinct();
+        Assert.That(feeds, Is.EquivalentTo(host == "bank-worker"
+            ? new[] { ("mybank.channels.feed.stopped", number), ("mybank.channels.feed.last_agreed_check.age", number) }
+            : []));
     }
 
     private static Dictionary<string, string> Watching(TestDatabase database)

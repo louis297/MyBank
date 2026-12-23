@@ -113,7 +113,7 @@ public sealed class OtlpReceiver : IDisposable
 
     /// <summary>
     /// Reads an Export*ServiceRequest of OTLP: for each resource its service.name, and for each log record its
-    /// body, for each metric its name, for each span its name and attributes.
+    /// body, for each metric its name (for a gauge once for each data point, with its attributes), for each span its name and attributes.
     /// </summary>
     private static IEnumerable<Item> Decode(Signal signal, byte[] body)
     {
@@ -129,6 +129,17 @@ public sealed class OtlpReceiver : IDisposable
             {
                 foreach (var entry in Protobuf.Messages(scopeItems, 2))
                 {
+                    var points = signal == Signal.Metrics ? Protobuf.Messages(entry, 5).SelectMany(gauge => Protobuf.Messages(gauge, 1)).ToList() : [];
+                    if (points.Count > 0)
+                    {
+                        foreach (var point in points)
+                        {
+                            yield return new Item(signal, serviceName, Protobuf.Strings(entry, 1).First(), Attributes(point, 7).ToDictionary(pair => pair.Key, pair => pair.Value));
+                        }
+
+                        continue;
+                    }
+
                     yield return signal switch
                     {
                         Signal.Logs => new Item(signal, serviceName, AnyValueText(Protobuf.Messages(entry, 5).FirstOrDefault()), Empty),
