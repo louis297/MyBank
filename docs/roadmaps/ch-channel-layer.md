@@ -33,6 +33,7 @@ related:
   - docs/features/ch6-return-of-an-inward-payment-and-recalls.md
   - docs/features/ch7-credentials-and-what-the-bank-reports.md
   - docs/features/ch8-the-end-of-day-statement-as-camt-053.md
+  - docs/features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md
   - docs/contracts/README.md
 ---
 
@@ -365,7 +366,7 @@ A spec is written when the item before it is close to landed. The CH1 spec is wr
 | CH6 Return of an inward payment, and recalls | [ch6-return-of-an-inward-payment-and-recalls.md](../features/ch6-return-of-an-inward-payment-and-recalls.md), `accepted` | Landed |
 | CH7 Credentials, and what the bank reports | [ch7-credentials-and-what-the-bank-reports.md](../features/ch7-credentials-and-what-the-bank-reports.md), `accepted` | Landed |
 | CH8 The end-of-day statement as camt.053 | [ch8-the-end-of-day-statement-as-camt-053.md](../features/ch8-the-end-of-day-statement-as-camt-053.md), `accepted` | Landed |
-| CH10 What a backend refuses, and what an operator can see and put right | None yet | Not started |
+| CH10 What a backend refuses, and what an operator can see and put right | [ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md](../features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md), `draft` | Spec draft |
 | CH11 Work that holds up other work, and small corrections | None yet. CH does not wait for it | Not started |
 
 States: not started, spec draft, spec accepted, landed.
