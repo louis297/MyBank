@@ -13,7 +13,7 @@ namespace MyBank.Channels.Feeds;
 public sealed class AccountReading(ModuleContexts<ChannelsDbContext> contexts)
 {
     /// <summary>
-    /// The currency of the caller's account, or null when the caller may not use the account or it has no feed: it does
+    /// The currency of the caller's account, or null when the caller may not use the account now or it has no feed: it does
     /// not say which. A stopped feed changes nothing here.
     /// </summary>
     public async Task<Currency?> CurrencyOf(string caller, AccountNumber account, CancellationToken cancellationToken)
@@ -41,7 +41,7 @@ public sealed class AccountReading(ModuleContexts<ChannelsDbContext> contexts)
     /// <summary>The feed of the caller's account, or null. The caller is a corporate customer, by its id (CH7 R11).</summary>
     internal static Task<FeedRecord?> FeedOf(ChannelsDbContext context, string caller, AccountNumber account, CancellationToken cancellationToken) => (
             from feed in context.LiveFeeds.AsNoTracking()
-            join given in context.CorporateCustomerAccounts on feed.FeedId equals given.FeedId
+            join given in context.LiveGivings on feed.FeedId equals given.FeedId
             where feed.AccountNumber == account.Text && given.CorporateCustomerId == caller
             select feed)
         .SingleOrDefaultAsync(cancellationToken);

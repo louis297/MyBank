@@ -49,7 +49,16 @@ public static class OperatorRoutes
             [new("credentialId", required: true, OperatorFieldType.String)],
             WithdrawCredential),
 
-        // CH10 R39: withdraws an account's feed.
+        // CH10 R39: ends a corporate customer's use of an account, and withdraws an account's feed.
+        new(
+            "POST",
+            "/operator/channels/corporate-customers/{corporateCustomerId}/withdrawn-accounts",
+            [
+                new("requestId", required: true, OperatorFieldType.String),
+                new("accountNumber", required: true, OperatorFieldType.String),
+                new("reason", required: true, OperatorFieldType.String),
+            ],
+            WithdrawAccount),
         new(
             "POST",
             "/operator/channels/withdrawn-feeds",
@@ -158,6 +167,30 @@ public static class OperatorRoutes
             WithdrawOutcome.AlreadyWithdrawn => new OperatorAnswer.Result(new { outcome = "alreadyWithdrawn" }),
             WithdrawOutcome.UnknownCredential => new OperatorAnswer.Result(new { outcome = "unknownCredential" }),
             WithdrawOutcome.NotACredentialId => new OperatorAnswer.Invalid("The field 'credentialId' is no credential id: it is 32 hexadecimal digits in lower case."),
+            _ => new OperatorAnswer.TryAgainLater(),
+        };
+    }
+
+    private static async Task<OperatorAnswer> WithdrawAccount(OperatorRequest request, CancellationToken cancellationToken)
+    {
+        var withdrawing = request.Services.GetRequiredService<AccountWithdrawing>();
+        var outcome = await withdrawing.Withdraw(
+            request.Fields["requestId"].GetString()!,
+            request.Values["corporateCustomerId"],
+            request.Fields["accountNumber"].GetString()!,
+            request.Fields["reason"].GetString()!,
+            request.OperatorName,
+            cancellationToken);
+        return outcome switch
+        {
+            WithdrawAccountOutcome.Withdrawn => new OperatorAnswer.Result(new { outcome = "withdrawn" }),
+            WithdrawAccountOutcome.NotGiven => new OperatorAnswer.Result(new { outcome = "notGiven" }),
+            WithdrawAccountOutcome.UnknownCorporateCustomer => new OperatorAnswer.Result(new { outcome = "unknownCorporateCustomer" }),
+            WithdrawAccountOutcome.RequestIdReused => new OperatorAnswer.RequestIdReused(),
+            WithdrawAccountOutcome.NotARequestId => new OperatorAnswer.Invalid(RequestIdForm),
+            WithdrawAccountOutcome.NotACorporateCustomerId => new OperatorAnswer.Invalid(CorporateCustomerIdInPath),
+            WithdrawAccountOutcome.NotAnAccountNumber => new OperatorAnswer.Invalid(AccountNumberForm),
+            WithdrawAccountOutcome.NotAReason => new OperatorAnswer.Invalid(ReasonForm),
             _ => new OperatorAnswer.TryAgainLater(),
         };
     }

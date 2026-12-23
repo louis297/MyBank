@@ -39,6 +39,10 @@ public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> option
     /// <summary>The feeds that are not withdrawn (CH10 R26). An account has at most one.</summary>
     public IQueryable<FeedRecord> LiveFeeds => Feeds.Where(feed => !FeedWithdrawals.Any(withdrawal => withdrawal.FeedId == feed.FeedId));
 
+    /// <summary>The givings that have not ended (CH10 R28). A feed has at most one.</summary>
+    public IQueryable<CorporateCustomerAccountRecord> LiveGivings =>
+        CorporateCustomerAccounts.Where(giving => !AccountWithdrawals.Any(end => end.GivingId == giving.GivingId));
+
     /// <summary>
     /// Whether a feed is withdrawn. A transaction that asks holds the lock of the feed's row by then, and asks in a statement of
     /// its own: one that waited for the lock would not see what was written while it waited. A feed that has agreed is never
@@ -46,6 +50,10 @@ public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> option
     /// </summary>
     public async Task<bool> IsWithdrawn(FeedRecord feed, CancellationToken cancellationToken) =>
         feed.LastAgreedCheckAt is null && await FeedWithdrawals.AnyAsync(withdrawal => withdrawal.FeedId == feed.FeedId, cancellationToken);
+
+    /// <summary>Whether a giving has ended. A transaction that asks holds the lock of the giving's row by then, and asks in a statement of its own, as above.</summary>
+    public Task<bool> HasEnded(CorporateCustomerAccountRecord giving, CancellationToken cancellationToken) =>
+        AccountWithdrawals.AnyAsync(end => end.GivingId == giving.GivingId, cancellationToken);
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

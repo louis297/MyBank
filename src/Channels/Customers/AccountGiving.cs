@@ -36,7 +36,7 @@ public enum GiveAccountOutcome
 
 /// <summary>
 /// The use case that gives an account to a corporate customer (CH3 R8 and R10), in one transaction of the channels
-/// module schema. It asks no backend.
+/// module schema. A giving that has ended is none here: the new one follows it (CH10 R28). It asks no backend.
 /// </summary>
 public sealed class AccountGiving(ModuleContexts<ChannelsDbContext> contexts, TimeProvider time)
 {
@@ -71,12 +71,16 @@ public sealed class AccountGiving(ModuleContexts<ChannelsDbContext> contexts, Ti
                 // The range lock keeps a second request for the account waiting until this one has committed, so it
                 // finds the row this one wrote. It is on this table and not on the feed's row, which intake locks. The seek
                 // keeps the locks to this feed: a scan would wait for the giving of every other one.
-                var given = await context.CorporateCustomerAccounts
+                var givings = await context.CorporateCustomerAccounts
                     .FromSql($"SELECT * FROM channels.CorporateCustomerAccount WITH (UPDLOCK, HOLDLOCK, FORCESEEK) WHERE FeedId = {feedId}")
-                    .SingleOrDefaultAsync(token);
-                if (given is not null)
+                    .AsNoTracking()
+                    .ToListAsync(token);
+
+                // The givings of a feed are a chain. Only the last can be live.
+                var last = givings.MaxBy(giving => giving.GivingId);
+                if (last is not null && !await context.HasEnded(last, token))
                 {
-                    return string.Equals(given.CorporateCustomerId, id.Text, StringComparison.Ordinal) ? GiveAccountOutcome.AlreadyGiven : GiveAccountOutcome.GivenToAnother;
+                    return string.Equals(last.CorporateCustomerId, id.Text, StringComparison.Ordinal) ? GiveAccountOutcome.AlreadyGiven : GiveAccountOutcome.GivenToAnother;
                 }
 
                 context.CorporateCustomerAccounts.Add(new CorporateCustomerAccountRecord
@@ -85,6 +89,7 @@ public sealed class AccountGiving(ModuleContexts<ChannelsDbContext> contexts, Ti
                     CorporateCustomerId = id.Text,
                     GivenAt = time.GetUtcNow(),
                     GivenBy = operatorName,
+                    Follows = last?.GivingId,
                 });
                 await context.SaveChangesAsync(token);
                 return GiveAccountOutcome.Given;

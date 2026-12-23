@@ -50,6 +50,7 @@ public static class ChannelsComposition
         services.AddSingleton<FeedWithdrawing>();
         services.AddSingleton<CorporateCustomerMaking>();
         services.AddSingleton<AccountGiving>();
+        services.AddSingleton<AccountWithdrawing>();
         services.AddSingleton<AccountReading>();
         services.AddSingleton<FeedReading>();
         services.AddSingleton<StatementReading>();

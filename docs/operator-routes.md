@@ -22,7 +22,8 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 |---|---|---|---|
 | `POST` | `/operator/channels/feeds` | Starts a feed for an account, in its currency. A repeat is harmless: it answers `alreadyStarted`. | [CH2](features/ch2-the-channel-store-the-backend-port-and-intake.md) R62 |
 | `POST` | `/operator/channels/corporate-customers` | Makes a corporate customer, under the id that the operator gives. A repeat is harmless: it answers `alreadyThere`. | [CH3](features/ch3-the-statement-feed.md) R12 |
-| `POST` | `/operator/channels/corporate-customers/{corporateCustomerId}/accounts` | Gives an account that has a feed to a corporate customer, for good. A repeat is harmless: it answers `alreadyGiven`. | [CH3](features/ch3-the-statement-feed.md) R12 |
+| `POST` | `/operator/channels/corporate-customers/{corporateCustomerId}/accounts` | Gives an account that has a feed to a corporate customer, until an operator ends that. A repeat is harmless: it answers `alreadyGiven`. | [CH3](features/ch3-the-statement-feed.md) R12 |
+| `POST` | `/operator/channels/corporate-customers/{corporateCustomerId}/withdrawn-accounts` | Ends a corporate customer's use of an account, from its next request on. The account may then be given again, to the same one or to another. A repeat with the same request id is harmless: it answers `withdrawn`. | [CH10](features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R28 |
 | `POST` | `/operator/channels/corporate-customers/{corporateCustomerId}/credentials` | Issues a credential to a corporate customer, and gives its secret, once. A corporate customer has two live credentials at most. A repeat with the same request id is harmless: it answers `alreadyIssued`, with the credential id and no secret. | [CH7](features/ch7-credentials-and-what-the-bank-reports.md) R15 |
 | `GET` | `/operator/channels/corporate-customers/{corporateCustomerId}/credentials` | Reads the credentials of a corporate customer: who issued and withdrew each, and when. It gives no secret. | [CH7](features/ch7-credentials-and-what-the-bank-reports.md) R19 |
 | `POST` | `/operator/channels/withdrawn-credentials` | Withdraws a credential, for good. The next request that presents it is refused. A repeat is harmless: it answers `alreadyWithdrawn`. | [CH7](features/ch7-credentials-and-what-the-bank-reports.md) R17 |
@@ -77,7 +78,7 @@ curl -sS -X POST http://127.0.0.1:14412/operator/channels/corporate-customers \
   -d '{"corporateCustomerId": "local"}'
 ```
 
-The second starts a feed for the account, as above. The third gives the account to the corporate customer. It cannot be taken back, and the account can be given to no other.
+The second starts a feed for the account, as above. The third gives the account to the corporate customer. As long as it has the account, no other can be given it.
 
 ```sh
 curl -sS -X POST http://127.0.0.1:14412/operator/channels/corporate-customers/local/accounts \
@@ -96,6 +97,19 @@ curl -sS -X POST http://127.0.0.1:14412/operator/channels/corporate-customers/lo
 ```
 
 The answer holds the `credentialId`, which is no secret, and the `secret`. The bank keeps only a hash of it and never gives it again: hand it to the people who run the client's system, and keep no copy. When the answer was lost, the same request answers `alreadyIssued` with the `credentialId`. Withdraw that credential, and issue another under a new request id.
+
+### End a corporate customer's use of an account
+
+When an account was given to the wrong corporate customer, or is to go to another. The request id and the reason are as for a feed that is withdrawn:
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/channels/corporate-customers/local/withdrawn-accounts \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"requestId": "2026-12-23-account-1", "accountNumber": "99-0001-0000045-000", "reason": "Given to the wrong corporate customer"}'
+```
+
+From its next request on the corporate customer is answered `unknownAccount` for the account. What it has pulled, it has. The account can then be given again, as above. The next corporate customer reads the whole feed, from its start, with what the one before it did. When the same one gets the account back, its cursors and the answers to its instructions are good as before.
 
 ### Replace or withdraw a credential
 
