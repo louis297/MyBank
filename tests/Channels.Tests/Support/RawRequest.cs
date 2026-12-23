@@ -5,11 +5,16 @@ namespace MyBank.Channels.Tests.Support;
 
 /// <summary>
 /// A request written by hand on a socket, for what HttpClient will not send as it is: two Authorization headers,
-/// or a header value with white space at its end. Gives back the status and the whole response as text.
+/// a header value with white space at its end, or a body in chunks that are not well formed. Gives back the status and
+/// the whole response as text.
 /// </summary>
 public static class RawRequest
 {
-    public static async Task<(int Status, string Text)> Send(Uri address, string method, string path, params string[] headers)
+    public static Task<(int Status, string Text)> Send(Uri address, string method, string path, params string[] headers) =>
+        SendWithBody(address, method, path, string.Empty, headers);
+
+    /// <summary>Sends the text after the headers, as it is: the test gives the header that says how it is framed.</summary>
+    public static async Task<(int Status, string Text)> SendWithBody(Uri address, string method, string path, string body, params string[] headers)
     {
         using var client = new TcpClient();
         await client.ConnectAsync(address.Host, address.Port);
@@ -21,7 +26,7 @@ public static class RawRequest
             request.Append(header).Append("\r\n");
         }
 
-        request.Append("\r\n");
+        request.Append("\r\n").Append(body);
         await stream.WriteAsync(Encoding.ASCII.GetBytes(request.ToString()));
         using var reader = new StreamReader(stream, Encoding.UTF8);
         var text = await reader.ReadToEndAsync();

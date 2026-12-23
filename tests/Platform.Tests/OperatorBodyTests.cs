@@ -1,5 +1,7 @@
 using System.Net;
 using System.Text;
+using Microsoft.Extensions.Logging;
+using MyBank.Channels.Tests.Support;
 using MyBank.Platform.Tests.Support;
 using static MyBank.Platform.Tests.Support.OperatorResponses;
 
@@ -36,6 +38,8 @@ public class OperatorBodyTests
         yield return Case("application/json", "{\"name\": 7}", "name").SetName("A number for a string");
         yield return Case("application/json", "{\"name\": \"a\", \"count\": \"2\"}", "count").SetName("A string for a whole number");
         yield return Case("application/json", "{\"name\": \"a\", \"count\": 2.5}", "count").SetName("A fraction for a whole number");
+        yield return Case("application/json", "{\"name\": \"\\ud800\"}", "name").SetName("A string that is not text");
+        yield return Case("application/json", "{\"name\": \"a\", \"\\ud800\": \"b\"}", null).SetName("A field whose name is not text");
     }
 
     private static TestCaseData Case(string mediaType, string body, string? named) => new(mediaType, body, named);
@@ -53,6 +57,34 @@ public class OperatorBodyTests
         {
             Assert.That(error.GetProperty("detail").GetString(), Does.Contain($"'{named}'"));
         }
+    }
+
+    [Test]
+    public async Task A_body_that_is_not_utf_8_answers_400_and_the_route_is_not_called()
+    {
+        await using var program = await OperatorProgram.Start();
+        using var content = new ByteArrayContent(Encoding.Latin1.GetBytes("{\"name\": \"Whānau é\"}"));
+        content.Headers.ContentType = new("application/json");
+
+        using var response = await program.Client.PostAsync("/operator/test/things", content);
+
+        await IsError(response, HttpStatusCode.BadRequest, "invalidRequest", withDetail: true);
+        Assert.That(program.RoutesCalled, Is.Zero);
+    }
+
+    [Test]
+    public async Task A_body_in_chunks_that_are_not_well_formed_answers_400_and_is_no_fault()
+    {
+        await using var program = await OperatorProgram.Start();
+
+        var (status, text) = await RawRequest.SendWithBody(
+            program.OperatorAddress, "POST", "/operator/test/things", "zz\r\n",
+            $"Authorization: Bearer {OperatorProgram.Secret}", "Content-Type: application/json", "Transfer-Encoding: chunked");
+
+        Assert.That(status, Is.EqualTo(400), text);
+        Assert.That(text, Does.Contain("\"kind\":\"invalidRequest\"").And.Contain("\"detail\""));
+        Assert.That(program.RoutesCalled, Is.Zero);
+        Assert.That(program.Logs.Entries.Where(entry => entry.Level >= LogLevel.Error), Is.Empty);
     }
 
     [Test]
