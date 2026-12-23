@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using MyBank.Channels.Store;
 using MyBank.Platform;
@@ -36,6 +37,32 @@ internal static class StoreFixture
     /// <summary>Every column of a feed's row, as text: for a test that says that the row is as it was.</summary>
     public static string All(FeedRecord feed) =>
         string.Join(' ', typeof(FeedRecord).GetProperties().Select(column => $"{column.Name}={column.GetValue(feed)}"));
+
+    /// <summary>Every row of every table of the module schema, as text: for a test that says that nothing was written.</summary>
+    public static async Task<IReadOnlyList<string>> EveryRow(string connectionString)
+    {
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync();
+        var tables = new List<string>();
+        await using (var list = new SqlCommand("SELECT name FROM sys.tables WHERE schema_id = SCHEMA_ID(N'channels') ORDER BY name;", connection))
+        await using (var names = await list.ExecuteReaderAsync())
+        {
+            while (await names.ReadAsync())
+            {
+                tables.Add(names.GetString(0));
+            }
+        }
+
+        Assert.That(tables, Has.Count.GreaterThanOrEqualTo(11));
+        var rows = new List<string>();
+        foreach (var table in tables)
+        {
+            await using var read = new SqlCommand($"SELECT (SELECT * FROM channels.[{table}] FOR JSON PATH, INCLUDE_NULL_VALUES);", connection);
+            rows.Add($"{table}: {await read.ExecuteScalarAsync()}");
+        }
+
+        return rows;
+    }
 
     /// <summary>Withdraws the live feed of an account, under a request id of its own.</summary>
     public static async Task Withdrawn(string connectionString, string account) => Assert.That(
