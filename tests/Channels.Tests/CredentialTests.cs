@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
+using Microsoft.Extensions.Configuration;
+using MyBank.Channels.Frame;
 using MyBank.Channels.Tests.Support;
 
 namespace MyBank.Channels.Tests;
@@ -24,7 +26,7 @@ public sealed class CredentialTests
     [TestCaseSource(nameof(BadAuthorizations))]
     public async Task A_request_with_no_good_credential_answers_401_unauthenticated(string? authorization)
     {
-        await using var program = await FrameProgram.Start();
+        await using var program = await Program(("local", FrameProgram.Secret));
         using var request = new HttpRequestMessage(HttpMethod.Get, "/v1/things");
         if (authorization is not null)
         {
@@ -42,7 +44,7 @@ public sealed class CredentialTests
     {
         // RFC 9110, section 5.5: white space around a field value is not part of it. The server drops it before the
         // frame sees the header, so the secret presented is the configured one.
-        await using var program = await FrameProgram.Start();
+        await using var program = await Program(("local", FrameProgram.Secret));
 
         var (status, text) = await RawRequest.Send(new Uri(program.Client.BaseAddress!, "/"), "GET", "/v1/things", $"Authorization: Bearer {FrameProgram.Secret} ");
 
@@ -52,7 +54,7 @@ public sealed class CredentialTests
     [Test]
     public async Task Two_authorization_headers_the_first_of_them_good_answer_401()
     {
-        await using var program = await FrameProgram.Start();
+        await using var program = await Program(("local", FrameProgram.Secret));
         var good = $"Authorization: Bearer {FrameProgram.Secret}";
 
         var (status, text) = await RawRequest.Send(new Uri(program.Client.BaseAddress!, "/"), "GET", "/v1/things", good, $"Authorization: Bearer {Other}");
@@ -68,7 +70,7 @@ public sealed class CredentialTests
     [TestCase("Bearer")]
     public async Task The_scheme_is_compared_without_regard_to_letter_case(string scheme)
     {
-        await using var program = await FrameProgram.Start();
+        await using var program = await Program(("local", FrameProgram.Secret));
         using var request = new HttpRequestMessage(HttpMethod.Get, "/v1/things");
         request.Headers.Authorization = new AuthenticationHeaderValue(scheme, FrameProgram.Secret);
 
@@ -80,7 +82,7 @@ public sealed class CredentialTests
     [Test]
     public async Task With_two_credentials_configured_each_is_good()
     {
-        await using var program = await FrameProgram.Start(FrameProgram.Credentials(("local", FrameProgram.Secret), ("second", Other)));
+        await using var program = await Program(("local", FrameProgram.Secret), ("second", Other));
 
         foreach (var secret in new[] { FrameProgram.Secret, Other })
         {
@@ -98,7 +100,7 @@ public sealed class CredentialTests
     [TestCase("GET", "/v1/faults")]
     public async Task With_no_good_credential_a_request_learns_nothing_else(string method, string path)
     {
-        await using var program = await FrameProgram.Start();
+        await using var program = await Program(("local", FrameProgram.Secret));
 
         using var response = await program.Anonymous.SendAsync(new HttpRequestMessage(new HttpMethod(method), path));
 
@@ -110,7 +112,7 @@ public sealed class CredentialTests
     [Test]
     public async Task With_no_good_credential_no_byte_of_a_large_body_is_read()
     {
-        await using var program = await FrameProgram.Start();
+        await using var program = await Program(("local", FrameProgram.Secret));
         var body = new byte[10 * 1024 * 1024];
         Array.Fill(body, (byte)'x');
         using var content = new ByteArrayContent(body);
@@ -126,12 +128,15 @@ public sealed class CredentialTests
     [Test]
     public async Task With_no_credential_configured_every_request_answers_401()
     {
-        await using var program = await FrameProgram.Start(new Dictionary<string, string?>());
+        await using var program = await Program();
 
         using var response = await program.Client.GetAsync("/v1/things");
 
         await AssertUnauthenticated(response);
     }
+
+    private static Task<FrameProgram> Program(params (string Name, string Secret)[] credentials) =>
+        FrameProgram.Start(credentials: new Credential(new ConfigurationBuilder().AddInMemoryCollection(StandInCredentialsTests.Configuration(credentials)).Build()));
 
     private static async Task AssertUnauthenticated(HttpResponseMessage response)
     {

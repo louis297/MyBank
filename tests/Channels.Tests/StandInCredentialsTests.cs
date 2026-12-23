@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Configuration;
-using MyBank.Channels.Tests.Support;
 
 namespace MyBank.Channels.Tests;
 
@@ -66,8 +65,11 @@ public sealed class StandInCredentialsTests
         Assert.That(problems, Has.Count.EqualTo(3), string.Join("\n", problems));
     }
 
+    internal static Dictionary<string, string?> Configuration((string Name, string Secret)[] credentials) =>
+        credentials.ToDictionary(credential => $"Channels:StandInCredentials:{credential.Name}", credential => (string?)credential.Secret);
+
     private static IReadOnlyList<string> Check(params (string Name, string Secret)[] credentials) =>
-        StandInCredentials.Check(new ConfigurationBuilder().AddInMemoryCollection(FrameProgram.Credentials(credentials)).Build());
+        StandInCredentials.Check(new ConfigurationBuilder().AddInMemoryCollection(Configuration(credentials)).Build());
 
     private static void AssertOneProblem(IReadOnlyList<string> problems, string variable, string? secret)
     {

@@ -161,7 +161,7 @@ public sealed class BodyReadingTests
             },
             new("GET", "/v1/asked", [], (request, _) => calls.Result(request.Body)),
         ],
-        FrameProgram.Credentials(("local", FrameProgram.Secret)));
+        new CredentialsOfTest(("local", FrameProgram.Secret)));
 
     private static HttpContent Json(string body) => Content(Encoding.UTF8.GetBytes(body), "application/json");
 

@@ -21,13 +21,19 @@ namespace MyBank.Channels;
 /// <summary>What a host adds and maps to serve the outward contract (CH1 R13).</summary>
 public static class ChannelsComposition
 {
-    /// <summary>Adds what the frame needs, with the routes of the route table.</summary>
-    public static WebApplicationBuilder AddChannels(this WebApplicationBuilder builder) => builder.AddChannels(RouteTable.Routes);
+    /// <summary>Adds what the frame needs, with the routes of the route table, and with the stand-in credentials.</summary>
+    public static WebApplicationBuilder AddChannels(this WebApplicationBuilder builder)
+    {
+        builder.Services.AddSingleton<ICredentialCheck>(new Credential(builder.Configuration));
+        return builder.AddChannels(RouteTable.Routes);
+    }
 
-    /// <summary>Adds what the frame needs, with the given routes: for the frame's own tests.</summary>
+    /// <summary>
+    /// Adds what the frame needs, with the given routes: for the frame's own tests, which also say what checks a credential
+    /// (CH7 R36).
+    /// </summary>
     public static WebApplicationBuilder AddChannels(this WebApplicationBuilder builder, IReadOnlyList<ContractRoute> routes)
     {
-        builder.Services.AddSingleton(new Credential(builder.Configuration));
         builder.Services.AddSingleton(new RouteMatcher(routes));
         builder.Services.AddSingleton<ContractFrame>();
         return builder;
@@ -110,7 +116,7 @@ public static class ChannelsComposition
     /// </summary>
     public static WebApplication MapChannels(this WebApplication app)
     {
-        if (app.Services.GetRequiredService<Credential>().NoneConfigured)
+        if (app.Services.GetRequiredService<ICredentialCheck>() is Credential { NoneConfigured: true })
         {
             app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(ChannelsComposition).FullName!).LogWarning(
                 "There is no stand-in credential in {Section}: every request to a contract path is answered unauthenticated.",

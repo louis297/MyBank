@@ -11,9 +11,9 @@ public sealed class RouteRequestTests
     private const string Other = "other0123456789abcdefghijklmnopqrstu";
 
     [Test]
-    public async Task A_route_is_given_the_name_of_the_credential_that_the_request_presented()
+    public async Task A_route_is_given_the_corporate_customer_id_of_the_caller()
     {
-        await using var program = await FrameProgram.Start(FrameProgram.Credentials(("harbour", FrameProgram.Secret), ("second", Other)));
+        await using var program = await FrameProgram.Start(credentials: new CredentialsOfTest(("harbour", FrameProgram.Secret), ("second", Other)));
 
         foreach (var (secret, name) in new[] { (FrameProgram.Secret, "harbour"), (Other, "second") })
         {
@@ -22,7 +22,7 @@ public sealed class RouteRequestTests
             using var response = await program.Anonymous.SendAsync(request);
 
             using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            Assert.That(body.RootElement.GetProperty("credential").GetString(), Is.EqualTo(name));
+            Assert.That(body.RootElement.GetProperty("caller").GetString(), Is.EqualTo(name));
         }
     }
 

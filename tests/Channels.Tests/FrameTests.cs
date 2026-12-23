@@ -55,7 +55,6 @@ public sealed class FrameTests
             ["ConnectionStrings:Core"] = database.Core,
             ["ConnectionStrings:Channels"] = database.Channels,
             ["ConnectionStrings:Payments"] = database.Payments,
-            ["Channels:StandInCredentials:local"] = FrameProgram.Secret,
         });
 
         using var alive = await program.Client.GetAsync("/alive");

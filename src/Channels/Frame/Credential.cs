@@ -10,7 +10,7 @@ namespace MyBank.Channels.Frame;
 /// value is the scheme Bearer, in any letter case, one space and the secret of a stand-in credential. A secret is
 /// compared in a time that does not depend on where two secrets differ.
 /// </summary>
-internal sealed class Credential(IConfiguration configuration)
+public sealed class Credential(IConfiguration configuration) : ICredentialCheck
 {
     private const string Scheme = "Bearer";
 
@@ -20,8 +20,11 @@ internal sealed class Credential(IConfiguration configuration)
     /// <summary>True when there is no stand-in credential at all.</summary>
     public bool NoneConfigured => _credentials.Length == 0;
 
+    public Task<Caller?> CallerOf(StringValues authorization, CancellationToken cancellationToken) =>
+        Task.FromResult(NameOf(authorization) is { } name ? new Caller(name, name) : null);
+
     /// <summary>The name of the credential that the request presented, or null when it presented no good one.</summary>
-    public string? NameOf(StringValues authorization)
+    private string? NameOf(StringValues authorization)
     {
         if (authorization.Count != 1 || authorization[0] is not { } value)
         {

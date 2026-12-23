@@ -124,7 +124,7 @@ public sealed class PaymentRouteTests
         var (givenToNobody, _) = await StartedFeed(_database.Channels);
         var ofAnother = (await ServedFeed.Empty(_database.Channels)).Account;
         await using var caller = await Program();
-        await using var nobody = await Program(credential: "nobody");
+        await using var nobody = await Program(caller: "nobody");
 
         var bodies = new List<string>();
         foreach (var (program, account, currency) in new[]
@@ -230,13 +230,16 @@ public sealed class PaymentRouteTests
         Assert.That(await Recorded(), Is.Empty);
     }
 
-    private Task<FrameProgram> Program(string? channels = null, string? payments = null, string? credential = null, bool hasBackend = true)
+    private Task<FrameProgram> Program(string? channels = null, string? payments = null, string? caller = null, bool hasBackend = true)
     {
-        var configuration = FrameProgram.Credentials((credential ?? _caller, FrameProgram.Secret));
-        configuration["ConnectionStrings:Channels"] = channels ?? _database.Channels;
-        configuration["ConnectionStrings:Payments"] = payments ?? _database.Payments;
+        var configuration = new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:Channels"] = channels ?? _database.Channels,
+            ["ConnectionStrings:Payments"] = payments ?? _database.Payments,
+        };
         return FrameProgram.Start(
             _ => [PaymentRoute.SendPaymentInstruction],
+            new CredentialsOfTest((caller ?? _caller, FrameProgram.Secret)),
             configuration,
             builder =>
             {

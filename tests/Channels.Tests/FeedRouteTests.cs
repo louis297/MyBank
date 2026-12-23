@@ -286,12 +286,11 @@ public class FeedRouteTests
         Assert.That(json.RootElement.GetProperty("entries").GetArrayLength(), Is.EqualTo(Math.Min(limit, 5)));
     }
 
-    /// <summary>A program that serves the feed route from the store, with one credential of the name.</summary>
-    internal static Task<FrameProgram> Program(string channels, string credential)
+    /// <summary>A program that serves the feed route from the store, with one caller.</summary>
+    internal static Task<FrameProgram> Program(string channels, string caller)
     {
-        var configuration = FrameProgram.Credentials((credential, FrameProgram.Secret));
-        configuration["ConnectionStrings:Channels"] = channels;
-        return FrameProgram.Start(_ => [FeedRoute.ListEntries], configuration, builder => builder.Services.AddChannelsStore(builder.Configuration));
+        var configuration = new Dictionary<string, string?> { ["ConnectionStrings:Channels"] = channels };
+        return FrameProgram.Start(_ => [FeedRoute.ListEntries], new CredentialsOfTest((caller, FrameProgram.Secret)), configuration, builder => builder.Services.AddChannelsStore(builder.Configuration));
     }
 
     internal static string Path(string account) => $"/v1/accounts/{account}/entries";

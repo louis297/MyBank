@@ -40,7 +40,7 @@ public static class PaymentRoute
             return InstructionAnswers.Invalid(problem);
         }
 
-        var currency = await request.Services.GetRequiredService<AccountReading>().CurrencyOf(request.CredentialName, instruction!.Account, cancellationToken);
+        var currency = await request.Services.GetRequiredService<AccountReading>().CurrencyOf(request.CorporateCustomerId, instruction!.Account, cancellationToken);
         if (currency is null)
         {
             return new ContractAnswer.Error(ErrorKind.UnknownAccount);
@@ -88,7 +88,7 @@ public static class PaymentRoute
         }
 
         instruction = new PaymentInstruction(
-            request.CredentialName, body[InstructionId], account, amount, new Payee(body[PayeeName], body[PayeeAccount]), body.GetValueOrDefault(Reference));
+            request.CorporateCustomerId, body[InstructionId], account, amount, new Payee(body[PayeeName], body[PayeeAccount]), body.GetValueOrDefault(Reference));
         return null;
     }
 }

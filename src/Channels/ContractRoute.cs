@@ -3,13 +3,12 @@ using MyBank.Channels.Frame;
 namespace MyBank.Channels;
 
 /// <summary>
-/// What a route of the outward contract is given (CH3 R13): the name of the credential that the request presented, the
-/// values of the path's parameters, the query parameters that the request has, each decoded, the strings of its body as
-/// they were sent, each by its path, such as payee.account (CH4 R9), and the services of the host, through which it
-/// reaches its use case.
+/// What a route of the outward contract is given (CH3 R13): the corporate customer id of the caller, the values of the
+/// path's parameters, the query parameters that the request has, each decoded, the strings of its body as they were sent,
+/// each by its path, such as payee.account (CH4 R9), and the services of the host, through which it reaches its use case.
 /// </summary>
 public sealed record ContractRequest(
-    string CredentialName,
+    string CorporateCustomerId,
     IReadOnlyDictionary<string, string> Values,
     IReadOnlyDictionary<string, string> Query,
     IReadOnlyDictionary<string, string> Body,

@@ -108,7 +108,7 @@ public sealed class ReturnRouteTests : IDisposable
         var (givenToNobody, _) = await StartedFeed(_database.Channels);
         var ofAnother = (await ServedFeed.Empty(_database.Channels)).Account;
         await using var caller = await Program();
-        await using var nobody = await Program(credential: "nobody");
+        await using var nobody = await Program(caller: "nobody");
 
         var bodies = new List<string>();
         foreach (var (program, account) in new[] { (nobody, _feed.Account), (caller, Account()), (caller, givenToNobody), (caller, ofAnother) })
@@ -248,13 +248,16 @@ public sealed class ReturnRouteTests : IDisposable
 
     private ReturnInstruction Sent(string returnOf) => new(_feed.Caller, "ret-1", AccountNumber.Of(_feed.Account), returnOf);
 
-    private Task<FrameProgram> Program(string? channels = null, string? payments = null, string? credential = null, IReturnTaking? returns = null)
+    private Task<FrameProgram> Program(string? channels = null, string? payments = null, string? caller = null, IReturnTaking? returns = null)
     {
-        var configuration = FrameProgram.Credentials((credential ?? _feed.Caller, FrameProgram.Secret));
-        configuration["ConnectionStrings:Channels"] = channels ?? _database.Channels;
-        configuration["ConnectionStrings:Payments"] = payments ?? _database.Payments;
+        var configuration = new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:Channels"] = channels ?? _database.Channels,
+            ["ConnectionStrings:Payments"] = payments ?? _database.Payments,
+        };
         return FrameProgram.Start(
             _ => RouteTable.Routes,
+            new CredentialsOfTest((caller ?? _feed.Caller, FrameProgram.Secret)),
             configuration,
             builder =>
             {
