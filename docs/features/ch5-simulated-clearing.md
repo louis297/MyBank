@@ -876,7 +876,7 @@ With a bank under test of its own:
 
 No automated test of their own, beyond the run of CH3 R35 with the rules of R36. Shown by hand, once, on a developer's machine with a legacy bank that is the baseline, rebuilt or restored, and running:
 
-1. `dotnet run --project src/AppHost -- --reset --fineract` starts the bank beside the legacy bank. The three `curl` requests of `docs/operator-routes.md` make the corporate customer `local`, start a feed for `99-0001-0000002-000` in `NZD`, and give it the account.
+1. `dotnet run --project src/AppHost -- --reset --fineract` starts the bank beside the legacy bank. The four `curl` requests of `docs/operator-routes.md` make the corporate customer `local`, start a feed for `99-0001-0000002-000` in `NZD`, give it the account, and issue a credential for it.
 2. The request of "Injecting an inward payment" answers `200`, `recorded`, with an `inwardPaymentId`. Sent again, it answers the same. With the amount `250.01` under the same request id it answers `409`, `requestIdReused`.
 3. Two minutes later the feed of the account has no new entry: nothing arrives before a window.
 4. The request of "Asking for a settlement window" answers `recorded`, with the `windowNumber` 1. Within twenty seconds the read of window 1 gives `settled`, with no payment sent, one booking, and none that is not booked.

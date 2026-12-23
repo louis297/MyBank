@@ -940,8 +940,8 @@ With a bank under test of its own:
 
 No automated test of their own, beyond the run of CH3 R35 with the rule of R54. Shown by hand, once, on a developer's machine with a legacy bank that is the baseline, rebuilt or restored, and running:
 
-1. `dotnet run --project src/AppHost -- --reset --fineract` starts the bank beside the legacy bank. The three `curl` requests of `docs/operator-routes.md` make the corporate customer `local`, start a feed for `99-0001-0000002-000` in `NZD`, and give it the account.
-2. With the secret of the stand-in credential `local`, the request of "Routes and wire shapes" answers `200`, `accepted`, with a payment id. Sent again, it answers the same, with the same payment id.
+1. `dotnet run --project src/AppHost -- --reset --fineract` starts the bank beside the legacy bank. The four `curl` requests of `docs/operator-routes.md` make the corporate customer `local`, start a feed for `99-0001-0000002-000` in `NZD`, give it the account, and issue a credential for it.
+2. With the secret of that credential, the request of "Routes and wire shapes" answers `200`, `accepted`, with a payment id. Sent again, it answers the same, with the same payment id.
 3. Within a minute the feed of the account ends with a debit entry of 600.00 whose `endToEndId` is the instruction id, and the statement balance of the last page is 390,009.25, which is what Fineract gives for the account.
 4. The search of the account's transactions, by a request of `legacy/README.md`, shows one withdrawal of 600.00, with an external id that begins with `MB-`.
 5. The same instruction id with the amount `600.01` answers `409`, `instructionIdReused`.

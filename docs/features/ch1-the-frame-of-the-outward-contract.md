@@ -153,7 +153,7 @@ Words used below.
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
 | R30 | **A credential for the local run.** The AppHost makes no credential of a corporate customer. A person lets a client in with the four requests of [../operator-routes.md](../operator-routes.md), the last of which issues a credential, and keeps its secret ([CH7](ch7-credentials-and-what-the-bank-reports.md) R41). Until CH7 the AppHost gave `bank-api` a stand-in credential, named `local`. | SK3 R18; CH7 R41 | By hand |
-| R31 | **Documents.** The root `README.md` says: that `bank-api` serves the outward contract under `/v1/`, where the contract is described, how to read the local credential, and one request by hand that is answered `unknownRoute`; how to run the contract tests; and which variable gives a host a stand-in credential when it is started without the AppHost. SK3 R14 and the test of it are changed as the table at the end of this spec says. | CH roadmap, section 9 | Review |
+| R31 | **Documents.** The root `README.md` says: that `bank-api` serves the outward contract under `/v1/`, where the contract is described, and one request by hand that is answered `unknownRoute`; and how to run the contract tests. How a client gets a credential is [CH7](ch7-credentials-and-what-the-bank-reports.md) R42's to say. Until CH7 it also said how to read the stand-in credential of the local run, and which variable gave a host one without the AppHost. SK3 R14 and the test of it are changed as the table at the end of this spec says. | CH roadmap, section 9 | Review |
 
 What these rules do not see:
 
@@ -163,7 +163,7 @@ What these rules do not see:
 - **Whether a change is breaking.** Nothing compares the description with an earlier version (see "The choices the roadmap left").
 - **A request's parameters and body.** CH1 reads neither. The description says how the bank reads them (ADR 0006 point 24); the code is CH3's and CH4's.
 - **How often a client calls.** No limit is kept (ADR 0006 point 44).
-- **A secret that is weak.** R20 checks the form of a secret, not how it was made. Whoever configures a host makes it at random.
+- **A secret that is weak.** None is expected since CH7: the bank makes every secret itself, from 32 random bytes ([CH7](ch7-credentials-and-what-the-bank-reports.md) R8). Before that whoever configured a host made it, and nothing checked how.
 - **What a response says besides the contract.** The server's own headers, `Server` and `Date` among them, are not part of the contract (ADR 0006 point 18).
 
 ## Routes and wire shapes

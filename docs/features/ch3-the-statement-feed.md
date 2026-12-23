@@ -204,7 +204,7 @@ For Fineract: an account is an account of the stand-in under a product of its cu
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
 | R38 | **The local run.** The AppHost gives `bank-api` the operator credential `local` (CH2 R64), and no credential of a corporate customer (CH1 R30). A person makes the corporate customer `local`, gives it accounts and issues it a credential with the `curl` requests of `docs/operator-routes.md`. | CH1 R30; CH2 R64; CH7 R41 | By hand |
-| R39 | **Documents.** The root `README.md` says: the feed route, with one request by hand and what a page holds; the three steps by which an operator lets a client read an account, which are a corporate customer, a feed and the account given; that the stand-in credential and the corporate customer are tied by one name, in lower case; how the contract tests now start both hosts and a stand-in; and the three variables of R35. The documents in the table at the end of this spec are changed when it says. | CH roadmap, section 9 | Review |
+| R39 | **Documents.** The root `README.md` says: the feed route, with one request by hand and what a page holds; the steps by which an operator lets a client read an account, which are a corporate customer, a feed and the account given, and since [CH7](ch7-credentials-and-what-the-bank-reports.md) a credential issued (CH7 R42); how the contract tests now start both hosts and a stand-in; and the three variables of R35. The documents in the table at the end of this spec are changed when it says. | CH roadmap, section 9 | Review |
 
 What these rules do not see:
 
@@ -689,8 +689,8 @@ With a bank under test of its own:
 No automated test. Shown by hand, once, on a developer's machine with a legacy bank that is the baseline, rebuilt or restored, and running:
 
 1. `dotnet run --project src/AppHost -- --reset --fineract` starts the bank beside the legacy bank (CH9 R40).
-2. The three `curl` requests of `docs/operator-routes.md` make the corporate customer `local`, start a feed for `99-0001-0000002-000` in `NZD`, and give the account to `local`. Each, sent again, says that it was so.
-3. With the secret of the stand-in credential `local`, `GET http://localhost:14410/v1/accounts/99-0001-0000002-000/entries?limit=50` answers `200` with 50 entries and `hasMore` true. With the cursor of that page: 15 entries, `hasMore` false, and a statement balance of 390,609.25 NZD, which is what Fineract gives for the account (CH9, test list). With that cursor: an empty page, with the same cursor and the same balance.
+2. The four `curl` requests of `docs/operator-routes.md` make the corporate customer `local`, start a feed for `99-0001-0000002-000` in `NZD`, give it the account, and issue a credential for it. Each of the first three, sent again, says that it was so.
+3. With the secret of that credential, `GET http://localhost:14410/v1/accounts/99-0001-0000002-000/entries?limit=50` answers `200` with 50 entries and `hasMore` true. With the cursor of that page: 15 entries, `hasMore` false, and a statement balance of 390,609.25 NZD, which is what Fineract gives for the account (CH9, test list). With that cursor: an empty page, with the same cursor and the same balance.
 4. A feed is started for a second corporate account, and is given to nobody. For that account, and for a third corporate account that has no feed, the request answers `404`, `unknownAccount`, and the two bodies differ in nothing but the `traceId`.
 5. With `MYBANK_TEST_BANK`, `MYBANK_TEST_BANK_CREDENTIAL` and `MYBANK_TEST_BANK_ACCOUNTS` set, the test of R35 passes and writes one line for the account: 65 entries, and 390,609.25.
 6. The legacy bank is stopped, by the legacy tooling. Step 3 gives the same three pages. After a minute the `checkedDateTime` of the empty page is the one it was.

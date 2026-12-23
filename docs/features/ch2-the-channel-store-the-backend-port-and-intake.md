@@ -893,7 +893,7 @@ No automated test of their own. R5 and R16 are for review, beside the architectu
 
 1. `dotnet run --project src/AppHost` starts the bank. The log of `bank-worker` says that it has no backend and runs no intake.
 2. `GET http://localhost:14411/health` answers `200`, with `channels:feeds` `healthy`.
-3. `aspire secret get` gives the secret of the operator credential `local`, and it is not the secret of the stand-in credential `local`.
+3. `aspire secret get` gives the secret of the operator credential `local`.
 4. The `curl` request of `docs/operator-routes.md`, sent to `http://127.0.0.1:14412` with that secret, starts a feed for `99-0001-0000045-000` in `NZD`. Sent again, it is answered `alreadyStarted`.
 5. The same request sent to `http://localhost:14410` answers `404` with no body.
 6. `channels.Feed` holds one row, with `StartedBy` `local`, no position and a serving limit of 0.
