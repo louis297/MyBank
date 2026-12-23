@@ -12,6 +12,7 @@ using MyBank.Channels.Feeds;
 using MyBank.Channels.Frame;
 using MyBank.Channels.Health;
 using MyBank.Channels.Intake;
+using MyBank.Channels.Statements;
 using MyBank.Channels.Store;
 using MyBank.Payments;
 using MyBank.Platform;
@@ -50,6 +51,7 @@ public static class ChannelsComposition
         services.AddSingleton<AccountGiving>();
         services.AddSingleton<AccountReading>();
         services.AddSingleton<FeedReading>();
+        services.AddSingleton<StatementReading>();
         services.AddHealthChecks().Add(new HealthCheckRegistration(
             FeedsHealthCheck.Name,
             provider => ActivatorUtilities.CreateInstance<FeedsHealthCheck>(provider),
