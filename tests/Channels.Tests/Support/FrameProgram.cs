@@ -54,7 +54,8 @@ public sealed class FrameProgram : IAsyncDisposable
     /// The made-up routes: GET and POST /v1/things, GET /v1/things/{id}, GET /v1/faults, which throws, and GET
     /// /v1/late-faults, whose result throws after the frame began to write it. GET /v1/asked answers what it was given,
     /// and has the query parameters cursor and limit. GET /v1/refused gives back an error with no detail, and GET
-    /// /v1/refused-with-detail one with a detail. Each call is counted.
+    /// /v1/refused-with-detail one with a detail. GET /v1/papers gives back a document, and GET /v1/papers/{id} fails while
+    /// it makes one. Each call is counted.
     /// </summary>
     public static IReadOnlyList<ContractRoute> Routes(Calls calls) =>
     [
@@ -66,7 +67,12 @@ public sealed class FrameProgram : IAsyncDisposable
         new("GET", "/v1/asked", ["cursor", "limit"], (request, _) => calls.Result(new { caller = request.CorporateCustomerId, query = request.Query })),
         new("GET", "/v1/refused", [], (_, _) => calls.Answer<ContractAnswer>(new ContractAnswer.Error(ErrorKind.UnknownAccount))),
         new("GET", "/v1/refused-with-detail", [], (_, _) => calls.Answer<ContractAnswer>(new ContractAnswer.Error(ErrorKind.InvalidRequest, RefusalDetail))),
+        new("GET", "/v1/papers", [], (_, _) => calls.Answer<ContractAnswer>(new ContractAnswer.Document("application/xml", Paper))),
+        new("GET", "/v1/papers/{id}", [], (_, _) => calls.Answer<ContractAnswer>(new InvalidOperationException(FaultText))),
     ];
+
+    /// <summary>The document that GET /v1/papers gives: bytes that nothing may add to or take from.</summary>
+    public static readonly byte[] Paper = [.. "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Paper>Te Whānau</Paper>\r\n \n"u8];
 
     /// <summary>The detail that GET /v1/refused-with-detail gives.</summary>
     public const string RefusalDetail = "The things are not in order.";
