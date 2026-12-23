@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using MyBank.Channels.Backend;
+using MyBank.Platform;
 
 namespace MyBank.Channels.Health;
 
@@ -12,12 +13,34 @@ public sealed class BackendHealthCheck(BackendWatch watch) : IHealthCheck
 {
     public const string Name = "channels:backend";
 
-    /// <summary>The check's own field: the last business date the watch was given.</summary>
+    /// <summary>A field of the check's own: the last business date the watch was given.</summary>
     public const string BusinessDateField = "businessDate";
+
+    /// <summary>When the backend last answered (CH7 R26).</summary>
+    public const string AnsweredField = "answeredDateTime";
+
+    /// <summary>Since when it has not (CH7 R26): there only while it does not.</summary>
+    public const string UnreachableSinceField = "unreachableSinceDateTime";
 
     public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
-        var data = watch.BusinessDate is { } date ? new Dictionary<string, object> { [BusinessDateField] = date.ToString() } : null;
-        return Task.FromResult(watch.Answered ? HealthCheckResult.Healthy(data: data) : HealthCheckResult.Degraded("The backend did not answer.", data: data));
+        var picture = watch.Picture;
+        var data = new Dictionary<string, object>();
+        if (picture.BusinessDate is { } date)
+        {
+            data[BusinessDateField] = date.ToString();
+        }
+
+        if (picture.AnsweredAt is { } answeredAt)
+        {
+            data[AnsweredField] = InstantText.Of(answeredAt);
+        }
+
+        if (picture.UnansweredSince is { } since)
+        {
+            data[UnreachableSinceField] = InstantText.Of(since);
+        }
+
+        return Task.FromResult(picture.Answered == true ? HealthCheckResult.Healthy(data: data) : HealthCheckResult.Degraded("The backend did not answer.", data: data));
     }
 }

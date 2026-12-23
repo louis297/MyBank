@@ -3,7 +3,7 @@ title: "CH9: The Fineract adapter: reading"
 status: accepted
 language: en
 created: 2026-12-22
-updated: 2026-12-22
+updated: 2026-12-23
 related:
   - docs/README.md
   - docs/glossary.md
@@ -26,6 +26,7 @@ related:
   - docs/features/ch1-the-frame-of-the-outward-contract.md
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
   - docs/features/ch4-payment-instructions.md
+  - docs/features/ch7-credentials-and-what-the-bank-reports.md
 ---
 
 # CH9: The Fineract adapter: reading
@@ -205,9 +206,9 @@ LG6 R54 to R64, for a reader. R54 to R60 are for a writer, and CH4 answers them.
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
 | R26 | **The business date on the port** is read with `GET /businessdate`: the `date` of the entry whose `type` is `BUSINESS_DATE`. The adapter never takes the `COB_DATE`, and never a date of the calendar. A Fineract that has no such entry gives the answer unreachable, with a reason that says Fineract has no business date. Every other answer follows R24. Fineract keeps no state of a business date (LG4 R15), so the port gives none, and the bank reports the date alone. | ADR 0003 points 16 to 18 and 41; CH2 R24; LG4 R12 and R15 | Tests |
-| R27 | **The backend watch** is code of `Channels`, and runs in each host that has a backend. It asks the port for the business date when the host has started, and again one interval after the answer before. The interval is `Channels:BackendWatch:Interval`, a time span from 1 second to 1 hour, and one minute when the configuration gives none. A value outside that form is a problem that names the variable, in both hosts, whether or not a backend is named (CH2 R50). Every wait goes through the `TimeProvider`. The watch keeps two things, in memory: the last business date it was given, and whether its last question was answered. It writes nothing to the database, and nothing in the bank decides by what it holds: the channel layer keeps no business date (ADR 0003 point 17). An exception from the port is logged at level `Error` and counts as a question that was not answered. | ADR 0003 points 17 and 41; ADR 0001 point 23 | Tests |
-| R28 | **The health check `channels:backend`.** A host that has a backend has one more check in `/health`, after `channels:feeds`. It is `healthy` when the watch's last question was answered, and `degraded` when it was not, and until the first one has ended. It is never `unhealthy`: the feed is served without the backend, so `/health` still answers `200`. The check asks nothing of the backend itself. It carries one field of its own, `businessDate`, as `yyyy-MM-dd`: the last business date the watch was given, and no field until there is one. A host with no backend has no such check. A check that carries a field of its own is a change to SK3 R7 and to its wire shape. | ADR 0003 point 41; ADR 0005 point 35; CH2 R47 | Tests |
-| R29 | **Telemetry.** The watch logs one entry of level `Information` when it is first given a business date, and one each time the date is another than the last, with both dates. A date earlier than the last is logged at level `Warning`: Fineract moves its date wherever it is told (LG6 R46). It logs one entry of level `Warning`, with the port's reason, when a question is not answered after one that was, or at the first; and one of level `Information` when a question is answered again. It logs nothing for a question that changed nothing. The meter `MyBank.Channels` gets the gauge `mybank.channels.backend.business_date`: the last business date as a whole number, `yyyyMMdd`, such as `20261206`, and no value until there is a date. | ADR 0003 point 41; CH2 R46 | Tests |
+| R27 | **The backend watch** is code of `Channels`, and runs in each host that has a backend. It asks the port for the business date when the host has started, and again one interval after the answer before. The interval is `Channels:BackendWatch:Interval`, a time span from 1 second to 1 hour, and one minute when the configuration gives none. A value outside that form is a problem that names the variable, in both hosts, whether or not a backend is named (CH2 R50). Every wait goes through the `TimeProvider`. The watch keeps four things, in memory: the last business date it was given, whether its last question was answered, the system time at which its last answered question was answered, and the system time at which the first question of the present run of unanswered questions ended ([CH7](ch7-credentials-and-what-the-bank-reports.md) R25). It writes nothing to the database, and nothing in the bank decides by what it holds: the channel layer keeps no business date (ADR 0003 point 17). An exception from the port is logged at level `Error` and counts as a question that was not answered. | ADR 0003 points 17 and 41; ADR 0001 point 23 | Tests |
+| R28 | **The health check `channels:backend`.** A host that has a backend has one more check in `/health`, after `channels:feeds`. It is `healthy` when the watch's last question was answered, and `degraded` when it was not, and until the first one has ended. It is never `unhealthy`: the feed is served without the backend, so `/health` still answers `200`. The check asks nothing of the backend itself. It carries three fields of its own. `businessDate`, as `yyyy-MM-dd`, is the last business date the watch was given, and is left out until there is one. `answeredDateTime` is when the backend last answered, and is left out until it has. `unreachableSinceDateTime` is since when it has not, and is there only while the check is `degraded` and a question has ended ([CH7](ch7-credentials-and-what-the-bank-reports.md) R26). A host with no backend has no such check. A check that carries a field of its own is a change to SK3 R7 and to its wire shape. | ADR 0003 point 41; ADR 0005 point 35; CH2 R47 | Tests |
+| R29 | **Telemetry.** The watch logs one entry of level `Information` when it is first given a business date, and one each time the date is another than the last, with both dates. A date earlier than the last is logged at level `Warning`: Fineract moves its date wherever it is told (LG6 R46). It logs one entry of level `Warning`, with the port's reason, when a question is not answered after one that was, or at the first; and one of level `Information` when a question is answered again, which says since when the backend had given no answer ([CH7](ch7-credentials-and-what-the-bank-reports.md) R27). It logs nothing for a question that changed nothing. The meter `MyBank.Channels` gets the gauge `mybank.channels.backend.business_date`: the last business date as a whole number, `yyyyMMdd`, such as `20261206`, and no value until there is a date. Two more gauges say whether the last question was answered, `mybank.channels.backend.reachable`, and how many seconds ago the last answer came, `mybank.channels.backend.last_answer.age` ([CH7](ch7-credentials-and-what-the-bank-reports.md) R27). | ADR 0003 point 41; CH2 R46 | Tests |
 
 ### The canned responses and the stand-in
 
@@ -310,7 +311,7 @@ Everything else of the adapter is internal: the client, the position, and what i
 
 | Type | Holds | Keeps |
 |---|---|---|
-| The backend watch | The last business date and whether the last question was answered | R27 to R29 |
+| The backend watch | The last business date, whether the last question was answered, and the two times of CH7 R25 | R27 to R29 |
 
 It is not domain code. `Channels` still names no type of `Backends.Fineract`: it is given the port's two interfaces.
 
@@ -411,7 +412,7 @@ What Fineract answered when it did not answer the question:
 
 ### The health check
 
-A host that has a backend has a fifth check, and that check has a field of its own:
+A host that has a backend has a fifth check, and that check has fields of its own:
 
 ```json
 {
@@ -421,7 +422,7 @@ A host that has a backend has a fifth check, and that check has a field of its o
     { "name": "database:channels", "status": "healthy" },
     { "name": "database:payments", "status": "healthy" },
     { "name": "channels:feeds", "status": "healthy" },
-    { "name": "channels:backend", "status": "healthy", "businessDate": "2026-12-06" }
+    { "name": "channels:backend", "status": "healthy", "businessDate": "2026-12-06", "answeredDateTime": "2026-12-22T03:10:00Z" }
   ]
 }
 ```
@@ -429,12 +430,13 @@ A host that has a backend has a fifth check, and that check has a field of its o
 | Field | Holds |
 |---|---|
 | `checks[].businessDate` | On `channels:backend` only: the last business date the backend gave, as `yyyy-MM-dd`. Left out until the backend has given one. While the check is `degraded` it is the date of the last answer, which may be old. |
+| `checks[].answeredDateTime`, `checks[].unreachableSinceDateTime` | On `channels:backend` only: when the backend last answered, and since when it has not ([CH7](ch7-credentials-and-what-the-bank-reports.md) R26). |
 
 | The watch | `channels:backend` | `/health`, when nothing else is wrong |
 |---|---|---|
-| Its last question was answered | `healthy`, with `businessDate` | `200`, `healthy` |
-| Its last question was not answered | `degraded`, with `businessDate` when it ever had one | `200`, `degraded` |
-| No question has ended yet | `degraded`, with no `businessDate` | `200`, `degraded` |
+| Its last question was answered | `healthy`, with `businessDate` and `answeredDateTime` | `200`, `healthy` |
+| Its last question was not answered | `degraded`, with `unreachableSinceDateTime`, and with `businessDate` and `answeredDateTime` when it ever had an answer | `200`, `degraded` |
+| No question has ended yet | `degraded`, with no field | `200`, `degraded` |
 | The host has no backend | The check is not there | As in CH2 |
 
 ### Configuration
@@ -588,7 +590,7 @@ In `Channels.Tests`, with the canned backend and the test's `TimeProvider`:
 - **The date moves.** The canned backend gives 2026-12-07: after the next question the check has that date, the log has one entry of level `Information` with both dates, and the gauge reads `20261207`.
 - **The date moves back.** 2026-12-05 after 2026-12-07: the entry is of level `Warning`, and the check has 2026-12-05.
 - **Unreachable.** The check is `degraded` and still carries the last date. The log has one entry of level `Warning` with the canned backend's reason. Three more questions that are not answered log nothing.
-- **Back again.** The check is `healthy`, and the log has one entry of level `Information`.
+- **Back again.** The check is `healthy`, and the log has one entry of level `Information`, with the time since which there was no answer.
 - **Unreachable from the start.** `degraded`, no `businessDate`, one `Warning`, and no value of the gauge.
 - An exception from the canned backend logs one entry of level `Error`, the check is `degraded`, and the next question is asked.
 - A question that gives the same date logs nothing.

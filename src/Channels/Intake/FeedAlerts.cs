@@ -21,15 +21,24 @@ public sealed record StopChange(
 /// <summary>
 /// The alert (CH2 R46): a log entry, after the transaction has committed, and the counter
 /// <c>mybank.channels.feed.stops</c> of the meter <c>MyBank.Channels</c> when a feed that was not stopped stops. No
-/// message is sent to anyone.
+/// message is sent to anyone. Beside it, two gauges say at the end of each run how each feed stands (CH7 R29).
 /// </summary>
 public sealed class FeedAlerts(ILogger<FeedAlerts> logger, IMeterFactory meters)
 {
     public const string MeterName = "MyBank.Channels";
     public const string StopsCounter = "mybank.channels.feed.stops";
 
+
+    /// <summary>The gauge of whether a feed is stopped: 1 or 0.</summary>
+    public const string StoppedGauge = "mybank.channels.feed.stopped";
+
+    /// <summary>The gauge of the whole seconds since a feed's last check that agreed.</summary>
+    public const string LastAgreedCheckAgeGauge = "mybank.channels.feed.last_agreed_check.age";
+
     private readonly ILogger<FeedAlerts> _logger = logger;
     private readonly Counter<long> _stops = meters.Create(MeterName).CreateCounter<long>(StopsCounter, description: "Feeds that stopped.");
+    private readonly Gauge<long> _stopped = meters.Create(MeterName).CreateGauge<long>(StoppedGauge, description: "Whether a feed is stopped: 1 or 0.");
+    private readonly Gauge<long> _age = meters.Create(MeterName).CreateGauge<long>(LastAgreedCheckAgeGauge, unit: "s", description: "How long ago a feed's check last agreed.");
 
     /// <summary>Raises what the change of a committed transaction calls for.</summary>
     public void Raise(AccountNumber account, StopChange change)
@@ -54,6 +63,17 @@ public sealed class FeedAlerts(ILogger<FeedAlerts> logger, IMeterFactory meters)
         if (change.Before is null)
         {
             _stops.Add(1, new KeyValuePair<string, object?>("reason", change.After));
+        }
+    }
+
+    /// <summary>Records how a feed stands at the end of a run (CH7 R29). A feed with no check that agreed has no age.</summary>
+    public void Record(AccountNumber account, bool stopped, DateTimeOffset? lastAgreedCheckAt, DateTimeOffset now)
+    {
+        var feed = new KeyValuePair<string, object?>("account", account.Text);
+        _stopped.Record(stopped ? 1 : 0, feed);
+        if (lastAgreedCheckAt is { } at)
+        {
+            _age.Record((long)(now - at).TotalSeconds, feed);
         }
     }
 

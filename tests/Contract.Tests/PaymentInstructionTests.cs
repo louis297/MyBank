@@ -145,9 +145,9 @@ public sealed class PaymentInstructionTests(string backend)
         await noFeed.Credit(1000m);
 
         var bodies = new List<string>();
-        foreach (var (credential, account) in new[] { (BankUnderTest.First, ofSecond), (BankUnderTest.First, noFeed), (BankUnderTest.Nobody, ofFirst) })
+        foreach (var account in new[] { ofSecond, noFeed })
         {
-            var (status, body) = await Post(bank, account, Instruction().Body(), credential: credential);
+            var (status, body) = await Post(bank, account, Instruction().Body());
             Assert.That((status, body["kind"]!.GetValue<string>()), Is.EqualTo((HttpStatusCode.NotFound, "unknownAccount")));
             body.Remove("traceId");
             bodies.Add(body.ToJsonString());
@@ -265,11 +265,11 @@ public sealed class PaymentInstructionTests(string backend)
     private static string Route(ITestAccount account) => $"/v1/accounts/{account.Number}/payment-instructions";
 
     private static async Task<(HttpStatusCode Status, JsonObject Body)> Post(
-        BankUnderTest bank, ITestAccount account, byte[] body, string query = "", string contentType = "application/json", string credential = BankUnderTest.First)
+        BankUnderTest bank, ITestAccount account, byte[] body, string query = "", string contentType = "application/json")
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, Route(account) + query) { Content = new ByteArrayContent(body) };
         request.Content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
-        using var response = await bank.Send(credential, request, BankUnderTest.SendPaymentInstruction);
+        using var response = await bank.Send(BankUnderTest.First, request, BankUnderTest.SendPaymentInstruction);
         return (response.StatusCode, (JsonObject)JsonNode.Parse(await response.Content.ReadAsStringAsync())!);
     }
 }

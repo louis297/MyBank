@@ -3,7 +3,7 @@ title: Overview
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-22
+updated: 2026-12-23
 related:
   - docs/README.md
   - docs/glossary.md
@@ -121,7 +121,7 @@ About four fifths of the kernel does not depend on a country: ledger, GL, produc
 | Returning an inward payment has no ISO message between customer and bank (pacs.004 is interbank). It is the bank's own operation. | CH roadmap |
 | New Zealand file formats are edge adapters. | Later |
 | The contract is written first and versioned, and the same contract tests run against every backend. | ADR 0006 |
-| One credential per corporate customer. The form (OAuth2 client credentials or mTLS) is open. | CH roadmap |
+| One credential per corporate customer: a secret that its system presents with each request, in the header `Authorization` with the scheme `Bearer`. An operator issues it, and a second one while the first is being replaced. | [CH7](features/ch7-credentials-and-what-the-bank-reports.md) |
 | A statement entry's value date is a bank business date (New Zealand), with no time-zone conversion. | ADR 0003, ADR 0006 |
 
 ### 4.4 Ledger and time

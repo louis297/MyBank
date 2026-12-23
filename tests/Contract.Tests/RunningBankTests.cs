@@ -1,5 +1,3 @@
-using System.Net.Http.Headers;
-
 namespace MyBank.Contract.Tests;
 
 /// <summary>
@@ -16,7 +14,7 @@ public sealed class RunningBankTests
     public async Task The_reference_consumer_takes_the_whole_feed_of_each_account_and_the_same_again()
     {
         var address = Variable(AddressVariable, "the address at which a running bank-api serves the outward contract");
-        var credential = Variable(CredentialVariable, "the secret of a credential of that bank");
+        var credential = Variable(CredentialVariable, "the secret of a credential that an operator of that bank issued");
         var accounts = Variable(AccountsVariable, "account numbers that the credential may use, with commas between them");
 
         var check = ResponseCheck.Real();
@@ -24,7 +22,7 @@ public sealed class RunningBankTests
         using var client = new HttpClient { BaseAddress = new Uri(address) };
         foreach (var account in accounts.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
         {
-            var consumer = new ReferenceConsumer(Send, account, ids, onlyReads: true);
+            var consumer = new ReferenceConsumer(Send, account, credential, ids, onlyReads: true);
             var pages = 0;
             ConsumerPage page;
             do
@@ -42,7 +40,6 @@ public sealed class RunningBankTests
 
         async Task<HttpResponseMessage> Send(HttpRequestMessage request)
         {
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential);
             var response = await client.SendAsync(request);
             var failures = await check.Check(response, BankUnderTest.ListEntries);
             Assert.That(failures, Is.Empty, $"{request.RequestUri}:\n{string.Join("\n", failures)}");

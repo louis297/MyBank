@@ -39,7 +39,7 @@ public sealed class LegacyBankChecks
         Assert.That(feeds, Is.EqualTo(expected));
         Assert.That(status, Is.EqualTo(HttpStatusCode.OK));
         using var health = JsonDocument.Parse(body);
-        Assert.That(health.RootElement.GetProperty("checks")[4].GetRawText(), Is.EqualTo($"{{\"name\":\"channels:backend\",\"status\":\"healthy\",\"businessDate\":\"{date}\"}}"));
+        Assert.That(health.RootElement.GetProperty("checks")[4].GetRawText(), Does.StartWith($"{{\"name\":\"channels:backend\",\"status\":\"healthy\",\"businessDate\":\"{date}\",\"answeredDateTime\":\""));
         Assert.That(process.Output.Contains(bank.Password, StringComparison.Ordinal), Is.False, "the host wrote Fineract's password");
     }
 }

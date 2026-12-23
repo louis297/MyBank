@@ -1,7 +1,7 @@
-using System.Globalization;
 using System.Text.Json.Serialization;
 using MyBank.Backends.Port.Domain;
 using MyBank.Channels.Domain;
+using MyBank.Platform;
 using MyBank.Primitives;
 
 namespace MyBank.Channels.Feeds;
@@ -22,10 +22,7 @@ internal sealed record EntryPageBody(
         Domain.Cursor.Write(page.After),
         page.HasMore,
         MoneyBody.Of(page.StatementBalance),
-        lastAgreedCheckAt is { } at ? Instant(at) : null);
-
-    /// <summary>An instant in UTC in whole seconds. The part of a second is cut off: a time that has not come is never given.</summary>
-    private static string Instant(DateTimeOffset at) => at.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+        lastAgreedCheckAt is { } at ? InstantText.Of(at) : null);
 }
 
 /// <summary>A statement entry on the wire: the schema Entry, with the fields that CH3 (R4), CH4 (R46) and CH5 (R32) fill.</summary>

@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MyBank.Channels;
 using MyBank.Channels.Frame;
@@ -12,7 +13,7 @@ namespace MyBank.Channels.Tests.Support;
 
 /// <summary>
 /// A small web program of the test's own (CH1, Test list): ServiceDefaults, the frame, a route table that the test
-/// gives it, and the stand-in credentials that the test gives it, listening on a port of the loopback interface and
+/// gives it, and an answer of the test's own to who is the caller (CH7 R36), listening on a port of the loopback interface and
 /// called in process. It counts every byte that anything reads of a request's body.
 /// </summary>
 public sealed class FrameProgram : IAsyncDisposable
@@ -62,7 +63,7 @@ public sealed class FrameProgram : IAsyncDisposable
         new("GET", "/v1/things/{id}", [], (request, _) => calls.Result(new { id = request.Values["id"] })),
         new("GET", "/v1/faults", [], (_, _) => calls.Answer<ContractAnswer>(new InvalidOperationException(FaultText))),
         new("GET", "/v1/late-faults", [], (_, _) => calls.Result(new { things = ThingsThatFail() })),
-        new("GET", "/v1/asked", ["cursor", "limit"], (request, _) => calls.Result(new { credential = request.CredentialName, query = request.Query })),
+        new("GET", "/v1/asked", ["cursor", "limit"], (request, _) => calls.Result(new { caller = request.CorporateCustomerId, query = request.Query })),
         new("GET", "/v1/refused", [], (_, _) => calls.Answer<ContractAnswer>(new ContractAnswer.Error(ErrorKind.UnknownAccount))),
         new("GET", "/v1/refused-with-detail", [], (_, _) => calls.Answer<ContractAnswer>(new ContractAnswer.Error(ErrorKind.InvalidRequest, RefusalDetail))),
     ];
@@ -84,21 +85,29 @@ public sealed class FrameProgram : IAsyncDisposable
     /// <summary>The text of the exception that GET /v1/faults throws.</summary>
     public const string FaultText = "The made-up fault 7f3a.";
 
-    public static Task<FrameProgram> Start(IReadOnlyDictionary<string, string?>? configuration = null) =>
-        Start(Routes, configuration ?? Credentials(("local", Secret)));
+    /// <summary>A program with the made-up routes. Its one credential is that of the corporate customer local, unless the test gives others.</summary>
+    internal static Task<FrameProgram> Start(IReadOnlyDictionary<string, string?>? configuration = null, ICredentialCheck? credentials = null) =>
+        Start(Routes, credentials ?? new CredentialsOfTest(("local", Secret)), configuration);
 
-    public static async Task<FrameProgram> Start(Func<Calls, IReadOnlyList<ContractRoute>> made, IReadOnlyDictionary<string, string?> configuration, Action<WebApplicationBuilder>? more = null)
+    /// <summary>A program with the given routes. With no answer of the test's own to who is the caller, the test composes the bank's.</summary>
+    internal static async Task<FrameProgram> Start(
+        Func<Calls, IReadOnlyList<ContractRoute>> made, ICredentialCheck? credentials, IReadOnlyDictionary<string, string?>? configuration = null, Action<WebApplicationBuilder>? more = null)
     {
         var calls = new Calls();
         var routes = made(calls);
         var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
-        builder.Configuration.AddInMemoryCollection(configuration);
+        builder.Configuration.AddInMemoryCollection(configuration ?? new Dictionary<string, string?>());
         builder.WebHost.UseKestrelCore().UseUrls("http://127.0.0.1:0");
         var logs = new CapturedLogs();
         builder.Logging.AddProvider(logs);
 
         builder.AddServiceDefaults("test-host");
         builder.AddChannels(routes);
+        if (credentials is not null)
+        {
+            builder.Services.AddSingleton(credentials);
+        }
+
         more?.Invoke(builder);
 
         var app = builder.Build();
@@ -114,10 +123,6 @@ public sealed class FrameProgram : IAsyncDisposable
         program = new FrameProgram(app, logs, calls);
         return program;
     }
-
-    /// <summary>The configuration of stand-in credentials: each a name and a secret.</summary>
-    public static Dictionary<string, string?> Credentials(params (string Name, string Secret)[] credentials) =>
-        credentials.ToDictionary(credential => $"Channels:StandInCredentials:{credential.Name}", credential => (string?)credential.Secret);
 
     public async Task Stop()
     {

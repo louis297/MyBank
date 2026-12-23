@@ -1,12 +1,15 @@
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.DependencyInjection;
+using MyBank.Channels.Credentials;
 using MyBank.Channels.Customers;
 using MyBank.Channels.Feeds;
+using MyBank.Platform;
 using MyBank.Platform.Operator;
 
 namespace MyBank.Channels;
 
 /// <summary>
-/// The operator routes of Channels (CH2 R61 and R62, CH3 R12, ADR 0007 point 43): one public table, which bank-api hands to the
+/// The operator routes of Channels (CH2 R61 and R62, CH3 R12, CH7 R20, ADR 0007 point 43): one public table, which bank-api hands to the
 /// operator frame. Channels maps none of them itself.
 /// </summary>
 public static class OperatorRoutes
@@ -31,10 +34,26 @@ public static class OperatorRoutes
             "/operator/channels/corporate-customers/{corporateCustomerId}/accounts",
             [new("accountNumber", required: true, OperatorFieldType.String)],
             GiveAccount),
+
+        // CH7 R20: issues a credential, reads those of a corporate customer, and withdraws one. The answer of the first is
+        // the one response of the bank that holds a secret.
+        new(
+            "POST",
+            "/operator/channels/corporate-customers/{corporateCustomerId}/credentials",
+            [new("requestId", required: true, OperatorFieldType.String)],
+            IssueCredential),
+        new("GET", "/operator/channels/corporate-customers/{corporateCustomerId}/credentials", [], ReadCredentials),
+        new(
+            "POST",
+            "/operator/channels/withdrawn-credentials",
+            [new("credentialId", required: true, OperatorFieldType.String)],
+            WithdrawCredential),
     ];
 
     private const string AccountNumberForm = "The field 'accountNumber' is no account number: it is written BB-bbbb-AAAAAAA-SSS, in digits.";
     private const string CorporateCustomerIdForm = "is no corporate customer id: it is 1 to 35 characters, each a small letter, a digit or a hyphen.";
+
+    private const string CorporateCustomerIdInPath = $"The value 'corporateCustomerId' of the path {CorporateCustomerIdForm}";
 
     private static async Task<OperatorAnswer> StartFeed(OperatorRequest request, CancellationToken cancellationToken)
     {
@@ -83,9 +102,66 @@ public static class OperatorRoutes
             GiveAccountOutcome.GivenToAnother => new OperatorAnswer.Result(new { outcome = "givenToAnother" }),
             GiveAccountOutcome.NoFeed => new OperatorAnswer.Result(new { outcome = "noFeed" }),
             GiveAccountOutcome.UnknownCorporateCustomer => new OperatorAnswer.Result(new { outcome = "unknownCorporateCustomer" }),
-            GiveAccountOutcome.NotACorporateCustomerId => new OperatorAnswer.Invalid($"The value 'corporateCustomerId' of the path {CorporateCustomerIdForm}"),
+            GiveAccountOutcome.NotACorporateCustomerId => new OperatorAnswer.Invalid(CorporateCustomerIdInPath),
             GiveAccountOutcome.NotAnAccountNumber => new OperatorAnswer.Invalid(AccountNumberForm),
             _ => new OperatorAnswer.TryAgainLater(),
         };
+    }
+
+    private static async Task<OperatorAnswer> IssueCredential(OperatorRequest request, CancellationToken cancellationToken)
+    {
+        var issuing = request.Services.GetRequiredService<CredentialIssuing>();
+        var outcome = await issuing.Issue(request.Values["corporateCustomerId"], request.Fields["requestId"].GetString()!, request.OperatorName, cancellationToken);
+        return outcome switch
+        {
+            IssueOutcome.Issued issued => new OperatorAnswer.Result(new { outcome = "issued", credentialId = issued.Secret.Id.Text, secret = issued.Secret.Text }),
+            IssueOutcome.AlreadyIssued already => new OperatorAnswer.Result(new { outcome = "alreadyIssued", credentialId = already.Id.Text }),
+            IssueOutcome.UnknownCorporateCustomer => new OperatorAnswer.Result(new { outcome = "unknownCorporateCustomer" }),
+            IssueOutcome.TwoLive => new OperatorAnswer.Result(new { outcome = "twoLive" }),
+            IssueOutcome.RequestIdReused => new OperatorAnswer.RequestIdReused(),
+            IssueOutcome.NotACorporateCustomerId => new OperatorAnswer.Invalid(CorporateCustomerIdInPath),
+            IssueOutcome.NotARequestId => new OperatorAnswer.Invalid("The field 'requestId' is no request id: it is 1 to 35 characters, each a letter, a digit or a hyphen."),
+            _ => new OperatorAnswer.TryAgainLater(),
+        };
+    }
+
+    private static async Task<OperatorAnswer> ReadCredentials(OperatorRequest request, CancellationToken cancellationToken)
+    {
+        var reading = request.Services.GetRequiredService<CredentialReading>();
+        return await reading.Read(request.Values["corporateCustomerId"], cancellationToken) switch
+        {
+            ReadCredentialsOutcome.Found found => new OperatorAnswer.Result(new { outcome = "found", credentials = found.Credentials.Select(CredentialBody.Of) }),
+            ReadCredentialsOutcome.UnknownCorporateCustomer => new OperatorAnswer.Result(new { outcome = "unknownCorporateCustomer" }),
+            _ => new OperatorAnswer.Invalid(CorporateCustomerIdInPath),
+        };
+    }
+
+    private static async Task<OperatorAnswer> WithdrawCredential(OperatorRequest request, CancellationToken cancellationToken)
+    {
+        var withdrawing = request.Services.GetRequiredService<CredentialWithdrawing>();
+        return await withdrawing.Withdraw(request.Fields["credentialId"].GetString()!, request.OperatorName, cancellationToken) switch
+        {
+            WithdrawOutcome.Withdrawn => new OperatorAnswer.Result(new { outcome = "withdrawn" }),
+            WithdrawOutcome.AlreadyWithdrawn => new OperatorAnswer.Result(new { outcome = "alreadyWithdrawn" }),
+            WithdrawOutcome.UnknownCredential => new OperatorAnswer.Result(new { outcome = "unknownCredential" }),
+            WithdrawOutcome.NotACredentialId => new OperatorAnswer.Invalid("The field 'credentialId' is no credential id: it is 32 hexadecimal digits in lower case."),
+            _ => new OperatorAnswer.TryAgainLater(),
+        };
+    }
+
+    /// <summary>A credential on the wire (CH7 R19). What a live credential does not have is left out.</summary>
+    private sealed record CredentialBody(
+        string CredentialId,
+        string IssuedBy,
+        string IssuedDateTime,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WithdrawnBy,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WithdrawnDateTime)
+    {
+        public static CredentialBody Of(CredentialReport credential) => new(
+            credential.CredentialId,
+            credential.IssuedBy,
+            InstantText.Of(credential.IssuedAt),
+            credential.WithdrawnBy,
+            credential.WithdrawnAt is { } withdrawn ? InstantText.Of(withdrawn) : null);
     }
 }

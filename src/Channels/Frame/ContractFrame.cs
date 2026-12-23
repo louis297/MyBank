@@ -9,7 +9,7 @@ namespace MyBank.Channels.Frame;
 /// looks for the route, reads the query (CH3 R14) and the body of a POST (CH4 R9) and calls the route, and stops at the
 /// first that answers. Whatever answers, the response carries the headers of R17. A fault is answered internalError (R22).
 /// </summary>
-internal sealed class ContractFrame(Credential credential, RouteMatcher routes, ILogger<ContractFrame> logger)
+internal sealed class ContractFrame(ICredentialCheck credentials, RouteMatcher routes, ILogger<ContractFrame> logger)
 {
     public async Task Answer(HttpContext context)
     {
@@ -41,12 +41,15 @@ internal sealed class ContractFrame(Credential credential, RouteMatcher routes, 
 
     private async Task Serve(HttpContext context, string traceId)
     {
-        if (credential.NameOf(context.Request.Headers.Authorization) is not { } credentialName)
+        if (await credentials.CallerOf(context.Request.Headers.Authorization, context.RequestAborted) is not { } caller)
         {
             context.Response.Headers.WWWAuthenticate = "Bearer";
             await Writing.Error(context, ErrorKind.Unauthenticated, traceId);
             return;
         }
+
+        // CH7 R14: the trace says whose request it is, and which credential it presented. Neither is a secret.
+        Activity.Current?.SetTag("mybank.corporate_customer.id", caller.CorporateCustomerId).SetTag("mybank.credential.id", caller.CredentialId);
 
         var match = routes.Find(context.Request.Method, context.Request.Path);
         if (match.Route is null)
@@ -78,7 +81,7 @@ internal sealed class ContractFrame(Credential credential, RouteMatcher routes, 
             return;
         }
 
-        var request = new ContractRequest(credentialName, match.Values!, query.Parameters, body.Strings, context.RequestServices);
+        var request = new ContractRequest(caller.CorporateCustomerId, match.Values!, query.Parameters, body.Strings, context.RequestServices);
         switch (await match.Route.Answer(request, context.RequestAborted))
         {
             case ContractAnswer.Result result:

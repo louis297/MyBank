@@ -119,17 +119,16 @@ public sealed class PaymentRouteTests
     }
 
     [Test]
-    public async Task The_four_cases_of_an_unknown_account_look_the_same_and_come_before_the_currency()
+    public async Task The_three_cases_of_an_unknown_account_look_the_same_and_come_before_the_currency()
     {
         var (givenToNobody, _) = await StartedFeed(_database.Channels);
         var ofAnother = (await ServedFeed.Empty(_database.Channels)).Account;
         await using var caller = await Program();
-        await using var nobody = await Program(credential: "nobody");
 
         var bodies = new List<string>();
         foreach (var (program, account, currency) in new[]
         {
-            (nobody, _account, "NZD"), (caller, Account(), "NZD"), (caller, givenToNobody, "NZD"), (caller, ofAnother, "NZD"), (caller, ofAnother, "USD"),
+            (caller, Account(), "NZD"), (caller, givenToNobody, "NZD"), (caller, ofAnother, "NZD"), (caller, ofAnother, "USD"),
         })
         {
             using var response = await Send(program, With("amount.currency", currency), account);
@@ -230,13 +229,16 @@ public sealed class PaymentRouteTests
         Assert.That(await Recorded(), Is.Empty);
     }
 
-    private Task<FrameProgram> Program(string? channels = null, string? payments = null, string? credential = null, bool hasBackend = true)
+    private Task<FrameProgram> Program(string? channels = null, string? payments = null, bool hasBackend = true)
     {
-        var configuration = FrameProgram.Credentials((credential ?? _caller, FrameProgram.Secret));
-        configuration["ConnectionStrings:Channels"] = channels ?? _database.Channels;
-        configuration["ConnectionStrings:Payments"] = payments ?? _database.Payments;
+        var configuration = new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:Channels"] = channels ?? _database.Channels,
+            ["ConnectionStrings:Payments"] = payments ?? _database.Payments,
+        };
         return FrameProgram.Start(
             _ => [PaymentRoute.SendPaymentInstruction],
+            new CredentialsOfTest((_caller, FrameProgram.Secret)),
             configuration,
             builder =>
             {
@@ -294,6 +296,6 @@ public sealed class PaymentRouteTests
     private async Task<IReadOnlyList<PaymentInstructionRecord>> Recorded()
     {
         await using var context = PaymentsStore.Contexts(_database.Payments).Create();
-        return await context.Instructions.AsNoTracking().Where(row => row.CorporateCustomerId == _caller || row.CorporateCustomerId == "nobody").ToListAsync();
+        return await context.Instructions.AsNoTracking().Where(row => row.CorporateCustomerId == _caller).ToListAsync();
     }
 }

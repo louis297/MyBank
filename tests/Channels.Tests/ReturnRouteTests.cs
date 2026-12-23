@@ -103,15 +103,14 @@ public sealed class ReturnRouteTests : IDisposable
     // ---- The account (R9) ----
 
     [Test]
-    public async Task The_four_cases_of_an_unknown_account_look_the_same_and_nothing_is_recorded()
+    public async Task The_three_cases_of_an_unknown_account_look_the_same_and_nothing_is_recorded()
     {
         var (givenToNobody, _) = await StartedFeed(_database.Channels);
         var ofAnother = (await ServedFeed.Empty(_database.Channels)).Account;
         await using var caller = await Program();
-        await using var nobody = await Program(credential: "nobody");
 
         var bodies = new List<string>();
-        foreach (var (program, account) in new[] { (nobody, _feed.Account), (caller, Account()), (caller, givenToNobody), (caller, ofAnother) })
+        foreach (var (program, account) in new[] { (caller, Account()), (caller, givenToNobody), (caller, ofAnother) })
         {
             using var response = await Send(program, Instruction(), account);
             var body = await Responses.IsError(response, HttpStatusCode.NotFound, "unknownAccount");
@@ -248,13 +247,16 @@ public sealed class ReturnRouteTests : IDisposable
 
     private ReturnInstruction Sent(string returnOf) => new(_feed.Caller, "ret-1", AccountNumber.Of(_feed.Account), returnOf);
 
-    private Task<FrameProgram> Program(string? channels = null, string? payments = null, string? credential = null, IReturnTaking? returns = null)
+    private Task<FrameProgram> Program(string? channels = null, string? payments = null, IReturnTaking? returns = null)
     {
-        var configuration = FrameProgram.Credentials((credential ?? _feed.Caller, FrameProgram.Secret));
-        configuration["ConnectionStrings:Channels"] = channels ?? _database.Channels;
-        configuration["ConnectionStrings:Payments"] = payments ?? _database.Payments;
+        var configuration = new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:Channels"] = channels ?? _database.Channels,
+            ["ConnectionStrings:Payments"] = payments ?? _database.Payments,
+        };
         return FrameProgram.Start(
             _ => RouteTable.Routes,
+            new CredentialsOfTest((_feed.Caller, FrameProgram.Secret)),
             configuration,
             builder =>
             {
@@ -303,11 +305,11 @@ public sealed class ReturnRouteTests : IDisposable
         Assert.That(body.GetProperty("detail").GetString(), Does.Contain($"'{named}'"));
     }
 
-    /// <summary>How many instructions the payments module holds for the caller, and for nobody.</summary>
+    /// <summary>How many instructions the payments module holds for the caller.</summary>
     private async Task<int> Recorded()
     {
         await using var context = PaymentsStore.Contexts(_database.Payments).Create();
-        return await context.Instructions.CountAsync(row => row.CorporateCustomerId == _feed.Caller || row.CorporateCustomerId == "nobody");
+        return await context.Instructions.CountAsync(row => row.CorporateCustomerId == _feed.Caller);
     }
 
     /// <summary>A payments module that keeps what it is handed, and accepts it.</summary>

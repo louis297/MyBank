@@ -1,14 +1,16 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using MyBank.Hosts.Tests.Support;
 using MyBank.Testing;
+using MyBank.TestSupport.Otlp;
 
 namespace MyBank.Hosts.Tests;
 
-/// <summary>CH9 R4: a host with Fineract as its backend. The Fineract is a stand-in.</summary>
+/// <summary>CH9 R4, and CH7 R26 and R29: a host with Fineract as its backend. The Fineract is a stand-in.</summary>
 [TestFixture("bank-api")]
 [TestFixture("bank-worker")]
-public sealed class BackendTests(string host)
+public sealed partial class BackendTests(string host)
 {
     [Test]
     public async Task A_host_with_a_backend_starts_and_says_which_and_where()
@@ -34,9 +36,9 @@ public sealed class BackendTests(string host)
         await using var process = HostProcess.Start(host, HostProcess.FreeLoopbackPort(), Watching(database).WithFineract(nowhere));
 
         Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
-        var (status, body) = await process.HealthOnce(IsBackend("degraded", null));
+        var (status, body) = await process.HealthOnce(health => IsBackend("degraded", null)(health) && health.GetRawText().Contains("unreachableSince", StringComparison.Ordinal));
 
-        Assert.That((status, Backend(body)), Is.EqualTo((HttpStatusCode.OK, "{\"name\":\"channels:backend\",\"status\":\"degraded\"}")), process.Output);
+        Assert.That((status, Backend(body)), Is.EqualTo((HttpStatusCode.OK, "{\"name\":\"channels:backend\",\"status\":\"degraded\",\"unreachableSinceDateTime\":\"at\"}")), process.Output);
     }
 
     [Test]
@@ -48,7 +50,7 @@ public sealed class BackendTests(string host)
         Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
 
         var (status, body) = await process.HealthOnce(IsBackend("healthy", "2026-12-06"));
-        Assert.That((status, Backend(body)), Is.EqualTo((HttpStatusCode.OK, "{\"name\":\"channels:backend\",\"status\":\"healthy\",\"businessDate\":\"2026-12-06\"}")), process.Output);
+        Assert.That((status, Backend(body)), Is.EqualTo((HttpStatusCode.OK, "{\"name\":\"channels:backend\",\"status\":\"healthy\",\"businessDate\":\"2026-12-06\",\"answeredDateTime\":\"at\"}")), process.Output);
 
         standIn.BusinessDate = new DateOnly(2026, 12, 7);
         (_, body) = await process.HealthOnce(IsBackend("healthy", "2026-12-07"));
@@ -71,11 +73,51 @@ public sealed class BackendTests(string host)
         var (status, away) = await process.HealthOnce(IsBackend("degraded", "2026-12-06"));
         Assert.That(status, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(away, Does.StartWith("{\"status\":\"degraded\""), process.Output);
-        Assert.That(Backend(away), Is.EqualTo("{\"name\":\"channels:backend\",\"status\":\"degraded\",\"businessDate\":\"2026-12-06\"}"));
+        Assert.That(Backend(away), Is.EqualTo("{\"name\":\"channels:backend\",\"status\":\"degraded\",\"businessDate\":\"2026-12-06\",\"answeredDateTime\":\"at\",\"unreachableSinceDateTime\":\"at\"}"));
 
         standIn.ComeBack();
         var (_, back) = await process.HealthOnce(IsBackend("healthy", "2026-12-06"));
-        Assert.That(Backend(back), Does.Contain("\"healthy\""), process.Output);
+        Assert.That(Backend(back), Does.Contain("\"healthy\"").And.Not.Contain("unreachableSince"), process.Output);
+    }
+
+    /// <summary>CH7 R29: intake reports each feed, and so bank-worker does and bank-api does not.</summary>
+    [Test]
+    public async Task Bank_worker_alone_sends_the_two_gauges_of_a_feed_with_its_account_number()
+    {
+        const string number = "99-0001-0000002-000";
+        await using var database = await TestRun.FreshDatabase();
+        await using var standIn = await Variables.StartStandIn();
+        var account = standIn.AddAccount(number, standIn.AddProduct("CNZD", "NZD", 2, controlAccountId: 3));
+        account.Deposit(100m);
+        await Feeds.Start(database, number, "NZD");
+        using var receiver = OtlpReceiver.Start();
+        var variables = Watching(database).WithFineract(standIn);
+        variables["Channels__Intake__Interval"] = "00:00:01";
+        variables["OTEL_EXPORTER_OTLP_ENDPOINT"] = receiver.Endpoint.ToString();
+        variables["OTEL_EXPORTER_OTLP_PROTOCOL"] = "http/protobuf";
+        await using var process = HostProcess.Start(host, HostProcess.FreeLoopbackPort(), variables);
+        Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
+        await process.HealthOnce(IsBackend("healthy", "2026-12-06"));
+        if (host == "bank-worker")
+        {
+            // The second run begins after the first has reported.
+            await Feeds.Once(database, feeds => feeds[0].Limit == 1);
+            account.Deposit(1m);
+            await Feeds.Once(database, feeds => feeds[0].Limit == 2);
+        }
+
+        // A host sends the metrics it still holds when it stops.
+        process.Terminate();
+        Assert.That(await process.WaitForExit(), Is.EqualTo(0), process.Output);
+
+        Assert.That(receiver.Metrics.Select(metric => metric.Name), Does.Contain("mybank.channels.backend.reachable"), "the host sent its metrics");
+        var feeds = receiver.Metrics
+            .Where(metric => metric.Name.StartsWith("mybank.channels.feed.", StringComparison.Ordinal))
+            .Select(metric => (metric.Name, metric.Attributes.GetValueOrDefault("account")))
+            .Distinct();
+        Assert.That(feeds, Is.EquivalentTo(host == "bank-worker"
+            ? new[] { ("mybank.channels.feed.stopped", number), ("mybank.channels.feed.last_agreed_check.age", number) }
+            : []));
     }
 
     private static Dictionary<string, string> Watching(TestDatabase database)
@@ -85,19 +127,23 @@ public sealed class BackendTests(string host)
         return variables;
     }
 
-    /// <summary>The fifth check is the backend's, with this status and this date, or with no date.</summary>
+    /// <summary>The fifth check of six is the backend's, with this status and this date, or with no date.</summary>
     private static Func<JsonElement, bool> IsBackend(string status, string? date) => health =>
         health.GetProperty("checks") is var checks
-        && checks.GetArrayLength() == 5
+        && checks.GetArrayLength() == 6
         && checks[4].GetProperty("status").GetString() == status
         && (checks[4].TryGetProperty("businessDate", out var given) ? given.GetString() : null) == date;
 
+    /// <summary>The backend's check, with every instant in it written as "at".</summary>
     private static string Backend(string health)
     {
         using var body = JsonDocument.Parse(health);
         var checks = body.RootElement.GetProperty("checks");
-        return checks.GetArrayLength() == 5 ? checks[4].GetRawText() : $"{checks.GetArrayLength()} checks";
+        return checks.GetArrayLength() == 6 ? Instant().Replace(checks[4].GetRawText(), "\"at\"") : $"{checks.GetArrayLength()} checks";
     }
+
+    [GeneratedRegex("\"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\"")]
+    private static partial Regex Instant();
 }
 
 /// <summary>CH9 R4 and R25: intake of bank-worker with Fineract behind it, end to end.</summary>

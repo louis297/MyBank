@@ -7,18 +7,53 @@ namespace MyBank.Channels.Health;
 
 /// <summary>
 /// The health check <c>channels:feeds</c> (CH2 R47): healthy when no feed is stopped, degraded while one or more are,
-/// and unhealthy when the store did not answer within 5 seconds.
+/// and unhealthy when the store did not answer within 5 seconds. It says how many feeds there are and how they stand (CH7
+/// R28), and names none: /health asks for no credential. A feed that is behind changes no status.
 /// </summary>
 public sealed class FeedsHealthCheck(ModuleContexts<ChannelsDbContext> contexts) : IHealthCheck
 {
     public const string Name = "channels:feeds";
+
+    /// <summary>How many feeds there are.</summary>
+    public const string FeedsField = "feeds";
+
+    /// <summary>How many of them are stopped.</summary>
+    public const string StoppedField = "stopped";
+
+    /// <summary>How many have had no backend balance check that agreed.</summary>
+    public const string UncheckedField = "unchecked";
+
+    /// <summary>The earliest of the feeds' last checks that agreed. Left out when no feed has had one.</summary>
+    public const string OldestCheckedField = "oldestCheckedDateTime";
 
     public static readonly TimeSpan Limit = TimeSpan.FromSeconds(5);
 
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
         await using var store = contexts.Create();
-        var stopped = await store.Feeds.AnyAsync(feed => feed.StoppedSince != null, cancellationToken);
-        return stopped ? HealthCheckResult.Degraded("A feed is stopped.") : HealthCheckResult.Healthy();
+
+        // One statement over all the rows. With no feed there is no group, and so no row.
+        var all = await store.Feeds
+            .GroupBy(_ => 1)
+            .Select(feeds => new
+            {
+                Count = feeds.Count(),
+                Stopped = feeds.Count(feed => feed.StoppedSince != null),
+                Unchecked = feeds.Count(feed => feed.LastAgreedCheckAt == null),
+                Oldest = feeds.Min(feed => feed.LastAgreedCheckAt),
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+        var data = new Dictionary<string, object>
+        {
+            [FeedsField] = all?.Count ?? 0,
+            [StoppedField] = all?.Stopped ?? 0,
+            [UncheckedField] = all?.Unchecked ?? 0,
+        };
+        if (all?.Oldest is { } oldest)
+        {
+            data[OldestCheckedField] = InstantText.Of(oldest);
+        }
+
+        return all?.Stopped > 0 ? HealthCheckResult.Degraded("A feed is stopped.", data: data) : HealthCheckResult.Healthy(data: data);
     }
 }

@@ -232,7 +232,7 @@ public sealed class ReferenceConsumerPaymentTests
 
         public List<(string Line, string Body)> Asked { get; } = [];
 
-        public ReferenceConsumer Consumer(RunIds? ids = null, string account = Account, bool onlyReads = false) => new(Reply, account, ids ?? new RunIds(), onlyReads);
+        public ReferenceConsumer Consumer(RunIds? ids = null, string account = Account, bool onlyReads = false) => new(Reply, account, "a-secret", ids ?? new RunIds(), onlyReads);
 
         private async Task<HttpResponseMessage> Reply(HttpRequestMessage request)
         {

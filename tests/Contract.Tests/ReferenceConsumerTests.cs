@@ -72,6 +72,32 @@ public sealed class ReferenceConsumerTests
         Assert.That(bank.Asked.Skip(1).Distinct(), Is.EqualTo(new[] { $"GET /v1/accounts/{Account}/entries?cursor=one" }));
     }
 
+    [Test]
+    public async Task Given_another_secret_it_presents_that_one_and_goes_on_from_the_cursor_it_has()
+    {
+        var bank = new MadeUpBank(Page("one", "10.00", Credit("e1", "10.00")), Page("two", "11.00", Credit("e2", "1.00")));
+        var consumer = bank.Consumer();
+        await consumer.Pull();
+
+        consumer.GiveSecret("the-second-secret");
+        await consumer.Pull();
+
+        Assert.That(bank.Presented, Is.EqualTo(new[] { "Bearer the-first-secret", "Bearer the-second-secret" }));
+        Assert.That(bank.Asked[1], Is.EqualTo($"GET /v1/accounts/{Account}/entries?cursor=one"));
+        Assert.That(consumer.Entries.Select(entry => entry.EntryId), Is.EqualTo(new[] { "e1", "e2" }));
+    }
+
+    [Test]
+    public async Task Under_another_secret_it_refuses_an_entry_id_that_it_holds_from_before()
+    {
+        var bank = new MadeUpBank(Page("one", "10.00", Credit("e1", "10.00")), Page("two", "11.00", Credit("e1", "1.00")));
+        var consumer = bank.Consumer();
+        await consumer.Pull();
+        consumer.GiveSecret("the-second-secret");
+
+        Assert.That(async () => await consumer.Pull(), Throws.TypeOf<PageRefusedException>().With.Message.Contains("e1"));
+    }
+
     private static IEnumerable<TestCaseData> Refused()
     {
         yield return Case("An entry id that it holds", "e1", Page("two", "11.00", Credit("e1", "1.00")));
@@ -220,7 +246,10 @@ public sealed class ReferenceConsumerTests
 
         public List<string> Asked { get; } = [];
 
-        public ReferenceConsumer Consumer(RunIds? ids = null, string account = Account) => new(Answer, account, ids ?? new RunIds());
+        /// <summary>What each request presented.</summary>
+        public List<string?> Presented { get; } = [];
+
+        public ReferenceConsumer Consumer(RunIds? ids = null, string account = Account) => new(Answer, account, "the-first-secret", ids ?? new RunIds());
 
         /// <summary>A consumer that has pulled so many times, with a limit of 2.</summary>
         public async Task<ReferenceConsumer> ConsumerAfter(int pulls)
@@ -237,6 +266,7 @@ public sealed class ReferenceConsumerTests
         private Task<HttpResponseMessage> Answer(HttpRequestMessage request)
         {
             Asked.Add($"{request.Method} {request.RequestUri!.OriginalString}");
+            Presented.Add(request.Headers.Authorization?.ToString());
             return Task.FromResult(answers[_next++]());
         }
     }

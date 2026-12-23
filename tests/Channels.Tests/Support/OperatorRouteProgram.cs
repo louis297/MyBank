@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using MyBank.Platform.Operator;
 using static MyBank.Channels.Tests.Support.StoreFixture;
@@ -19,15 +20,19 @@ internal sealed class OperatorRouteProgram : IAsyncDisposable
 
     private readonly WebApplication _app;
 
-    private OperatorRouteProgram(WebApplication app, int port)
+    private OperatorRouteProgram(WebApplication app, int port, ListLoggerProvider logs)
     {
         _app = app;
+        Logs = logs;
         Client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
         Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Secret);
     }
 
     /// <summary>A client of the operator listener, with the credential of the operator ana.</summary>
     public HttpClient Client { get; }
+
+    /// <summary>What the program logged.</summary>
+    public ListLoggerProvider Logs { get; }
 
     public static async Task<OperatorRouteProgram> Start(string channels)
     {
@@ -42,17 +47,20 @@ internal sealed class OperatorRouteProgram : IAsyncDisposable
                 ["Operator:Credentials:ana"] = Secret,
                 ["ConnectionStrings:Channels"] = channels,
             });
+            var logs = new ListLoggerProvider();
+            builder.Logging.AddProvider(logs);
             builder.WebHost.UseKestrelCore().UseUrls(builder.Configuration["ASPNETCORE_URLS"]!);
             builder.Services.AddRoutingCore();
             builder.Services.AddSingleton<TimeProvider>(new FakeTimeProvider(Now));
             builder.Services.AddChannelsStore(builder.Configuration);
+            builder.Services.AddChannelsCredentials();
             builder.AddOperatorFrame(OperatorRoutes.Table);
             var app = builder.Build();
             app.MapOperatorFrame();
             try
             {
                 await app.StartAsync();
-                return new OperatorRouteProgram(app, operatorPort);
+                return new OperatorRouteProgram(app, operatorPort, logs);
             }
             catch (IOException) when (attempt < 5)
             {
@@ -66,6 +74,18 @@ internal sealed class OperatorRouteProgram : IAsyncDisposable
     {
         using var content = new StringContent(json, Encoding.UTF8, "application/json");
         using var response = await Client.PostAsync(path, content);
+        return await Read(response);
+    }
+
+    /// <summary>Reads a path, and gives back the same.</summary>
+    public async Task<(HttpStatusCode Status, string? Outcome, string Body)> Get(string path)
+    {
+        using var response = await Client.GetAsync(path);
+        return await Read(response);
+    }
+
+    private static async Task<(HttpStatusCode Status, string? Outcome, string Body)> Read(HttpResponseMessage response)
+    {
         var text = await response.Content.ReadAsStringAsync();
         using var body = JsonDocument.Parse(text);
         return (response.StatusCode, body.RootElement.TryGetProperty("outcome", out var outcome) ? outcome.GetString() : null, text);

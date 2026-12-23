@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Data.SqlClient;
@@ -13,7 +12,7 @@ namespace MyBank.Hosts.Tests;
 public sealed class SimulatedClearingTests
 {
     private const string Number = "99-0001-0000002-000";
-    private const string Secret = "hosts0123456789abcdefghijklmnopqrstu";
+    private const string Customer = "harbour-traders";
     private const string OperatorSecret = "ana0123456789abcdefghijklmnopqrstuvw";
     private const string EverySecond = "00:00:01";
 
@@ -34,6 +33,7 @@ public sealed class SimulatedClearingTests
         await using var worker = StartWorker(Variables.Of(database).WithFineract(standIn));
         Assert.That(await api.WaitUntilAlive() && await worker.WaitUntilAlive(), Is.True, api.Output + worker.Output);
         using var listener = OperatorListenerTests.Client(operatorPort, OperatorSecret);
+        await api.LetIn(listener, Customer);
 
         Assert.That(await Ask(listener, "inward-payments", Injection), Does.StartWith("""{"outcome":"recorded","inwardPaymentId":"""), api.Output);
         Assert.That(await Ask(listener, "settlement-windows", """{ "requestId": "window-1" }"""), Is.EqualTo("""{"outcome":"recorded","windowNumber":1}"""));
@@ -76,6 +76,7 @@ public sealed class SimulatedClearingTests
         await using var worker = StartWorker(Variables.Of(database).WithFineract(standIn));
         Assert.That(await api.WaitUntilAlive() && await worker.WaitUntilAlive(), Is.True, api.Output + worker.Output);
         using var listener = OperatorListenerTests.Client(operatorPort, OperatorSecret);
+        await api.LetIn(listener, Customer);
         var recall = await RecallOfAnArrived(listener, worker);
 
         Assert.That(await Ask(listener, "recalls", recall), Is.EqualTo("""{"outcome":"recalled"}"""), api.Output);
@@ -102,6 +103,7 @@ public sealed class SimulatedClearingTests
         await using var worker = StartWorker(Variables.Of(database).WithFineract(standIn));
         Assert.That(await api.WaitUntilAlive() && await worker.WaitUntilAlive(), Is.True, api.Output + worker.Output);
         using var listener = OperatorListenerTests.Client(operatorPort, OperatorSecret);
+        var secret = await api.LetIn(listener, Customer);
         await RecallOfAnArrived(listener, worker);
         var credit = (await Entries(api, 1))[0].GetProperty("entryId").GetString()!;
 
@@ -114,15 +116,18 @@ public sealed class SimulatedClearingTests
         Assert.That(
             (debit.GetProperty("direction").GetString(), debit.GetProperty("returnOf").GetString(), debit.GetProperty("returnReason").GetString(), debit.GetProperty("endToEndId").GetString()),
             Is.EqualTo(("DBIT", credit, "MS02", "ret-1")));
-        Assert.That(api.Output + worker.Output, Does.Not.Contain("Aroha").And.Not.Contain("INV 20417").And.Not.Contain(Secret));
+        Assert.That(api.Output + worker.Output, Does.Not.Contain("Aroha").And.Not.Contain("INV 20417").And.Not.Contain(secret));
     }
 
     [Test]
     public async Task With_no_backend_bank_api_takes_no_return_instruction_and_records_none()
     {
         await using var database = await WithAccount();
-        await using var api = StartApi(Variables.Of(database), HostProcess.FreeLoopbackPort());
+        var operatorPort = HostProcess.FreeLoopbackPort();
+        await using var api = StartApi(Variables.Of(database), operatorPort);
         Assert.That(await api.WaitUntilAlive(), Is.True, api.Output);
+        using var listener = OperatorListenerTests.Client(operatorPort, OperatorSecret);
+        await api.LetIn(listener, Customer);
 
         Assert.That(await SendBack(api, new string('0', 32)), Does.Contain("\"kind\":\"unavailable\""), api.Output);
 
@@ -193,7 +198,6 @@ public sealed class SimulatedClearingTests
     /// <summary>Sends the return instruction ret-1 for an entry of the account, and gives back the body of the answer.</summary>
     private static async Task<string> SendBack(HostProcess api, string returnOf)
     {
-        api.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Secret);
         using var content = new StringContent($$"""{ "instructionId": "ret-1", "returnOf": "{{returnOf}}" }""", Encoding.UTF8, "application/json");
         using var response = await api.Client.PostAsync($"/v1/accounts/{Number}/return-instructions", content);
         return await response.Content.ReadAsStringAsync();
@@ -220,13 +224,12 @@ public sealed class SimulatedClearingTests
     {
         var database = await TestRun.FreshDatabase();
         await Feeds.Start(database, Number, "NZD");
-        await Feeds.Give(database, Number, "harbour-traders");
+        await Feeds.Give(database, Number, Customer);
         return database;
     }
 
     private static HostProcess StartApi(Dictionary<string, string> variables, int operatorPort)
     {
-        variables["Channels__StandInCredentials__harbour-traders"] = Secret;
         variables["Operator__Url"] = $"http://127.0.0.1:{operatorPort}";
         variables["Operator__Credentials__ana"] = OperatorSecret;
         return HostProcess.Start("bank-api", HostProcess.FreeLoopbackPort(), variables);
@@ -272,7 +275,6 @@ public sealed class SimulatedClearingTests
     /// <summary>The entries of the feed, once it has so many, within 30 seconds.</summary>
     private static async Task<IReadOnlyList<JsonElement>> Entries(HostProcess api, int count)
     {
-        api.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Secret);
         for (var n = 0; ; n++)
         {
             using var response = await api.Client.GetAsync($"/v1/accounts/{Number}/entries");

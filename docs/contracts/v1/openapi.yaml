@@ -2,13 +2,13 @@ openapi: 3.1.1
 info:
   title: MyBank outward contract
   summary: What a corporate customer's system can ask of the bank, and what it gets back.
-  version: 0.5.0
+  version: 0.6.0
   description: |
     This document describes major version 1 of the bank's outward contract. It is written by hand,
     before the code, and it is the bank's word: where the bank and this document disagree, the bank
     is wrong.
 
-    Version 0.5.0 has three routes: the statement feed of an account, the route that takes a
+    Version 0.6.0 has three routes: the statement feed of an account, the route that takes a
     payment instruction, and the route that takes a return instruction. The rest of this text
     says what every route shares: how the version is told, how a credential is presented, what
     a result and an error are, and how values are written. The feed, payment instructions,
@@ -37,6 +37,30 @@ info:
       outside its form, or a `null`. It ignores a request header it does not know.
     - A body is JSON in UTF-8, and its top level is an object.
 
+    ## Credentials
+
+    Every route needs a credential. There is no route for everyone.
+
+    - A credential is a secret that the bank issues to one corporate customer. The bank gives it
+      once, outside this contract, and never gives it again.
+    - A client presents it with every request, in the header `Authorization`, with the scheme
+      `Bearer`: `Authorization: Bearer <secret>`. It is never part of a URL or of a body. Outside
+      a single machine the bank is reached over TLS only.
+    - The secret is a string of at most 200 characters, each a letter, a digit, or one of `-`,
+      `.`, `_` and `~`. A client keeps it as it got it and sends it unchanged. It never parses or
+      builds one.
+    - The bank knows the corporate customer from the credential alone: no path, field or other
+      header names it. A request names an account, and the credential decides whether it may be
+      used.
+    - A credential does not expire. It is good until the bank withdraws it. A request with a
+      credential that the bank has withdrawn gets `unauthenticated`, as one with a credential
+      that the bank never issued does. The two cases look the same.
+    - The bank may issue a corporate customer a second credential, to replace the first. Until
+      the bank withdraws the first, both are good, and both are the same corporate customer.
+    - Another credential changes nothing that a client holds. A cursor, an entry id, a payment
+      id and the answer to an instruction id are as good under the second credential as under
+      the first: they belong to the corporate customer, not to the credential.
+
     ## Results and errors
 
     Every response that the bank writes is a result or an error.
@@ -61,7 +85,7 @@ info:
     |---|---|---|
     | `invalidRequest` | `400`, `413`, `415` | The request is not one that this document allows: a body that cannot be read, a field that is missing or unknown, a value outside its form. `413` when the body is too large, and `415` when it is not JSON. |
     | `unknownCursor` | `400` | The cursor is not one the bank gave for this account, or the bank no longer holds the entry it names. A person must act. |
-    | `unauthenticated` | `401` | There is no credential, or the bank does not accept it. |
+    | `unauthenticated` | `401` | There is no credential, or the bank does not accept it: it never issued it, or it has withdrawn it. The cases look the same. |
     | `unknownAccount` | `404` | The account does not exist, or it is not one that the credential may use. The two cases look the same. |
     | `unknownRoute` | `404`, `405` | The path or the method is not in the contract. `405` when the path is, and the method is not. |
     | `instructionIdReused` | `409` | The instruction id was used before, with other content. The first instruction is untouched. |
@@ -78,8 +102,8 @@ info:
     - With a value of an open enumeration that it does not know, it does what this document says
       for that field. With an error kind that it does not know, it goes by the status.
     - It relies on no order of fields and on no text of an error.
-    - It keeps a cursor and an id as it got them and sends them back unchanged. It never parses or
-      builds one.
+    - It keeps a cursor, an id and its credential as it got them and sends them back unchanged.
+      It never parses or builds one.
     - It treats anything that is not a result as a failure.
 
     ## Values
@@ -340,7 +364,7 @@ info:
     | `MS02` | The client sent the payment back, with a return instruction. |
     | `FOCR` | The payer's bank asked for the payment, and the bank gave it back. |
 security:
-  - standIn: []
+  - credential: []
 paths:
   /v1/accounts/{accountNumber}/entries:
     get:
@@ -483,14 +507,15 @@ x-error-kinds:
   unavailable: [503]
 components:
   securitySchemes:
-    standIn:
+    credential:
       type: http
       scheme: bearer
       description: |
-        A stand-in. The client sends a secret that the bank gave it, in the header
-        `Authorization` with the scheme `Bearer`. The bank knows the corporate customer from the
-        credential alone: no path, field or other header names it. How a credential is presented
-        will change before version `1.0.0`.
+        The credential of a corporate customer: a secret that the bank issued, sent in the
+        header `Authorization` with the scheme `Bearer`. It is a string of at most 200
+        characters, each a letter, a digit, or one of `-`, `.`, `_` and `~`. The bank knows the
+        corporate customer from the credential alone: no path, field or other header names it.
+        The rules of a credential are in this document's introduction, under "Credentials".
   headers:
     ContractVersion:
       description: The contract version that the bank serves, `MAJOR.MINOR.PATCH`.

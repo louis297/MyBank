@@ -10,6 +10,7 @@ related:
   - docs/features/ch3-the-statement-feed.md
   - docs/features/ch5-simulated-clearing.md
   - docs/features/ch6-return-of-an-inward-payment-and-recalls.md
+  - docs/features/ch7-credentials-and-what-the-bank-reports.md
 ---
 
 # Operator routes
@@ -21,6 +22,9 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `POST` | `/operator/channels/feeds` | Starts a feed for an account, in its currency. A repeat is harmless: it answers `alreadyStarted`. | [CH2](features/ch2-the-channel-store-the-backend-port-and-intake.md) R62 |
 | `POST` | `/operator/channels/corporate-customers` | Makes a corporate customer, under the id that the operator gives. A repeat is harmless: it answers `alreadyThere`. | [CH3](features/ch3-the-statement-feed.md) R12 |
 | `POST` | `/operator/channels/corporate-customers/{corporateCustomerId}/accounts` | Gives an account that has a feed to a corporate customer, for good. A repeat is harmless: it answers `alreadyGiven`. | [CH3](features/ch3-the-statement-feed.md) R12 |
+| `POST` | `/operator/channels/corporate-customers/{corporateCustomerId}/credentials` | Issues a credential to a corporate customer, and gives its secret, once. A corporate customer has two live credentials at most. A repeat with the same request id is harmless: it answers `alreadyIssued`, with the credential id and no secret. | [CH7](features/ch7-credentials-and-what-the-bank-reports.md) R15 |
+| `GET` | `/operator/channels/corporate-customers/{corporateCustomerId}/credentials` | Reads the credentials of a corporate customer: who issued and withdrew each, and when. It gives no secret. | [CH7](features/ch7-credentials-and-what-the-bank-reports.md) R19 |
+| `POST` | `/operator/channels/withdrawn-credentials` | Withdraws a credential, for good. The next request that presents it is refused. A repeat is harmless: it answers `alreadyWithdrawn`. | [CH7](features/ch7-credentials-and-what-the-bank-reports.md) R17 |
 | `POST` | `/operator/payments/inward-payments` | Injects an inward payment: money that another bank sends to an account here. It is booked at the next settlement window. A repeat with the same request id is harmless: it answers the same `inwardPaymentId`. | [CH5](features/ch5-simulated-clearing.md) R10 |
 | `POST` | `/operator/payments/returned-outward-payments` | Says that an outward payment comes back, with a return reason. Its credit is booked at the next settlement window. Only a payment that a window has sent can come back, once. A repeat with the same request id is harmless. | [CH5](features/ch5-simulated-clearing.md) R12 |
 | `POST` | `/operator/payments/recalls` | Recalls an inward payment: its payer's bank asks for the money back. The bank answers at once, by whether the account holds the money, and no window is needed. Once for each inward payment. A repeat with the same request id is harmless: it answers the same outcome. | [CH6](features/ch6-return-of-an-inward-payment-and-recalls.md) R30 |
@@ -46,7 +50,7 @@ curl -sS -X POST http://127.0.0.1:14412/operator/channels/feeds \
 
 ### Let a client read an account
 
-Three requests, in this order. The first makes the corporate customer. Its id is the name of the stand-in credential that its system presents: `local` for the local run.
+Four requests, in this order. The first makes the corporate customer, under an id that the operator makes up: `local` for the local run.
 
 ```sh
 curl -sS -X POST http://127.0.0.1:14412/operator/channels/corporate-customers \
@@ -62,6 +66,35 @@ curl -sS -X POST http://127.0.0.1:14412/operator/channels/corporate-customers/lo
   -H "Authorization: Bearer $OPERATOR_SECRET" \
   -H "Content-Type: application/json" \
   -d '{"accountNumber": "99-0001-0000045-000"}'
+```
+
+The fourth issues a credential, whose secret the client presents with each request, as `Authorization: Bearer <the secret>`. The request id is made up by the operator, as below under "Simulated clearing".
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/channels/corporate-customers/local/credentials \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"requestId": "2026-12-23-credential-1"}'
+```
+
+The answer holds the `credentialId`, which is no secret, and the `secret`. The bank keeps only a hash of it and never gives it again: hand it to the people who run the client's system, and keep no copy. When the answer was lost, the same request answers `alreadyIssued` with the `credentialId`. Withdraw that credential, and issue another under a new request id.
+
+### Replace or withdraw a credential
+
+To replace a credential, issue a second one, as above, and give its secret to the client's people. Both are good until the first is withdrawn. A corporate customer that has two live credentials is answered `twoLive`: withdraw one first. This reads which there are:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/channels/corporate-customers/local/credentials \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+And this withdraws one, for good, also when it is the last:
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/channels/withdrawn-credentials \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"credentialId": "8a1d5c0e7b2f4936a4e1c7d9b6f02e58"}'
 ```
 
 ### Simulated clearing

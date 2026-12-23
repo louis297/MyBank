@@ -151,3 +151,31 @@ public sealed class CorporateCustomerAccountRecord
 
     public required string GivenBy { get; set; }
 }
+
+/// <summary>
+/// One row of <c>channels.Credential</c>: one credential that the bank issued (CH7 R6), never removed. It changes once,
+/// when it is withdrawn.
+/// </summary>
+public sealed class CredentialRecord
+{
+    public required string CredentialId { get; set; }
+
+    public required string CorporateCustomerId { get; set; }
+
+    /// <summary>1 or 2: a corporate customer has at most one live credential in each (R9).</summary>
+    public byte Slot { get; set; }
+
+    /// <summary>The SHA-256 of the secret. The bank keeps no secret (R8).</summary>
+    public required byte[] SecretHash { get; set; }
+
+    public required string RequestId { get; set; }
+
+    public DateTimeOffset IssuedAt { get; set; }
+
+    public required string IssuedBy { get; set; }
+
+    /// <summary>Null while the credential is live.</summary>
+    public DateTimeOffset? WithdrawnAt { get; set; }
+
+    public string? WithdrawnBy { get; set; }
+}

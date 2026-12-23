@@ -44,7 +44,8 @@ public enum RunEnd
 /// One run of intake over one feed (CH2 R33, R34 and R40). It opens one connection and takes the feed's application lock
 /// on it, without waiting. It asks the port for the account's activity after the feed's intake position, and the payments
 /// module for what it knows of the page's bookings (CH4 R43), with no transaction open, and takes each page in, in one transaction of its own on that connection, until the last page,
-/// whose transaction also makes the backend balance check. A run has no step that undoes anything.
+/// whose transaction also makes the backend balance check. A run has no step that undoes anything. At its end, however it
+/// ended, it records how the feed stands (CH7 R29).
 /// </summary>
 public sealed class IntakeRun(
     ModuleContexts<ChannelsDbContext> contexts,
@@ -64,7 +65,41 @@ public sealed class IntakeRun(
     {
         await using var connection = await contexts.OpenConnection(cancellationToken);
         await using var held = await SessionLock.TryTake(connection, LockName(feedId), cancellationToken);
-        return held is null ? RunEnd.Busy : await RunLocked(contexts.On(connection), feedId, cancellationToken);
+        if (held is null)
+        {
+            return RunEnd.Busy;
+        }
+
+        var locked = contexts.On(connection);
+        try
+        {
+            return await RunLocked(locked, feedId, cancellationToken);
+        }
+        finally
+        {
+            await Report(locked, feedId, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Records the two gauges of the feed from its row, as the run's last transaction left it. A row that cannot be read
+    /// now is not reported: that hides no error of the run, and the next run reports.
+    /// </summary>
+    private async Task Report(ModuleContexts<ChannelsDbContext> held, int feedId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var context = held.Create();
+            var feed = await context.Feeds.AsNoTracking().SingleAsync(row => row.FeedId == feedId, cancellationToken);
+            alerts.Record(AccountNumber.Of(feed.AccountNumber), feed.StoppedSince is not null, feed.LastAgreedCheckAt, time.GetUtcNow());
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception error)
+        {
+            logger.LogWarning(error, "How the feed {FeedId} stands could not be read at the end of a run. The next run reports it.", feedId);
+        }
     }
 
     private async Task<RunEnd> RunLocked(ModuleContexts<ChannelsDbContext> held, int feedId, CancellationToken cancellationToken)

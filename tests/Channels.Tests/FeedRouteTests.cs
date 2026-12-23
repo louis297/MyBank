@@ -196,7 +196,7 @@ public class FeedRouteTests
     }
 
     [Test]
-    public async Task The_four_cases_of_an_unknown_account_look_the_same()
+    public async Task The_three_cases_of_an_unknown_account_look_the_same()
     {
         var database = await TestRun.SharedDatabase();
         var feed = await ServedFeed.OfFive(database.Channels);
@@ -204,10 +204,9 @@ public class FeedRouteTests
         var (givenToNobody, _) = await StartedFeed(database.Channels);
         await using var caller = await Program(database.Channels, feed.Caller);
         await using var another = await Program(database.Channels, other);
-        await using var nobody = await Program(database.Channels, "Nobody");
 
         var bodies = new List<string>();
-        foreach (var (program, account) in new[] { (nobody, feed.Account), (another, feed.Account), (caller, Account()), (caller, givenToNobody) })
+        foreach (var (program, account) in new[] { (another, feed.Account), (caller, Account()), (caller, givenToNobody) })
         {
             using var response = await program.Client.GetAsync(Path(account));
             var body = await Responses.IsError(response, HttpStatusCode.NotFound, "unknownAccount");
@@ -286,12 +285,11 @@ public class FeedRouteTests
         Assert.That(json.RootElement.GetProperty("entries").GetArrayLength(), Is.EqualTo(Math.Min(limit, 5)));
     }
 
-    /// <summary>A program that serves the feed route from the store, with one credential of the name.</summary>
-    internal static Task<FrameProgram> Program(string channels, string credential)
+    /// <summary>A program that serves the feed route from the store, with one caller.</summary>
+    internal static Task<FrameProgram> Program(string channels, string caller)
     {
-        var configuration = FrameProgram.Credentials((credential, FrameProgram.Secret));
-        configuration["ConnectionStrings:Channels"] = channels;
-        return FrameProgram.Start(_ => [FeedRoute.ListEntries], configuration, builder => builder.Services.AddChannelsStore(builder.Configuration));
+        var configuration = new Dictionary<string, string?> { ["ConnectionStrings:Channels"] = channels };
+        return FrameProgram.Start(_ => [FeedRoute.ListEntries], new CredentialsOfTest((caller, FrameProgram.Secret)), configuration, builder => builder.Services.AddChannelsStore(builder.Configuration));
     }
 
     internal static string Path(string account) => $"/v1/accounts/{account}/entries";

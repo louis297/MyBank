@@ -36,7 +36,7 @@ public static partial class FeedRoute
             return Invalid("The query parameter 'limit' is a whole number from 1 to 100, in digits.");
         }
 
-        var outcome = await request.Services.GetRequiredService<FeedReading>().Read(request.CredentialName, account, cursor, limit, cancellationToken);
+        var outcome = await request.Services.GetRequiredService<FeedReading>().Read(request.CorporateCustomerId, account, cursor, limit, cancellationToken);
         return outcome switch
         {
             ReadFeedOutcome.Page page => new ContractAnswer.Result(EntryPageBody.Of(page.Of, page.LastAgreedCheckAt)),

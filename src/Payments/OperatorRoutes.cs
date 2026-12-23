@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using MyBank.Payments.Clearing;
 using MyBank.Payments.Domain;
+using MyBank.Platform;
 using MyBank.Platform.Operator;
 
 namespace MyBank.Payments;
@@ -183,14 +184,11 @@ public static class OperatorRoutes
             window.WindowNumber,
             window.State,
             window.RequestedBy,
-            Instant(window.RequestedAt),
-            window.CutOffAt is { } cutOff ? Instant(cutOff) : null,
-            window.SettledAt is { } settled ? Instant(settled) : null,
+            InstantText.Of(window.RequestedAt),
+            window.CutOffAt is { } cutOff ? InstantText.Of(cutOff) : null,
+            window.SettledAt is { } settled ? InstantText.Of(settled) : null,
             window.PaymentsSent,
             window.Bookings,
             window.BookingsNotBooked);
-
-        /// <summary>An instant in UTC in whole seconds, as ADR 0006 point 54 writes one. The part of a second is cut off.</summary>
-        private static string Instant(DateTimeOffset at) => at.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
     }
 }

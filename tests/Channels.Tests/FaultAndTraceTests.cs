@@ -97,9 +97,11 @@ public sealed class FaultAndTraceTests
     public async Task The_span_sent_for_a_request_has_the_trace_id_of_its_error()
     {
         using var receiver = OtlpReceiver.Start();
-        var configuration = FrameProgram.Credentials(("local", FrameProgram.Secret));
-        configuration["OTEL_EXPORTER_OTLP_ENDPOINT"] = receiver.Endpoint.ToString();
-        configuration["OTEL_EXPORTER_OTLP_PROTOCOL"] = "http/protobuf";
+        var configuration = new Dictionary<string, string?>
+        {
+            ["OTEL_EXPORTER_OTLP_ENDPOINT"] = receiver.Endpoint.ToString(),
+            ["OTEL_EXPORTER_OTLP_PROTOCOL"] = "http/protobuf",
+        };
         string? traceId;
         await using (var program = await FrameProgram.Start(configuration))
         {

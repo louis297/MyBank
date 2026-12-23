@@ -2,6 +2,7 @@ using MyBank.Backends.Fineract;
 using MyBank.Channels;
 using MyBank.Channels.Backend;
 using MyBank.Payments;
+using MyBank.Payments.Waiting;
 using MyBank.Platform.Operator;
 using MyBank.SchemaApplicator;
 using MyBank.ServiceDefaults;
@@ -17,6 +18,7 @@ var channels = new HostComposition(
     {
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddChannelsStore(builder.Configuration);
+        builder.Services.AddChannelsCredentials();
         builder.AddChannels();
 
         // CH2 R53 to R56 and CH5 R24: the operator frame, at the operator listener, before the frame of the outward contract.
@@ -66,13 +68,14 @@ var channels = new HostComposition(
 
 return await BankHost.RunAsync(args, name, async (configuration, cancellationToken) =>
 {
-    // CH1 R20, CH2 R54 and R56, and CH9 R2 and R27: the operator listener, both sets of credentials, the backend and its watch, checked
-    // before anything is connected. A problem in any of them is configuration that is wrong.
+    // CH2 R54 and R56, CH7 R31, and CH9 R2 and R27: the operator listener, the operator credentials, the backend, its watch
+    // and the limit of waiting work, checked before anything is connected. A problem in any of them is configuration
+    // that is wrong.
     var problems = OperatorListener.Check(configuration)
         .Concat(OperatorCredentials.Check(configuration))
-        .Concat(StandInCredentials.Check(configuration))
         .Concat(BackendProblems(configuration))
         .Concat(BackendWatchSettings.Check(configuration))
+        .Concat(WaitingSettings.Check(configuration))
         .ToList();
     if (problems.Count > 0)
     {

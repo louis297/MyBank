@@ -31,7 +31,7 @@ public static class ReturnRoute
         }
 
         var accounts = request.Services.GetRequiredService<AccountReading>();
-        if (await accounts.CurrencyOf(request.CredentialName, instruction!.Account, cancellationToken) is null)
+        if (await accounts.CurrencyOf(request.CorporateCustomerId, instruction!.Account, cancellationToken) is null)
         {
             return new ContractAnswer.Error(ErrorKind.UnknownAccount);
         }
@@ -57,7 +57,7 @@ public static class ReturnRoute
             }
         }
 
-        instruction = new ReturnInstruction(request.CredentialName, request.Body[InstructionId], account, request.Body[ReturnOf]);
+        instruction = new ReturnInstruction(request.CorporateCustomerId, request.Body[InstructionId], account, request.Body[ReturnOf]);
         return null;
     }
 }

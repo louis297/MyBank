@@ -2,13 +2,14 @@ using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Time.Testing;
 using MyBank.Channels.Health;
 using MyBank.Channels.Tests.Support;
 using MyBank.Testing;
 
 namespace MyBank.Channels.Tests;
 
-/// <summary>CH2 R47: the health check channels:feeds, each on a fresh database.</summary>
+/// <summary>CH2 R47 and CH7 R28: the health check channels:feeds, each on a fresh database.</summary>
 public class FeedsHealthCheckTests
 {
     [Test]
@@ -42,6 +43,44 @@ public class FeedsHealthCheckTests
     }
 
     [Test]
+    public async Task With_no_feed_every_number_is_0_and_there_is_no_time()
+    {
+        await using var database = await TestRun.FreshDatabase();
+
+        Assert.That(await Fields(database.Channels), Is.EqualTo("feeds=0 stopped=0 unchecked=0"));
+    }
+
+    [Test]
+    public async Task It_gives_how_many_feeds_there_are_and_the_oldest_of_their_last_checks_that_agreed()
+    {
+        await using var database = await TestRun.FreshDatabase();
+        var first = StoreFixture.Now;
+        var backend = new CannedBackend();
+        await StoreFixture.StartedFeed(database.Channels);
+        await Agreed(database.Channels, backend, first.AddHours(1));
+        var (account, feedId) = await Agreed(database.Channels, backend, first);
+
+        Assert.That(await Fields(database.Channels), Is.EqualTo("feeds=3 stopped=0 unchecked=1 oldestCheckedDateTime=2026-12-22T09:30:00Z"));
+        Assert.That(await Status(database.Channels), Is.EqualTo(HealthStatus.Healthy));
+
+        backend.Account(account).Balance = MyBank.Primitives.Money.Of(2m, MyBank.Primitives.Currency.FromCode("NZD"));
+        await IntakeRunTests.Run(database.Channels, backend, feedId, time: new FakeTimeProvider(first.AddHours(2)));
+
+        Assert.That(await Fields(database.Channels), Is.EqualTo("feeds=3 stopped=1 unchecked=1 oldestCheckedDateTime=2026-12-22T09:30:00Z"));
+        Assert.That(await Status(database.Channels), Is.EqualTo(HealthStatus.Degraded));
+    }
+
+    [Test]
+    public async Task A_feed_whose_last_check_that_agreed_is_a_day_old_is_shown_and_changes_no_status()
+    {
+        await using var database = await TestRun.FreshDatabase();
+        await Agreed(database.Channels, new CannedBackend(), StoreFixture.Now.AddDays(-1));
+
+        Assert.That(await Status(database.Channels), Is.EqualTo(HealthStatus.Healthy));
+        Assert.That(await Fields(database.Channels), Is.EqualTo("feeds=1 stopped=0 unchecked=0 oldestCheckedDateTime=2026-12-21T09:30:00Z"));
+    }
+
+    [Test]
     public async Task With_a_server_that_does_not_answer_it_is_unhealthy()
     {
         var nowhere = new SqlConnectionStringBuilder
@@ -57,7 +96,22 @@ public class FeedsHealthCheckTests
         Assert.That(await Status(nowhere), Is.EqualTo(HealthStatus.Unhealthy));
     }
 
-    private static async Task<HealthStatus> Status(string channels)
+    /// <summary>A feed of its own whose check agreed at a time.</summary>
+    private static async Task<(string Account, int FeedId)> Agreed(string channels, CannedBackend backend, DateTimeOffset at)
+    {
+        var (account, feedId) = await StoreFixture.StartedFeed(channels);
+        backend.Account(account);
+        await IntakeRunTests.Run(channels, backend, feedId, time: new FakeTimeProvider(at));
+        return (account, feedId);
+    }
+
+    private static async Task<HealthStatus> Status(string channels) => (await Check(channels)).Status;
+
+    /// <summary>The fields of the check, in their order.</summary>
+    private static async Task<string> Fields(string channels) =>
+        string.Join(' ', (await Check(channels)).Data.Select(field => $"{field.Key}={field.Value}"));
+
+    private static async Task<HealthReportEntry> Check(string channels)
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:Channels"] = channels })
@@ -67,6 +121,6 @@ public class FeedsHealthCheckTests
         services.AddChannelsStore(configuration);
         await using var provider = services.BuildServiceProvider();
         var report = await provider.GetRequiredService<HealthCheckService>().CheckHealthAsync();
-        return report.Entries[FeedsHealthCheck.Name].Status;
+        return report.Entries[FeedsHealthCheck.Name];
     }
 }

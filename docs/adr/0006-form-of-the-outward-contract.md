@@ -354,3 +354,14 @@ The [CH6 spec](../features/ch6-return-of-an-inward-payment-and-recalls.md) was a
 
 - **Point 48.** A return instruction has two fields, `instructionId` and `returnOf`, and both are the bank's own: ISO 20022 has no message by which a customer returns a payment. Its answer keeps the elements of `pain.002` that the answer to a payment instruction has (CH6 R3 and R4).
 - **Point 49.** From version `0.5.0` a rejection has two more codes of the external code set for status reasons: `AG09`, no inward payment of the account is named, and `FF12`, the inward payment has gone back already (CH6 R4). And there are two more return reasons, on the debit entry of an inward payment that went back: `MS02` when the client sent it back, and `FOCR` when it was recalled. The bank gives these two itself, and takes neither from an operator (CH6 R6).
+
+### 2026-12-23: credentials
+
+The [CH7 spec](../features/ch7-credentials-and-what-the-bank-reports.md) was accepted.
+
+- **Points 15 and 17.** How a credential is presented is fixed, from version `0.6.0`. So the user may declare `1.0.0`, and has not yet. From `1.0.0` on, a change in how a credential is presented that a client has to act on is a breaking change (CH7 R1).
+- **Point 43.** A request whose credential the bank could not check, because its store did not answer, gets `500` with the kind `internalError`, and never `unauthenticated`: the bank does not call a credential bad that it could not check (CH7 R13).
+- **Point 62.** The mechanism is a secret that the client presents with each request, in the header `Authorization` with the scheme `Bearer`. A secret is an opaque string of at most 200 characters. The stand-in and its configuration go (CH7 R2, R3 and R21).
+- **Point 66.** An operator issues a credential, through an operator route, and is given its secret once. A corporate customer may have a second credential while the first is being replaced, and both are good until an operator withdraws the first. A credential does not expire. A withdrawal holds from the next request, since the bank reads its store for every request (CH7 R9, R12 and R15 to R18).
+- **"Alternatives considered": OAuth2 client credentials.** Widely known, and a token that is read on its way is soon worthless. It puts a token route on the contract whose request is a form, and whose result and error have other shapes and names than points 26, 39 and 46 allow. A token that ends by itself makes a request that was good a minute ago a `4xx`, against point 42. And the bank would be an issuer of tokens for one consumer. Rejected.
+- **"Alternatives considered": mutual TLS.** No secret travels. It would decide where TLS ends, which is CO1's, and would end the plain local run, which needs no trusted certificate (SK3 R19). Rejected. A second mechanism beside the first would be a compatible change.

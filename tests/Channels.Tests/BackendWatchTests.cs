@@ -12,12 +12,16 @@ using MyBank.Primitives;
 
 namespace MyBank.Channels.Tests;
 
-/// <summary>CH9 R27 to R29: the backend watch and the check channels:backend, in a small host of the test's.</summary>
+/// <summary>CH9 R27 to R29, and CH7 R25 to R27: the backend watch and the check channels:backend, in a small host of the test's.</summary>
 public sealed class BackendWatchTests
 {
     private static readonly BusinessDate December5 = BusinessDate.Of(2026, 12, 5);
     private static readonly BusinessDate December6 = BusinessDate.Of(2026, 12, 6);
     private static readonly BusinessDate December7 = BusinessDate.Of(2026, 12, 7);
+
+    private const string Reachable = "mybank.channels.backend.reachable";
+    private const string LastAnswerAge = "mybank.channels.backend.last_answer.age";
+    private static readonly DateTimeOffset Start = StoreFixture.Now;
 
     [Test]
     public async Task The_first_question_is_asked_when_the_host_has_started_and_the_check_is_degraded_until_it_has_ended()
@@ -143,11 +147,84 @@ public sealed class BackendWatchTests
     }
 
     [Test]
+    public async Task Answered_the_check_and_the_gauges_say_when_and_how_long_ago()
+    {
+        var backend = new CannedBackend { BusinessDate = December6 };
+        await using var host = await WatchHost.Start(backend, now: Start.AddMilliseconds(999));
+        await host.WaitForQuestions(1);
+
+        // The part of a second is cut off, and never rounded up (R26).
+        Assert.That(await host.Fields(), Is.EqualTo("businessDate=2026-12-06 answeredDateTime=2026-12-22T09:30:00Z"));
+        Assert.That(host.Gauge(Reachable), Is.EqualTo(new[] { 1 }));
+
+        host.Time.Advance(TimeSpan.FromSeconds(30));
+        Assert.That(host.Gauge(LastAnswerAge), Is.EqualTo(new[] { 30 }));
+    }
+
+    [Test]
+    public async Task Unreachable_the_check_says_since_when_until_the_backend_answers_and_the_log_names_that_time()
+    {
+        var backend = new CannedBackend { BusinessDate = December6 };
+        await using var host = await WatchHost.Start(backend);
+        await host.WaitForQuestions(1);
+
+        backend.BusinessDateUnreachable = "the line is cut";
+        await host.Next(2);
+        const string away = "businessDate=2026-12-06 answeredDateTime=2026-12-22T09:30:00Z unreachableSinceDateTime=2026-12-22T09:31:00Z";
+        Assert.That(await host.Fields(), Is.EqualTo(away));
+        Assert.That(host.Gauge(Reachable), Is.EqualTo(new[] { 0 }));
+        Assert.That(host.Gauge(LastAnswerAge), Is.EqualTo(new[] { 60 }));
+
+        await host.Next(3);
+        await host.Next(4);
+        Assert.That(await host.Fields(), Is.EqualTo(away));
+        Assert.That(host.Gauge(LastAnswerAge), Is.EqualTo(new[] { 180 }));
+
+        backend.BusinessDateUnreachable = null;
+        await host.Next(5);
+        Assert.That(await host.Fields(), Is.EqualTo("businessDate=2026-12-06 answeredDateTime=2026-12-22T09:34:00Z"));
+        Assert.That(host.Gauge(Reachable), Is.EqualTo(new[] { 1 }));
+        Assert.That(host.Messages[^1], Does.Contain("2026-12-22T09:31:00Z"));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Not_answered_from_the_start_the_check_says_since_the_first_question_ended(bool throws)
+    {
+        var backend = throws
+            ? new CannedBackend { BusinessDate = December6, BusinessDateBefore = _ => throw new InvalidOperationException("broken adapter") }
+            : new CannedBackend { BusinessDateUnreachable = "the line is cut" };
+        await using var host = await WatchHost.Start(backend);
+        await host.WaitForQuestions(1);
+        await host.Next(2);
+
+        Assert.That(await host.Fields(), Is.EqualTo("unreachableSinceDateTime=2026-12-22T09:30:00Z"));
+        Assert.That(host.Gauge(Reachable), Is.EqualTo(new[] { 0 }));
+        Assert.That(host.Gauge(LastAnswerAge), Is.Empty);
+    }
+
+    [Test]
+    public async Task Until_the_first_question_has_ended_the_check_has_no_field_and_the_gauges_no_value()
+    {
+        var gate = new TaskCompletionSource();
+        var backend = new CannedBackend { BusinessDate = December6, BusinessDateBefore = token => gate.Task.WaitAsync(token) };
+        await using var host = await WatchHost.Start(backend);
+        await host.Until(() => backend.BusinessDateCalls == 1);
+
+        Assert.That(await host.Fields(), Is.Empty);
+        Assert.That(host.Gauge(Reachable), Is.Empty);
+        Assert.That(host.Gauge(LastAnswerAge), Is.Empty);
+        gate.SetResult();
+    }
+
+    [Test]
     public async Task With_no_backend_nothing_is_asked_and_there_is_no_check()
     {
         await using var host = await WatchHost.Start(backend: null);
 
         Assert.That((await host.Health()).Entries, Is.Empty);
+        Assert.That(host.Gauge(Reachable), Is.Empty);
+        Assert.That(host.Gauge(LastAnswerAge), Is.Empty);
         Assert.That(host.Logged, Is.Empty);
     }
 
@@ -212,13 +289,13 @@ public sealed class BackendWatchTests
         private IEnumerable<ListLoggerProvider.Entry> Entries =>
             _logs.Entries.Where(entry => entry.Category == typeof(BackendWatch).FullName && entry.Level > LogLevel.Debug);
 
-        public static async Task<WatchHost> Start(CannedBackend? backend, string? interval = null)
+        public static async Task<WatchHost> Start(CannedBackend? backend, string? interval = null, DateTimeOffset? now = null)
         {
             var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
             builder.Configuration.AddConfiguration(Configuration(interval));
             var logs = new ListLoggerProvider();
             builder.Logging.SetMinimumLevel(LogLevel.Debug).AddProvider(logs);
-            var time = new FakeTimeProvider(StoreFixture.Now);
+            var time = new FakeTimeProvider(now ?? BackendWatchTests.Start);
             builder.Services.AddSingleton<TimeProvider>(time);
             builder.Services.AddHealthChecks();
             builder.Services.AddChannelsBackendWatch(builder.Configuration, backend is null ? null : _ => backend);
@@ -238,8 +315,12 @@ public sealed class BackendWatchTests
             return (check.Status, check.Data.GetValueOrDefault("businessDate") as string);
         }
 
-        /// <summary>What the gauge of the business date gives when it is read.</summary>
-        public IReadOnlyList<int> Gauge()
+        /// <summary>The fields of the check channels:backend, in their order.</summary>
+        public async Task<string> Fields() =>
+            string.Join(' ', (await Health()).Entries["channels:backend"].Data.Select(field => $"{field.Key}={field.Value}"));
+
+        /// <summary>What a gauge gives when it is read: that of the business date, unless another is named.</summary>
+        public IReadOnlyList<int> Gauge(string name = "mybank.channels.backend.business_date")
         {
             var values = new List<int>();
             var factory = _host.Services.GetRequiredService<IMeterFactory>();
@@ -247,7 +328,7 @@ public sealed class BackendWatchTests
             {
                 InstrumentPublished = (instrument, reading) =>
                 {
-                    if (instrument.Meter.Name == FeedAlerts.MeterName && instrument.Name == "mybank.channels.backend.business_date" && ReferenceEquals(instrument.Meter.Scope, factory))
+                    if (instrument.Meter.Name == FeedAlerts.MeterName && instrument.Name == name && ReferenceEquals(instrument.Meter.Scope, factory))
                     {
                         reading.EnableMeasurementEvents(instrument);
                     }

@@ -1,11 +1,13 @@
 using System.Diagnostics.Metrics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using MyBank.Backends.Port;
 using MyBank.Payments.Clearing;
 using MyBank.Payments.Completion;
 using MyBank.Payments.Store;
+using MyBank.Payments.Waiting;
 using MyBank.Platform;
 
 namespace MyBank.Payments;
@@ -16,7 +18,8 @@ public static class PaymentsComposition
     /// <summary>
     /// Adds the module's store, over the module connection string of Payments; what brings an instruction to its answer, and
     /// what brings a recall to its outcome (CH6 R24), each with the booking side of the backend that the host gives it, or none
-    /// (R48); and what is known of a booking (R26).
+    /// (R48); what is known of a booking (R26); and the health check payments:waiting (CH7 R32), after the checks that the host
+    /// added before. The host has checked its setting.
     /// </summary>
     public static IServiceCollection AddPayments(this IServiceCollection services, IConfiguration configuration, Func<IServiceProvider, IBackendBooking>? backend)
     {
@@ -35,6 +38,13 @@ public static class PaymentsComposition
             provider.GetRequiredService<IMeterFactory>(),
             provider.GetRequiredService<ILogger<Recalling>>()));
         services.AddSingleton<IKnownBookings, KnownBookings>();
+        services.AddSingleton(_ => WaitingSettings.From(configuration));
+        services.AddHealthChecks().Add(new HealthCheckRegistration(
+            WaitingHealthCheck.Name,
+            provider => ActivatorUtilities.CreateInstance<WaitingHealthCheck>(provider),
+            HealthStatus.Unhealthy,
+            tags: null,
+            timeout: WaitingHealthCheck.Timeout));
         return services;
     }
 
