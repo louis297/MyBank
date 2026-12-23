@@ -177,6 +177,9 @@ public sealed class ClearingBookingRecord
     public int? WindowNumber { get; set; }
 
     public DateTimeOffset Since { get; set; }
+
+    /// <summary>Why the backend refused the credit, in the port's words. There exactly when the state is <c>refused</c> (CH10 R13).</summary>
+    public string? RefusalReason { get; set; }
 }
 
 /// <summary>One row of <c>payments.Recall</c>: that an operator recalled an inward payment (CH6 R23), never changed.</summary>
@@ -201,4 +204,25 @@ public sealed class ReturnDebitRecord
     public required string State { get; set; }
 
     public DateTimeOffset Since { get; set; }
+
+    /// <summary>
+    /// Why the backend refused the debit, in the port's words (CH10 R11). A <c>refused</c> row with none was refused before CH10,
+    /// for lack of money.
+    /// </summary>
+    public string? RefusalReason { get; set; }
+}
+
+/// <summary>
+/// One row of <c>payments.BookingWait</c>: how often a backend has answered "try again later" for a booking, and what it said last
+/// (CH10 R16). It changes, and nothing decides by it.
+/// </summary>
+public sealed class BookingWaitRecord
+{
+    public required string BookingReference { get; set; }
+
+    public int Times { get; set; }
+
+    public DateTimeOffset LastAt { get; set; }
+
+    public required string LastReason { get; set; }
 }
