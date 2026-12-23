@@ -1,0 +1,138 @@
+---
+title: Run the bank locally
+status: note
+language: en
+created: 2026-12-24
+updated: 2026-12-24
+related:
+  - docs/guides/using-the-bank.md
+  - docs/guides/host-configuration.md
+  - docs/operator-routes.md
+  - docs/features/sk3-hosts-and-the-local-run.md
+---
+
+# Run the bank locally
+
+How to start the bank on one machine, alone or beside the legacy bank, and what it shows while it runs. What a client and an operator then do with it is in [using-the-bank.md](using-the-bank.md).
+
+You need the .NET SDK and Docker. The AppHost (`src/AppHost`) is an Aspire AppHost: `dotnet run` hands it to the Aspire CLI, which brings the dashboard. An `aspire` on your `PATH` of the same Aspire release as the AppHost's packages is used; without one, the build fetches that release through `dnx`.
+
+```sh
+dotnet run --project src/AppHost               # start the bank
+dotnet run --project src/AppHost -- --reset    # start it with the database dropped and built again
+dotnet run --project src/AppHost -- --fineract # start it beside the legacy bank (see below)
+```
+
+The AppHost starts, in order: `sqlserver`, a SQL Server container with the volume `mybank-sqlserver-data`; `schema-provision` and `schema-apply`, the schema applicator; then `bank-api` and `bank-worker`, once the schema steps have exited with `0`. When a step fails, nothing after it starts. Stopping the AppHost (Ctrl+C) removes the container and keeps the volume.
+
+The local run uses ports from the range `14400` to `14499`, and nothing else; a later item that needs a port takes it from this range and adds it here. The test server of `tests/test-server/` is outside the range, at `14330`. Everything the local run starts listens on the loopback interface, over plain HTTP where it speaks HTTP:
+
+| Port | Who listens |
+|---|---|
+| `14400` | The Aspire dashboard |
+| `14401` | The dashboard's OTLP endpoint, where the hosts send their telemetry |
+| `14402` | The AppHost's resource service, which the dashboard reads |
+| `14410` | `bank-api` |
+| `14411` | `bank-worker` |
+| `14412` | the operator listener of `bank-api`: operator routes only, never the outward contract |
+| `14433` | The SQL Server of the local run |
+| `14480` | Fineract's API, which the legacy tooling starts, not the AppHost (see below) |
+
+## The dashboard
+
+The dashboard is at <http://localhost:14400>. To sign in, open the link with a token that the AppHost prints when it starts (`aspire ps` prints it again). Each host answers `GET /alive` and `GET /health` at its port.
+
+## Health
+
+`GET /health` gives each check as `healthy`, `degraded` or `unhealthy`: the three database checks; `channels:feeds`, which is `degraded` for as long as a feed is stopped, or the bank is held at a business date (see "A business date that jumps" below); `channels:backend`, when the bank has a backend (see below); and `payments:waiting`, which is `degraded` while a payment instruction, a return instruction, a recall or a credit of clearing has waited longer than five minutes for the backend. None of them names an account; the operator routes that do are under "Operator routes" below. A stopped feed is the feed of one account whose activity the bank could not take in, or whose balance differs from the backend's; the host still does its work for every other account, so `degraded` answers `200`. Only `unhealthy` answers `503`. Why a feed stopped is in the host's log, at level `Error`, and in the counter `mybank.channels.feed.stops`.
+
+| Check | Its fields |
+|---|---|
+| `channels:feeds` | `feeds`, `stopped` and `unchecked`: how many feeds there are, how many are stopped, and how many were never compared with the backend and found equal. A withdrawn feed is in none of the three. `oldestCheckedDateTime`: the earliest of the feeds' last checks that agreed. A feed that is far behind shows here before anything stops. `heldBusinessDate`: the business date at which the bank is held, while it is. |
+| `channels:backend` | `businessDate` and `answeredDateTime`: what the backend last answered this host, and when. `unreachableSinceDateTime`: since when it has not answered, while it does not. |
+| `payments:waiting` | `instructions`, `recalls` and `clearingBookings`: how many of each wait too long. `waitingSinceDateTime`: since when the oldest of them waits. |
+
+## Gauges
+
+The dashboard shows them under the meter `MyBank.Channels`. Each host that has a backend reports `mybank.channels.backend.reachable`, which is 1 or 0, and `mybank.channels.backend.last_answer.age`, in seconds. `bank-worker` reports two for each feed, with the attribute `account`: `mybank.channels.feed.stopped`, which is 1 or 0, and `mybank.channels.feed.last_agreed_check.age`, in seconds.
+
+## Intake
+
+`bank-worker` takes each feed's activity in from a backend, at every tick. Without `--fineract` the bank has no backend: `bank-worker` runs neither intake nor completion nor clearing, `bank-api` takes no payment instruction and no return instruction and recalls nothing, and each says so once in its log, at level `Warning`.
+
+## Beside the legacy bank
+
+With `--fineract` both hosts have Fineract as their backend. The AppHost does not start Fineract and does not wait for it: the legacy tooling does (see below). It takes Fineract's address and password from two parameters, which you set once. Aspire keeps them in the same store as the local passwords:
+
+```sh
+aspire secret set Parameters:fineract-base-url http://127.0.0.1:14480/fineract-provider/api/v1 --apphost src/AppHost
+aspire secret set Parameters:fineract-password \
+  "$(jq -r .api "${XDG_CONFIG_HOME:-$HOME/.config}/mybank-legacy/passwords.json")" --apphost src/AppHost
+dotnet run --project src/AppHost -- --fineract
+```
+
+While one of the two has no value, Aspire shows it as `ValueMissing`. The database and the schema steps run, and both hosts stay at `Waiting` and do not listen. Set it, and start the AppHost again.
+
+Each host then has one more check in `/health`, `channels:backend`, with Fineract's business date in the field `businessDate`. A host asks for the date once a minute. The check is `healthy` when the last question was answered. It is `degraded`, with the last date the host was given, when it was not, and until the first one has ended. `/health` answers `200` either way: a Fineract that is stopped stops no feed, and intake goes on where it was once Fineract is back. The host's log says when the date moves and when Fineract stops answering, and the gauge `mybank.channels.backend.business_date` holds the date as a number, such as `20261206`.
+
+## A business date that jumps
+
+Fineract's business date moves on by a day at a time, and each date that passes ends for good: its statements never change. So the bank does not follow a date that moves on by more than five days at once. It is held there: `/health` of both hosts shows `channels:feeds` as `degraded`, with the date in `heldBusinessDate`, and `bank-worker` logs one entry at level `Error`. Entries are still taken in and served, and no statement is made:
+
+```json
+{ "name": "channels:feeds", "status": "degraded", "feeds": "2", "stopped": "0", "unchecked": "0", "oldestCheckedDateTime": "2026-12-23T01:02:03Z", "heldBusinessDate": "2027-01-01" }
+```
+
+When the date is wrong, put it right in the backend, and the bank goes on by itself. When it is right, an operator confirms it, with a request under "Confirm a business date that jumped" in [`docs/operator-routes.md`](../operator-routes.md), and the statements of every date before it are made. In the local run this happens when `advance` was used six times or more since the bank last asked for the date, for example while it was stopped. The limit is the setting `Channels__Intake__BusinessDateJumpLimit` ([host-configuration.md](host-configuration.md)).
+
+## One legacy bank, one database
+
+What the bank has stored of a feed names Fineract's own ids, and no two builds of the legacy bank have the same. After a `rebuild`, `restore` or `remove` of the legacy bank, start the AppHost with `--reset --fineract` before the bank runs beside it again. Nothing enforces this: without the reset, feeds stop.
+
+## Once the bank has paid
+
+From the first payment instruction or return instruction it accepts, the first recall it books, or the first credit that a settlement window books, the bank has written to the legacy bank, which is then no longer the baseline: advance it, and never `book` it again. The two then belong together for good. `--reset` alone makes a bank that knows nothing of the bookings that Fineract holds, and it stops the feed of each account that has one. So put the legacy bank back first, with `restore` or `rebuild`, and then start the AppHost with `--reset --fineract`.
+
+## Operator routes
+
+What an operator can do, such as start a feed or read why one is stopped, is listed in [`docs/operator-routes.md`](../operator-routes.md), each with a `curl` request to copy. `bank-api` serves operator routes at its operator listener, `http://127.0.0.1:14412`, and nowhere else: at `14410` an operator path answers `404`, and at `14412` a path of the outward contract does. Every operator route needs an operator credential: the AppHost gives `bank-api` one, named `local`, whose secret it makes on the first start and keeps with the local passwords (below). It opens no route of the outward contract, and the credential of a corporate customer opens no operator route:
+
+```sh
+operator_secret="$(aspire secret get Parameters:operator-credential-local --apphost src/AppHost | tail -n 1)"
+curl -i -X POST http://127.0.0.1:14412/operator/channels/feeds \
+  -H "Authorization: Bearer $operator_secret" -H "Content-Type: application/json" \
+  -d '{"accountNumber": "99-0001-0000045-000", "currency": "NZD"}'
+```
+
+## Reset
+
+`--reset` drops the database `MyBank` and builds it again from the schema scripts, and keeps the logins and their passwords. To throw everything away, stop the AppHost and remove the volume; the next start provisions an empty server:
+
+```sh
+docker volume rm mybank-sqlserver-data
+```
+
+## Local passwords
+
+The administrator's password and those of the four logins are made at random on the first start, and kept outside the repository in the secrets store that Aspire keeps for the AppHost: `~/.aspire/secrets/<UserSecretsId>/Development.json`, where the id is the one in `src/AppHost/MyBank.AppHost.csproj`. To read one:
+
+```sh
+aspire secret list --apphost src/AppHost
+aspire secret get Parameters:mybank-core-password --apphost src/AppHost
+```
+
+The keys are `Parameters:sqlserver-sa-password` (the administrator, `sa`) and `Parameters:mybank-owner-password`, `-core-`, `-channels-` and `-payments-`. If the store is lost, the logins in the volume keep the old passwords and the schema steps or the hosts fail to sign in: remove the volume, and the next start provisions the server with new ones.
+
+## The legacy bank (Fineract)
+
+The legacy core, Apache Fineract, runs on the local machine from its pinned official image. It is started by the legacy tooling under [`legacy/`](../../legacy/README.md), which has its own solution and shares nothing with the bank:
+
+```sh
+dotnet run --project legacy/src/Tooling -- start     # bring Fineract up and wait until it is ready
+dotnet run --project legacy/src/Tooling -- stop      # stop it, keeping its data
+dotnet run --project legacy/src/Tooling -- remove    # remove it with its data
+dotnet run --project legacy/src/Tooling -- rebuild   # build the baseline from nothing: about a quarter of an hour
+dotnet run --project legacy/src/Tooling -- report    # write the control report of the last closed business date
+```
+
+Fineract's API is then at <http://127.0.0.1:14480/fineract-provider/api/v1>. `rebuild` removes the bank that is there and asks no question. The other verbs, the passwords, backups and tests are described in [`legacy/README.md`](../../legacy/README.md).

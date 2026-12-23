@@ -3,7 +3,7 @@ title: Overview
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - docs/README.md
   - docs/glossary.md
@@ -247,7 +247,7 @@ These were open when the repository started. Each has its answer now.
 | Root namespace and database name | `MyBank` for both. | ADR 0001 point 3, ADR 0002 point 4 |
 | Test framework | NUnit. | ADR 0001 point 45 |
 | Language of the legacy tooling | .NET, in a solution of its own under `legacy/`. It reaches Fineract only through Fineract's API or its database. | ADR 0001 points 47 and 48 |
-| Local ports | The range `14400` to `14499`, written in the root `README.md`. | SK3 R19 |
+| Local ports | The range `14400` to `14499`, written in [guides/local-run.md](guides/local-run.md). | SK3 R19 |
 
 ## 7. Later candidates
 

@@ -91,7 +91,7 @@ For production code, work test-first.
   | `database/schema/` | `SchemaApplicator.Tests`, and the test project of the module that owns the table |
   | `legacy/` | `dotnet test` in `legacy/` |
 
-- For a run of more than one test project, set `MYBANK_TEST_SQLSERVER` in the same command, as the root `README.md` says. Without it each project starts a SQL Server container of its own.
+- For a run of more than one test project, set `MYBANK_TEST_SQLSERVER` in the same command, as `docs/guides/build-and-test.md` says. Without it each project starts a SQL Server container of its own.
 - Automated tests do not need a running Fineract. The Fineract adapter is tested against canned responses in the wire shape Fineract documents. Runs against a real Fineract are manual or opt-in.
 - The channel layer's contract tests must pass against every backend that exists.
 
