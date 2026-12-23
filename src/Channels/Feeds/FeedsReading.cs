@@ -1,3 +1,5 @@
+using System.Data;
+using Microsoft.EntityFrameworkCore;
 using MyBank.Channels.Store;
 using MyBank.Platform;
 using MyBank.Primitives;
@@ -40,12 +42,46 @@ public sealed record HeldDate(BusinessDate BusinessDate, DateTimeOffset Since);
 /// <param name="Feeds">Every feed, by account number and then in the order in which they were started.</param>
 public sealed record FeedsReport(BusinessDate? Accepted, HeldDate? Held, IReadOnlyList<FeedReport> Feeds);
 
-/// <summary>The use case that reads every feed, and how the bank stands with the backend's business date (CH10 R18). It changes nothing.</summary>
+/// <summary>
+/// The use case that reads every feed, and how the bank stands with the backend's business date (CH10 R18). It reads with no
+/// lock and changes nothing. Its three statements run in one SNAPSHOT transaction, so that they give one picture (ADR 0002 point 40).
+/// </summary>
 public sealed class FeedsReading(ModuleContexts<ChannelsDbContext> contexts)
 {
-    public Task<FeedsReport> Read(CancellationToken cancellationToken)
+    public async Task<FeedsReport> Read(CancellationToken cancellationToken)
     {
-        _ = (contexts, cancellationToken);
-        return Task.FromResult(new FeedsReport(null, null, []));
+        await using var context = contexts.Create();
+        await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Snapshot, cancellationToken);
+        var accepted = await context.AcceptedBusinessDates.AsNoTracking().OrderByDescending(row => row.BusinessDate).FirstOrDefaultAsync(cancellationToken);
+        var held = await context.OpenJump(cancellationToken);
+        var rows = await context.Feeds.AsNoTracking()
+            .OrderBy(feed => feed.AccountNumber).ThenBy(feed => feed.FeedId)
+            .Select(feed => new
+            {
+                Feed = feed,
+                Withdrawal = context.FeedWithdrawals.SingleOrDefault(withdrawal => withdrawal.FeedId == feed.FeedId),
+                GivenTo = context.LiveGivings.Where(giving => giving.FeedId == feed.FeedId).Select(giving => giving.CorporateCustomerId).SingleOrDefault(),
+            })
+            .ToListAsync(cancellationToken);
+        return new FeedsReport(
+            accepted?.BusinessDate,
+            held is null ? null : new HeldDate(held.ToDate, held.SeenAt),
+            rows.ConvertAll(row => ReportOf(row.Feed, row.Withdrawal, row.GivenTo)));
     }
+
+    /// <summary>The giving of a withdrawn feed lets nobody in, so such a feed is given to nobody.</summary>
+    private static FeedReport ReportOf(FeedRecord feed, FeedWithdrawalRecord? withdrawal, string? givenTo) => new(
+        feed.FeedId,
+        feed.AccountNumber,
+        feed.StartedBy,
+        feed.StartedAt,
+        feed.LastSequenceNumber,
+        feed.ServingLimit,
+        feed.LastStatementBalance,
+        feed.LastAgreedCheckAt,
+        feed.NextStatementDate,
+        feed.StoppedSince is { } since ? new FeedStop(since, feed.StopReason!, feed.StopItemBackend, feed.StopItemId) : null,
+        withdrawal is null ? givenTo : null,
+        feed.Replaces,
+        withdrawal is null ? null : new FeedEnd(withdrawal.WithdrawnBy, withdrawal.WithdrawnAt, withdrawal.Reason));
 }

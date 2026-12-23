@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using MyBank.Channels.Store;
 using MyBank.Platform;
 using MyBank.Primitives;
@@ -13,9 +14,21 @@ public sealed record CorporateCustomerReport(string CorporateCustomerId, string 
 /// <summary>The use case that reads every corporate customer, by its id (CH10 R19), in one statement and with no lock. It changes nothing.</summary>
 public sealed class CorporateCustomerReading(ModuleContexts<ChannelsDbContext> contexts)
 {
-    public Task<IReadOnlyList<CorporateCustomerReport>> Read(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<CorporateCustomerReport>> Read(CancellationToken cancellationToken)
     {
-        _ = (contexts, cancellationToken);
-        return Task.FromResult<IReadOnlyList<CorporateCustomerReport>>([]);
+        await using var context = contexts.Create();
+        return await context.CorporateCustomers.AsNoTracking()
+            .OrderBy(customer => customer.CorporateCustomerId)
+            .Select(customer => new CorporateCustomerReport(
+                customer.CorporateCustomerId,
+                customer.MadeBy,
+                customer.MadeAt,
+                context.LiveGivings
+                    .Where(giving => giving.CorporateCustomerId == customer.CorporateCustomerId)
+                    .Join(context.LiveFeeds, giving => giving.FeedId, feed => feed.FeedId, (giving, feed) => new { giving, feed })
+                    .OrderBy(row => row.feed.AccountNumber)
+                    .Select(row => new GivenAccount(row.feed.AccountNumber, row.feed.Currency, row.giving.GivenBy, row.giving.GivenAt))
+                    .ToList()))
+            .ToListAsync(cancellationToken);
     }
 }

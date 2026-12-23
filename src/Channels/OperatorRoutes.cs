@@ -76,6 +76,10 @@ public static class OperatorRoutes
             "/operator/channels/confirmed-business-dates",
             [new("businessDate", required: true, OperatorFieldType.String)],
             ConfirmBusinessDate),
+
+        // CH10 R39: the two reads.
+        new("GET", "/operator/channels/feeds", [], ReadFeeds),
+        new("GET", "/operator/channels/corporate-customers", [], ReadCorporateCustomers),
     ];
 
     private const string AccountNumberForm = "The field 'accountNumber' is no account number: it is written BB-bbbb-AAAAAAA-SSS, in digits.";
@@ -238,6 +242,88 @@ public static class OperatorRoutes
             _ => new OperatorAnswer.TryAgainLater(),
         };
     }
+
+    private static async Task<OperatorAnswer> ReadFeeds(OperatorRequest request, CancellationToken cancellationToken) =>
+        new OperatorAnswer.Result(FeedsBody.Of(await request.Services.GetRequiredService<FeedsReading>().Read(cancellationToken)));
+
+    private static async Task<OperatorAnswer> ReadCorporateCustomers(OperatorRequest request, CancellationToken cancellationToken)
+    {
+        var customers = await request.Services.GetRequiredService<CorporateCustomerReading>().Read(cancellationToken);
+        return new OperatorAnswer.Result(new { corporateCustomers = customers.Select(CorporateCustomerBody.Of) });
+    }
+
+    /// <summary>What an operator reads of the feeds, on the wire (CH10 R39). A field that has no value is left out, as in each record below.</summary>
+    private sealed record FeedsBody(
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AcceptedBusinessDate,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? HeldBusinessDate,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? HeldSinceDateTime,
+        IEnumerable<FeedBody> Feeds)
+    {
+        public static FeedsBody Of(FeedsReport report) => new(
+            report.Accepted?.ToString(),
+            report.Held?.BusinessDate.ToString(),
+            report.Held is { } held ? InstantText.Of(held.Since) : null,
+            report.Feeds.Select(FeedBody.Of));
+    }
+
+    /// <summary>One feed on the wire.</summary>
+    private sealed record FeedBody(
+        int FeedId,
+        string AccountNumber,
+        string Currency,
+        string StartedBy,
+        string StartedDateTime,
+        long LastSequenceNumber,
+        long ServingLimit,
+        AmountBody LastStatementBalance,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CheckedDateTime,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? NextStatementDate,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StoppedBody? Stopped,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GivenTo,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Replaces,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WithdrawnBody? Withdrawn)
+    {
+        public static FeedBody Of(FeedReport feed) => new(
+            feed.FeedId,
+            feed.AccountNumber,
+            feed.LastStatementBalance.Currency.Code,
+            feed.StartedBy,
+            InstantText.Of(feed.StartedAt),
+            feed.LastSequenceNumber,
+            feed.ServingLimit,
+            new AmountBody(feed.LastStatementBalance.ToString(), feed.LastStatementBalance.Currency.Code),
+            feed.CheckedAt is { } at ? InstantText.Of(at) : null,
+            feed.NextStatementDate?.ToString(),
+            feed.Stopped is { } stop
+                ? new StoppedBody(InstantText.Of(stop.Since), stop.Reason, stop.ItemId is null ? null : new ItemBody(stop.ItemBackend!, stop.ItemId))
+                : null,
+            feed.GivenTo,
+            feed.Replaces,
+            feed.Withdrawn is { } end ? new WithdrawnBody(end.By, InstantText.Of(end.At), end.Reason) : null);
+    }
+
+    /// <summary>An amount on the wire, in the decimals of its currency.</summary>
+    private sealed record AmountBody(string Amount, string Currency);
+
+    /// <summary>Why a feed is stopped, on the wire, with the source reference of the item when an item was the reason.</summary>
+    private sealed record StoppedBody(
+        string SinceDateTime, string Reason, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ItemBody? Item);
+
+    private sealed record ItemBody(string Backend, string Id);
+
+    private sealed record WithdrawnBody(string By, string DateTime, string Reason);
+
+    /// <summary>One corporate customer on the wire (CH10 R39), with the accounts that it may use.</summary>
+    private sealed record CorporateCustomerBody(string CorporateCustomerId, string MadeBy, string MadeDateTime, IEnumerable<GivenAccountBody> Accounts)
+    {
+        public static CorporateCustomerBody Of(CorporateCustomerReport customer) => new(
+            customer.CorporateCustomerId,
+            customer.MadeBy,
+            InstantText.Of(customer.MadeAt),
+            customer.Accounts.Select(account => new GivenAccountBody(account.AccountNumber, account.Currency.Code, account.GivenBy, InstantText.Of(account.GivenAt))));
+    }
+
+    private sealed record GivenAccountBody(string AccountNumber, string Currency, string GivenBy, string GivenDateTime);
 
     /// <summary>A credential on the wire (CH7 R19). What a live credential does not have is left out.</summary>
     private sealed record CredentialBody(
