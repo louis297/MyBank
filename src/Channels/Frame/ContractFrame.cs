@@ -48,6 +48,9 @@ internal sealed class ContractFrame(ICredentialCheck credentials, RouteMatcher r
             return;
         }
 
+        // CH7 R14: the trace says whose request it is, and which credential it presented. Neither is a secret.
+        Activity.Current?.SetTag("mybank.corporate_customer.id", caller.CorporateCustomerId).SetTag("mybank.credential.id", caller.CredentialId);
+
         var match = routes.Find(context.Request.Method, context.Request.Path);
         if (match.Route is null)
         {

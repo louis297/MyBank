@@ -21,12 +21,11 @@ namespace MyBank.Channels;
 /// <summary>What a host adds and maps to serve the outward contract (CH1 R13).</summary>
 public static class ChannelsComposition
 {
-    /// <summary>Adds what the frame needs, with the routes of the route table, and with the stand-in credentials.</summary>
-    public static WebApplicationBuilder AddChannels(this WebApplicationBuilder builder)
-    {
-        builder.Services.AddSingleton<ICredentialCheck>(new Credential(builder.Configuration));
-        return builder.AddChannels(RouteTable.Routes);
-    }
+    /// <summary>
+    /// Adds what the frame needs, with the routes of the route table. The host adds what checks a credential beside it, with
+    /// <see cref="AddChannelsCredentials"/>.
+    /// </summary>
+    public static WebApplicationBuilder AddChannels(this WebApplicationBuilder builder) => builder.AddChannels(RouteTable.Routes);
 
     /// <summary>
     /// Adds what the frame needs, with the given routes: for the frame's own tests, which also say what checks a credential
@@ -61,8 +60,8 @@ public static class ChannelsComposition
     }
 
     /// <summary>
-    /// Adds the issuing, the withdrawing and the reading of credentials (CH7 R34), beside <see cref="AddChannelsStore"/>: what
-    /// the routes of <see cref="OperatorRoutes"/> call in bank-api.
+    /// Adds the credential check of the frame, and the issuing, the withdrawing and the reading of credentials that the
+    /// routes of <see cref="OperatorRoutes"/> call (CH7 R34), beside <see cref="AddChannelsStore"/>, for bank-api.
     /// </summary>
     public static IServiceCollection AddChannelsCredentials(this IServiceCollection services) => services
         .AddSingleton<ICredentialCheck, CredentialCheck>()
@@ -111,19 +110,9 @@ public static class ChannelsComposition
         return services;
     }
 
-    /// <summary>
-    /// Serves every contract path through the frame, and leaves every other path alone (CH1 R14). With no stand-in
-    /// credential at all, it says so once, at level Warning (R20).
-    /// </summary>
+    /// <summary>Serves every contract path through the frame, and leaves every other path alone (CH1 R14).</summary>
     public static WebApplication MapChannels(this WebApplication app)
     {
-        if (app.Services.GetRequiredService<ICredentialCheck>() is Credential { NoneConfigured: true })
-        {
-            app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(ChannelsComposition).FullName!).LogWarning(
-                "There is no stand-in credential in {Section}: every request to a contract path is answered unauthenticated.",
-                StandInCredentials.Section);
-        }
-
         var frame = app.Services.GetRequiredService<ContractFrame>();
         app.MapWhen(context => ContractPath.Is(context.Request.Path), branch => branch.Run(frame.Answer));
         return app;

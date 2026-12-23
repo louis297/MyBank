@@ -36,8 +36,8 @@ public abstract record ReadFeedOutcome
 public sealed class FeedReading(ModuleContexts<ChannelsDbContext> contexts, ILogger<FeedReading> logger)
 {
     /// <summary>
-    /// The page after the cursor, or from the start when there is none. The caller is the name of the credential that
-    /// the request presented: a corporate customer's id, or the name of nobody (R11).
+    /// The page after the cursor, or from the start when there is none. The caller is a corporate customer,
+    /// by its id (CH7 R11).
     /// </summary>
     public async Task<ReadFeedOutcome> Read(string caller, AccountNumber account, string? cursor, int limit, CancellationToken cancellationToken)
     {

@@ -3,7 +3,7 @@ title: "CH1: The frame of the outward contract"
 status: accepted
 language: en
 created: 2026-12-21
-updated: 2026-12-22
+updated: 2026-12-23
 related:
   - docs/README.md
   - docs/glossary.md
@@ -17,6 +17,7 @@ related:
   - docs/features/sk3-hosts-and-the-local-run.md
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
   - docs/features/ch4-payment-instructions.md
+  - docs/features/ch7-credentials-and-what-the-bank-reports.md
 ---
 
 # CH1: The frame of the outward contract
@@ -66,7 +67,7 @@ The CH roadmap left these choices to this spec (section 7, rows 7 to 10).
 | Choice | Decided | Rule |
 |---|---|---|
 | The header that carries the version | `MyBank-Contract-Version`. | R17 |
-| The stand-in for a credential | A secret in the header `Authorization`, with the scheme `Bearer`. The secrets are configuration of `bank-api`. | R19, R20 |
+| The stand-in for a credential | A secret in the header `Authorization`, with the scheme `Bearer`. The secrets were configuration of `bank-api` until [CH7](ch7-credentials-and-what-the-bank-reports.md), whose credentials are presented in the same way. | R19, R20 |
 | How an example file is named | By the route's `operationId` and a case, or by the error kind. | R10 |
 | The tool that checks a response | `Microsoft.OpenApi.YamlReader` reads the description and says whether it is valid OpenAPI. `LateApexEarlySpeed.Json.Schema` checks a JSON value against a schema. | R26 |
 | A check for breaking changes | Not in CH1. Below `1.0.0` a breaking change is allowed, and there is no landed version to compare with before CH3. The item that takes the contract to `1.0.0` builds it, or says why not. | |
@@ -129,20 +130,20 @@ Words used below.
 | R16 | **The version in code.** `Channels` holds the landed version once, as a value that other code and the contract tests can read. It is the version in "Landed" of R2. The two are changed in one commit: the last behaviour commit of the item that built the version. | ADR 0006 points 13 and 14 | Contract tests |
 | R17 | **Two headers on every response.** Every response to a contract path carries `MyBank-Contract-Version`, with the landed version of R16, and `Cache-Control: no-store`. That holds for a result and for every error, `unauthenticated` included, and for a request to a major version that is not served. | ADR 0006 points 12 and 31 | Tests; contract tests |
 | R18 | **An error.** The status is one that R9 gives for the kind. The media type is `application/problem+json`. The body is an object with `status`, `kind`, `title` and `traceId`, and with `detail` when the frame or a route gave one. `status` is the status of the response. `title` is a fixed text for the kind, written once in `Channels`. There is no `type` and no other member. The body is valid under the schema `Error` in the closed reading. | ADR 0006 points 26, 36 and 39 to 41 | Tests; contract tests |
-| R19 | **The credential comes first.** A request has a good credential when it has exactly one `Authorization` header, the header's value is the scheme `Bearer`, one space and a secret, and the secret is one of the stand-in credentials of R20. The scheme is compared without regard to letter case. The secret is compared exactly, in a way whose time does not depend on where two secrets differ. Any other request to a contract path is answered `401`, `unauthenticated`, with the header `WWW-Authenticate: Bearer` and no `detail`. That is decided before the path is matched and before a byte of the body is read: a request with no good credential learns nothing else, not whether the path is a route. | ADR 0006 points 45 and 61 to 64 | Tests |
-| R20 | **The stand-in credentials** are configuration of `bank-api`, under `Channels:StandInCredentials`: each has a name, which is its key, and a secret, which is its value (`Channels__StandInCredentials__<name>` as an environment variable). A name is 1 to 35 characters, each a letter, a digit or a hyphen. A secret is 32 to 128 characters, each a letter, a digit, or one of `-`, `.`, `_` and `~`. Each of these is a problem: a name or a secret outside its form, two names with the same secret, and one secret that is both a stand-in credential and an operator credential ([CH2](ch2-the-channel-store-the-backend-port-and-intake.md) R56), which names both variables. With a problem `bank-api` does not start: it logs each problem, connects to nothing, and exits with `2`, as SK3 R13 says for a configuration that is wrong. A problem names the variable and never holds a secret. With no stand-in credential at all the host starts, logs one entry of level `Warning` that says so, and answers every request to a contract path with `unauthenticated`. No secret is in git, in a log entry or in a response. | ADR 0006 point 62; CH roadmap, section 7 row 7 | Tests |
+| R19 | **The credential comes first.** A request has a good credential when it has exactly one `Authorization` header, the header's value is the scheme `Bearer`, one space and a secret, and the secret is that of a live credential in the channel store. The scheme is compared without regard to letter case. How a secret is checked against the store, and what is logged and traced of it, is in [CH7](ch7-credentials-and-what-the-bank-reports.md) R10 to R14. Any other request to a contract path is answered `401`, `unauthenticated`, with the header `WWW-Authenticate: Bearer` and no `detail`. That is decided before the path is matched and before a byte of the body is read: a request with no good credential learns nothing else, not whether the path is a route. | ADR 0006 points 45 and 61 to 64; CH7 R10 | Tests |
+| R20 | **No stand-in credential.** Until CH7, the credentials of the outward contract were configuration of `bank-api`, under `Channels:StandInCredentials`, and this rule gave their form and their check at the host's start. [CH7](ch7-credentials-and-what-the-bank-reports.md) R21 took them away: nothing reads that name, and a `bank-api` whose store holds no credential starts, says nothing about it, and answers every request to a contract path `unauthenticated`. No secret is in git, in a log entry or in a response, but for the one response that issues it (CH7 R20). | ADR 0006 point 62; CH7 R21 | Tests |
 | R21 | **A path that is no route.** With a good credential, a request whose path matches no route of the route table is answered `404`, `unknownRoute`. That includes every path of a major version that is not served. A request whose path matches a route, with a method that no route of that path has, is answered `405`, `unknownRoute`, with an `Allow` header that lists the methods the path has. | ADR 0006 points 21 and 43 | Tests |
 | R22 | **A fault.** An exception that leaves a route, or the frame itself, is answered `500`, `internalError`, with no `detail`. The frame logs it once, at level `Error`, with the exception and the trace id of R24. Nothing of the exception is in the response: not its text, not its type, not a stack trace. When the response had already begun, the frame cannot change it: it logs the same and ends the connection, and the client holds a failure. | ADR 0006 points 34, 38 and 41 | Tests |
 | R23 | **A result.** What a route gives back as its result is written with the status `200` and the media type `application/json`. The frame writes no other `2xx` and no `3xx`. | ADR 0006 points 26 and 33 | Tests |
 | R24 | **The trace id.** `traceId` is the trace id of the request, as the host's telemetry has it: 32 hexadecimal digits in lower case. A request that brings a well-formed `traceparent` header keeps the trace id of that header. The id is there whether or not the host sends telemetry anywhere. | ADR 0006 point 39; [../overview.md](../overview.md), section 4.1 | Tests |
-| R25 | **The route table is public.** `Channels` gives, as part of its public interface, the method and the path of each route it maps. With CH1 the list is empty. A later item adds a route to the route table and nowhere else. A route also names its query parameters, and a route with the method `POST` the fields of its body, which the frame reads and holds against them ([CH4](ch4-payment-instructions.md) R9). It is given the name of the credential that the request presented, the values of the path's parameters, the query and the strings of the body, and it gives back a result or an error, which the frame writes ([CH3](ch3-the-statement-feed.md) R11, R13 and R14). The frame's own tests give the frame a route table of their own. | ADR 0006 point 67 | Tests; contract tests |
+| R25 | **The route table is public.** `Channels` gives, as part of its public interface, the method and the path of each route it maps. With CH1 the list is empty. A later item adds a route to the route table and nowhere else. A route also names its query parameters, and a route with the method `POST` the fields of its body, which the frame reads and holds against them ([CH4](ch4-payment-instructions.md) R9). It is given the corporate customer id of the caller ([CH7](ch7-credentials-and-what-the-bank-reports.md) R11), the values of the path's parameters, the query and the strings of the body, and it gives back a result or an error, which the frame writes ([CH3](ch3-the-statement-feed.md) R11, R13 and R14). The frame's own tests give the frame a route table of their own, and an answer of their own to who the caller is (CH7 R36). | ADR 0006 point 67 | Tests; contract tests |
 
 ### The contract tests
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
 | R26 | **The project and its tools.** `Contract.Tests` is `tests/Contract.Tests/MyBank.Contract.Tests.csproj`. It reads the files of `docs/contracts/` from the repository, which it finds as SK1 R10 does. It reads the description with `Microsoft.OpenApi.YamlReader`: once as an OpenAPI document, for R5, and once as plain JSON, from which it takes the schemas as they are written. It checks a JSON value against a schema with `LateApexEarlySpeed.Json.Schema`, under JSON Schema 2020-12. It references `Testing`, for a database, and `Channels`, for R16 and R25 alone: it reads and writes JSON by the description and never through a type of `Channels`. | ADR 0006 points 67 and 68; ADR 0001 point 46 | Review |
-| R27 | **Every response is checked.** A contract test calls `bank-api` over HTTP. It is part of the bank under test of [CH3](ch3-the-statement-feed.md) R29: `bank-api` and `bank-worker`, each started as a process of its own, as `Hosts.Tests` starts a host, on a test database, with a backend, and with stand-in credentials that the test made. Every response a contract test gets passes through one check before the test looks at it. The check fails unless: the status is `200` or one from `400` to `599`; the headers of R17 are there, and the version is the landed version of R2; with `200`, the media type is `application/json`; with any other status, the media type is `application/problem+json`, the body is valid under `Error` in the closed reading, its `status` is the status of the response, and R9 gives that status for its `kind`; with `401` there is a `WWW-Authenticate` header, and with `405` an `Allow` header. The same check holds the body of each result to the schema of its route, in the closed reading (CH3 R33). | ADR 0006 points 25, 67 and 69 | Contract tests |
+| R27 | **Every response is checked.** A contract test calls `bank-api` over HTTP. It is part of the bank under test of [CH3](ch3-the-statement-feed.md) R29: `bank-api` and `bank-worker`, each started as a process of its own, as `Hosts.Tests` starts a host, on a test database, with a backend, and with credentials that it issued through the operator route (CH7 R37). Every response a contract test gets passes through one check before the test looks at it. The check fails unless: the status is `200` or one from `400` to `599`; the headers of R17 are there, and the version is the landed version of R2; with `200`, the media type is `application/json`; with any other status, the media type is `application/problem+json`, the body is valid under `Error` in the closed reading, its `status` is the status of the response, and R9 gives that status for its `kind`; with `401` there is a `WWW-Authenticate` header, and with `405` an `Allow` header. The same check holds the body of each result to the schema of its route, in the closed reading (CH3 R33). | ADR 0006 points 25, 67 and 69 | Contract tests |
 | R28 | **The routes and the description.** Every route of R25 is an operation of the description, with the same method and the same path. When the landed version is the described version, every operation of the description is also a route of R25. While the description is ahead, an operation without a route is no failure: its item is being built. | ADR 0006 points 14 and 67 | Contract tests |
 | R29 | **Backends.** The contract tests that call `bank-api` run once for each backend that exists. Since CH3 there is one, `fineract`, reached through the test backend ([CH3](ch3-the-statement-feed.md) R30 and R36). There is no run against a `bank-api` with no backend. | ADR 0006 point 67; CH roadmap, section 8 | Contract tests |
 
@@ -204,18 +205,14 @@ The error kinds and their statuses (R9), which are ADR 0006 point 43 with the tw
 
 The shared schemas of `0.1.0`: `Error`, `Id`, `BusinessDate`, `Instant`, `Text`, `Money` and `AccountNumber`. No route uses them yet, so no response of CH1 shows any but `Error`. They are checked as schemas, against values that must pass and values that must not (test list, R7).
 
-Configuration that CH1 adds to `bank-api`:
-
-| Name | As an environment variable | Holds |
-|---|---|---|
-| `Channels:StandInCredentials:<name>` | `Channels__StandInCredentials__<name>` | The secret of the stand-in credential of that name (R20). |
+CH1 adds no configuration to `bank-api`. The one setting that it added, the stand-in credentials, went with CH7 (R20).
 
 ## Test list
 
 Tests are in three projects.
 
 - `Contract.Tests` holds the checks of the contract's files (R1 to R12), and the contract tests that call `bank-api` (R27 to R29). A test of a check copies `docs/contracts/` to a folder of its own, changes one thing, and runs the check on the copy. It holds for whatever version and routes the real files have: it names no version of theirs, and adds its made-up routes beside the real ones (CH3 R37).
-- `Channels.Tests` holds the tests of the frame. A test builds a small web program of its own, with the frame, a route table that the test gives it, and the stand-in credentials that the test gives it, and calls it in process. The made-up routes are: `GET /v1/things`, which gives back a small object; `POST /v1/things`, which reads no body and gives back a small object; `GET /v1/things/{id}`; and `GET /v1/faults`, which throws.
+- `Channels.Tests` holds the tests of the frame. A test builds a small web program of its own, with the frame, a route table that the test gives it, and the test's own answer to who the caller is (CH7 R36), and calls it in process. The made-up routes are: `GET /v1/things`, which gives back a small object; `POST /v1/things`, which reads no body and gives back a small object; `GET /v1/things/{id}`; and `GET /v1/faults`, which throws. The credential check itself is tested against a test database (CH7, test list).
 - `Hosts.Tests` holds the tests of a host that does or does not start.
 
 ### R1 to R4 The files and the versions
@@ -291,28 +288,16 @@ Unless a test says otherwise, a request has a good credential.
 
 ### R19 The credential
 
-- Each of these answers `401`, `unauthenticated`, with `WWW-Authenticate: Bearer`, both headers of R17, and a body with no `detail`: no `Authorization` header; `Authorization: Bearer` with nothing after it; a secret that is not configured; a configured secret with one character changed; a configured secret with a space and a character after it; the scheme `Basic`; two `Authorization` headers, the first of them good.
+- Each of these answers `401`, `unauthenticated`, with `WWW-Authenticate: Bearer`, both headers of R17, and a body with no `detail`: no `Authorization` header; `Authorization: Bearer` with nothing after it; a secret that was never issued; an issued secret with one character changed; an issued secret with a space and a character after it; the scheme `Basic`; two `Authorization` headers, the first of them good.
 - `Authorization: bearer` and `BEARER`, with a good secret, are good.
-- A configured secret with a space after it, and nothing more, is good: white space at the end of a header is no part of its value (RFC 9110, section 5.5), and the server drops it before the frame sees the header.
-- With two stand-in credentials configured, each is good.
+- An issued secret with a space after it, and nothing more, is good: white space at the end of a header is no part of its value (RFC 9110, section 5.5), and the server drops it before the frame sees the header.
+- With two live credentials, each is good. The whole list for the check is in CH7, "R10 to R13 The credential check".
 - **The credential comes first.** With no good credential, each of these answers `401` and nothing else: `GET /v1/nothing`; `PUT /v1/things`; `GET /v2/things`; `GET /v1/faults`, whose route was not called; and `POST /v1/things` with a body of ten megabytes that is not JSON, of which the test saw no byte read.
-- No response in any test above holds a secret that was sent or one that is configured.
+- No response in any test above holds a secret that was sent or one that was issued.
 
-### R20 The stand-in credentials
+### R20 No stand-in credential
 
-In `Channels.Tests`, for the check of the configuration:
-
-- One credential named `local` with a secret of 32 letters and digits gives no problem. So does a secret of 128 characters with `-`, `.`, `_` and `~` in it.
-- Each of these is a problem that names `Channels__StandInCredentials__<name>` and does not repeat the secret: a secret of 31 characters; one of 129; one with a space; one with `/`; an empty one.
-- A name of 36 characters is a problem. So is a name with a space.
-- Two names with one secret are a problem that names both.
-- Three things wrong give three problems.
-- No credential gives no problem.
-
-In `Hosts.Tests`, for `bank-api`:
-
-- With a secret of 31 characters the process exits with `2`, and what it wrote names the variable and holds no secret. The connection strings named a server that does not exist.
-- With no stand-in credential the host starts, what it wrote says at level `Warning` that it has none, and `GET /v1/accounts` answers `401`.
+In CH7, "R21, R22 The stand-in goes".
 
 ### R22, R24 A fault, and the trace id
 

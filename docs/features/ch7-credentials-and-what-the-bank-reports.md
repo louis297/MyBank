@@ -790,6 +790,8 @@ CH7 changes these documents. An `accepted` spec is changed in the same commit as
 | Step 12 | [ch1-the-frame-of-the-outward-contract.md](ch1-the-frame-of-the-outward-contract.md) | R19: the credential check of R10. R20: the stand-in credentials go. R25: a route is given the caller's corporate customer id. R27: the bank under test issues its credentials. The test list of R19 and R20. |
 | Step 12 | [ch2-the-channel-store-the-backend-port-and-intake.md](ch2-the-channel-store-the-backend-port-and-intake.md) | R56: an operator credential is compared with no stand-in credential. |
 | Step 12 | [ch3-the-statement-feed.md](ch3-the-statement-feed.md) | R11: whose credential, as R11 of this spec has it. R13 and R17: the caller, and the three cases of `unknownAccount`. R29 and R31: how the bank under test gets its credentials. "What these rules do not see": no credential belongs to nobody. |
+| Step 12 | [ch4-payment-instructions.md](ch4-payment-instructions.md), [ch6-return-of-an-inward-payment-and-recalls.md](ch6-return-of-an-inward-payment-and-recalls.md) | CH4 R12 and CH6 R9: `unknownAccount` has the three cases of CH3 R17. |
+| Step 12 | [../glossary.md](../glossary.md) | "Stand-in credential": the bank no longer has one. |
 | Step 12 | `docs/contracts/README.md` | "Landed" is `0.6.0`. |
 | Step 13 | [ch1-the-frame-of-the-outward-contract.md](ch1-the-frame-of-the-outward-contract.md), [ch3-the-statement-feed.md](ch3-the-statement-feed.md) | CH1 R30 and CH3 R38: the AppHost makes no credential of a corporate customer. |
 | Step 14 | Root `README.md` | What R42 lists. |

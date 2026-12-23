@@ -9,7 +9,7 @@ namespace MyBank.Platform.Operator;
 /// <summary>
 /// The operator credentials (CH2 R56, ADR 0007 points 15 to 21): configuration of bank-api under
 /// <c>Operator:Credentials</c>, each a name, which is its key and the operator's name, and a secret, which is its
-/// value. The name and the secret have the forms of CH1 R20.
+/// value. R56 gives the forms of both.
 /// </summary>
 public sealed partial class OperatorCredentials
 {

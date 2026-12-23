@@ -38,7 +38,7 @@ public sealed class AccountReading(ModuleContexts<ChannelsDbContext> contexts)
         return reference is null ? null : BookingReference.Of(reference);
     }
 
-    /// <summary>The feed of the caller's account, or null. The caller is the name of the credential that the request presented (CH3 R11).</summary>
+    /// <summary>The feed of the caller's account, or null. The caller is a corporate customer, by its id (CH7 R11).</summary>
     internal static Task<FeedRecord?> FeedOf(ChannelsDbContext context, string caller, AccountNumber account, CancellationToken cancellationToken) => (
             from feed in context.Feeds.AsNoTracking()
             join given in context.CorporateCustomerAccounts on feed.FeedId equals given.FeedId
