@@ -3,12 +3,13 @@ title: "LG6: Verifying Fineract's behaviour"
 status: accepted
 language: en
 created: 2026-12-20
-updated: 2026-12-22
+updated: 2026-12-23
 related:
   - docs/README.md
   - docs/roadmaps/ch-channel-layer.md
   - docs/features/ch4-payment-instructions.md
   - docs/features/ch9-the-fineract-adapter-reading.md
+  - docs/features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md
   - docs/glossary.md
   - docs/overview.md
   - docs/roadmaps/README.md
@@ -40,7 +41,8 @@ It adds:
 - the rules R54 to R65, for whoever writes to Fineract or reads from it: the legacy tooling, the Fineract adapter and MG6;
 - a section of `legacy/README.md`;
 - the rules R67 and R68, added on 2026-12-22 for the Fineract adapter ([CH9](ch9-the-fineract-adapter-reading.md) R43): what the journal shows of one account, and what a journal entry says of its transaction. Each has a behaviour check;
-- the rule R69, added on 2026-12-22 for the bookings of the payments module ([CH4](ch4-payment-instructions.md) R42): a transaction read by its id shows its external id. It has a behaviour check.
+- the rule R69, added on 2026-12-22 for the bookings of the payments module ([CH4](ch4-payment-instructions.md) R42): a transaction read by its id shows its external id. It has a behaviour check;
+- the rules R70 to R72, added on 2026-12-23 for what a backend refuses ([CH10](ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R8): an account that Fineract does not have, a closed account, and a blocked one. Each has a behaviour check.
 
 It adds no production code and no verb: a behaviour check is a test.
 
@@ -110,7 +112,7 @@ Amounts are in NZD unless a rule says otherwise. The daily rate of `SNZD` is 0.0
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R1 | **A behaviour check** is a live check (LG1 R4) that writes. It makes Fineract do one thing, reads what Fineract then holds, and asserts what one rule of R9 to R45, or R67 to R69, says. It is a test in `Tooling.Tests`, beside the live checks. It uses the real client for every request the client can send. A request that carries the header `Idempotency-Key`, or whose response header or exact text the check reads, the check sends itself, with the same address, tenant and credential, as the live checks of LG1 do for the health route. The client does not change. | LG roadmap, principle 8 | Review |
+| R1 | **A behaviour check** is a live check (LG1 R4) that writes. It makes Fineract do one thing, reads what Fineract then holds, and asserts what one rule of R9 to R45, or R67 to R72, says. It is a test in `Tooling.Tests`, beside the live checks. It uses the real client for every request the client can send. A request that carries the header `Idempotency-Key`, or whose response header or exact text the check reads, the check sends itself, with the same address, tenant and credential, as the live checks of LG1 do for the health route. The client does not change. | LG roadmap, principle 8 | Review |
 | R2 | **Two variables.** A behaviour check runs only when `MYBANK_LEGACY_TEST_FINERACT` holds the address Fineract listens at (LG1 R4) and `MYBANK_LEGACY_TEST_FINERACT_WRITES` holds `yes`. Without the first it is skipped as a live check is. With the first and without the second it is skipped with a reason that names the second variable and says that the check writes to Fineract. So the commands that run the live checks of LG1 to LG5 run no behaviour check, and leave a baseline as it is. No behaviour check runs in CI (LG1 R5). | LG roadmap, principle 7 and section 7 row 5 | Behaviour checks |
 | R3 | **Which Fineract.** The checks are run against a baseline: one that `rebuild` built, or that `restore` put back from a backup of one. Every date a check sends is a fixed date from 2026-10-01 to 2026-12-03, the business date Fineract has, or the day after it. So each check first reads the business date, and when it is not from 2026-12-04 to 2026-12-31 the check fails, before it writes anything, and says which dates it needs. The baseline's is 2026-12-06 (LG4 R17). | LG4 R17 and R20 | Behaviour checks |
 | R4 | **What a check may write.** A check creates customers with the external id `CHK-C-<h>`, accounts with `CHK-A-<h>`, and transactions with `CHK-T-<h>`, and sends keys `CHK-K-<h>`, where `<h>` is eight hexadecimal digits drawn for the purpose, with a suffix where a check needs several. Every other request of a check that writes names a check account or a transaction of one. A check sends no request that writes to a customer or an account of the generator, no `POST /businessdate`, no `PUT` and no `DELETE`, and it changes no setting, currency, GL account, tax, password or product of the legacy bank. The three exceptions are R5, R22 and R43. The ids are drawn at random: principle 3 speaks of the bank the tooling builds, and a bank the checks have written to is not that bank (R7). | LG roadmap, section 7 row 15, and principle 2 | Review; behaviour checks |
@@ -309,7 +311,17 @@ Added on 2026-12-22, for the payments module's bookings (CH4 R42).
 |---|---|---|---|
 | R69 | **A transaction read by its id shows its external id.** `GET /savingsaccounts/{id}/transactions/{transaction id}`, with Fineract's own ids of the account and of the transaction, gives the transaction with the `externalId` it was sent with. An undone transaction is given with its `externalId` too, and with `reversed` true. A deposit that was sent with no `externalId`, and a transaction that Fineract made itself, such as an interest posting, are given with no member `externalId` at all. | CH4 R42; CH roadmap, principle 6 | Behaviour checks |
 
-What this spec takes from Fineract as seen. Everything in the rules R9 to R66 was seen on 2026-12-20, on the pinned image, through its API, on a baseline that `rebuild` had built: its business date was 2026-12-06. The baseline was backed up with `backup` before the first write. Every write was made on a customer and an account opened for the purpose, dated in the past as R6 says, with three exceptions, each named in its rule: the business date was moved (R46), a GL account was named for transfers (R50), and `calculateInterest` was sent for one account of the generator (R48). The two check products were made, and the jobs `SA_PINT` and `ACC_RBAL` were started, as R5, R22 and R43 say. The requests were sent by hand, by scripts that are not in the repository. Afterwards the baseline was put back with `restore`, and its control report had the SHA-256 that the live check of LG5 holds. Where a rule repeats what an earlier spec saw and it was not seen again on that day, the rule says so: the two tax figures of LG2 in R16. A behaviour check of R16 has made those two since. R67 and R68 were seen on 2026-12-22, on the same image: by reads of a baseline, and, for what an undo adds, by their checks. What R28 says of a key on a `GET` was seen again on that day, by its check. The baseline was backed up before those checks and put back after them, and its control report was the same text before and after. R69 was seen on 2026-12-22 as well, on the same image, by two reads of a baseline and then by its check, with the same backup before and the same comparison after.
+### What Fineract refuses of an account
+
+Added on 2026-12-23, for the refusals of the backend port (CH10 R7 and R8).
+
+| Id | Rule | Comes from | Kept by |
+|---|---|---|---|
+| R70 | **An account that Fineract does not have.** A read of an account by an external id that no account has, a read of a transaction by its external id through such an account, a deposit and a withdrawal to it are each refused with the status `404`, the error code `error.msg.resource.not.found` and the entry `error.msg.saving.account.id.invalid`. The entry is not the one of R25, where the account is there and the transaction is not. | CH10 R8; CH roadmap, principle 6 | Behaviour checks |
+| R71 | **A closed account takes no transaction.** A deposit and a withdrawal to a closed account are refused with the status `400`, the error code `validation.msg.validation.errors.exist` and the entry `error.msg.savingsaccount.transaction.account.is.not.active`, and nothing is booked. The entry's words are "not active". The account is still read, with `status.closed` true and `status.active` false, and a transaction that was booked on it before is still read by its external id. An account that holds money is closed with `withdrawBalance` true, which takes the balance off it first. | CH10 R8; CH roadmap, principle 6 | Behaviour checks |
+| R72 | **A blocked account.** `POST /savingsaccounts/external-id/{account}` with the command `block`, `blockDebit` or `blockCredit`, and a `reasonForBlock`, blocks an account. `unblock`, `unblockDebit` and `unblockCredit` take the block off. On an account that is blocked, a deposit and a withdrawal are refused with the entry `error.msg.saving.account.blocked.transaction.not.allowed`. On one that is blocked for debits, a withdrawal is refused with the entry `error.msg.savings.account.debit.transaction.not.allowed`, and a deposit is booked. On one that is blocked for credits, a deposit is refused with the entry `error.msg.savings.account.credit.transaction.not.allowed`, and a withdrawal is booked. Each refusal has the status `403` and the error code `validation.msg.domain.rule.violation`, as a lack of money has (R9), and books nothing. The account stays active, and its read shows the block in `subStatus`: `block`, `blockDebit` or `blockCredit` is true. | CH10 R8; CH roadmap, principle 6 | Behaviour checks |
+
+What this spec takes from Fineract as seen. Everything in the rules R9 to R66 was seen on 2026-12-20, on the pinned image, through its API, on a baseline that `rebuild` had built: its business date was 2026-12-06. The baseline was backed up with `backup` before the first write. Every write was made on a customer and an account opened for the purpose, dated in the past as R6 says, with three exceptions, each named in its rule: the business date was moved (R46), a GL account was named for transfers (R50), and `calculateInterest` was sent for one account of the generator (R48). The two check products were made, and the jobs `SA_PINT` and `ACC_RBAL` were started, as R5, R22 and R43 say. The requests were sent by hand, by scripts that are not in the repository. Afterwards the baseline was put back with `restore`, and its control report had the SHA-256 that the live check of LG5 holds. Where a rule repeats what an earlier spec saw and it was not seen again on that day, the rule says so: the two tax figures of LG2 in R16. A behaviour check of R16 has made those two since. R67 and R68 were seen on 2026-12-22, on the same image: by reads of a baseline, and, for what an undo adds, by their checks. What R28 says of a key on a `GET` was seen again on that day, by its check. The baseline was backed up before those checks and put back after them, and its control report was the same text before and after. R69 was seen on 2026-12-22 as well, on the same image, by two reads of a baseline and then by its check, with the same backup before and the same comparison after. R70 to R72 were seen on 2026-12-23, on the same image: the two reads of R70 on a baseline, and the rest by their checks, again with a backup before and the comparison after.
 
 What these rules do not see:
 
@@ -322,8 +334,9 @@ What these rules do not see:
 - **`postInterestValidationOnClosure`.** Fineract's description of its API names this field of `close`. LG3 closed without it, and the try behind R23 sent it as false: both left the interest. It was not tried with the value true.
 - **More of `reverse`.** A reverse of a withdrawal with no posting after it, a second reverse, and an undo of a reversed transaction were not tried: nothing sends `reverse` (R54).
 - **An undo of a transfer**, and what the journal shows of one.
+- **Two reasons at once.** What Fineract says of a withdrawal that a blocked account does not cover either, and of a block on an account that is closed, was not tried. Nor was a block for debits together with one for credits, or an account that was never activated, which is not active either.
 - **Races.** R10 and R31 say what was seen in a few tries on one machine. R51 and R52 cannot be made to happen. None of the four is proof of what Fineract does under load.
-- **A larger bank, and time.** The 73 checks open about 76 accounts and send several hundred requests. A run of the first 68 took about two and a half minutes on a baseline, and 2 minutes 19 seconds a second time on the same Fineract. A run of 72 took 2 minutes 37 seconds, and a run of the 73 took 2 minutes 42 seconds, both on a Fineract that earlier runs had written to (`legacy/README.md`). How the time grows with a larger bank was not tried.
+- **A larger bank, and time.** The 78 checks open about 80 accounts and send several hundred requests. A run of the first 68 took about two and a half minutes on a baseline, and 2 minutes 19 seconds a second time on the same Fineract. A run of 72 took 2 minutes 37 seconds, a run of 73 took 2 minutes 42 seconds, and a run of the 78 took 2 minutes 55 seconds, all three on a Fineract that earlier runs had written to (`legacy/README.md`). How the time grows with a larger bank was not tried.
 - **Another Fineract.** Every rule is for the two pinned images (LG1 R6).
 - **A long journal.** R67 was tried on an account with five entries, and read on an account of the baseline with 65. How long a read takes at a high offset, and whether an entry of a transaction that is booked while the journal is read can show at a place before one already read, were not tried (R52).
 
@@ -360,6 +373,9 @@ What a check reads beyond those:
 | `GET /journalentries?savingsId=245&glAccountId=3&orderBy=id&sortOrder=ASC&offset=0&limit=200` | `{"totalFilteredRecords":9,"pageItems":[ … ]}`: the entries of one account on one GL account, by id (R67). With an offset at the end or past it, and for a `savingsId` no account has, `pageItems` is empty. |
 | The same with `&transactionDetails=true` | The same, and each entry has `transactionDetails`, shown below (R68). |
 | `GET /savingsaccounts/245/transactions/1765` | One transaction, shown below, with Fineract's own ids in the path. The member `externalId` is missing when the transaction has none (R69). |
+| `POST /savingsaccounts/external-id/{account}?command=close`, with `{"closedOnDate":"2026-12-06","withdrawBalance":true,"paymentTypeId":1,"dateFormat":"yyyy-MM-dd","locale":"en"}` | The account is closed, with a withdrawal of its balance (R71). |
+| `POST /savingsaccounts/external-id/{account}?command=block`, `blockDebit` or `blockCredit`, with `{"reasonForBlock":"Check"}` | `changes.subStatus` shows the block (R72). |
+| `POST /savingsaccounts/external-id/{account}?command=unblock`, `unblockDebit` or `unblockCredit`, with `{}` | The block is taken off (R72). |
 
 A transaction that was undone, as read by its id. One that a `reverse` added has `"reversed": false`, `"isReversal": true` and the original's id as its `originalTransactionId`:
 
@@ -535,6 +551,12 @@ Each check starts as R2 and R3 say. Unless a check says otherwise, "an account" 
 
 - On an account: a deposit of 10,000.00 sent with no member `externalId`, a deposit of 100.00 and a withdrawal of 50.00, each with an external id, and `postInterest`. Each is read by the account's id and its own. The second deposit and the withdrawal have the `externalId` they were sent with. The first deposit and the interest posting have no member `externalId`. The second deposit is undone. Read again, it has `reversed` true and the same `externalId` (R69).
 
+### R70 to R72 What Fineract refuses of an account
+
+- **R70.** For an external id that no account has: a read of the account, a read of a transaction through it, a deposit and a withdrawal. Each is refused with the status, the error code and the entry of the rule.
+- **R71.** An account on `CNZD` with a deposit of 100.00 under a `CHK-T-` id is closed on the business date, with `withdrawBalance` true. A deposit and a withdrawal are refused as the rule says, and the account's transactions are as they were. The account is read, with `status.closed` true and a balance of zero, and the deposit is read by its external id.
+- **R72.** An account on `CNZD` with 100.00. `block`: a deposit and a withdrawal are refused. `unblock`: both are booked. The same on two more accounts for `blockDebit`, under which a withdrawal is refused and a deposit is booked, and for `blockCredit`, under which a deposit is refused and a withdrawal is booked. After each command the account read shows it in `subStatus`.
+
 ### R46 to R65
 
 No automated test. R46 to R53 were seen by hand, as their rules say. R54 to R65 are for review, of this item and of each later item that writes to Fineract or reads from it.
@@ -578,6 +600,10 @@ After LG closed, on 2026-12-22:
 11. **The journal of one account** (R67 and R68), for CH9 (CH9 R43). No red, as above: each check was shown to assert, and passed against a baseline. The check of R68 showed what a read of the baseline could not: that the entries an undo adds carry the type of their transaction.
 
 12. **The external id of a transaction read by its id** (R69), for CH4 (CH4 R42). No red, as above: the check was shown to assert, and passed against a baseline. It saw what the two reads made for CH4 could not: a deposit that was sent with no external id, and an undone transaction.
+
+On 2026-12-23:
+
+13. **What Fineract refuses of an account** (R70 to R72), for CH10 (CH10 R8). No red, as above: each check was shown to assert, and passed against a baseline. Each code was as the files of the pinned image had suggested to CH10. The checks added the status and the error code at the top, which those files do not tell.
 
 `Tooling.Tests` declares no new package.
 
