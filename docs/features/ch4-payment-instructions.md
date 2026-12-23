@@ -25,6 +25,7 @@ related:
   - docs/features/lg3-the-generator.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
   - docs/features/ch6-return-of-an-inward-payment-and-recalls.md
+  - docs/features/ch7-credentials-and-what-the-bank-reports.md
 ---
 
 # CH4: Payment instructions
@@ -258,7 +259,7 @@ LG6 R54 to R60, for a writer (R41):
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R47 | **Composing.** `BankApi` and `BankWorker` reference `Payments`. `bank-api` composes its store and the taking of an instruction, and gives it the booking side of the backend that `Backend:Name` names (CH9 R1). `bank-worker` composes its store, completion with the same booking side, and what intake asks (R43). Neither host calls the payments module itself. `Payments:Completion:Interval` is a time span as .NET reads one, from 1 second to 1 hour, in the configuration of `bank-worker`. A value outside that form is a problem that names the variable, and with a problem `bank-worker` does not start, as CH2 R50 says. `bank-api` does not read it. | ADR 0001 points 5, 23 to 25 and 28; SK3 R13 | Architecture test (SK1 R7); tests |
+| R47 | **Composing.** `BankApi` and `BankWorker` reference `Payments`. `bank-api` composes its store and the taking of an instruction, and gives it the booking side of the backend that `Backend:Name` names (CH9 R1). `bank-worker` composes its store, completion with the same booking side, and what intake asks (R43). Neither host calls the payments module itself. `Payments:Completion:Interval` is a time span as .NET reads one, from 1 second to 1 hour, in the configuration of `bank-worker`. A value outside that form is a problem that names the variable, and with a problem `bank-worker` does not start, as CH2 R50 says. `bank-api` does not read it. Each host that composes the store also has the health check `payments:waiting`, and reads its limit, `Payments:Waiting:Limit` ([CH7](ch7-credentials-and-what-the-bank-reports.md) R31 and R32). | ADR 0001 points 5, 23 to 25 and 28; SK3 R13 | Architecture test (SK1 R7); tests |
 | R48 | **A host with no backend.** A `bank-api` that has no backend starts, and logs one entry of level `Warning` that says it takes no payment instruction. The payment route then answers `unavailable` for every instruction that passes R12, and the payments module records nothing. A `bank-worker` that has no backend runs no tick of completion, and its one entry of CH2 R49 says so too. | CH2 R49; CH roadmap, item CH2 | Tests |
 
 ### The tests' own tools
@@ -296,7 +297,7 @@ The stand-in's bookings (R49):
 What these rules do not see:
 
 - **A wrong payee.** The bank keeps the payee as it was given and pays whoever clearing finds there. In CH4 nothing leaves the bank at all: the debit is on the account, and the money stands on the settlement side of the backend until CH5 sends it on or back.
-- **An instruction that never gets an answer.** A backend that stays out of reach, a closed account, and a refusal the adapter has no rule for all leave an instruction `received`. Its client gets `unavailable` each time, and completion logs a warning at each tick. Nothing gives it up and no health check shows it. What the bank reports is CH7's.
+- **An instruction that never gets an answer.** A backend that stays out of reach, a closed account, and a refusal the adapter has no rule for all leave an instruction `received`. Its client gets `unavailable` each time, and completion logs a warning at each tick. Nothing gives it up. The health check `payments:waiting` shows that something waits too long and since when, and not which payment ([CH7](ch7-credentials-and-what-the-bank-reports.md) R32).
 - **A hundred instructions that never get an answer.** A tick of completion takes the 100 that wait longest (R24). If 100 can never be answered, every tick takes the same 100, and completion takes up none that came after them. Such a later instruction is then answered only when its client sends it again.
 - **A booking that lands after a rejection was recorded.** A request that died while its write was on the way cannot call the write back. If Fineract refuses a later write of the same booking for lack of money, the rejection is recorded, and the first write is then booked after all, the account has a debit for an instruction that was answered rejected. Fineract writes to one account one request at a time (LG6 R10), so the first write would have to wait inside Fineract while money came in. Nothing was seen that makes this happen. The entry would be taken in with the instruction's details, and the reference consumer of R53 refuses exactly that entry.
 - **An undoing of a booking the bank asked for.** Only a hand in Fineract makes one. It reaches the feed as an entry that takes the debit back (CH2 R37), and the payments module is not told: the instruction stays accepted. CH5 says what a payment is that has come back.

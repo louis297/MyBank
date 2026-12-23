@@ -27,6 +27,7 @@ related:
   - docs/features/lg4-advancing-the-business-date.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
   - docs/features/ch6-return-of-an-inward-payment-and-recalls.md
+  - docs/features/ch7-credentials-and-what-the-bank-reports.md
 ---
 
 # CH5: Simulated clearing
@@ -215,7 +216,7 @@ A window that stops (R18). "The next tick" is the next tick of clearing that get
 
 What these rules do not see:
 
-- **An inward payment that the backend will never book.** An account number that was typed wrong and still has the form of one, and an amount in another currency than the account's, are recorded (R9). The Fineract adapter answers the credit "try again later" for both, with a line at level `Error` (CH4 R37). The clearing booking stays `settling`, its window is never settled, and clearing asks again at every tick, for good. Nothing else waits for it (R17), and the read of a window shows it (R21). An operator cannot take it back (ADR 0007 point 37). What would close this is a refusal of the port for a booking on an account that the backend does not have, or has in another currency, and a state for an inward payment that was refused. That changes what CH4 does with such a debit as well, so it is not made here. The item that first needs a credit to be refused makes it.
+- **An inward payment that the backend will never book.** An account number that was typed wrong and still has the form of one, and an amount in another currency than the account's, are recorded (R9). The Fineract adapter answers the credit "try again later" for both, with a line at level `Error` (CH4 R37). The clearing booking stays `settling`, its window is never settled, and clearing asks again at every tick, for good. Nothing else waits for it (R17), and the read of a window shows it (R21). The health check `payments:waiting` shows that a clearing booking waits too long and since when, and not which ([CH7](ch7-credentials-and-what-the-bank-reports.md) R32). An operator cannot take it back (ADR 0007 point 37). What would close this is a refusal of the port for a booking on an account that the backend does not have, or has in another currency, and a state for an inward payment that was refused. That changes what CH4 does with such a debit as well, so it is not made here. The item that first needs a credit to be refused makes it.
 - **A hundred credits that are never booked.** A tick takes the 100 clearing bookings that wait longest (R16). If 100 can never be booked, every tick asks for the same 100, and no later credit is asked for. CH4 leaves the same for instructions.
 - **A wrong payer.** The bank keeps the payer as the operator typed it, and serves it. Nothing checks a name, an account or a reference.
 - **Whether the operator's two requests fit together.** An operator who says that a payment comes back and also injects an inward payment for the same money has credited the account twice. Clearing is whatever the operator says (R7).

@@ -26,6 +26,7 @@ related:
   - docs/features/ch4-payment-instructions.md
   - docs/features/ch5-simulated-clearing.md
   - docs/features/ch9-the-fineract-adapter-reading.md
+  - docs/features/ch7-credentials-and-what-the-bank-reports.md
 ---
 
 # CH6: Return of an inward payment, and recalls
@@ -260,7 +261,7 @@ What these rules do not see:
 - **Whether the customer agrees to a recall.** The bank gives the money back whenever it is there (R21). A customer learns of a recall from its feed and from nowhere else.
 - **A recall that could be covered a minute later.** `notCovered` is the bank's answer for good (R24), and an inward payment is recalled once (R23). An operator who asks at a moment when the account is short cannot ask again. The customer can still send the payment back.
 - **What is recalled, and why.** The operator chooses the inward payment. The bank knows no reason for a recall, and gives `FOCR` for every one.
-- **A return debit that never gets an answer.** A backend that stays out of reach, and a refusal that the adapter has no rule for, leave a return debit `asking`. The inward payment then stays asked for: every other return instruction for it and a recall of it get `unavailable`, and completion logs a warning at each tick. Nothing gives it up and no health check shows it. What the bank reports is CH7's.
+- **A return debit that never gets an answer.** A backend that stays out of reach, and a refusal that the adapter has no rule for, leave a return debit `asking`. The inward payment then stays asked for: every other return instruction for it and a recall of it get `unavailable`, and completion logs a warning at each tick. Nothing gives it up. The health check `payments:waiting` shows that something waits too long and since when, and not which payment ([CH7](ch7-credentials-and-what-the-bank-reports.md) R32).
 - **A debit that lands after a refusal was recorded.** As for a payment instruction (CH4, "What these rules do not see"). The inward payment would then be free to be asked for again, with the money already gone. Nothing was seen that makes this happen.
 - **An inward payment whose credit the backend will never book** (CH5, "What these rules do not see"). It has no entry, so no return instruction names it, and a recall of it is told `notArrived` for good.
 - **An inward payment for an account with no feed.** No client can name its entry. A recall of it is carried out, and no entry is made until a feed is started (CH2 R27).

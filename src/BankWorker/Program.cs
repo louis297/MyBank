@@ -5,6 +5,7 @@ using MyBank.Channels.Intake;
 using MyBank.Payments;
 using MyBank.Payments.Clearing;
 using MyBank.Payments.Completion;
+using MyBank.Payments.Waiting;
 using MyBank.SchemaApplicator;
 using MyBank.ServiceDefaults;
 
@@ -56,12 +57,13 @@ var channels = new HostComposition(
 
 return await BankHost.RunAsync(args, name, async (configuration, cancellationToken) =>
 {
-    // CH2 R50, CH4 R47, CH5 R33, and CH9 R2 and R27: settings that are wrong are configuration that is wrong, found before anything is connected.
+    // CH2 R50, CH4 R47, CH5 R33, CH7 R31, and CH9 R2 and R27: settings that are wrong are configuration that is wrong, found before anything is connected.
     var problems = BackendProblems(configuration)
         .Concat(BackendWatchSettings.Check(configuration))
         .Concat(IntakeSettings.Check(configuration))
         .Concat(CompletionSettings.Check(configuration))
         .Concat(ClearingSettings.Check(configuration))
+        .Concat(WaitingSettings.Check(configuration))
         .ToList();
     if (problems.Count > 0)
     {
