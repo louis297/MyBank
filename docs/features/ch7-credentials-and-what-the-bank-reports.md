@@ -27,6 +27,7 @@ related:
   - docs/features/ch5-simulated-clearing.md
   - docs/features/ch6-return-of-an-inward-payment-and-recalls.md
   - docs/features/ch9-the-fineract-adapter-reading.md
+  - docs/features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md
   - docs/features/ch8-the-end-of-day-statement-as-camt-053.md
 ---
 

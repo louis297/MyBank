@@ -22,6 +22,7 @@ related:
   - docs/features/ch3-the-statement-feed.md
   - docs/features/ch5-simulated-clearing.md
   - docs/features/ch9-the-fineract-adapter-reading.md
+  - docs/features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md
   - docs/features/lg3-the-generator.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
   - docs/features/ch6-return-of-an-inward-payment-and-recalls.md
@@ -198,7 +199,7 @@ An instruction that stops (R22). "The next" is a request with the same instructi
 |---|---|---|---|
 | R27 | **The script of the payments module.** `database/schema/0004_payment_instructions.sql`, owned by `Payments`, creates the four tables under "Tables": `payments.PaymentInstruction`, `payments.Booking`, `payments.PaymentAnswer` and `payments.PaymentState`. They are the first tables of the `payments` module schema. | ADR 0002 points 14 to 17 and 22; ADR 0005 point 2 | Script tests (SK2 R31 to R39; CH2 R12 and R13) |
 | R28 | **Written once, by rights.** The script denies `UPDATE` and `DELETE` on `payments.PaymentInstruction`, `payments.Booking` and `payments.PaymentAnswer` to `payments_module`, and `DELETE` on `payments.PaymentState`. So the module login can record an instruction, a booking reference and an answer, and can never change or remove one. The primary key of `payments.PaymentAnswer` is the payment id, so the database itself refuses a second answer. Idempotency records are kept for ever. | ADR 0002 point 13; ADR 0005 points 49, 50 and 58 | The database; tests |
-| R29 | **The script of the channel layer.** `database/schema/0005_entry_payment_details.sql`, owned by `Channels`, adds five columns to `channels.StatementEntry`, each of which may be null: `BookingReference`, `EndToEndId`, `CounterpartyName`, `CounterpartyAccount` and `Reference`. It changes no row, and an entry that is in the store keeps null in all five for ever. A booking reference is on one entry at most, over all feeds, and an index keeps it so. The `DbContext` of `Channels` maps the five. | ADR 0002 points 14 to 17; ADR 0005 points 2 and 11; CH2, "The fields of a statement entry" | Script tests; the database; tests |
+| R29 | **The script of the channel layer.** `database/schema/0005_entry_payment_details.sql`, owned by `Channels`, adds five columns to `channels.StatementEntry`, each of which may be null: `BookingReference`, `EndToEndId`, `CounterpartyName`, `CounterpartyAccount` and `Reference`. It changes no row, and an entry that is in the store keeps null in all five for ever. A booking reference is on one entry at most of a feed, and an index keeps it so. As this spec wrote the script it was over all feeds: `0012_withdrawals_and_business_dates.sql` makes the index anew, so that a feed that replaces a withdrawn one can take the same bookings in ([CH10](ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R26 and R42). The `DbContext` of `Channels` maps the five. | ADR 0002 points 14 to 17; ADR 0005 points 2 and 11; CH2, "The fields of a statement entry" | Script tests; the database; tests |
 
 ### The backend port: booking
 
@@ -419,7 +420,7 @@ Five columns more (R29). Every row that CH2 and CH3 wrote has null in each.
 
 | Column | Type | Null | Holds |
 |---|---|---|---|
-| `BookingReference` | `nvarchar(35)` | Yes | The booking reference that the movement carried, when the payments module knew it. One entry at most carries a reference, `IX_StatementEntry_BookingReference`. |
+| `BookingReference` | `nvarchar(35)` | Yes | The booking reference that the movement carried, when the payments module knew it. One entry at most of a feed carries a reference, `IX_StatementEntry_FeedId_BookingReference` (CH10 R42). |
 | `EndToEndId` | `nvarchar(35)` | Yes | The instruction id of the instruction behind the booking. |
 | `CounterpartyName` | `nvarchar(280)` | Yes | The payee's name on a debit. CH5 writes a payer's on a credit, and CH6 a payer's on the debit that sends an inward payment back, with a return of and a return reason ([CH6](ch6-return-of-an-inward-payment-and-recalls.md) R33). |
 | `CounterpartyAccount` | `nvarchar(68)` | Yes | The counterparty's account. There exactly when the name is. |
@@ -800,7 +801,7 @@ In `Payments.Tests`, as `mybank_payments`:
 
 In `Channels.Tests`, as `mybank_channels`:
 
-- An entry is inserted with the five columns, and one with none. A second entry with the same booking reference, in another feed, is refused. Two entries with no booking reference are not.
+- An entry is inserted with the five columns, and one with none. A second entry of the feed with the same booking reference is refused, and one of another feed is not (CH10 R26). Two entries with no booking reference are not.
 - The database refuses: a counterparty's name with no account; an end-to-end id with no booking reference.
 - An `UPDATE` of an entry's `EndToEndId` is refused, as every update of an entry is (CH2 R11).
 

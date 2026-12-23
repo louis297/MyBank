@@ -10,6 +10,12 @@ ALTER TABLE channels.Feed ADD
     CONSTRAINT UQ_Feed_AccountNumber_FeedId UNIQUE (AccountNumber, FeedId),
     CONSTRAINT UQ_Feed_AccountNumber_Replaces UNIQUE (AccountNumber, Replaces);
 
+DROP INDEX IX_StatementEntry_BookingReference ON channels.StatementEntry;
+
+CREATE UNIQUE INDEX IX_StatementEntry_FeedId_BookingReference
+    ON channels.StatementEntry (FeedId, BookingReference)
+    WHERE BookingReference IS NOT NULL;
+
 CREATE TABLE channels.FeedWithdrawal
 (
     FeedId int NOT NULL,
@@ -72,3 +78,19 @@ CREATE TABLE channels.BusinessDateJump
     CONSTRAINT PK_BusinessDateJump PRIMARY KEY (JumpId),
     CONSTRAINT CK_BusinessDateJump_Dates CHECK (ToDate > FromDate)
 );
+
+CREATE UNIQUE INDEX IX_BusinessDateJump_Open
+    ON channels.BusinessDateJump (EndedAt)
+    WHERE EndedAt IS NULL;
+GO
+
+ALTER TABLE channels.Feed ADD CONSTRAINT FK_Feed_Replaces FOREIGN KEY (AccountNumber, Replaces)
+    REFERENCES channels.FeedWithdrawal (AccountNumber, FeedId);
+
+ALTER TABLE channels.CorporateCustomerAccount ADD CONSTRAINT FK_CorporateCustomerAccount_Follows
+    FOREIGN KEY (FeedId, Follows) REFERENCES channels.AccountWithdrawal (FeedId, GivingId);
+
+DENY UPDATE, DELETE ON channels.FeedWithdrawal TO channels_module;
+DENY UPDATE, DELETE ON channels.AccountWithdrawal TO channels_module;
+DENY UPDATE, DELETE ON channels.AcceptedBusinessDate TO channels_module;
+DENY DELETE ON channels.BusinessDateJump TO channels_module;

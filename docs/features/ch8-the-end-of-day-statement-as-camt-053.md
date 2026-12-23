@@ -29,6 +29,7 @@ related:
   - docs/features/ch6-return-of-an-inward-payment-and-recalls.md
   - docs/features/ch7-credentials-and-what-the-bank-reports.md
   - docs/features/ch9-the-fineract-adapter-reading.md
+  - docs/features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md
 ---
 
 # CH8: The end-of-day statement as camt.053

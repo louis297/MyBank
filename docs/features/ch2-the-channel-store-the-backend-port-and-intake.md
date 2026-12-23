@@ -28,6 +28,7 @@ related:
   - docs/features/ch8-the-end-of-day-statement-as-camt-053.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
   - docs/features/ch9-the-fineract-adapter-reading.md
+  - docs/features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md
 ---
 
 # CH2: The channel store, the backend port and intake
@@ -337,7 +338,7 @@ One row for each feed. It is the only one of the three whose rows change.
 | Column | Type | Null | Holds |
 |---|---|---|---|
 | `FeedId` | `int`, `IDENTITY` | No | The store's own id for the feed. The primary key, `PK_Feed`. A gap in it means nothing. |
-| `AccountNumber` | `nvarchar(19)` | No | The account's number (R17). Unique, `UQ_Feed_AccountNumber`. |
+| `AccountNumber` | `nvarchar(19)` | No | The account's number (R17). Unique, `UQ_Feed_AccountNumber`, until `0012_withdrawals_and_business_dates.sql`: from then on unique with `Replaces`, `UQ_Feed_AccountNumber_Replaces` ([CH10](ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R42). |
 | `Currency` | `char(3)` | No | The feed's currency, and the currency of `LastStatementBalance`. |
 | `StartedAt` | `datetimeoffset` | No | The system time at which the feed was started. It decides nothing. |
 | `StartedBy` | `nvarchar(35)` | No | The name of the operator who started the feed (ADR 0007 point 38). |
@@ -351,6 +352,7 @@ One row for each feed. It is the only one of the three whose rows change.
 | `StopItemId` | `nvarchar(100)` | Yes | The backend's id in that source reference. |
 | `LastAgreedCheckAt` | `datetimeoffset` | Yes | The system time of the feed's last backend balance check that agreed (R43). Null until one has. `0003_corporate_customers.sql` adds it ([CH3](ch3-the-statement-feed.md) R27). |
 | `NextStatementDate` | `date` | Yes | The first business date that has not ended for the feed. Null until the feed's first check that agreed in a tick that had a business date. `0010_statement_days.sql` adds it ([CH8](ch8-the-end-of-day-statement-as-camt-053.md) R11). |
+| `Replaces` | `int` | Yes | The withdrawn feed of the same account that this feed replaces. Null for the first feed of an account. `0012_withdrawals_and_business_dates.sql` adds it (CH10 R26 and R42). |
 
 `CK_Feed_Stop`: `StopReason` is there exactly when `StoppedSince` is, and the two item columns only then.
 

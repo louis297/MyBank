@@ -23,6 +23,7 @@ related:
   - docs/features/ch1-the-frame-of-the-outward-contract.md
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
   - docs/features/ch9-the-fineract-adapter-reading.md
+  - docs/features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md
   - docs/features/ch4-payment-instructions.md
   - docs/features/ch5-simulated-clearing.md
   - docs/features/ch6-return-of-an-inward-payment-and-recalls.md
@@ -248,14 +249,16 @@ One row for each corporate customer. Written once (R28).
 
 ### `channels.CorporateCustomerAccount`
 
-One row for each feed that is given to a corporate customer. Written once (R28). The primary key is the feed, so a feed is given to one corporate customer at most.
+One row for each giving: a feed that is given to a corporate customer. Written once (R28). As this spec wrote it, the primary key was the feed, so a feed was given to one corporate customer at most. `0012_withdrawals_and_business_dates.sql` lets a giving end and another follow it, by two columns more and other keys ([CH10](ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R28 and R42).
 
 | Column | Type | Null | Holds |
 |---|---|---|---|
-| `FeedId` | `int` | No | The feed of the account. The primary key, `PK_CorporateCustomerAccount`. `FK_CorporateCustomerAccount_Feed`. |
+| `GivingId` | `int`, `IDENTITY` | No | The number of the giving. The primary key, `PK_CorporateCustomerAccount`, from CH10 on. |
+| `FeedId` | `int` | No | The feed of the account. The primary key until CH10. `FK_CorporateCustomerAccount_Feed`. |
 | `CorporateCustomerId` | `nvarchar(35)` | No | The corporate customer that may use the account. `FK_CorporateCustomerAccount_CorporateCustomer`. |
 | `GivenAt` | `datetimeoffset` | No | The system time at which the row was written. It decides nothing. |
 | `GivenBy` | `nvarchar(35)` | No | The name of the operator who gave the account (ADR 0007 point 38). |
+| `Follows` | `int` | Yes | The giving of the same feed that has ended and that this one follows. Null for the first giving of a feed. From CH10 on. |
 
 ### `channels.Feed`
 
