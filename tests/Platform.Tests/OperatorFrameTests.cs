@@ -86,6 +86,29 @@ public class OperatorFrameTests
     }
 
     [Test]
+    public async Task A_client_that_ends_its_request_while_the_route_is_at_work_is_logged_once_and_is_no_fault()
+    {
+        await using var program = await OperatorProgram.Start();
+        using var patience = new CancellationTokenSource();
+
+        var asked = program.Client.GetAsync("/operator/test/slow-things", patience.Token);
+        await program.AtWork.WaitAsync(TimeSpan.FromSeconds(10));
+        await patience.CancelAsync();
+        Assert.That(async () => await asked, Throws.InstanceOf<OperationCanceledException>());
+
+        List<CapturedLogs.Entry> said = [];
+        for (var attempt = 0; attempt < 50 && said.Count == 0; attempt++)
+        {
+            await Task.Delay(100);
+            said = [.. program.Logs.Entries.Where(entry => entry.Category.StartsWith("MyBank.", StringComparison.Ordinal) && entry.Message.Contains("/operator/test/slow-things", StringComparison.Ordinal))];
+        }
+
+        Assert.That(said.Select(entry => entry.Level), Is.EqualTo(new[] { LogLevel.Information }), string.Join("\n", said));
+        Assert.That(said[0].Message, Does.Contain("ana").And.Contain("GET").And.Match("[0-9a-f]{32}").And.Not.Contain("200"));
+        Assert.That(said[0].Exception, Is.InstanceOf<OperationCanceledException>());
+    }
+
+    [Test]
     public async Task Try_again_later_answers_503_unavailable()
     {
         await using var program = await OperatorProgram.Start();

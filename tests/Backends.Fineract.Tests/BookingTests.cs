@@ -73,7 +73,7 @@ public sealed class BookingTests : AdapterFixture
     public async Task The_refusal_for_lack_of_money_is_refused_and_the_same_refusal_of_a_deposit_is_not()
     {
         using var backend = CannedBackend();
-        BeforeTheWrite().ThenCanned(403, Canned.LackOfMoney);
+        BeforeTheWrite().ThenCanned(403, Canned.LackOfMoney).ThenCanned(404, Canned.NoSuchReference);
         Assert.That(await Book(backend), Is.EqualTo(LackOfMoney));
         Assert.That(Errors, Is.Empty);
 
@@ -103,6 +103,24 @@ public sealed class BookingTests : AdapterFixture
         Assert.That(await Book(backend, Booking(600.50m, reference: Canned.WithdrawnReference)), Is.EqualTo(Booked));
 
         BeforeTheWrite().ThenCanned(403, Canned.ExternalIdInUse).ThenCanned(404, Canned.NoSuchReference);
+        AssertLater(await Book(backend));
+    }
+
+    [Test]
+    public async Task After_a_refusal_for_lack_of_money_the_reference_is_looked_for_once_more()
+    {
+        using var backend = CannedBackend();
+        BeforeTheWrite().ThenCanned(403, Canned.LackOfMoney).ThenCanned(200, Canned.Withdrawn);
+
+        Assert.That(await Book(backend, Booking(600.50m, reference: Canned.WithdrawnReference)), Is.EqualTo(Booked));
+    }
+
+    [Test]
+    public async Task With_no_answer_to_the_second_look_a_debit_is_not_refused()
+    {
+        using var backend = CannedBackend();
+        BeforeTheWrite().ThenCanned(403, Canned.LackOfMoney).Then(500, "{\"status\":500}");
+
         AssertLater(await Book(backend));
     }
 
@@ -268,15 +286,30 @@ public sealed class BookingTests : AdapterFixture
         Assert.That(Under(bank), Has.Count.EqualTo(1));
     }
 
-    [Test]
-    public async Task A_reference_that_is_booked_between_the_look_and_the_write_is_booked_once()
+    /// <summary>The account holds 1,000.00: a second debit of 400.00 is covered, and one of 600.00 is not.</summary>
+    [TestCase(400)]
+    [TestCase(600)]
+    public async Task A_reference_that_is_booked_between_the_look_and_the_write_is_booked_once(decimal amount)
     {
         var bank = await Rich();
-        bank.StandIn.Before(Bank.IsWrite, () => bank.Account.Withdraw(400m, externalId: Reference));
+        bank.StandIn.Before(Bank.IsWrite, () => bank.Account.Withdraw(amount, externalId: Reference));
 
-        Assert.That(await Book(bank.Backend, Booking(400m)), Is.EqualTo(Booked));
+        Assert.That(await Book(bank.Backend, Booking(amount)), Is.EqualTo(Booked));
 
         Assert.That(bank.StandIn.Requests.Count(Bank.IsBookingLook), Is.EqualTo(2));
+        Assert.That(Under(bank), Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task A_reference_that_is_booked_after_a_conflict_is_booked_once()
+    {
+        var bank = await Rich();
+        bank.StandIn.AnswerNextWriteWithConflict();
+        bank.StandIn.Before(Bank.IsWrite, () => bank.Account.Withdraw(600m, externalId: Reference), nth: 2);
+
+        Assert.That(await Book(bank.Backend), Is.EqualTo(Booked));
+
+        Assert.That(Writes(bank), Has.Count.EqualTo(2));
         Assert.That(Under(bank), Has.Count.EqualTo(1));
     }
 

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using MyBank.Channels.Frame;
 using MyBank.Channels.Tests.Support;
 
@@ -106,6 +107,21 @@ public sealed class BodyReadingTests
 
         await AssertRefused(program, Content(Encoding.Latin1.GetBytes("""{ "name": "Whānau é", "owner": { "id": "x" } }"""), "application/json"), named: null);
         await AssertRefused(program, Content(Encoding.Unicode.GetBytes(Good), "application/json"), named: null);
+    }
+
+    [Test]
+    public async Task A_body_in_chunks_that_are_not_well_formed_answers_400_and_is_no_fault()
+    {
+        await using var program = await Program();
+
+        var (status, text) = await RawRequest.SendWithBody(
+            new Uri(program.Client.BaseAddress!, "/"), "POST", "/v1/things", "zz\r\n",
+            $"Authorization: Bearer {FrameProgram.Secret}", "Content-Type: application/json", "Transfer-Encoding: chunked");
+
+        Assert.That(status, Is.EqualTo(400), text);
+        Assert.That(text, Does.Contain("\"kind\":\"invalidRequest\"").And.Contain("\"detail\""));
+        Assert.That(program.RoutesCalled, Is.Zero);
+        Assert.That(program.Logs.Entries.Where(entry => entry.Level >= LogLevel.Error), Is.Empty);
     }
 
     [Test]

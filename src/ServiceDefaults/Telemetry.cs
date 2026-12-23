@@ -39,6 +39,8 @@ internal static class Telemetry
                 .AddAspNetCoreInstrumentation()
                 .AddRuntimeInstrumentation())
             .WithTracing(tracing => tracing
+                // Every request is traced, also one whose caller says in its traceparent that it records nothing itself.
+                .SetSampler(new AlwaysOnSampler())
                 .AddAspNetCoreInstrumentation(aspNetCore => aspNetCore.Filter = IsNotAHealthCheck))
             // Reads OTEL_EXPORTER_OTLP_ENDPOINT, _PROTOCOL and _HEADERS from configuration.
             .UseOtlpExporter();

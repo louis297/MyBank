@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
@@ -38,6 +39,16 @@ internal sealed class OperatorFrame(IReadOnlyList<OperatorRoute> routes, Operato
             {
                 await Serve(context, operatorName, traceId);
             }
+        }
+        catch (Exception error) when (context.RequestAborted.IsCancellationRequested || error is ConnectionResetException)
+        {
+            // The client gave up, which is no fault of the bank. Nobody is there to read an answer.
+            logger.LogInformation(
+                error,
+                "Operator {Operator}: the client ended its request before it was answered: {Method} {Path}, trace id {TraceId}.",
+                operatorName, context.Request.Method, context.Request.Path, traceId);
+            context.Abort();
+            return;
         }
         catch (Exception error)
         {

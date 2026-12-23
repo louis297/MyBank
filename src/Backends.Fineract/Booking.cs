@@ -95,7 +95,8 @@ internal sealed class Booking(FineractClient client, FineractReads reads, Action
 
             if (booking.Direction == Direction.Debit && refusal.EntryCodes.Contains(InsufficientBalance))
             {
-                return new BookingAnswer.Refused(RefusalReason.InsufficientFunds);
+                // An earlier write of this booking may have been booked since the look, and be what took the money.
+                return await Look(booking, cancellationToken) ?? new BookingAnswer.Refused(RefusalReason.InsufficientFunds);
             }
 
             switch (refusal.Code)

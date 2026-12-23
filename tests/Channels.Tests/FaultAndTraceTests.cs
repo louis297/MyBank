@@ -1,5 +1,6 @@
 using System.Net;
 using Microsoft.Extensions.Logging;
+using MyBank.Channels.Frame;
 using MyBank.Channels.Tests.Support;
 using MyBank.TestSupport.Otlp;
 
@@ -51,6 +52,46 @@ public sealed class FaultAndTraceTests
         Assert.That(errors, Has.Count.EqualTo(1), string.Join("\n", errors));
         Assert.That(errors[0].Exception, Is.InstanceOf<InvalidOperationException>());
         Assert.That(errors[0].Message, Does.Match("[0-9a-f]{32}"));
+    }
+
+    [Test]
+    public async Task A_client_that_ends_its_request_while_the_route_is_at_work_is_logged_and_is_no_fault()
+    {
+        var atWork = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var program = await FrameProgram.Start(
+            _ => [new("GET", "/v1/slow-things", [], async (_, token) => await WaitForEver(atWork, token))], new CredentialsOfTest(("local", FrameProgram.Secret)));
+        using var patience = new CancellationTokenSource();
+
+        var asked = program.Client.GetAsync("/v1/slow-things", patience.Token);
+        await atWork.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await patience.CancelAsync();
+        Assert.That(async () => await asked, Throws.InstanceOf<OperationCanceledException>());
+
+        var said = await Eventually(() => program.Logs.Entries.Where(entry => entry.Category.StartsWith("MyBank.", StringComparison.Ordinal)).ToList());
+        Assert.That(said.Select(entry => entry.Level), Is.EqualTo(new[] { LogLevel.Information }), string.Join("\n", said));
+        Assert.That(said[0].Message, Does.Contain("GET").And.Contain("/v1/slow-things").And.Match("[0-9a-f]{32}"));
+        Assert.That(said[0].Exception, Is.InstanceOf<OperationCanceledException>());
+    }
+
+    [Test]
+    public async Task A_connection_that_breaks_in_the_middle_of_a_body_is_no_fault()
+    {
+        await using var program = await FrameProgram.Start();
+        var address = program.Client.BaseAddress!;
+
+        await RawRequest.BreakOff(
+            address, "POST", "/v1/things", "{ \"name\": ", $"Authorization: Bearer {FrameProgram.Secret}", "Content-Type: application/json", "Content-Length: 1000");
+
+        var ended = await Eventually(() => program.Logs.Entries.Where(entry => entry.Message.StartsWith("Request finished", StringComparison.Ordinal)).ToList());
+        Assert.That(ended, Has.Count.EqualTo(1));
+        Assert.That(program.Logs.Entries.Where(entry => entry.Level >= LogLevel.Error), Is.Empty);
+    }
+
+    private static async Task<ContractAnswer> WaitForEver(TaskCompletionSource atWork, CancellationToken cancellationToken)
+    {
+        atWork.TrySetResult();
+        await Task.Delay(Timeout.Infinite, cancellationToken);
+        throw new InvalidOperationException("The wait has no end.");
     }
 
     [Test]

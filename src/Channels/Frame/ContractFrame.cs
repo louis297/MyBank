@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
@@ -24,6 +25,13 @@ internal sealed class ContractFrame(ICredentialCheck credentials, RouteMatcher r
         try
         {
             await Serve(context, traceId);
+        }
+        catch (Exception error) when (context.RequestAborted.IsCancellationRequested || error is ConnectionResetException)
+        {
+            // The client gave up, which is no fault of the bank. Nobody is there to read an answer.
+            logger.LogInformation(
+                error, "The client ended its request before it was answered: {Method} {Path}, trace id {TraceId}.", context.Request.Method, context.Request.Path, traceId);
+            context.Abort();
         }
         catch (Exception error)
         {

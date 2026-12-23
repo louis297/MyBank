@@ -419,7 +419,33 @@ public sealed class ClearingTests : ClearingFixture
     }
 
     [Test]
-    public async Task A_host_asked_to_stop_while_clearing_waits_inside_the_backend_stops()
+    public async Task A_host_asked_to_stop_ends_the_credit_it_is_at_and_asks_for_no_other()
+    {
+        var payments = new[] { Inward(), Inward() };
+        await Inject(NewRequest(), payments[0]);
+        await Inject(NewRequest(), payments[1]);
+        await AskForWindow();
+        var inside = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answers = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Backend.Before = async (_, token) =>
+        {
+            inside.TrySetResult();
+            await answers.Task.WaitAsync(token);
+        };
+        await using var host = await PaymentsHost.StartClearing(Store, Backend, Time);
+        await PaymentsHost.Until(() => inside.Task.IsCompleted);
+
+        var end = await host.AskToStop();
+        answers.SetResult();
+        await end.WaitAsync(TimeSpan.FromSeconds(20));
+
+        var states = new[] { (await ClearingOf(payments[0])).State, (await ClearingOf(payments[1])).State };
+        Assert.That(states, Is.EquivalentTo(new[] { "booked", "settling" }));
+        Assert.That(CreditsAsked, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task A_host_asked_to_stop_while_clearing_waits_20_seconds_for_a_backend_that_does_not_answer()
     {
         var payment = Inward();
         await Inject(NewRequest(), payment);
@@ -430,10 +456,15 @@ public sealed class ClearingTests : ClearingFixture
             inside.TrySetResult();
             return Task.Delay(Timeout.Infinite, token);
         };
-        var host = await PaymentsHost.StartClearing(Store, Backend, Time);
+        await using var host = await PaymentsHost.StartClearing(Store, Backend, Time);
         await PaymentsHost.Until(() => inside.Task.IsCompleted);
 
-        await host.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(20));
+        var end = await host.AskToStop();
+        Time.Advance(TimeSpan.FromSeconds(19));
+        await Task.Delay(300);
+        Assert.That(end.IsCompleted, Is.False);
+        Time.Advance(TimeSpan.FromSeconds(1));
+        await end.WaitAsync(TimeSpan.FromSeconds(20));
 
         Assert.That((await ClearingOf(payment)).State, Is.EqualTo("settling"));
     }
