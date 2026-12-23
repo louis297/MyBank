@@ -151,7 +151,7 @@ Words used below.
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R30 | **A credential for the local run.** The AppHost gives `bank-api` one stand-in credential, named `local`. It makes the secret at random the first time it needs it, 32 characters of letters and digits, and keeps it in its secrets store, as it keeps the local passwords (SK3 R18). It gives `bank-worker` none. | SK3 R18 | By hand |
+| R30 | **A credential for the local run.** The AppHost makes no credential of a corporate customer. A person lets a client in with the four requests of [../operator-routes.md](../operator-routes.md), the last of which issues a credential, and keeps its secret ([CH7](ch7-credentials-and-what-the-bank-reports.md) R41). Until CH7 the AppHost gave `bank-api` a stand-in credential, named `local`. | SK3 R18; CH7 R41 | By hand |
 | R31 | **Documents.** The root `README.md` says: that `bank-api` serves the outward contract under `/v1/`, where the contract is described, how to read the local credential, and one request by hand that is answered `unknownRoute`; how to run the contract tests; and which variable gives a host a stand-in credential when it is started without the AppHost. SK3 R14 and the test of it are changed as the table at the end of this spec says. | CH roadmap, section 9 | Review |
 
 What these rules do not see:

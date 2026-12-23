@@ -36,23 +36,9 @@ var passwords = new[] { "sqlserver-sa", "mybank-owner", "mybank-core", "mybank-c
         secret: true,
         persist: true));
 
-// CH1 R30: the secret of bank-api's one stand-in credential, named local: 32 letters and digits, made at random on
-// first use and kept in the same store as the passwords.
-var localCredential = builder.AddParameter(
-    "stand-in-credential-local",
-    new GenerateParameterDefault
-    {
-        MinLength = 32,
-        Lower = true,
-        Upper = true,
-        Numeric = true,
-        Special = false,
-    },
-    secret: true,
-    persist: true);
-
-// CH2 R64: the secret of bank-api's one operator credential, named local, made and kept as the stand-in credential's.
-// Each secret is made at random on its own, so the two differ.
+// CH2 R64: the secret of bank-api's one operator credential, named local: 32 letters and digits, made at random on first
+// use and kept in the same store as the passwords. The AppHost makes no credential of a corporate customer: an operator
+// issues one (CH7 R41).
 var localOperatorCredential = builder.AddParameter(
     "operator-credential-local",
     new GenerateParameterDefault
@@ -119,10 +105,9 @@ IResourceBuilder<DotnetProjectResource> Host(string name, string path, int port)
         .WithHttpHealthCheck("/health")
         .WaitForCompletion(lastSchemaStep);
 
-// CH1 R30 and CH2 R64: bank-api gets the stand-in credential local, the operator listener on the loopback interface,
-// and the operator credential local; bank-worker gets none of them.
+// CH2 R64: bank-api gets the operator listener on the loopback interface, and the operator credential local; bank-worker
+// gets neither.
 var bankApi = Host("bank-api", "../BankApi/MyBank.BankApi.csproj", BankApiPort)
-    .WithEnvironment("Channels__StandInCredentials__local", localCredential)
     .WithEnvironment("Operator__Url", "http://127.0.0.1:" + OperatorPort.ToString(System.Globalization.CultureInfo.InvariantCulture))
     .WithEnvironment("Operator__Credentials__local", localOperatorCredential);
 var bankWorker = Host("bank-worker", "../BankWorker/MyBank.BankWorker.csproj", BankWorkerPort);

@@ -202,7 +202,7 @@ For Fineract: an account is an account of the stand-in under a product of its cu
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R38 | **The local run.** The AppHost does not change. It already gives `bank-api` the stand-in credential `local` (CH1 R30) and the operator credential `local` (CH2 R64). A person makes the corporate customer `local` and gives it accounts with the two `curl` requests of `docs/operator-routes.md`. | CH1 R30; CH2 R64 | By hand |
+| R38 | **The local run.** The AppHost gives `bank-api` the operator credential `local` (CH2 R64), and no credential of a corporate customer (CH1 R30). A person makes the corporate customer `local`, gives it accounts and issues it a credential with the `curl` requests of `docs/operator-routes.md`. | CH1 R30; CH2 R64; CH7 R41 | By hand |
 | R39 | **Documents.** The root `README.md` says: the feed route, with one request by hand and what a page holds; the three steps by which an operator lets a client read an account, which are a corporate customer, a feed and the account given; that the stand-in credential and the corporate customer are tied by one name, in lower case; how the contract tests now start both hosts and a stand-in; and the three variables of R35. The documents in the table at the end of this spec are changed when it says. | CH roadmap, section 9 | Review |
 
 What these rules do not see:

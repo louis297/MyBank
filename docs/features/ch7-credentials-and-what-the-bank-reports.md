@@ -794,5 +794,6 @@ CH7 changes these documents. An `accepted` spec is changed in the same commit as
 | Step 12 | [../glossary.md](../glossary.md) | "Stand-in credential": the bank no longer has one. |
 | Step 12 | `docs/contracts/README.md` | "Landed" is `0.6.0`. |
 | Step 13 | [ch1-the-frame-of-the-outward-contract.md](ch1-the-frame-of-the-outward-contract.md), [ch3-the-statement-feed.md](ch3-the-statement-feed.md) | CH1 R30 and CH3 R38: the AppHost makes no credential of a corporate customer. |
+| Step 13 | [ch2-the-channel-store-the-backend-port-and-intake.md](ch2-the-channel-store-the-backend-port-and-intake.md) | R64: how the secret of the operator credential is made, which it said by pointing at the stand-in credential. |
 | Step 14 | Root `README.md` | What R42 lists. |
 | When CH7 lands | [../README.md](../README.md), [../roadmaps/ch-channel-layer.md](../roadmaps/ch-channel-layer.md) | "Current work", and the tracking table. |
