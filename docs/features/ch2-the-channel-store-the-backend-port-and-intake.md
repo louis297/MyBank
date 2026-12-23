@@ -509,7 +509,7 @@ CH2 adds no route to the outward contract.
 
 ### The health check
 
-The body of SK3 gets one more status, `degraded`, and a host that composes `Channels` one more check.
+The body of SK3 gets one more status, `degraded`, and a host that composes `Channels` one more check. [CH7](ch7-credentials-and-what-the-bank-reports.md) gives that check fields of its own (R28), and a host that composes the store of `Payments` one check more, `payments:waiting` (R32). In a host with no backend:
 
 ```json
 {
@@ -518,7 +518,8 @@ The body of SK3 gets one more status, `degraded`, and a host that composes `Chan
     { "name": "database:core", "status": "healthy" },
     { "name": "database:channels", "status": "healthy" },
     { "name": "database:payments", "status": "healthy" },
-    { "name": "channels:feeds", "status": "degraded" }
+    { "name": "channels:feeds", "status": "degraded", "feeds": "6", "stopped": "1", "unchecked": "0", "oldestCheckedDateTime": "2026-12-23T01:02:03Z" },
+    { "name": "payments:waiting", "status": "healthy", "instructions": "0", "recalls": "0", "clearingBookings": "0" }
   ]
 }
 ```
@@ -526,7 +527,7 @@ The body of SK3 gets one more status, `degraded`, and a host that composes `Chan
 | Route | Status | Body |
 |---|---|---|
 | `GET /alive` | `200` | As before. |
-| `GET /health` | `200` when no check is `unhealthy`, `503` when one is | `status`, the three checks of SK3 R8, and then `channels:feeds`. A host that has a backend has a fifth, `channels:backend`, with a field of its own ([CH9](ch9-the-fineract-adapter-reading.md) R28). |
+| `GET /health` | `200` when no check is `unhealthy`, `503` when one is | `status`, the three checks of SK3 R8, then `channels:feeds`, and last `payments:waiting`. A host that has a backend has `channels:backend` between the two, with fields of its own ([CH9](ch9-the-fineract-adapter-reading.md) R28; [CH7](ch7-credentials-and-what-the-bank-reports.md) R26 and R35). |
 
 ### Operator routes
 
@@ -809,8 +810,8 @@ In `Channels.Tests`, with the work of `Channels` composed into a small host of t
 In `Hosts.Tests`:
 
 - `bank-worker` with `Channels__Intake__Interval` of `soon` exits with `2`, and what it wrote names the variable. The connection strings named a server that does not exist.
-- `bank-worker` starts, and what it wrote says at level `Warning` that it has no backend and runs no intake. `GET /health` answers `200`, and its fourth check is `channels:feeds`, `healthy`.
-- `GET /health` of `bank-api` has the same four checks.
+- `bank-worker` starts, and what it wrote says at level `Warning` that it has no backend and runs no intake. `GET /health` answers `200`, its fourth check is `channels:feeds`, `healthy`, and its fifth and last is `payments:waiting`.
+- `GET /health` of `bank-api` has the same five checks.
 - With a feed that the test's fixture marked as stopped, `GET /health` of both hosts answers `200`, with the whole `degraded`.
 - `GET /v1/accounts` answers as CH1 says for both hosts: `bank-worker` serves no contract path.
 

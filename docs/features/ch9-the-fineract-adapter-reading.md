@@ -414,7 +414,7 @@ What Fineract answered when it did not answer the question:
 
 ### The health check
 
-A host that has a backend has a fifth check, and that check has fields of its own:
+A host that has a backend has one check more, `channels:backend`, after `channels:feeds`, and that check has fields of its own. The fields of the two checks beside it are [CH7](ch7-credentials-and-what-the-bank-reports.md)'s (R28 and R32):
 
 ```json
 {
@@ -423,8 +423,9 @@ A host that has a backend has a fifth check, and that check has fields of its ow
     { "name": "database:core", "status": "healthy" },
     { "name": "database:channels", "status": "healthy" },
     { "name": "database:payments", "status": "healthy" },
-    { "name": "channels:feeds", "status": "healthy" },
-    { "name": "channels:backend", "status": "healthy", "businessDate": "2026-12-06", "answeredDateTime": "2026-12-22T03:10:00Z" }
+    { "name": "channels:feeds", "status": "healthy", "feeds": "6", "stopped": "0", "unchecked": "0", "oldestCheckedDateTime": "2026-12-22T03:09:12Z" },
+    { "name": "channels:backend", "status": "healthy", "businessDate": "2026-12-06", "answeredDateTime": "2026-12-22T03:10:00Z" },
+    { "name": "payments:waiting", "status": "healthy", "instructions": "0", "recalls": "0", "clearingBookings": "0" }
   ]
 }
 ```
@@ -478,7 +479,7 @@ Unless a test says otherwise, the stand-in holds one product `CNZD` with a contr
 
 In `Hosts.Tests`, for both hosts. In each test of a problem the connection strings name a server that does not exist, and Fineract's address a port where nothing listens.
 
-- With no `Backend__Name` the host starts as in CH2: `bank-worker` says at level `Warning` that it has no backend, and `/health` has four checks.
+- With no `Backend__Name` the host starts as in CH2: `bank-worker` says at level `Warning` that it has no backend, and `/health` has five checks, none of them `channels:backend`.
 - With `Backend__Name` empty: the same.
 - `Backend__Name` of `newcore`, and of `Fineract` with a capital, exits with `2`, and what the process wrote names `Backend__Name`.
 - With `fineract` and no `Fineract__BaseUrl`: exits with `2` and names that variable. The same for each of the other three.
@@ -651,7 +652,7 @@ No automated test of their own, beyond the fixture's assertion that only `GET` w
 7. `report` gives the file of step 1, and the live checks of the legacy tooling pass: the bank has written nothing.
 8. `advance 2026-12-06`, by the legacy tooling. Within a minute `/health` of both hosts shows `2026-12-07`, and the log of each has the entry with both dates.
 9. `stop`, by the legacy tooling. `/health` of both hosts answers `200` and is `degraded`. The log of `bank-worker` has a `Warning` for each feed at each tick, and no feed is stopped. After `start` both hosts are `healthy` again.
-10. The AppHost is started without `--fineract`: `bank-worker` says that it has no backend, and `/health` has four checks.
+10. The AppHost is started without `--fineract`: `bank-worker` says that it has no backend, and `/health` has five checks, none of them `channels:backend`.
 11. `git status` shows no new file, and no file of the repository holds Fineract's password.
 12. The legacy bank of step 8 is no longer the baseline. The way back is `restore` or `rebuild`, and then the AppHost with `--reset` (R41).
 
