@@ -3,7 +3,7 @@ using System.Net;
 namespace MyBank.Contract.Tests;
 
 /// <summary>
-/// CH3 R30 and CH4 R52: the test backend does what its table says, seen through the feed. What /health shows of it is in
+/// CH3 R30, CH4 R52 and CH10 R9: the test backend does what its table says, seen through the feed. What /health shows of it is in
 /// <see cref="BankUnderTestTests"/>, and the feed while the backend is away in <see cref="StatementFeedWithoutThemTests"/>.
 /// </summary>
 [TestFixtureSource(typeof(Backends), nameof(Backends.All))]
@@ -52,6 +52,33 @@ public sealed class TestBackendTests(string backend)
 
         await consumer.Send(instruction);
         Assert.That(await account.MovementsAskedFor(), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task An_account_it_blocked_is_debited_again_once_the_block_is_off_and_one_it_closed_never()
+    {
+        var bank = await BankUnderTest.Shared(backend);
+        var (account, consumer) = await PaymentInstructionTests.Funded(bank);
+
+        await account.Block(BlockedBookings.Both);
+        Assert.That(await Sent(consumer), Is.EqualTo("AC06"));
+        await account.Block(BlockedBookings.Credits);
+        Assert.That(await Sent(consumer), Is.EqualTo("accepted"));
+        await account.Block(BlockedBookings.Debits);
+        Assert.That(await Sent(consumer), Is.EqualTo("AC06"));
+        await account.Unblock();
+        Assert.That(await Sent(consumer), Is.EqualTo("accepted"));
+        await account.Close();
+        Assert.That(await Sent(consumer), Is.EqualTo("AC04"));
+
+        Assert.That(await account.MovementsAskedFor(), Is.EqualTo(2));
+    }
+
+    /// <summary>The answer to a new instruction for a small amount: accepted, or the reason of its rejection.</summary>
+    private static async Task<string?> Sent(ReferenceConsumer consumer)
+    {
+        var sent = await consumer.Send(PaymentInstructionTests.Instruction(amount: "1.00"));
+        return sent.Answer?.RejectionReason ?? sent.Answer?.Answer ?? sent.Kind;
     }
 
     [Test]

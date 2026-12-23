@@ -26,6 +26,19 @@ internal static class Canned
     public const string ExternalIdInUse = Write + "withdrawal_external-id-in-use.403";
     public const string Conflict = Write + "deposit_conflict.409";
 
+    // The refusals of CH10 R9, and the bookings they were taken for.
+    public const string UnknownNumber = "99-0001-0099999-000";
+    public const string ClosedNumber = "99-0001-0000045-001";
+    public const string NoSuchAccountToTheLook = "bookings/savingsaccounts_external-id_" + UnknownNumber + "_transactions_external-id_MB-aaaa643cd801c69f3bef2f7fa0579539.404";
+
+    /// <summary>The refusal of a write to an account that is not there, is closed, or is blocked in one of three ways.</summary>
+    public static string RefusedWrite(string command, string how) => how switch
+    {
+        "unknown-account" => $"bookings/POST_savingsaccounts_external-id_{UnknownNumber}_transactions_command={command}_{how}.404",
+        "closed" => $"bookings/POST_savingsaccounts_external-id_{ClosedNumber}_transactions_command={command}_{how}.400",
+        _ => $"{Write}{command}_{how}.403",
+    };
+
     private const string Look = "bookings/savingsaccounts_external-id_99-0001-0000002-000_transactions_external-id_";
     private const string Write = "bookings/POST_savingsaccounts_external-id_99-0001-0000002-000_transactions_command=";
 

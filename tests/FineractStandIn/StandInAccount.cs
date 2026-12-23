@@ -1,5 +1,14 @@
 namespace MyBank.FineractStandIn;
 
+/// <summary>What is blocked on an account: nothing, the debits, the credits, or both, as the commands of LG6 R72 have it.</summary>
+public enum AccountBlock
+{
+    None,
+    Debits,
+    Credits,
+    Both,
+}
+
 /// <summary>
 /// An account of the stand-in, with what a test asks of it (CH9 R32). Each method does what the rule of LG6 it names
 /// says Fineract does, and nothing else.
@@ -33,6 +42,9 @@ public sealed class StandInAccount
     public int DecimalPlaces { get; }
 
     public bool Closed { get; private set; }
+
+    /// <summary>What is blocked on the account (LG6 R72).</summary>
+    public AccountBlock Blocked { get; private set; }
 
     /// <summary>Every transaction, by id, one held back included.</summary>
     public IReadOnlyList<StandInTransaction> Transactions
@@ -147,7 +159,7 @@ public sealed class StandInAccount
         }
     }
 
-    /// <summary>Closes the account. Its history stays.</summary>
+    /// <summary>Closes the account. Its history stays, and it takes no booking any more (LG6 R71).</summary>
     public void Close()
     {
         lock (_bank.Gate)
@@ -155,6 +167,18 @@ public sealed class StandInAccount
             Closed = true;
         }
     }
+
+    /// <summary>Blocks the account for debits, for credits or for both, in place of any block it has (LG6 R72).</summary>
+    public void Block(AccountBlock block)
+    {
+        lock (_bank.Gate)
+        {
+            Blocked = block;
+        }
+    }
+
+    /// <summary>Takes the block off.</summary>
+    public void Unblock() => Block(AccountBlock.None);
 
     /// <summary>
     /// Books a transaction with the next id, on the business date, and its entry on the control account with the next

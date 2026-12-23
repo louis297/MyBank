@@ -119,6 +119,29 @@ internal sealed partial class FineractTestBackend : ITestBackend
 
         public Task<decimal> Balance() => Task.FromResult(account.Balance);
 
+        public Task Close()
+        {
+            account.Close();
+            return Task.CompletedTask;
+        }
+
+        public Task Block(BlockedBookings bookings)
+        {
+            account.Block(bookings switch
+            {
+                BlockedBookings.Debits => AccountBlock.Debits,
+                BlockedBookings.Credits => AccountBlock.Credits,
+                _ => AccountBlock.Both,
+            });
+            return Task.CompletedTask;
+        }
+
+        public Task Unblock()
+        {
+            account.Unblock();
+            return Task.CompletedTask;
+        }
+
         public Task DifferBy(decimal amount)
         {
             account.ShiftBalance(amount);

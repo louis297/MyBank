@@ -1,8 +1,9 @@
+using System.Text.Json;
 using MyBank.FineractStandIn.Tests.Support;
 
 namespace MyBank.FineractStandIn.Tests;
 
-/// <summary>CH4 R49: each row of the table "The stand-in's bookings", and the three hooks for a write.</summary>
+/// <summary>CH4 R49 and CH10 R9: each row of the table "The stand-in's bookings", and the three hooks for a write.</summary>
 public sealed class BookingTests
 {
     private const string One = "MB-00000000000000000000000000000001";
@@ -114,6 +115,42 @@ public sealed class BookingTests
         Assert.That(Caller.Codes(untyped.Body), Is.EqualTo(new[] { Invalid, "validation.msg.savingsaccount.transaction.paymentTypeId.cannot.be.blank" }));
         Assert.That(Caller.Codes(nowhere.Body)[0], Is.EqualTo(NotFound));
         Assert.That(bank.Account.Transactions, Is.Empty);
+    }
+
+    [TestCase(AccountBlock.Debits, "deposit", "blockDebit")]
+    [TestCase(AccountBlock.Credits, "withdrawal", "blockCredit")]
+    public async Task On_an_account_that_is_blocked_for_one_side_the_other_is_booked_and_its_read_shows_the_block(AccountBlock block, string command, string shown)
+    {
+        await using var bank = await Bank.Open();
+        bank.Account.Deposit(100m);
+        bank.Account.Block(block);
+
+        var (status, _) = await bank.Call.Write(command, "10.00", One);
+        var read = await bank.Call.Account(Bank.Number);
+        bank.Account.Unblock();
+        var after = await bank.Call.Account(Bank.Number);
+
+        Assert.That(status, Is.EqualTo(200));
+        Assert.That(Shown(read), Is.EqualTo(new[] { shown }));
+        Assert.That(Shown(after), Is.EqualTo(new[] { "none" }));
+
+        static IEnumerable<string> Shown(JsonElement account) => account.TryGetProperty("subStatus", out var subStatus)
+            ? subStatus.EnumerateObject().Where(member => member.Value.ValueKind == JsonValueKind.True).Select(member => member.Name)
+            : [];
+    }
+
+    [Test]
+    public async Task A_closed_account_is_read_as_closed_and_what_was_booked_on_it_is_still_read()
+    {
+        await using var bank = await Bank.Open();
+        bank.Account.Deposit(10m, externalId: One);
+        bank.Account.Close();
+
+        var status = (await bank.Call.Account(Bank.Number)).GetProperty("status");
+        var look = await bank.Call.Send(Look(One));
+
+        Assert.That((status.TryGetProperty("closed", out var closed) && closed.GetBoolean(), status.TryGetProperty("active", out var active) && active.GetBoolean()), Is.EqualTo((true, false)));
+        Assert.That(look.Status, Is.EqualTo(200));
     }
 
     [TestCase("10.005", 10.00)]

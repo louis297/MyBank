@@ -140,8 +140,8 @@ public sealed class HeldToTheCannedResponsesTests
         return (bank, account);
     }
 
-    private static Func<Caller, Task<(int, JsonElement)>> Write(string command, string amount, string externalId) =>
-        call => call.Write(command, amount, externalId);
+    private static Func<Caller, Task<(int, JsonElement)>> Write(string command, string amount, string externalId, string number = Corporate) =>
+        call => call.Write(command, amount, externalId, number);
 
     [Test]
     public async Task The_payment_types()
@@ -207,6 +207,69 @@ public sealed class HeldToTheCannedResponsesTests
         await AssertSame(
             bank, $"/savingsaccounts/external-id/99-0001-0000045-000/transactions/external-id/{Withdrawn}",
             $"bookings/savingsaccounts_external-id_99-0001-0000045-000_transactions_external-id_{Withdrawn}.404", 404, Codes);
+    }
+
+    // ---- What a backend refuses for ever, or for now (CH10 R9) ----
+
+    private const string Unknown = "99-0001-0099999-000";
+    private const string Closed = "99-0001-0000045-001";
+
+    private static readonly string[] Refused = ["httpStatusCode", .. Codes];
+
+    [TestCase("deposit")]
+    [TestCase("withdrawal")]
+    public async Task A_write_to_an_account_it_does_not_have(string command)
+    {
+        await using var bank = await Empty();
+        bank.BusinessDate = new DateOnly(2026, 12, 6);
+
+        await AssertSame(
+            bank, Write(command, "1.00", Unused, Unknown),
+            $"bookings/POST_savingsaccounts_external-id_{Unknown}_transactions_command={command}_unknown-account.404", 404, Refused);
+    }
+
+    [Test]
+    public async Task The_look_through_an_account_it_does_not_have()
+    {
+        await using var bank = await Empty();
+
+        await AssertSame(
+            bank, $"/savingsaccounts/external-id/{Unknown}/transactions/external-id/{Unused}",
+            $"bookings/savingsaccounts_external-id_{Unknown}_transactions_external-id_{Unused}.404", 404, Refused);
+    }
+
+    [TestCase("deposit")]
+    [TestCase("withdrawal")]
+    public async Task A_write_to_a_closed_account(string command)
+    {
+        await using var bank = await Empty();
+        bank.BusinessDate = new DateOnly(2026, 12, 6);
+        var account = bank.AddAccount(Closed, bank.AddProduct("SNZD", "NZD", 2, Deposits, id: 1));
+        account.Deposit(5m);
+        account.Close();
+
+        await AssertSame(
+            bank, Write(command, "1.00", Unused, Closed), $"bookings/POST_savingsaccounts_external-id_{Closed}_transactions_command={command}_closed.400", 400, Refused);
+
+        Assert.That(account.Transactions, Has.Count.EqualTo(1), "nothing was booked");
+    }
+
+    [TestCase(AccountBlock.Both, "deposit", "blocked")]
+    [TestCase(AccountBlock.Both, "withdrawal", "blocked")]
+    [TestCase(AccountBlock.Debits, "withdrawal", "debits-blocked")]
+    [TestCase(AccountBlock.Credits, "deposit", "credits-blocked")]
+    public async Task A_write_to_a_blocked_account(AccountBlock block, string command, string name)
+    {
+        var (bank, account) = await BeforeTheBookings();
+        await using var held = bank;
+        account.Block(block);
+
+        await AssertSame(bank, Write(command, "1.00", Unused), $"{CannedWrite}{command}_{name}.403", 403, Refused);
+        Assert.That(account.Transactions, Has.Count.EqualTo(1), "nothing was booked");
+
+        account.Unblock();
+        await AssertSame(bank, Write(command, "1.00", Unused), CannedWrite + command, 200, ["officeId", "clientId", "savingsId"]);
+        Assert.That(account.Transactions, Has.Count.EqualTo(2));
     }
 
     [Test]
