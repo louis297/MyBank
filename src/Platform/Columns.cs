@@ -71,6 +71,13 @@ public static class Columns
             .HasColumnType("date")
             .HasAnnotation(Annotation, BusinessDateKind);
 
+    /// <summary>A business date that may be absent, as a <c>date</c> column that may be null.</summary>
+    public static PropertyBuilder<BusinessDate?> AsBusinessDate(this PropertyBuilder<BusinessDate?> property) =>
+        property
+            .HasConversion(BusinessDateConverter)
+            .HasColumnType("date")
+            .HasAnnotation(Annotation, BusinessDateKind);
+
     /// <summary>An instant as a <c>datetimeoffset</c> column. Writing one whose offset is not zero fails.</summary>
     public static PropertyBuilder<DateTimeOffset> AsInstant(this PropertyBuilder<DateTimeOffset> property) =>
         property

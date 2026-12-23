@@ -40,6 +40,9 @@ public sealed class FeedRecord
 
     /// <summary>The system time of the feed's last backend balance check that agreed (CH3 R26). Null until one has.</summary>
     public DateTimeOffset? LastAgreedCheckAt { get; set; }
+
+    /// <summary>The first business date that has not ended for the feed (CH8 R11). Null until a check that agreed gave it one.</summary>
+    public BusinessDate? NextStatementDate { get; set; }
 }
 
 /// <summary>One row of <c>channels.StatementEntry</c>: one statement entry (CH2 R29), never changed.</summary>
@@ -128,6 +131,45 @@ public sealed class BackendBalanceCheckRecord
     }
 
     public DateTimeOffset CheckedAt { get; set; }
+
+    /// <summary>The business date that the backend gave before the run of the check read any activity (CH8 R13), or null when it gave none.</summary>
+    public BusinessDate? BusinessDate { get; set; }
+}
+
+/// <summary>One row of <c>channels.StatementDay</c>: one business date that has ended for one feed (CH8 R9), never changed.</summary>
+public sealed class StatementDayRecord
+{
+    private decimal _openingBalance;
+    private decimal _closingBalance;
+
+    public int FeedId { get; set; }
+
+    public BusinessDate StatementDate { get; set; }
+
+    public required string StatementId { get; set; }
+
+    /// <summary>The date's entries have sequence numbers above this one.</summary>
+    public long AfterSequenceNumber { get; set; }
+
+    /// <summary>The sequence number of the date's last entry, or the one above when it has none.</summary>
+    public long LastSequenceNumber { get; set; }
+
+    public required Currency Currency { get; set; }
+
+    public Money OpeningBalance
+    {
+        get => Money.Of(_openingBalance, Currency);
+        set => _openingBalance = Columns.AmountOf(value, Currency);
+    }
+
+    public Money ClosingBalance
+    {
+        get => Money.Of(_closingBalance, Currency);
+        set => _closingBalance = Columns.AmountOf(value, Currency);
+    }
+
+    /// <summary>The system time of the check that ended the date.</summary>
+    public DateTimeOffset EndedAt { get; set; }
 }
 
 /// <summary>One row of <c>channels.CorporateCustomer</c>: one corporate customer (CH3 R7), never changed.</summary>

@@ -6,8 +6,9 @@ namespace MyBank.Channels.Store;
 
 /// <summary>
 /// The context of the channel store (CH2 R10, CH3 R27, CH4 R29): the three tables of <c>0002_channel_store.sql</c>, with
-/// the columns that <c>0005_entry_payment_details.sql</c> adds, the two of <c>0003_corporate_customers.sql</c>, and
-/// that of <c>0009_credentials.sql</c> (CH7 R23), in the module schema <c>channels</c>, and no other. It is made through Platform, from <c>ConnectionStrings:Channels</c> (R6).
+/// the columns that <c>0005_entry_payment_details.sql</c> adds, the two of <c>0003_corporate_customers.sql</c>, that of
+/// <c>0009_credentials.sql</c> (CH7 R23), and that of <c>0010_statement_days.sql</c> with the two columns it adds (CH8 R20),
+/// in the module schema <c>channels</c>, and no other. It is made through Platform, from <c>ConnectionStrings:Channels</c> (R6).
 /// </summary>
 public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> options) : DbContext(options)
 {
@@ -18,6 +19,8 @@ public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> option
     public DbSet<StatementEntryRecord> StatementEntries => Set<StatementEntryRecord>();
 
     public DbSet<BackendBalanceCheckRecord> BackendBalanceChecks => Set<BackendBalanceCheckRecord>();
+
+    public DbSet<StatementDayRecord> StatementDays => Set<StatementDayRecord>();
 
     public DbSet<CorporateCustomerRecord> CorporateCustomers => Set<CorporateCustomerRecord>();
 
@@ -30,6 +33,7 @@ public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> option
         modelBuilder.Entity<FeedRecord>(Feed);
         modelBuilder.Entity<StatementEntryRecord>(StatementEntry);
         modelBuilder.Entity<BackendBalanceCheckRecord>(BackendBalanceCheck);
+        modelBuilder.Entity<StatementDayRecord>(StatementDay);
         modelBuilder.Entity<CorporateCustomerRecord>(CorporateCustomer);
         modelBuilder.Entity<CorporateCustomerAccountRecord>(CorporateCustomerAccount);
         modelBuilder.Entity<CredentialRecord>(Credential);
@@ -51,6 +55,7 @@ public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> option
         Text(feed.Property(row => row.StopItemBackend), 20);
         Text(feed.Property(row => row.StopItemId), 100);
         feed.Property(row => row.LastAgreedCheckAt).AsInstant();
+        feed.Property(row => row.NextStatementDate).AsBusinessDate();
     }
 
     private static void StatementEntry(EntityTypeBuilder<StatementEntryRecord> entry)
@@ -88,6 +93,19 @@ public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> option
         check.Amount("StatementBalance", "_statementBalance", nameof(BackendBalanceCheckRecord.Currency));
         check.Amount("BackendBalance", "_backendBalance", nameof(BackendBalanceCheckRecord.Currency));
         check.Property(row => row.CheckedAt).AsInstant();
+        check.Property(row => row.BusinessDate).AsBusinessDate();
+    }
+
+    private static void StatementDay(EntityTypeBuilder<StatementDayRecord> day)
+    {
+        day.ToTable("StatementDay", Schema);
+        day.HasKey(row => new { row.FeedId, row.StatementDate });
+        day.Property(row => row.StatementDate).AsBusinessDate();
+        Text(day.Property(row => row.StatementId), 35);
+        day.Property(row => row.Currency).AsCurrency();
+        day.Amount("OpeningBalance", "_openingBalance", nameof(StatementDayRecord.Currency));
+        day.Amount("ClosingBalance", "_closingBalance", nameof(StatementDayRecord.Currency));
+        day.Property(row => row.EndedAt).AsInstant();
     }
 
     private static void CorporateCustomer(EntityTypeBuilder<CorporateCustomerRecord> customer)
