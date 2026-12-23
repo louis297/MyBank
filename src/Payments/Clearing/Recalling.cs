@@ -183,21 +183,23 @@ public sealed class Recalling
         }
     }
 
-    /// <summary>Writes the outcome, which is the state of the return debit with its reason, and gives it once that has committed.</summary>
+    /// <summary>
+    /// Writes the outcome, which is the state of the return debit with its reason, and gives it once that has committed. When another
+    /// has ended the return debit, nothing is written, and it is "try again later" (CH11 R15).
+    /// </summary>
     private async Task<RecallOutcome> Write(
         ModuleContexts<PaymentsDbContext> contexts, string inwardPaymentId, BookingReference reference, RefusalReason? refusal, Answerer answerer, CancellationToken cancellationToken)
     {
-        var written = await contexts.Run(
-            async (context, token) =>
-            {
-                await context.EndReturnDebit(reference.Text, refusal, _time.GetUtcNow(), token);
-                await context.SaveChangesAsync(token);
-                return true;
-            },
-            cancellationToken);
-        if (written is not UseCaseOutcome<bool>.Done)
+        var written = await contexts.Run((context, token) => context.EndReturnDebit(reference.Text, refusal, _time.GetUtcNow(), token), cancellationToken);
+        if (written is not UseCaseOutcome<bool>.Done { Value: var isWritten })
         {
             _logger.LogWarning("The recall of the inward payment {InwardPaymentId} has no outcome yet: the store did not grant its locks three times.", inwardPaymentId);
+            return new RecallOutcome.TryAgainLater();
+        }
+
+        if (!isWritten)
+        {
+            _logger.LogEndedByAnother(reference.Text);
             return new RecallOutcome.TryAgainLater();
         }
 

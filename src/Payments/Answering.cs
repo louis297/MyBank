@@ -128,7 +128,8 @@ public sealed class Answering
     /// <summary>
     /// Writes the answer and the state in one transaction, and gives the answer once that has committed: rejected with the code
     /// of the refusal, or accepted when there is none. The key of the answer lets the database refuse a second one (R28). With
-    /// the answer of a return instruction goes the end of its return debit (CH6 R16, CH10 R11).
+    /// the answer of a return instruction goes the end of its return debit (CH6 R16, CH10 R11). When another has ended that one,
+    /// nothing is written, and there is no answer to give (CH11 R15).
     /// </summary>
     private async Task<PaymentAnswer?> Write(
         ModuleContexts<PaymentsDbContext> contexts, string paymentId, RefusalReason? refusal, string? returnDebit, Answerer answerer, CancellationToken cancellationToken)
@@ -138,22 +139,28 @@ public sealed class Answering
             async (context, token) =>
             {
                 var now = _time.GetUtcNow();
+                if (returnDebit is not null && !await context.EndReturnDebit(returnDebit, refusal, now, token))
+                {
+                    return false;
+                }
+
                 var written = StoreWords.RowOf(paymentId, answer, answerer, now);
                 context.Answers.Add(written);
                 var state = await context.States.SingleAsync(row => row.PaymentId == paymentId, token);
                 (state.State, state.Since) = (written.Answer, now);
-                if (returnDebit is not null)
-                {
-                    await context.EndReturnDebit(returnDebit, refusal, now, token);
-                }
-
                 await context.SaveChangesAsync(token);
-                return answer;
+                return true;
             },
             cancellationToken);
-        if (outcome is not UseCaseOutcome<PaymentAnswer>.Done)
+        if (outcome is not UseCaseOutcome<bool>.Done { Value: var isWritten })
         {
             _logger.LogWarning("The payment {PaymentId} has no answer yet: the store did not grant its locks three times.", paymentId);
+            return null;
+        }
+
+        if (!isWritten)
+        {
+            _logger.LogEndedByAnother(returnDebit!);
             return null;
         }
 
