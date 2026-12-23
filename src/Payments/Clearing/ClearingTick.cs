@@ -23,6 +23,7 @@ namespace MyBank.Payments.Clearing;
 public sealed class ClearingTick
 {
     public const string BookedCounter = "mybank.payments.clearing.bookings.booked";
+    public const string RefusedCounter = "mybank.payments.clearing.bookings.refused";
     public const string SettledCounter = "mybank.payments.clearing.windows.settled";
 
     /// <summary>The name of the clearing lock.</summary>

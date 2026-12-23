@@ -6,7 +6,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Payments.Tests;
 
-/// <summary>CH5 R13 and CH6 R14: which state may follow which.</summary>
+/// <summary>CH5 R13, CH6 R14 and CH10 R13: which state may follow which.</summary>
 public sealed class ClearingStatesTests
 {
     [Test]
@@ -20,6 +20,7 @@ public sealed class ClearingStatesTests
         Assert.That(Pairs<ClearingBookingState>(ClearingStates.MayFollow), Is.EquivalentTo(new[]
         {
             (ClearingBookingState.Waiting, ClearingBookingState.Settling), (ClearingBookingState.Settling, ClearingBookingState.Booked),
+            (ClearingBookingState.Settling, ClearingBookingState.Refused),
         }));
         Assert.That(Pairs<WindowState>(ClearingStates.MayFollow), Is.EquivalentTo(new[]
         {

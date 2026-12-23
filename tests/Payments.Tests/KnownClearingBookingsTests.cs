@@ -77,6 +77,4 @@ public sealed class KnownClearingBookingsTests : ClearingFixture
 
     private async Task<BookingReference> CreditOf(InwardPayment payment) =>
         BookingReference.Of((await InwardInStore(payment.Account)).Single().Bookings.Single().BookingReference);
-
-    private Task<IReadOnlyList<KnownBooking?>> Known(params BookingReference[] references) => new KnownBookings(Contexts).Of(references, CancellationToken.None);
 }

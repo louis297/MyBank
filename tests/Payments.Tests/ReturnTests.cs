@@ -158,7 +158,7 @@ public sealed class ReturnTests : ClearingFixture
         Assert.That((credit.Clearing.State, credit.Clearing.WindowNumber), Is.EqualTo(("booked", (int?)second)));
         var state = (await TheOne()).States.Single();
         Assert.That((state.State, state.WindowNumber, state.Since), Is.EqualTo(("returned", (int?)sentBy, Time.GetUtcNow())));
-        Assert.That(await Read(second), Is.EqualTo(new WindowReport(second, "settled", Operator, Now, Time.GetUtcNow(), Time.GetUtcNow(), 0, 1, 0)));
+        Assert.That(await Read(second), Is.EqualTo(new WindowReport(second, "settled", Operator, Now, Time.GetUtcNow(), Time.GetUtcNow(), 0, 1, 0, 0)));
         Assert.That(meter.Counted, Is.EqualTo(new[] { ("bookings.booked", 1L, "return"), ("windows.settled", 1L, (string?)null) }));
         Assert.That(host.Logs.Entries.Select(entry => entry.Message), Has.One.EqualTo($"Booked the credit that sends the payment {paymentId} back, in the settlement window {second}."));
 

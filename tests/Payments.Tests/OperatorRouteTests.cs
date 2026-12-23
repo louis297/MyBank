@@ -83,14 +83,26 @@ public sealed class OperatorRouteTests : GoingBackFixture
         Assert.That(again, Is.EqualTo(first));
 
         Assert.That(await _program.Get($"{Windows}/1"), Is.EqualTo((HttpStatusCode.OK,
-            """{"outcome":"found","windowNumber":1,"state":"requested","requestedBy":"ana","requestedDateTime":"2026-12-22T09:30:00Z","paymentsSent":0,"bookings":0,"bookingsNotBooked":0}""")));
+            """{"outcome":"found","windowNumber":1,"state":"requested","requestedBy":"ana","requestedDateTime":"2026-12-22T09:30:00Z","paymentsSent":0,"bookings":0,"bookingsNotBooked":0,"bookingsRefused":0}""")));
 
         await _program.Post(InwardPayments, Injection);
         await Take(Instruction());
         Time.Advance(TimeSpan.FromMilliseconds(6900));
         await StartClearing();
         Assert.That(await _program.Get($"{Windows}/1"), Is.EqualTo((HttpStatusCode.OK,
-            """{"outcome":"found","windowNumber":1,"state":"settled","requestedBy":"ana","requestedDateTime":"2026-12-22T09:30:00Z","cutOffDateTime":"2026-12-22T09:30:06Z","settledDateTime":"2026-12-22T09:30:06Z","paymentsSent":1,"bookings":1,"bookingsNotBooked":0}""")));
+            """{"outcome":"found","windowNumber":1,"state":"settled","requestedBy":"ana","requestedDateTime":"2026-12-22T09:30:00Z","cutOffDateTime":"2026-12-22T09:30:06Z","settledDateTime":"2026-12-22T09:30:06Z","paymentsSent":1,"bookings":1,"bookingsNotBooked":0,"bookingsRefused":0}""")));
+    }
+
+    [Test]
+    public async Task What_the_backend_refused_is_read_from_its_window_and_from_the_recall_of_it()
+    {
+        var inward = await Injected();
+        await _program.Post(Windows, """{ "requestId": "2026-12-23-window-1" }""");
+        Backend.Answer = new BookingAnswer.Refused(RefusalReason.AccountClosed);
+        await OneTick().Run(CancellationToken.None);
+
+        Assert.That((await _program.Get($"{Windows}/1")).Body, Does.Contain(""""state":"settled"""").And.EndsWith(""""bookings":1,"bookingsNotBooked":0,"bookingsRefused":1}""""));
+        Assert.That(await SayRecalled("c-1", inward.Id), Is.EqualTo((HttpStatusCode.OK, """{"outcome":"notArrived","state":"refused"}""")));
     }
 
     [Test]

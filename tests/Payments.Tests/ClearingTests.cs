@@ -77,7 +77,7 @@ public sealed class ClearingTests : ClearingFixture
         var host = await StartClearing();
 
         var at = Now + TimeSpan.FromSeconds(3);
-        Assert.That(await Read(number), Is.EqualTo(new WindowReport(number, "settled", Operator, Now, at, at, 1, 1, 0)));
+        Assert.That(await Read(number), Is.EqualTo(new WindowReport(number, "settled", Operator, Now, at, at, 1, 1, 0, 0)));
         var state = (await TheOne()).States.Single();
         Assert.That((state.State, state.WindowNumber, state.Since), Is.EqualTo(("sent", (int?)number, at)));
         var kept = (await InwardInStore(payment.Account)).Single();
@@ -124,7 +124,7 @@ public sealed class ClearingTests : ClearingFixture
 
         await StartClearing();
 
-        Assert.That(await Read(number), Is.EqualTo(new WindowReport(number, "settled", Operator, Now, Now, Now, 0, 0, 0)));
+        Assert.That(await Read(number), Is.EqualTo(new WindowReport(number, "settled", Operator, Now, Now, Now, 0, 0, 0, 0)));
     }
 
     [Test]
@@ -136,8 +136,8 @@ public sealed class ClearingTests : ClearingFixture
 
         await StartClearing();
 
-        Assert.That(await Read(first), Is.EqualTo(new WindowReport(first, "settled", Operator, Now, Now, Now, 1, 1, 0)));
-        Assert.That(await Read(second), Is.EqualTo(new WindowReport(second, "settled", Operator, Now, Now, Now, 0, 0, 0)));
+        Assert.That(await Read(first), Is.EqualTo(new WindowReport(first, "settled", Operator, Now, Now, Now, 1, 1, 0, 0)));
+        Assert.That(await Read(second), Is.EqualTo(new WindowReport(second, "settled", Operator, Now, Now, Now, 0, 0, 0, 0)));
     }
 
     [Test]
@@ -201,7 +201,7 @@ public sealed class ClearingTests : ClearingFixture
     }
 
     [Test]
-    public async Task A_credit_that_is_refused_is_a_fault_and_stays_as_it_was()
+    public async Task A_credit_that_is_refused_for_lack_of_money_is_a_fault_and_is_asked_for_again()
     {
         var payment = Inward();
         await Inject(NewRequest(), payment);
@@ -211,7 +211,11 @@ public sealed class ClearingTests : ClearingFixture
         var host = await StartClearing();
 
         Assert.That(await ClearingOf(payment), Is.EqualTo(("settling", (int?)number)));
+        Assert.That((await Read(number))!.State, Is.EqualTo("settling"));
         Assert.That(host.Logs.Entries.Count(entry => entry.Level == LogLevel.Error), Is.EqualTo(1));
+
+        await Tick(host);
+        Assert.That(CreditsAsked, Has.Count.EqualTo(2));
     }
 
     [Test]

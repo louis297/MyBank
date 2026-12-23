@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using MyBank.Backends.Port.Domain;
 using MyBank.Payments.Clearing;
 using MyBank.Payments.Tests.Support;
 using MyBank.Payments.Waiting;
@@ -76,6 +77,22 @@ public sealed class WaitingTests : GoingBackFixture
         Time.Advance(TimeSpan.FromMinutes(6));
 
         Assert.That(await Check(), Is.EqualTo((HealthStatus.Degraded, "instructions=0 recalls=0 clearingBookings=1 waitingSinceDateTime=2026-12-23T09:30:00Z")));
+    }
+
+    [Test]
+    public async Task A_credit_that_the_backend_refused_is_no_waiting_work()
+    {
+        await Injected();
+        await AskForWindow();
+        Backend.Answer = OutOfReach;
+        await OneTick().Run(CancellationToken.None);
+        Time.Advance(TimeSpan.FromMinutes(6));
+        Assert.That((await Check()).Status, Is.EqualTo(HealthStatus.Degraded));
+
+        Backend.Answer = new BookingAnswer.Refused(RefusalReason.AccountClosed);
+        await OneTick().Run(CancellationToken.None);
+
+        Assert.That(await Check(), Is.EqualTo((HealthStatus.Healthy, Nothing)));
     }
 
     [Test]

@@ -2,7 +2,7 @@ using System.Diagnostics.Metrics;
 
 namespace MyBank.Payments.Tests.Support;
 
-/// <summary>Listens to the two counters of clearing (CH5 R23), of one meter factory.</summary>
+/// <summary>Listens to the counters of clearing (CH5 R23, CH10 R15), of one meter factory.</summary>
 public sealed class ClearingMeter : IDisposable
 {
     private readonly MeterListener _listener = new();
@@ -19,7 +19,7 @@ public sealed class ClearingMeter : IDisposable
         };
         _listener.SetMeasurementEventCallback<long>((instrument, value, tags, _) =>
         {
-            var kind = tags.ToArray().SingleOrDefault(tag => tag.Key == "kind").Value as string;
+            var kind = tags.Length == 0 ? null : string.Join(' ', tags.ToArray().Select(tag => tag.Value));
             lock (_counted)
             {
                 _counted.Add((instrument.Name["mybank.payments.clearing.".Length..], value, kind));
@@ -28,7 +28,7 @@ public sealed class ClearingMeter : IDisposable
         _listener.Start();
     }
 
-    /// <summary>What was counted: the counter, by how much, and the kind of booking.</summary>
+    /// <summary>What was counted: the counter, by how much, and the kind of booking, with the reason of a refusal after it.</summary>
     public IReadOnlyList<(string Name, long Value, string? Kind)> Counted
     {
         get
