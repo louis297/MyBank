@@ -224,7 +224,7 @@ What these rules do not see:
 - **A statement with very many entries.** The document is made whole in memory (R27) and has no pages. An account with a hundred thousand entries on one date gives a document of tens of megabytes.
 - **How long an answer takes**, and that the three cases of R24 cannot be told apart by it: as for the feed (CH3, "What these rules do not see").
 - **Whether an ISO element is the right one.** That each path exists, and that the document is valid, is checked. Whether a reader's software finds a return of under a reference of the bank's own, or a kind under a code of the bank's own, is for review and for the first consumer that reads one.
-- **A text with half of a surrogate pair.** It would be a fault at every request for that date (R27). The frame and the operator frame read a body as JSON in UTF-8, which cannot carry one, so none is expected in the store.
+- **A text with half of a surrogate pair.** It would be a fault at every request for that date (R27). JSON can carry one, as an escape such as `\ud800`. The frame and the operator frame refuse a body that does (CH4 R9; CH2 R58), so none is expected in the store.
 - **A change of backend.** A statement day is a record of the channel store and stays as it is (ADR 0005 point 51). That the new backend's business date is not before the feed's next statement date is CO2's to see to: if it were, no date would end until it has caught up (R17).
 - **Whether anybody reads a statement.** Nothing records that a statement was asked for.
 

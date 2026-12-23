@@ -212,7 +212,7 @@ What these rules do not see:
 - **How long an answer takes.** The three cases of R17 make different reads. That a client cannot tell them apart by the time they take is not promised and not tested.
 - **A database that cannot be reached.** The read fails, and the request is answered `500`, `internalError`, by CH1 R22. That status says "may succeed later", which is true. The kind `unavailable` is first served by CH4.
 - **What a client does with a page.** That a consumer stores a page's entries and its cursor together, and never parses a cursor, is its own to keep. The reference consumer does, and no test can make another client do it.
-- **A wrong counterparty, reference or end-to-end id.** No entry has one yet.
+- **A wrong counterparty, reference or end-to-end id.** An entry has what the payments module says of its booking (CH4 R43 to R46). A wrong one is seen by nobody but the customer ([CH4](ch4-payment-instructions.md), "What these rules do not see").
 - **An entry id that is not 32 hexadecimal digits.** The cursor takes any id of ADR 0006 point 50, up to 35 characters, and the store has only ids of CH2 R30.
 - **A feed with more entries than a sequence number of eight bytes holds.** It is not expected in the life of the bank.
 - **The reference consumer over a long run.** In CH3 it lives for one test, or for one run of R35. What it would find over weeks, connected while a backend changes, is CO's and CX's to show.
@@ -228,7 +228,7 @@ In `Channels`, in the namespace `Domain`. They are given values and give values 
 | A place | A feed's id, a sequence number, and an entry id or none | The sequence number is 0 exactly when there is no entry id. It is not below 0. The entry id has the form of ADR 0006 point 50. |
 | Writing a cursor | A place | The text of R18. |
 | Reading a cursor | Text | A place, or "cannot be read" (R18). Reading what was written gives the place, and writing what was read gives the text. |
-| The page | The feed's serving limit and whether it is stopped; the place; the limit; the entry at the place, or none; the entries the store gave | A page with its entries, its place after, its statement balance and whether there is more; or stopped (R20 to R22). |
+| The page | The feed's serving limit; the place, and the statement balance there; the entries the store gave after it | A page with its entries, its place after, its statement balance and whether there is more (R20 and R21). That a feed is stopped (R22) is looked at by the use case, before it reads the entries. |
 
 The use cases that reach the database are not domain code: making a corporate customer, giving an account, and reading a page. Each is tested against a database (ADR 0001 point 15).
 

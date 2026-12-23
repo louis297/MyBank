@@ -286,7 +286,7 @@ What these rules do not see:
 - **A journal that is wrong in Fineract.** The adapter reads the journal and the balance, and intake compares their sums. An entry that Fineract never wrote, with a balance that leaves it out too, is seen by nobody. LG6 R42 says the two agree, for what was tried.
 - **An undo that LG6 R68 did not try.** Its check undid a withdrawal that had an interest posting after it, and the check of R67 undid a deposit, read without the details. An undo of an interest posting or of a tax by itself (LG6 R37) was not read through the journal with its details. An entry that came without `transactionDetails`, or with a type the table lacks, is an unreadable item (R19), and the feed stops: a safe failure.
 - **Whether Fineract writes a transaction's journal entries and its balance together.** R23 assumes nothing: where the balance is ahead of the journal for a moment, the check differs, the feed stops, and it starts again at the next run that agrees (CH2 R45). That alert would be a false one. None was seen.
-- **A position that fails for good.** R22 reads again from the start, which costs one call for every 200 entries. An account whose journal keeps changing below the position would be read again and again. Nothing known makes that happen.
+- **A position that fails for good.** R22 reads again from the start, which costs one call for every 200 entries, and one read for each deposit and withdrawal among them ([CH4](ch4-payment-instructions.md) R40). An account whose journal keeps changing below the position would be read again and again. Nothing known makes that happen.
 - **Many feeds.** A run with nothing new costs five reads for each feed, every tick: the account, the product, the journal, the account, the journal. At six feeds that is nothing. The adapter keeps nothing between calls on purpose (R5): Fineract's ids change when a legacy bank is rebuilt.
 - **An account whose currency the bank lacks, or a balance that `Money` refuses.** The call is unusable, the answer is unreachable at every tick, and the feed is only behind: `Warning` after `Warning`, and no alert. The legacy bank has no such account (LG2 R2 and R8).
 - **A deposit of zero.** Fineract books one when it rounds an amount to zero (LG6 R14), and writes a journal entry of `0.000000` for it: the canned journal of such an account has two. By R18 each is no item, and each has its place in the journal.
@@ -501,7 +501,7 @@ In `Hosts.Tests`, for both hosts. In each test of a problem the connection strin
 
 ### R7 to R11 The client
 
-- Every request the stand-in was sent, in every test of this project, is a `GET`, has the tenant header, the basic credential and `Accept: application/json`, and has no `Idempotency-Key`. The fixture asserts it when a test ends.
+- Every request the stand-in was sent, in every test of this project, is a `GET` or one of the two `POST` requests of a booking ([CH4](ch4-payment-instructions.md) R38 and R41), has the tenant header, the basic credential and `Accept: application/json`, and has no `Idempotency-Key`. The fixture asserts it when a test ends.
 - **An answer.** The canned business date is read as 2026-12-06.
 - **No answer.** The stand-in gives no response. When the test has moved the time on by 30 seconds, and not before, the call answers unreachable. Its reason names `GET` and the path. The stand-in was sent the request once.
 - A connection that is refused answers unreachable at once.
@@ -559,7 +559,7 @@ With the stand-in.
 
 With the stand-in.
 
-- **Quiet.** An account with three entries: the last page has the balance the stand-in holds. The stand-in was sent, in order: the account, the product, the journal with `offset=0`, the account, the journal with `offset=2` and `limit=2`.
+- **Quiet.** An account with three entries: the last page has the balance the stand-in holds. The stand-in was sent, in order: the account, the product, the journal with `offset=0`, the account, the journal with `offset=2` and `limit=2`, and then each of the three transactions ([CH4](ch4-payment-instructions.md) R40).
 - **The balance is `accountBalance`.** With a hold of 5.00 on an account of 21.00, the balance of the last page is `21.00`.
 - **A write between the page and the balance.** A hook books a deposit just before the second read of the account. The page has its entries, is not the last and has no balance. The next call gives the deposit and is the last, with the new balance.
 - **A write between the balance and the second look.** The same.
@@ -620,7 +620,7 @@ In `FineractStandIn.Tests`:
 - Each row of the table "The stand-in": what the stand-in holds and answers after the test asked for it.
 - **Paging** as LG6 R67 says: for a journal of five entries, each offset from 0 to 6 with the limits 1, 2 and 200 gives the entries of those places and a total of 5.
 - Without the tenant header: `400` in the framework's shape. With another password: `401` in the framework's shape.
-- `POST /savingsaccounts/external-id/99-0001-0000002-000/transactions?command=deposit` answers `404`: the stand-in of CH9 takes no write over HTTP.
+- `POST /savingsaccounts/external-id/99-0001-0000002-000?command=close` answers `404`, as every write does but the two of a booking, which [CH4](ch4-payment-instructions.md) R49 adds.
 - **The hooks** (R33), one test each: no response; a wait; a status and a body for the next request; a transaction held back has its ids, is not listed and not in the balance, and is listed at its place when it is let go; a function before a named request; a balance that does not add up; and the list of requests.
 - Two stand-ins in one test listen at two ports and share nothing.
 

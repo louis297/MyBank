@@ -311,7 +311,7 @@ A type that keeps a form refuses to be made out of it: a test cannot build a mov
 |---|---|---|
 | `OperatorRoute` | A method, a path, the fields of its body, and what answers it | The method is `GET` or `POST`. The path begins with `/operator/` |
 | `OperatorField` | A name, whether it must be there, and its JSON type | The name is a word in lowerCamelCase |
-| `OperatorAnswer` | A result, `invalidRequest` with a `detail`, or "try again later" | R58, R59 |
+| `OperatorAnswer` | A result, `invalidRequest` with a `detail`, "request id reused", or "try again later" | R58, R59, R61 |
 
 These are not domain code: they are in no `Domain` namespace, and domain code does not name them (SK4 R3). What `Platform` gives for a `DbContext`, for the mapping and for R9 is under R6 to R9.
 
