@@ -206,6 +206,7 @@ public sealed class InwardPaymentFormTests
         yield return Case("An amount below zero", "250.00", "-1.00", "'amount.amount'");
         yield return Case("An amount finer than its currency", "250.00", "10.505", "'amount.amount'");
         yield return Case("An amount with an exponent", "250.00", "1e2", "'amount.amount'");
+        yield return Case("An amount of 22 characters", "250.00", "10.5000000000000000000", "'amount.amount'");
         yield return Case("Half a yen", "\"250.00\", \"currency\": \"NZD\"", "\"1050.5\", \"currency\": \"JPY\"", "'amount.amount'");
         yield return Case("A payer with no account", ", \"account\": \"12-3456-0123456-000\"", "", "'payer.account'");
         yield return Case("A payer with a member more", "\"payer\": {", "\"payer\": { \"bank\": \"x\",", "'payer.bank'");
@@ -226,7 +227,7 @@ public sealed class InwardPaymentFormTests
 
         var problem = InwardPaymentForm.Problem(Fields(Sound.Replace(of, by, StringComparison.Ordinal)), out var request, out var payment);
 
-        Assert.That(problem, Does.Contain(field));
+        Assert.That(problem, Is.Not.Null.And.Contains(field));
         Assert.That((request, payment), Is.EqualTo(((RequestId?)null, (InwardPayment?)null)));
     }
 
