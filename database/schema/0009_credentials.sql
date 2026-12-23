@@ -24,4 +24,10 @@ CREATE TABLE channels.Credential
         OR (WithdrawnAt IS NOT NULL AND WithdrawnBy IS NOT NULL AND DATALENGTH(WithdrawnBy) > 0))
 );
 
+CREATE UNIQUE INDEX IX_Credential_Live
+    ON channels.Credential (CorporateCustomerId, Slot)
+    WHERE WithdrawnAt IS NULL;
+
 CREATE INDEX IX_Credential_CorporateCustomerId ON channels.Credential (CorporateCustomerId, IssuedAt);
+
+DENY DELETE ON channels.Credential TO channels_module;

@@ -13,13 +13,13 @@ public sealed class ChannelStoreScriptTests
     private const int UniqueKeyBroken = 2627;
 
     [Test]
-    public async Task The_carried_set_gives_the_five_tables()
+    public async Task The_carried_set_gives_the_six_tables()
     {
         var database = await TestRun.SharedDatabase();
 
         Assert.That(
             await Sql.Rows(database.Channels, "SELECT name FROM sys.tables WHERE schema_id = SCHEMA_ID(N'channels') ORDER BY name"),
-            Is.EqualTo(new[] { "BackendBalanceCheck", "CorporateCustomer", "CorporateCustomerAccount", "Feed", "StatementEntry" }));
+            Is.EqualTo(new[] { "BackendBalanceCheck", "CorporateCustomer", "CorporateCustomerAccount", "Credential", "Feed", "StatementEntry" }));
     }
 
     [Test]
