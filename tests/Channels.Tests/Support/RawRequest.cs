@@ -19,6 +19,25 @@ public static class RawRequest
         using var client = new TcpClient();
         await client.ConnectAsync(address.Host, address.Port);
         await using var stream = client.GetStream();
+        await stream.WriteAsync(Bytes(address, method, path, body, headers));
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        var text = await reader.ReadToEndAsync();
+        var status = int.Parse(text.Split(' ')[1], System.Globalization.CultureInfo.InvariantCulture);
+        return (status, text);
+    }
+
+    /// <summary>Sends the text after the headers, waits until the server has had time to read it, and resets the connection.</summary>
+    public static async Task BreakOff(Uri address, string method, string path, string body, params string[] headers)
+    {
+        using var client = new TcpClient();
+        await client.ConnectAsync(address.Host, address.Port);
+        await client.GetStream().WriteAsync(Bytes(address, method, path, body, headers));
+        await Task.Delay(200);
+        client.LingerState = new LingerOption(enable: true, seconds: 0);
+    }
+
+    private static byte[] Bytes(Uri address, string method, string path, string body, string[] headers)
+    {
         var request = new StringBuilder();
         request.Append($"{method} {path} HTTP/1.1\r\nHost: {address.Authority}\r\nConnection: close\r\n");
         foreach (var header in headers)
@@ -27,10 +46,6 @@ public static class RawRequest
         }
 
         request.Append("\r\n").Append(body);
-        await stream.WriteAsync(Encoding.ASCII.GetBytes(request.ToString()));
-        using var reader = new StreamReader(stream, Encoding.UTF8);
-        var text = await reader.ReadToEndAsync();
-        var status = int.Parse(text.Split(' ')[1], System.Globalization.CultureInfo.InvariantCulture);
-        return (status, text);
+        return Encoding.ASCII.GetBytes(request.ToString());
     }
 }

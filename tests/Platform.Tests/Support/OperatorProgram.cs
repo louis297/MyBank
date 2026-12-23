@@ -56,6 +56,9 @@ public sealed class OperatorProgram : IAsyncDisposable
 
     public int RoutesCalled => Volatile.Read(ref _calls);
 
+    /// <summary>Ends when GET /operator/test/slow-things, which never answers, has been called.</summary>
+    public Task AtWork { get; private init; } = Task.CompletedTask;
+
     public static async Task<OperatorProgram> Start(IReadOnlyDictionary<string, string?>? configuration = null)
     {
         // Another test may take a free port before this one binds it: then the program starts again on two others.
@@ -88,7 +91,17 @@ public sealed class OperatorProgram : IAsyncDisposable
         var logs = new CapturedLogs();
         builder.Logging.AddProvider(logs);
         builder.Services.AddRoutingCore();
-        builder.AddOperatorFrame(Routes(() => Interlocked.Increment(ref program!._calls)));
+        var atWork = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        builder.AddOperatorFrame(
+        [
+            .. Routes(() => Interlocked.Increment(ref program!._calls)),
+            new OperatorRoute("GET", "/operator/test/slow-things", [], async (_, token) =>
+            {
+                atWork.TrySetResult();
+                await Task.Delay(Timeout.Infinite, token);
+                return new OperatorAnswer.TryAgainLater();
+            }),
+        ]);
 
         var app = builder.Build();
         app.Use(async (context, next) =>
@@ -107,7 +120,7 @@ public sealed class OperatorProgram : IAsyncDisposable
             throw;
         }
 
-        program = new OperatorProgram(app, logs, new Uri($"http://127.0.0.1:{operatorPort}"), new Uri($"http://127.0.0.1:{otherPort}"));
+        program = new OperatorProgram(app, logs, new Uri($"http://127.0.0.1:{operatorPort}"), new Uri($"http://127.0.0.1:{otherPort}")) { AtWork = atWork.Task };
         return program;
     }
 
