@@ -35,6 +35,9 @@ public sealed class BankUnderTest : IAsyncDisposable
     /// <summary>The operationId of the return route.</summary>
     public const string SendReturnInstruction = "sendReturnInstruction";
 
+    /// <summary>The operationId of the statement route.</summary>
+    public const string GetStatement = "getStatement";
+
     /// <summary>The account of every payer.</summary>
     public const string PayerAccount = "12-3456-0123456-000";
 
@@ -64,7 +67,7 @@ public sealed class BankUnderTest : IAsyncDisposable
 
     public HostProcess Worker => _worker ?? throw new InvalidOperationException("bank-worker is stopped.");
 
-    /// <summary>The entry ids and the payment ids that the reference consumers of this bank hold.</summary>
+    /// <summary>The entry ids, the payment ids and the statement ids that the reference consumers of this bank hold.</summary>
     public RunIds Ids { get; } = new();
 
     /// <summary>
@@ -349,9 +352,10 @@ public sealed class BankUnderTest : IAsyncDisposable
         body.GetProperty("outcome").GetString() + (body.TryGetProperty("state", out var state) ? $" {state.GetString()}" : "");
 
     /// <summary>The operationId of a request of the reference consumer.</summary>
-    private static string OperationOf(HttpRequestMessage request) =>
-        request.Method != HttpMethod.Post ? ListEntries
-        : request.RequestUri!.OriginalString.EndsWith("/return-instructions", StringComparison.Ordinal) ? SendReturnInstruction
+    internal static string OperationOf(HttpRequestMessage request) =>
+        request.RequestUri!.OriginalString.Contains("/statements/", StringComparison.Ordinal) ? GetStatement
+        : request.Method != HttpMethod.Post ? ListEntries
+        : request.RequestUri.OriginalString.EndsWith("/return-instructions", StringComparison.Ordinal) ? SendReturnInstruction
         : SendPaymentInstruction;
 
     /// <summary>What both hosts are given.</summary>

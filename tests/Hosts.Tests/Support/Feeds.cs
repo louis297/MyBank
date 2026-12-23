@@ -69,6 +69,32 @@ internal static class Feeds
         }
     }
 
+    /// <summary>The dates of the statement days in the store, as text, once there are so many, or after 60 seconds.</summary>
+    public static async Task<IReadOnlyList<string>> StatementDates(TestDatabase database, int count)
+    {
+        await using var connection = new SqlConnection(database.Owner);
+        await connection.OpenAsync();
+        for (var n = 0; ; n++)
+        {
+            await using var command = new SqlCommand("SELECT CONVERT(char(10), StatementDate, 23) FROM channels.StatementDay ORDER BY FeedId, StatementDate", connection);
+            var dates = new List<string>();
+            await using (var reader = await command.ExecuteReaderAsync())
+            {
+                while (await reader.ReadAsync())
+                {
+                    dates.Add(reader.GetString(0));
+                }
+            }
+
+            if (dates.Count >= count || n == 300)
+            {
+                return dates;
+            }
+
+            await Task.Delay(200);
+        }
+    }
+
     private static async Task<IReadOnlyList<FeedRow>> Read(SqlConnection connection)
     {
         await using var command = new SqlCommand(

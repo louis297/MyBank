@@ -1,0 +1,2 @@
+# ISO 20022 publishes these files. They are kept byte for byte, line ends included (CH8 R30).
+*.xsd -text

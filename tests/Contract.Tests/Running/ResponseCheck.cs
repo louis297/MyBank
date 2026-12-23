@@ -7,11 +7,13 @@ namespace MyBank.Contract.Tests;
 /// <summary>
 /// The one check that every response of bank-api passes through before a contract test looks at it (CH1 R27). It
 /// reads the response by the description alone. The body of a result is valid, in the closed reading, under the schema
-/// that the description gives for the 200 of the operation that was called (CH3 R33).
+/// that the description gives for the 200 of the operation that was called (CH3 R33). A result that is a document is held
+/// to the form of one, to ISO's schema of its message, and to the paths that the description lists (CH8 R31).
 /// </summary>
 public sealed class ResponseCheck
 {
     private const string ResultMediaType = "application/json";
+    private const string DocumentMediaType = "application/xml";
     private const string ErrorMediaType = "application/problem+json";
 
     private readonly string? _landed;
@@ -68,33 +70,44 @@ public sealed class ResponseCheck
         }
 
         var media = response.Content.Headers.ContentType?.MediaType;
-        var body = await response.Content.ReadAsStringAsync();
         if (status == 200)
         {
-            if (media != ResultMediaType)
-            {
-                failures.Add($"a result as {media ?? "no media type"}, not {ResultMediaType}");
-            }
-
-            failures.AddRange(Result(operation, body));
+            failures.AddRange(await Result(response.Content, operation, media));
         }
         else if (status is >= 400 and <= 599)
         {
-            failures.AddRange(Error(response, status, media, body));
+            failures.AddRange(Error(response, status, media, await response.Content.ReadAsStringAsync()));
         }
 
         return failures;
     }
 
-    private IEnumerable<string> Result(string? operation, string body)
+    private async Task<IEnumerable<string>> Result(HttpContent content, string? operation, string? media)
     {
-        if (operation is null || _operations.FirstOrDefault(known => known.OperationId == operation)?.ResultSchema is not { } schema)
+        var called = operation is null ? null : _operations.FirstOrDefault(known => known.OperationId == operation);
+        var failures = new List<string>();
+        var expected = called?.ResultIsDocument == true ? DocumentMediaType : ResultMediaType;
+        if (media != expected)
         {
-            return [$"a result of {operation ?? "no operation"}, and the description has no operation with a result of that name"];
+            failures.Add($"a result as {media ?? "no media type"}, not {expected}");
         }
 
-        return _schemas.Validate(schema, body.Length == 0 ? "null" : body, closed: true)
-            .Select(error => $"the body is not valid under {schema} in the closed reading: {error}");
+        if (called?.ResultIsDocument == true)
+        {
+            failures.AddRange(DocumentForm.Faults(called, await content.ReadAsByteArrayAsync()).Select(fault => $"the body: {fault}"));
+        }
+        else if (called?.ResultSchema is { } schema)
+        {
+            var body = await content.ReadAsStringAsync();
+            failures.AddRange(_schemas.Validate(schema, body.Length == 0 ? "null" : body, closed: true)
+                .Select(error => $"the body is not valid under {schema} in the closed reading: {error}"));
+        }
+        else
+        {
+            failures.Add($"a result of {operation ?? "no operation"}, and the description has no operation with a result of that name");
+        }
+
+        return failures;
     }
 
     private IEnumerable<string> Error(HttpResponseMessage response, int status, string? media, string body)

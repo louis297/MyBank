@@ -1,5 +1,6 @@
 using MyBank.Channels.Feeds;
 using MyBank.Channels.Instructions;
+using MyBank.Channels.Statements;
 
 namespace MyBank.Channels;
 
@@ -19,5 +20,8 @@ public static class RouteTable
 
         // CH6 R2: a return instruction.
         ReturnRoute.SendReturnInstruction,
+
+        // CH8 R2: the end-of-day statement of a date.
+        StatementRoute.GetStatement,
     ];
 }

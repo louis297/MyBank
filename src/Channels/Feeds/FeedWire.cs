@@ -53,14 +53,14 @@ internal sealed record EntryBody(
         entry.ReturnReason);
 
     /// <summary>ISO 20022's codes of the credit and debit indicator (R5).</summary>
-    private static string DirectionWord(Direction direction) => direction switch
+    internal static string DirectionWord(Direction direction) => direction switch
     {
         Backends.Port.Domain.Direction.Credit => "CRDT",
         Backends.Port.Domain.Direction.Debit => "DBIT",
         _ => throw new InvalidOperationException($"The contract has no direction {direction}."),
     };
 
-    private static string KindWord(MovementKind kind) => kind switch
+    internal static string KindWord(MovementKind kind) => kind switch
     {
         MovementKind.Ordinary => "ordinary",
         MovementKind.Interest => "interest",

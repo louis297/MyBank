@@ -7,6 +7,7 @@ using MyBank.Channels.Feeds;
 using MyBank.Channels.Intake;
 using MyBank.Channels.Store;
 using MyBank.Payments;
+using MyBank.Primitives;
 using static MyBank.Channels.Tests.Support.StoreFixture;
 
 namespace MyBank.Channels.Tests.Support;
@@ -45,6 +46,12 @@ internal sealed class ServedFeed
 
     public FeedReading Reading { get; }
 
+    /// <summary>The business date that each run is given, or none (CH8 R12).</summary>
+    public BusinessDate? BusinessDate { get; set; }
+
+    /// <summary>What the runs of intake logged.</summary>
+    public ListLogger<IntakeRun> RunLog { get; } = new();
+
     /// <summary>A feed with no entry, given to the caller, or to a new corporate customer.</summary>
     public static async Task<ServedFeed> Empty(string connectionString, string currency = "NZD", string? caller = null)
     {
@@ -62,6 +69,23 @@ internal sealed class ServedFeed
         await feed.Run();
         return feed;
     }
+
+    /// <summary>
+    /// "The feed" of CH8's test list, before its first run: the same five amounts, booked on 2026-12-05, twice on the 6th
+    /// and twice on the 8th, with the business date 2026-12-08.
+    /// </summary>
+    public static async Task<ServedFeed> OfFourDates(string connectionString, string? caller = null)
+    {
+        var feed = await Empty(connectionString, caller: caller);
+        feed.Canned
+            .Credit("1", 100m, booked: December(5))
+            .Debit("2", 30m, booked: December(6)).Credit("3", 50m, booked: December(6))
+            .Debit("4", 20m, booked: December(8)).Credit("5", 25m, booked: December(8));
+        feed.BusinessDate = December(8);
+        return feed;
+    }
+
+    public static BusinessDate December(int day) => Primitives.BusinessDate.Of(2026, 12, day);
 
     /// <summary>
     /// The same five entries in the store with the serving limit at 3 and no stop: a run took in the fourth and the fifth,
@@ -83,7 +107,21 @@ internal sealed class ServedFeed
     public IKnownBookings? Bookings { get; set; }
 
     /// <summary>One run of intake over the feed.</summary>
-    public Task<RunEnd> Run() => IntakePageTests.Run(_connectionString, _backend, FeedId, time: Time, bookings: Bookings);
+    public Task<RunEnd> Run(Func<string>? statementIds = null) =>
+        IntakePageTests.Run(_connectionString, _backend, FeedId, time: Time, bookings: Bookings, businessDate: BusinessDate, log: RunLog, statementIds: statementIds);
+
+    /// <summary>One run with the business date, which is that of every run after it too.</summary>
+    public Task<RunEnd> RunOn(int december)
+    {
+        BusinessDate = December(december);
+        return Run();
+    }
+
+    /// <summary>The feed's row.</summary>
+    public Task<FeedRecord> Row() => FeedById(_connectionString, FeedId);
+
+    /// <summary>The feed's statement days, in the order of their dates.</summary>
+    public Task<IReadOnlyList<StatementDayRecord>> Days() => StatementDays(_connectionString, FeedId);
 
     public Task<ReadFeedOutcome> Read(string? cursor = null, int limit = FeedRoute.MaxLimit, string? caller = null, string? account = null) =>
         Reading.Read(caller ?? Caller, AccountNumber.Of(account ?? Account), cursor, limit, CancellationToken.None);

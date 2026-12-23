@@ -19,6 +19,7 @@ related:
   - docs/features/ch1-the-frame-of-the-outward-contract.md
   - docs/contracts/README.md
   - docs/adr/0007-operator-routes.md
+  - docs/features/ch8-the-end-of-day-statement-as-camt-053.md
 ---
 
 # Form of the outward contract
@@ -365,3 +366,14 @@ The [CH7 spec](../features/ch7-credentials-and-what-the-bank-reports.md) was acc
 - **Point 66.** An operator issues a credential, through an operator route, and is given its secret once. A corporate customer may have a second credential while the first is being replaced, and both are good until an operator withdraws the first. A credential does not expire. A withdrawal holds from the next request, since the bank reads its store for every request (CH7 R9, R12 and R15 to R18).
 - **"Alternatives considered": OAuth2 client credentials.** Widely known, and a token that is read on its way is soon worthless. It puts a token route on the contract whose request is a form, and whose result and error have other shapes and names than points 26, 39 and 46 allow. A token that ends by itself makes a request that was good a minute ago a `4xx`, against point 42. And the bank would be an issuer of tokens for one consumer. Rejected.
 - **"Alternatives considered": mutual TLS.** No secret travels. It would decide where TLS ends, which is CO1's, and would end the plain local run, which needs no trusted certificate (SK3 R19). Rejected. A second mechanism beside the first would be a compatible change.
+
+### 2026-12-23: the end-of-day statement
+
+The [CH8 spec](../features/ch8-the-end-of-day-statement-as-camt-053.md) was accepted.
+
+- **Points 26 and 33.** One result of the contract is not JSON. The end-of-day statement is an XML document, a `camt.053.001.08` message of ISO 20022, with the media type `application/xml` and the status `200`. The description names the message and lists the elements that the bank writes, and gives no schema of its own: ISO's schema is the schema. Every error is JSON, those of the statement's route among them, and so is the body of every request (CH8 R3 and R22).
+- **Points 43 and 44.** Two more kinds, from version `0.7.0`. `unknownStatement`, with the status `404`: the account has no statement of the date and will have none. `statementNotReady`, with the status `503`: the bank has not made the statement of the date yet, which passes by itself. `feedStopped` is also what a request gets for a statement that is not made, while the account's feed is stopped (CH8 R7 and R25).
+- **Point 47.** The mapping to camt.053 was used for the first time, and no field was found wrong. A kind is written as a bank transaction code of the bank's own, in the feed's words. A return of is a reference of the bank's own, beside the end-to-end id. An entry made from an undoing has ISO's reversal indicator, and an entry by which a payment came back or went back has not: it is a new movement of money, with a return reason (CH8 R4 and R6).
+- **Point 56.** Inside the document a balance has no sign. ISO's credit or debit indicator stands beside it: `CRDT` for zero or more, and `DBIT` below zero (CH8 R5).
+- **Point 67.** The contract tests hold every document to ISO's schema of its message, which `Testing` keeps as a file, and to the list of elements in the description: an element that holds a value and is not in the list fails the test (CH8 R29 to R31).
+- **"What is left open": the end-of-day statement.** `GET /v1/accounts/{accountNumber}/statements/{statementDate}`. A statement is made once the backend has ended its date and a backend balance check has agreed after that, and it never changes (CH8 R2, R14 and R28).

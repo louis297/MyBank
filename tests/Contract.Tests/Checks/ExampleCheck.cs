@@ -73,9 +73,18 @@ public static partial class ExampleCheck
             var sub = Path.Combine(folder, id);
             var relative = $"{examples}/{id}";
             var files = Directory.Exists(sub) ? Directory.GetFiles(sub).Select(Path.GetFileName).ToList() : [];
-            if (!files.Any(file => file!.EndsWith(".response.json", StringComparison.Ordinal)))
+            var responses = files.Where(file => file!.EndsWith(operation.ResultIsDocument ? ".response.xml" : ".response.json", StringComparison.Ordinal)).ToList();
+            if (responses.Count == 0)
             {
                 yield return new ContractFailure(relative, string.Empty, $"no response example of {operation.Place}");
+            }
+            else if (operation.ResultIsDocument)
+            {
+                var shown = responses.SelectMany(file => DocumentForm.Paths(File.ReadAllBytes(Path.Combine(sub, file!)))).ToHashSet();
+                foreach (var path in operation.ResultElements.Where(path => !shown.Contains(path)))
+                {
+                    yield return new ContractFailure(relative, string.Empty, $"no example has the element {path} of x-iso20022-elements");
+                }
             }
 
             if (operation.HasBody && !files.Any(file => file!.EndsWith(".request.json", StringComparison.Ordinal)))
@@ -163,7 +172,7 @@ public static partial class ExampleCheck
             var match = OperationName().Match(Path.GetFileName(file));
             if (!match.Success)
             {
-                yield return new ContractFailure(relative, string.Empty, "an example of an operation is named <case>.request.json or <case>.response.json");
+                yield return new ContractFailure(relative, string.Empty, "an example of an operation is named <case>.request.json, <case>.response.json, or <case>.response.xml for a document");
                 continue;
             }
 
@@ -177,6 +186,24 @@ public static partial class ExampleCheck
             if (request && !operation.HasBody)
             {
                 yield return new ContractFailure(relative, string.Empty, $"a request example of {operation.Place}, which has no request body");
+                continue;
+            }
+
+            var document = match.Groups["form"].Value == "xml";
+            if (!request && document != operation.ResultIsDocument)
+            {
+                var result = operation.ResultIsDocument ? "a document" : "JSON";
+                yield return new ContractFailure(relative, string.Empty, $"a response example of {operation.Place}, whose result is {result}");
+                continue;
+            }
+
+            if (document)
+            {
+                foreach (var fault in DocumentForm.Faults(operation, File.ReadAllBytes(file)))
+                {
+                    yield return new ContractFailure(relative, string.Empty, fault);
+                }
+
                 continue;
             }
 
@@ -228,6 +255,6 @@ public static partial class ExampleCheck
     [GeneratedRegex(@"^(?<kind>[A-Za-z0-9]+)(\.(?<status>[0-9]{3}))?\.json$")]
     private static partial Regex ErrorName();
 
-    [GeneratedRegex(@"^(?<case>[A-Za-z0-9_-]+)\.(?<what>request|response)\.json$")]
+    [GeneratedRegex(@"^(?<case>[A-Za-z0-9_-]+)\.((?<what>request)\.(?<form>json)|(?<what>response)\.(?<form>json|xml))$")]
     private static partial Regex OperationName();
 }

@@ -40,6 +40,8 @@ public sealed class MadeUpFeed
 
     public DateTimeOffset? LastAgreedCheckAt { get; set; }
 
+    public DateOnly? NextStatementDate { get; set; }
+
     public int Missing { get; set; }
 }
 

@@ -117,7 +117,7 @@ About four fifths of the kernel does not depend on a country: ledger, GL, produc
 | Direction | Fixed by |
 |---|---|
 | The statement feed and payment instructions are a JSON API whose field names and meanings come from ISO 20022 (camt, pain): entry, value date, end-to-end id, return reason code. They are not XML messages. A consumer that pulls every minute needs "the entries after a cursor" and "the balance as at that cursor"; an end-of-day camt.053 cannot give either. | ADR 0006 |
-| The end-of-day statement is also offered as a real camt.053 XML document. It is the last item of the CH roadmap. | CH8 |
+| The end-of-day statement is also offered as a real camt.053 XML document: one for each account and each business date that has ended, written from the channel store alone. It holds entries of the feed between two of its statement balances, and it never changes. | [CH8](features/ch8-the-end-of-day-statement-as-camt-053.md) |
 | Returning an inward payment has no ISO message between customer and bank (pacs.004 is interbank). It is the bank's own operation. | CH roadmap |
 | New Zealand file formats are edge adapters. | Later |
 | The contract is written first and versioned, and the same contract tests run against every backend. | ADR 0006 |

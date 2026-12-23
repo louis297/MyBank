@@ -14,7 +14,10 @@ public sealed record ContractRequest(
     IReadOnlyDictionary<string, string> Body,
     IServiceProvider Services);
 
-/// <summary>What a route of the outward contract gives back (CH3 R13): a result or an error. The frame writes either.</summary>
+/// <summary>
+/// What a route of the outward contract gives back (CH3 R13, CH8 R22): a result, a document or an error. The frame writes
+/// each.
+/// </summary>
 public abstract record ContractAnswer
 {
     private ContractAnswer()
@@ -23,6 +26,12 @@ public abstract record ContractAnswer
 
     /// <summary>A result, written with the status 200 as JSON (CH1 R23).</summary>
     public sealed record Result(object Body) : ContractAnswer;
+
+    /// <summary>
+    /// A result that is a document (CH8 R22): its media type and the bytes of its whole body, written with the status 200
+    /// as they are.
+    /// </summary>
+    public sealed record Document(string MediaType, ReadOnlyMemory<byte> Body) : ContractAnswer;
 
     /// <summary>An error (CH1 R18), with the status of its kind, and a detail or none.</summary>
     public sealed record Error(ErrorKind Kind, string? Detail = null) : ContractAnswer;

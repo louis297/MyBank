@@ -44,7 +44,8 @@ public enum RunEnd
 /// One run of intake over one feed (CH2 R33, R34 and R40). It opens one connection and takes the feed's application lock
 /// on it, without waiting. It asks the port for the account's activity after the feed's intake position, and the payments
 /// module for what it knows of the page's bookings (CH4 R43), with no transaction open, and takes each page in, in one transaction of its own on that connection, until the last page,
-/// whose transaction also makes the backend balance check. A run has no step that undoes anything. At its end, however it
+/// whose transaction also makes the backend balance check, and, when it agreed, ends the business dates before the
+/// backend's (CH8 R14). A run has no step that undoes anything. At its end, however it
 /// ended, it records how the feed stands (CH7 R29).
 /// </summary>
 public sealed class IntakeRun(
@@ -54,14 +55,20 @@ public sealed class IntakeRun(
     TimeProvider time,
     ILogger<IntakeRun> logger,
     FeedAlerts alerts,
-    Func<string>? newEntryId = null)
+    Func<string>? newEntryId = null,
+    Func<string>? newStatementId = null)
 {
     private readonly Func<string> _newEntryId = newEntryId ?? EntryIds.New;
+    private readonly Func<string> _newStatementId = newStatementId ?? EntryIds.New;
 
     /// <summary>The name of the application lock of a feed's runs (R33).</summary>
     public static string LockName(int feedId) => string.Create(CultureInfo.InvariantCulture, $"MyBank.Channels.Feed.{feedId}");
 
-    public async Task<RunEnd> Run(int feedId, CancellationToken cancellationToken)
+    /// <summary>
+    /// One run over the feed. The business date is what the backend gave before any run of the tick read activity, or null
+    /// when it gave none (CH8 R12): a run never asks for one itself, and ends no date without one.
+    /// </summary>
+    public async Task<RunEnd> Run(int feedId, BusinessDate? businessDate, CancellationToken cancellationToken)
     {
         await using var connection = await contexts.OpenConnection(cancellationToken);
         await using var held = await SessionLock.TryTake(connection, LockName(feedId), cancellationToken);
@@ -73,7 +80,7 @@ public sealed class IntakeRun(
         var locked = contexts.On(connection);
         try
         {
-            return await RunLocked(locked, feedId, cancellationToken);
+            return await RunLocked(locked, feedId, businessDate, cancellationToken);
         }
         finally
         {
@@ -102,7 +109,7 @@ public sealed class IntakeRun(
         }
     }
 
-    private async Task<RunEnd> RunLocked(ModuleContexts<ChannelsDbContext> held, int feedId, CancellationToken cancellationToken)
+    private async Task<RunEnd> RunLocked(ModuleContexts<ChannelsDbContext> held, int feedId, BusinessDate? businessDate, CancellationToken cancellationToken)
     {
         FeedRecord feed;
         await using (var context = held.Create())
@@ -161,7 +168,7 @@ public sealed class IntakeRun(
                         return RunEnd.PaymentsUnreachable;
                     }
 
-                    var end = Ended(await held.Run((context, token) => TakeIn(context, feedId, position, found.Page, known, token), cancellationToken), account);
+                    var end = Ended(await held.Run((context, token) => TakeIn(context, feedId, position, found.Page, known, businessDate, token), cancellationToken), account);
                     if (end != RunEnd.Done || found.Page.IsLast)
                     {
                         return end;
@@ -203,6 +210,13 @@ public sealed class IntakeRun(
     {
         if (outcome is UseCaseOutcome<Step>.Done done)
         {
+            if (done.Value.EndedDays is [var first, ..] days)
+            {
+                logger.LogInformation(
+                    "The business dates from {FirstDate} to {LastDate} have ended for {Account}: {Count} statement days.",
+                    first.Date, days[^1].Date, account.Text, days.Count);
+            }
+
             if (done.Value.Change is { } change)
             {
                 alerts.Raise(account, change);
@@ -252,7 +266,8 @@ public sealed class IntakeRun(
 
     /// <summary>The transaction of one page (R35).</summary>
     private async Task<Step> TakeIn(
-        ChannelsDbContext context, int feedId, IntakePosition? askedAfter, ActivityPage page, IReadOnlyDictionary<BookingReference, KnownBooking> known, CancellationToken cancellationToken)
+        ChannelsDbContext context, int feedId, IntakePosition? askedAfter, ActivityPage page, IReadOnlyDictionary<BookingReference, KnownBooking> known,
+        BusinessDate? businessDate, CancellationToken cancellationToken)
     {
         var feed = await LockedFeed(context, feedId, cancellationToken);
         if (!string.Equals(feed.IntakePosition, askedAfter?.Text, StringComparison.Ordinal))
@@ -285,16 +300,53 @@ public sealed class IntakeRun(
         feed.IntakePosition = page.Position?.Text ?? feed.IntakePosition;
         feed.LastSequenceNumber = taken.LastSequenceNumber;
         feed.LastStatementBalance = taken.LastBalance;
-        var change = page.IsLast ? Check(context, feed, page.Balance!, now) : null;
+        var change = page.IsLast ? Check(context, feed, page.Balance!, businessDate, now) : null;
         await context.SaveChangesAsync(cancellationToken);
-        return new Step(RunEnd.Done, change);
+
+        // Only a check that agreed leaves no stop. Most runs find that no date is due, and read nothing more.
+        return change is { After: null } && businessDate is { } open && (feed.NextStatementDate is not { } next || next < open)
+            ? new Step(RunEnd.Done, change, await EndDates(context, feed, open, now, cancellationToken))
+            : new Step(RunEnd.Done, change);
+    }
+
+    /// <summary>
+    /// Ends the feed's business dates before the backend's, in the transaction of a check that agreed (CH8 R14): writes a
+    /// statement day for each, and moves the next statement date on. The page's entries are in the store by now, and the
+    /// lock on the feed's row lets no other be appended. Gives back the days.
+    /// </summary>
+    private async Task<IReadOnlyList<StatementDay>> EndDates(
+        ChannelsDbContext context, FeedRecord feed, BusinessDate businessDate, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var last = await context.StatementDays.AsNoTracking()
+            .Where(day => day.FeedId == feed.FeedId)
+            .OrderByDescending(day => day.StatementDate)
+            .FirstOrDefaultAsync(cancellationToken);
+        var lastCut = last is null ? FeedCut.Start(feed.Currency) : new FeedCut(last.LastSequenceNumber, last.ClosingBalance);
+        var after = await context.StatementEntries.AsNoTracking()
+            .Where(entry => entry.FeedId == feed.FeedId && entry.SequenceNumber > lastCut.SequenceNumber)
+            .OrderBy(entry => entry.SequenceNumber)
+            .Select(entry => new { entry.SequenceNumber, entry.BookingDate, Balance = EF.Property<decimal>(entry, "_statementBalance") })
+            .ToListAsync(cancellationToken);
+
+        var ended = StatementDates.End(
+            feed.NextStatementDate,
+            businessDate,
+            lastCut,
+            after.ConvertAll(entry => new DatedEntry(entry.SequenceNumber, entry.BookingDate, Money.Of(entry.Balance, feed.Currency))),
+            _newStatementId,
+            now);
+        context.StatementDays.AddRange(ended.Days.Select(day => Record(feed, day)));
+        feed.NextStatementDate = ended.NextStatementDate;
+        await context.SaveChangesAsync(cancellationToken);
+        return ended.Days;
     }
 
     /// <summary>
     /// The backend balance check, in the transaction of the last page (R42 to R45). A check that agrees moves the serving
     /// limit, writes its time on the feed (CH3 R26) and starts the feed again. One that differs stops it. A balance in another currency is no comparison.
+    /// The row of either keeps the business date that the run was given (CH8 R13).
     /// </summary>
-    private static StopChange Check(ChannelsDbContext context, FeedRecord feed, Money backendBalance, DateTimeOffset now)
+    private static StopChange Check(ChannelsDbContext context, FeedRecord feed, Money backendBalance, BusinessDate? businessDate, DateTimeOffset now)
     {
         var result = BalanceCheck.Compare(feed.LastStatementBalance, backendBalance);
         if (result == CheckResult.OtherCurrency)
@@ -310,6 +362,7 @@ public sealed class IntakeRun(
             StatementBalance = feed.LastStatementBalance,
             BackendBalance = backendBalance,
             CheckedAt = now,
+            BusinessDate = businessDate,
         });
 
         if (result == CheckResult.Agreed)
@@ -341,8 +394,8 @@ public sealed class IntakeRun(
         return new StopChange(before, reason, item);
     }
 
-    /// <summary>What one transaction of the run gives back: how it ended, and what it did to the feed's stop.</summary>
-    private sealed record Step(RunEnd End, StopChange? Change = null);
+    /// <summary>What one transaction of the run gives back: how it ended, what it did to the feed's stop, and the business dates it ended.</summary>
+    private sealed record Step(RunEnd End, StopChange? Change = null, IReadOnlyList<StatementDay>? EndedDays = null);
 
     /// <summary>
     /// For every source reference the page names, the entry of the feed that carries it: with, for an entry made from
@@ -428,6 +481,19 @@ public sealed class IntakeRun(
             .ToListAsync(cancellationToken);
         return found.ToDictionary(entry => BookingReference.Of(entry.BookingReference!), entry => new ReturnedEntry(entry.EntryId, StoreWords.DirectionOf(entry.Direction)));
     }
+
+    private static StatementDayRecord Record(FeedRecord feed, StatementDay day) => new()
+    {
+        FeedId = feed.FeedId,
+        StatementDate = day.Date,
+        StatementId = day.StatementId,
+        AfterSequenceNumber = day.AfterSequenceNumber,
+        LastSequenceNumber = day.LastSequenceNumber,
+        Currency = feed.Currency,
+        OpeningBalance = day.OpeningBalance,
+        ClosingBalance = day.ClosingBalance,
+        EndedAt = day.EndedAt,
+    };
 
     private static StatementEntryRecord Record(int feedId, FeedRecord feed, NewEntry entry) => new()
     {

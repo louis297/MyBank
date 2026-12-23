@@ -8,25 +8,49 @@ public sealed class ErrorKindAndExampleTests
     private static readonly string File = ContractCopy.Description;
     private static readonly string Errors = $"{ContractCopy.Examples}/errors";
 
-    [Test]
-    public void The_real_description_has_the_nine_kinds_with_their_statuses_in_order()
-    {
-        var json = Description.Read(RepositoryRoot.Find(), ContractPaths.Description(1)).Json!;
+    /// <summary>The kinds of version 0.1.0, each with its statuses.</summary>
+    private static readonly string[] FirstKinds =
+    [
+        "invalidRequest 400,413,415",
+        "unknownCursor 400",
+        "unauthenticated 401",
+        "unknownAccount 404",
+        "unknownRoute 404,405",
+        "instructionIdReused 409",
+        "internalError 500",
+        "feedStopped 503",
+        "unavailable 503",
+    ];
 
-        Assert.That(
-            ErrorKinds.Of(json).Select(kind => $"{kind.Kind} {string.Join(",", kind.Statuses)}"),
-            Is.EqualTo(new[]
-            {
-                "invalidRequest 400,413,415",
-                "unknownCursor 400",
-                "unauthenticated 401",
-                "unknownAccount 404",
-                "unknownRoute 404,405",
-                "instructionIdReused 409",
-                "internalError 500",
-                "feedStopped 503",
-                "unavailable 503",
-            }));
+    [Test]
+    public void The_real_description_has_the_nine_kinds_of_the_first_version_with_their_statuses_in_order() =>
+        Assert.That(FirstKindsOf(Real()), Is.EqualTo(FirstKinds));
+
+    /// <summary>A later contract change may add a kind anywhere, and leaves the test above standing (CH8 R29).</summary>
+    [Test]
+    public void The_nine_kinds_are_found_among_others()
+    {
+        var json = Real();
+        var kinds = json["x-error-kinds"]!.AsObject();
+        kinds.Insert(kinds.IndexOf("unknownRoute") + 1, "somethingElse", new JsonArray(404));
+        kinds.Add("yetAnother", new JsonArray(503));
+
+        Assert.That(FirstKindsOf(json), Is.EqualTo(FirstKinds));
+    }
+
+    [Test]
+    public void The_nine_kinds_are_not_found_in_another_order_or_with_another_status()
+    {
+        var exchanged = Real();
+        var kinds = exchanged["x-error-kinds"]!.AsObject();
+        var first = kinds["invalidRequest"]!;
+        kinds.Remove("invalidRequest");
+        kinds.Insert(kinds.IndexOf("unknownCursor") + 1, "invalidRequest", first);
+        var narrowed = Real();
+        narrowed["x-error-kinds"]!["unknownRoute"] = new JsonArray(404);
+
+        Assert.That(FirstKindsOf(exchanged), Is.Not.EqualTo(FirstKinds));
+        Assert.That(FirstKindsOf(narrowed), Is.Not.EqualTo(FirstKinds));
     }
 
     [Test]
@@ -268,6 +292,14 @@ public sealed class ErrorKindAndExampleTests
 
         Assert.That(failures, Has.Count.EqualTo(2), string.Join("\n", failures));
     }
+
+    private static JsonObject Real() => Description.Read(RepositoryRoot.Find(), ContractPaths.Description(1)).Json!;
+
+    /// <summary>What the description has of the kinds of version 0.1.0, in its own order.</summary>
+    private static IEnumerable<string> FirstKindsOf(JsonObject json) =>
+        ErrorKinds.Of(json)
+            .Where(kind => FirstKinds.Any(first => first.Split(' ')[0] == kind.Kind))
+            .Select(kind => $"{kind.Kind} {string.Join(",", kind.Statuses)}");
 
     private static JsonArray KindValues(JsonObject json) =>
         json["components"]!["schemas"]!["Error"]!["properties"]!["kind"]!["x-extensible-enum"]!.AsArray();

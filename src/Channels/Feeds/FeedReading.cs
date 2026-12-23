@@ -97,7 +97,8 @@ public sealed class FeedReading(ModuleContexts<ChannelsDbContext> contexts, ILog
         return new ReadFeedOutcome.UnknownCursor();
     }
 
-    private static ServedEntry Served(StatementEntryRecord entry) => new(
+    /// <summary>What the bank gives out of an entry, on a page of the feed and in a statement (CH8 R6).</summary>
+    internal static ServedEntry Served(StatementEntryRecord entry) => new(
         entry.SequenceNumber,
         entry.EntryId,
         StoreWords.DirectionOf(entry.Direction),

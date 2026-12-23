@@ -2,17 +2,18 @@ openapi: 3.1.1
 info:
   title: MyBank outward contract
   summary: What a corporate customer's system can ask of the bank, and what it gets back.
-  version: 0.6.0
+  version: 0.7.0
   description: |
     This document describes major version 1 of the bank's outward contract. It is written by hand,
     before the code, and it is the bank's word: where the bank and this document disagree, the bank
     is wrong.
 
-    Version 0.6.0 has three routes: the statement feed of an account, the route that takes a
-    payment instruction, and the route that takes a return instruction. The rest of this text
-    says what every route shares: how the version is told, how a credential is presented, what
-    a result and an error are, and how values are written. The feed, payment instructions,
-    return instructions, and the payments that show in a feed each have a section of their own
+    Version 0.7.0 has four routes: the statement feed of an account, the route that takes a
+    payment instruction, the route that takes a return instruction, and the end-of-day
+    statement of an account for one business date. The rest of this text says what every route
+    shares: how the version is told, how a credential is presented, what a result and an error
+    are, and how values are written. The feed, payment instructions, return instructions, the
+    payments that show in a feed, and end-of-day statements each have a section of their own
     below.
 
     ## Versions
@@ -65,10 +66,11 @@ info:
 
     Every response that the bank writes is a result or an error.
 
-    - A **result** has the status `200`, the media type `application/json`, and the body that this
-      document gives for the route. It means that the bank did all of what the route is for, and
-      that the body is its whole answer. An answer about business is a result, also when the
-      answer is no.
+    - A **result** has the status `200`, and the media type and the body that this document
+      gives for the route. The media type is `application/json` for every route but one: an
+      end-of-day statement is an XML document, with the media type `application/xml`. A result
+      means that the bank did all of what the route is for, and that the body is its whole
+      answer. An answer about business is a result, also when the answer is no.
     - An **error** has a status from `400` to `599`, the media type `application/problem+json`,
       and the body of the schema `Error`. It carries nothing of a result. It does not say that
       nothing happened: the same request, sent again, leads to the one answer.
@@ -88,17 +90,20 @@ info:
     | `unauthenticated` | `401` | There is no credential, or the bank does not accept it: it never issued it, or it has withdrawn it. The cases look the same. |
     | `unknownAccount` | `404` | The account does not exist, or it is not one that the credential may use. The two cases look the same. |
     | `unknownRoute` | `404`, `405` | The path or the method is not in the contract. `405` when the path is, and the method is not. |
+    | `unknownStatement` | `404` | The account has no statement of the date, and will have none: the date is before the account's first statement. |
     | `instructionIdReused` | `409` | The instruction id was used before, with other content. The first instruction is untouched. |
     | `internalError` | `500` | A fault in the bank. |
-    | `feedStopped` | `503` | The bank cannot answer for this account now: it holds entries after the cursor that it will not give out yet. Other accounts are not affected. |
+    | `feedStopped` | `503` | The bank cannot answer for this account now: its feed and its books do not agree, and the request asks for what the bank will not give out yet. That is the entries after the cursor, or a statement that is not made. Other accounts are not affected. |
     | `unavailable` | `503` | The bank cannot answer now. |
+    | `statementNotReady` | `503` | The bank has not made the statement of the date yet: the date has not ended, or the bank has not checked the account's feed since it ended. |
 
     The credential is checked before anything else of a request. A request with no good credential
     gets `unauthenticated`, whatever else is wrong with it.
 
     ## What a client does
 
-    - It ignores a field or a header in a response that it does not know.
+    - It ignores a field or a header in a response that it does not know, and an element of
+      an end-of-day statement that it does not know.
     - With a value of an open enumeration that it does not know, it does what this document says
       for that field. With an error kind that it does not know, it goes by the status.
     - It relies on no order of fields and on no text of an error.
@@ -116,6 +121,8 @@ info:
       open one is written with `x-extensible-enum`, which lists the values it has now.
     - The other forms are the schemas `Id`, `BusinessDate`, `Instant`, `Text`, `Money`,
       `AccountNumber` and `Cursor`.
+    - These are the forms of a JSON body. An end-of-day statement is written as ISO 20022
+      writes its messages, and the section "End-of-day statements" says how.
 
     ## Where a field comes from
 
@@ -124,7 +131,9 @@ info:
     `bank` when it is the bank's own. A field from ISO 20022 names its elements in `x-iso20022`,
     each by ISO's name in words, with the message it is an element of unless it is a data type
     of every message. The messages are `camt.053.001.08` for a statement, `pain.001.001.09` for
-    an instruction and `pain.002.001.10` for the answer to one. An element of a statement is
+    an instruction and `pain.002.001.10` for the answer to one. An end-of-day statement is a
+    `camt.053.001.08` document itself, and holds each such element of an entry under its
+    own tag. An element of a statement is
     named by its path below the message's `Statement`, an element of an instruction by its path
     below `PaymentInformation`, and an element of an answer by its path below
     `OriginalPaymentInformationAndStatus`.
@@ -363,6 +372,113 @@ info:
     |---|---|
     | `MS02` | The client sent the payment back, with a return instruction. |
     | `FOCR` | The payer's bank asked for the payment, and the bank gave it back. |
+
+    ## End-of-day statements
+
+    A client reads the statement of one account for one business date with
+    `GET /v1/accounts/{accountNumber}/statements/{statementDate}`. The result is an XML
+    document: one `camt.053.001.08` message of ISO 20022, with one statement in it. It is the
+    one result of this contract that is not JSON. An error of this route is JSON, as every
+    error is.
+
+    **What a statement holds.**
+
+    - A statement is of one account and one business date. It holds entries of the account's
+      feed and nothing else: each is an entry that the feed gives, with the `entryId` it has
+      there, and they stand in the feed's order.
+    - It holds the entries that the bank booked on its date: those whose booking date is the
+      statement's date, whatever their value dates.
+    - One case differs. An entry that came into the feed only after the statement of its
+      booking date was made is in the statement of the first date that had not ended when it
+      came, with its own booking date. So a statement never holds an entry with a booking
+      date after its own date, and may hold one with an earlier booking date.
+    - An account's statements follow each other with no gap: there is one for every date from
+      the account's first statement on, a date with no entry included. Every entry of the
+      feed is in exactly one statement, once the date of that statement has ended.
+    - A statement has two balances. The opening balance is the statement balance of the feed
+      just before the statement's first entry, and the closing balance is the one just after
+      its last entry. The opening balance of a statement is the closing balance of the
+      statement of the date before. The closing balance is the opening balance, plus the
+      amounts of the statement's credit entries, less the amounts of its debit entries.
+    - The balances are booked balances: every entry that the bank had booked by the end of
+      the date counts, whatever its value date. An entry that is booked later with a value
+      date in the past changes no statement. It is in the statement of the date on which it
+      was booked.
+    - A statement never changes. Asked for again, it is the same statement: the same id, the
+      same moment of making, the same balances, and the same entries in the same order. The
+      white space between its elements is not promised.
+    - One document is the whole statement of the date. There are no pages.
+
+    **When there is a statement.**
+
+    - The bank makes the statement of a date once two things have happened: the date has
+      ended in the bank's books, and the bank has since compared the account's feed with its
+      books and found them equal. So a statement comes a little after its date has ended,
+      and no request of a client makes it come sooner.
+    - `statementNotReady`: the bank has not made the statement of the date yet. That is so
+      for the date that has not ended, and for every later date. The request succeeds once
+      the statement is made.
+    - `feedStopped`: the bank has not made the statement of the date, and cannot make it
+      now, because the account's feed and its books do not agree. Statements that were made
+      before are given as always. The request succeeds once the bank has put the cause
+      right. A request that would get `statementNotReady` gets `feedStopped` while this is
+      so.
+    - `unknownStatement`: the date is before the account's first statement. There is no
+      statement of that date, and there will be none.
+    - `unknownAccount`: as for the feed.
+    - `invalidRequest`: the account number or the date is outside its form, the date is no
+      date of the calendar, or the request has a query parameter.
+    - With any error the client has no part of a statement.
+
+    **How a statement is written.**
+
+    - The document is XML 1.0 in UTF-8, with an XML declaration. Its root is `Document`, in
+      the namespace `urn:iso:std:iso:20022:tech:xsd:camt.053.001.08`, and it is valid under
+      the schema that ISO 20022 publishes for that message. It has no document type
+      declaration, no comment and no processing instruction.
+    - The bank writes the elements of the table below and no other. It may write one more in
+      a later minor version, as it may add a field to a JSON result.
+    - A date is written `yyyy-MM-dd`. It is a date of the bank's books, with no time zone,
+      and nothing converts it. `CreDtTm` is a moment on the bank's clock, in UTC,
+      `yyyy-MM-ddTHH:mm:ssZ`, and it decides nothing.
+    - An amount is decimal text with the decimal places of its currency, and is never below
+      zero. Its currency is in the attribute `Ccy`. A balance has no sign: `CdtDbtInd` is
+      `CRDT` for a balance of zero or more, and `DBIT` for a balance below zero.
+    - A text is written as it was given, with the escapes that XML asks for.
+
+    The elements, by their paths below `Document/BkToCstmrStmt`. `Details` stands for
+    `Stmt/Ntry/NtryDtls/TxDtls`.
+
+    | Element | Holds |
+    |---|---|
+    | `GrpHdr/MsgId` | The bank's id for the statement: an id in the form of the schema `Id`, unique for ever. |
+    | `GrpHdr/CreDtTm` | The moment at which the bank made the statement. |
+    | `Stmt/Id` | The same id as `GrpHdr/MsgId`. |
+    | `Stmt/Acct/Id/Othr/Id` | The account number. |
+    | `Stmt/Acct/Ccy` | The account's currency. |
+    | `Stmt/Bal/Tp/CdOrPrtry/Cd` | There are two `Bal`: first the opening balance, with `OPBD`, then the closing balance, with `CLBD`. |
+    | `Stmt/Bal/Amt` | The balance, without its sign. |
+    | `Stmt/Bal/CdtDbtInd` | The sign of the balance. |
+    | `Stmt/Bal/Dt/Dt` | The statement's date, on both balances. No other element holds it. |
+    | `Stmt/Ntry/Amt` | `amount`. There is one `Ntry` for each entry, in the feed's order, and none when the statement has no entry. |
+    | `Stmt/Ntry/CdtDbtInd` | `direction`. |
+    | `Stmt/Ntry/RvslInd` | `true` on an entry by which the bank took an entry of its own back: one with a `returnOf` and no `returnReason`. Absent on every other entry. |
+    | `Stmt/Ntry/Sts/Cd` | Always `BOOK`. |
+    | `Stmt/Ntry/BookgDt/Dt` | `bookingDate`. |
+    | `Stmt/Ntry/ValDt/Dt` | `valueDate`. |
+    | `Stmt/Ntry/AcctSvcrRef` | `entryId`. |
+    | `Stmt/Ntry/BkTxCd/Prtry/Cd` | `kind`, in the feed's words. A code of the bank's own, and open as `kind` is. |
+    | `Details/Refs/EndToEndId` | `endToEndId`. |
+    | `Details/Refs/Prtry/Tp` | The word `returnOf`, on an entry that has a `returnOf`. |
+    | `Details/Refs/Prtry/Ref` | `returnOf`: the `entryId` of the earlier entry. |
+    | `Details/RltdPties/Dbtr/Pty/Nm` | The name of the `counterparty`, on a credit entry. |
+    | `Details/RltdPties/DbtrAcct/Id/Othr/Id` | The account of the `counterparty`, on a credit entry. |
+    | `Details/RltdPties/Cdtr/Pty/Nm` | The name of the `counterparty`, on a debit entry. |
+    | `Details/RltdPties/CdtrAcct/Id/Othr/Id` | The account of the `counterparty`, on a debit entry. |
+    | `Details/RmtInf/Ustrd` | `reference`. |
+    | `Details/RtrInf/Rsn/Cd` | `returnReason`. |
+
+    An entry has `NtryDtls` only when it has one of the fields that stand below it.
 security:
   - credential: []
 paths:
@@ -495,16 +611,88 @@ paths:
                 $ref: '#/components/schemas/PaymentAnswer'
         default:
           $ref: '#/components/responses/Error'
+  /v1/accounts/{accountNumber}/statements/{statementDate}:
+    get:
+      operationId: getStatement
+      description: |
+        The end-of-day statement of the account for one business date, as a
+        `camt.053.001.08` document of ISO 20022. The rules are in the section "End-of-day
+        statements" of this document's introduction.
+
+        The errors of its own are `unknownAccount`, `unknownStatement`, `statementNotReady`
+        and `feedStopped`. A value outside its form, a date that is no date of the calendar,
+        and a query parameter get `invalidRequest`.
+      parameters:
+        - name: accountNumber
+          in: path
+          required: true
+          description: The account whose statement is read. The credential must be allowed to use it.
+          schema:
+            $ref: '#/components/schemas/AccountNumber'
+        - name: statementDate
+          in: path
+          required: true
+          description: |
+            The business date whose statement is read, `yyyy-MM-dd`. A date of the bank's
+            books, with no time zone.
+          schema:
+            $ref: '#/components/schemas/BusinessDate'
+      responses:
+        '200':
+          description: |
+            The statement, as an XML document. It is valid under the schema that ISO 20022
+            publishes for the message that `x-iso20022-message` names, and its elements that
+            hold a value are those of `x-iso20022-elements`, each by its path below
+            `Document/BkToCstmrStmt`.
+          headers:
+            MyBank-Contract-Version:
+              $ref: '#/components/headers/ContractVersion'
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/xml:
+              x-iso20022-message: camt.053.001.08
+              x-iso20022-elements:
+                - GrpHdr/MsgId
+                - GrpHdr/CreDtTm
+                - Stmt/Id
+                - Stmt/Acct/Id/Othr/Id
+                - Stmt/Acct/Ccy
+                - Stmt/Bal/Tp/CdOrPrtry/Cd
+                - Stmt/Bal/Amt
+                - Stmt/Bal/CdtDbtInd
+                - Stmt/Bal/Dt/Dt
+                - Stmt/Ntry/Amt
+                - Stmt/Ntry/CdtDbtInd
+                - Stmt/Ntry/RvslInd
+                - Stmt/Ntry/Sts/Cd
+                - Stmt/Ntry/BookgDt/Dt
+                - Stmt/Ntry/ValDt/Dt
+                - Stmt/Ntry/AcctSvcrRef
+                - Stmt/Ntry/BkTxCd/Prtry/Cd
+                - Stmt/Ntry/NtryDtls/TxDtls/Refs/EndToEndId
+                - Stmt/Ntry/NtryDtls/TxDtls/Refs/Prtry/Tp
+                - Stmt/Ntry/NtryDtls/TxDtls/Refs/Prtry/Ref
+                - Stmt/Ntry/NtryDtls/TxDtls/RltdPties/Dbtr/Pty/Nm
+                - Stmt/Ntry/NtryDtls/TxDtls/RltdPties/DbtrAcct/Id/Othr/Id
+                - Stmt/Ntry/NtryDtls/TxDtls/RltdPties/Cdtr/Pty/Nm
+                - Stmt/Ntry/NtryDtls/TxDtls/RltdPties/CdtrAcct/Id/Othr/Id
+                - Stmt/Ntry/NtryDtls/TxDtls/RmtInf/Ustrd
+                - Stmt/Ntry/NtryDtls/TxDtls/RtrInf/Rsn/Cd
+        default:
+          $ref: '#/components/responses/Error'
 x-error-kinds:
   invalidRequest: [400, 413, 415]
   unknownCursor: [400]
   unauthenticated: [401]
   unknownAccount: [404]
   unknownRoute: [404, 405]
+  unknownStatement: [404]
   instructionIdReused: [409]
   internalError: [500]
   feedStopped: [503]
   unavailable: [503]
+  statementNotReady: [503]
 components:
   securitySchemes:
     credential:
@@ -584,10 +772,12 @@ components:
             - unauthenticated
             - unknownAccount
             - unknownRoute
+            - unknownStatement
             - instructionIdReused
             - internalError
             - feedStopped
             - unavailable
+            - statementNotReady
         title:
           description: A short text for the kind.
           x-origin: rfc9457

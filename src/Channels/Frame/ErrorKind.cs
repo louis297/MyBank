@@ -11,6 +11,8 @@ public sealed record ErrorKind
 
     public static readonly ErrorKind UnknownAccount = new("unknownAccount", 404, "No such account for this credential.");
 
+    public static readonly ErrorKind UnknownStatement = new("unknownStatement", 404, "The account has no statement of this date.");
+
     public static readonly ErrorKind UnknownRoute = new("unknownRoute", 404, "No such route in the contract.");
 
     public static readonly ErrorKind InstructionIdReused = new("instructionIdReused", 409, "The instruction id was used before, with other content.");
@@ -18,6 +20,8 @@ public sealed record ErrorKind
     public static readonly ErrorKind InternalError = new("internalError", 500, "A fault in the bank.");
 
     public static readonly ErrorKind FeedStopped = new("feedStopped", 503, "The bank cannot answer for this account now.");
+
+    public static readonly ErrorKind StatementNotReady = new("statementNotReady", 503, "The statement of this date is not made yet.");
 
     public static readonly ErrorKind Unavailable = new("unavailable", 503, "The bank cannot answer now.");
 

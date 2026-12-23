@@ -12,6 +12,7 @@ using MyBank.Channels.Feeds;
 using MyBank.Channels.Frame;
 using MyBank.Channels.Health;
 using MyBank.Channels.Intake;
+using MyBank.Channels.Statements;
 using MyBank.Channels.Store;
 using MyBank.Payments;
 using MyBank.Platform;
@@ -50,6 +51,7 @@ public static class ChannelsComposition
         services.AddSingleton<AccountGiving>();
         services.AddSingleton<AccountReading>();
         services.AddSingleton<FeedReading>();
+        services.AddSingleton<StatementReading>();
         services.AddHealthChecks().Add(new HealthCheckRegistration(
             FeedsHealthCheck.Name,
             provider => ActivatorUtilities.CreateInstance<FeedsHealthCheck>(provider),
@@ -74,7 +76,7 @@ public static class ChannelsComposition
     /// host has checked the settings (R50), registers the clock and the backend, and adds the payments module, which
     /// intake asks what it knows of a booking (CH4 R43).
     /// </summary>
-    public static IServiceCollection AddChannelsIntake(this IServiceCollection services, IConfiguration configuration, Func<IServiceProvider, IBackendActivity>? backend)
+    public static IServiceCollection AddChannelsIntake(this IServiceCollection services, IConfiguration configuration, Func<IServiceProvider, IntakeBackend>? backend)
     {
         services.AddMetrics();
         services.AddSingleton<FeedAlerts>();

@@ -88,12 +88,16 @@ internal sealed class ContractFrame(ICredentialCheck credentials, RouteMatcher r
                 await Writing.Result(context, result.Body);
                 break;
 
+            case ContractAnswer.Document document:
+                await Writing.Document(context, document.MediaType, document.Body);
+                break;
+
             case ContractAnswer.Error error:
                 await Writing.Error(context, error.Kind, traceId, error.Detail);
                 break;
 
             default:
-                throw new InvalidOperationException("A route gives back a result or an error.");
+                throw new InvalidOperationException("A route gives back a result, a document or an error.");
         }
     }
 

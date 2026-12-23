@@ -6,7 +6,7 @@ A demo core banking system, built in the open to practise three things:
 2. **Integration**: a long-lived channel layer that serves corporate customers a statement feed and accepts payment instructions, contract-first.
 3. **Data migration**: moving from a legacy core that someone else designed ([Apache Fineract](https://fineract.apache.org/)) to a new core, and cutting over while a connected consumer keeps working.
 
-> **Status: the channel layer (CH) is being built.** The solution skeleton and the legacy bank (LG) are done. The frame of the outward contract (CH1), the channel store, the backend port and intake (CH2), the reading side of the Fineract adapter (CH9), the statement feed (CH3), payment instructions (CH4) and simulated clearing (CH5) are built: an operator starts a feed for an account and gives the account to a corporate customer, `bank-worker` takes the account's activity in from Fineract, and the corporate customer's system pulls it, page by page, from `bank-api`, and sends it payment instructions. An accepted instruction is debited once in Fineract, and the debit comes back in the feed. Simulated clearing sends accepted payments on, brings in the money that an operator says other banks sent, and brings back a payment that an operator says was returned, each at a settlement window. Fineract, the legacy core, runs locally through the legacy tooling. The design is in [`docs/`](docs/README.md).
+> **Status: the channel layer (CH) is being built.** The solution skeleton and the legacy bank (LG) are done. The frame of the outward contract (CH1), the channel store, the backend port and intake (CH2), the reading side of the Fineract adapter (CH9), the statement feed (CH3), payment instructions (CH4), simulated clearing (CH5), the return of an inward payment and recalls (CH6), credentials (CH7) and the end-of-day statement (CH8) are built: an operator starts a feed for an account and gives the account to a corporate customer, `bank-worker` takes the account's activity in from Fineract, and the corporate customer's system pulls it, page by page, from `bank-api`, and sends it payment instructions. An accepted instruction is debited once in Fineract, and the debit comes back in the feed. Simulated clearing sends accepted payments on, brings in the money that an operator says other banks sent, and brings back a payment that an operator says was returned, each at a settlement window. When a business date has ended, its statement can be fetched as one camt.053 document. Fineract, the legacy core, runs locally through the legacy tooling. The design is in [`docs/`](docs/README.md).
 
 ## Build and test
 
@@ -24,6 +24,8 @@ dotnet test tests/Contract.Tests
 ```
 
 They start `bank-api` and `bank-worker` as processes, on a test database, with a Fineract stand-in in the test's own process as their backend. They set the bank up through operator routes, and pull every feed with the reference consumer, a client that keeps the contract's rules to the letter.
+
+Each end-of-day statement in the tests is held to the schema that ISO 20022 publishes for `camt.053.001.08`. The file is in [`tests/Testing/Iso20022/`](tests/Testing/Iso20022), unchanged. Only the tests read it: the bank writes its document by hand.
 
 CI runs `dotnet test` on every pull request and every push to `master` (`.github/workflows/ci.yml`, job `build-and-test`), against one test server that `tests/test-server/start.sh` starts for the run, and then `dotnet test` in `legacy/` for the legacy tooling. Changes reach `master` only through a pull request whose `build-and-test` run has passed.
 
@@ -50,7 +52,7 @@ CI sets none of the three variables.
 
 ### The reference consumer against a running bank
 
-One contract test pulls the feeds of a bank that is already running, such as the local run below, and holds them to the rules of the contract. It sends only `GET` requests. It runs when all three of these are set; otherwise it is reported as skipped, with a reason that names the variable that is missing:
+One contract test pulls the feeds of a bank that is already running, such as the local run below, asks for the end-of-day statement of each booking date in them, and holds both to the rules of the contract. It sends only `GET` requests. It runs when all three of these are set; otherwise it is reported as skipped, with a reason that names the variable that is missing:
 
 | Variable | Holds |
 |---|---|
@@ -64,7 +66,7 @@ export MYBANK_TEST_BANK_CREDENTIAL="$secret"   # the secret that the bank gave w
 dotnet test tests/Contract.Tests --filter FullyQualifiedName~RunningBankTests --logger "console;verbosity=detailed"
 ```
 
-It writes one line for each account: how many pages and entries, the last statement balance, and when the bank last checked the feed. CI sets none of the three.
+It writes one line for each account: how many pages and entries, the last statement balance, when the bank last checked the feed, how many end-of-day statements it read, and for how many dates there is none yet. CI sets none of the three.
 
 ### The test server
 
@@ -159,6 +161,22 @@ curl -i -H "Authorization: Bearer $secret" "http://localhost:14410/v1/accounts/9
 ```
 
 A page holds `entries`, at most `limit` of them and never more than 100; `cursor`, to send with the next request as `?cursor=`; `hasMore`; `statementBalance`, the balance as at the cursor; and `checkedDateTime`, when the bank last compared the feed with its backend and found them equal. At the end of the feed a page is empty and has the same cursor. The feed is served from the bank's own store, so it goes on while the backend is stopped. An account that the credential may not use, or that has no feed, answers `404` `unknownAccount`, and does not say which. A stopped feed gives the entries it had, and `503` `feedStopped` at its end.
+
+**End-of-day statements.** `GET /v1/accounts/{accountNumber}/statements/{statementDate}` gives the statement of an account for one business date, as one XML document: ISO 20022's `camt.053.001.08`.
+
+```sh
+curl -i -H "Authorization: Bearer $secret" "http://localhost:14410/v1/accounts/99-0001-0000002-000/statements/2026-12-05"
+```
+
+A statement holds the feed's entries that were booked on its date, in the feed's order and each with its `entryId`, and the balances before and after them. A date with no entry has a statement too, with two equal balances. An entry that the bank took in after a date had ended is in a later statement, with its own booking date.
+
+A statement is there once the backend's business date is past the date, and `bank-worker` has taken in what the account did until then and found the balances equal: within two minutes in the local run. It never changes after that, and is served from the bank's own store, so it is given while the backend is stopped. The first check of a new feed makes the statements of every date since the account's first entry. For a date with no statement there are three answers:
+
+| Answer | When |
+|---|---|
+| `503` `statementNotReady` | The date has not ended yet, or the bank has not checked the feed since it did. Ask again later. |
+| `503` `feedStopped` | The same, and the feed is stopped. The statements that were made are still given. |
+| `404` `unknownStatement` | The date is before the first statement of the feed. |
 
 **Payment instructions.** `POST /v1/accounts/{accountNumber}/payment-instructions` takes one instruction to pay out of the account. The four steps above are all it needs, and a backend. The client draws the `instructionId` itself, 1 to 35 letters, digits and hyphens, a new one for each payment. The `reference` may be left out:
 

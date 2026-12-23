@@ -324,9 +324,9 @@ public class IntakeRunTests
     }
 
     internal static Task<RunEnd> Run(
-        string connectionString, CannedBackend backend, int feedId, ILogger<IntakeRun>? log = null, TimeProvider? time = null, CancellationToken cancellationToken = default, FeedAlerts? alerts = null) =>
+        string connectionString, CannedBackend backend, int feedId, ILogger<IntakeRun>? log = null, TimeProvider? time = null, CancellationToken cancellationToken = default, FeedAlerts? alerts = null, BusinessDate? businessDate = null) =>
         new IntakeRun(Contexts(connectionString), backend, new NoBookings(), time ?? new FakeTimeProvider(Now), log ?? new ListLogger<IntakeRun>(), alerts ?? Alerts.Quiet())
-            .Run(feedId, cancellationToken);
+            .Run(feedId, businessDate, cancellationToken);
 
     private static async Task AssertUnchanged(string connectionString, int feedId)
     {

@@ -13,8 +13,8 @@ public static partial class Responses
     /// <summary>The error kinds of the description.</summary>
     private static readonly string[] Kinds =
     [
-        "invalidRequest", "unknownCursor", "unauthenticated", "unknownAccount", "unknownRoute",
-        "instructionIdReused", "internalError", "feedStopped", "unavailable",
+        "invalidRequest", "unknownCursor", "unauthenticated", "unknownAccount", "unknownStatement", "unknownRoute",
+        "instructionIdReused", "internalError", "feedStopped", "statementNotReady", "unavailable",
     ];
 
     /// <summary>The response carries both headers of R17.</summary>

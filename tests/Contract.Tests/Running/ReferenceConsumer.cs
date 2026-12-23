@@ -13,11 +13,12 @@ public sealed class PageRefusedException(string message) : Exception(message);
 /// <summary>The reference consumer does not take an answer: the bank broke a rule of a payment instruction (CH4 R53). It fails the test.</summary>
 public sealed class AnswerRefusedException(string message) : Exception(message);
 
-/// <summary>The entry ids and the payment ids that the reference consumers of one run hold, for all accounts of one bank.</summary>
+/// <summary>The entry ids, the payment ids and the statement ids that the reference consumers of one run hold, for all accounts of one bank.</summary>
 public sealed class RunIds
 {
     private readonly ConcurrentDictionary<string, string> _accounts = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, (string Account, string InstructionId)> _payments = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, (string Account, string Date)> _statements = new(StringComparer.Ordinal);
 
     /// <summary>The account whose consumer holds the id, or null.</summary>
     public string? HolderOf(string entryId) => _accounts.GetValueOrDefault(entryId);
@@ -27,6 +28,10 @@ public sealed class RunIds
     /// <summary>Holds the payment id for an instruction. Gives back the instruction it is held for: this one, or another.</summary>
     public (string Account, string InstructionId) HoldPayment(string paymentId, string account, string instructionId) =>
         _payments.GetOrAdd(paymentId, (account, instructionId));
+
+    /// <summary>Holds the statement id for a date of an account. Gives back what it is held for: this, or another.</summary>
+    public (string Account, string Date) HoldStatement(string statementId, string account, string date) =>
+        _statements.GetOrAdd(statementId, (account, date));
 }
 
 /// <summary>The other side of a payment, as an entry gives it.</summary>
@@ -135,7 +140,8 @@ public sealed record Pulled(HttpStatusCode? Status, string? Kind, ConsumerPage? 
 /// also sends the payment instructions and the return instructions of its account (CH4 R53, CH6 R38). One that is told that
 /// it only reads knows none of them, and holds an entry to the rules that need no instruction (CH4 R54, CH6 R40). It knows an
 /// inward payment, a payment that came back, and an inward payment that went back (CH5 R36, CH6 R39). It presents one
-/// secret with every request, and may be given another while it lives (CH7 R38).
+/// secret with every request, and may be given another while it lives (CH7 R38). It also reads the end-of-day statements of
+/// its account, and holds each to the entries and the balances that it pulled (CH8 R32).
 /// </summary>
 public sealed class ReferenceConsumer(
     Func<HttpRequestMessage, Task<HttpResponseMessage>> bank, string account, string secret, RunIds ids, bool onlyReads = false)
@@ -147,6 +153,12 @@ public sealed class ReferenceConsumer(
     private readonly Dictionary<string, (ConsumerSending Instruction, ConsumerAnswer? Answer)> _instructions = new(StringComparer.Ordinal);
 
     private readonly List<ConsumerEntry> _entries = [];
+
+    /// <summary>
+    /// The statements it holds, by their dates, each with how many of the feed's entries come before its end. That is not
+    /// known of a statement with no entry, when the one before it is not held.
+    /// </summary>
+    private readonly Dictionary<string, (ConsumerStatement Statement, int? End)> _statements = new(StringComparer.Ordinal);
 
     /// <summary>Every place it was at, the start first. The last is the one it is at.</summary>
     private readonly List<Place> _places = [new(Cursor: null, Index: 0, Balance: null)];
@@ -201,7 +213,7 @@ public sealed class ReferenceConsumer(
         using var request = new HttpRequestMessage(HttpMethod.Post, $"/v1/accounts/{Account}/{instruction.Route}");
         request.Content = new ByteArrayContent(body ?? instruction.Body());
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-        var (status, text, json) = await Exchange(request);
+        var (status, _, text, json) = await Exchange(request);
         using (json)
         {
             var kind = status == HttpStatusCode.OK || json is null ? null : Text(json.RootElement, "kind");
@@ -409,6 +421,128 @@ public sealed class ReferenceConsumer(
         return pulled;
     }
 
+    /// <summary>The statement that it holds of a date, or null.</summary>
+    public ConsumerStatement? StatementOf(string date) => _statements.GetValueOrDefault(date).Statement;
+
+    /// <summary>
+    /// Asks for the statement of its account for a date, written yyyy-MM-dd (CH8 R32). With a statement it stores it under
+    /// the date, or holds it against the one it has. With an error or a failure it stores nothing.
+    /// </summary>
+    public async Task<Stated> AskStatement(string date)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/v1/accounts/{Account}/statements/{date}");
+        var (status, body, text, json) = await Exchange(request);
+        using (json)
+        {
+            if (status != HttpStatusCode.OK || ConsumerStatement.Read(body, reason => NoStatement(date, reason)) is not { } statement)
+            {
+                return new Stated(status, json is null ? null : Text(json.RootElement, "kind"), null, body, text);
+            }
+
+            if (_statements.TryGetValue(date, out var held))
+            {
+                return statement.SaysTheSameAs(held.Statement)
+                    ? new Stated(status, null, statement, body, text)
+                    : throw NoStatement(date, $"asked again, it got {text}, and {held.Statement} before");
+            }
+
+            var end = CheckStatement(date, statement);
+            if (ids.HoldStatement(statement.StatementId, Account, date) is var holder && holder != (Account, date))
+            {
+                throw NoStatement(date, $"the statement id {statement.StatementId} is held for {holder.Date} of {holder.Account}");
+            }
+
+            _statements.Add(date, (statement, end));
+            return new Stated(status, null, statement, body, text);
+        }
+    }
+
+    /// <summary>
+    /// Holds a statement to what was pulled of the feed and to the statement of the date before, when that is held (CH8 R32).
+    /// Gives back how many of the feed's entries come before its end, when that is known.
+    /// </summary>
+    private int? CheckStatement(string date, ConsumerStatement statement)
+    {
+        var currency = _currency ?? statement.Currency;
+        string[] currencies = [statement.Currency, statement.Opening.Currency, statement.Closing.Currency, .. statement.Entries.Select(stated => stated.Entry.Currency)];
+        if (currencies.FirstOrDefault(one => one != currency) is { } other)
+        {
+            throw NoStatement(date, $"an amount in {other}, and the feed is in {currency}");
+        }
+
+        (ConsumerStatement Statement, int? End)? before = _statements.TryGetValue(DayBefore(date), out var held) ? held : null;
+        if (before is { } previous && previous.Statement.Closing.Signed != statement.Opening.Signed)
+        {
+            throw NoStatement(date, $"an opening balance of {statement.Opening}, and the date before closed with {previous.Statement.Closing}");
+        }
+
+        var expected = statement.Opening.Signed + statement.Entries.Sum(stated => stated.Entry.Signed);
+        var end = before?.End;
+        foreach (var stated in statement.Entries)
+        {
+            end = CheckStated(date, stated, end) + 1;
+        }
+
+        if (statement.Closing.Signed != expected)
+        {
+            throw NoStatement(date, $"a closing balance of {statement.Closing}, and the opening balance with the entries is {expected}");
+        }
+
+        if (end is { } count && BalanceAfter(count) is { } balance && balance != statement.Closing.Signed)
+        {
+            throw NoStatement(date, $"a closing balance of {statement.Closing}, and the feed's balance there is {balance}");
+        }
+
+        return end;
+    }
+
+    /// <summary>
+    /// An entry of a statement is one that is held, says the same, and is the next of the feed after the one before it, when
+    /// that is known. Gives back its place in the feed.
+    /// </summary>
+    private int CheckStated(string date, ConsumerStatedEntry stated, int? next)
+    {
+        var entry = stated.Entry;
+        var at = _entries.FindIndex(one => one.EntryId == entry.EntryId);
+        if (at < 0)
+        {
+            throw NoStatement(date, $"the entry {entry.EntryId}, which is not held");
+        }
+
+        if (_entries[at] != entry)
+        {
+            throw NoStatement(date, $"the entry {entry}, and the feed gave {_entries[at]}");
+        }
+
+        if (next is { } place && at != place)
+        {
+            throw NoStatement(date, $"the entry {entry.EntryId}, and the next of the feed is {(place < _entries.Count ? _entries[place].EntryId : "not held")}");
+        }
+
+        if (string.CompareOrdinal(entry.BookingDate, date) > 0)
+        {
+            throw NoStatement(date, $"the entry {entry.EntryId}, which is booked on {entry.BookingDate}");
+        }
+
+        // An entry by which the bank took one of its own back returns something, and has no return reason.
+        if (stated.IsReversal != entry is { ReturnOf: not null, ReturnReason: null })
+        {
+            throw NoStatement(date, $"the entry {entry} {(stated.IsReversal ? "has" : "lacks")} the reversal indicator");
+        }
+
+        return at;
+    }
+
+    /// <summary>The feed's statement balance after so many entries, worked out from a page, or null before the first page.</summary>
+    private decimal? BalanceAfter(int count) => _places.FirstOrDefault(place => place.Balance is not null) is { } known
+        ? known.Balance - _entries.Take(known.Index).Sum(entry => entry.Signed) + _entries.Take(count).Sum(entry => entry.Signed)
+        : null;
+
+    private static string DayBefore(string date) =>
+        DateOnly.ParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture).AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private StatementRefusedException NoStatement(string date, string reason) => new($"{Account}, the statement of {date}: {reason}");
+
     /// <summary>
     /// Asks again without a cursor, as at the first request, and holds the answer against what it stored. It stores
     /// nothing.
@@ -471,7 +605,7 @@ public sealed class ReferenceConsumer(
         string[] query = [.. cursor is null ? [] : new[] { $"cursor={cursor}" }, .. limit is null ? [] : new[] { $"limit={limit}" }];
         var uri = $"/v1/accounts/{Account}/entries{(query.Length == 0 ? "" : "?")}{string.Join('&', query)}";
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-        var (status, text, json) = await Exchange(request);
+        var (status, _, text, json) = await Exchange(request);
         using (json)
         {
             return json is null ? new Pulled(status, null, null, text)
@@ -481,10 +615,10 @@ public sealed class ReferenceConsumer(
     }
 
     /// <summary>
-    /// Sends a request and reads the response to its end: its status, its text, and the text as JSON when it is that.
+    /// Sends a request and reads the response to its end: its status, its bytes, its text, and the text as JSON when it is that.
     /// With no response there is no status, and the text says why.
     /// </summary>
-    private async Task<(HttpStatusCode? Status, string Text, JsonDocument? Json)> Exchange(HttpRequestMessage request)
+    private async Task<(HttpStatusCode? Status, byte[] Body, string Text, JsonDocument? Json)> Exchange(HttpRequestMessage request)
     {
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _secret);
         HttpResponseMessage response;
@@ -494,19 +628,20 @@ public sealed class ReferenceConsumer(
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException)
         {
-            return (null, error.Message, null);
+            return (null, [], error.Message, null);
         }
 
         using (response)
         {
+            var body = await response.Content.ReadAsByteArrayAsync();
             var text = await response.Content.ReadAsStringAsync();
             try
             {
-                return (response.StatusCode, text, JsonDocument.Parse(text));
+                return (response.StatusCode, body, text, JsonDocument.Parse(text));
             }
             catch (JsonException)
             {
-                return (response.StatusCode, text, null);
+                return (response.StatusCode, body, text, null);
             }
         }
     }

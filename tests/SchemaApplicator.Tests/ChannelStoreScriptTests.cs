@@ -5,7 +5,7 @@ using MyBank.Testing;
 
 namespace MyBank.SchemaApplicator.Tests;
 
-/// <summary>CH2 R10 and R11, CH3 R27: the tables of the channel store, what the module login may do, and what the database refuses.</summary>
+/// <summary>CH2 R10 and R11, CH3 R27, CH8 R20: the tables of the channel store, what the module login may do, and what the database refuses.</summary>
 public sealed class ChannelStoreScriptTests
 {
     private const int PermissionDenied = 229;
@@ -13,13 +13,13 @@ public sealed class ChannelStoreScriptTests
     private const int UniqueKeyBroken = 2627;
 
     [Test]
-    public async Task The_carried_set_gives_the_six_tables()
+    public async Task The_carried_set_gives_the_seven_tables()
     {
         var database = await TestRun.SharedDatabase();
 
         Assert.That(
             await Sql.Rows(database.Channels, "SELECT name FROM sys.tables WHERE schema_id = SCHEMA_ID(N'channels') ORDER BY name"),
-            Is.EqualTo(new[] { "BackendBalanceCheck", "CorporateCustomer", "CorporateCustomerAccount", "Credential", "Feed", "StatementEntry" }));
+            Is.EqualTo(new[] { "BackendBalanceCheck", "CorporateCustomer", "CorporateCustomerAccount", "Credential", "Feed", "StatementDay", "StatementEntry" }));
     }
 
     [Test]

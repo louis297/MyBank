@@ -80,6 +80,53 @@ public sealed class BankWorkerTests
         Assert.That(process.Output, Does.Not.Contain("Harbour"));
     }
 
+    /// <summary>CH8 R35: a tick asks the backend for its business date, and the dates before it get their statement days.</summary>
+    [Test]
+    public async Task Bank_worker_with_a_backend_writes_the_statement_days_of_the_dates_that_ended()
+    {
+        const string number = "99-0001-0000002-000";
+        await using var database = await TestRun.FreshDatabase();
+        await using var standIn = await Variables.StartStandIn();
+        standIn.AddAccount(number, standIn.AddProduct("CNZD", "NZD", 2, controlAccountId: 3)).Deposit(100m);
+        await Feeds.Start(database, number, "NZD");
+        var variables = Variables.Of(database).WithFineract(standIn);
+        variables["Channels__Intake__Interval"] = "00:00:01";
+        await using var process = HostProcess.Start("bank-worker", HostProcess.FreeLoopbackPort(), variables);
+        Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
+        await Feeds.Once(database, feeds => feeds[0].Limit == 1);
+        Assert.That(await Feeds.StatementDates(database, count: 0), Is.Empty, "the date of the entry has not ended");
+
+        standIn.BusinessDate = new DateOnly(2026, 12, 8);
+
+        Assert.That(await Feeds.StatementDates(database, count: 2), Is.EqualTo(new[] { "2026-12-06", "2026-12-07" }), process.Output);
+    }
+
+    [Test]
+    public async Task Bank_worker_with_no_backend_starts_and_writes_no_statement_day()
+    {
+        await using var database = await TestRun.FreshDatabase();
+        await Feeds.Start(database, "99-0001-0000002-000", "NZD");
+        var variables = Variables.Of(database);
+        variables["Channels__Intake__Interval"] = "00:00:01";
+        await using var process = HostProcess.Start("bank-worker", HostProcess.FreeLoopbackPort(), variables);
+        Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
+        await Task.Delay(TimeSpan.FromSeconds(2));
+
+        Assert.That(await Feeds.StatementDates(database, count: 0), Is.Empty);
+    }
+
+    [Test]
+    public async Task Bank_worker_serves_no_statement_route()
+    {
+        await using var database = await TestRun.FreshDatabase();
+        await using var process = HostProcess.Start("bank-worker", HostProcess.FreeLoopbackPort(), Variables.Of(database));
+        Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
+
+        using var response = await process.Client.GetAsync("/v1/accounts/99-0001-0000002-000/statements/2026-12-06");
+
+        Assert.That((response.StatusCode, await response.Content.ReadAsStringAsync()), Is.EqualTo((HttpStatusCode.NotFound, "")));
+    }
+
     private static string Nowhere(string login) => new SqlConnectionStringBuilder
     {
         DataSource = "nowhere.invalid",
