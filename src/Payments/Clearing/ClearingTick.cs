@@ -15,8 +15,8 @@ namespace MyBank.Payments.Clearing;
 /// <summary>
 /// One tick of clearing (CH5 R14 to R18). Under the clearing lock it cuts off each window that an operator asked for, asks
 /// the backend for the credits that are in a batch, and settles each window that has none left to ask for: each is booked,
-/// or has ended because the backend refused it (CH10 R13). A stop at any place leaves nothing half done: the next tick goes
-/// on from what the store holds.
+/// or has ended because the backend refused it (CH10 R13). It asks for a hundred credits at most, on from the one that it asked
+/// for last, and round again (CH11 R9). A stop at any place leaves nothing half done: the next tick goes on from what the store holds.
 /// </summary>
 /// <remarks>
 /// Every write names the state that it changes from, so a row that has gone further is left as it is, and none goes
@@ -50,6 +50,9 @@ public sealed class ClearingTick
     private readonly Counter<long> _refused;
     private readonly Counter<long> _settled;
     private readonly ILogger<ClearingTick> _logger;
+
+    /// <summary>The place of the round: the credit that was asked for last. It is in the memory of the worker alone, and no record.</summary>
+    private Place? _place;
 
     /// <param name="contexts">The contexts of the payments module's store.</param>
     /// <param name="backend">The booking side of the backend, or null when the host has none (R34).</param>
@@ -99,7 +102,7 @@ public sealed class ClearingTick
             await Guarded(() => CutOff(contexts, number, stepToken), "cutting off the settlement window", number, cancellationToken, stepToken);
         }
 
-        foreach (var credit in await Credits(contexts, cancellationToken))
+        foreach (var credit in await Credits(contexts, _place, cancellationToken))
         {
             if (!await HasTheLock(connection, cancellationToken))
             {
@@ -107,6 +110,7 @@ public sealed class ClearingTick
                 return;
             }
 
+            _place = new Place(credit.WindowNumber, credit.Booking.Reference.Text);
             await Guarded(() => Book(contexts, _backend, credit, stepToken), "booking the", credit.What, cancellationToken, stepToken);
         }
 
@@ -128,6 +132,9 @@ public sealed class ClearingTick
         /// <summary>What it is, for the log.</summary>
         public string What => IsReturn ? $"credit that sends the payment {ParentId} back" : $"credit of the inward payment {ParentId}";
     }
+
+    /// <summary>A place in the order of the credits: by window, and then by booking reference.</summary>
+    private sealed record Place(int WindowNumber, string BookingReference);
 
     /// <summary>One step. A failure of it is logged, and ends neither the tick nor the host.</summary>
     private async Task Guarded(Func<Task> step, string doing, object of, CancellationToken cancellationToken, CancellationToken stepToken)
@@ -212,12 +219,36 @@ public sealed class ClearingTick
         }
     }
 
-    /// <summary>The credits that a tick asks for (R16): of the lowest window first, and then by their booking references.</summary>
-    private static async Task<List<WaitingCredit>> Credits(ModuleContexts<PaymentsDbContext> contexts, CancellationToken cancellationToken)
+    /// <summary>
+    /// The credits that a tick asks for (R16): by window, and then by their booking references, on from the place and round again
+    /// (CH11 R9). Those up to the place are read only when a tick has room for them.
+    /// </summary>
+    private static async Task<IReadOnlyList<WaitingCredit>> Credits(ModuleContexts<PaymentsDbContext> contexts, Place? place, CancellationToken cancellationToken)
     {
         await using var context = contexts.Create();
-        var rows = await context.ClearingBookings.AsNoTracking()
-            .Where(row => row.State == StoreWords.Settling)
+        var settling = context.ClearingBookings.AsNoTracking().Where(row => row.State == StoreWords.Settling);
+        if (place is not { WindowNumber: var window, BookingReference: var reference })
+        {
+            return Round.Of(await First(context, settling, cancellationToken), [], MostInATick);
+        }
+
+        var after = await First(
+            context,
+            settling.Where(row => row.WindowNumber > window || (row.WindowNumber == window && string.Compare(row.BookingReference, reference) > 0)),
+            cancellationToken);
+        var upToThePlace = after.Count == MostInATick
+            ? []
+            : await First(
+                context,
+                settling.Where(row => row.WindowNumber < window || (row.WindowNumber == window && string.Compare(row.BookingReference, reference) <= 0)),
+                cancellationToken);
+        return Round.Of(after, upToThePlace, MostInATick);
+    }
+
+    /// <summary>The first of some clearing bookings, as many as a tick asks for, each with what the backend is asked for.</summary>
+    private static async Task<List<WaitingCredit>> First(PaymentsDbContext context, IQueryable<ClearingBookingRecord> some, CancellationToken cancellationToken)
+    {
+        var rows = await some
             .OrderBy(row => row.WindowNumber).ThenBy(row => row.BookingReference)
             .Take(MostInATick)
             .Join(context.Bookings, row => row.BookingReference, booking => booking.BookingReference, (row, booking) => new
