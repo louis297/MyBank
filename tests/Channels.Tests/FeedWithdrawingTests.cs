@@ -74,6 +74,16 @@ public class FeedWithdrawingTests
     }
 
     [Test]
+    public async Task Of_twenty_repeats_at_once_every_one_is_withdrawn_and_one_row_is_written()
+    {
+        var outcomes = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => Task.Run(() => Withdraw("w-1"))));
+
+        Assert.That(outcomes, Has.All.EqualTo(WithdrawFeedOutcome.Withdrawn));
+        Assert.That(await Withdrawals(), Has.Count.EqualTo(1));
+        Assert.That(_log.At(LogLevel.Information), Has.Count.EqualTo(1));
+    }
+
+    [Test]
     public async Task An_account_with_no_feed_and_one_whose_only_feed_is_withdrawn_have_no_feed()
     {
         Assert.That(await Withdraw("w-1", account: Account()), Is.EqualTo(WithdrawFeedOutcome.NoFeed));

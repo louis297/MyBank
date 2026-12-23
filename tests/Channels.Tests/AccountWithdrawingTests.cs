@@ -65,6 +65,16 @@ public class AccountWithdrawingTests
     }
 
     [Test]
+    public async Task Of_twenty_repeats_at_once_every_one_is_withdrawn_and_one_row_is_written()
+    {
+        var outcomes = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => Task.Run(() => Withdraw("w-1"))));
+
+        Assert.That(outcomes, Has.All.EqualTo(WithdrawAccountOutcome.Withdrawn));
+        Assert.That(await Ends(), Has.Count.EqualTo(1));
+        Assert.That(_log.At(LogLevel.Information), Has.Count.EqualTo(1));
+    }
+
+    [Test]
     public async Task An_account_that_is_not_the_corporate_customers_now_is_not_given()
     {
         var (nobodys, _) = await StartedFeed(_store);
