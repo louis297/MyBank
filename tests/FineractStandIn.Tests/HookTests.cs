@@ -2,7 +2,7 @@ using MyBank.FineractStandIn.Tests.Support;
 
 namespace MyBank.FineractStandIn.Tests;
 
-/// <summary>CH9 R33: the hooks a test has, one test for each.</summary>
+/// <summary>CH9 R33 and CH11 R19: the hooks a test has, one test for each.</summary>
 public sealed class HookTests
 {
     private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(300);
@@ -33,6 +33,38 @@ public sealed class HookTests
 
         bank.StandIn.ComeBack();
         Assert.That((await bank.Call.Send("/businessdate")).Status, Is.EqualTo(200));
+    }
+
+    [Test]
+    public async Task It_gives_no_response_to_a_request_that_names_one_account_and_answers_every_other()
+    {
+        await using var bank = await Bank.Open();
+        var other = bank.StandIn.AddAccount("99-0001-0000002-001", bank.Product);
+        var transaction = bank.Account.Deposit(1m);
+        other.Deposit(1m);
+        bank.StandIn.GiveNoResponseFor(bank.Account);
+
+        foreach (var path in new[]
+        {
+            $"/savingsaccounts/external-id/{Bank.Number}",
+            $"/savingsaccounts/external-id/{Bank.Number}/transactions/external-id/MB-1",
+            $"/savingsaccounts/{bank.Account.Id}/transactions/{transaction}",
+            Caller.JournalPath(bank.Account.Id, gl: 3, offset: 0, limit: 200),
+        })
+        {
+            using var limit = new CancellationTokenSource(Short);
+            Assert.That(async () => await bank.Call.Send(path, token: limit.Token), Throws.InstanceOf<OperationCanceledException>(), path);
+        }
+
+        using var ofTheWrite = new CancellationTokenSource(Short);
+        Assert.That(async () => await bank.Call.Write("deposit", "5", token: ofTheWrite.Token), Throws.InstanceOf<OperationCanceledException>());
+        Assert.That(bank.Account.Transactions, Has.Count.EqualTo(1), "nothing was booked");
+
+        Assert.That((await bank.Call.Send("/businessdate")).Status, Is.EqualTo(200));
+        Assert.That((await bank.Call.Balance(other), (await bank.Call.Journal(other)).Count), Is.EqualTo(("1.000000", 1)));
+
+        bank.StandIn.ComeBack();
+        Assert.That(await bank.Call.Balance(bank.Account), Is.EqualTo("1.000000"));
     }
 
     [Test]

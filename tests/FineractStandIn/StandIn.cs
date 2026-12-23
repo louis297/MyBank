@@ -104,6 +104,7 @@ public sealed class StandIn : IAsyncDisposable
     private readonly List<BeforeHook> _before = [];
     private Task? _wait;
     private int _silent;
+    private StandInAccount? _silentFor;
     private int _conflicts;
     private bool _loseNextAnswer;
     private TaskCompletionSource? _held;
@@ -130,6 +131,18 @@ public sealed class StandIn : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Gives no response to a request that names this account, by its number or its id, until <see cref="ComeBack"/>: the request waits
+    /// for ever. Every other request is answered (CH11 R19).
+    /// </summary>
+    public void GiveNoResponseFor(StandInAccount account)
+    {
+        lock (Gate)
+        {
+            _silentFor = account;
+        }
+    }
+
     /// <summary>Is gone: every connection is cut before a response, until <see cref="ComeBack"/>.</summary>
     public void GoAway()
     {
@@ -139,12 +152,13 @@ public sealed class StandIn : IAsyncDisposable
         }
     }
 
-    /// <summary>Answers again, after <see cref="GiveNoResponse"/> or <see cref="GoAway"/>.</summary>
+    /// <summary>Answers again, after <see cref="GiveNoResponse"/>, <see cref="GiveNoResponseFor"/> or <see cref="GoAway"/>.</summary>
     public void ComeBack()
     {
         lock (Gate)
         {
             _silent = 0;
+            _silentFor = null;
             _gone = false;
         }
     }
@@ -428,6 +442,11 @@ public sealed class StandIn : IAsyncDisposable
                 return (true, false, null);
             }
 
+            if (_silentFor is { } account && Names(request, account))
+            {
+                return (false, true, null);
+            }
+
             if (_silent > 0)
             {
                 _silent -= _silent == int.MaxValue ? 0 : 1;
@@ -445,6 +464,12 @@ public sealed class StandIn : IAsyncDisposable
             return (false, false, (status, body));
         }
     }
+
+    /// <summary>Whether a request names the account: in its path by the number or the id, or as the account of a journal.</summary>
+    private static bool Names(StandInRequest request, StandInAccount account) =>
+        $"{request.Path}/".StartsWith($"{Accounts}{account.AccountNumber}/", StringComparison.Ordinal)
+        || $"{request.Path}/".StartsWith($"/savingsaccounts/{account.Id}/", StringComparison.Ordinal)
+        || (request.Path == "/journalentries" && Number(request.Parameter("savingsId")) == account.Id);
 
     /// <summary>The routes that read (R31; CH4 R49). None fits: null, which is answered 404.</summary>
     private (int Status, string Body)? Serve(StandInRequest request)
