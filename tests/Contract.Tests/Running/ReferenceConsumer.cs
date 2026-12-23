@@ -151,7 +151,7 @@ public sealed class ReferenceConsumer(
     /// <summary>Every place it was at, the start first. The last is the one it is at.</summary>
     private readonly List<Place> _places = [new(Cursor: null, Index: 0, Balance: null)];
 
-    private readonly string _secret = secret;
+    private string _secret = secret;
     private string? _currency;
 
     public string Account { get; } = account;
@@ -172,7 +172,7 @@ public sealed class ReferenceConsumer(
     /// Gives it the secret of another credential of the same corporate customer. It presents that one from its next request
     /// on, and holds everything it held.
     /// </summary>
-    public void GiveSecret(string another) => _ = another;
+    public void GiveSecret(string another) => _secret = another;
 
     /// <summary>The instruction ids of the accepted instructions that no entry carries yet. A test waits until there is none.</summary>
     public IReadOnlyList<string> AcceptedWithNoEntry =>
