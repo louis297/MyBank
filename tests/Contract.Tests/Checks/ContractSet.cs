@@ -67,7 +67,7 @@ public sealed partial class ContractSet
 /// <summary>The folder of one major version: docs/contracts/v1.</summary>
 public sealed class VersionFolder
 {
-    private VersionFolder(string root, int major, string path, IReadOnlyList<string> files, IReadOnlyList<string> folders, MarkdownFile? changelog, Description? description, bool hasExamples)
+    private VersionFolder(string root, int major, string path, IReadOnlyList<string> files, IReadOnlyList<string> folders, MarkdownFile? changelog, Description? description, Description? landed, bool hasExamples)
     {
         Root = root;
         Major = major;
@@ -76,6 +76,7 @@ public sealed class VersionFolder
         Folders = folders;
         Changelog = changelog;
         Description = description;
+        Landed = landed;
         HasExamples = hasExamples;
     }
 
@@ -97,6 +98,9 @@ public sealed class VersionFolder
 
     public Description? Description { get; }
 
+    /// <summary>The landed description (CH10 R35), or null when it is not there.</summary>
+    public Description? Landed { get; }
+
     public bool HasExamples { get; }
 
     public static VersionFolder Load(string root, int major)
@@ -107,6 +111,7 @@ public sealed class VersionFolder
         var folders = Directory.EnumerateDirectories(full).Select(folder => ContractSet.Relative(root, folder)).Order(StringComparer.Ordinal).ToList();
         var changelog = files.Contains(ContractPaths.Changelog(major)) ? MarkdownFile.Read(root, ContractPaths.Changelog(major)) : null;
         var description = files.Contains(ContractPaths.Description(major)) ? Description.Read(root, ContractPaths.Description(major)) : null;
-        return new VersionFolder(root, major, path, files, folders, changelog, description, folders.Contains(ContractPaths.Examples(major)));
+        var landed = files.Contains(ContractPaths.Landed(major)) ? Description.Read(root, ContractPaths.Landed(major)) : null;
+        return new VersionFolder(root, major, path, files, folders, changelog, description, landed, folders.Contains(ContractPaths.Examples(major)));
     }
 }
