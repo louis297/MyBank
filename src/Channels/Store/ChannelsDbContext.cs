@@ -6,7 +6,8 @@ namespace MyBank.Channels.Store;
 
 /// <summary>
 /// The context of the channel store (CH2 R10, CH3 R27, CH4 R29): the three tables of <c>0002_channel_store.sql</c>, with
-/// the columns that <c>0005_entry_payment_details.sql</c> adds, and the two of <c>0003_corporate_customers.sql</c>, in the module schema <c>channels</c>, and no other. It is made through Platform, from <c>ConnectionStrings:Channels</c> (R6).
+/// the columns that <c>0005_entry_payment_details.sql</c> adds, the two of <c>0003_corporate_customers.sql</c>, and
+/// that of <c>0009_credentials.sql</c> (CH7 R23), in the module schema <c>channels</c>, and no other. It is made through Platform, from <c>ConnectionStrings:Channels</c> (R6).
 /// </summary>
 public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> options) : DbContext(options)
 {
@@ -22,6 +23,8 @@ public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> option
 
     public DbSet<CorporateCustomerAccountRecord> CorporateCustomerAccounts => Set<CorporateCustomerAccountRecord>();
 
+    public DbSet<CredentialRecord> Credentials => Set<CredentialRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<FeedRecord>(Feed);
@@ -29,6 +32,7 @@ public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> option
         modelBuilder.Entity<BackendBalanceCheckRecord>(BackendBalanceCheck);
         modelBuilder.Entity<CorporateCustomerRecord>(CorporateCustomer);
         modelBuilder.Entity<CorporateCustomerAccountRecord>(CorporateCustomerAccount);
+        modelBuilder.Entity<CredentialRecord>(Credential);
     }
 
     private static void Feed(EntityTypeBuilder<FeedRecord> feed)
@@ -103,6 +107,20 @@ public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> option
         Text(given.Property(row => row.CorporateCustomerId), 35);
         given.Property(row => row.GivenAt).AsInstant();
         Text(given.Property(row => row.GivenBy), 35);
+    }
+
+    private static void Credential(EntityTypeBuilder<CredentialRecord> credential)
+    {
+        credential.ToTable("Credential", Schema);
+        credential.HasKey(row => row.CredentialId);
+        Text(credential.Property(row => row.CredentialId), 35);
+        Text(credential.Property(row => row.CorporateCustomerId), 35);
+        credential.Property(row => row.SecretHash).HasColumnType("binary(32)");
+        Text(credential.Property(row => row.RequestId), 35);
+        credential.Property(row => row.IssuedAt).AsInstant();
+        Text(credential.Property(row => row.IssuedBy), 35);
+        credential.Property(row => row.WithdrawnAt).AsInstant();
+        Text(credential.Property(row => row.WithdrawnBy), 35);
     }
 
     /// <summary>A text column: nvarchar of its length, matched exactly in the binary collation.</summary>
