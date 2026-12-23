@@ -127,9 +127,18 @@ public class StatementDocumentTests
         Assert.That((entry.Descendants(Camt + "Nm").Single().Value, entry.Descendants(Camt + "Ustrd").Single().Value), Is.EqualTo((text, text)));
     }
 
-    [TestCase("half \uD83C of a pair")]
-    [TestCase("half of a pair \uD83C")]
-    [TestCase("half of a pair \uDF3F")]
+    /// <summary>
+    /// Half of a surrogate pair, in the middle and at the end. They are made here and not in an attribute, which the
+    /// compiler writes as UTF-8, with another character in place of the half.
+    /// </summary>
+    private static IEnumerable<TestCaseData> HalvesOfAPair() =>
+    [
+        new TestCaseData("half \uD83C of a pair").SetArgDisplayNames("the first half, in the middle"),
+        new TestCaseData("half of a pair \uD83C").SetArgDisplayNames("the first half, at the end"),
+        new TestCaseData("half of a pair \uDF3F").SetArgDisplayNames("the second half"),
+    ];
+
+    [TestCaseSource(nameof(HalvesOfAPair))]
     public void A_text_that_xml_cannot_hold_is_a_fault_and_never_a_document(string text) => Assert.That(
         () => StatementDocument.Write(Of(0m, 5m, [new StatedEntry(Entry(1, Direction.Credit, 5m) with { Reference = text }, EntryOrigin.Movement)])),
         Throws.ArgumentException);
