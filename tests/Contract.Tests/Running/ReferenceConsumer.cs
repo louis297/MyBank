@@ -409,6 +409,15 @@ public sealed class ReferenceConsumer(
         return pulled;
     }
 
+    /// <summary>The statement that it holds of a date, or null.</summary>
+    public ConsumerStatement? StatementOf(string date) => null;
+
+    /// <summary>
+    /// Asks for the statement of its account for a date, written yyyy-MM-dd (CH8 R32). With a statement it stores it under
+    /// the date, or holds it against the one it has. With an error or a failure it stores nothing.
+    /// </summary>
+    public Task<Stated> AskStatement(string date) => throw new NotImplementedException(date);
+
     /// <summary>
     /// Asks again without a cursor, as at the first request, and holds the answer against what it stored. It stores
     /// nothing.
