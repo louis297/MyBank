@@ -55,12 +55,12 @@ One contract test pulls the feeds of a bank that is already running, such as the
 | Variable | Holds |
 |---|---|
 | `MYBANK_TEST_BANK` | The address at which `bank-api` serves the outward contract: `http://localhost:14410` for the local run. |
-| `MYBANK_TEST_BANK_CREDENTIAL` | The secret of a credential of that bank. |
+| `MYBANK_TEST_BANK_CREDENTIAL` | The secret of a credential that an operator of that bank issued. |
 | `MYBANK_TEST_BANK_ACCOUNTS` | The account numbers to pull, with commas between them. The credential's corporate customer must have been given each. |
 
 ```sh
 export MYBANK_TEST_BANK=http://localhost:14410 MYBANK_TEST_BANK_ACCOUNTS=99-0001-0000002-000
-export MYBANK_TEST_BANK_CREDENTIAL="$(aspire secret get Parameters:stand-in-credential-local --apphost src/AppHost | tail -n 1)"
+export MYBANK_TEST_BANK_CREDENTIAL="$secret"   # the secret that the bank gave when the credential was issued (see "Credentials" below)
 dotnet test tests/Contract.Tests --filter FullyQualifiedName~RunningBankTests --logger "console;verbosity=detailed"
 ```
 
@@ -111,7 +111,15 @@ The local run uses ports from the range `14400` to `14499`, and nothing else; a 
 
 **The dashboard** is at <http://localhost:14400>. To sign in, open the link with a token that the AppHost prints when it starts (`aspire ps` prints it again). Each host answers `GET /alive` and `GET /health` at its port.
 
-**Health.** `GET /health` gives each check as `healthy`, `degraded` or `unhealthy`: the three database checks, `channels:feeds`, which is `degraded` for as long as a feed is stopped, and, when the bank has a backend, `channels:backend` (see below). A stopped feed is the feed of one account whose activity the bank could not take in, or whose balance differs from the backend's; the host still does its work for every other account, so `degraded` answers `200`. Only `unhealthy` answers `503`. Why a feed stopped is in the host's log, at level `Error`, and in the counter `mybank.channels.feed.stops`.
+**Health.** `GET /health` gives each check as `healthy`, `degraded` or `unhealthy`: the three database checks; `channels:feeds`, which is `degraded` for as long as a feed is stopped; `channels:backend`, when the bank has a backend (see below); and `payments:waiting`, which is `degraded` while a payment instruction, a return instruction, a recall or a credit of clearing has waited longer than five minutes for the backend. None of them names an account. A stopped feed is the feed of one account whose activity the bank could not take in, or whose balance differs from the backend's; the host still does its work for every other account, so `degraded` answers `200`. Only `unhealthy` answers `503`. Why a feed stopped is in the host's log, at level `Error`, and in the counter `mybank.channels.feed.stops`.
+
+| Check | Its fields |
+|---|---|
+| `channels:feeds` | `feeds`, `stopped` and `unchecked`: how many feeds there are, how many are stopped, and how many were never compared with the backend and found equal. `oldestCheckedDateTime`: the earliest of the feeds' last checks that agreed. A feed that is far behind shows here before anything stops. |
+| `channels:backend` | `businessDate` and `answeredDateTime`: what the backend last answered this host, and when. `unreachableSinceDateTime`: since when it has not answered, while it does not. |
+| `payments:waiting` | `instructions`, `recalls` and `clearingBookings`: how many of each wait too long. `waitingSinceDateTime`: since when the oldest of them waits. |
+
+**Gauges.** The dashboard shows them under the meter `MyBank.Channels`. Each host that has a backend reports `mybank.channels.backend.reachable`, which is 1 or 0, and `mybank.channels.backend.last_answer.age`, in seconds. `bank-worker` reports two for each feed, with the attribute `account`: `mybank.channels.feed.stopped`, which is 1 or 0, and `mybank.channels.feed.last_agreed_check.age`, in seconds.
 
 **Intake.** `bank-worker` takes each feed's activity in from a backend, at every tick. Without `--fineract` the bank has no backend: `bank-worker` runs neither intake nor completion nor clearing, `bank-api` takes no payment instruction and no return instruction and recalls nothing, and each says so once in its log, at level `Warning`.
 
@@ -126,30 +134,33 @@ dotnet run --project src/AppHost -- --fineract
 
 While one of the two has no value, Aspire shows it as `ValueMissing`. The database and the schema steps run, and both hosts stay at `Waiting` and do not listen. Set it, and start the AppHost again.
 
-Each host then has a fifth check in `/health`, `channels:backend`, with Fineract's business date in the field `businessDate`. A host asks for the date once a minute. The check is `healthy` when the last question was answered. It is `degraded`, with the last date the host was given, when it was not, and until the first one has ended. `/health` answers `200` either way: a Fineract that is stopped stops no feed, and intake goes on where it was once Fineract is back. The host's log says when the date moves and when Fineract stops answering, and the gauge `mybank.channels.backend.business_date` holds the date as a number, such as `20261206`.
+Each host then has one more check in `/health`, `channels:backend`, with Fineract's business date in the field `businessDate`. A host asks for the date once a minute. The check is `healthy` when the last question was answered. It is `degraded`, with the last date the host was given, when it was not, and until the first one has ended. `/health` answers `200` either way: a Fineract that is stopped stops no feed, and intake goes on where it was once Fineract is back. The host's log says when the date moves and when Fineract stops answering, and the gauge `mybank.channels.backend.business_date` holds the date as a number, such as `20261206`.
 
 **One legacy bank, one database.** What the bank has stored of a feed names Fineract's own ids, and no two builds of the legacy bank have the same. After a `rebuild`, `restore` or `remove` of the legacy bank, start the AppHost with `--reset --fineract` before the bank runs beside it again. Nothing enforces this: without the reset, feeds stop.
 
 **Once the bank has paid.** From the first payment instruction or return instruction it accepts, the first recall it books, or the first credit that a settlement window books, the bank has written to the legacy bank, which is then no longer the baseline: advance it, and never `book` it again. The two then belong together for good. `--reset` alone makes a bank that knows nothing of the bookings that Fineract holds, and it stops the feed of each account that has one. So put the legacy bank back first, with `restore` or `rebuild`, and then start the AppHost with `--reset --fineract`.
 
-**The outward contract.** `bank-api` serves the outward contract under `/v1/`; it is described in [`docs/contracts/`](docs/contracts/README.md). Every request there needs a stand-in credential: the AppHost gives `bank-api` one, named `local`, whose secret it makes on the first start and keeps with the local passwords (below). Without the header `Authorization` the answer is `401` `unauthenticated`. Every answer under `/v1/` carries `MyBank-Contract-Version`, and every error a `traceId`, under which the dashboard shows the request's trace.
+**The outward contract.** `bank-api` serves the outward contract under `/v1/`; it is described in [`docs/contracts/`](docs/contracts/README.md). Every request there needs a credential that the bank issued: its secret goes in the header `Authorization`, as `Authorization: Bearer <secret>`. Without a good one the answer is `401` `unauthenticated`, whatever is wrong with it. Every answer under `/v1/` carries `MyBank-Contract-Version`, and every error a `traceId`, under which the dashboard shows the request's trace.
 
-**The statement feed.** `GET /v1/accounts/{accountNumber}/entries` gives one page of an account's statement feed. An operator lets a client use an account, to read its feed and to pay from it, in three steps, each a `curl` request in [`docs/operator-routes.md`](docs/operator-routes.md):
+**Credentials.** An operator lets a client use an account, to read its feed and to pay from it, in four steps, each a `curl` request in [`docs/operator-routes.md`](docs/operator-routes.md):
 
-1. Make a corporate customer. Its id is the name of the stand-in credential that its system presents: that one name is all that ties the two together. An id is in lower case, so a credential whose name has a capital letter can use no account. For the local run the name is `local`.
+1. Make a corporate customer, under an id that the operator makes up, in lower case. For the local run it is `local`.
 2. Start a feed for the account.
 3. Give the account to the corporate customer. This cannot be taken back.
+4. Issue a credential to the corporate customer. The answer holds its `secret`, and is the only time that the bank gives it: the bank keeps a hash. The AppHost makes no credential, so the local run needs this step too, and needs it again after each `--reset`.
 
-Then, once `bank-worker` has taken the account's activity in, which it does once a minute:
+To replace a credential, issue a second one: a corporate customer may have two. Both are good, and are the same corporate customer, until the first is withdrawn. Nothing that the client holds changes: its cursors, and the answers to its instructions, are as good under the second. A withdrawn credential is refused from the next request on, for good. A secret that was lost cannot be read again: withdraw its credential, and issue another. The trace of a request names the corporate customer and the credential that was presented, by its id, which is no secret. The setting `Channels__StandInCredentials__<name>`, which held the secrets before the bank issued them, is gone: nothing reads it.
+
+**The statement feed.** `GET /v1/accounts/{accountNumber}/entries` gives one page of an account's statement feed. Once `bank-worker` has taken the account's activity in, which it does once a minute:
 
 ```sh
-secret="$(aspire secret get Parameters:stand-in-credential-local --apphost src/AppHost | tail -n 1)"
+secret='…'   # the secret from the answer that issued the credential
 curl -i -H "Authorization: Bearer $secret" "http://localhost:14410/v1/accounts/99-0001-0000002-000/entries?limit=50"
 ```
 
 A page holds `entries`, at most `limit` of them and never more than 100; `cursor`, to send with the next request as `?cursor=`; `hasMore`; `statementBalance`, the balance as at the cursor; and `checkedDateTime`, when the bank last compared the feed with its backend and found them equal. At the end of the feed a page is empty and has the same cursor. The feed is served from the bank's own store, so it goes on while the backend is stopped. An account that the credential may not use, or that has no feed, answers `404` `unknownAccount`, and does not say which. A stopped feed gives the entries it had, and `503` `feedStopped` at its end.
 
-**Payment instructions.** `POST /v1/accounts/{accountNumber}/payment-instructions` takes one instruction to pay out of the account. The three steps above are all it needs, and a backend. The client draws the `instructionId` itself, 1 to 35 letters, digits and hyphens, a new one for each payment. The `reference` may be left out:
+**Payment instructions.** `POST /v1/accounts/{accountNumber}/payment-instructions` takes one instruction to pay out of the account. The four steps above are all it needs, and a backend. The client draws the `instructionId` itself, 1 to 35 letters, digits and hyphens, a new one for each payment. The `reference` may be left out:
 
 ```sh
 instruction="$(uuidgen | tr -d -)"
@@ -224,7 +235,7 @@ Neither a return instruction nor a recall waits for a settlement window: each is
 
 A `bank-worker` with no backend carries no window out: a window that is asked for stays `requested` until a `bank-worker` with a backend runs. `bank-api` takes the three requests with or without a backend. A recall needs one.
 
-**Operator routes.** What an operator can do, such as start a feed, is listed in [`docs/operator-routes.md`](docs/operator-routes.md), each with a `curl` request to copy. `bank-api` serves operator routes at its operator listener, `http://127.0.0.1:14412`, and nowhere else: at `14410` an operator path answers `404`, and at `14412` a path of the outward contract does. Every operator route needs an operator credential: the AppHost gives `bank-api` one, named `local`, whose secret it makes on the first start and keeps beside the stand-in credential's. The two secrets differ, and neither opens what the other opens:
+**Operator routes.** What an operator can do, such as start a feed, is listed in [`docs/operator-routes.md`](docs/operator-routes.md), each with a `curl` request to copy. `bank-api` serves operator routes at its operator listener, `http://127.0.0.1:14412`, and nowhere else: at `14410` an operator path answers `404`, and at `14412` a path of the outward contract does. Every operator route needs an operator credential: the AppHost gives `bank-api` one, named `local`, whose secret it makes on the first start and keeps with the local passwords (below). It opens no route of the outward contract, and the credential of a corporate customer opens no operator route:
 
 ```sh
 operator_secret="$(aspire secret get Parameters:operator-credential-local --apphost src/AppHost | tail -n 1)"
@@ -256,13 +267,13 @@ A host starts from its configuration alone: environment variables, command-line 
 |---|---|
 | `ConnectionStrings__Core`, `ConnectionStrings__Channels`, `ConnectionStrings__Payments` | One connection string for each module login (`mybank_core`, `mybank_channels`, `mybank_payments`), each with its password, all three to the same database. |
 | `ASPNETCORE_URLS` | Where to listen, over plain HTTP, for example `http://127.0.0.1:14410`. |
-| `Channels__StandInCredentials__<name>` (`bank-api` only) | The secret of a stand-in credential named `<name>`: 32 to 128 letters, digits, `-`, `.`, `_` or `~`. A name is 1 to 35 letters, digits or hyphens. Give one for each credential. With none, `bank-api` starts, logs a warning, and answers every request under `/v1/` with `401`. |
 | `Operator__Url` (`bank-api` only, optional) | The address of the operator listener: one URL, `http://`, a host and a port, with nothing after it, for example `http://127.0.0.1:14412`. Its port is not one of `ASPNETCORE_URLS`. Only operator routes and the health checks are served there. Without it, `bank-api` serves no operator route, and says so once in its log. |
-| `Operator__Credentials__<name>` (`bank-api` only) | The secret of the operator credential named `<name>`, which is the operator's name: the same forms as a stand-in credential, and never a stand-in credential's secret. With an operator listener and none, `bank-api` starts, logs a warning, and answers every operator route with `401`. |
+| `Operator__Credentials__<name>` (`bank-api` only) | The secret of the operator credential named `<name>`, which is the operator's name: 32 to 128 letters, digits, `-`, `.`, `_` or `~`. A name is 1 to 35 letters, digits or hyphens. With an operator listener and none, `bank-api` starts, logs a warning, and answers every operator route with `401`. |
 | `Channels__Intake__Interval` (`bank-worker` only, optional) | The wait between two ticks of intake, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. Without it, one minute. |
 | `Channels__Intake__MaxConcurrentRuns` (`bank-worker` only, optional) | How many runs of intake go on at once, a whole number from 1 to 32. Without it, 4. |
 | `Payments__Completion__Interval` (`bank-worker` only, optional) | The wait between two ticks of completion, which brings a payment instruction or a return instruction that has no answer yet to one, and a recall to its outcome, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. Each is taken up no sooner than one such wait after it was recorded. Without it, one minute. |
 | `Payments__Clearing__Interval` (`bank-worker` only, optional) | The wait between two ticks of clearing, which carries out the settlement windows that an operator asked for, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. Without it, 10 seconds. |
+| `Payments__Waiting__Limit` (optional) | How long a payment instruction, a return instruction, a recall or a credit of clearing may wait for the backend before `payments:waiting` counts it, as `hh:mm:ss`, from `00:00:01` to `1.00:00:00`, which is one day. Without it, five minutes. |
 | `Backend__Name` (optional) | The backend behind the bank: `fineract`, or empty for none. Give both hosts of one bank the same. Without it the host has no backend: `bank-worker` runs neither intake nor completion nor clearing, and `bank-api` answers every payment instruction, return instruction and recall with `503` `unavailable`. |
 | `Fineract__BaseUrl` | The base address of Fineract's API, `http` or `https`, for example `http://127.0.0.1:14480/fineract-provider/api/v1`, with no user name, query or fragment. This and the next three are read only with the backend `fineract`, and then all four are needed. |
 | `Fineract__Tenant`, `Fineract__User` | Fineract's tenant and user: 1 to 100 letters, digits, `-`, `.` or `_` each. |
@@ -270,7 +281,7 @@ A host starts from its configuration alone: environment variables, command-line 
 | `Channels__BackendWatch__Interval` (optional) | The wait between two questions for the backend's business date, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. Without it, one minute. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` (optional) | Where to send telemetry over OTLP, with `OTEL_EXPORTER_OTLP_PROTOCOL` and `OTEL_EXPORTER_OTLP_HEADERS` if needed. Without it, the host sends none. |
 
-A host never holds the owner's or the administrator's connection string (`ConnectionStrings__Owner`, `ConnectionStrings__Admin`). Before it listens, it checks that the schema journal names exactly the scripts its build carries. It exits with `2` when its configuration is wrong, a credential, the operator listener, the backend, or a setting of intake, of completion, of clearing or of the backend watch outside its form included, with `1` when the check refuses or it cannot start, and with `0` when it is asked to stop.
+A host never holds the owner's or the administrator's connection string (`ConnectionStrings__Owner`, `ConnectionStrings__Admin`). Before it listens, it checks that the schema journal names exactly the scripts its build carries. It exits with `2` when its configuration is wrong, a credential, the operator listener, the backend, or a setting of intake, of completion, of clearing, of waiting work or of the backend watch outside its form included, with `1` when the check refuses or it cannot start, and with `0` when it is asked to stop.
 
 ## Run the legacy bank (Fineract)
 
