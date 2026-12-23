@@ -16,7 +16,7 @@ public sealed record CredentialId
 
     public static bool TryOf(string? text, [NotNullWhen(true)] out CredentialId? id)
     {
-        id = text is null ? null : new CredentialId(text);
+        id = text is { Length: Length } && text.All(char.IsAsciiHexDigitLower) ? new CredentialId(text) : null;
         return id is not null;
     }
 
