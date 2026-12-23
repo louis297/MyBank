@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MyBank.Backends.Port.Domain;
+using MyBank.Channels.Domain;
 using MyBank.Channels.Store;
 using MyBank.Payments.Domain;
 using MyBank.Platform;
@@ -41,12 +42,6 @@ public enum WithdrawFeedOutcome
 /// </summary>
 public sealed class FeedWithdrawing(ModuleContexts<ChannelsDbContext> contexts, TimeProvider time, ILogger<FeedWithdrawing> logger)
 {
-    /// <summary>How long a reason is at most, in Unicode code points.</summary>
-    public const int LongestReason = 140;
-
-    /// <summary>How many times a request begins again at most after another won a key.</summary>
-    private const int Attempts = 5;
-
     public async Task<WithdrawFeedOutcome> Withdraw(string requestId, string accountNumber, string reason, string operatorName, CancellationToken cancellationToken)
     {
         if (!RequestId.TryOf(requestId, out var request))
@@ -59,12 +54,13 @@ public sealed class FeedWithdrawing(ModuleContexts<ChannelsDbContext> contexts, 
             return WithdrawFeedOutcome.NotAnAccountNumber;
         }
 
-        if (!ContractText.IsText(reason, LongestReason))
+        if (!WithdrawalReason.Is(reason))
         {
             return WithdrawFeedOutcome.NotAReason;
         }
 
-        var (outcome, wrote) = await Answer(request, account, reason, operatorName, cancellationToken);
+        var ran = await contexts.RecordOnce((context, token) => ReadAndWrite(context, request, account, reason, operatorName, token), cancellationToken);
+        var (outcome, wrote) = ran is UseCaseOutcome<(WithdrawFeedOutcome, int?)>.Done done ? done.Value : (WithdrawFeedOutcome.TryAgainLater, null);
         switch (outcome)
         {
             case WithdrawFeedOutcome.Withdrawn when wrote is { } feedId:
@@ -83,29 +79,16 @@ public sealed class FeedWithdrawing(ModuleContexts<ChannelsDbContext> contexts, 
         return outcome;
     }
 
-    /// <summary>Runs the transaction. When a key refuses the row, another request wrote first, and this one begins again from its first read.</summary>
-    private async Task<(WithdrawFeedOutcome Outcome, int? Wrote)> Answer(
-        RequestId request, AccountNumber account, string reason, string operatorName, CancellationToken cancellationToken)
-    {
-        for (var attempt = 1; attempt <= Attempts; attempt++)
-        {
-            try
-            {
-                var outcome = await contexts.Run((context, token) => ReadAndWrite(context, request, account, reason, operatorName, token), cancellationToken);
-                return outcome is UseCaseOutcome<(WithdrawFeedOutcome, int?)>.Done done ? done.Value : (WithdrawFeedOutcome.TryAgainLater, null);
-            }
-            catch (DbUpdateException error) when (ModuleContexts<ChannelsDbContext>.LostAKey(error))
-            {
-            }
-        }
-
-        return (WithdrawFeedOutcome.TryAgainLater, null);
-    }
-
     /// <summary>The answer, and the feed that this transaction withdrew, when it withdrew one.</summary>
     private async Task<(WithdrawFeedOutcome Outcome, int? Wrote)> ReadAndWrite(
         ChannelsDbContext context, RequestId request, AccountNumber account, string reason, string operatorName, CancellationToken cancellationToken)
     {
+        // The lock that every transaction of intake takes on the feed's row (CH2 R31): one of the two goes first. The request id
+        // is read under it, so of two repeats at once the second finds what the first wrote.
+        var feeds = await context.Feeds
+            .FromSql($"SELECT * FROM channels.Feed WITH (UPDLOCK, FORCESEEK) WHERE AccountNumber = {account.Text}")
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
         var before = await context.FeedWithdrawals.AsNoTracking().SingleOrDefaultAsync(row => row.RequestId == request.Text, cancellationToken);
         if (before is not null)
         {
@@ -113,12 +96,7 @@ public sealed class FeedWithdrawing(ModuleContexts<ChannelsDbContext> contexts, 
             return (same ? WithdrawFeedOutcome.Withdrawn : WithdrawFeedOutcome.RequestIdReused, null);
         }
 
-        // The lock that every transaction of intake takes on the feed's row (CH2 R31): one of the two goes first. The last
-        // feed of the account is the only one that can be live.
-        var feeds = await context.Feeds
-            .FromSql($"SELECT * FROM channels.Feed WITH (UPDLOCK, FORCESEEK) WHERE AccountNumber = {account.Text}")
-            .AsNoTracking()
-            .ToListAsync(cancellationToken);
+        // The feeds of an account are a chain. Only the last can be live.
         if (feeds.MaxBy(feed => feed.FeedId) is not { } last || await context.IsWithdrawn(last, cancellationToken))
         {
             return (WithdrawFeedOutcome.NoFeed, null);
