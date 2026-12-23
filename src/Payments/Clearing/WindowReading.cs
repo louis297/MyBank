@@ -45,8 +45,8 @@ public sealed class WindowReading(ModuleContexts<PaymentsDbContext> contexts)
                 window.SettledAt,
                 context.States.Count(state => state.WindowNumber == window.WindowNumber),
                 context.ClearingBookings.Count(booking => booking.WindowNumber == window.WindowNumber),
-                context.ClearingBookings.Count(booking => booking.WindowNumber == window.WindowNumber && booking.State != StoreWords.Booked),
-                0))
+                context.ClearingBookings.Count(booking => booking.WindowNumber == window.WindowNumber && booking.State == StoreWords.Settling),
+                context.ClearingBookings.Count(booking => booking.WindowNumber == window.WindowNumber && booking.State == StoreWords.Refused)))
             .SingleOrDefaultAsync(cancellationToken);
     }
 }

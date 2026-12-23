@@ -28,13 +28,13 @@ public static class StoreWords
     /// <summary>From here on, the states of CH6 R14, of which <see cref="Booked"/> is one. A return debit that a backend is asked for.</summary>
     public const string Asking = "asking";
 
-    /// <summary>A return debit that the backend refused.</summary>
+    /// <summary>A return debit, or a clearing booking (CH10 R13), that the backend refused.</summary>
     public const string Refused = "refused";
 
     /// <summary>A window that is recorded, and not cut off yet.</summary>
     public const string Requested = "requested";
 
-    /// <summary>A window whose credits are all booked.</summary>
+    /// <summary>A window of which no credit is still to be booked.</summary>
     public const string Settled = "settled";
 
     public static string Of(Direction direction) => direction == Direction.Credit ? "credit" : "debit";

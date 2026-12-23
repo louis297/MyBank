@@ -74,7 +74,7 @@ public static class ClearingStates
 
     public static bool MayFollow(ClearingBookingState from, ClearingBookingState to) => (from, to) is
         (ClearingBookingState.Waiting, ClearingBookingState.Settling)
-        or (ClearingBookingState.Settling, ClearingBookingState.Booked);
+        or (ClearingBookingState.Settling, ClearingBookingState.Booked or ClearingBookingState.Refused);
 
     public static bool MayFollow(WindowState from, WindowState to) => (from, to) is
         (WindowState.Requested, WindowState.Settling)

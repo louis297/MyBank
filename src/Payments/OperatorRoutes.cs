@@ -178,7 +178,8 @@ public static class OperatorRoutes
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SettledDateTime,
         int PaymentsSent,
         int Bookings,
-        int BookingsNotBooked)
+        int BookingsNotBooked,
+        int BookingsRefused)
     {
         public static WindowBody Of(WindowReport window) => new(
             "found",
@@ -190,6 +191,7 @@ public static class OperatorRoutes
             window.SettledAt is { } settled ? InstantText.Of(settled) : null,
             window.PaymentsSent,
             window.Bookings,
-            window.BookingsNotBooked);
+            window.BookingsNotBooked,
+            window.BookingsRefused);
     }
 }
