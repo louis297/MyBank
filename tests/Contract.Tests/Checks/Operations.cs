@@ -19,6 +19,18 @@ public sealed record Operation(string Method, string Path, JsonObject Json)
     /// <summary>The schema name of the 200 body, or null when it is not a $ref into components/schemas.</summary>
     public string? ResultSchema => ContractSchemas.NameOf(JsonText.String(Json["responses"]?["200"]?["content"]?["application/json"]?["schema"]?["$ref"]));
 
+    /// <summary>Whether the 200 body is a document of ISO 20022, and not JSON (CH8 R29).</summary>
+    public bool ResultIsDocument => ResultDocument is not null;
+
+    /// <summary>The message that the 200 body is a document of, such as camt.053.001.08.</summary>
+    public string? ResultMessage => JsonText.String(ResultDocument?["x-iso20022-message"]);
+
+    /// <summary>The paths of the elements that such a document may have, below Document/BkToCstmrStmt.</summary>
+    public IReadOnlyList<string> ResultElements =>
+        ResultDocument?["x-iso20022-elements"] is JsonArray elements ? [.. elements.Select(JsonText.String).OfType<string>()] : [];
+
+    private JsonNode? ResultDocument => Json["responses"]?["200"]?["content"]?["application/xml"];
+
     /// <summary>The schema name of the request body, or null when there is none or it is not a $ref into components/schemas.</summary>
     public string? BodySchema => ContractSchemas.NameOf(JsonText.String(Json["requestBody"]?["content"]?["application/json"]?["schema"]?["$ref"]));
 

@@ -27,6 +27,7 @@ related:
   - docs/features/ch5-simulated-clearing.md
   - docs/features/ch6-return-of-an-inward-payment-and-recalls.md
   - docs/features/ch9-the-fineract-adapter-reading.md
+  - docs/features/ch8-the-end-of-day-statement-as-camt-053.md
 ---
 
 # CH7: Credentials, and what the bank reports
@@ -546,7 +547,7 @@ In `Contract.Tests`, with no bank:
 
 - The real files pass every check of CH1 R1 to R11.
 - The description has the security scheme `credential`, of the type `http` with the scheme `bearer`, and no scheme `standIn`. `security` at the top names `credential` and nothing else.
-- The description has the three operations it had, and no other.
+- The description has the three operations it had: a credential adds none. The test counts no operation, so a later version may add one ([CH8](ch8-the-end-of-day-statement-as-camt-053.md) R29).
 - The proof of R40: a `security` with `credential` on a made-up operation is a failure that names the operation.
 
 ### R7, R8 The credential id and the secret

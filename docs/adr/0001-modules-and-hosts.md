@@ -3,7 +3,7 @@ title: Modules and hosts
 status: accepted
 language: en
 created: 2026-12-16
-updated: 2026-12-22
+updated: 2026-12-23
 related:
   - docs/README.md
   - docs/glossary.md
@@ -15,6 +15,7 @@ related:
   - docs/adr/0005-the-channel-layer-owns-its-store.md
   - docs/adr/0007-operator-routes.md
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
+  - docs/features/ch8-the-end-of-day-statement-as-camt-053.md
 ---
 
 # Modules and hosts
@@ -211,3 +212,4 @@ What is left open or is weaker than it looks:
 - **2026-12-22, point 28** ([CH9](../features/ch9-the-fineract-adapter-reading.md) R1 and R4). The setting is `Backend:Name`, in the configuration of both hosts. With no value a host has no backend, and still starts. With `fineract` it composes the Fineract adapter, and that value is the name the adapter gives in every source reference. Both hosts of one bank are given the same value.
 - **2026-12-22, point 43** ([CH9](../features/ch9-the-fineract-adapter-reading.md) R2, R3 and R40). The base URL and the credential are four settings of both hosts: `Fineract:BaseUrl`, `Fineract:Tenant`, `Fineract:User` and `Fineract:Password`. In the local run the AppHost gives them, and the backend `fineract`, only when it is started with the argument `--fineract`. It takes the base URL and the password from two parameters, `fineract-base-url` and `fineract-password`, which a person sets and Aspire keeps outside the repository. The AppHost still starts no Fineract.
 - **2026-12-22, point 46** ([CH9](../features/ch9-the-fineract-adapter-reading.md) R31 and R34). `FineractStandIn` (`MyBank.FineractStandIn`) is a second library under `tests/`, not a test project: a stand-in for Fineract's API that a test starts. It references nothing under `src/`. Its own tests are in `FineractStandIn.Tests`.
+- **2026-12-23, point 46** ([CH8](../features/ch8-the-end-of-day-statement-as-camt-053.md) R30). `Testing` is more than a database for tests. It also holds the schema that ISO 20022 publishes for a message of which the bank writes a document, unchanged, as a file, and says whether a document is valid under it. Nothing under `src/` reads it.

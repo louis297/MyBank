@@ -46,5 +46,5 @@ public sealed class CredentialFilesTests
 
     /// <summary>What a description has of the operations of version 0.6.0.</summary>
     private static IEnumerable<string?> EarlierOperationsOf(JsonObject json) =>
-        Operation.All(json).Select(operation => operation.OperationId);
+        Operation.All(json).Select(operation => operation.OperationId).Where(id => EarlierOperations.Contains(id));
 }

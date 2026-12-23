@@ -297,7 +297,9 @@ public sealed class ErrorKindAndExampleTests
 
     /// <summary>What the description has of the kinds of version 0.1.0, in its own order.</summary>
     private static IEnumerable<string> FirstKindsOf(JsonObject json) =>
-        ErrorKinds.Of(json).Select(kind => $"{kind.Kind} {string.Join(",", kind.Statuses)}");
+        ErrorKinds.Of(json)
+            .Where(kind => FirstKinds.Any(first => first.Split(' ')[0] == kind.Kind))
+            .Select(kind => $"{kind.Kind} {string.Join(",", kind.Statuses)}");
 
     private static JsonArray KindValues(JsonObject json) =>
         json["components"]!["schemas"]!["Error"]!["properties"]!["kind"]!["x-extensible-enum"]!.AsArray();

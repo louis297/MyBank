@@ -1,13 +1,18 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using MyBank.Testing;
 
 namespace MyBank.Contract.Tests;
 
 /// <summary>CH1 R5 and R6: the description is one valid OpenAPI document, and every route is written alike.</summary>
-public static class DocumentCheck
+public static partial class DocumentCheck
 {
     private const string OpenApiVersion = "3.1.1";
     private const string JsonMedia = "application/json";
+    private const string DocumentMedia = "application/xml";
+    private const string Message = "x-iso20022-message";
+    private const string Elements = "x-iso20022-elements";
     private const string ErrorResponse = "#/components/responses/Error";
     private static readonly string[] Responses = ["200", "default"];
     private static readonly string[] ResultHeaders = ["MyBank-Contract-Version", "Cache-Control"];
@@ -143,7 +148,7 @@ public static class DocumentCheck
                 yield return "the request body is not required";
             }
 
-            foreach (var what in Content(json, body, "the request body"))
+            foreach (var what in Content(json, body, "the request body", $"not {JsonMedia} alone"))
             {
                 yield return what;
             }
@@ -212,7 +217,11 @@ public static class DocumentCheck
             yield break;
         }
 
-        foreach (var what in Content(json, result, "the 200"))
+        var document = result["content"] is JsonObject { Count: 1 } content ? content[DocumentMedia] : null;
+        var body = document is null
+            ? Content(json, result, "the 200", $"not {JsonMedia} alone or {DocumentMedia} alone")
+            : Document(document);
+        foreach (var what in body)
         {
             yield return what;
         }
@@ -225,12 +234,12 @@ public static class DocumentCheck
     }
 
     /// <summary>The one media type application/json, whose schema is a $ref to an object schema.</summary>
-    private static IEnumerable<string> Content(JsonObject json, JsonNode holder, string what)
+    private static IEnumerable<string> Content(JsonObject json, JsonNode holder, string what, string instead)
     {
         if (holder["content"] is not JsonObject content || content.Count != 1 || !content.ContainsKey(JsonMedia))
         {
             var media = holder["content"] is JsonObject found ? string.Join(", ", found.Select(pair => pair.Key)) : "none";
-            yield return $"{what} has the media types {media}, not {JsonMedia} alone";
+            yield return $"{what} has the media types {media}, {instead}";
             yield break;
         }
 
@@ -243,6 +252,44 @@ public static class DocumentCheck
         else if (JsonText.String(json["components"]?["schemas"]?[name]?["type"]) != "object")
         {
             yield return $"the schema of {what}, {name}, is not an object schema";
+        }
+    }
+
+    /// <summary>
+    /// The one media type application/xml, for a document of ISO 20022: the message, whose schema is ISO's and not the
+    /// description's, and the paths of the elements that the bank writes (CH8 R29).
+    /// </summary>
+    private static IEnumerable<string> Document(JsonNode media)
+    {
+        if (media["schema"] is not null)
+        {
+            yield return "the 200 is a document and has a schema: its schema is the one that ISO 20022 publishes";
+        }
+
+        if (JsonText.String(media[Message]) is not { } message)
+        {
+            yield return $"the 200 is a document with no {Message}";
+        }
+        else if (!Iso20022Schema.Holds(message))
+        {
+            yield return $"the {Message} {message}, whose schema Testing does not hold";
+        }
+
+        if (media[Elements] is not JsonArray { Count: > 0 } elements)
+        {
+            yield return $"the 200 is a document with no path in {Elements}";
+            yield break;
+        }
+
+        var paths = elements.Select(element => JsonText.String(element) ?? JsonText.Of(element)).ToList();
+        foreach (var path in paths.Where(path => !ElementPath().IsMatch(path)))
+        {
+            yield return $"'{path}' in {Elements} is not a row of tags with / between them";
+        }
+
+        foreach (var twice in paths.GroupBy(path => path).Where(group => group.Count() > 1))
+        {
+            yield return $"{twice.Key} is in {Elements} twice";
         }
     }
 
@@ -296,4 +343,7 @@ public static class DocumentCheck
                 break;
         }
     }
+
+    [GeneratedRegex("^[A-Za-z0-9]+(/[A-Za-z0-9]+)*$")]
+    private static partial Regex ElementPath();
 }
