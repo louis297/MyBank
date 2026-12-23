@@ -11,6 +11,7 @@ related:
   - docs/features/ch5-simulated-clearing.md
   - docs/features/ch6-return-of-an-inward-payment-and-recalls.md
   - docs/features/ch7-credentials-and-what-the-bank-reports.md
+  - docs/features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md
 ---
 
 # Operator routes
@@ -30,6 +31,9 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `POST` | `/operator/payments/recalls` | Recalls an inward payment: its payer's bank asks for the money back. The bank answers at once, by whether the account holds the money, and no window is needed. Once for each inward payment. A repeat with the same request id is harmless: it answers the same outcome. | [CH6](features/ch6-return-of-an-inward-payment-and-recalls.md) R30 |
 | `POST` | `/operator/payments/settlement-windows` | Asks for a settlement window, which `bank-worker` carries out. A repeat with the same request id is harmless: it answers the same `windowNumber`. | [CH5](features/ch5-simulated-clearing.md) R11 |
 | `GET` | `/operator/payments/settlement-windows/{windowNumber}` | Reads a settlement window: its state, and what is in its batch. | [CH5](features/ch5-simulated-clearing.md) R21 |
+| `GET` | `/operator/payments/waiting-work` | Reads what waits for the backend: the instructions, the recalls and the clearing bookings, the longest first, with what the backend last said of each. | [CH10](features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R20 |
+| `GET` | `/operator/payments/refused-credits` | Reads the credits of simulated clearing that the backend refused, the last first, and how much money the bank holds for its customers because of them. | [CH10](features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R21 |
+| `GET` | `/operator/payments/inward-payments/{inwardPaymentId}` | Reads one inward payment: what became of its credit, and each debit that would send it back. | [CH10](features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R22 |
 
 ## Requests
 
@@ -151,9 +155,32 @@ curl -sS -X POST http://127.0.0.1:14412/operator/payments/settlement-windows \
   -d '{"requestId": "2026-12-23-window-1"}'
 ```
 
-The answer has the number of the window. It is `settled` when every credit of its batch is booked:
+The answer has the number of the window. It is `settled` when every credit of its batch is booked, or has ended because the backend refused it. `bookingsRefused` says how many did:
 
 ```sh
 curl -sS http://127.0.0.1:14412/operator/payments/settlement-windows/1 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+### See what waits, and what was refused
+
+`/health` says how much work waits too long for the backend, and since when. This says which it is, and what the backend last said of each booking:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/payments/waiting-work \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+A credit that the backend refused has ended, and is not in that list. This reads those: `reason` says why, and `heldForCustomers` is the money of outward payments that came back and could not be put on the account that they came out of:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/payments/refused-credits \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+And this reads one inward payment, by the id that the bank gave when the payment was injected:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/payments/inward-payments/7c1e9a4b2d6f4c08b5a3e1f09d8c7b6a \
   -H "Authorization: Bearer $OPERATOR_SECRET"
 ```

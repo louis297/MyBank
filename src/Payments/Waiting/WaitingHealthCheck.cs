@@ -33,21 +33,10 @@ public sealed class WaitingHealthCheck(ModuleContexts<PaymentsDbContext> context
     {
         var before = time.GetUtcNow() - settings.Limit;
         await using var store = contexts.Create();
-        var instructions = store.States
-            .Where(row => row.State == StoreWords.Received && row.Since < before)
-            .Select(row => new { Kind = InstructionsField, row.Since });
-
-        // The debit of a recall is a booking of the inward payment itself. That of a return instruction is counted with its instruction.
-        var recalls = store.ReturnDebits
-            .Where(debit => debit.State == StoreWords.Asking && debit.Since < before
-                && store.Bookings.Any(booking => booking.BookingReference == debit.BookingReference && booking.InwardPaymentId != null))
-            .Select(debit => new { Kind = RecallsField, debit.Since });
-        var clearing = store.ClearingBookings
-            .Where(row => row.State == StoreWords.Settling && row.Since < before)
-            .Select(row => new { Kind = ClearingBookingsField, row.Since });
 
         // One statement, so that the three numbers are of one moment.
-        var waiting = await instructions.Concat(recalls).Concat(clearing)
+        var waiting = await store.Waiting()
+            .Where(work => work.Since < before)
             .GroupBy(work => work.Kind)
             .Select(kind => new { kind.Key, Count = kind.Count(), Since = kind.Min(work => work.Since) })
             .ToListAsync(cancellationToken);
@@ -55,9 +44,9 @@ public sealed class WaitingHealthCheck(ModuleContexts<PaymentsDbContext> context
         int Count(string kind) => waiting.SingleOrDefault(work => work.Key == kind)?.Count ?? 0;
         var data = new Dictionary<string, object>
         {
-            [InstructionsField] = Count(InstructionsField),
-            [RecallsField] = Count(RecallsField),
-            [ClearingBookingsField] = Count(ClearingBookingsField),
+            [InstructionsField] = Count(WaitingBookings.Instruction),
+            [RecallsField] = Count(WaitingBookings.Recall),
+            [ClearingBookingsField] = Count(WaitingBookings.ClearingBooking),
         };
         if (waiting.Count == 0)
         {

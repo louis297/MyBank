@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using MyBank.Backends.Port.Domain;
 using MyBank.Payments.Store;
 using MyBank.Platform;
 using MyBank.Primitives;
@@ -40,10 +42,53 @@ public sealed record InwardPaymentReport(
 /// <summary>Reads one inward payment and what became of it (CH10 R22), in one statement and with no lock. It asks no backend and changes nothing.</summary>
 public sealed class InwardPaymentReading(ModuleContexts<PaymentsDbContext> contexts)
 {
+    private static readonly string Credit = StoreWords.Of(Direction.Credit);
+
     /// <summary>The inward payment of the id, or null when no inward payment has it.</summary>
     public async Task<InwardPaymentReport?> Read(string inwardPaymentId, CancellationToken cancellationToken)
     {
         await using var context = contexts.Create();
-        return null;
+        var there = await context.InwardPayments
+            .Where(inward => inward.InwardPaymentId == inwardPaymentId)
+            .Select(inward => new
+            {
+                inward,
+                Credit = context.Bookings
+                    .Where(booking => booking.InwardPaymentId == inwardPaymentId && booking.Direction == Credit)
+                    .Join(context.ClearingBookings, booking => booking.BookingReference, clearing => clearing.BookingReference, (_, clearing) => clearing)
+                    .Single(),
+                Recall = context.Recalls.SingleOrDefault(recall => recall.InwardPaymentId == inwardPaymentId),
+                Debits = context.ReturnDebits
+                    .Where(debit => debit.InwardPaymentId == inwardPaymentId)
+                    .Join(context.Bookings, debit => debit.BookingReference, booking => booking.BookingReference, (debit, booking) => new { debit, booking })
+                    .OrderBy(of => of.booking.RecordedAt).ThenBy(of => of.booking.BookingReference)
+                    .ToList(),
+            })
+            .AsNoTracking()
+            .AsSingleQuery()
+            .SingleOrDefaultAsync(cancellationToken);
+        if (there is null)
+        {
+            return null;
+        }
+
+        return new InwardPaymentReport(
+            there.inward.InwardPaymentId,
+            there.inward.AccountNumber,
+            there.inward.Amount,
+            there.inward.InjectedBy,
+            there.inward.InjectedAt,
+            new InwardCredit(there.Credit.State, there.Credit.WindowNumber, there.Credit.Since, there.Credit.RefusalReason),
+            [.. there.Debits.Select(of => DebitOf(of.debit, of.booking, there.Recall))]);
+    }
+
+    /// <summary>A return debit. That of a recall is a booking of the inward payment itself, and any other is one of a return instruction.</summary>
+    private static InwardReturnDebit DebitOf(ReturnDebitRecord debit, BookingRecord booking, RecallRecord? recall)
+    {
+        var by = booking.InwardPaymentId is null ? null : recall;
+
+        // A row that was refused before there were reasons was refused for lack of money (CH10 R11).
+        var reason = debit.State == StoreWords.Refused ? debit.RefusalReason ?? StoreWords.Of(RefusalReason.InsufficientFunds) : null;
+        return new InwardReturnDebit(booking.PaymentId, by?.RequestedBy, by?.RequestedAt, debit.State, debit.Since, reason);
     }
 }

@@ -65,15 +65,18 @@ public static class PaymentsComposition
     }
 
     /// <summary>
-    /// Adds what an operator asks of simulated clearing (CH5 R10 to R12 and R21), beside <see cref="AddPayments"/>: what the
-    /// routes of <see cref="OperatorRoutes"/> call in bank-api. None of it asks a backend. What does, the recall of an inward
+    /// Adds what an operator asks of simulated clearing (CH5 R10 to R12 and R21), and what an operator reads of the payments
+    /// module (CH10 R20 to R22), beside <see cref="AddPayments"/>: what the routes of <see cref="OperatorRoutes"/> call in bank-api. None of it asks a backend. What does, the recall of an inward
     /// payment (CH6 R30), is in <see cref="AddPayments"/>: completion uses it too.
     /// </summary>
     public static IServiceCollection AddPaymentsOperatorUseCases(this IServiceCollection services) => services
         .AddSingleton<InwardPaymentInjecting>()
         .AddSingleton<ReturnRecording>()
         .AddSingleton<WindowRequesting>()
-        .AddSingleton<WindowReading>();
+        .AddSingleton<WindowReading>()
+        .AddSingleton<WaitingWorkReading>()
+        .AddSingleton<RefusedCreditReading>()
+        .AddSingleton<InwardPaymentReading>();
 
     /// <summary>
     /// Adds clearing (CH5 R14), beside <see cref="AddPayments"/>: bank-worker's work for simulated clearing, with the booking

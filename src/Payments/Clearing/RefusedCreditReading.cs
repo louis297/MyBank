@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using MyBank.Payments.Store;
 using MyBank.Platform;
 using MyBank.Primitives;
@@ -30,6 +31,39 @@ public sealed class RefusedCreditReading(ModuleContexts<PaymentsDbContext> conte
     public async Task<RefusedCredits> Read(CancellationToken cancellationToken)
     {
         await using var context = contexts.Create();
-        return new RefusedCredits(0, 0, [], []);
+        var credits = context.ClearingBookings
+            .Where(row => row.State == StoreWords.Refused)
+            .Join(context.Bookings, row => row.BookingReference, booking => booking.BookingReference, (row, booking) => new { row, booking.PaymentId, booking.InwardPaymentId });
+
+        // The list is read before the numbers. A refused credit stays refused, so the numbers never say less than the list.
+        var last = await credits
+            .OrderByDescending(credit => credit.row.Since).ThenByDescending(credit => credit.row.BookingReference)
+            .Take(Most)
+            .Select(credit => new
+            {
+                credit.row,
+                Instruction = context.Instructions.SingleOrDefault(instruction => instruction.PaymentId == credit.PaymentId),
+                Inward = context.InwardPayments.SingleOrDefault(inward => inward.InwardPaymentId == credit.InwardPaymentId),
+            })
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+        var inwardPayments = await credits.CountAsync(credit => credit.InwardPaymentId != null, cancellationToken);
+        var held = await credits
+            .Join(context.Instructions, credit => credit.PaymentId, instruction => instruction.PaymentId, (_, instruction) => instruction)
+            .GroupBy(instruction => instruction.Currency)
+            .Select(returns => new { Currency = returns.Key, Count = returns.Count(), Sum = returns.Sum(instruction => EF.Property<decimal?>(instruction, "_amount")) })
+            .ToListAsync(cancellationToken);
+        return new RefusedCredits(
+            inwardPayments,
+            held.Sum(returns => returns.Count),
+            [.. held.Select(returns => Money.Of(returns.Sum!.Value, returns.Currency!)).OrderBy(sum => sum.Currency.Code, StringComparer.Ordinal)],
+            [.. last.Select(credit =>
+            {
+                var (parentId, account, amount) = credit.Inward is { } inward
+                    ? (inward.InwardPaymentId, inward.AccountNumber, inward.Amount)
+                    : (credit.Instruction!.PaymentId, credit.Instruction.AccountNumber, credit.Instruction.Amount!);
+                return new RefusedCredit(
+                    IsReturn: credit.Inward is null, parentId, account, amount, credit.row.RefusalReason!, credit.row.Since, credit.row.WindowNumber!.Value);
+            })]);
     }
 }

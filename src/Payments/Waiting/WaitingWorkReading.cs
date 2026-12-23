@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using MyBank.Payments.Store;
 using MyBank.Platform;
 using MyBank.Primitives;
@@ -47,6 +48,50 @@ public sealed class WaitingWorkReading(ModuleContexts<PaymentsDbContext> context
     public async Task<WaitingWork> Read(CancellationToken cancellationToken)
     {
         await using var context = contexts.Create();
-        return new WaitingWork(0, 0, 0, []);
+        var waiting = context.Waiting();
+
+        // Each row has the three numbers, so that they are of the moment of the list. With no row, each is zero.
+        var rows = await waiting
+            .OrderBy(work => work.Since).ThenBy(work => work.BookingReference)
+            .Take(Most)
+            .Join(context.Bookings, work => work.BookingReference, booking => booking.BookingReference, (work, booking) => new
+            {
+                work,
+                booking.InwardPaymentId,
+                Instruction = context.Instructions.SingleOrDefault(instruction => instruction.PaymentId == booking.PaymentId),
+
+                // The inward payment that the booking is for, or that a return instruction would send back.
+                Inward = context.InwardPayments.SingleOrDefault(inward => inward.InwardPaymentId == (booking.InwardPaymentId
+                    ?? context.ReturnDebits.Where(debit => debit.BookingReference == booking.BookingReference).Select(debit => debit.InwardPaymentId).SingleOrDefault())),
+                WindowNumber = context.ClearingBookings.Where(row => row.BookingReference == booking.BookingReference).Select(row => row.WindowNumber).SingleOrDefault(),
+                Said = context.BookingWaits.SingleOrDefault(row => row.BookingReference == booking.BookingReference),
+                Instructions = waiting.Count(other => other.Kind == WaitingBookings.Instruction),
+                Recalls = waiting.Count(other => other.Kind == WaitingBookings.Recall),
+                ClearingBookings = waiting.Count(other => other.Kind == WaitingBookings.ClearingBooking),
+            })
+            .OrderBy(row => row.work.Since).ThenBy(row => row.work.BookingReference)
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+        return rows.Count == 0
+            ? new WaitingWork(0, 0, 0, [])
+            : new WaitingWork(rows[0].Instructions, rows[0].Recalls, rows[0].ClearingBookings, [.. rows.Select(row =>
+                ItemOf(row.work, row.Instruction, row.Inward, isOfInwardPayment: row.InwardPaymentId is not null, row.WindowNumber, row.Said))]);
+    }
+
+    private static WaitingItem ItemOf(
+        WaitingBooking work, PaymentInstructionRecord? instruction, InwardPaymentRecord? inward, bool isOfInwardPayment, int? windowNumber, BookingWaitRecord? said)
+    {
+        // A payment instruction has an amount of its own. A return instruction has that of the inward payment (CH6 R16).
+        var account = instruction?.AccountNumber ?? inward!.AccountNumber;
+        var amount = instruction?.Amount ?? inward!.Amount;
+        var asked = said is null ? null : new Asked(said.Times, said.LastAt, said.LastReason);
+        return work.Kind switch
+        {
+            WaitingBookings.Instruction => new WaitingItem.Instruction(
+                instruction!.PaymentId, instruction.CorporateCustomerId, instruction.InstructionId, instruction.ReturnOf is not null, account, amount, work.Since, asked),
+            WaitingBookings.Recall => new WaitingItem.Recall(inward!.InwardPaymentId, account, amount, work.Since, asked),
+            _ => new WaitingItem.ClearingBooking(
+                !isOfInwardPayment, isOfInwardPayment ? inward!.InwardPaymentId : instruction!.PaymentId, windowNumber!.Value, account, amount, work.Since, asked),
+        };
     }
 }
