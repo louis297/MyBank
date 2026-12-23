@@ -65,6 +65,30 @@ internal sealed class WorkerHost : IAsyncDisposable
         await Task.Delay(100);
     }
 
+    /// <summary>How many ticks have ended.</summary>
+    public int Ticks => Logs.Entries.Count(entry => entry.Message.Contains(NextTick, StringComparison.Ordinal));
+
+    /// <summary>Waits until so many ticks have ended, and for no run (CH11 R1). The worker then waits for the time to go on.</summary>
+    public async Task WaitForTicksAlone(int count)
+    {
+        await Until(() => Ticks >= count);
+        await Task.Delay(100);
+    }
+
+    /// <summary>Waits until so many runs of a feed have ended, and the worker may ask for its next (CH11 R2).</summary>
+    public Task WaitForRuns(int feedId, int count) => Until(() => RunsEnded(feedId) >= count);
+
+    /// <summary>How many runs of a feed have ended.</summary>
+    public int RunsEnded(int feedId) => Logs.Entries.Count(entry => entry.Message == $"The run of intake for the feed {feedId} has ended.");
+
+    /// <summary>What the worker said each time it passed the feed of an account over (CH11 R5).</summary>
+    public IReadOnlyList<string> PassedOver(string account) =>
+    [
+        .. Logs.Entries
+            .Where(entry => entry.Level == LogLevel.Warning && entry.Message.Contains("passed over", StringComparison.Ordinal) && entry.Message.Contains(account, StringComparison.Ordinal))
+            .Select(entry => entry.Message),
+    ];
+
     public async Task Until(Func<bool> condition)
     {
         for (var waited = 0; !condition(); waited++)

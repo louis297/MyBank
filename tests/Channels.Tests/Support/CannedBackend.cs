@@ -15,8 +15,12 @@ public sealed class CannedBackend(string name = CannedBackend.DefaultName) : IBa
     public const string DefaultName = "canned";
 
     private readonly ConcurrentDictionary<string, CannedAccount> _accounts = new(StringComparer.Ordinal);
+    private readonly Lock _gate = new();
+    private readonly List<string> _asked = [];
 
     private int _businessDateCalls;
+    private int _open;
+    private int _mostAtOnce;
 
     public string Name { get; } = name;
 
@@ -39,10 +43,41 @@ public sealed class CannedBackend(string name = CannedBackend.DefaultName) : IBa
     /// <summary>How many reads all its accounts were asked.</summary>
     public int Calls() => _accounts.Values.Sum(account => account.Calls);
 
-    public Task<ActivityAnswer> ActivityAfter(AccountNumber account, IntakePosition? position, CancellationToken cancellationToken) =>
-        _accounts.TryGetValue(account.Text, out var found)
-            ? found.Answer(position, cancellationToken)
-            : Task.FromResult<ActivityAnswer>(new ActivityAnswer.UnknownAccount());
+    /// <summary>The account number of each read of activity that it was asked, in order (CH11 R19).</summary>
+    public IReadOnlyList<string> Asked
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _asked];
+            }
+        }
+    }
+
+    /// <summary>The most reads of activity that were ever open at once (CH11 R19).</summary>
+    public int MostAtOnce => Volatile.Read(ref _mostAtOnce);
+
+    public async Task<ActivityAnswer> ActivityAfter(AccountNumber account, IntakePosition? position, CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            _asked.Add(account.Text);
+            _mostAtOnce = Math.Max(_mostAtOnce, ++_open);
+        }
+
+        try
+        {
+            return _accounts.TryGetValue(account.Text, out var found) ? await found.Answer(position, cancellationToken) : new ActivityAnswer.UnknownAccount();
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _open--;
+            }
+        }
+    }
 
     public async Task<BusinessDateAnswer> CurrentBusinessDate(CancellationToken cancellationToken)
     {
@@ -63,6 +98,7 @@ public sealed class CannedAccount(string backend, Currency currency)
 {
     private readonly Lock _gate = new();
     private readonly List<ActivityItem> _items = [];
+    private TaskCompletionSource? _held;
     private int _calls;
 
     public static readonly BusinessDate DefaultDate = Primitives.BusinessDate.Of(2026, 12, 5);
@@ -92,6 +128,27 @@ public sealed class CannedAccount(string backend, Currency currency)
 
     /// <summary>How many reads it was asked.</summary>
     public int Calls => Volatile.Read(ref _calls);
+
+    /// <summary>Holds back the answer of every read of its activity, until <see cref="LetGo"/> (CH11 R19).</summary>
+    public CannedAccount HoldBack()
+    {
+        lock (_gate)
+        {
+            _held ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        return this;
+    }
+
+    /// <summary>Lets every answer go that was held back, and holds back no more.</summary>
+    public void LetGo()
+    {
+        lock (_gate)
+        {
+            _held?.SetResult();
+            _held = null;
+        }
+    }
 
     public IReadOnlyList<ActivityItem> Items
     {
@@ -151,6 +208,17 @@ public sealed class CannedAccount(string backend, Currency currency)
     public async Task<ActivityAnswer> Answer(IntakePosition? position, CancellationToken cancellationToken)
     {
         Interlocked.Increment(ref _calls);
+        Task? held;
+        lock (_gate)
+        {
+            held = _held?.Task;
+        }
+
+        if (held is not null)
+        {
+            await held.WaitAsync(cancellationToken);
+        }
+
         if (Before is { } before)
         {
             await before(cancellationToken);
