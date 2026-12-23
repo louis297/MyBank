@@ -361,8 +361,9 @@ public sealed class StandIn : IAsyncDisposable
     }
 
     /// <summary>
-    /// A deposit or a withdrawal, as Fineract books or refuses one (LG6 R9, R11, R14, R24, R40 and R44). No rule of LG6
-    /// says which refusal comes first when two hold; the money is looked at before the external id here.
+    /// A deposit or a withdrawal, as Fineract books or refuses one (LG6 R9, R11, R14, R24, R40, R44, and R70 to R72). No rule
+    /// of LG6 says which refusal comes first when two hold; here the account is looked at before the money, and the money
+    /// before the external id.
     /// </summary>
     private (int Status, string Body) Book(string number, bool deposit, string json)
     {
@@ -389,6 +390,16 @@ public sealed class StandIn : IAsyncDisposable
         if (date > Today)
         {
             return Bodies.Invalid("error.msg.savingsaccount.transaction.in.the.future");
+        }
+
+        if (account.Closed)
+        {
+            return Bodies.Invalid("error.msg.savingsaccount.transaction.account.is.not.active");
+        }
+
+        if (account.Blocked == AccountBlock.Both || account.Blocked == (deposit ? AccountBlock.Credits : AccountBlock.Debits))
+        {
+            return Bodies.Blocked(account.Blocked);
         }
 
         if (!deposit && amount > account.AvailableBalance)

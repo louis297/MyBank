@@ -7,14 +7,21 @@ namespace MyBank.Backends.Fineract;
 
 /// <summary>
 /// Asks Fineract for one booking (CH4 R35 to R39): a savings transaction whose external id is the booking reference. It
-/// looks for the reference before it writes, so a booking that was made is found and is not made again.
+/// looks for the reference before it writes, so a booking that was made is found and is not made again. What Fineract
+/// will not book for a reason of the bank's business is refused with that reason (CH10 R7), and gives no line for the log.
 /// </summary>
 internal sealed class Booking(FineractClient client, FineractReads reads, Action<string> error)
 {
     /// <summary>How many writes one call sends at most (R39).</summary>
     private const int MostWrites = 3;
 
+    // The entries by which Fineract refuses a write for good, or for now (LG6 R9, R71 and R72).
     private const string InsufficientBalance = "error.msg.savingsaccount.transaction.insufficient.account.balance";
+    private const string NotActive = "error.msg.savingsaccount.transaction.account.is.not.active";
+    private const string Blocked = "error.msg.saving.account.blocked.transaction.not.allowed";
+    private const string DebitsBlocked = "error.msg.savings.account.debit.transaction.not.allowed";
+    private const string CreditsBlocked = "error.msg.savings.account.credit.transaction.not.allowed";
+
     private const string ConcurrentWrite = "error.msg.platform.service.query.conflict";
     private const string IntegrityIssue = "error.msg.data.integrity.issue";
 
@@ -29,13 +36,12 @@ internal sealed class Booking(FineractClient client, FineractReads reads, Action
         // R37: the currency of the account decides what Fineract would make of the number, so it is read before the write.
         if (await reads.Account(booking.Account, cancellationToken) is not { } account)
         {
-            return ForAPerson($"The booking {booking.Reference} cannot be made: Fineract has no account {booking.Account}");
+            return new BookingAnswer.Refused(RefusalReason.UnknownAccount);
         }
 
         if (account.Balance.Currency != booking.Amount.Currency)
         {
-            return ForAPerson(
-                $"The booking {booking.Reference} cannot be made: it is in {booking.Amount.Currency}, and the account {booking.Account} is in {account.Balance.Currency}");
+            return new BookingAnswer.Refused(RefusalReason.CurrencyDiffers);
         }
 
         var body = Body(booking, await reads.BusinessDate(cancellationToken), await reads.MoneyTransfer(cancellationToken));
@@ -44,7 +50,8 @@ internal sealed class Booking(FineractClient client, FineractReads reads, Action
 
     /// <summary>
     /// The look (R36): booked, when Fineract holds the booking under its reference, undone or not; try again later, when
-    /// the reference holds something else; and null, when the reference is not there.
+    /// the reference holds something else; refused, when Fineract does not have the account; and null, when the reference
+    /// is not there.
     /// </summary>
     private async Task<BookingAnswer?> Look(BookingRequest booking, CancellationToken cancellationToken)
     {
@@ -52,6 +59,9 @@ internal sealed class Booking(FineractClient client, FineractReads reads, Action
         {
             case FineractResponse.Refusal refusal when FineractReads.IsNoSuchReference(refusal):
                 return null;
+
+            case FineractResponse.Refusal refusal when FineractReads.IsNoSuchAccount(refusal):
+                return new BookingAnswer.Refused(RefusalReason.UnknownAccount);
 
             case FineractResponse.Refusal refusal:
                 return ForAPerson(refusal.Unreachable().Message);
@@ -93,10 +103,16 @@ internal sealed class Booking(FineractClient client, FineractReads reads, Action
                 return new BookingAnswer.Booked();
             }
 
-            if (booking.Direction == Direction.Debit && refusal.EntryCodes.Contains(InsufficientBalance))
+            if (ReasonOf(refusal, booking.Direction) is { } reason)
             {
-                // An earlier write of this booking may have been booked since the look, and be what took the money.
-                return await Look(booking, cancellationToken) ?? new BookingAnswer.Refused(RefusalReason.InsufficientFunds);
+                // An earlier write of this booking may have been booked since the look, and be what took the money, or have come
+                // before the account was closed or blocked.
+                return await Look(booking, cancellationToken) ?? new BookingAnswer.Refused(reason);
+            }
+
+            if (refusal.EntryCodes.Contains(FineractReads.NoSuchAccount))
+            {
+                return new BookingAnswer.Refused(RefusalReason.UnknownAccount);
             }
 
             switch (refusal.Code)
@@ -115,6 +131,20 @@ internal sealed class Booking(FineractClient client, FineractReads reads, Action
                     return ForAPerson(refusal.Unreachable().Message);
             }
         }
+    }
+
+    /// <summary>
+    /// Why the account does not take a write, or null when the refusal says no such thing (CH10 R7). What Fineract says of one
+    /// direction means nothing for the other, and is not guessed at.
+    /// </summary>
+    private static RefusalReason? ReasonOf(FineractResponse.Refusal refusal, Direction direction)
+    {
+        bool Says(string entry) => refusal.EntryCodes.Contains(entry);
+        var debit = direction == Direction.Debit;
+        return debit && Says(InsufficientBalance) ? RefusalReason.InsufficientFunds
+            : Says(NotActive) ? RefusalReason.AccountClosed
+            : Says(Blocked) || Says(debit ? DebitsBlocked : CreditsBlocked) ? RefusalReason.AccountBlocked
+            : null;
     }
 
     /// <summary>Try again later, with a line at level Error: nothing here gets better by itself.</summary>
