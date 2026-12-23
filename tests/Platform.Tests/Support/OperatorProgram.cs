@@ -59,14 +59,15 @@ public sealed class OperatorProgram : IAsyncDisposable
     /// <summary>Ends when GET /operator/test/slow-things, which never answers, has been called.</summary>
     public Task AtWork { get; private init; } = Task.CompletedTask;
 
-    public static async Task<OperatorProgram> Start(IReadOnlyDictionary<string, string?>? configuration = null)
+    /// <summary>A program with the made-up routes, unless the test gives others, each of which says when it is called.</summary>
+    public static async Task<OperatorProgram> Start(IReadOnlyDictionary<string, string?>? configuration = null, Func<Action, IReadOnlyList<OperatorRoute>>? made = null)
     {
         // Another test may take a free port before this one binds it: then the program starts again on two others.
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                return await StartOnce(configuration);
+                return await StartOnce(configuration, made ?? Routes);
             }
             catch (IOException) when (attempt < 5)
             {
@@ -74,7 +75,7 @@ public sealed class OperatorProgram : IAsyncDisposable
         }
     }
 
-    private static async Task<OperatorProgram> StartOnce(IReadOnlyDictionary<string, string?>? configuration)
+    private static async Task<OperatorProgram> StartOnce(IReadOnlyDictionary<string, string?>? configuration, Func<Action, IReadOnlyList<OperatorRoute>> made)
     {
         var operatorPort = FreeLoopbackPort();
         var otherPort = FreeLoopbackPort();
@@ -94,7 +95,7 @@ public sealed class OperatorProgram : IAsyncDisposable
         var atWork = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         builder.AddOperatorFrame(
         [
-            .. Routes(() => Interlocked.Increment(ref program!._calls)),
+            .. made(() => Interlocked.Increment(ref program!._calls)),
             new OperatorRoute("GET", "/operator/test/slow-things", [], async (_, token) =>
             {
                 atWork.TrySetResult();
@@ -125,9 +126,8 @@ public sealed class OperatorProgram : IAsyncDisposable
     }
 
     /// <summary>
-    /// The made-up routes: GET /operator/test/things, which gives back the operator's name; GET /operator/test/things/{thing}, which
-    /// gives back the value of its parameter; POST /operator/test/things, with a field name, a string that must be there, and count, a
-    /// whole number that may be left out; GET
+    /// The made-up routes: GET /operator/test/things, which gives back the operator's name; POST /operator/test/things,
+    /// with a field name, a string that must be there, and count, a whole number that may be left out; GET
     /// /operator/test/faults, which throws; POST /operator/test/busy, which gives "try again later"; and POST
     /// /operator/test/reused, which gives "request id reused".
     /// </summary>
@@ -137,11 +137,6 @@ public sealed class OperatorProgram : IAsyncDisposable
         {
             called();
             return Task.FromResult<OperatorAnswer>(new OperatorAnswer.Result(new { operatorName = request.OperatorName }));
-        }),
-        new("GET", "/operator/test/things/{thing}", [], (request, _) =>
-        {
-            called();
-            return Task.FromResult<OperatorAnswer>(new OperatorAnswer.Result(new { thing = request.Values["thing"] }));
         }),
         new("POST", "/operator/test/things", [new("name", true, OperatorFieldType.String), new("count", false, OperatorFieldType.WholeNumber)], (_, _) =>
         {
