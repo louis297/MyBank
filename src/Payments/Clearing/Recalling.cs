@@ -5,6 +5,7 @@ using MyBank.Backends.Port;
 using MyBank.Backends.Port.Domain;
 using MyBank.Payments.Domain;
 using MyBank.Payments.Store;
+using MyBank.Payments.Waiting;
 using MyBank.Platform;
 
 namespace MyBank.Payments.Clearing;
@@ -174,6 +175,7 @@ public sealed class Recalling
 
             case BookingAnswer.TryAgainLater later:
                 _logger.LogWarning("The recall of the inward payment {InwardPaymentId} has no outcome yet: {Reason}.", inwardPaymentId, later.Reason);
+                await contexts.KeepLastSaid(booking.Reference, later.Reason, _time, _logger, cancellationToken);
                 return new RecallOutcome.TryAgainLater();
 
             case var other:

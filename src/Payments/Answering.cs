@@ -6,6 +6,7 @@ using MyBank.Backends.Port.Domain;
 using MyBank.Payments.Clearing;
 using MyBank.Payments.Domain;
 using MyBank.Payments.Store;
+using MyBank.Payments.Waiting;
 using MyBank.Platform;
 
 namespace MyBank.Payments;
@@ -116,6 +117,7 @@ public sealed class Answering
 
             case BookingAnswer.TryAgainLater later:
                 _logger.LogWarning("The payment {PaymentId} has no answer yet: {Reason}.", paymentId, later.Reason);
+                await contexts.KeepLastSaid(booking.Reference, later.Reason, _time, _logger, cancellationToken);
                 return null;
 
             case var other:

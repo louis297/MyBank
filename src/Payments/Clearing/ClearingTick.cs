@@ -7,6 +7,7 @@ using MyBank.Backends.Port;
 using MyBank.Backends.Port.Domain;
 using MyBank.Payments.Domain;
 using MyBank.Payments.Store;
+using MyBank.Payments.Waiting;
 using MyBank.Platform;
 
 namespace MyBank.Payments.Clearing;
@@ -256,6 +257,7 @@ public sealed class ClearingTick
                 _logger.LogWarning(
                     "The {Credit}, in the settlement window {WindowNumber}, is not booked yet: {Reason}.",
                     credit.What, credit.WindowNumber, later.Reason);
+                await contexts.KeepLastSaid(credit.Booking.Reference, later.Reason, _time, _logger, cancellationToken);
                 break;
 
             case BookingAnswer.Refused { Reason: not RefusalReason.InsufficientFunds } refused:
