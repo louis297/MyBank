@@ -137,7 +137,8 @@ internal sealed class OperatorFrame(IReadOnlyList<OperatorRoute> routes, Operato
 
     /// <summary>
     /// The values of the route's parameters when the path is the route's, or null. Literal segments are compared
-    /// without regard to letter case; a parameter is written <c>{name}</c>.
+    /// without regard to letter case; a parameter is written <c>{name}</c>, and its value is the segment as the server gives it,
+    /// which has decoded the path once (CH11 R12).
     /// </summary>
     private static Dictionary<string, string>? Match(string routePath, PathString requestPath)
     {
@@ -158,7 +159,7 @@ internal sealed class OperatorFrame(IReadOnlyList<OperatorRoute> routes, Operato
                     return null;
                 }
 
-                values[expected[at][1..^1]] = Uri.UnescapeDataString(actual[at]);
+                values[expected[at][1..^1]] = actual[at];
             }
             else if (!expected[at].Equals(actual[at], StringComparison.OrdinalIgnoreCase))
             {

@@ -4,7 +4,8 @@ namespace MyBank.Channels.Frame;
 
 /// <summary>
 /// Finds the route of a request in the route table (CH1 R21). A literal segment matches without regard to letter
-/// case, as ASP.NET Core matches it, and a parameter {name} matches one whole segment.
+/// case, as ASP.NET Core matches it, and a parameter {name} matches one whole segment. Its value is the segment as the server
+/// gives it: the server has decoded the path once, and nothing decodes it again (CH11 R12).
 /// </summary>
 internal sealed class RouteMatcher(IReadOnlyList<ContractRoute> routes)
 {
@@ -46,7 +47,7 @@ internal sealed class RouteMatcher(IReadOnlyList<ContractRoute> routes)
         {
             if (pattern[index] is ['{', .. var name, '}'])
             {
-                values[name] = Uri.UnescapeDataString(segments[index]);
+                values[name] = segments[index];
             }
             else if (!string.Equals(pattern[index], segments[index], StringComparison.OrdinalIgnoreCase))
             {
