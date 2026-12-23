@@ -15,6 +15,9 @@ public sealed class Money : IEquatable<Money>, IComparable<Money>
 
     private const int MaxDigitsBeforePoint = 15;
 
+    /// <summary>The longest text that is read: a minus sign, 15 digits, a point and four decimal places. The contract description says the same.</summary>
+    private const int MaxTextLength = 21;
+
     private Money(decimal amount, Currency currency)
     {
         Amount = amount;
@@ -52,14 +55,14 @@ public sealed class Money : IEquatable<Money>, IComparable<Money>
 
     /// <summary>
     /// Reads the text of an amount of the currency (CH4 R8), or reads none: an optional minus sign, digits with no
-    /// leading zero but a single one before the point, and optionally a point and one digit or more. An amount that is
-    /// finer than its currency is refused, never rounded.
+    /// leading zero but a single one before the point, and optionally a point and one digit or more, in at most 21 characters
+    /// (CH11 R11). An amount that is finer than its currency is refused, never rounded.
     /// </summary>
     public static bool TryRead(string? text, Currency currency, [NotNullWhen(true)] out Money? money)
     {
         ArgumentNullException.ThrowIfNull(currency);
         money = null;
-        if (text is null)
+        if (text is null || text.Length > MaxTextLength)
         {
             return false;
         }
@@ -78,7 +81,7 @@ public sealed class Money : IEquatable<Money>, IComparable<Money>
             return false;
         }
 
-        // The zeros at the end say nothing, however many: what is left has to fit the currency, and then fits a decimal.
+        // The zeros at the end say nothing: what is left has to fit the currency, and then fits a decimal.
         places = places.TrimEnd('0');
         if (places.Length > currency.DecimalPlaces)
         {

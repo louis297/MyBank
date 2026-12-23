@@ -270,6 +270,68 @@ public sealed class StatementFeedTests(string backend)
         Assert.That(body.RootElement.GetProperty("kind").GetString(), Is.EqualTo("unknownRoute"));
     }
 
+    // ---- CH11 R12 to R14: a path and a method as they are written ----
+
+    [Test]
+    public async Task An_account_number_that_is_encoded_once_is_the_account_and_one_that_is_encoded_twice_is_none()
+    {
+        var (bank, account) = await WithAnEntry();
+        Assert.That(account.Number, Does.Contain("9"));
+
+        var plain = await AsWritten(bank, "GET", $"/v1/accounts/{account.Number}/entries");
+        var once = await AsWritten(bank, "GET", $"/v1/accounts/{account.Number.Replace("9", "%39")}/entries");
+        var twice = await AsWritten(bank, "GET", $"/v1/accounts/{account.Number.Replace("9", "%2539")}/entries");
+
+        Assert.That((plain.Status, once.Status), Is.EqualTo((HttpStatusCode.OK, HttpStatusCode.OK)));
+        Assert.That(plain.Body["entries"]!.AsArray(), Has.Count.EqualTo(1));
+        foreach (var page in new[] { plain.Body, once.Body })
+        {
+            // Intake checks the balance again and again.
+            page.Remove("checkedDateTime");
+        }
+
+        Assert.That(once.Body.ToJsonString(), Is.EqualTo(plain.Body.ToJsonString()));
+        Assert.That((twice.Status, twice.Kind), Is.EqualTo((HttpStatusCode.BadRequest, "invalidRequest")));
+    }
+
+    [TestCase("/v1/accounts/{0}/entries/")]
+    [TestCase("/v1//accounts/{0}/entries")]
+    public async Task A_path_with_an_empty_segment_is_no_route(string path)
+    {
+        var (bank, account) = await WithAnEntry();
+
+        var got = await AsWritten(bank, "GET", string.Format(System.Globalization.CultureInfo.InvariantCulture, path, account.Number));
+
+        Assert.That((got.Status, got.Kind), Is.EqualTo((HttpStatusCode.NotFound, "unknownRoute")));
+    }
+
+    [Test]
+    public async Task A_method_in_small_letters_is_none_that_the_route_has()
+    {
+        var (bank, account) = await WithAnEntry();
+
+        var got = await AsWritten(bank, "get", $"/v1/accounts/{account.Number}/entries");
+
+        Assert.That((got.Status, got.Kind, got.Allow), Is.EqualTo((HttpStatusCode.MethodNotAllowed, "unknownRoute", "GET")));
+    }
+
+    /// <summary>A served account whose one entry a reference consumer has pulled.</summary>
+    private async Task<(BankUnderTest Bank, ITestAccount Account)> WithAnEntry()
+    {
+        var bank = await BankUnderTest.Shared(backend);
+        var account = await bank.ServedAccount();
+        await account.Credit(10m);
+        await PulledToTheEnd(bank, account, entries: 1);
+        return (bank, account);
+    }
+
+    private static async Task<(HttpStatusCode Status, string? Kind, string Allow, JsonObject Body)> AsWritten(BankUnderTest bank, string method, string path)
+    {
+        using var response = await bank.SendAsWritten(BankUnderTest.First, method, path, BankUnderTest.ListEntries);
+        var body = (JsonObject)JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
+        return (response.StatusCode, body["kind"]?.GetValue<string>(), string.Join(", ", response.Content.Headers.Allow), body);
+    }
+
     /// <summary>A reference consumer that has pulled every entry of the account, and then an empty page.</summary>
     internal static async Task<ReferenceConsumer> PulledToTheEnd(BankUnderTest bank, ITestAccount account, int entries)
     {

@@ -144,6 +144,15 @@ public abstract class PaymentsFixture
         await context.SaveChangesAsync();
     }
 
+    /// <summary>Runs a statement on the test's database as its owner: one that the module login may not run.</summary>
+    protected async Task AsOwner(string statement)
+    {
+        await using var connection = new SqlConnection(_database!.Owner);
+        await connection.OpenAsync();
+        await using var command = new SqlCommand(statement, connection);
+        await command.ExecuteNonQueryAsync();
+    }
+
     /// <summary>Ends, as the server's administrator, the session that holds a lock on the test's database.</summary>
     protected async Task EndTheSessionThatHolds(string lockName)
     {

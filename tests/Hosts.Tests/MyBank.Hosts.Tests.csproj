@@ -23,11 +23,12 @@
     <Using Include="NUnit.Framework" />
   </ItemGroup>
 
-  <!-- The OTLP endpoint the tests listen on, shared with ServiceDefaults.Tests, and the legacy bank of a legacy-bank
-       check (CH9 R36), shared with Backends.Fineract.Tests. -->
+  <!-- The OTLP endpoint the tests listen on, shared with ServiceDefaults.Tests, the legacy bank of a legacy-bank
+       check (CH9 R36), shared with Backends.Fineract.Tests, and a request written by hand (CH11 R19), shared with Channels.Tests. -->
   <ItemGroup>
     <Compile Include="../ServiceDefaults.Tests/Support/OtlpReceiver.cs" Link="Support/OtlpReceiver.cs" />
     <Compile Include="../Backends.Fineract.Tests/Support/LegacyBank.cs" Link="Support/LegacyBank.cs" />
+    <Compile Include="../Channels.Tests/Support/RawRequest.cs" Link="Support/RawRequest.cs" />
   </ItemGroup>
 
   <!-- Records where each host's built assembly is, as assembly metadata "host:<name>". -->

@@ -32,10 +32,32 @@ public class MoneyReadingTests
         Assert.That(Read(text, code), Is.EqualTo(Of(amount, code)));
     }
 
-    [Test]
-    public void Zeros_at_the_end_are_read_however_many_there_are()
+    // ---- CH11 R11: a text has at most 21 characters ----
+
+    [TestCase("10.50000000000000000", "10.50")]
+    [TestCase("10.500000000000000000", "10.50")]
+    [TestCase("-999999999999999.0000", "-999999999999999")]
+    public void A_text_of_21_characters_at_most_is_read_with_the_zeros_at_its_end(string text, string amount)
     {
-        Assert.That(Read("10.5" + new string('0', 200), "NZD"), Is.EqualTo(Of("10.50", "NZD")));
+        Assert.That(text, Has.Length.LessThanOrEqualTo(21));
+        Assert.That(Read(text, "NZD"), Is.EqualTo(Of(amount, "NZD")));
+    }
+
+    [TestCase("10.5000000000000000000")]
+    [TestCase("-999999999999999.00000")]
+    [TestCase("1234567890123456789012")]
+    [TestCase("0000000000000000000000")]
+    [TestCase("10.50000000000000000a0")]
+    public void A_text_of_22_characters_is_not_read(string text)
+    {
+        Assert.That(text, Has.Length.EqualTo(22));
+        Assert.That(Read(text, "NZD"), Is.Null);
+    }
+
+    [Test]
+    public void A_text_with_200_zeros_at_its_end_is_not_read()
+    {
+        Assert.That(Read("10.5" + new string('0', 200), "NZD"), Is.Null);
     }
 
     [TestCase("10.505", "NZD")]

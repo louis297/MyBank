@@ -13,7 +13,7 @@ using static MyBank.Channels.Tests.Support.StoreFixture;
 namespace MyBank.Channels.Tests;
 
 /// <summary>
-/// CH10 R31 to R34: the accepted business dates, the jump that holds the bank, and confirming a date, each on a database of its
+/// CH10 R31 to R34, and CH11 R16: the accepted business dates, the jump that holds the bank, and confirming a date, each on a database of its
 /// own. The limit is 5 days.
 /// </summary>
 [FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
@@ -24,6 +24,7 @@ public sealed class BusinessDateTakingTests : IAsyncDisposable
     private readonly ListLogger<BusinessDateTaking> _log = new();
     private readonly ListLogger<BusinessDateConfirming> _confirmLog = new();
     private TestDatabase _database = null!;
+    private BusinessDateTaking _worker = null!;
     private FeedMeters _meters = null!;
 
     private string Store => _database.Channels;
@@ -33,6 +34,7 @@ public sealed class BusinessDateTakingTests : IAsyncDisposable
     {
         _database = await TestRun.FreshDatabase();
         _meters = new FeedMeters(_services.GetRequiredService<IMeterFactory>());
+        _worker = NewWorker();
     }
 
     [TearDown]
@@ -88,6 +90,25 @@ public sealed class BusinessDateTakingTests : IAsyncDisposable
         Assert.That(await Accepted(), Is.EqualTo(new[] { "2026-12-08 09:30", "2026-12-09 09:32" }));
         Assert.That(_log.Entries.Skip(3).Select(entry => entry.Level), Is.EqualTo(new[] { LogLevel.Information }));
         Assert.That(_meters.Jumps, Is.EqualTo(2));
+    }
+
+    /// <summary>CH11 R16: the worker that wrote the jump died before its alert, or another has started since.</summary>
+    [Test]
+    public async Task A_worker_that_finds_the_bank_held_tells_of_the_jump_once_and_counts_none()
+    {
+        await Take("2026-12-08");
+        await Take("2027-01-01");
+        var before = _log.Entries.Count;
+
+        _worker = NewWorker();
+        Assert.That(await Take("2027-01-01"), Is.Null);
+
+        Assert.That(_log.Entries.Skip(before).Select(entry => entry.Level), Is.EqualTo(new[] { LogLevel.Error }));
+        Assert.That(_log.Entries[before].Message, Does.Contain("2026-12-08").And.Contain("2027-01-01").And.Contain("5 days"));
+        Assert.That(await Take("2027-01-01"), Is.Null);
+        Assert.That(_log.Entries.Skip(before).Select(entry => entry.Level), Is.EqualTo(new[] { LogLevel.Error, LogLevel.Warning }));
+        Assert.That(_meters.Jumps, Is.EqualTo(1), "that of the worker that wrote it");
+        Assert.That(await Jumps(), Has.Count.EqualTo(1));
     }
 
     [Test]
@@ -180,9 +201,11 @@ public sealed class BusinessDateTakingTests : IAsyncDisposable
     private async Task<string?> Take(string date)
     {
         var given = BusinessDate.FromDateOnly(DateOnly.ParseExact(date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
-        var taking = new BusinessDateTaking(Contexts(Store), IntakeSettings.Default, _time, _log, _services.GetRequiredService<IMeterFactory>());
-        return (await taking.Take(given, CancellationToken.None))?.ToString();
+        return (await _worker.Take(given, CancellationToken.None))?.ToString();
     }
+
+    /// <summary>What a worker that starts has: it remembers no jump.</summary>
+    private BusinessDateTaking NewWorker() => new(Contexts(Store), IntakeSettings.Default, _time, _log, _services.GetRequiredService<IMeterFactory>());
 
     private Task<ConfirmBusinessDateOutcome> Confirm(string date) => new BusinessDateConfirming(Contexts(Store), _time, _confirmLog).Confirm(date, "local", CancellationToken.None);
 

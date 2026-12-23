@@ -3,7 +3,7 @@ title: "CH1: The frame of the outward contract"
 status: accepted
 language: en
 created: 2026-12-21
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - docs/README.md
   - docs/glossary.md
@@ -19,6 +19,7 @@ related:
   - docs/features/ch4-payment-instructions.md
   - docs/features/ch7-credentials-and-what-the-bank-reports.md
   - docs/features/ch8-the-end-of-day-statement-as-camt-053.md
+  - docs/features/ch11-work-that-holds-up-other-work-and-small-corrections.md
 ---
 
 # CH1: The frame of the outward contract
@@ -133,7 +134,7 @@ Words used below.
 | R18 | **An error.** The status is one that R9 gives for the kind. The media type is `application/problem+json`. The body is an object with `status`, `kind`, `title` and `traceId`, and with `detail` when the frame or a route gave one. `status` is the status of the response. `title` is a fixed text for the kind, written once in `Channels`. There is no `type` and no other member. The body is valid under the schema `Error` in the closed reading. | ADR 0006 points 26, 36 and 39 to 41 | Tests; contract tests |
 | R19 | **The credential comes first.** A request has a good credential when it has exactly one `Authorization` header, the header's value is the scheme `Bearer`, one space and a secret, and the secret is that of a live credential in the channel store. The scheme is compared without regard to letter case. How a secret is checked against the store, and what is logged and traced of it, is in [CH7](ch7-credentials-and-what-the-bank-reports.md) R10 to R14. Any other request to a contract path is answered `401`, `unauthenticated`, with the header `WWW-Authenticate: Bearer` and no `detail`. That is decided before the path is matched and before a byte of the body is read: a request with no good credential learns nothing else, not whether the path is a route. | ADR 0006 points 45 and 61 to 64; CH7 R10 | Tests |
 | R20 | **No stand-in credential.** Until CH7, the credentials of the outward contract were configuration of `bank-api`, under `Channels:StandInCredentials`, and this rule gave their form and their check at the host's start. [CH7](ch7-credentials-and-what-the-bank-reports.md) R21 took them away: nothing reads that name, and a `bank-api` whose store holds no credential starts, says nothing about it, and answers every request to a contract path `unauthenticated`. No secret is in git, in a log entry or in a response, but for the one response that issues it (CH7 R20). | ADR 0006 point 62; CH7 R21 | Tests |
-| R21 | **A path that is no route.** With a good credential, a request whose path matches no route of the route table is answered `404`, `unknownRoute`. That includes every path of a major version that is not served. A request whose path matches a route, with a method that no route of that path has, is answered `405`, `unknownRoute`, with an `Allow` header that lists the methods the path has. | ADR 0006 points 21 and 43 | Tests |
+| R21 | **A path that is no route.** With a good credential, a request whose path matches no route of the route table is answered `404`, `unknownRoute`. That includes every path of a major version that is not served. A request whose path matches a route, with a method that no route of that path has, is answered `405`, `unknownRoute`, with an `Allow` header that lists the methods the path has. A path is matched whole, an empty segment counted as one: it is a route's when it has as many segments and each matches, a parameter by a segment that is not empty. So a path with an empty segment, at its start, in its middle or made by a `/` at its end, is no route ([CH11](ch11-work-that-holds-up-other-work-and-small-corrections.md) R13). A method is compared exactly: `get` is no method that a path has, and its body is not read ([CH11](ch11-work-that-holds-up-other-work-and-small-corrections.md) R14). | ADR 0006 points 21 and 43 | Tests |
 | R22 | **A fault.** An exception that leaves a route, or the frame itself, is answered `500`, `internalError`, with no `detail`. The frame logs it once, at level `Error`, with the exception and the trace id of R24. Nothing of the exception is in the response: not its text, not its type, not a stack trace. When the response had already begun, the frame cannot change it: it logs the same and ends the connection, and the client holds a failure. A client that ends its request before it is answered, as one does whose own time limit has passed, makes no fault of the bank: the exception that this brings about is logged once, at level `Information`, with the trace id, and nothing is written. | ADR 0006 points 34, 38 and 41 | Tests |
 | R23 | **A result.** What a route gives back as its result is written with the status `200` and the media type `application/json`. A document that a route gives back is written with the status `200` and the media type that the route gives, byte for byte ([CH8](ch8-the-end-of-day-statement-as-camt-053.md) R22). The frame writes no other `2xx` and no `3xx`. | ADR 0006 points 26 and 33 | Tests |
 | R24 | **The trace id.** `traceId` is the trace id of the request, as the host's telemetry has it: 32 hexadecimal digits in lower case. A request that brings a well-formed `traceparent` header keeps the trace id of that header. The id is there whether or not the host sends telemetry anywhere. | ADR 0006 point 39; [../overview.md](../overview.md), section 4.1 | Tests |
@@ -157,7 +158,8 @@ Words used below.
 
 What these rules do not see:
 
-- **The letter case of a path.** The description writes a path in lower case. ASP.NET Core matches a literal segment without regard to letter case, so `/V1/` is a contract path and a route answers under another case too. That is not promised, and a client that relies on it relies on nothing the contract says.
+- **The letter case of a path.** The description writes a path in lower case. ASP.NET Core matches a literal segment without regard to letter case, so `/V1/` is a contract path and a route answers under another case too. That is not promised, and a client that relies on it relies on nothing the contract says. It is so for a path alone: a method is compared exactly (R21).
+- **What the HTTP server does to a path.** Kestrel decodes a path once and takes `.` and `..` out of it, also when they are encoded, before the frame sees it. So `/v1/accounts/../accounts/…` is a route's path by then. It leaves an encoded `/` as `%2F`, and gives the same for `%252F`: the frame cannot tell the two apart.
 - **What the HTTP server refuses by itself.** A request line that cannot be read, a header section that is too large and the like are answered by Kestrel before the frame sees the request, with no error body. For a client that is a failure (ADR 0006 point 38). A proxy in front of the bank is CO1's.
 - **Whether a text is true.** R8 checks that a field names an origin and an element. Whether the element is the right one, and whether a description says what the field means, is for review.
 - **Whether a change is breaking.** Nothing compares the description with an earlier version (see "The choices the roadmap left").

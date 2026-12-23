@@ -29,6 +29,7 @@
 
   <ItemGroup>
     <Compile Include="../Hosts.Tests/Support/HostProcess.cs" Link="Running/HostProcess.cs" />
+    <Compile Include="../Channels.Tests/Support/RawRequest.cs" Link="Running/RawRequest.cs" />
   </ItemGroup>
 
   <!-- Records where each host's built assembly is, as assembly metadata "host:<name>". -->

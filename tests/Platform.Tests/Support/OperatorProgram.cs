@@ -59,14 +59,15 @@ public sealed class OperatorProgram : IAsyncDisposable
     /// <summary>Ends when GET /operator/test/slow-things, which never answers, has been called.</summary>
     public Task AtWork { get; private init; } = Task.CompletedTask;
 
-    public static async Task<OperatorProgram> Start(IReadOnlyDictionary<string, string?>? configuration = null)
+    /// <summary>A program with the made-up routes, unless the test gives others, each of which says when it is called.</summary>
+    public static async Task<OperatorProgram> Start(IReadOnlyDictionary<string, string?>? configuration = null, Func<Action, IReadOnlyList<OperatorRoute>>? made = null)
     {
         // Another test may take a free port before this one binds it: then the program starts again on two others.
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                return await StartOnce(configuration);
+                return await StartOnce(configuration, made ?? Routes);
             }
             catch (IOException) when (attempt < 5)
             {
@@ -74,7 +75,7 @@ public sealed class OperatorProgram : IAsyncDisposable
         }
     }
 
-    private static async Task<OperatorProgram> StartOnce(IReadOnlyDictionary<string, string?>? configuration)
+    private static async Task<OperatorProgram> StartOnce(IReadOnlyDictionary<string, string?>? configuration, Func<Action, IReadOnlyList<OperatorRoute>> made)
     {
         var operatorPort = FreeLoopbackPort();
         var otherPort = FreeLoopbackPort();
@@ -94,7 +95,7 @@ public sealed class OperatorProgram : IAsyncDisposable
         var atWork = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         builder.AddOperatorFrame(
         [
-            .. Routes(() => Interlocked.Increment(ref program!._calls)),
+            .. made(() => Interlocked.Increment(ref program!._calls)),
             new OperatorRoute("GET", "/operator/test/slow-things", [], async (_, token) =>
             {
                 atWork.TrySetResult();

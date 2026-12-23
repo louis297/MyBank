@@ -193,6 +193,22 @@ public sealed class PaymentInstructionTests(string backend)
         Assert.That(await account.MovementsAskedFor(), Is.EqualTo(1));
     }
 
+    /// <summary>CH11 R11: the description has at most 21 characters.</summary>
+    [Test]
+    public async Task An_amount_of_22_characters_is_invalid_and_the_id_is_still_good()
+    {
+        var bank = await BankUnderTest.Shared(backend);
+        var (account, consumer) = await Funded(bank);
+        var instruction = Instruction("10.50");
+        var tooLong = "10.5" + new string('0', 18);
+
+        var (status, body) = await Post(bank, account, (instruction with { Amount = tooLong }).Body());
+
+        Assert.That((tooLong.Length, status, body["kind"]!.GetValue<string>()), Is.EqualTo((22, HttpStatusCode.BadRequest, "invalidRequest")));
+        await Accepted(consumer, instruction);
+        Assert.That(await account.MovementsAskedFor(), Is.EqualTo(1));
+    }
+
     [Test]
     public async Task A_stopped_feed_takes_instructions_and_gives_their_entries_when_it_is_put_right()
     {

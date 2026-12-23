@@ -62,6 +62,7 @@ public sealed class PaymentRouteTests
         yield return Case("amount.amount", "10.505", "finer than the currency");
         yield return Case("amount.amount", "1e2", "with an exponent");
         yield return Case("amount.amount", "", "empty");
+        yield return Case("amount.amount", "10.5000000000000000000", "of 22 characters");
         yield return Case("payee.name", new string('a', 141), "of 141 characters");
         yield return Case("payee.name", "Harbour\nSupplies", "with a line feed");
         yield return Case("payee.name", "Harbour\u2028Supplies", "with a line separator");

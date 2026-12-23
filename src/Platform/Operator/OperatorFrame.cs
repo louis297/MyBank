@@ -88,7 +88,7 @@ internal sealed class OperatorFrame(IReadOnlyList<OperatorRoute> routes, Operato
             return;
         }
 
-        var (route, values) = matches.FirstOrDefault(match => string.Equals(match.Route.Method, request.Method, StringComparison.OrdinalIgnoreCase));
+        var (route, values) = matches.FirstOrDefault(match => string.Equals(match.Route.Method, request.Method, StringComparison.Ordinal));
         if (route is null)
         {
             context.Response.Headers.Allow = string.Join(", ", matches.Select(match => match.Route.Method).Distinct());
@@ -136,13 +136,14 @@ internal sealed class OperatorFrame(IReadOnlyList<OperatorRoute> routes, Operato
     }
 
     /// <summary>
-    /// The values of the route's parameters when the path is the route's, or null. Literal segments are compared
-    /// without regard to letter case; a parameter is written <c>{name}</c>.
+    /// The values of the route's parameters when the path is the route's, or null. A path is matched whole, an empty segment counted
+    /// as one (CH11 R13). Literal segments are compared without regard to letter case; a parameter is written <c>{name}</c> and matches
+    /// one segment that is not empty, and its value is the segment as the server gives it, which has decoded the path once (CH11 R12).
     /// </summary>
     private static Dictionary<string, string>? Match(string routePath, PathString requestPath)
     {
-        var expected = routePath.Trim('/').Split('/');
-        var actual = (requestPath.Value ?? string.Empty).Trim('/').Split('/');
+        var expected = routePath.Split('/');
+        var actual = (requestPath.Value ?? string.Empty).Split('/');
         if (expected.Length != actual.Length)
         {
             return null;
@@ -158,7 +159,7 @@ internal sealed class OperatorFrame(IReadOnlyList<OperatorRoute> routes, Operato
                     return null;
                 }
 
-                values[expected[at][1..^1]] = Uri.UnescapeDataString(actual[at]);
+                values[expected[at][1..^1]] = actual[at];
             }
             else if (!expected[at].Equals(actual[at], StringComparison.OrdinalIgnoreCase))
             {

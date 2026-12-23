@@ -22,7 +22,9 @@ public sealed record StopChange(
 /// <summary>
 /// The alert (CH2 R46): a log entry, after the transaction has committed, and the counter
 /// <c>mybank.channels.feed.stops</c> of the meter <c>MyBank.Channels</c> when a feed that was not stopped stops. No
-/// message is sent to anyone. Beside it, two gauges say how each feed stood at the end of its last run (CH7 R29).
+/// message is sent to anyone. A worker has one of these, which remembers what it has told of: it tells once of each stop that it
+/// finds, whoever made it, so an alert that was lost with another worker is made up for (CH11 R16). Beside it, two gauges say how each
+/// feed stood at the end of its last run (CH7 R29).
 /// </summary>
 public sealed class FeedAlerts
 {
@@ -41,6 +43,9 @@ public sealed class FeedAlerts
     /// <summary>How each feed stood at the end of its last run, by the feed's id. A gauge that is observed has a value for these alone.</summary>
     private readonly ConcurrentDictionary<int, Standing> _standings = new();
 
+    /// <summary>The reason of the stop that this worker has told of, by the feed's id (CH11 R16). It is in no store.</summary>
+    private readonly ConcurrentDictionary<int, string> _told = new();
+
     public FeedAlerts(ILogger<FeedAlerts> logger, IMeterFactory meters)
     {
         _logger = logger;
@@ -50,11 +55,15 @@ public sealed class FeedAlerts
         meter.CreateObservableGauge(LastAgreedCheckAgeGauge, () => Measure(feed => feed.Age), unit: "s", description: "How long ago a feed's check last agreed.");
     }
 
-    /// <summary>Raises what the change of a committed transaction calls for.</summary>
-    public void Raise(AccountNumber account, StopChange change)
+    /// <summary>
+    /// Raises what a run did to a feed's stop, or found of it: an error for a stop that this worker has not told of, and a warning for
+    /// one that it has. The counter goes up only for a feed that was not stopped before.
+    /// </summary>
+    public void Raise(int feedId, AccountNumber account, StopChange change)
     {
         if (change.After is null)
         {
+            _told.TryRemove(feedId, out _);
             if (change.Before is not null)
             {
                 _logger.LogInformation("The feed of {Account} started again: its check agreed. It was stopped for {Reason}.", account.Text, change.Before);
@@ -63,13 +72,14 @@ public sealed class FeedAlerts
             return;
         }
 
-        if (change.Before == change.After)
+        if (_told.TryGetValue(feedId, out var told) && told == change.After)
         {
             _logger.LogWarning("The feed of {Account} is still stopped, for {Reason}.{Details}", account.Text, change.After, Details(change));
             return;
         }
 
-        _logger.LogError("The feed of {Account} stopped, for {Reason}.{Details}", account.Text, change.After, Details(change));
+        _told[feedId] = change.After;
+        _logger.LogError("The feed of {Account} is stopped, for {Reason}.{Details}", account.Text, change.After, Details(change));
         if (change.Before is null)
         {
             _stops.Add(1, new KeyValuePair<string, object?>("reason", change.After));
@@ -83,12 +93,13 @@ public sealed class FeedAlerts
     public void Record(int feedId, AccountNumber account, bool stopped, DateTimeOffset? lastAgreedCheckAt, DateTimeOffset now) =>
         _standings[feedId] = new Standing(account, stopped, lastAgreedCheckAt is { } at ? (long)(now - at).TotalSeconds : null);
 
-    /// <summary>At a tick, forgets how every feed stood but the live ones: the gauges have no value for a withdrawn feed (CH10 R27).</summary>
+    /// <summary>At a tick, forgets every feed but the live ones: the gauges have no value for a withdrawn feed (CH10 R27).</summary>
     public void Keep(IReadOnlyCollection<int> liveFeeds)
     {
         foreach (var gone in _standings.Keys.Except(liveFeeds))
         {
             _standings.TryRemove(gone, out _);
+            _told.TryRemove(gone, out _);
         }
     }
 

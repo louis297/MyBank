@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -14,6 +16,9 @@ internal sealed class WorkerHost : IAsyncDisposable
 {
     /// <summary>What the worker says when a tick has ended. The line about a run that failed speaks of the next tick too.</summary>
     public const string NextTick = "for its next tick";
+
+    private static readonly Regex AskedFor = new("^Intake asked for ([0-9]+) runs, ");
+    private static readonly Regex RunEnded = new("^The run of intake for the feed [0-9]+ has ended\\.$");
 
     private readonly IHost _host;
 
@@ -58,12 +63,37 @@ internal sealed class WorkerHost : IAsyncDisposable
         return new WorkerHost(host, time, logs);
     }
 
-    /// <summary>Waits until the worker has said, this many times in all, that it waits for its next tick.</summary>
+    /// <summary>Waits until so many ticks have ended, and every run that they asked for.</summary>
     public async Task WaitForTicks(int count)
     {
-        await Until(() => Logs.Entries.Count(entry => entry.Message.Contains(NextTick, StringComparison.Ordinal)) >= count);
+        await WaitForTicksAlone(count);
+        await Until(() => Logs.Entries.Sum(entry => AskedFor.Match(entry.Message) is { Success: true } asked ? int.Parse(asked.Groups[1].Value, CultureInfo.InvariantCulture) : 0)
+            == Logs.Entries.Count(entry => RunEnded.IsMatch(entry.Message)));
+    }
+
+    /// <summary>How many ticks have ended.</summary>
+    public int Ticks => Logs.Entries.Count(entry => entry.Message.Contains(NextTick, StringComparison.Ordinal));
+
+    /// <summary>Waits until so many ticks have ended, and for no run (CH11 R1). The worker then waits for the time to go on.</summary>
+    public async Task WaitForTicksAlone(int count)
+    {
+        await Until(() => Ticks >= count);
         await Task.Delay(100);
     }
+
+    /// <summary>Waits until so many runs of a feed have ended, and the worker may ask for its next (CH11 R2).</summary>
+    public Task WaitForRuns(int feedId, int count) => Until(() => RunsEnded(feedId) >= count);
+
+    /// <summary>How many runs of a feed have ended.</summary>
+    public int RunsEnded(int feedId) => Logs.Entries.Count(entry => entry.Message == $"The run of intake for the feed {feedId} has ended.");
+
+    /// <summary>What the worker said each time it passed the feed of an account over (CH11 R5).</summary>
+    public IReadOnlyList<string> PassedOver(string account) =>
+    [
+        .. Logs.Entries
+            .Where(entry => entry.Level == LogLevel.Warning && entry.Message.Contains("passed over", StringComparison.Ordinal) && entry.Message.Contains(account, StringComparison.Ordinal))
+            .Select(entry => entry.Message),
+    ];
 
     public async Task Until(Func<bool> condition)
     {

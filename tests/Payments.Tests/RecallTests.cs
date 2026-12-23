@@ -8,7 +8,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Payments.Tests;
 
-/// <summary>CH6 R21 to R26, and R28, and CH10 R11 and R12: an operator recalls an inward payment.</summary>
+/// <summary>CH6 R21 to R26, and R28, CH10 R11 and R12, and CH11 R15: an operator recalls an inward payment.</summary>
 public sealed class RecallTests : GoingBackFixture
 {
     private static readonly RecallOutcome Recalled = new RecallOutcome.Recalled();
@@ -145,6 +145,61 @@ public sealed class RecallTests : GoingBackFixture
         Assert.That(await Recall(request, inward.Id), Is.EqualTo(NotCovered));
 
         Assert.That(Backend.Asked, Has.Count.EqualTo(1));
+    }
+
+    // ---- CH11 R15: the write that ends a return debit ----
+
+    [Test]
+    public async Task A_recall_whose_return_debit_has_ended_by_another_hand_writes_nothing_and_is_told_to_try_again()
+    {
+        var inward = await Arrives();
+        var request = NewRequest();
+        using var meter = new RecallMeter(Meter.Factory);
+        Backend.Before = async (asked, _) => Assert.That(
+            await Statements.ErrorOf(Store, $"UPDATE payments.ReturnDebit SET State = N'refused', RefusalReason = N'accountBlocked' WHERE BookingReference = N'{asked.Reference.Text}'"),
+            Is.Null);
+
+        RecallOutcome? outcome = null;
+        Assert.That(async () => outcome = await Recall(request, inward.Id), Throws.Nothing);
+
+        Assert.That(outcome, Is.EqualTo(LaterRecall));
+        var debit = (await InStore(inward)).ReturnDebits.Single();
+        Assert.That((debit.State, debit.RefusalReason), Is.EqualTo(("refused", "accountBlocked")), "as the other wrote it");
+        Assert.That(Log.Entries.Where(entry => entry.Level == LogLevel.Error).Select(entry => entry.Message), Has.One.Items.And.One.Contains(debit.BookingReference));
+        Assert.That(meter.Counted, Is.Empty);
+        Backend.Before = null;
+        Assert.That(await Recall(request, inward.Id), Is.EqualTo(new RecallOutcome.Refused("accountBlocked")));
+        Assert.That(Backend.Asked, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task Of_twenty_writers_that_end_one_return_debit_at_once_one_changes_it()
+    {
+        var inward = await Arrives();
+        Backend.Answer = OutOfReach;
+        await Recall(NewRequest(), inward.Id);
+        var reference = (await InStore(inward)).ReturnDebits.Single().BookingReference;
+
+        bool[] changed = [];
+        Assert.That(async () => changed = await Task.WhenAll(Enumerable.Range(0, 20).Select(writer => Task.Run(() => End(writer)))), Throws.Nothing);
+
+        Assert.That(changed.Count(did => did), Is.EqualTo(1));
+        var one = Array.IndexOf(changed, true);
+        var debit = (await InStore(inward)).ReturnDebits.Single();
+        Assert.That((debit.State, debit.RefusalReason, debit.Since), Is.EqualTo((one % 2 == 0 ? "booked" : "refused", one % 2 == 0 ? null : "accountClosed", Now.AddMinutes(one))));
+
+        async Task<bool> End(int writer)
+        {
+            var ended = await Contexts.Run(
+                async (context, token) =>
+                {
+                    var did = await context.EndReturnDebit(reference, writer % 2 == 0 ? null : RefusalReason.AccountClosed, Now.AddMinutes(writer), token);
+                    await context.SaveChangesAsync(token);
+                    return did;
+                },
+                CancellationToken.None);
+            return ((UseCaseOutcome<bool>.Done)ended).Value;
+        }
     }
 
     // ---- The noes ----

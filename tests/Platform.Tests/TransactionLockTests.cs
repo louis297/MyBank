@@ -4,7 +4,8 @@ using MyBank.Testing;
 
 namespace MyBank.Platform.Tests;
 
-/// <summary>CH10 R32: an application lock that a transaction owns.</summary>
+/// <summary>CH10 R32: an application lock that a transaction owns. Each test has a lock of its own: they run at once.</summary>
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 public class TransactionLockTests
 {
     private readonly string _name = $"test-{Guid.NewGuid():N}";
