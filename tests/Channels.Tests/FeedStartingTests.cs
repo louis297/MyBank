@@ -1,5 +1,7 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Time.Testing;
 using MyBank.Channels.Feeds;
+using MyBank.Channels.Store;
 using MyBank.Channels.Tests.Support;
 using MyBank.Primitives;
 using MyBank.Testing;
@@ -113,6 +115,22 @@ public class FeedStartingTests
 
         Assert.That(outcome, Is.EqualTo(StartFeedOutcome.Started));
         Assert.That((await Feed(database.Channels, account))!.LastStatementBalance, Is.EqualTo(Money.Zero(Currency.FromCode(code))));
+    }
+
+    [Test]
+    public async Task It_waits_for_no_run_of_intake_on_another_account()
+    {
+        await using var database = await TestRun.FreshDatabase();
+        await StartedFeed(database.Channels);
+        await StartedFeed(database.Channels);
+        await using var connection = new SqlConnection(database.Channels);
+        await connection.OpenAsync();
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync();
+        await using var command = new SqlCommand("UPDATE channels.Feed SET LastSequenceNumber = LastSequenceNumber", connection, transaction);
+        await command.ExecuteNonQueryAsync();
+        var starting = new FeedStarting(ChannelsStore.Contexts(database.Channels, lockTimeout: TimeSpan.FromMilliseconds(200)), new FakeTimeProvider(Now));
+
+        Assert.That(await starting.Start(Account(), "NZD", "ana", CancellationToken.None), Is.EqualTo(StartFeedOutcome.Started));
     }
 
     private static FeedStarting Starting(string connectionString, TimeProvider time) => new(Contexts(connectionString), time);
