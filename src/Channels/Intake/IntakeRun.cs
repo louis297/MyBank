@@ -44,7 +44,8 @@ public enum RunEnd
 /// One run of intake over one feed (CH2 R33, R34 and R40). It opens one connection and takes the feed's application lock
 /// on it, without waiting. It asks the port for the account's activity after the feed's intake position, and the payments
 /// module for what it knows of the page's bookings (CH4 R43), with no transaction open, and takes each page in, in one transaction of its own on that connection, until the last page,
-/// whose transaction also makes the backend balance check. A run has no step that undoes anything. At its end, however it
+/// whose transaction also makes the backend balance check, and, when it agreed, ends the business dates before the
+/// backend's (CH8 R14). A run has no step that undoes anything. At its end, however it
 /// ended, it records how the feed stands (CH7 R29).
 /// </summary>
 public sealed class IntakeRun(
@@ -65,7 +66,7 @@ public sealed class IntakeRun(
 
     /// <summary>
     /// One run over the feed. The business date is what the backend gave before any run of the tick read activity, or null
-    /// when it gave none (CH8 R12): a run never asks for one itself.
+    /// when it gave none (CH8 R12): a run never asks for one itself, and ends no date without one.
     /// </summary>
     public async Task<RunEnd> Run(int feedId, BusinessDate? businessDate, CancellationToken cancellationToken)
     {
@@ -209,6 +210,13 @@ public sealed class IntakeRun(
     {
         if (outcome is UseCaseOutcome<Step>.Done done)
         {
+            if (done.Value.EndedDays is [var first, ..] days)
+            {
+                logger.LogInformation(
+                    "The business dates from {FirstDate} to {LastDate} have ended for {Account}: {Count} statement days.",
+                    first.Date, days[^1].Date, account.Text, days.Count);
+            }
+
             if (done.Value.Change is { } change)
             {
                 alerts.Raise(account, change);
@@ -294,7 +302,43 @@ public sealed class IntakeRun(
         feed.LastStatementBalance = taken.LastBalance;
         var change = page.IsLast ? Check(context, feed, page.Balance!, businessDate, now) : null;
         await context.SaveChangesAsync(cancellationToken);
-        return new Step(RunEnd.Done, change);
+
+        // Only a check that agreed leaves no stop. Most runs find that no date is due, and read nothing more.
+        return change is { After: null } && businessDate is { } open && (feed.NextStatementDate is not { } next || next < open)
+            ? new Step(RunEnd.Done, change, await EndDates(context, feed, open, now, cancellationToken))
+            : new Step(RunEnd.Done, change);
+    }
+
+    /// <summary>
+    /// Ends the feed's business dates before the backend's, in the transaction of a check that agreed (CH8 R14): writes a
+    /// statement day for each, and moves the next statement date on. The page's entries are in the store by now, and the
+    /// lock on the feed's row lets no other be appended. Gives back the days.
+    /// </summary>
+    private async Task<IReadOnlyList<StatementDay>> EndDates(
+        ChannelsDbContext context, FeedRecord feed, BusinessDate businessDate, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var last = await context.StatementDays.AsNoTracking()
+            .Where(day => day.FeedId == feed.FeedId)
+            .OrderByDescending(day => day.StatementDate)
+            .FirstOrDefaultAsync(cancellationToken);
+        var lastCut = last is null ? FeedCut.Start(feed.Currency) : new FeedCut(last.LastSequenceNumber, last.ClosingBalance);
+        var after = await context.StatementEntries.AsNoTracking()
+            .Where(entry => entry.FeedId == feed.FeedId && entry.SequenceNumber > lastCut.SequenceNumber)
+            .OrderBy(entry => entry.SequenceNumber)
+            .Select(entry => new { entry.SequenceNumber, entry.BookingDate, Balance = EF.Property<decimal>(entry, "_statementBalance") })
+            .ToListAsync(cancellationToken);
+
+        var ended = StatementDates.End(
+            feed.NextStatementDate,
+            businessDate,
+            lastCut,
+            after.ConvertAll(entry => new DatedEntry(entry.SequenceNumber, entry.BookingDate, Money.Of(entry.Balance, feed.Currency))),
+            _newStatementId,
+            now);
+        context.StatementDays.AddRange(ended.Days.Select(day => Record(feed, day)));
+        feed.NextStatementDate = ended.NextStatementDate;
+        await context.SaveChangesAsync(cancellationToken);
+        return ended.Days;
     }
 
     /// <summary>
@@ -350,8 +394,8 @@ public sealed class IntakeRun(
         return new StopChange(before, reason, item);
     }
 
-    /// <summary>What one transaction of the run gives back: how it ended, and what it did to the feed's stop.</summary>
-    private sealed record Step(RunEnd End, StopChange? Change = null);
+    /// <summary>What one transaction of the run gives back: how it ended, what it did to the feed's stop, and the business dates it ended.</summary>
+    private sealed record Step(RunEnd End, StopChange? Change = null, IReadOnlyList<StatementDay>? EndedDays = null);
 
     /// <summary>
     /// For every source reference the page names, the entry of the feed that carries it: with, for an entry made from
@@ -437,6 +481,19 @@ public sealed class IntakeRun(
             .ToListAsync(cancellationToken);
         return found.ToDictionary(entry => BookingReference.Of(entry.BookingReference!), entry => new ReturnedEntry(entry.EntryId, StoreWords.DirectionOf(entry.Direction)));
     }
+
+    private static StatementDayRecord Record(FeedRecord feed, StatementDay day) => new()
+    {
+        FeedId = feed.FeedId,
+        StatementDate = day.Date,
+        StatementId = day.StatementId,
+        AfterSequenceNumber = day.AfterSequenceNumber,
+        LastSequenceNumber = day.LastSequenceNumber,
+        Currency = feed.Currency,
+        OpeningBalance = day.OpeningBalance,
+        ClosingBalance = day.ClosingBalance,
+        EndedAt = day.EndedAt,
+    };
 
     private static StatementEntryRecord Record(int feedId, FeedRecord feed, NewEntry entry) => new()
     {

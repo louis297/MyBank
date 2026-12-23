@@ -27,6 +27,7 @@ related:
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
   - docs/features/ch4-payment-instructions.md
   - docs/features/ch7-credentials-and-what-the-bank-reports.md
+  - docs/features/ch8-the-end-of-day-statement-as-camt-053.md
 ---
 
 # CH9: The Fineract adapter: reading
@@ -191,6 +192,7 @@ What every adapter keeps (CH2 R26), and how this one does:
 | An undoing comes after the movement it undoes | The entries of an undo have higher ids than the entries they undo (LG6 R34). |
 | A hold is not activity | It has no journal entry (LG6 R40). |
 | The balance is one picture with its page | R23. |
+| A business date never moves back, and an item's booking date is the business date at which the backend recorded it ([CH8](ch8-the-end-of-day-statement-as-camt-053.md) R18) | A transaction and an undoing carry the business date at which Fineract recorded them (R16, R17; LG6 R11 and R34), and the legacy tooling moves that date on by one day and never back (LG4 R13). Fineract itself would take an earlier date (LG6 R46), and may show a journal entry late (R22). The adapter has no code for either: the entry is then in the statement of the first date that had not ended when it came. |
 
 LG6 R54 to R64, for a reader. R54 to R60 are for a writer, and CH4 answers them.
 
