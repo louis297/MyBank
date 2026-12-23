@@ -261,11 +261,7 @@ In `Channels`, in the namespace `Domain`. They are given values and give values 
 | Comparing two hashes | Two hashes | Whether they are equal, in a time that does not depend on where they differ. |
 | The picture of the backend | Whether the last question was answered, the time of the last answer or none, the time since which there is no answer or none, and the moment of reading | The fields of R26 and the values of R27. |
 
-In `Payments`, in the namespace `Domain`:
-
-| Type or calculation | Holds, or is given | Keeps, or gives back |
-|---|---|---|
-| Waiting too long | The time since which a piece of work waits, the limit, and the moment of reading | Whether it waits too long (R31). Work that has waited exactly the limit does not. |
+`Payments` gets no domain type: whether work waits too long (R31) is decided in the one statement that counts it, so that no more than the numbers is read. Work that has waited exactly the limit does not wait too long.
 
 The use cases that reach the database are not domain code: the credential check, issuing, withdrawing, reading the credentials, and the reads of the two health checks. Each is tested against a database (ADR 0001 point 15).
 
