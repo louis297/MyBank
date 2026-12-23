@@ -99,6 +99,23 @@ internal static class StoreFixture
         return await context.StatementDays.AsNoTracking().Where(day => day.FeedId == feedId).OrderBy(day => day.StatementDate).ToListAsync();
     }
 
+    /// <summary>The accepted business dates, in their order: each with the hour and minute it was taken at, and who confirmed it.</summary>
+    public static async Task<IReadOnlyList<string>> AcceptedDates(string connectionString)
+    {
+        await using var context = Contexts(connectionString).Create();
+        return (await context.AcceptedBusinessDates.AsNoTracking().OrderBy(row => row.BusinessDate).ToListAsync())
+            .ConvertAll(row => string.Create(CultureInfo.InvariantCulture, $"{row.BusinessDate} {row.AcceptedAt:HH:mm}{(row.ConfirmedBy is null ? "" : $" by {row.ConfirmedBy}")}"));
+    }
+
+    /// <summary>The jumps of the business date, in the order in which they were met.</summary>
+    public static async Task<IReadOnlyList<string>> BusinessDateJumps(string connectionString)
+    {
+        await using var context = Contexts(connectionString).Create();
+        return (await context.BusinessDateJumps.AsNoTracking().OrderBy(row => row.JumpId).ToListAsync())
+            .ConvertAll(row => string.Create(
+                CultureInfo.InvariantCulture, $"{row.FromDate} to {row.ToDate}, seen {row.SeenAt:HH:mm}, {(row.EndedAt is { } ended ? $"ended {ended:HH:mm}" : "open")}"));
+    }
+
     public static async Task<IReadOnlyList<BackendBalanceCheckRecord>> Checks(string connectionString, int feedId)
     {
         await using var context = Contexts(connectionString).Create();

@@ -4,14 +4,15 @@ using MyBank.Channels.Intake;
 namespace MyBank.Channels.Tests.Support;
 
 /// <summary>
-/// Listens to what intake counts and measures with one meter factory: the counter of stops (CH2 R46) and the gauges of a feed
-/// (CH7 R29). A gauge is read as an exporter reads it: one that is observed has the values that it has now.
+/// Listens to what intake counts and measures with one meter factory: the counter of stops (CH2 R46), that of the jumps of the
+/// business date (CH10 R33), and the gauges of a feed (CH7 R29). A gauge is read as an exporter reads it: one that is observed has the values that it has now.
 /// </summary>
 public sealed class FeedMeters : IDisposable
 {
     private readonly MeterListener _listener = new();
     private readonly List<(long Value, string? Reason)> _stops = [];
     private readonly Dictionary<(Instrument Gauge, string Account), long> _gauges = [];
+    private long _jumps;
 
     public FeedMeters(IMeterFactory factory)
     {
@@ -38,6 +39,10 @@ public sealed class FeedMeters : IDisposable
                 {
                     _stops.Add((value, reason));
                 }
+                else if (instrument.Name == BusinessDateTaking.JumpsCounter)
+                {
+                    _jumps += value;
+                }
                 else
                 {
                     _gauges[(instrument, account ?? "no account")] = value;
@@ -55,6 +60,18 @@ public sealed class FeedMeters : IDisposable
             lock (_stops)
             {
                 return [.. _stops];
+            }
+        }
+    }
+
+    /// <summary>How many jumps of the business date were counted.</summary>
+    public long Jumps
+    {
+        get
+        {
+            lock (_stops)
+            {
+                return _jumps;
             }
         }
     }

@@ -27,6 +27,9 @@ public sealed class FeedsHealthCheck(ModuleContexts<ChannelsDbContext> contexts)
     /// <summary>The earliest of the feeds' last checks that agreed. Left out when no feed has had one.</summary>
     public const string OldestCheckedField = "oldestCheckedDateTime";
 
+    /// <summary>The business date of the jump that the bank is held at. Left out when it is held at none (CH10 R33).</summary>
+    public const string HeldBusinessDateField = "heldBusinessDate";
+
     public static readonly TimeSpan Limit = TimeSpan.FromSeconds(5);
 
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)

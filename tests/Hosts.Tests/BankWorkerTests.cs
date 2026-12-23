@@ -13,18 +13,19 @@ namespace MyBank.Hosts.Tests;
 public sealed class BankWorkerTests
 {
     [TestCase("Channels__Intake__Interval", "soon")]
+    [TestCase("Channels__Intake__BusinessDateJumpLimit", "0")]
     [TestCase("Payments__Completion__Interval", "soon")]
     [TestCase("Payments__Clearing__Interval", "soon")]
     [TestCase("Payments__Clearing__Interval", "00:00:00")]
     [TestCase("Payments__Clearing__Interval", "01:00:01")]
-    public async Task With_an_interval_it_cannot_read_bank_worker_exits_with_2_and_names_the_variable(string variable, string interval)
+    public async Task With_a_setting_it_cannot_read_bank_worker_exits_with_2_and_names_the_variable(string variable, string text)
     {
         var variables = new Dictionary<string, string>
         {
             ["ConnectionStrings__Core"] = Nowhere("mybank_core"),
             ["ConnectionStrings__Channels"] = Nowhere("mybank_channels"),
             ["ConnectionStrings__Payments"] = Nowhere("mybank_payments"),
-            [variable] = interval,
+            [variable] = text,
         };
         await using var process = HostProcess.Start("bank-worker", HostProcess.FreeLoopbackPort(), variables);
 
