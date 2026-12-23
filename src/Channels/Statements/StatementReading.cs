@@ -1,5 +1,7 @@
+using Microsoft.EntityFrameworkCore;
 using MyBank.Backends.Port.Domain;
 using MyBank.Channels.Domain;
+using MyBank.Channels.Feeds;
 using MyBank.Channels.Store;
 using MyBank.Platform;
 using MyBank.Primitives;
@@ -36,6 +38,37 @@ public abstract record ReadStatementOutcome
 public sealed class StatementReading(ModuleContexts<ChannelsDbContext> contexts)
 {
     /// <summary>The statement of the date. The caller is a corporate customer, by its id (CH7 R11).</summary>
-    public Task<ReadStatementOutcome> Read(string caller, AccountNumber account, BusinessDate date, CancellationToken cancellationToken) =>
-        throw new NotImplementedException($"{contexts}, {caller}, {account}, {date}, {cancellationToken}");
+    public async Task<ReadStatementOutcome> Read(string caller, AccountNumber account, BusinessDate date, CancellationToken cancellationToken)
+    {
+        await using var context = contexts.Create();
+
+        // The first read gives the next statement date. Every statement day before it was committed with it or earlier, and
+        // neither a day nor an entry of one can change, so the other reads need no transaction (R26).
+        var feed = await AccountReading.FeedOf(context, caller, account, cancellationToken);
+        if (feed is null)
+        {
+            return new ReadStatementOutcome.UnknownAccount();
+        }
+
+        if (feed.NextStatementDate is not { } next || date >= next)
+        {
+            return feed.StoppedSince is null ? new ReadStatementOutcome.NotReady() : new ReadStatementOutcome.Stopped();
+        }
+
+        var day = await context.StatementDays.AsNoTracking()
+            .SingleOrDefaultAsync(row => row.FeedId == feed.FeedId && row.StatementDate == date, cancellationToken);
+        if (day is null)
+        {
+            return new ReadStatementOutcome.UnknownStatement();
+        }
+
+        var entries = await context.StatementEntries.AsNoTracking()
+            .Where(entry => entry.FeedId == feed.FeedId && entry.SequenceNumber > day.AfterSequenceNumber && entry.SequenceNumber <= day.LastSequenceNumber)
+            .OrderBy(entry => entry.SequenceNumber)
+            .ToListAsync(cancellationToken);
+        return new ReadStatementOutcome.Ended(Statement.Of(
+            account,
+            new StatementDay(day.StatementDate, day.StatementId, day.AfterSequenceNumber, day.LastSequenceNumber, day.OpeningBalance, day.ClosingBalance, day.EndedAt),
+            entries.ConvertAll(entry => new StatedEntry(FeedReading.Served(entry), StoreWords.OriginOf(entry.MadeFrom)))));
+    }
 }
