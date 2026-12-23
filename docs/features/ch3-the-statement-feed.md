@@ -64,8 +64,8 @@ It leaves these to later items:
 - the mechanism of a credential, and issuing, replacing and withdrawing one: CH7. CH3 binds the stand-in credential of CH1 to a corporate customer (R11);
 - what the bank reports for each feed in its health checks and its telemetry: CH7. It finds the time of the last check that agreed on the feed's row (R26);
 - the end-of-day statement, and how a kind and an entry that takes another back are written in camt.053: CH8;
-- a check that finds a breaking change: the item that takes the contract to `1.0.0` (CH1, "The choices the roadmap left");
-- reading the corporate customers and their accounts through an operator route, and taking an account away from one: the item that first needs either;
+- a check that finds a breaking change: CH10 (CH roadmap, section 7, row 8);
+- reading the corporate customers and their accounts through an operator route, and taking an account away from one: CH10 ([CH roadmap](../roadmaps/ch-channel-layer.md), section 5);
 - a limit on how often a client may call: when one is needed (ADR 0006 point 44).
 
 ### The choices the roadmap left
@@ -204,15 +204,15 @@ For Fineract: an account is an account of the stand-in under a product of its cu
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
 | R38 | **The local run.** The AppHost gives `bank-api` the operator credential `local` (CH2 R64), and no credential of a corporate customer (CH1 R30). A person makes the corporate customer `local`, gives it accounts and issues it a credential with the `curl` requests of `docs/operator-routes.md`. | CH1 R30; CH2 R64; CH7 R41 | By hand |
-| R39 | **Documents.** The root `README.md` says: the feed route, with one request by hand and what a page holds; the three steps by which an operator lets a client read an account, which are a corporate customer, a feed and the account given; that the stand-in credential and the corporate customer are tied by one name, in lower case; how the contract tests now start both hosts and a stand-in; and the three variables of R35. The documents in the table at the end of this spec are changed when it says. | CH roadmap, section 9 | Review |
+| R39 | **Documents.** The root `README.md` says: the feed route, with one request by hand and what a page holds; the steps by which an operator lets a client read an account, which are a corporate customer, a feed and the account given, and since [CH7](ch7-credentials-and-what-the-bank-reports.md) a credential issued (CH7 R42); how the contract tests now start both hosts and a stand-in; and the three variables of R35. The documents in the table at the end of this spec are changed when it says. | CH roadmap, section 9 | Review |
 
 What these rules do not see:
 
-- **An account given to the wrong corporate customer.** It cannot be taken back (R8, R28), and that customer may have pulled it. On a local machine the way out is a reset. A way to end a corporate customer's use of an account is built when it is needed, as a new record and not as a change to this one.
+- **An account given to the wrong corporate customer.** It cannot be taken back (R8, R28), and that customer may have pulled it. On a local machine the way out is a reset. CH10 builds a way to end a corporate customer's use of an account, as a new record and not as a change to this one.
 - **How long an answer takes.** The three cases of R17 make different reads. That a client cannot tell them apart by the time they take is not promised and not tested.
 - **A database that cannot be reached.** The read fails, and the request is answered `500`, `internalError`, by CH1 R22. That status says "may succeed later", which is true. The kind `unavailable` is first served by CH4.
 - **What a client does with a page.** That a consumer stores a page's entries and its cursor together, and never parses a cursor, is its own to keep. The reference consumer does, and no test can make another client do it.
-- **A wrong counterparty, reference or end-to-end id.** No entry has one yet.
+- **A wrong counterparty, reference or end-to-end id.** An entry has what the payments module says of its booking (CH4 R43 to R46). A wrong one is seen by nobody but the customer ([CH4](ch4-payment-instructions.md), "What these rules do not see").
 - **An entry id that is not 32 hexadecimal digits.** The cursor takes any id of ADR 0006 point 50, up to 35 characters, and the store has only ids of CH2 R30.
 - **A feed with more entries than a sequence number of eight bytes holds.** It is not expected in the life of the bank.
 - **The reference consumer over a long run.** In CH3 it lives for one test, or for one run of R35. What it would find over weeks, connected while a backend changes, is CO's and CX's to show.
@@ -228,7 +228,7 @@ In `Channels`, in the namespace `Domain`. They are given values and give values 
 | A place | A feed's id, a sequence number, and an entry id or none | The sequence number is 0 exactly when there is no entry id. It is not below 0. The entry id has the form of ADR 0006 point 50. |
 | Writing a cursor | A place | The text of R18. |
 | Reading a cursor | Text | A place, or "cannot be read" (R18). Reading what was written gives the place, and writing what was read gives the text. |
-| The page | The feed's serving limit and whether it is stopped; the place; the limit; the entry at the place, or none; the entries the store gave | A page with its entries, its place after, its statement balance and whether there is more; or stopped (R20 to R22). |
+| The page | The feed's serving limit; the place, and the statement balance there; the entries the store gave after it | A page with its entries, its place after, its statement balance and whether there is more (R20 and R21). That a feed is stopped (R22) is looked at by the use case, before it reads the entries. |
 
 The use cases that reach the database are not domain code: making a corporate customer, giving an account, and reading a page. Each is tested against a database (ADR 0001 point 15).
 
@@ -689,8 +689,8 @@ With a bank under test of its own:
 No automated test. Shown by hand, once, on a developer's machine with a legacy bank that is the baseline, rebuilt or restored, and running:
 
 1. `dotnet run --project src/AppHost -- --reset --fineract` starts the bank beside the legacy bank (CH9 R40).
-2. The three `curl` requests of `docs/operator-routes.md` make the corporate customer `local`, start a feed for `99-0001-0000002-000` in `NZD`, and give the account to `local`. Each, sent again, says that it was so.
-3. With the secret of the stand-in credential `local`, `GET http://localhost:14410/v1/accounts/99-0001-0000002-000/entries?limit=50` answers `200` with 50 entries and `hasMore` true. With the cursor of that page: 15 entries, `hasMore` false, and a statement balance of 390,609.25 NZD, which is what Fineract gives for the account (CH9, test list). With that cursor: an empty page, with the same cursor and the same balance.
+2. The four `curl` requests of `docs/operator-routes.md` make the corporate customer `local`, start a feed for `99-0001-0000002-000` in `NZD`, give it the account, and issue a credential for it. Each of the first three, sent again, says that it was so.
+3. With the secret of that credential, `GET http://localhost:14410/v1/accounts/99-0001-0000002-000/entries?limit=50` answers `200` with 50 entries and `hasMore` true. With the cursor of that page: 15 entries, `hasMore` false, and a statement balance of 390,609.25 NZD, which is what Fineract gives for the account (CH9, test list). With that cursor: an empty page, with the same cursor and the same balance.
 4. A feed is started for a second corporate account, and is given to nobody. For that account, and for a third corporate account that has no feed, the request answers `404`, `unknownAccount`, and the two bodies differ in nothing but the `traceId`.
 5. With `MYBANK_TEST_BANK`, `MYBANK_TEST_BANK_CREDENTIAL` and `MYBANK_TEST_BANK_ACCOUNTS` set, the test of R35 passes and writes one line for the account: 65 entries, and 390,609.25.
 6. The legacy bank is stopped, by the legacy tooling. Step 3 gives the same three pages. After a minute the `checkedDateTime` of the empty page is the one it was.

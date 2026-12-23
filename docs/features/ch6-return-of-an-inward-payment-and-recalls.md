@@ -69,7 +69,7 @@ It leaves these to later items:
 - a second recall of one inward payment, after one that the account did not cover (R23);
 - a return of an inward payment that the payer's bank cannot take: a later candidate, with the clearing house as a service of its own ([../overview.md](../overview.md), section 7). Until then nothing that went back comes back (R19);
 - a time after which an inward payment can no longer go back: a real clearing has one, and simulated clearing has none;
-- reading one inward payment or one recall through an operator route: the item that first needs it. The route of a recall tells its outcome, and tells it again when it is asked again (R25);
+- reading one inward payment or one recall through an operator route: CH10 ([CH roadmap](../roadmaps/ch-channel-layer.md), section 5). The route of a recall tells its outcome, and tells it again when it is asked again (R25);
 - what the bank reports of a return debit that the backend never answers for, beyond a log entry: CH7;
 - how an inward payment that went back is written in camt.053: CH8.
 
@@ -799,7 +799,7 @@ In `Contract.Tests`, with no bank:
 
 No automated test of their own, beyond the run of CH3 R35 with the rules of R39. Shown by hand, once, on a developer's machine with a legacy bank that is the baseline, rebuilt or restored, and running:
 
-1. `dotnet run --project src/AppHost -- --reset --fineract` starts the bank beside the legacy bank. The three `curl` requests of `docs/operator-routes.md` make the corporate customer `local`, start a feed for `99-0001-0000002-000` in `NZD`, and give it the account.
+1. `dotnet run --project src/AppHost -- --reset --fineract` starts the bank beside the legacy bank. The four `curl` requests of `docs/operator-routes.md` make the corporate customer `local`, start a feed for `99-0001-0000002-000` in `NZD`, give it the account, and issue a credential for it.
 2. The requests of CH5, "Injecting an inward payment" and "Asking for a settlement window", make the inward payment of 250.00 arrive. The feed ends with its credit entry, and the statement balance of the last page is 390,859.25.
 3. The request of "The return route", with the `entryId` of that credit entry as `returnOf`, answers `200`, `accepted`, with a payment id. Sent again, it answers the same, with the same payment id.
 4. Within a minute, and with no window asked for, the feed ends with a debit entry of 250.00 whose `returnOf` is the credit entry, with the instruction id as `endToEndId`, `Aroha Ngāta` and her account as `counterparty`, `INV 20417` as `reference` and `MS02` as `returnReason`. The statement balance is 390,609.25, which is what Fineract gives for the account.

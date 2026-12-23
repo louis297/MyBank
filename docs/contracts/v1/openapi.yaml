@@ -2,13 +2,13 @@ openapi: 3.1.1
 info:
   title: MyBank outward contract
   summary: What a corporate customer's system can ask of the bank, and what it gets back.
-  version: 0.7.0
+  version: 0.7.1
   description: |
     This document describes major version 1 of the bank's outward contract. It is written by hand,
     before the code, and it is the bank's word: where the bank and this document disagree, the bank
     is wrong.
 
-    Version 0.7.0 has four routes: the statement feed of an account, the route that takes a
+    Version 0.7.1 has four routes: the statement feed of an account, the route that takes a
     payment instruction, the route that takes a return instruction, and the end-of-day
     statement of an account for one business date. The rest of this text says what every route
     shares: how the version is told, how a credential is presented, what a result and an error
@@ -388,10 +388,13 @@ info:
       there, and they stand in the feed's order.
     - It holds the entries that the bank booked on its date: those whose booking date is the
       statement's date, whatever their value dates.
-    - One case differs. An entry that came into the feed only after the statement of its
-      booking date was made is in the statement of the first date that had not ended when it
-      came, with its own booking date. So a statement never holds an entry with a booking
-      date after its own date, and may hold one with an earlier booking date.
+    - Two cases differ, and in both the entry keeps its own booking date. An entry that came
+      into the feed only after the statement of its booking date was made is in the statement
+      of the first date that had not ended when it came. And an entry that stands in the feed
+      after one with a later booking date is in no earlier statement than that one, because
+      the statements cut the feed in the feed's own order. So a statement never holds an
+      entry with a booking date after its own date, and may hold one with an earlier booking
+      date.
     - An account's statements follow each other with no gap: there is one for every date from
       the account's first statement on, a date with no entry included. Every entry of the
       feed is in exactly one statement, once the date of that statement has ended.

@@ -99,7 +99,7 @@ The CH roadmap left these choices to this spec (section 7, rows 11 to 13, and ro
 | How a feed is started, and by whom | By an operator, through an operator route of `bank-api`, `POST /operator/channels/feeds`. The route writes the feed, and intake in `bank-worker` finds it at its next tick. A repeat is harmless. Configuration was the other way: a list of accounts given to `bank-worker`. A feed is kept for ever, and a setting that can be taken away again is a poor way to say something that cannot. | R28, R62 |
 | Where a feed starts | At the account's first activity, with a starting balance of zero, always. A feed that starts partway is not built, and the store has no column for a starting balance. | R27 |
 | Which accounts have a feed | The ones an operator started a feed for. CH3 adds whose each feed is. | R27, R28 |
-| The entry that corrects a fault of the store | This spec says what it is and who may append one. None is built. It is built by the item that first meets a fault that needs one. | R51 |
+| The entry that corrects a fault of the store | This spec says what it is and who may append one. None is built. It is built by the item that first meets a fault that needs one. The CH10 spec decides whether that is CH10. | R51 |
 | How an alert is raised | A log entry of level `Error` and a metric when a feed stops, and the health check `channels:feeds` degraded for as long as one is stopped. No message is sent to anyone. | R46, R47 |
 | How often intake runs | Every minute, unless the configuration says otherwise. | R32 |
 | What a host does with no backend | It starts. `bank-worker` runs no intake and says so once, as a warning. | R49 |
@@ -261,7 +261,7 @@ What these rules do not see:
 
 - **A wrong counterparty or a wrong text.** The check compares amounts (ADR 0005, "What is left open"). Two faults that cancel pass it.
 - **An adapter that breaks R26 in a way that adds up.** An item that is given again under another source reference becomes a second entry, and the check then stops the feed. An item that the adapter never gives, with a balance that leaves it out too, is seen by nobody.
-- **A feed for an account that no backend will ever have.** It is stopped with `unknownAccount` and stays so, and `channels:feeds` stays `degraded`. Nothing removes a feed. On a local machine the way out is a reset. A way to withdraw a feed that never had an entry is built when it is needed.
+- **A feed for an account that no backend will ever have.** It is stopped with `unknownAccount` and stays so, and `channels:feeds` stays `degraded`. Nothing removes a feed. On a local machine the way out is a reset. CH10 builds a way to withdraw a feed ([CH roadmap](../roadmaps/ch-channel-layer.md), section 5).
 - **A feed that is far behind.** A backend that is out of reach for a day stops no feed and raises no alert: the run logs a warning each tick. The bank reports it and does not judge it: `channels:feeds` gives the oldest of the feeds' last checks that agreed, and each feed has a gauge of its own ([CH7](ch7-credentials-and-what-the-bank-reports.md) R28 and R29).
 - **Two movements undone at once in the database.** That one movement is undone at most once (R39) is kept by code, inside the lock of R31. No key keeps it.
 - **The growth of `channels.BackendBalanceCheck`.** Every check is a row (ADR 0005 point 30): at the interval of one minute, 1,440 rows a day for each feed, whether or not anything happened. At this bank's size that costs little. A shorter interval costs more rows.
@@ -311,7 +311,7 @@ A type that keeps a form refuses to be made out of it: a test cannot build a mov
 |---|---|---|
 | `OperatorRoute` | A method, a path, the fields of its body, and what answers it | The method is `GET` or `POST`. The path begins with `/operator/` |
 | `OperatorField` | A name, whether it must be there, and its JSON type | The name is a word in lowerCamelCase |
-| `OperatorAnswer` | A result, `invalidRequest` with a `detail`, or "try again later" | R58, R59 |
+| `OperatorAnswer` | A result, `invalidRequest` with a `detail`, "request id reused", or "try again later" | R58, R59, R61 |
 
 These are not domain code: they are in no `Domain` namespace, and domain code does not name them (SK4 R3). What `Platform` gives for a `DbContext`, for the mapping and for R9 is under R6 to R9.
 
@@ -509,7 +509,7 @@ CH2 adds no route to the outward contract.
 
 ### The health check
 
-The body of SK3 gets one more status, `degraded`, and a host that composes `Channels` one more check.
+The body of SK3 gets one more status, `degraded`, and a host that composes `Channels` one more check. [CH7](ch7-credentials-and-what-the-bank-reports.md) gives that check fields of its own (R28), and a host that composes the store of `Payments` one check more, `payments:waiting` (R32). In a host with no backend:
 
 ```json
 {
@@ -518,7 +518,8 @@ The body of SK3 gets one more status, `degraded`, and a host that composes `Chan
     { "name": "database:core", "status": "healthy" },
     { "name": "database:channels", "status": "healthy" },
     { "name": "database:payments", "status": "healthy" },
-    { "name": "channels:feeds", "status": "degraded" }
+    { "name": "channels:feeds", "status": "degraded", "feeds": "6", "stopped": "1", "unchecked": "0", "oldestCheckedDateTime": "2026-12-23T01:02:03Z" },
+    { "name": "payments:waiting", "status": "healthy", "instructions": "0", "recalls": "0", "clearingBookings": "0" }
   ]
 }
 ```
@@ -526,7 +527,7 @@ The body of SK3 gets one more status, `degraded`, and a host that composes `Chan
 | Route | Status | Body |
 |---|---|---|
 | `GET /alive` | `200` | As before. |
-| `GET /health` | `200` when no check is `unhealthy`, `503` when one is | `status`, the three checks of SK3 R8, and then `channels:feeds`. A host that has a backend has a fifth, `channels:backend`, with a field of its own ([CH9](ch9-the-fineract-adapter-reading.md) R28). |
+| `GET /health` | `200` when no check is `unhealthy`, `503` when one is | `status`, the three checks of SK3 R8, then `channels:feeds`, and last `payments:waiting`. A host that has a backend has `channels:backend` between the two, with fields of its own ([CH9](ch9-the-fineract-adapter-reading.md) R28; [CH7](ch7-credentials-and-what-the-bank-reports.md) R26 and R35). |
 
 ### Operator routes
 
@@ -809,8 +810,8 @@ In `Channels.Tests`, with the work of `Channels` composed into a small host of t
 In `Hosts.Tests`:
 
 - `bank-worker` with `Channels__Intake__Interval` of `soon` exits with `2`, and what it wrote names the variable. The connection strings named a server that does not exist.
-- `bank-worker` starts, and what it wrote says at level `Warning` that it has no backend and runs no intake. `GET /health` answers `200`, and its fourth check is `channels:feeds`, `healthy`.
-- `GET /health` of `bank-api` has the same four checks.
+- `bank-worker` starts, and what it wrote says at level `Warning` that it has no backend and runs no intake. `GET /health` answers `200`, its fourth check is `channels:feeds`, `healthy`, and its fifth and last is `payments:waiting`.
+- `GET /health` of `bank-api` has the same five checks.
 - With a feed that the test's fixture marked as stopped, `GET /health` of both hosts answers `200`, with the whole `degraded`.
 - `GET /v1/accounts` answers as CH1 says for both hosts: `bank-worker` serves no contract path.
 
@@ -893,7 +894,7 @@ No automated test of their own. R5 and R16 are for review, beside the architectu
 
 1. `dotnet run --project src/AppHost` starts the bank. The log of `bank-worker` says that it has no backend and runs no intake.
 2. `GET http://localhost:14411/health` answers `200`, with `channels:feeds` `healthy`.
-3. `aspire secret get` gives the secret of the operator credential `local`, and it is not the secret of the stand-in credential `local`.
+3. `aspire secret get` gives the secret of the operator credential `local`.
 4. The `curl` request of `docs/operator-routes.md`, sent to `http://127.0.0.1:14412` with that secret, starts a feed for `99-0001-0000045-000` in `NZD`. Sent again, it is answered `alreadyStarted`.
 5. The same request sent to `http://localhost:14410` answers `404` with no body.
 6. `channels.Feed` holds one row, with `StartedBy` `local`, no position and a serving limit of 0.

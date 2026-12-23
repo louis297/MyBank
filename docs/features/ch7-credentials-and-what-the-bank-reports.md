@@ -60,15 +60,15 @@ It adds no project and no package, and no contract example: no route and no shap
 
 It leaves these to later items:
 
-- version `1.0.0` of the outward contract. The user declares it (CH roadmap, section 7, row 27). With this item, how a credential is presented is fixed, which is what ADR 0006 point 15 waits for. The check that finds a breaking change is built by the change that declares `1.0.0`, or that change says why not (CH1, "The choices the roadmap left");
+- version `1.0.0` of the outward contract. The user declares it (CH roadmap, section 7, row 27). With this item, how a credential is presented is fixed, which is what ADR 0006 point 15 waits for. The check that finds a breaking change is built by CH10 (CH roadmap, section 7, row 8);
 - a credential that ends by itself at a time: when one is needed. A credential ends when an operator withdraws it (R17);
 - a credential that may do less than its corporate customer may: read and not pay, or use some accounts and not others. Every credential of a corporate customer opens everything that corporate customer may use;
-- taking an account away from a corporate customer: the item that first needs it (CH3, "It leaves these to later items");
+- taking an account away from a corporate customer: CH10 (CH3, "It leaves these to later items");
 - a limit on how often a client may call, a wrong credential included: when one is needed (ADR 0006 point 44);
 - when a credential was last presented, kept in the store: when someone needs it. Until then the trace of a request names its credential (R14);
 - where TLS ends, and whether the health checks answer at the contract's address on the VPS: CO1 (ADR 0007, "What is left open");
 - a judgement that a feed is too far behind, and a message sent to a person: CO1, with the viewer on the VPS. The bank gives the numbers (R28, R29);
-- reading one feed, or one piece of waiting work, through an operator route: the item that first needs it, or the operator console ([../overview.md](../overview.md), section 7);
+- reading one feed, or one piece of waiting work, through an operator route: CH10 ([CH roadmap](../roadmaps/ch-channel-layer.md), section 5);
 - how an operator's own credential is kept: it stays configuration (ADR 0007 point 20).
 
 ### The choices the roadmap left
@@ -198,7 +198,7 @@ The words of CH1 to CH6 and CH9 hold here: a contract path, the frame, the route
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
 | R28 | **The health check `channels:feeds`** gets four fields of its own. `feeds` is the number of feeds. `stopped` is the number of those that are stopped. `unchecked` is the number of those that have had no backend balance check that agreed. `oldestCheckedDateTime` is the earliest of the feeds' last checks that agreed (CH3 R26), in the form of R26, and is left out when no feed has had one. A number is written as text, in digits. The check reads them in one statement. Its status is as CH2 R47 has it: a feed that is behind changes no status. The check names no account, no reason and no corporate customer: `/health` asks for no credential. This adds to CH2 R47. | ADR 0005 points 30 and 35, and "What is left open"; ADR 0006 point 65; CH2 R47 | Tests |
-| R29 | **Each feed, in telemetry.** The meter `MyBank.Channels` gets two gauges, each with the account number of a feed as the attribute `account`. `mybank.channels.feed.stopped` is 1 while the feed is stopped and 0 while it is not. `mybank.channels.feed.last_agreed_check.age` is the whole seconds from the feed's last check that agreed to the end of the run, and has no value for a feed that has had none. Intake records both at the end of each run for a feed, however the run ended, from what the feed's row holds after the run's last transaction. So they are reported by `bank-worker`, and a feed that is behind shows as an age that grows from run to run. A host that runs no intake reports neither: `bank-api`, and a `bank-worker` with no backend (CH2 R49). | ADR 0005, "What is left open"; CH2 R46; CH roadmap, item CH7 | Tests |
+| R29 | **Each feed, in telemetry.** The meter `MyBank.Channels` gets two gauges, each with the account number of a feed as the attribute `account`. `mybank.channels.feed.stopped` is 1 while the feed is stopped and 0 while it is not. `mybank.channels.feed.last_agreed_check.age` is the whole seconds from the feed's last check that agreed to the end of the run, and has no value for a feed that has had none. Intake records both at the end of each run for a feed, however the run ended, from what the feed's row holds after the run's last transaction. So they are reported by `bank-worker`, and a feed that is behind shows as an age that grows from run to run. Between two runs a gauge keeps the value of the run before. A host that runs no intake reports neither: `bank-api`, and a `bank-worker` with no backend (CH2 R49). | ADR 0005, "What is left open"; CH2 R46; CH roadmap, item CH7 | Tests |
 
 ### What the bank reports of waiting work
 
@@ -246,6 +246,7 @@ What these rules do not see:
 - **A row changed by hand.** A hand in the database that empties the two columns of a withdrawal makes a credential live again. The module login can do so by its rights, and no code of the bank does (R17).
 - **A host that has just started.** The two times of R25 are of one host since its start. A host that started a minute ago, beside a backend that has been out of reach for a day, says "since a minute ago". The two hosts may say different times.
 - **A feed in a host with no intake.** The gauges of R29 come from runs. With no backend there are no runs, and no gauge. `channels:feeds` still reads the store and says how many feeds are stopped.
+- **Intake that is stuck.** The age of R29 grows only when a run ends. While `bank-worker` is stopped, or a run hangs, both gauges keep what the last run gave them, and look well. `/health` shows it: `oldestCheckedDateTime` of `channels:feeds` (R28) is read from the store at each request, by both hosts, and stands still.
 - **Which work waits, and why.** `payments:waiting` gives numbers and one time. Which instruction, recall or booking it is, and what the backend said, is in the warnings that completion and clearing log at each tick (CH4 R24; CH5 R16).
 - **Work that will never be answered.** A closed account, or a refusal that the adapter has no rule for, leaves work waiting for good (CH4, CH5 and CH6, "What these rules do not see"). The check then stays `degraded` until a person puts the cause right in the backend. Nothing gives the work up.
 - **Whether anybody looks.** Nothing is sent to anyone (CH2 R46). The health checks and the gauges are read by whoever reads them, until CO1 puts a viewer on the VPS.

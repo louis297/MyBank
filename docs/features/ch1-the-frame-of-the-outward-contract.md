@@ -59,7 +59,7 @@ It leaves these to later items:
 - the corporate customer behind a credential, and the accounts it may use: CH3 (CH roadmap, section 7, row 4);
 - the mechanism of a credential: CH7;
 - a backend. With CH1 alone the contract tests ran against a `bank-api` that had none. Since CH3 they run once for each backend, against the bank under test ([CH3](ch3-the-statement-feed.md) R29 and R36);
-- a check that finds a breaking change. It is built by the item that takes the contract to `1.0.0` (see "The choices the roadmap left").
+- a check that finds a breaking change. [CH10](../roadmaps/ch-channel-layer.md) builds it (see "The choices the roadmap left").
 
 ### The choices the roadmap left
 
@@ -71,7 +71,7 @@ The CH roadmap left these choices to this spec (section 7, rows 7 to 10).
 | The stand-in for a credential | A secret in the header `Authorization`, with the scheme `Bearer`. The secrets were configuration of `bank-api` until [CH7](ch7-credentials-and-what-the-bank-reports.md), whose credentials are presented in the same way. | R19, R20 |
 | How an example file is named | By the route's `operationId` and a case, or by the error kind. | R10 |
 | The tool that checks a response | `Microsoft.OpenApi.YamlReader` reads the description and says whether it is valid OpenAPI. `LateApexEarlySpeed.Json.Schema` checks a JSON value against a schema. | R26 |
-| A check for breaking changes | Not in CH1. Below `1.0.0` a breaking change is allowed, and there is no landed version to compare with before CH3. The item that takes the contract to `1.0.0` builds it, or says why not. | |
+| A check for breaking changes | Not in CH1. Below `1.0.0` a breaking change is allowed, and there is no landed version to compare with before CH3. It was left to the item that takes the contract to `1.0.0`, and is CH10's since 2026-12-23 (CH roadmap, section 7, row 8). | |
 | How an account is named | By its account number, in the one spelling `BB-bbbb-AAAAAAA-SSS`. In a path it is a segment, and in a body the field is `accountNumber`. | R8; the schema `AccountNumber` |
 | Which characters a text may hold | Any, of any script, but a control character, a line or paragraph separator, U+FFFE and U+FFFF. A text is at least one character long. | R8; the schema `Text` |
 | Whether the frame has a route | No. The contract tests of CH1 see errors only. | R27 |
@@ -153,7 +153,7 @@ Words used below.
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
 | R30 | **A credential for the local run.** The AppHost makes no credential of a corporate customer. A person lets a client in with the four requests of [../operator-routes.md](../operator-routes.md), the last of which issues a credential, and keeps its secret ([CH7](ch7-credentials-and-what-the-bank-reports.md) R41). Until CH7 the AppHost gave `bank-api` a stand-in credential, named `local`. | SK3 R18; CH7 R41 | By hand |
-| R31 | **Documents.** The root `README.md` says: that `bank-api` serves the outward contract under `/v1/`, where the contract is described, how to read the local credential, and one request by hand that is answered `unknownRoute`; how to run the contract tests; and which variable gives a host a stand-in credential when it is started without the AppHost. SK3 R14 and the test of it are changed as the table at the end of this spec says. | CH roadmap, section 9 | Review |
+| R31 | **Documents.** The root `README.md` says: that `bank-api` serves the outward contract under `/v1/`, where the contract is described, and one request by hand that is answered `unknownRoute`; and how to run the contract tests. How a client gets a credential is [CH7](ch7-credentials-and-what-the-bank-reports.md) R42's to say. Until CH7 it also said how to read the stand-in credential of the local run, and which variable gave a host one without the AppHost. SK3 R14 and the test of it are changed as the table at the end of this spec says. | CH roadmap, section 9 | Review |
 
 What these rules do not see:
 
@@ -163,7 +163,7 @@ What these rules do not see:
 - **Whether a change is breaking.** Nothing compares the description with an earlier version (see "The choices the roadmap left").
 - **A request's parameters and body.** CH1 reads neither. The description says how the bank reads them (ADR 0006 point 24); the code is CH3's and CH4's.
 - **How often a client calls.** No limit is kept (ADR 0006 point 44).
-- **A secret that is weak.** R20 checks the form of a secret, not how it was made. Whoever configures a host makes it at random.
+- **A secret that is weak.** None is expected since CH7: the bank makes every secret itself, from 32 random bytes ([CH7](ch7-credentials-and-what-the-bank-reports.md) R8). Before that whoever configured a host made it, and nothing checked how.
 - **What a response says besides the contract.** The server's own headers, `Server` and `Date` among them, are not part of the contract (ADR 0006 point 18).
 
 ## Routes and wire shapes

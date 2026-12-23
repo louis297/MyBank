@@ -3,7 +3,7 @@ title: Map of roadmaps
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-21
+updated: 2026-12-23
 related:
   - docs/README.md
   - docs/overview.md
@@ -89,7 +89,7 @@ Dirty data is not made here. It belongs to the Migration roadmap, which is when 
 
 ### CH: Channel layer
 
-Written: [ch-channel-layer.md](ch-channel-layer.md). Open since 2026-12-21. The list below is from before it was written; where the two differ, the roadmap file holds. It has one item more: CH9, the Fineract adapter's reading, cut from CH2. And CH8 is not optional: it is built before CH closes.
+Written: [ch-channel-layer.md](ch-channel-layer.md). Open since 2026-12-21. The list below is from before it was written; where the two differ, the roadmap file holds. It has three items more: CH9, the Fineract adapter's reading, cut from CH2; and CH10 and CH11, added on 2026-12-23. CH8 is not optional: it is built before CH closes. CH closes after CH10, and does not wait for CH11: what is not done of it goes to the roadmap that opens next.
 
 - CH1 The outward contract: API description, version, error model, contract tests.
 - CH2 The channel store and the backend port; the Fineract adapter; intake; undo and back-dated transactions become appended entries; the backend balance check.
@@ -99,6 +99,8 @@ Written: [ch-channel-layer.md](ch-channel-layer.md). Open since 2026-12-21. The 
 - CH6 Return of an inward payment, and recalls.
 - CH7 Credentials, one per corporate customer; the backend's reachability and time of last success.
 - CH8 The end-of-day statement as camt.053 XML. Optional; may come much later.
+- CH10 What a backend refuses, and what an operator can see and put right.
+- CH11 Work that holds up other work, and small corrections.
 
 The behaviour a first consumer needs is in [../consumers/mywealth.md](../consumers/mywealth.md). It is the main input to CH1, CH3, CH4 and CH6.
 

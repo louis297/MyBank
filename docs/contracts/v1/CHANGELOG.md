@@ -19,6 +19,12 @@ related:
 
 One entry for each version, newest first. Each names the roadmap item that brought it. Below `1.0.0` any version may break a client.
 
+## 0.7.1
+
+Corrects what [CH8](../../features/ch8-the-end-of-day-statement-as-camt-053.md) described. It is a patch: the bank has done so since `0.7.0`, and no route, field or error changes.
+
+- Under "What a statement holds", the description named one case in which an entry is not in the statement of its booking date: when that statement was made before the entry came. There is a second. An entry that stands in the feed after one with a later booking date is in no earlier statement than that one, also when neither date had ended when it came.
+
 ## 0.7.0
 
 Brought by [CH8](../../features/ch8-the-end-of-day-statement-as-camt-053.md). The end-of-day statement: one account's statement for one business date, as a `camt.053.001.08` document of ISO 20022.
