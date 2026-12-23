@@ -14,7 +14,7 @@ public sealed class RunningBankTests
     public async Task The_reference_consumer_takes_the_whole_feed_of_each_account_and_the_same_again()
     {
         var address = Variable(AddressVariable, "the address at which a running bank-api serves the outward contract");
-        var credential = Variable(CredentialVariable, "the secret of a credential of that bank");
+        var credential = Variable(CredentialVariable, "the secret of a credential that an operator of that bank issued");
         var accounts = Variable(AccountsVariable, "account numbers that the credential may use, with commas between them");
 
         var check = ResponseCheck.Real();

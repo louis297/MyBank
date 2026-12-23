@@ -14,7 +14,6 @@ namespace MyBank.Hosts.Tests;
 public sealed class OperatorListenerTests
 {
     private const string OperatorSecret = "ana0123456789abcdefghijklmnopqrstuvw";
-    private const string StandInSecret = "local0123456789abcdefghijklmnopqrstuv";
 
     [Test]
     public async Task At_the_operator_listener_a_contract_path_answers_404_with_no_body_and_health_answers_at_both_addresses()
@@ -73,33 +72,27 @@ public sealed class OperatorListenerTests
         Assert.That(await response.Content.ReadAsByteArrayAsync(), Is.Empty);
     }
 
+    /// <summary>CH7 R22: each frame knows its own set of credentials and no other.</summary>
     [Test]
-    public async Task A_stand_in_credential_opens_no_operator_route_and_an_operator_credential_no_contract_route()
+    public async Task The_credential_of_a_corporate_customer_opens_no_operator_route_and_an_operator_credential_no_contract_route()
     {
-        var database = await TestRun.SharedDatabase();
+        await using var database = await TestRun.FreshDatabase();
+        await Feeds.Start(database, "99-0001-0000045-000", "NZD");
+        await Feeds.Give(database, "99-0001-0000045-000", "harbour-traders");
         var operatorPort = HostProcess.FreeLoopbackPort();
         await using var process = HostProcess.Start("bank-api", HostProcess.FreeLoopbackPort(), Variables(database, operatorPort));
         Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
-        using var standInAtListener = Client(operatorPort, StandInSecret);
+        using var listener = Client(operatorPort, OperatorSecret);
+        var secret = await process.LetIn(listener, "harbour-traders");
+        using var customerAtListener = Client(operatorPort, secret);
+
+        using var feeds = await customerAtListener.PostAsync("/operator/channels/feeds", Body());
+        using var good = await process.Client.GetAsync("/v1/accounts/99-0001-0000045-000/entries");
         process.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", OperatorSecret);
+        using var bad = await process.Client.GetAsync("/v1/accounts");
 
-        using var feeds = await standInAtListener.PostAsync("/operator/channels/feeds", Body());
-        using var accounts = await process.Client.GetAsync("/v1/accounts");
-
-        Assert.That(feeds.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
-        Assert.That(accounts.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
-    }
-
-    [Test]
-    public async Task One_secret_as_a_stand_in_and_an_operator_credential_stops_bank_api_with_2()
-    {
-        var variables = NowhereVariables(HostProcess.FreeLoopbackPort());
-        variables["Operator__Credentials__ana"] = StandInSecret;
-        await using var process = HostProcess.Start("bank-api", HostProcess.FreeLoopbackPort(), variables);
-
-        Assert.That(await process.WaitForExit(), Is.EqualTo(2), process.Output);
-        Assert.That(process.Output, Does.Contain("Channels__StandInCredentials__local").And.Contain("Operator__Credentials__ana"));
-        Assert.That(process.Output, Does.Not.Contain(StandInSecret));
+        Assert.That((feeds.StatusCode, good.StatusCode, bad.StatusCode), Is.EqualTo((HttpStatusCode.Unauthorized, HttpStatusCode.OK, HttpStatusCode.Unauthorized)));
+        Assert.That(process.Output, Does.Not.Contain(secret).And.Not.Contain(OperatorSecret));
     }
 
     [Test]
@@ -169,7 +162,6 @@ public sealed class OperatorListenerTests
             ["ConnectionStrings__Core"] = database.Core,
             ["ConnectionStrings__Channels"] = database.Channels,
             ["ConnectionStrings__Payments"] = database.Payments,
-            ["Channels__StandInCredentials__local"] = StandInSecret,
             ["Operator__Credentials__ana"] = OperatorSecret,
         };
         if (operatorPort is not null)
@@ -195,7 +187,6 @@ public sealed class OperatorListenerTests
         ["ConnectionStrings__Core"] = Nowhere("mybank_core"),
         ["ConnectionStrings__Channels"] = Nowhere("mybank_channels"),
         ["ConnectionStrings__Payments"] = Nowhere("mybank_payments"),
-        ["Channels__StandInCredentials__local"] = StandInSecret,
         ["Operator__Credentials__ana"] = OperatorSecret,
         ["Operator__Url"] = $"http://127.0.0.1:{operatorPort}",
     };

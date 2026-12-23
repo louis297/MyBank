@@ -10,21 +10,21 @@ using MyBank.Testing;
 
 namespace MyBank.Contract.Tests;
 
+/// <summary>A credential as the bank gave it once: its id, and its secret.</summary>
+public sealed record IssuedCredential(string CredentialId, string Secret);
+
 /// <summary>
 /// The bank under test (CH3 R29): bank-api and bank-worker, each a process of its own, on a database that no other bank
 /// under test uses, with the test backend as their backend. It is set up through operator routes and seen through HTTP
-/// (R31): nothing here reads or writes the database.
+/// (R31): nothing here reads or writes the database. Its credentials are issued there too (CH7 R37).
 /// </summary>
 public sealed class BankUnderTest : IAsyncDisposable
 {
-    /// <summary>The stand-in credential, and the corporate customer, that the tests pull with.</summary>
+    /// <summary>The corporate customer that the tests pull as.</summary>
     public const string First = "first";
 
     /// <summary>Another corporate customer.</summary>
     public const string Second = "second";
-
-    /// <summary>A good credential with no corporate customer behind it.</summary>
-    public const string Nobody = "nobody";
 
     /// <summary>The operationId of the feed route.</summary>
     public const string ListEntries = "listEntries";
@@ -44,7 +44,8 @@ public sealed class BankUnderTest : IAsyncDisposable
     private static readonly ResponseCheck Check = ResponseCheck.Real();
 
     private readonly TestDatabase _database;
-    private readonly Dictionary<string, string> _secrets = new() { [First] = Secret(), [Second] = Secret(), [Nobody] = Secret() };
+    private readonly ConcurrentDictionary<string, string> _secrets = new();
+    private readonly ConcurrentQueue<string> _everySecret = new();
     private readonly string _operatorSecret = Secret();
     private readonly ConcurrentDictionary<string, bool> _inwardPaymentIds = new();
     private HttpClient? _operator;
@@ -91,7 +92,7 @@ public sealed class BankUnderTest : IAsyncDisposable
             await bank.StartHosts();
             foreach (var customer in new[] { First, Second })
             {
-                await bank.Operate("corporate-customers", new { corporateCustomerId = customer }, "made");
+                await bank.Make(customer);
             }
 
             return bank;
@@ -113,11 +114,6 @@ public sealed class BankUnderTest : IAsyncDisposable
         var variables = Variables();
         variables["Operator__Url"] = operatorAddress;
         variables["Operator__Credentials__contract-tests"] = _operatorSecret;
-        foreach (var (name, secret) in _secrets)
-        {
-            variables[$"Channels__StandInCredentials__{name}"] = secret;
-        }
-
         _operator?.Dispose();
         _operator = new HttpClient { BaseAddress = new Uri(operatorAddress), Timeout = HostProcess.RequestLimit };
         _operator.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _operatorSecret);
@@ -149,6 +145,30 @@ public sealed class BankUnderTest : IAsyncDisposable
         await Stop(Api);
         _api = null;
     }
+
+    /// <summary>A corporate customer of the test's own, and the credential that was issued to it.</summary>
+    public async Task<(string Id, IssuedCredential Credential)> NewCorporateCustomer()
+    {
+        var customer = $"c-{Guid.NewGuid().ToString("N")[..16]}";
+        return (customer, await Make(customer));
+    }
+
+    /// <summary>Issues a credential to a corporate customer, through the operator route.</summary>
+    public async Task<IssuedCredential> Issue(string customer)
+    {
+        var body = await AskToIssue(customer);
+        Assert.That(body.GetProperty("outcome").GetString(), Is.EqualTo("issued"));
+        var issued = new IssuedCredential(body.GetProperty("credentialId").GetString()!, body.GetProperty("secret").GetString()!);
+        _everySecret.Enqueue(issued.Secret);
+        return issued;
+    }
+
+    /// <summary>Asks for a credential, and gives back what the operator route answered.</summary>
+    public Task<JsonElement> AskToIssue(string customer) =>
+        AskOperator($"channels/corporate-customers/{customer}/credentials", new { requestId = Guid.NewGuid().ToString("N") });
+
+    /// <summary>Withdraws a credential, through the operator route.</summary>
+    public Task Withdraw(IssuedCredential credential) => Operate("withdrawn-credentials", new { credentialId = credential.CredentialId }, "withdrawn");
 
     /// <summary>Starts a feed for an account, through the operator route.</summary>
     public Task StartFeed(ITestAccount account) => Operate("feeds", new { accountNumber = account.Number, currency = account.Currency }, "started");
@@ -248,16 +268,16 @@ public sealed class BankUnderTest : IAsyncDisposable
         return account;
     }
 
-    /// <summary>A reference consumer of an account, with a credential.</summary>
-    public ReferenceConsumer Consumer(string account, string credential = First) => new(
-        request => Send(request.Headers.Authorization, request, OperationOf(request)), account, _secrets[credential], Ids);
+    /// <summary>A reference consumer of an account, with the credential that a corporate customer was issued first.</summary>
+    public ReferenceConsumer Consumer(string account, string customer = First) => new(
+        request => Send(request.Headers.Authorization, request, OperationOf(request)), account, _secrets[customer], Ids);
 
     /// <summary>
-    /// Sends a request with one of the credentials, and passes the response through the check (CH1 R27, CH3 R33). The
+    /// Sends a request with the credential that a corporate customer was issued first, and passes the response through the check (CH1 R27, CH3 R33). The
     /// operation is the operationId of the one the request is for, or null when it is for none.
     /// </summary>
-    public Task<HttpResponseMessage> Send(string credential, HttpRequestMessage request, string? operation) =>
-        Send(new AuthenticationHeaderValue("Bearer", _secrets[credential]), request, operation);
+    public Task<HttpResponseMessage> Send(string customer, HttpRequestMessage request, string? operation) =>
+        Send(new AuthenticationHeaderValue("Bearer", _secrets[customer]), request, operation);
 
     /// <summary>The same, with any header Authorization, or with none.</summary>
     public async Task<HttpResponseMessage> Send(AuthenticationHeaderValue? authorization, HttpRequestMessage request, string? operation)
@@ -268,7 +288,7 @@ public sealed class BankUnderTest : IAsyncDisposable
         var failures = await Check.Check(response, operation);
         var text = await response.Content.ReadAsStringAsync();
         Assert.That(failures, Is.Empty, $"{request.Method} {request.RequestUri}:\n{string.Join("\n", failures)}\n{text}");
-        Assert.That(_secrets.Values.Append(_operatorSecret).Where(secret => text.Contains(secret, StringComparison.Ordinal)), Is.Empty, "a secret in a response");
+        Assert.That(_everySecret.Append(_operatorSecret).Where(secret => text.Contains(secret, StringComparison.Ordinal)), Is.Empty, "a secret in a response");
         Assert.That(text, Does.Not.Match("MB-[0-9a-f]{32}"), "a booking reference in a response");
         Assert.That(text, Does.Not.Contain(Backend.Settings["Backend__Name"]).IgnoreCase, "the name of the backend in a response");
         Assert.That(text, Does.Not.Contain("window").IgnoreCase, "a settlement window in a response");
@@ -302,6 +322,14 @@ public sealed class BankUnderTest : IAsyncDisposable
 
         await Backend.DisposeAsync();
         await _database.DisposeAsync();
+    }
+
+    private async Task<IssuedCredential> Make(string customer)
+    {
+        await Operate("corporate-customers", new { corporateCustomerId = customer }, "made");
+        var issued = await Issue(customer);
+        _secrets[customer] = issued.Secret;
+        return issued;
     }
 
     private async Task Operate(string path, object body, string outcome) =>

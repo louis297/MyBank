@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using MyBank.FineractStandIn;
@@ -12,7 +11,7 @@ namespace MyBank.Hosts.Tests;
 public sealed class PaymentInstructionTests
 {
     private const string Number = "99-0001-0000002-000";
-    private const string Secret = "hosts0123456789abcdefghijklmnopqrstu";
+    private const string OperatorSecret = "ana0123456789abcdefghijklmnopqrstuvw";
     private const string EverySecond = "00:00:01";
     private const string WaitingLimit = "00:00:02";
 
@@ -22,9 +21,11 @@ public sealed class PaymentInstructionTests
         await using var database = await WithAccount();
         await using var standIn = await Variables.StartStandIn();
         var account = Funded(standIn);
-        await using var api = StartApi(database, standIn);
+        var operatorPort = HostProcess.FreeLoopbackPort();
+        await using var api = StartApi(database, standIn, operatorPort);
         await using var worker = StartWorker(database, standIn);
         Assert.That(await api.WaitUntilAlive() && await worker.WaitUntilAlive(), Is.True, api.Output + worker.Output);
+        var secret = await LetIn(api, operatorPort);
 
         var (status, body) = await Send(api);
 
@@ -34,15 +35,17 @@ public sealed class PaymentInstructionTests
         Assert.That(debit.ExternalId, Does.Match("^MB-[0-9a-f]{32}$"));
         Assert.That(debit.Amount, Is.EqualTo(600m));
         Assert.That(await EndToEndIds(api, entries: 2), Is.EqualTo(new[] { null, "pay-1" }), worker.Output);
-        Assert.That(api.Output + worker.Output, Does.Not.Contain("Harbour").And.Not.Contain(Secret).And.Not.Contain(Variables.FineractPassword));
+        Assert.That(api.Output + worker.Output, Does.Not.Contain("Harbour").And.Not.Contain(secret).And.Not.Contain(Variables.FineractPassword));
     }
 
     [Test]
     public async Task With_no_backend_bank_api_says_that_it_takes_no_payment_instruction_and_records_none()
     {
         await using var database = await WithAccount();
-        await using var api = StartApi(database, standIn: null);
+        var operatorPort = HostProcess.FreeLoopbackPort();
+        await using var api = StartApi(database, standIn: null, operatorPort);
         Assert.That(await api.WaitUntilAlive(), Is.True, api.Output);
+        await LetIn(api, operatorPort);
         using var health = await api.HealthOnceItAnswers(HttpStatusCode.OK);
         Assert.That(health.StatusCode, Is.EqualTo(HttpStatusCode.OK), api.Output);
 
@@ -59,8 +62,10 @@ public sealed class PaymentInstructionTests
         await using var database = await WithAccount();
         await using var standIn = await Variables.StartStandIn();
         var account = Funded(standIn);
-        await using var api = StartApi(database, standIn);
+        var operatorPort = HostProcess.FreeLoopbackPort();
+        await using var api = StartApi(database, standIn, operatorPort);
         Assert.That(await api.WaitUntilAlive(), Is.True, api.Output);
+        await LetIn(api, operatorPort);
         standIn.BookNextWriteAndGiveNoResponse();
 
         var (status, body) = await Send(api);
@@ -80,9 +85,11 @@ public sealed class PaymentInstructionTests
         await using var database = await WithAccount();
         await using var standIn = await Variables.StartStandIn();
         Funded(standIn);
-        await using var api = StartApi(database, standIn);
+        var operatorPort = HostProcess.FreeLoopbackPort();
+        await using var api = StartApi(database, standIn, operatorPort);
         await using var worker = StartWorker(database, standIn);
         Assert.That(await api.WaitUntilAlive() && await worker.WaitUntilAlive(), Is.True, api.Output + worker.Output);
+        await LetIn(api, operatorPort);
         standIn.GoAway();
 
         var (sent, body) = await Send(api);
@@ -121,12 +128,20 @@ public sealed class PaymentInstructionTests
         return account;
     }
 
-    private static HostProcess StartApi(TestDatabase database, StandIn? standIn)
+    private static HostProcess StartApi(TestDatabase database, StandIn? standIn, int operatorPort)
     {
         var variables = standIn is null ? Variables.Of(database) : Variables.Of(database).WithFineract(standIn);
-        variables["Channels__StandInCredentials__harbour-traders"] = Secret;
+        variables["Operator__Url"] = $"http://127.0.0.1:{operatorPort}";
+        variables["Operator__Credentials__ana"] = OperatorSecret;
         variables["Payments__Waiting__Limit"] = WaitingLimit;
         return HostProcess.Start("bank-api", HostProcess.FreeLoopbackPort(), variables);
+    }
+
+    /// <summary>Lets the client of bank-api in as the corporate customer that has the account, and gives back the secret.</summary>
+    private static async Task<string> LetIn(HostProcess api, int operatorPort)
+    {
+        using var listener = OperatorListenerTests.Client(operatorPort, OperatorSecret);
+        return await api.LetIn(listener, "harbour-traders");
     }
 
     private static HostProcess StartWorker(TestDatabase database, StandIn standIn)
@@ -170,7 +185,6 @@ public sealed class PaymentInstructionTests
     {
         using (request)
         {
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Secret);
             using var response = await api.Client.SendAsync(request);
             using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             return (response.StatusCode, body.RootElement.Clone());

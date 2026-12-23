@@ -65,6 +65,7 @@ public static class ChannelsComposition
     /// the routes of <see cref="OperatorRoutes"/> call in bank-api.
     /// </summary>
     public static IServiceCollection AddChannelsCredentials(this IServiceCollection services) => services
+        .AddSingleton<ICredentialCheck, CredentialCheck>()
         .AddSingleton<CredentialIssuing>()
         .AddSingleton<CredentialWithdrawing>()
         .AddSingleton<CredentialReading>();

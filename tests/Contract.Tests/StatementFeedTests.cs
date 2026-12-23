@@ -152,22 +152,15 @@ public sealed class StatementFeedTests(string backend)
     public async Task An_account_that_the_caller_may_not_use_is_unknown_and_the_answer_does_not_say_why()
     {
         var bank = await BankUnderTest.Shared(backend);
-        var ofFirst = await bank.ServedAccount();
         var ofSecond = await bank.ServedAccount(customer: BankUnderTest.Second);
         await ofSecond.Credit(3m);
         var givenToNobody = await bank.Backend.NewAccount();
         await bank.StartFeed(givenToNobody);
 
         var bodies = new List<string>();
-        foreach (var (credential, number) in new[]
+        foreach (var number in new[] { "99-0001-9999999-000", givenToNobody.Number, ofSecond.Number })
         {
-            (BankUnderTest.First, "99-0001-9999999-000"),
-            (BankUnderTest.First, givenToNobody.Number),
-            (BankUnderTest.First, ofSecond.Number),
-            (BankUnderTest.Nobody, ofFirst.Number),
-        })
-        {
-            var (status, body) = await Get(bank, $"/v1/accounts/{number}/entries", credential);
+            var (status, body) = await Get(bank, $"/v1/accounts/{number}/entries");
             Assert.That((status, body["kind"]!.GetValue<string>()), Is.EqualTo((HttpStatusCode.NotFound, "unknownAccount")));
             body.Remove("traceId");
             bodies.Add(body.ToJsonString());
