@@ -43,6 +43,9 @@ public sealed class BankUnderTest : IAsyncDisposable
 
     private const string EverySecond = "00:00:01";
 
+    /// <summary>The reasons of a refusal in the words of the port (CH10 R5), but for the one that is an error kind of the contract too.</summary>
+    private static readonly string[] PortReasons = ["insufficientFunds", "accountClosed", "accountBlocked", "currencyDiffers"];
+
     private static readonly ConcurrentDictionary<string, Lazy<Task<BankUnderTest>>> SharedBanks = new();
     private static readonly ResponseCheck Check = ResponseCheck.Real();
 
@@ -177,11 +180,23 @@ public sealed class BankUnderTest : IAsyncDisposable
     public Task Withdraw(IssuedCredential credential) => Operate("withdrawn-credentials", new { credentialId = credential.CredentialId }, "withdrawn");
 
     /// <summary>Starts a feed for an account, through the operator route.</summary>
-    public Task StartFeed(ITestAccount account) => Operate("feeds", new { accountNumber = account.Number, currency = account.Currency }, "started");
+    public Task StartFeed(ITestAccount account) => StartFeed(account.Number, account.Currency);
+
+    /// <summary>The same, in any currency, and also for an account that the backend does not have (CH10 R47).</summary>
+    public Task StartFeed(string account, string currency) => Operate("feeds", new { accountNumber = account, currency }, "started");
 
     /// <summary>Gives an account that has a feed to a corporate customer, through the operator route.</summary>
-    public Task Give(ITestAccount account, string customer) =>
-        Operate($"corporate-customers/{customer}/accounts", new { accountNumber = account.Number }, "given");
+    public Task Give(ITestAccount account, string customer) => Give(account.Number, customer);
+
+    public Task Give(string account, string customer) => Operate($"corporate-customers/{customer}/accounts", new { accountNumber = account }, "given");
+
+    /// <summary>Withdraws the feed of an account, through the operator route (CH10 R25).</summary>
+    public Task WithdrawFeed(string account) => Operate(
+        "withdrawn-feeds", new { requestId = Guid.NewGuid().ToString("N"), accountNumber = account, reason = "Started wrongly" }, "withdrawn");
+
+    /// <summary>Ends a corporate customer's use of an account, through the operator route (CH10 R28).</summary>
+    public Task EndUse(string account, string customer) => Operate(
+        $"corporate-customers/{customer}/withdrawn-accounts", new { requestId = Guid.NewGuid().ToString("N"), accountNumber = account, reason = "No longer theirs" }, "withdrawn");
 
     /// <summary>
     /// Injects an inward payment for an account, as an operator does (CH5 R35), and gives back its inward payment id. The
@@ -274,9 +289,12 @@ public sealed class BankUnderTest : IAsyncDisposable
         return account;
     }
 
-    /// <summary>A reference consumer of an account, with the credential that a corporate customer was issued first.</summary>
-    public ReferenceConsumer Consumer(string account, string customer = First) => new(
-        request => Send(request.Headers.Authorization, request, OperationOf(request)), account, _secrets[customer], Ids);
+    /// <summary>
+    /// A reference consumer of an account, with the credential that a corporate customer was issued first. It holds its ids with
+    /// the other consumers of the run, or by itself: an account that was given to another has a second reader of the same entries.
+    /// </summary>
+    public ReferenceConsumer Consumer(string account, string customer = First, RunIds? ids = null) => new(
+        request => Send(request.Headers.Authorization, request, OperationOf(request)), account, _secrets[customer], ids ?? Ids);
 
     /// <summary>
     /// Sends a request with the credential that a corporate customer was issued first, and passes the response through the check (CH1 R27, CH3 R33). The
@@ -298,6 +316,7 @@ public sealed class BankUnderTest : IAsyncDisposable
         Assert.That(text, Does.Not.Match("MB-[0-9a-f]{32}"), "a booking reference in a response");
         Assert.That(text, Does.Not.Contain(Backend.Settings["Backend__Name"]).IgnoreCase, "the name of the backend in a response");
         Assert.That(text, Does.Not.Contain("window").IgnoreCase, "a settlement window in a response");
+        Assert.That(PortReasons.Where(reason => text.Contains(reason, StringComparison.Ordinal)), Is.Empty, "a reason of the backend port in a response");
         Assert.That(_inwardPaymentIds.Keys.Where(id => text.Contains(id, StringComparison.Ordinal)), Is.Empty, "an inward payment id in a response");
         return response;
     }
