@@ -126,6 +126,7 @@ public static class OperatorRoutes
         {
             RecallOutcome.Recalled => new OperatorAnswer.Result(new { outcome = "recalled" }),
             RecallOutcome.NotCovered => new OperatorAnswer.Result(new { outcome = "notCovered" }),
+            RecallOutcome.Refused refused => new OperatorAnswer.Result(new { outcome = "refused", reason = refused.Reason }),
             RecallOutcome.UnknownInwardPayment => new OperatorAnswer.Result(new { outcome = "unknownInwardPayment" }),
             RecallOutcome.AlreadyRecalled recalled => new OperatorAnswer.Result(new { outcome = "alreadyRecalled", state = recalled.State }),
             RecallOutcome.NotArrived notArrived => new OperatorAnswer.Result(new { outcome = "notArrived", state = notArrived.State }),

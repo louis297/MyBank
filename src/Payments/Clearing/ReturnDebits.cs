@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using MyBank.Backends.Port.Domain;
 using MyBank.Payments.Domain;
 using MyBank.Payments.Store;
 
@@ -33,13 +34,16 @@ internal static class ReturnDebits
             .Select(row => row.State)
             .SingleOrDefaultAsync(cancellationToken);
 
-    /// <summary>Moves a return debit from asking to what the backend made of it, in the transaction of the caller.</summary>
+    /// <summary>
+    /// Moves a return debit from asking to what the backend made of it, in the transaction of the caller: refused, with the reason
+    /// (CH10 R11), or booked when there is none.
+    /// </summary>
     public static async Task EndReturnDebit(
-        this PaymentsDbContext context, string bookingReference, ReturnDebitState state, DateTimeOffset now, CancellationToken cancellationToken)
+        this PaymentsDbContext context, string bookingReference, RefusalReason? refusal, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var (from, to) = StoreWords.Step(ReturnDebitState.Asking, state);
+        var (from, to) = StoreWords.Step(ReturnDebitState.Asking, refusal is null ? ReturnDebitState.Booked : ReturnDebitState.Refused);
         var debit = await context.ReturnDebits.SingleAsync(row => row.BookingReference == bookingReference && row.State == from, cancellationToken);
-        (debit.State, debit.Since) = (to, now);
+        (debit.State, debit.Since, debit.RefusalReason) = (to, now, refusal is { } reason ? StoreWords.Of(reason) : null);
     }
 
     /// <summary>The inward payment that a return debit would send back.</summary>

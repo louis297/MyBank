@@ -140,7 +140,7 @@ curl -sS -X POST http://127.0.0.1:14412/operator/payments/recalls \
   -d '{"requestId": "2026-12-23-recall-1", "inwardPaymentId": "7c1e9a4b2d6f4c08b5a3e1f09d8c7b6a"}'
 ```
 
-The answer is `recalled`, or `notCovered` when the account does not hold the money, and either is for good. `503`, `unavailable`, is no outcome yet: the same request, sent again, tells it once there is one.
+The answer is `recalled`, or `notCovered` when the account does not hold the money, or `refused` when the backend will not debit the account for the `reason` that is given, and each is for good. `503`, `unavailable`, is no outcome yet: the same request, sent again, tells it once there is one.
 
 #### Ask for a settlement window, and read it
 

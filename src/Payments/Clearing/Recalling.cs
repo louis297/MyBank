@@ -34,7 +34,7 @@ public abstract record RecallOutcome
     /// <summary>The inward payment was recalled under another request id. The state is that of that recall's return debit.</summary>
     public sealed record AlreadyRecalled(string State) : RecallOutcome;
 
-    /// <summary>The credit of the inward payment is not booked: it is waiting or settling.</summary>
+    /// <summary>The credit of the inward payment is not booked: it is waiting, settling or refused.</summary>
     public sealed record NotArrived(string State) : RecallOutcome;
 
     /// <summary>The customer has sent the inward payment back.</summary>
@@ -49,8 +49,8 @@ public abstract record RecallOutcome
 
 /// <summary>
 /// The use case by which an operator recalls an inward payment (CH6 R21 to R26). It records the recall and its debit, and then
-/// asks the backend for the debit, whose answer is the outcome of the recall: recalled, or not covered. The outcome is in the
-/// store before anybody is given it, and stands. A repeat, or completion, goes on from what the store holds.
+/// asks the backend for the debit, whose answer is the outcome of the recall: recalled, not covered, or refused (CH10 R12). The
+/// outcome is in the store before anybody is given it, and stands. A repeat, or completion, goes on from what the store holds.
 /// </summary>
 public sealed class Recalling
 {
@@ -137,7 +137,7 @@ public sealed class Recalling
         // An outcome that is there is given without the lock, which another request may hold.
         await using (var context = _contexts.Create())
         {
-            if (OutcomeOf((await DebitOf(context, inwardPaymentId, cancellationToken)).State) is { } there)
+            if (OutcomeOf(await DebitOf(context, inwardPaymentId, cancellationToken)) is { } there)
             {
                 return there;
             }
@@ -155,7 +155,7 @@ public sealed class Recalling
         await using (var context = contexts.Create())
         {
             var debit = await DebitOf(context, inwardPaymentId, cancellationToken);
-            if (OutcomeOf(debit.State) is { } there)
+            if (OutcomeOf(debit) is { } there)
             {
                 return there;
             }
@@ -167,10 +167,10 @@ public sealed class Recalling
         switch (await backend.Book(booking, cancellationToken))
         {
             case BookingAnswer.Booked:
-                return await Write(contexts, inwardPaymentId, booking.Reference, ReturnDebitState.Booked, answerer, cancellationToken);
+                return await Write(contexts, inwardPaymentId, booking.Reference, refusal: null, answerer, cancellationToken);
 
-            case BookingAnswer.Refused:
-                return await Write(contexts, inwardPaymentId, booking.Reference, ReturnDebitState.Refused, answerer, cancellationToken);
+            case BookingAnswer.Refused refused:
+                return await Write(contexts, inwardPaymentId, booking.Reference, refused.Reason, answerer, cancellationToken);
 
             case BookingAnswer.TryAgainLater later:
                 _logger.LogWarning("The recall of the inward payment {InwardPaymentId} has no outcome yet: {Reason}.", inwardPaymentId, later.Reason);
@@ -181,27 +181,31 @@ public sealed class Recalling
         }
     }
 
-    /// <summary>Writes the outcome, which is the state of the return debit, and gives it once that has committed.</summary>
+    /// <summary>Writes the outcome, which is the state of the return debit with its reason, and gives it once that has committed.</summary>
     private async Task<RecallOutcome> Write(
-        ModuleContexts<PaymentsDbContext> contexts, string inwardPaymentId, BookingReference reference, ReturnDebitState state, Answerer answerer, CancellationToken cancellationToken)
+        ModuleContexts<PaymentsDbContext> contexts, string inwardPaymentId, BookingReference reference, RefusalReason? refusal, Answerer answerer, CancellationToken cancellationToken)
     {
         var written = await contexts.Run(
             async (context, token) =>
             {
-                await context.EndReturnDebit(reference.Text, state, _time.GetUtcNow(), token);
+                await context.EndReturnDebit(reference.Text, refusal, _time.GetUtcNow(), token);
                 await context.SaveChangesAsync(token);
-                return state;
+                return true;
             },
             cancellationToken);
-        if (written is not UseCaseOutcome<ReturnDebitState>.Done)
+        if (written is not UseCaseOutcome<bool>.Done)
         {
             _logger.LogWarning("The recall of the inward payment {InwardPaymentId} has no outcome yet: the store did not grant its locks three times.", inwardPaymentId);
             return new RecallOutcome.TryAgainLater();
         }
 
-        var (word, said, outcome) = state == ReturnDebitState.Booked
-            ? ("recalled", "recalled", (RecallOutcome)new RecallOutcome.Recalled())
-            : ("notCovered", "not covered", new RecallOutcome.NotCovered());
+        var outcome = refusal is { } reason ? OfRefusal(StoreWords.Of(reason)) : new RecallOutcome.Recalled();
+        var (word, said) = outcome switch
+        {
+            RecallOutcome.Refused refused => ("refused", $"refused with {refused.Reason}"),
+            RecallOutcome.NotCovered => ("notCovered", "not covered"),
+            _ => ("recalled", "recalled"),
+        };
         _answered.Add(1, new KeyValuePair<string, object?>("outcome", word));
         _logger.LogInformation("The recall of the inward payment {InwardPaymentId} is {Outcome}, written by {Writer}.", inwardPaymentId, said, StoreWords.Of(answerer));
         return outcome;
@@ -280,11 +284,15 @@ public sealed class Recalling
             .Join(context.ReturnDebits, booking => booking.BookingReference, debit => debit.BookingReference, (_, debit) => debit)
             .SingleAsync(cancellationToken);
 
-    /// <summary>The outcome that the state of the return debit says, or null while there is none.</summary>
-    private static RecallOutcome? OutcomeOf(string state) => state switch
+    /// <summary>The outcome that the return debit says, or null while there is none.</summary>
+    private static RecallOutcome? OutcomeOf(ReturnDebitRecord debit) => debit.State switch
     {
         StoreWords.Booked => new RecallOutcome.Recalled(),
-        StoreWords.Refused => new RecallOutcome.NotCovered(),
+        StoreWords.Refused => OfRefusal(debit.RefusalReason),
         _ => null,
     };
+
+    /// <summary>The outcome of a debit that was refused. A row with no reason is from before there were any, and was not covered (CH10 R11).</summary>
+    private static RecallOutcome OfRefusal(string? reason) =>
+        reason is null || reason == StoreWords.Of(RefusalReason.InsufficientFunds) ? new RecallOutcome.NotCovered() : new RecallOutcome.Refused(reason);
 }
