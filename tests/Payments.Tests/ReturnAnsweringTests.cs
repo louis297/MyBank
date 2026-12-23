@@ -9,7 +9,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Payments.Tests;
 
-/// <summary>CH6 R14 to R17, and R20 for the answer, and CH10 R11: the debit of a return instruction, its answer, and a stop after each step.</summary>
+/// <summary>CH6 R14 to R17, and R20 for the answer, CH10 R11, and CH11 R15: the debit of a return instruction, its answer, and a stop after each step.</summary>
 public sealed class ReturnAnsweringTests : GoingBackFixture
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
@@ -174,6 +174,31 @@ public sealed class ReturnAnsweringTests : GoingBackFixture
         Backend.After = null;
         await transaction!.DisposeAsync();
         Assert.That(await SendBack(instruction, inward), Is.EqualTo(Accepted(kept.Record.PaymentId)));
+    }
+
+    /// <summary>CH11 R15.</summary>
+    [Test]
+    public async Task When_the_return_debit_has_ended_by_another_hand_no_answer_is_written()
+    {
+        var inward = await Arrives();
+        var instruction = ReturnFor(inward);
+        Backend.Before = async (asked, _) => Assert.That(await SetReturnDebit(asked.Reference.Text, "booked"), Is.Null);
+        Backend.Answer = Refused;
+
+        TakingOutcome? outcome = null;
+        Assert.That(async () => outcome = await SendBack(instruction, inward), Throws.Nothing);
+
+        Assert.That(outcome, Is.EqualTo(Later));
+        var kept = await TheOne();
+        Assert.That((kept.Answers.Count, kept.States.Single().State, kept.ReturnDebits.Single().State), Is.EqualTo((0, "received", "booked")));
+        Assert.That(Log.Entries.Where(entry => entry.Level == LogLevel.Error).Select(entry => entry.Message), Has.One.Items.And.One.Contains(kept.Bookings.Single().BookingReference));
+        Assert.That(Meter.Answered, Is.Empty);
+
+        // The store is put right: no code of the module leaves a received instruction with a return debit that is booked.
+        Assert.That(await SetReturnDebit(kept.Bookings.Single().BookingReference, "asking"), Is.Null);
+
+        Task<int?> SetReturnDebit(string reference, string state) =>
+            Statements.ErrorOf(Store, $"UPDATE payments.ReturnDebit SET State = N'{state}' WHERE BookingReference = N'{reference}'");
     }
 
     // ---- Many at once ----

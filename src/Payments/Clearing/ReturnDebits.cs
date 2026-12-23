@@ -9,7 +9,7 @@ namespace MyBank.Payments.Clearing;
 /// The debits that would send an inward payment back (CH6 R14): that of a return instruction, and that of a recall. Of those of
 /// one inward payment one at most is asked for or was made, which the database keeps.
 /// </summary>
-internal static class ReturnDebits
+public static class ReturnDebits
 {
     /// <summary>Adds the booking of a debit that would send an inward payment back, and that it is asked for (CH6 R14).</summary>
     public static void AddReturnDebit(this PaymentsDbContext context, BookingRecord booking, string inwardPaymentId)
@@ -38,12 +38,13 @@ internal static class ReturnDebits
     /// Moves a return debit from asking to what the backend made of it, in the transaction of the caller: refused, with the reason
     /// (CH10 R11), or booked when there is none.
     /// </summary>
-    public static async Task EndReturnDebit(
+    public static async Task<bool> EndReturnDebit(
         this PaymentsDbContext context, string bookingReference, RefusalReason? refusal, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var (from, to) = StoreWords.Step(ReturnDebitState.Asking, refusal is null ? ReturnDebitState.Booked : ReturnDebitState.Refused);
         var debit = await context.ReturnDebits.SingleAsync(row => row.BookingReference == bookingReference && row.State == from, cancellationToken);
         (debit.State, debit.Since, debit.RefusalReason) = (to, now, refusal is { } reason ? StoreWords.Of(reason) : null);
+        return true;
     }
 
     /// <summary>The inward payment that a return debit would send back.</summary>
