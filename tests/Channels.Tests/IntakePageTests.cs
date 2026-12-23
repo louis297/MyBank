@@ -133,7 +133,7 @@ public class IntakePageTests
         Assert.That(await Entries(database.Channels, otherFeed), Is.Empty);
     }
 
-    internal static Task<RunEnd> Run(string connectionString, CannedBackend backend, int feedId, Func<string>? ids = null, TimeProvider? time = null, IKnownBookings? bookings = null) =>
+    internal static Task<RunEnd> Run(string connectionString, CannedBackend backend, int feedId, Func<string>? ids = null, TimeProvider? time = null, IKnownBookings? bookings = null, BusinessDate? businessDate = null) =>
         new IntakeRun(Contexts(connectionString), backend, bookings ?? new NoBookings(), time ?? new FakeTimeProvider(Now), NullLogger<IntakeRun>.Instance, Alerts.Quiet(), ids)
-            .Run(feedId, CancellationToken.None);
+            .Run(feedId, businessDate, CancellationToken.None);
 }

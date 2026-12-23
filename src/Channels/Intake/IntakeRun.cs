@@ -61,7 +61,11 @@ public sealed class IntakeRun(
     /// <summary>The name of the application lock of a feed's runs (R33).</summary>
     public static string LockName(int feedId) => string.Create(CultureInfo.InvariantCulture, $"MyBank.Channels.Feed.{feedId}");
 
-    public async Task<RunEnd> Run(int feedId, CancellationToken cancellationToken)
+    /// <summary>
+    /// One run over the feed. The business date is what the backend gave before any run of the tick read activity, or null
+    /// when it gave none (CH8 R12): a run never asks for one itself.
+    /// </summary>
+    public async Task<RunEnd> Run(int feedId, BusinessDate? businessDate, CancellationToken cancellationToken)
     {
         await using var connection = await contexts.OpenConnection(cancellationToken);
         await using var held = await SessionLock.TryTake(connection, LockName(feedId), cancellationToken);

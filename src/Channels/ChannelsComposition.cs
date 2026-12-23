@@ -74,7 +74,7 @@ public static class ChannelsComposition
     /// host has checked the settings (R50), registers the clock and the backend, and adds the payments module, which
     /// intake asks what it knows of a booking (CH4 R43).
     /// </summary>
-    public static IServiceCollection AddChannelsIntake(this IServiceCollection services, IConfiguration configuration, Func<IServiceProvider, IBackendActivity>? backend)
+    public static IServiceCollection AddChannelsIntake(this IServiceCollection services, IConfiguration configuration, Func<IServiceProvider, IntakeBackend>? backend)
     {
         services.AddMetrics();
         services.AddSingleton<FeedAlerts>();

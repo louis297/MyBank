@@ -405,7 +405,7 @@ public sealed class IntakeBookingTests : IDisposable
     private Movement Debit(string id, BookingReference? booking, decimal amount = 600m) => Activity.MovementOf(id, Direction.Debit, amount, booking: booking);
 
     private Task<RunEnd> Run() =>
-        new IntakeRun(Contexts(_channels), _backend, _bookings, new FakeTimeProvider(Now), _log, Alerts.Quiet()).Run(_feedId, CancellationToken.None);
+        new IntakeRun(Contexts(_channels), _backend, _bookings, new FakeTimeProvider(Now), _log, Alerts.Quiet()).Run(_feedId, businessDate: null, CancellationToken.None);
 
     /// <summary>A run, or null when it threw.</summary>
     private async Task<RunEnd?> RunThatMayThrow()

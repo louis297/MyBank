@@ -136,7 +136,7 @@ public sealed class IntakeTests : AdapterFixture
     }
 
     private Task<RunEnd> Run(string channels, Bank bank, int feedId, IKnownBookings? bookings = null) =>
-        new IntakeRun(Contexts(channels), bank.Backend, bookings ?? new NoBookings(), Time, NullLogger<IntakeRun>.Instance, Alerts.Quiet()).Run(feedId, CancellationToken.None);
+        new IntakeRun(Contexts(channels), bank.Backend, bookings ?? new NoBookings(), Time, NullLogger<IntakeRun>.Instance, Alerts.Quiet()).Run(feedId, businessDate: null, CancellationToken.None);
 
     /// <summary>The feed has so many entries, all served, its check agreed with the stand-in's balance, and CH2's invariants hold.</summary>
     private static async Task AssertAgrees(string channels, Bank bank, int feedId, int count, int checks)

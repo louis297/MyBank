@@ -40,7 +40,9 @@ var channels = new HostComposition(
 
         builder.Services.AddChannelsIntake(
             builder.Configuration,
-            HasBackend(builder.Configuration) ? provider => provider.GetRequiredService<FineractBackend>() : null);
+            HasBackend(builder.Configuration)
+                ? provider => new IntakeBackend(provider.GetRequiredService<FineractBackend>(), provider.GetRequiredService<FineractBackend>())
+                : null);
         builder.Services.AddChannelsBackendWatch(
             builder.Configuration,
             HasBackend(builder.Configuration) ? provider => provider.GetRequiredService<FineractBackend>() : null);

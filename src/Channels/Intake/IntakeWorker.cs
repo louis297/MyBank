@@ -8,6 +8,9 @@ using MyBank.Platform;
 
 namespace MyBank.Channels.Intake;
 
+/// <summary>What intake asks of a backend: an account's activity, and the business date (CH8 R12 and R35).</summary>
+public sealed record IntakeBackend(IBackendActivity Activity, IBackendBusinessDate BusinessDate);
+
 /// <summary>
 /// Intake in bank-worker (CH2 R32 and R49): at each tick, one run for each feed of the store, a stopped feed included,
 /// at most so many at once. The first tick is when the host has started; the next begins one interval after the one
@@ -15,7 +18,7 @@ namespace MyBank.Channels.Intake;
 /// </summary>
 public sealed class IntakeWorker(
     ModuleContexts<ChannelsDbContext> contexts,
-    IBackendActivity? backend,
+    IntakeBackend? backend,
     IKnownBookings bookings,
     IntakeSettings settings,
     TimeProvider time,
@@ -50,7 +53,7 @@ public sealed class IntakeWorker(
     }
 
     /// <summary>One run for each feed of the store, at most so many at once. A run that fails ends neither the tick nor the host.</summary>
-    private async Task Tick(IBackendActivity activity, CancellationToken stoppingToken)
+    private async Task Tick(IntakeBackend backend, CancellationToken stoppingToken)
     {
         List<int> feeds;
         try
@@ -69,7 +72,7 @@ public sealed class IntakeWorker(
         {
             try
             {
-                await new IntakeRun(contexts, activity, bookings, time, _runLogger, alerts).Run(feedId, token);
+                await new IntakeRun(contexts, backend.Activity, bookings, time, _runLogger, alerts).Run(feedId, businessDate: null, token);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
