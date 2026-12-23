@@ -1,6 +1,6 @@
 ---
 title: "CH11: Work that holds up other work, and small corrections"
-status: draft
+status: accepted
 language: en
 created: 2026-12-24
 updated: 2026-12-24

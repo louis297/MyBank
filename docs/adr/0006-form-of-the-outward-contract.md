@@ -3,7 +3,7 @@ title: Form of the outward contract
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - docs/README.md
   - docs/glossary.md
@@ -386,3 +386,4 @@ The [CH10 spec](../features/ch10-what-a-backend-refuses-and-what-an-operator-can
 - **Point 10.** The folder of a major version keeps one copy of an earlier description: the landed description, `openapi.landed.yaml`, which is the description of the version that the bank serves. It is the same as `openapi.yaml` but for the time in which an item with a contract change is being built. The commit that moves the landed version copies the one over the other (CH10 R35).
 - **Point 49.** Four more codes of a rejection, from version `0.8.0`, from ISO 20022's external code set for status reasons: `AC04`, the account is closed; `AC06`, the account is blocked; `AC01`, the backend has no account with this number; and `AM03`, the backend keeps the account in another currency. Each is about the account in the path, for a payment instruction and for a return instruction alike (CH10 R3).
 - **"What is left open": a check for breaking changes.** Built by CH10, as a check of `Contract.Tests` that needs no bank. It compares the description with the landed description, and gives a finding, with its place, for each difference that point 17 calls breaking and that a shape can show. Below `1.0.0` it reports. From a landed version of `1.0.0` on it fails. It also fails, at every version, when a description has changed and its version has not, or when the described version is below the landed one. A change of meaning is still for a person to judge (CH10 R35 to R38).
+- **2026-12-24, points 19 and 30** ([CH11](../features/ch11-work-that-holds-up-other-work-and-small-corrections.md) R11 to R14 and R17). Point 19 is used for the first time for what the bank served and the description never had: an amount of more than 21 characters, a path parameter that is encoded twice, a path with an empty segment, and a method in another letter case. The code comes to the description, each of the four is refused, and there is no new version. Point 30: a path is matched whole, an empty segment counted as one, and the value of a path parameter is decoded once. The methods of a route are `GET` and `POST`, in those letters.

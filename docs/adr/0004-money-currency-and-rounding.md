@@ -3,7 +3,7 @@ title: Money, currency and rounding
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-22
+updated: 2026-12-24
 related:
   - docs/README.md
   - docs/glossary.md
@@ -195,3 +195,4 @@ What is left open or is weaker than it looks:
 - **2026-12-22, points 15 and 42** ([CH2](../features/ch2-the-channel-store-the-backend-port-and-intake.md) R1 to R3 and R7). `Currency` and `Money` are built by CH2, with their mapping to columns in `Platform`. `Primitives` writes an amount as text from CH2 on. Reading an amount from text is built by the first item that reads one: CH9 for a backend's number (point 38), CH4 for a request (point 36).
 - **2026-12-22, "What is left open"** ([CH2](../features/ch2-the-channel-store-the-backend-port-and-intake.md) R8, as seen on SQL Server 2022 with `Microsoft.Data.SqlClient` 8.0.0). The driver does not cut a `decimal` that has more decimal places than its column, and does not refuse it. The value is rounded half away from zero, with no error: `1.00005` sent into a `decimal(19,4)` column was stored as `1.0001`, `-1.00005` as `-1.0001`, and `1.00004` as `1.0000`, with the parameter's type declared and without. A test of CH2 holds this. So only the types keep such an amount out, as point 15 says.
 - **2026-12-22, points 11 and 36** ([CH4](../features/ch4-payment-instructions.md) R8). `Primitives` reads an amount of the outward contract from text, built by CH4. Fewer decimal places than the currency has are taken, more only when the extra digits are zeros, and nothing is rounded. The Fineract adapter reads a backend's number as a decimal itself (CH9 R10).
+- **2026-12-24, point 36** ([CH11](../features/ch11-work-that-holds-up-other-work-and-small-corrections.md) R11). The text of an amount that the bank reads has at most 21 characters: a minus sign, 15 digits, a point and four decimal places, which is the `maxLength` of the contract description. A longer text is refused, whatever its characters are, so the zeros at the end that point 36 allows are no longer without a limit. Nothing that the bank writes is that long.
