@@ -34,7 +34,17 @@ internal static class BodyReading
 
         // One byte more than a body may have: to read it is to know that there are too many.
         var buffer = new byte[MaxBytes + 1];
-        var length = await request.Body.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, cancellationToken);
+        int length;
+        try
+        {
+            length = await request.Body.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, cancellationToken);
+        }
+        catch (BadHttpRequestException)
+        {
+            // Chunks that are not well formed, or a body that breaks off or comes too slowly.
+            return Refused("The body cannot be read to its end.");
+        }
+
         if (length > MaxBytes)
         {
             return new Reading(null, StatusCodes.Status413PayloadTooLarge);
