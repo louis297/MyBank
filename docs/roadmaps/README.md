@@ -3,7 +3,7 @@ title: Map of roadmaps
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - docs/README.md
   - docs/overview.md
@@ -13,6 +13,7 @@ related:
   - docs/roadmaps/sk-solution-skeleton.md
   - docs/roadmaps/lg-legacy-bank.md
   - docs/roadmaps/ch-channel-layer.md
+  - docs/roadmaps/cl-core-ledger.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
 ---
 
@@ -105,6 +106,8 @@ Written: [ch-channel-layer.md](ch-channel-layer.md). Open since 2026-12-21. The 
 The behaviour a first consumer needs is in [../consumers/mywealth.md](../consumers/mywealth.md). It is the main input to CH1, CH3, CH4 and CH6.
 
 ### CL: Core ledger
+
+Written: [cl-core-ledger.md](cl-core-ledger.md). Not open yet: it was written on 2026-12-24, when every item of CH had landed and CH's closing demo had not been shown, and it opens when CH has closed. The list below is from before it was written; where the two differ, the roadmap file holds. It has one item more: CL7, postings to an account, cut from CL3. Its order is CL1, CL3, CL2, CL7, CL4, CL5, CL6.
 
 - CL1 Business date and clock.
 - CL2 Customers and CASA accounts; replaceable account number rules, New Zealand first.
