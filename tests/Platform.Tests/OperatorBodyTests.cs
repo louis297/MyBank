@@ -40,6 +40,7 @@ public class OperatorBodyTests
         yield return Case("application/json", "{\"name\": \"a\", \"count\": 2.5}", "count").SetName("A fraction for a whole number");
         yield return Case("application/json", "{\"name\": \"\\ud800\"}", "name").SetName("A string that is not text");
         yield return Case("application/json", "{\"name\": \"a\", \"\\ud800\": \"b\"}", null).SetName("A field whose name is not text");
+        yield return Case("application/json", "{\"name\": {\"a\": 1, \"a\": 2}, \"\\ud800\": \"b\"}", null).SetName("A field that is there twice, inside another, beside a name that is not text");
     }
 
     private static TestCaseData Case(string mediaType, string body, string? named) => new(mediaType, body, named);

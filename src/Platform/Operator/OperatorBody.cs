@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Text.Json;
+using System.Text.Unicode;
 using Microsoft.AspNetCore.Http;
 
 namespace MyBank.Platform.Operator;
@@ -23,21 +24,25 @@ internal static class OperatorBody
         }
 
         var buffer = new byte[MaxBytes + 1];
-        var length = 0;
-        while (length < buffer.Length)
+        int length;
+        try
         {
-            var read = await request.Body.ReadAsync(buffer.AsMemory(length), cancellationToken);
-            if (read == 0)
-            {
-                break;
-            }
-
-            length += read;
+            length = await request.Body.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, cancellationToken);
+        }
+        catch (BadHttpRequestException)
+        {
+            // Chunks that are not well formed, or a body that breaks off or comes too slowly.
+            return Refused("The body cannot be read to its end.");
         }
 
         if (length > MaxBytes)
         {
             return Refused($"The body is larger than {MaxBytes} bytes.");
+        }
+
+        if (!Utf8.IsValid(buffer.AsSpan(0, length)))
+        {
+            return Refused("The body is not UTF-8.");
         }
 
         JsonDocument document;
@@ -52,6 +57,11 @@ internal static class OperatorBody
         catch (JsonException)
         {
             return Refused("The body is no JSON object.");
+        }
+        catch (InvalidOperationException)
+        {
+            // The names are compared, so each is read: an escape such as \ud800 with no second half is JSON, and is no text.
+            return Refused("The name of a field is not text.");
         }
 
         using (document)
@@ -81,6 +91,11 @@ internal static class OperatorBody
                     return Refused($"The field '{member.Name}' is {Described(field.Type)}.");
                 }
 
+                if (field.Type == OperatorFieldType.String && !IsText(member.Value))
+                {
+                    return Refused($"The field '{member.Name}' is not text.");
+                }
+
                 fields[member.Name] = member.Value.Clone();
             }
 
@@ -94,6 +109,19 @@ internal static class OperatorBody
     }
 
     private static Reading Refused(string problem) => new(null, problem);
+
+    /// <summary>Whether a string of the document is text. Half of a surrogate pair, as an escape, is JSON and is not.</summary>
+    private static bool IsText(JsonElement value)
+    {
+        try
+        {
+            return value.GetString() is not null;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
 
     private static bool IsOfType(JsonElement value, OperatorFieldType type) => type switch
     {
@@ -130,8 +158,9 @@ internal static class OperatorBody
                 }
             }
         }
-        catch (JsonException)
+        catch (Exception error) when (error is JsonException or InvalidOperationException)
         {
+            // What comes after the fault cannot be read, or is a name that is not text.
         }
 
         return string.Empty;
