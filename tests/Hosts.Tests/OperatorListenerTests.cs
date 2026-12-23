@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using Microsoft.Data.SqlClient;
+using MyBank.Channels.Tests.Support;
 using MyBank.Hosts.Tests.Support;
 using MyBank.Testing;
 
@@ -49,6 +50,23 @@ public sealed class OperatorListenerTests
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), await response.Content.ReadAsStringAsync());
         Assert.That(await response.Content.ReadAsStringAsync(), Is.EqualTo("{\"outcome\":\"started\"}"));
+    }
+
+    /// <summary>CH11 R13 and R14, over a connection of the test's own: an HTTP client may write a path and a method anew.</summary>
+    [Test]
+    public async Task At_the_operator_listener_a_path_is_matched_whole_and_a_method_exactly()
+    {
+        var database = await TestRun.SharedDatabase();
+        var operatorPort = HostProcess.FreeLoopbackPort();
+        await using var process = HostProcess.Start("bank-api", HostProcess.FreeLoopbackPort(), Variables(database, operatorPort));
+        Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
+        var listener = new Uri($"http://127.0.0.1:{operatorPort}");
+
+        var slash = await RawRequest.Send(listener, "GET", "/operator/channels/feeds/", $"Authorization: Bearer {OperatorSecret}");
+        var small = await RawRequest.Send(listener, "get", "/operator/channels/feeds", $"Authorization: Bearer {OperatorSecret}");
+        var plain = await RawRequest.Send(listener, "GET", "/operator/channels/feeds", $"Authorization: Bearer {OperatorSecret}");
+
+        Assert.That((slash.Status, small.Status, plain.Status), Is.EqualTo((404, 405, 200)), process.Output);
     }
 
     [TestCase("/operator/channels/feeds")]
