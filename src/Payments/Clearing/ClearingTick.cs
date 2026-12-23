@@ -68,7 +68,12 @@ public sealed class ClearingTick
     public bool HasBackend => _backend is not null;
 
     /// <summary>Does the work of one tick, or nothing when another has the clearing lock.</summary>
-    public async Task Run(CancellationToken cancellationToken)
+    public Task Run(CancellationToken cancellationToken) => Run(cancellationToken, cancellationToken);
+
+    /// <summary>Does the work of one tick, or nothing when another has the clearing lock.</summary>
+    /// <param name="cancellationToken">Ends the tick after the step that is under way.</param>
+    /// <param name="stepToken">Cuts off the step that is under way.</param>
+    public async Task Run(CancellationToken cancellationToken, CancellationToken stepToken)
     {
         if (_backend is null)
         {
@@ -85,7 +90,7 @@ public sealed class ClearingTick
         var contexts = _contexts.On(connection);
         foreach (var number in await WindowsThatAre(contexts, StoreWords.Requested, cancellationToken))
         {
-            await Guarded(() => CutOff(contexts, number, cancellationToken), "cutting off the settlement window", number, cancellationToken);
+            await Guarded(() => CutOff(contexts, number, stepToken), "cutting off the settlement window", number, cancellationToken, stepToken);
         }
 
         foreach (var credit in await Credits(contexts, cancellationToken))
@@ -96,12 +101,12 @@ public sealed class ClearingTick
                 return;
             }
 
-            await Guarded(() => Book(contexts, _backend, credit, cancellationToken), "booking the", credit.What, cancellationToken);
+            await Guarded(() => Book(contexts, _backend, credit, stepToken), "booking the", credit.What, cancellationToken, stepToken);
         }
 
         foreach (var number in await WindowsThatAre(contexts, StoreWords.Settling, cancellationToken))
         {
-            await Guarded(() => Settle(contexts, number, cancellationToken), "settling the settlement window", number, cancellationToken);
+            await Guarded(() => Settle(contexts, number, stepToken), "settling the settlement window", number, cancellationToken, stepToken);
         }
     }
 
@@ -116,14 +121,14 @@ public sealed class ClearingTick
     }
 
     /// <summary>One step. A failure of it is logged, and ends neither the tick nor the host.</summary>
-    private async Task Guarded(Func<Task> step, string doing, object of, CancellationToken cancellationToken)
+    private async Task Guarded(Func<Task> step, string doing, object of, CancellationToken cancellationToken, CancellationToken stepToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         try
         {
-            cancellationToken.ThrowIfCancellationRequested();
             await step();
         }
-        catch (Exception error) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception error) when (!stepToken.IsCancellationRequested)
         {
             _logger.LogError(error, "Clearing failed when {Doing} {Of}. The next tick takes it up again.", doing, of);
         }
