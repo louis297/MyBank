@@ -9,7 +9,7 @@ using MyBank.Platform.Operator;
 namespace MyBank.Channels;
 
 /// <summary>
-/// The operator routes of Channels (CH2 R61 and R62, CH3 R12, CH7 R20, ADR 0007 point 43): one public table, which bank-api hands to the
+/// The operator routes of Channels (CH2 R61 and R62, CH3 R12, CH7 R20, CH10 R39, ADR 0007 point 43): one public table, which bank-api hands to the
 /// operator frame. Channels maps none of them itself.
 /// </summary>
 public static class OperatorRoutes
@@ -48,9 +48,22 @@ public static class OperatorRoutes
             "/operator/channels/withdrawn-credentials",
             [new("credentialId", required: true, OperatorFieldType.String)],
             WithdrawCredential),
+
+        // CH10 R39: withdraws an account's feed.
+        new(
+            "POST",
+            "/operator/channels/withdrawn-feeds",
+            [
+                new("requestId", required: true, OperatorFieldType.String),
+                new("accountNumber", required: true, OperatorFieldType.String),
+                new("reason", required: true, OperatorFieldType.String),
+            ],
+            WithdrawFeed),
     ];
 
     private const string AccountNumberForm = "The field 'accountNumber' is no account number: it is written BB-bbbb-AAAAAAA-SSS, in digits.";
+    private const string RequestIdForm = "The field 'requestId' is no request id: it is 1 to 35 characters, each a letter, a digit or a hyphen.";
+    private const string ReasonForm = "The field 'reason' is no reason: it is one line of 1 to 140 characters.";
     private const string CorporateCustomerIdForm = "is no corporate customer id: it is 1 to 35 characters, each a small letter, a digit or a hyphen.";
 
     private const string CorporateCustomerIdInPath = $"The value 'corporateCustomerId' of the path {CorporateCustomerIdForm}";
@@ -120,7 +133,7 @@ public static class OperatorRoutes
             IssueOutcome.TwoLive => new OperatorAnswer.Result(new { outcome = "twoLive" }),
             IssueOutcome.RequestIdReused => new OperatorAnswer.RequestIdReused(),
             IssueOutcome.NotACorporateCustomerId => new OperatorAnswer.Invalid(CorporateCustomerIdInPath),
-            IssueOutcome.NotARequestId => new OperatorAnswer.Invalid("The field 'requestId' is no request id: it is 1 to 35 characters, each a letter, a digit or a hyphen."),
+            IssueOutcome.NotARequestId => new OperatorAnswer.Invalid(RequestIdForm),
             _ => new OperatorAnswer.TryAgainLater(),
         };
     }
@@ -145,6 +158,28 @@ public static class OperatorRoutes
             WithdrawOutcome.AlreadyWithdrawn => new OperatorAnswer.Result(new { outcome = "alreadyWithdrawn" }),
             WithdrawOutcome.UnknownCredential => new OperatorAnswer.Result(new { outcome = "unknownCredential" }),
             WithdrawOutcome.NotACredentialId => new OperatorAnswer.Invalid("The field 'credentialId' is no credential id: it is 32 hexadecimal digits in lower case."),
+            _ => new OperatorAnswer.TryAgainLater(),
+        };
+    }
+
+    private static async Task<OperatorAnswer> WithdrawFeed(OperatorRequest request, CancellationToken cancellationToken)
+    {
+        var withdrawing = request.Services.GetRequiredService<FeedWithdrawing>();
+        var outcome = await withdrawing.Withdraw(
+            request.Fields["requestId"].GetString()!,
+            request.Fields["accountNumber"].GetString()!,
+            request.Fields["reason"].GetString()!,
+            request.OperatorName,
+            cancellationToken);
+        return outcome switch
+        {
+            WithdrawFeedOutcome.Withdrawn => new OperatorAnswer.Result(new { outcome = "withdrawn" }),
+            WithdrawFeedOutcome.NoFeed => new OperatorAnswer.Result(new { outcome = "noFeed" }),
+            WithdrawFeedOutcome.HasAgreed => new OperatorAnswer.Result(new { outcome = "hasAgreed" }),
+            WithdrawFeedOutcome.RequestIdReused => new OperatorAnswer.RequestIdReused(),
+            WithdrawFeedOutcome.NotARequestId => new OperatorAnswer.Invalid(RequestIdForm),
+            WithdrawFeedOutcome.NotAnAccountNumber => new OperatorAnswer.Invalid(AccountNumberForm),
+            WithdrawFeedOutcome.NotAReason => new OperatorAnswer.Invalid(ReasonForm),
             _ => new OperatorAnswer.TryAgainLater(),
         };
     }

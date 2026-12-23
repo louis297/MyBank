@@ -47,6 +47,7 @@ public static class ChannelsComposition
     {
         services.AddSingleton(_ => ChannelsStore.Contexts(configuration.GetConnectionString(ChannelsStore.ConnectionStringName) ?? string.Empty));
         services.AddSingleton<FeedStarting>();
+        services.AddSingleton<FeedWithdrawing>();
         services.AddSingleton<CorporateCustomerMaking>();
         services.AddSingleton<AccountGiving>();
         services.AddSingleton<AccountReading>();

@@ -36,6 +36,17 @@ public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> option
 
     public DbSet<BusinessDateJumpRecord> BusinessDateJumps => Set<BusinessDateJumpRecord>();
 
+    /// <summary>The feeds that are not withdrawn (CH10 R26). An account has at most one.</summary>
+    public IQueryable<FeedRecord> LiveFeeds => Feeds.Where(feed => !FeedWithdrawals.Any(withdrawal => withdrawal.FeedId == feed.FeedId));
+
+    /// <summary>
+    /// Whether a feed is withdrawn. A transaction that asks holds the lock of the feed's row by then, and asks in a statement of
+    /// its own: one that waited for the lock would not see what was written while it waited. A feed that has agreed is never
+    /// withdrawn (CH10 R24), so for one that has, nothing is read.
+    /// </summary>
+    public async Task<bool> IsWithdrawn(FeedRecord feed, CancellationToken cancellationToken) =>
+        feed.LastAgreedCheckAt is null && await FeedWithdrawals.AnyAsync(withdrawal => withdrawal.FeedId == feed.FeedId, cancellationToken);
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<FeedRecord>(Feed);

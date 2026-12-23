@@ -26,6 +26,7 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `POST` | `/operator/channels/corporate-customers/{corporateCustomerId}/credentials` | Issues a credential to a corporate customer, and gives its secret, once. A corporate customer has two live credentials at most. A repeat with the same request id is harmless: it answers `alreadyIssued`, with the credential id and no secret. | [CH7](features/ch7-credentials-and-what-the-bank-reports.md) R15 |
 | `GET` | `/operator/channels/corporate-customers/{corporateCustomerId}/credentials` | Reads the credentials of a corporate customer: who issued and withdrew each, and when. It gives no secret. | [CH7](features/ch7-credentials-and-what-the-bank-reports.md) R19 |
 | `POST` | `/operator/channels/withdrawn-credentials` | Withdraws a credential, for good. The next request that presents it is refused. A repeat is harmless: it answers `alreadyWithdrawn`. | [CH7](features/ch7-credentials-and-what-the-bank-reports.md) R17 |
+| `POST` | `/operator/channels/withdrawn-feeds` | Withdraws the feed of an account, when it was started wrongly: only one that has never agreed with the backend. The account may then get a new feed, in any currency. A repeat with the same request id is harmless: it answers `withdrawn`. | [CH10](features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R25 |
 | `POST` | `/operator/payments/inward-payments` | Injects an inward payment: money that another bank sends to an account here. It is booked at the next settlement window. A repeat with the same request id is harmless: it answers the same `inwardPaymentId`. | [CH5](features/ch5-simulated-clearing.md) R10 |
 | `POST` | `/operator/payments/returned-outward-payments` | Says that an outward payment comes back, with a return reason. Its credit is booked at the next settlement window. Only a payment that a window has sent can come back, once. A repeat with the same request id is harmless. | [CH5](features/ch5-simulated-clearing.md) R12 |
 | `POST` | `/operator/payments/recalls` | Recalls an inward payment: its payer's bank asks for the money back. The bank answers at once, by whether the account holds the money, and no window is needed. Once for each inward payment. A repeat with the same request id is harmless: it answers the same outcome. | [CH6](features/ch6-return-of-an-inward-payment-and-recalls.md) R30 |
@@ -51,6 +52,19 @@ curl -sS -X POST http://127.0.0.1:14412/operator/channels/feeds \
   -H "Content-Type: application/json" \
   -d '{"accountNumber": "99-0001-0000045-000", "currency": "NZD"}'
 ```
+
+### Withdraw a feed that was started wrongly
+
+A feed that was started in another currency than the account's, or for an account that the backend does not have, is stopped at its first run and stays so. As long as it has never agreed with the backend, it can be withdrawn. The request id is made up by the operator, as below under "Simulated clearing", and the reason is one line of 1 to 140 characters.
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/channels/withdrawn-feeds \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"requestId": "2026-12-23-feed-1", "accountNumber": "99-0001-0000045-000", "reason": "Started in NZD, the account is in USD"}'
+```
+
+It is answered `withdrawn`, or `hasAgreed` when the feed is for good. Then start a feed for the account again, as above. A corporate customer that the withdrawn feed was given to is not given the new one: give it the account again, as below.
 
 ### Let a client read an account
 

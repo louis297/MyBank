@@ -18,7 +18,7 @@ public enum GiveAccountOutcome
     /// <summary>The feed is given to another corporate customer. Nothing changed.</summary>
     GivenToAnother,
 
-    /// <summary>The account has no feed.</summary>
+    /// <summary>The account has no live feed.</summary>
     NoFeed,
 
     /// <summary>No corporate customer has the id.</summary>
@@ -55,13 +55,14 @@ public sealed class AccountGiving(ModuleContexts<ChannelsDbContext> contexts, Ti
         var outcome = await contexts.Run(
             async (context, token) =>
             {
-                // A corporate customer and a feed are never removed, so neither row needs a lock.
+                // A corporate customer and a feed are never removed, so neither row needs a lock. A feed that is withdrawn
+                // at the same time may be given still: that gives nothing (CH10 R27).
                 if (!await context.CorporateCustomers.AnyAsync(customer => customer.CorporateCustomerId == id.Text, token))
                 {
                     return GiveAccountOutcome.UnknownCorporateCustomer;
                 }
 
-                var feedId = await context.Feeds.Where(feed => feed.AccountNumber == account.Text).Select(feed => (int?)feed.FeedId).SingleOrDefaultAsync(token);
+                var feedId = await context.LiveFeeds.Where(feed => feed.AccountNumber == account.Text).Select(feed => (int?)feed.FeedId).SingleOrDefaultAsync(token);
                 if (feedId is null)
                 {
                     return GiveAccountOutcome.NoFeed;

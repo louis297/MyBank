@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
 using Microsoft.Extensions.Logging;
 using MyBank.Backends.Port.Domain;
@@ -21,13 +22,12 @@ public sealed record StopChange(
 /// <summary>
 /// The alert (CH2 R46): a log entry, after the transaction has committed, and the counter
 /// <c>mybank.channels.feed.stops</c> of the meter <c>MyBank.Channels</c> when a feed that was not stopped stops. No
-/// message is sent to anyone. Beside it, two gauges say at the end of each run how each feed stands (CH7 R29).
+/// message is sent to anyone. Beside it, two gauges say how each feed stood at the end of its last run (CH7 R29).
 /// </summary>
-public sealed class FeedAlerts(ILogger<FeedAlerts> logger, IMeterFactory meters)
+public sealed class FeedAlerts
 {
     public const string MeterName = "MyBank.Channels";
     public const string StopsCounter = "mybank.channels.feed.stops";
-
 
     /// <summary>The gauge of whether a feed is stopped: 1 or 0.</summary>
     public const string StoppedGauge = "mybank.channels.feed.stopped";
@@ -35,10 +35,20 @@ public sealed class FeedAlerts(ILogger<FeedAlerts> logger, IMeterFactory meters)
     /// <summary>The gauge of the whole seconds since a feed's last check that agreed.</summary>
     public const string LastAgreedCheckAgeGauge = "mybank.channels.feed.last_agreed_check.age";
 
-    private readonly ILogger<FeedAlerts> _logger = logger;
-    private readonly Counter<long> _stops = meters.Create(MeterName).CreateCounter<long>(StopsCounter, description: "Feeds that stopped.");
-    private readonly Gauge<long> _stopped = meters.Create(MeterName).CreateGauge<long>(StoppedGauge, description: "Whether a feed is stopped: 1 or 0.");
-    private readonly Gauge<long> _age = meters.Create(MeterName).CreateGauge<long>(LastAgreedCheckAgeGauge, unit: "s", description: "How long ago a feed's check last agreed.");
+    private readonly ILogger<FeedAlerts> _logger;
+    private readonly Counter<long> _stops;
+
+    /// <summary>How each feed stood at the end of its last run, by the feed's id. A gauge that is observed has a value for these alone.</summary>
+    private readonly ConcurrentDictionary<int, Standing> _standings = new();
+
+    public FeedAlerts(ILogger<FeedAlerts> logger, IMeterFactory meters)
+    {
+        _logger = logger;
+        var meter = meters.Create(MeterName);
+        _stops = meter.CreateCounter<long>(StopsCounter, description: "Feeds that stopped.");
+        meter.CreateObservableGauge(StoppedGauge, () => Measure(feed => feed.Stopped ? 1 : 0), description: "Whether a feed is stopped: 1 or 0.");
+        meter.CreateObservableGauge(LastAgreedCheckAgeGauge, () => Measure(feed => feed.Age), unit: "s", description: "How long ago a feed's check last agreed.");
+    }
 
     /// <summary>Raises what the change of a committed transaction calls for.</summary>
     public void Raise(AccountNumber account, StopChange change)
@@ -66,16 +76,30 @@ public sealed class FeedAlerts(ILogger<FeedAlerts> logger, IMeterFactory meters)
         }
     }
 
-    /// <summary>Records how a feed stands at the end of a run (CH7 R29). A feed with no check that agreed has no age.</summary>
-    public void Record(AccountNumber account, bool stopped, DateTimeOffset? lastAgreedCheckAt, DateTimeOffset now)
+    /// <summary>
+    /// Records how a feed stands at the end of a run (CH7 R29): its two gauges have these values until the next run. A feed with no
+    /// check that agreed has no age.
+    /// </summary>
+    public void Record(int feedId, AccountNumber account, bool stopped, DateTimeOffset? lastAgreedCheckAt, DateTimeOffset now) =>
+        _standings[feedId] = new Standing(account, stopped, lastAgreedCheckAt is { } at ? (long)(now - at).TotalSeconds : null);
+
+    /// <summary>At a tick, forgets how every feed stood but the live ones: the gauges have no value for a withdrawn feed (CH10 R27).</summary>
+    public void Keep(IReadOnlyCollection<int> liveFeeds)
     {
-        var feed = new KeyValuePair<string, object?>("account", account.Text);
-        _stopped.Record(stopped ? 1 : 0, feed);
-        if (lastAgreedCheckAt is { } at)
+        foreach (var gone in _standings.Keys.Except(liveFeeds))
         {
-            _age.Record((long)(now - at).TotalSeconds, feed);
+            _standings.TryRemove(gone, out _);
         }
     }
+
+    private IEnumerable<Measurement<long>> Measure(Func<Standing, long?> value) =>
+        from feed in _standings.Values
+        let measured = value(feed)
+        where measured is not null
+        select new Measurement<long>(measured.Value, new KeyValuePair<string, object?>("account", feed.Account.Text));
+
+    /// <summary>How a feed stood at the end of a run: the age is in whole seconds.</summary>
+    private sealed record Standing(AccountNumber Account, bool Stopped, long? Age);
 
     /// <summary>The item's source reference and the adapter's text, or the two balances of a check.</summary>
     private static string Details(StopChange change)

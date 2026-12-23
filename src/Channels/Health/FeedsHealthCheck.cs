@@ -8,7 +8,8 @@ namespace MyBank.Channels.Health;
 /// <summary>
 /// The health check <c>channels:feeds</c> (CH2 R47): healthy when no feed is stopped, degraded while one or more are,
 /// and unhealthy when the store did not answer within 5 seconds. It says how many feeds there are and how they stand (CH7
-/// R28), and names none: /health asks for no credential. A feed that is behind changes no status.
+/// R28), and names none: /health asks for no credential. A feed that is behind changes no status, and one that is withdrawn is
+/// not counted (CH10 R27).
 /// </summary>
 public sealed class FeedsHealthCheck(ModuleContexts<ChannelsDbContext> contexts) : IHealthCheck
 {
@@ -32,8 +33,8 @@ public sealed class FeedsHealthCheck(ModuleContexts<ChannelsDbContext> contexts)
     {
         await using var store = contexts.Create();
 
-        // One statement over all the rows. With no feed there is no group, and so no row.
-        var all = await store.Feeds
+        // One statement over all the live feeds. With none there is no group, and so no row.
+        var all = await store.LiveFeeds
             .GroupBy(_ => 1)
             .Select(feeds => new
             {
