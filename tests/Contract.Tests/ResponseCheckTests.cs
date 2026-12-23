@@ -5,20 +5,21 @@ using MyBank.Channels;
 
 namespace MyBank.Contract.Tests;
 
-/// <summary>CH1 R27 and CH3 R33: the check of a response, proved against responses that the test builds.</summary>
+/// <summary>CH1 R27, CH3 R33 and CH8 R31: the check of a response, proved against responses that the test builds.</summary>
 public sealed class ResponseCheckTests
 {
     private const string Problem = "application/problem+json";
     private const string ListEntries = "listEntries";
+    private const string GetStatement = "getStatement";
     private static readonly ResponseCheck Check = ResponseCheck.Real();
 
     [Test]
     public async Task An_error_as_the_bank_writes_it_passes() =>
         Assert.That(await Check.Check(Error(HttpStatusCode.NotFound, "unknownRoute"), operation: null), Is.Empty);
 
-    private static IEnumerable<TestCaseData> Examples() =>
-        Directory.GetFiles(Path.Combine(RepositoryRoot.Find(), ContractPaths.Examples(1), ListEntries), "*.response.json")
-            .Select(file => new TestCaseData(File.ReadAllText(file)).SetName($"The example {Path.GetFileName(file)} passes"));
+    private static IEnumerable<TestCaseData> Examples() => ExamplesOf(ListEntries);
+
+    private static IEnumerable<TestCaseData> Statements() => ExamplesOf(GetStatement);
 
     [TestCaseSource(nameof(Examples))]
     public async Task A_result_as_the_bank_writes_it_passes(string body)
@@ -55,6 +56,48 @@ public sealed class ResponseCheckTests
         using var response = Response(HttpStatusCode.OK, "application/json", """{ "things": [] }""");
 
         await AssertFailure(response, operation, ["operation"]);
+    }
+
+    [TestCaseSource(nameof(Statements))]
+    public async Task A_statement_as_the_bank_writes_it_passes(string body)
+    {
+        using var response = Response(HttpStatusCode.OK, "application/xml", body);
+
+        Assert.That(await Check.Check(response, GetStatement), Is.Empty);
+    }
+
+    /// <summary>The documents of CH8 R31, each the example of a day with payments with one thing changed.</summary>
+    [TestCase("</Stmt>", "", "Stmt")]
+    [TestCase("camt.053.001.08", "camt.053.001.02", "camt.053.001.02", "Document")]
+    [TestCase("<Document ", "<!DOCTYPE Document>\n<Document ", "DTD")]
+    [TestCase("<Sts>\n          <Cd>BOOK</Cd>\n        </Sts>", "", "Sts")]
+    [TestCase("<Amt Ccy=\"NZD\">392259.25</Amt>", "<Amt Ccy=\"NZD\">-392259.25</Amt>", "Amt", "-392259.25")]
+    [TestCase("<Acct>", "<ElctrncSeqNb>1</ElctrncSeqNb><Acct>", "Stmt/ElctrncSeqNb", "x-iso20022-elements")]
+    [TestCase("<GrpHdr>", "<!-- a note --><GrpHdr>", "comment")]
+    public async Task A_statement_that_is_not_as_the_description_has_it_is_a_failure(string old, string changed, params string[] words)
+    {
+        var good = File.ReadAllText(Path.Combine(RepositoryRoot.Find(), ContractPaths.Examples(1), GetStatement, "dayWithPayments.response.xml"));
+        var body = good.Replace(old, changed, StringComparison.Ordinal);
+        Assert.That(body, Is.Not.EqualTo(good), "The test changed nothing.");
+        using var response = Response(HttpStatusCode.OK, "application/xml", body);
+
+        await AssertFailure(response, GetStatement, words);
+    }
+
+    [TestCaseSource(nameof(Statements))]
+    public async Task A_statement_as_application_json_is_a_failure(string body)
+    {
+        using var response = Response(HttpStatusCode.OK, "application/json", body);
+
+        await AssertFailure(response, GetStatement, ["application/json", "not application/xml"]);
+    }
+
+    [TestCaseSource(nameof(Examples))]
+    public async Task A_page_as_application_xml_is_a_failure(string body)
+    {
+        using var response = Response(HttpStatusCode.OK, "application/xml", body);
+
+        await AssertFailure(response, ListEntries, ["application/xml", "not application/json"]);
     }
 
     [Test]
@@ -143,6 +186,11 @@ public sealed class ResponseCheckTests
 
         await AssertFailure(response, "204");
     }
+
+    /// <summary>The body of each example of a result of the operation.</summary>
+    private static IEnumerable<TestCaseData> ExamplesOf(string operation) =>
+        Directory.GetFiles(Path.Combine(RepositoryRoot.Find(), ContractPaths.Examples(1), operation), "*.response.*")
+            .Select(file => new TestCaseData(File.ReadAllText(file)).SetArgDisplayNames(Path.GetFileName(file)));
 
     private static Task AssertFailure(HttpResponseMessage response, params string[] words) => AssertFailure(response, null, words);
 
