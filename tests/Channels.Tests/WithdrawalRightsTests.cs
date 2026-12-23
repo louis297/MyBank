@@ -180,7 +180,10 @@ public class WithdrawalRightsTests
 
     private static string Jump(string from, string to) => $"INSERT INTO channels.BusinessDateJump (FromDate, ToDate, SeenAt) VALUES ('{from}', '{to}', {At})";
 
-    /// <summary>The number of the error that SQL Server gives for the statement, or null when it gives none.</summary>
+    /// <summary>
+    /// The number of the error that SQL Server gives for the statement, or null when it gives none. What it says goes to the output
+    /// of the test: a number alone does not name the constraint.
+    /// </summary>
     private async Task<int?> ErrorOf(string statement)
     {
         try
@@ -190,6 +193,7 @@ public class WithdrawalRightsTests
         }
         catch (SqlException error)
         {
+            TestContext.Out.WriteLine($"{error.Number}: {error.Message}");
             return error.Number;
         }
     }
