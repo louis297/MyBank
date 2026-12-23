@@ -131,6 +131,18 @@ public sealed class ContractCopy : IDisposable
         SetVersionRow($"`{DescribedVersion}`", $"`{version}`");
     }
 
+    /// <summary>
+    /// Gives the description a new version, with its row and its heading, as an item that changes the contract does: what a test
+    /// then changes is no change without a new version (CH10 R37).
+    /// </summary>
+    public void Raise()
+    {
+        var (before, next, landed) = (DescribedVersion, NextVersion, VersionTable.Landed(Root, 1));
+        SetDescribedVersion(next);
+        Replace(Changelog, $"\n## {before}\n", $"\n## {next}\n\nText.\n\n## {before}\n");
+        SetVersionRow($"`{next}`", landed == "none" ? "none" : $"`{landed}`");
+    }
+
     private void Edit(string from, string to, Action<JsonObject> edit)
     {
         var stream = new YamlStream();

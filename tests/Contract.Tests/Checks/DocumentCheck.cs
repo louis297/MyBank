@@ -18,19 +18,16 @@ public static partial class DocumentCheck
     private static readonly string[] ResultHeaders = ["MyBank-Contract-Version", "Cache-Control"];
     private static readonly string[] ParameterPlaces = ["path", "query"];
 
-    public static IEnumerable<ContractFailure> Run(VersionFolder version)
-    {
-        if (version.Description is not { } description)
-        {
-            return [];
-        }
+    public static IEnumerable<ContractFailure> Run(VersionFolder version) => version.Description is { } description ? Run(description, version.Major) : [];
 
+    public static IEnumerable<ContractFailure> Run(Description description, int major)
+    {
         if (description.Json is not { } json)
         {
             return [new ContractFailure(description.Path, string.Empty, $"the description cannot be read: {description.Unreadable}")];
         }
 
-        return Document(description, json, version.Major).Concat(Routes(description.Path, json));
+        return Document(description, json, major).Concat(Routes(description.Path, json));
     }
 
     /// <summary>R5.</summary>
@@ -164,7 +161,7 @@ public static partial class DocumentCheck
 
         var path = json["paths"]?[operation.Path]?["parameters"] as JsonArray ?? [];
         var own = op["parameters"] as JsonArray ?? [];
-        foreach (var parameter in path.Concat(own).Select(parameter => Resolve(json, parameter)))
+        foreach (var parameter in path.Concat(own).Select(parameter => Reference.Follow(json, parameter)))
         {
             var name = JsonText.String(parameter?["name"]) ?? "(no name)";
             if (!Words.IsLowerCamelCase(name))
@@ -291,22 +288,6 @@ public static partial class DocumentCheck
         {
             yield return $"{twice.Key} is in {Elements} twice";
         }
-    }
-
-    private static JsonNode? Resolve(JsonObject json, JsonNode? node)
-    {
-        if (JsonText.String(node?["$ref"]) is { } reference && reference.StartsWith("#/", StringComparison.Ordinal))
-        {
-            JsonNode? target = json;
-            foreach (var segment in reference[2..].Split('/'))
-            {
-                target = target?[segment.Replace("~1", "/", StringComparison.Ordinal).Replace("~0", "~", StringComparison.Ordinal)];
-            }
-
-            return target;
-        }
-
-        return node;
     }
 
     /// <summary>Every $ref in the tree, with where it is.</summary>

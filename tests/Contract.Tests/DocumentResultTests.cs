@@ -165,6 +165,7 @@ public sealed class DocumentResultTests
     public void Two_things_wrong_at_once_give_two_failures()
     {
         using var copy = ContractCopy.Make().WithMadeUpPaper();
+        copy.Raise();
         copy.EditDescription(json => MadeUpPaper.Media(json)["schema"] = new JsonObject { ["$ref"] = "#/components/schemas/Error" });
         copy.Write(
             MadeUpPaper.Example,

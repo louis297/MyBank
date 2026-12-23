@@ -20,7 +20,7 @@ public static partial class FilesCheck
             .Concat(set.Versions.Where(version => version.Changelog is not null).SelectMany(Headings))
             .Concat(Versions(set));
 
-    /// <summary>R1: README.md and one folder for each major version; in a version's folder its three entries alone.</summary>
+    /// <summary>R1: README.md and one folder for each major version; in a version's folder its four entries alone. Whether the landed description has to be there is for <see cref="LandedCheck"/>.</summary>
     private static IEnumerable<ContractFailure> Layout(ContractSet set)
     {
         if (set.Readme is null)
@@ -51,7 +51,7 @@ public static partial class FilesCheck
                 yield return new ContractFailure(ContractPaths.Examples(version.Major), string.Empty, "the folder is missing");
             }
 
-            foreach (var file in version.Files.Except(expected))
+            foreach (var file in version.Files.Except(expected).Where(file => file != ContractPaths.Landed(version.Major)))
             {
                 yield return new ContractFailure(file, string.Empty, $"a file that does not belong in {version.Path}");
             }

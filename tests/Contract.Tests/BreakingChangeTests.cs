@@ -113,6 +113,7 @@ public sealed class BreakingChangeTests
         // Error kinds and credentials.
         yield return Case("an error kind gone", "x-error-kinds/feedStopped", "gone", json => json["x-error-kinds"]!.AsObject().Remove("feedStopped"));
         yield return Case("a status of an error kind gone", "x-error-kinds/invalidRequest", "413", json => json["x-error-kinds"]!["invalidRequest"] = new JsonArray(400, 415));
+        yield return Case("an error kind with no status left", "x-error-kinds/feedStopped", "503", json => json["x-error-kinds"]!["feedStopped"] = new JsonArray());
         yield return Case("an error kind with another status", "x-error-kinds/feedStopped", "503", json => json["x-error-kinds"]!["feedStopped"] = new JsonArray(500));
         yield return Case("another first status of an error kind", "x-error-kinds/unknownRoute", "405", json => json["x-error-kinds"]!["unknownRoute"] = new JsonArray(405, 404));
         yield return Case("another security scheme", "components/securitySchemes", "credential", json => json["components"]!["securitySchemes"]!["credential"]!["scheme"] = "basic");
@@ -133,6 +134,7 @@ public sealed class BreakingChangeTests
         yield return Fine("a field of a response that is now always there", json => Required(json, Response).Add("code"));
         yield return Fine("a new value of an open enumeration", json => Fields(json, Response)["status"]!["x-extensible-enum"]!.AsArray().Add("pending"));
         yield return Fine("a new error kind", json => json["x-error-kinds"]!["tooManyRequests"] = new JsonArray(429));
+        yield return Fine("the first status of an error kind", _ => { }, json => json["x-error-kinds"]!["unavailable"] = new JsonArray());
         yield return Fine("a new status of an error kind", json => json["x-error-kinds"]!["unavailable"] = new JsonArray(503, 504));
         yield return Fine("a new header of a response", json => MadeUp.Get(json)["responses"]!["200"]!["headers"]!["Retry-After"] = new JsonObject());
         foreach (var (field, keyword, wider) in new (string, string, JsonNode?)[]

@@ -33,13 +33,14 @@ The rules for the form of the contract are in [ADR 0006](../adr/0006-form-of-the
 - **Described** is the version that the contract description has. It moves when a spec makes a contract change, and may be ahead of the code while that spec's item is being built.
 - **Landed** is the version that the bank serves, and that every response carries in the header `MyBank-Contract-Version`. It moves in the last commit of the item that built it. "none" means that the bank does not serve this major version yet.
 
-Below `1.0.0` any version may break a client. No consumer is connected.
+Below `1.0.0` any version may break a client. No consumer is connected. From `1.0.0` on, the contract tests fail when a version breaks what the landed one of the same major version promised; below it they write out what they find.
 
 ## What is in a version's folder
 
 | File | Holds |
 |---|---|
 | `openapi.yaml` | The contract description: one OpenAPI 3.1 document, written by hand. It refers to no other file, so it can be taken whole. |
+| `openapi.landed.yaml` | The contract description of the version under "Landed": a copy of `openapi.yaml` as it was when that version landed. The last commit of an item that moves "Landed" copies `openapi.yaml` over it. A check holds `openapi.yaml` to it, and finds what would break a client. No route serves either file. |
 | `CHANGELOG.md` | One entry for each version of this major version, newest first. An earlier version is found in git, by the commit that added its entry. |
 | `examples/` | The contract examples: one file for one request body or one response body. A JSON file is valid under the description. An XML file is an end-of-day statement, valid under the schema that ISO 20022 publishes for its message. |
 

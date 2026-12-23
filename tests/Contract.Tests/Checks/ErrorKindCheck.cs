@@ -7,8 +7,10 @@ public static class ErrorKindCheck
 {
     private const string Place = "x-error-kinds";
 
-    public static IEnumerable<ContractFailure> Run(VersionFolder version) =>
-        version.Description is { Json: { } json } description
+    public static IEnumerable<ContractFailure> Run(VersionFolder version) => version.Description is { } description ? Run(description) : [];
+
+    public static IEnumerable<ContractFailure> Run(Description description) =>
+        description.Json is { } json
             ? Check(json).Select(what => new ContractFailure(description.Path, Place, what))
             : [];
 

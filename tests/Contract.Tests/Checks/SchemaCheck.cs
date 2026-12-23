@@ -19,9 +19,11 @@ public static class SchemaCheck
     private static readonly string[] Origins = [Iso20022, "rfc9457", "bank"];
     private static readonly string[] StringLimits = ["maxLength", "enum", "const"];
 
-    public static IEnumerable<ContractFailure> Run(VersionFolder version)
+    public static IEnumerable<ContractFailure> Run(VersionFolder version) => version.Description is { } description ? Run(description) : [];
+
+    public static IEnumerable<ContractFailure> Run(Description description)
     {
-        if (version.Description is not { Json: { } json } description)
+        if (description.Json is not { } json)
         {
             return [];
         }
