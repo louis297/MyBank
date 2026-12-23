@@ -658,7 +658,7 @@ No automated test. Shown by hand, once, on a developer's machine with a legacy b
 3. The same request for `2026-12-06`, Fineract's business date, answers `503`, `statementNotReady`. For the day before the account's first deposit it answers `404`, `unknownStatement`.
 4. A payment instruction is sent and accepted. Its debit entry comes in the feed. The request for `2026-12-06` still answers `statementNotReady`.
 5. `advance 2026-12-06`, by the legacy tooling. Within two minutes the request for `2026-12-06` answers `200`: the opening balance is 390,609.25, the document has the debit entry with the instruction id under `EndToEndId`, and the closing balance is the `statementBalance` of the feed's last page. Asked for again, the two files are the same, by `cmp`. The request for `2026-12-07` answers `statementNotReady`. The log of `bank-worker` has one entry that says which dates it ended for the account.
-6. With `MYBANK_TEST_BANK`, `MYBANK_TEST_BANK_CREDENTIAL` and `MYBANK_TEST_BANK_ACCOUNTS` set, the test of CH3 R35 passes, and its line for the account says how many statements it read, and that one date was not made.
+6. With `MYBANK_TEST_BANK`, `MYBANK_TEST_BANK_CREDENTIAL` and `MYBANK_TEST_BANK_ACCOUNTS` set, the test of CH3 R35 passes, and its line for the account says how many statements it read, and 0 dates not made: by then every booking date in the feed has ended. With an entry booked on the open date, it would say 1.
 7. `stop`, by the legacy tooling. The request for `2026-12-06` answers as in step 5, the same bytes.
 8. `git status` shows no new file. The legacy bank is no longer the baseline: the way back is `restore` or `rebuild`, and then the AppHost with `--reset` (CH9 R41).
 
