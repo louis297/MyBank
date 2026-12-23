@@ -329,7 +329,7 @@ A spec is written when the item before it is close to landed. The CH1 spec is wr
 | CH4 Payment instructions | [ch4-payment-instructions.md](../features/ch4-payment-instructions.md), `accepted` | Landed |
 | CH5 Simulated clearing | [ch5-simulated-clearing.md](../features/ch5-simulated-clearing.md), `accepted` | Landed |
 | CH6 Return of an inward payment, and recalls | [ch6-return-of-an-inward-payment-and-recalls.md](../features/ch6-return-of-an-inward-payment-and-recalls.md), `accepted` | Landed |
-| CH7 Credentials, and what the bank reports | [ch7-credentials-and-what-the-bank-reports.md](../features/ch7-credentials-and-what-the-bank-reports.md), `accepted` | Spec accepted |
+| CH7 Credentials, and what the bank reports | [ch7-credentials-and-what-the-bank-reports.md](../features/ch7-credentials-and-what-the-bank-reports.md), `accepted` | Landed |
 | CH8 The end-of-day statement as camt.053 | | Not started |
 
 States: not started, spec draft, spec accepted, landed.
