@@ -118,6 +118,7 @@ public sealed class WaitingTests
     private static ReferenceConsumer Consumer(Func<string> body) => new(
         _ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body(), Encoding.UTF8, "application/json") }),
         "99-0001-0000002-000",
+        "a-secret",
         new RunIds());
 
     private static string Empty(string? checkedDateTime) =>
