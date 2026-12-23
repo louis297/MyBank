@@ -5,7 +5,7 @@ using MyBank.Testing;
 
 namespace MyBank.SchemaApplicator.Tests;
 
-/// <summary>CH2 R10 and R11, CH3 R27, CH8 R20: the tables of the channel store, what the module login may do, and what the database refuses.</summary>
+/// <summary>CH2 R10 and R11, CH3 R27, CH8 R20, CH10 R42: the tables of the channel store, what the module login may do, and what the database refuses.</summary>
 public sealed class ChannelStoreScriptTests
 {
     private const int PermissionDenied = 229;
@@ -13,13 +13,36 @@ public sealed class ChannelStoreScriptTests
     private const int UniqueKeyBroken = 2627;
 
     [Test]
-    public async Task The_carried_set_gives_the_seven_tables()
+    public async Task The_carried_set_gives_the_eleven_tables()
     {
         var database = await TestRun.SharedDatabase();
 
         Assert.That(
             await Sql.Rows(database.Channels, "SELECT name FROM sys.tables WHERE schema_id = SCHEMA_ID(N'channels') ORDER BY name"),
-            Is.EqualTo(new[] { "BackendBalanceCheck", "CorporateCustomer", "CorporateCustomerAccount", "Credential", "Feed", "StatementDay", "StatementEntry" }));
+            Is.EqualTo(new[]
+            {
+                "AcceptedBusinessDate", "AccountWithdrawal", "BackendBalanceCheck", "BusinessDateJump", "CorporateCustomer", "CorporateCustomerAccount",
+                "Credential", "Feed", "FeedWithdrawal", "StatementDay", "StatementEntry",
+            }));
+    }
+
+    [Test]
+    public async Task The_script_of_the_withdrawals_numbers_the_givings_that_are_there_and_leaves_each_following_none()
+    {
+        await using var database = await TestRun.FreshDatabase(empty: true);
+        var before = ScriptSet.Carried.Where(script => script.Number <= 10).ToList();
+        await Applying.RunAsync(database.Owner, new ScriptSet([.. before]), Logins.Real, FixedTime.Example);
+        await Sql.Execute(database.Channels, "INSERT INTO channels.CorporateCustomer (CorporateCustomerId, MadeAt, MadeBy) VALUES (N'first', '2026-12-22T00:00:00+00:00', N'local')");
+        foreach (var feed in new[] { await Feed(database.Channels), await Feed(database.Channels) })
+        {
+            await Sql.Execute(database.Channels, $"INSERT INTO channels.CorporateCustomerAccount (FeedId, CorporateCustomerId, GivenAt, GivenBy) VALUES ({feed}, N'first', '2026-12-22T00:00:00+00:00', N'local')");
+        }
+
+        await Applying.RunAsync(database.Owner, ScriptSet.Carried, Logins.Real, FixedTime.Example);
+
+        Assert.That(
+            await Sql.Rows(database.Channels, "SELECT GivingId, FeedId, Follows FROM channels.CorporateCustomerAccount ORDER BY FeedId"),
+            Is.EqualTo(new[] { "1 | 1 | NULL", "2 | 2 | NULL" }));
     }
 
     [Test]

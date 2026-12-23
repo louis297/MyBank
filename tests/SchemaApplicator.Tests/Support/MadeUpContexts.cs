@@ -42,6 +42,8 @@ public sealed class MadeUpFeed
 
     public DateOnly? NextStatementDate { get; set; }
 
+    public int? Replaces { get; set; }
+
     public int Missing { get; set; }
 }
 
