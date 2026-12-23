@@ -1,0 +1,163 @@
+---
+title: Using the bank
+status: note
+language: en
+created: 2026-12-24
+updated: 2026-12-24
+related:
+  - docs/guides/local-run.md
+  - docs/operator-routes.md
+  - docs/contracts/README.md
+---
+
+# Using the bank
+
+How a client reads its feed and its statements and sends payments, and how an operator lets it in and stands for the other banks. Every request is written for the [local run](local-run.md). The contract itself is in [contracts/](../contracts/README.md).
+
+## The outward contract
+
+`bank-api` serves the outward contract under `/v1/`; it is described in [`docs/contracts/`](../contracts/README.md). Every request there needs a credential that the bank issued: its secret goes in the header `Authorization`, as `Authorization: Bearer <secret>`. Without a good one the answer is `401` `unauthenticated`, whatever is wrong with it. Every answer under `/v1/` carries `MyBank-Contract-Version`, and every error a `traceId`, under which the dashboard shows the request's trace.
+
+## Credentials
+
+An operator lets a client use an account, to read its feed and to pay from it, in four steps, each a `curl` request in [`docs/operator-routes.md`](../operator-routes.md):
+
+1. Make a corporate customer, under an id that the operator makes up, in lower case. For the local run it is `local`.
+2. Start a feed for the account.
+3. Give the account to the corporate customer. No other can have it at the same time.
+4. Issue a credential to the corporate customer. The answer holds its `secret`, and is the only time that the bank gives it: the bank keeps a hash. The AppHost makes no credential, so the local run needs this step too, and needs it again after each `--reset`.
+
+To replace a credential, issue a second one: a corporate customer may have two. Both are good, and are the same corporate customer, until the first is withdrawn. Nothing that the client holds changes: its cursors, and the answers to its instructions, are as good under the second. A withdrawn credential is refused from the next request on, for good. A secret that was lost cannot be read again: withdraw its credential, and issue another. The trace of a request names the corporate customer and the credential that was presented, by its id, which is no secret. The setting `Channels__StandInCredentials__<name>`, which held the secrets before the bank issued them, is gone: nothing reads it.
+
+## Put right what was done wrongly
+
+Each of these is a `curl` request in [`docs/operator-routes.md`](../operator-routes.md), with a reason that the bank keeps:
+
+- **A feed that was started wrongly**, in another currency than the account's or for an account that the backend does not have, stops at its first run. Withdraw it, start a feed for the account again, and give the account again. This works for as long as the feed has never agreed with the backend. After that it is for good.
+- **An account of the wrong corporate customer**, or one that is to go to another: end the use, and give the account to the other one, which reads the whole feed from its start. The first is answered `404` `unknownAccount` from its next request on. When it gets the account back, its cursors and the answers to its instructions are good as before.
+
+## The statement feed
+
+`GET /v1/accounts/{accountNumber}/entries` gives one page of an account's statement feed. Once `bank-worker` has taken the account's activity in, which it does once a minute:
+
+```sh
+secret='…'   # the secret from the answer that issued the credential
+curl -i -H "Authorization: Bearer $secret" "http://localhost:14410/v1/accounts/99-0001-0000002-000/entries?limit=50"
+```
+
+A page holds `entries`, at most `limit` of them and never more than 100; `cursor`, to send with the next request as `?cursor=`; `hasMore`; `statementBalance`, the balance as at the cursor; and `checkedDateTime`, when the bank last compared the feed with its backend and found them equal. At the end of the feed a page is empty and has the same cursor. The feed is served from the bank's own store, so it goes on while the backend is stopped. An account that the credential may not use, or that has no feed, answers `404` `unknownAccount`, and does not say which. A stopped feed gives the entries it had, and `503` `feedStopped` at its end.
+
+## End-of-day statements
+
+`GET /v1/accounts/{accountNumber}/statements/{statementDate}` gives the statement of an account for one business date, as one XML document: ISO 20022's `camt.053.001.08`.
+
+```sh
+curl -i -H "Authorization: Bearer $secret" "http://localhost:14410/v1/accounts/99-0001-0000002-000/statements/2026-12-05"
+```
+
+A statement holds the feed's entries that were booked on its date, in the feed's order and each with its `entryId`, and the balances before and after them. A date with no entry has a statement too, with two equal balances. An entry that the bank took in after a date had ended is in a later statement, with its own booking date.
+
+A statement is there once the backend's business date is past the date, and `bank-worker` has taken in what the account did until then and found the balances equal: within two minutes in the local run. It never changes after that, and is served from the bank's own store, so it is given while the backend is stopped. The first check of a new feed makes the statements of every date since the account's first entry. For a date with no statement there are three answers:
+
+| Answer | When |
+|---|---|
+| `503` `statementNotReady` | The date has not ended yet, or the bank has not checked the feed since it did. Ask again later. |
+| `503` `feedStopped` | The same, and the feed is stopped. The statements that were made are still given. |
+| `404` `unknownStatement` | The date is before the first statement of the feed. |
+
+## Payment instructions
+
+`POST /v1/accounts/{accountNumber}/payment-instructions` takes one instruction to pay out of the account. The four steps above are all it needs, and a backend. The client draws the `instructionId` itself, 1 to 35 letters, digits and hyphens, a new one for each payment. The `reference` may be left out:
+
+```sh
+instruction="$(uuidgen | tr -d -)"
+curl -i -X POST "http://localhost:14410/v1/accounts/99-0001-0000002-000/payment-instructions" \
+  -H "Authorization: Bearer $secret" -H "Content-Type: application/json" \
+  -d '{"instructionId": "'"$instruction"'", "amount": {"amount": "600.00", "currency": "NZD"},
+       "payee": {"name": "Harbour Supplies Ltd", "account": "06-0501-0987654-001"}, "reference": "Order 88"}'
+```
+
+There are two answers, both with the status `200`:
+
+```json
+{ "paymentId": "9d2f6c1e0b7a4e53a1c8d4f2b6e09a37", "answer": "accepted" }
+{ "paymentId": "c07e5a9134bd4f6282d1e9f0a3b56c48", "answer": "rejected", "rejectionReason": "AM04" }
+```
+
+`accepted` means that the account has been debited. Within a minute the feed has the debit, with the instruction id as `endToEndId`, the payee as `counterparty` and the `reference`. A rejection says why:
+
+| `rejectionReason` | The account that was to pay |
+|---|---|
+| `AM04` | does not have the money. |
+| `AC04` | is closed. |
+| `AC06` | is blocked. |
+| `AC01` | is not in the bank's books. |
+| `AM03` | is kept in another currency. |
+
+None of them is about the payee. The bank rejects such an instruction once, and does not answer `unavailable` for it. An answer is for good, also when the block is taken off or money comes in: a new instruction needs a new `instructionId`. The same request sent again gets the same answer, with the same payment id, and debits nothing more. The same `instructionId` with other content answers `409` `instructionIdReused`.
+
+`503` `unavailable` is no answer. The instruction may have been recorded, and may have been debited: send the same request again until it is answered. If nobody does, `bank-worker` brings the instruction to its answer itself, a minute later or once Fineract is back. A `bank-api` with no backend answers `unavailable` to every instruction, and records none.
+
+## Return instructions
+
+`POST /v1/accounts/{accountNumber}/return-instructions` sends an inward payment back to its payer. It names the credit entry of the inward payment, by its `entryId` in the feed, and nothing else: the bank knows who paid and how much. How an inward payment arrives is under "Simulated clearing" below.
+
+```sh
+entry=1678360789cf84139e88815b3e10fd19   # the entryId of the credit entry, from the feed
+return_instruction="$(uuidgen | tr -d -)"
+curl -i -X POST "http://localhost:14410/v1/accounts/99-0001-0000002-000/return-instructions" \
+  -H "Authorization: Bearer $secret" -H "Content-Type: application/json" \
+  -d '{"instructionId": "'"$return_instruction"'", "returnOf": "'"$entry"'"}'
+```
+
+It is answered as a payment instruction is, and is as safe to send again. `accepted` means that the account has been debited for the whole amount. Within a minute the feed has the debit, with the instruction id as `endToEndId`, the payer as `counterparty`, the credit entry in `returnOf`, and the `returnReason` `MS02`. An inward payment goes back in whole, and once. A rejection has one of the five reasons above, or one of two more: `AG09` when `returnOf` names no inward payment of this account, and `FF12` when the payment has gone back already. After one of the five the payment has not gone back, and a new return instruction may send it. The two kinds of instruction share their instruction ids: an id that was used for one kind answers `409` `instructionIdReused` for the other.
+
+## Simulated clearing
+
+No other bank is behind this one, so an operator stands for them all. Money arrives when the operator injects an inward payment, and an outward payment comes back when the operator says so. Neither moves at once: both wait for a settlement window, which happens when the operator asks for one and at no other time. Nothing arrives before a window. `bank-worker` carries a window out within about ten seconds: it sends on every payment that was accepted by then, and books the credits that were waiting. Within a minute the credits are in the feed.
+
+There are three requests, and a read. `$operator_secret` is the operator's secret, as under "Operator routes" in [local-run.md](local-run.md). Each request has a request id that the operator makes up, new for each thing that is asked for. The same request sent again gets the same answer, and does nothing twice:
+
+```sh
+# 1. Inject an inward payment.
+curl -i -X POST http://127.0.0.1:14412/operator/payments/inward-payments \
+  -H "Authorization: Bearer $operator_secret" -H "Content-Type: application/json" \
+  -d '{"requestId": "inward-1", "accountNumber": "99-0001-0000002-000",
+       "amount": {"amount": "250.00", "currency": "NZD"},
+       "payer": {"name": "Aroha Ngāta", "account": "12-3456-0123456-000"}, "reference": "INV 20417"}'
+
+# 2. Say that an outward payment comes back, and why. Its paymentId is in the answer to the payment instruction.
+curl -i -X POST http://127.0.0.1:14412/operator/payments/returned-outward-payments \
+  -H "Authorization: Bearer $operator_secret" -H "Content-Type: application/json" \
+  -d '{"requestId": "return-1", "paymentId": "9d2f6c1e0b7a4e53a1c8d4f2b6e09a37", "returnReason": "AC04"}'
+
+# 3. Ask for a settlement window. The answer has its windowNumber.
+curl -i -X POST http://127.0.0.1:14412/operator/payments/settlement-windows \
+  -H "Authorization: Bearer $operator_secret" -H "Content-Type: application/json" \
+  -d '{"requestId": "window-1"}'
+
+# Read the window.
+curl -i http://127.0.0.1:14412/operator/payments/settlement-windows/1 -H "Authorization: Bearer $operator_secret"
+```
+
+A window is `requested`, then `settling`, and `settled` once every credit of its batch has ended, booked or refused. While Fineract is stopped a window stays `settling`, and `bank-worker` goes on with it once Fineract is back. A payment can come back once, and only after a window has sent it: before that the second request answers `notSent`. Its credit names the debit entry in `returnOf`, and has the `returnReason`.
+
+## Refused credits
+
+Fineract may refuse a credit: the account is closed, blocked, unknown to it, or in another currency. Such a credit ends as refused, for good. No entry ever comes for it, the read of the window counts it in `bookingsRefused`, and `bank-worker` logs it at level `Error`. An operator reads the refused credits, with the reason of each, at `/operator/payments/refused-credits`. When one is the credit of an outward payment that came back, the bank still holds the customer's money, and the read gives the sum. The work that still waits for Fineract, with what Fineract last said of each booking, is at `/operator/payments/waiting-work`.
+
+## Recalls
+
+The payer's bank may ask for an inward payment back. The operator stands for that bank too, and recalls the payment by the `inwardPaymentId` that its injection was answered with:
+
+```sh
+curl -i -X POST http://127.0.0.1:14412/operator/payments/recalls \
+  -H "Authorization: Bearer $operator_secret" -H "Content-Type: application/json" \
+  -d '{"requestId": "recall-1", "inwardPaymentId": "7c1e9a4b2d6f4c08b5a3e1f09d8c7b6a"}'
+```
+
+The bank does not ask its customer, only whether the account holds the money. `recalled` means that the account has been debited: within a minute the feed has the debit, with the credit entry in `returnOf`, the `returnReason` `FOCR`, and no `endToEndId`. `notCovered` means that the account does not hold the money, and `refused` that Fineract does not make the debit for another reason, which the answer gives; in both nothing was booked. Each of the three is for good, and the same request sent again is told the same. The other answers record nothing: `notArrived` before a window has booked the payment, `alreadyReturned` when the customer has sent it back, `alreadyRecalled` when another request recalled it, and `unknownInwardPayment`. `503` `unavailable` is no outcome: send the same request again, or leave it to `bank-worker`, which brings the recall to its outcome as it does an instruction.
+
+Neither a return instruction nor a recall waits for a settlement window: each is a debit, and is booked when it is asked for.
+
+A `bank-worker` with no backend carries no window out: a window that is asked for stays `requested` until a `bank-worker` with a backend runs. `bank-api` takes the three requests with or without a backend. A recall needs one.

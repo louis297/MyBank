@@ -7,6 +7,10 @@ updated: 2026-12-24
 related:
   - docs/glossary.md
   - docs/overview.md
+  - docs/guides/build-and-test.md
+  - docs/guides/local-run.md
+  - docs/guides/using-the-bank.md
+  - docs/guides/host-configuration.md
   - docs/roadmaps/README.md
   - docs/roadmaps/sk-solution-skeleton.md
   - docs/roadmaps/lg-legacy-bank.md
@@ -51,6 +55,7 @@ docs/
 ├── glossary.md      the terms every other document uses
 ├── overview.md      what the system is, its scope, the directions already settled
 ├── operator-routes.md  every operator route the bank serves (created with the first one, by CH2)
+├── guides/          how to build, test, run and use the bank
 ├── adr/             decisions that hold across roadmaps
 ├── roadmaps/        the plan of work, one roadmap open at a time
 ├── features/        one spec per roadmap item
@@ -60,6 +65,7 @@ docs/
 
 | Folder | Holds | File name | Status it normally has |
 |---|---|---|---|
+| `guides/` | How to work with what is built: one file per task | `<task>.md`, for example `local-run.md` | `note` |
 | `adr/` | One decision per file, plus `README.md` as the index | `NNNN-short-title.md`, numbered in order of writing | `draft` → `review` → `accepted` |
 | `roadmaps/` | One file per roadmap, plus `README.md` as the map of all roadmaps | `<prefix>-short-title.md`, for example `lg-legacy-bank.md` | `note` |
 | `features/` | One spec per roadmap item | `<item id>-short-title.md`, for example `lg1-fineract-running-locally.md` | `draft` → `review` → `accepted` |
@@ -163,6 +169,12 @@ The index and the list of ADRs still to be written are in [adr/README.md](adr/RE
 A consumer document records what one outside system needs from the bank and how it behaves as a client. It is an input to roadmaps, not a design: the bank may choose different routes and field names, as long as the behaviour the document lists is met. It names the version of the other system it was written from (a commit id) and is updated when that system changes. Once a consumer is connected, its document also names the major version of the outward contract it uses (ADR 0006 point 21).
 
 The only one so far is [consumers/mywealth.md](consumers/mywealth.md).
+
+### Guide
+
+A guide says how to build, test, run or use what is built now. It is changed in the same change as the behaviour it describes. The guides are [build-and-test.md](guides/build-and-test.md), [local-run.md](guides/local-run.md), [using-the-bank.md](guides/using-the-bank.md) and [host-configuration.md](guides/host-configuration.md).
+
+The root `README.md` is the short introduction that GitHub shows: what the bank is, how to start it, and where to read on. Details do not go there. Documents written before 2026-12-24 say that the root `README.md` holds such details, for example the ports of the local run or a request by hand: read the guides in its place.
 
 ### Glossary
 

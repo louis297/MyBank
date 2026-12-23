@@ -58,7 +58,7 @@ The compose file, [`compose.yaml`](compose.yaml), is started by the tooling and 
 
 ## Beside the bank
 
-The bank can run with this Fineract as its backend: `dotnet run --project src/AppHost -- --fineract`, which the [README of the repository](../README.md) describes. For as long as no client sends the bank a payment instruction, the bank only reads it, and a baseline stays the baseline. From the first accepted instruction on the bank has written to it, and that legacy bank is no longer the baseline. Nothing in the tooling enforces this table:
+The bank can run with this Fineract as its backend: `dotnet run --project src/AppHost -- --fineract`, which [`docs/guides/local-run.md`](../docs/guides/local-run.md) describes. For as long as no client sends the bank a payment instruction, the bank only reads it, and a baseline stays the baseline. From the first accepted instruction on the bank has written to it, and that legacy bank is no longer the baseline. Nothing in the tooling enforces this table:
 
 | Verb | While the bank only reads | Once the bank has written |
 |---|---|---|

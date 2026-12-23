@@ -1,0 +1,93 @@
+---
+title: Build and test
+status: note
+language: en
+created: 2026-12-24
+updated: 2026-12-24
+related:
+  - docs/guides/local-run.md
+  - docs/contracts/README.md
+  - docs/features/sk2-schema-applicator-and-test-database.md
+---
+
+# Build and test
+
+How to build the bank and run its tests: the everyday run, the opt-in runs against a real Fineract or a running bank, and the test server.
+
+You need the .NET SDK that [`global.json`](../../global.json) names (.NET 10; a later .NET 10 SDK is accepted), and Docker: tests that need a database run against SQL Server in a container. At the repository root:
+
+```sh
+dotnet build   # build every project; warnings are errors
+dotnet test    # build, then run every test project
+```
+
+The contract tests, which check the files of [`docs/contracts/`](../contracts/README.md) and call the bank over HTTP, are a test project of their own:
+
+```sh
+dotnet test tests/Contract.Tests
+```
+
+One of them compares two descriptions of the contract: `docs/contracts/v1/openapi.yaml`, which a change to the contract edits, and `docs/contracts/v1/openapi.landed.yaml`, which describes what the bank serves now. It writes out every change that would break a client, such as a route or a field that is gone. Below `1.0.0` such a change only needs a new version; from `1.0.0` on it fails the test. The landed description is never edited by hand: the commit that moves "Landed" copies `openapi.yaml` over it.
+
+They start `bank-api` and `bank-worker` as processes, on a test database, with a Fineract stand-in in the test's own process as their backend. They set the bank up through operator routes, and pull every feed with the reference consumer, a client that keeps the contract's rules to the letter.
+
+Each end-of-day statement in the tests is held to the schema that ISO 20022 publishes for `camt.053.001.08`. The file is in [`tests/Testing/Iso20022/`](../../tests/Testing/Iso20022), unchanged. Only the tests read it: the bank writes its document by hand.
+
+CI runs `dotnet test` on every pull request and every push to `master` (`.github/workflows/ci.yml`, job `build-and-test`), against one test server that `tests/test-server/start.sh` starts for the run, and then `dotnet test` in `legacy/` for the legacy tooling. Changes reach `master` only through a pull request whose `build-and-test` run has passed.
+
+## The legacy-bank checks
+
+No test needs a running Fineract: the Fineract adapter is tested against canned responses and a stand-in. The legacy-bank checks run it against a real one. Those that only read run when the first two of these are set, and those that write when all three are; otherwise each is reported as skipped, with a reason that names the variable that is missing:
+
+| Variable | Holds |
+|---|---|
+| `MYBANK_TEST_FINERACT` | The base address of Fineract's API: `http://127.0.0.1:14480/fineract-provider/api/v1`. |
+| `MYBANK_TEST_FINERACT_PASSWORD` | The password of Fineract's user `mifos`. [`legacy/README.md`](../../legacy/README.md) says how to read it. |
+| `MYBANK_TEST_FINERACT_WRITES` | `yes`, for the checks that write to Fineract. |
+
+They expect a baseline: a legacy bank that `rebuild` built, or that `restore` put back from a backup of one.
+
+```sh
+dotnet test --filter FullyQualifiedName~LegacyBankChecks
+MYBANK_TEST_FINERACT_WRITES=yes dotnet test tests/Backends.Fineract.Tests --filter FullyQualifiedName~LegacyBankChecksThatWrite
+```
+
+The checks that write book small amounts on the account `99-0001-0000002-000`, and leave its balance as it was. Run them last, and with no bank running beside the legacy bank: a bank stops the feed of an account that has a booking it did not ask for. Afterwards the legacy bank is no longer the baseline, and the way back is `restore` or `rebuild` (see [`legacy/README.md`](../../legacy/README.md)).
+
+CI sets none of the three variables.
+
+## The reference consumer against a running bank
+
+One contract test pulls the feeds of a bank that is already running, such as the [local run](local-run.md), asks for the end-of-day statement of each booking date in them, and holds both to the rules of the contract. It sends only `GET` requests. It runs when all three of these are set; otherwise it is reported as skipped, with a reason that names the variable that is missing:
+
+| Variable | Holds |
+|---|---|
+| `MYBANK_TEST_BANK` | The address at which `bank-api` serves the outward contract: `http://localhost:14410` for the local run. |
+| `MYBANK_TEST_BANK_CREDENTIAL` | The secret of a credential that an operator of that bank issued. |
+| `MYBANK_TEST_BANK_ACCOUNTS` | The account numbers to pull, with commas between them. The credential's corporate customer must have been given each. |
+
+```sh
+export MYBANK_TEST_BANK=http://localhost:14410 MYBANK_TEST_BANK_ACCOUNTS=99-0001-0000002-000
+export MYBANK_TEST_BANK_CREDENTIAL="$secret"   # the secret that the bank gave when the credential was issued (see "Credentials" in using-the-bank.md)
+dotnet test tests/Contract.Tests --filter FullyQualifiedName~RunningBankTests --logger "console;verbosity=detailed"
+```
+
+It writes one line for each account: how many pages and entries, the last statement balance, when the bank last checked the feed, how many end-of-day statements it read, and for how many dates there is none yet. CI sets none of the three.
+
+## The test server
+
+Tests get SQL Server from the environment variable `MYBANK_TEST_SQLSERVER`, a connection string with an administrator's credential, to a server used only for tests. When it is not set, each test project that needs a database starts one SQL Server container of its own for its run, and removes it at the end: a full run then starts more than one container and waits for each to start.
+
+To keep one test server running between runs instead:
+
+```sh
+export MYBANK_TEST_SQLSERVER="$(tests/test-server/start.sh)"   # make or start it; prints its connection string
+dotnet test
+tests/test-server/remove.sh                                      # remove it, and every database in it
+```
+
+`start.sh` makes the container `mybank-test-sqlserver` the first time, with a random administrator's password, and publishes it on `127.0.0.1` at port `14330`, or at `MYBANK_TEST_SQLSERVER_PORT` if that is set. It comes back after a reboot. Run `start.sh` again in a new shell to get the same connection string. A run that is killed leaves its `MyBankTest_` databases behind until the server is removed.
+
+With `MYBANK_TEST_SQLSERVER_TMPFS=1` set when the container is made, `start.sh` builds an image of its own that keeps all of the server's files in memory, on a tmpfs of at most 8 GB, so that tests do not write their databases to the disk. Microsoft does not support this: it is for test data on a developer's machine only, and everything in it is lost when the container stops. CI never uses it.
+
+The SQL Server image is named once, in [`database/sqlserver-image`](../../database/sqlserver-image). The schema scripts are in [`database/schema/`](../../database/schema).
