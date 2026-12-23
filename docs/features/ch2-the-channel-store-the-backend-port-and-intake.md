@@ -3,7 +3,7 @@ title: "CH2: The channel store, the backend port and intake"
 status: accepted
 language: en
 created: 2026-12-21
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - docs/README.md
   - docs/glossary.md
@@ -29,6 +29,7 @@ related:
   - docs/features/lg6-verifying-fineracts-behaviour.md
   - docs/features/ch9-the-fineract-adapter-reading.md
   - docs/features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md
+  - docs/features/ch11-work-that-holds-up-other-work-and-small-corrections.md
 ---
 
 # CH2: The channel store, the backend port and intake
@@ -125,7 +126,7 @@ Words used below.
 - **Activity** is what a backend has recorded for one account, as the backend port gives it: a list of items that only grows. An **item** is a movement, an undoing, or an unreadable item (R19).
 - A **movement** is money that came into the account or left it. An **undoing** takes back one earlier movement.
 - A **page** is one answer of the port to "the activity after this position": some items, and the position after them. The **last page** is the one that reaches the end of the activity.
-- A **run** is one pass of intake over one feed. A **tick** is the moment at which `bank-worker` starts a run for each feed.
+- A **run** is one pass of intake over one feed. A **tick** is the moment at which `bank-worker` asks for a run for each feed. A feed whose run has not ended is **passed over** ([CH11](ch11-work-that-holds-up-other-work-and-small-corrections.md) R2).
 - An item **cannot be taken in** when R39 says so.
 - The **feed's last balance** is the statement balance of the feed's last entry, or zero in the feed's currency while the feed has no entry.
 - The **canned backend** is an implementation of the reading side of the port that lives in `Channels.Tests`. A test writes its activity, its balance and what it answers.
@@ -196,7 +197,7 @@ The port is shaped by what intake needs, and names nothing of a backend. That th
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R32 | **Ticks.** Intake runs in `bank-worker` and nowhere else. The first tick is when the host has started. The next tick begins one interval after the one before it has ended. The interval is `Channels:Intake:Interval`, and is one minute when the configuration gives none. At a tick, intake reads the live feeds of the store ([CH10](ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R27), asks the port for the business date once ([CH8](ch8-the-end-of-day-statement-as-camt-053.md) R12), decides whether the bank takes it as right ([CH10](ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R32), and then starts one run for each feed, a stopped feed included, at most `Channels:Intake:MaxConcurrentRuns` at a time, which is 4 when the configuration gives none. That number is a limit on what is asked of the backend at once, not a lock. A business date that the backend does not give, or that is a jump, is logged, and the runs go on without one. A run that fails ends neither the tick nor the host. Every wait goes through the `TimeProvider`. When the host is asked to stop, a run ends at the end of its step, or its transaction is rolled back. | ADR 0005 points 17 and 35; ADR 0001 point 23; ADR 0003 point 6 | Tests |
+| R32 | **Ticks.** Intake runs in `bank-worker` and nowhere else. The first tick is when the host has started. The next tick begins one interval after the one before it has ended. The interval is `Channels:Intake:Interval`, and is one minute when the configuration gives none. At a tick, intake reads the live feeds of the store ([CH10](ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R27), asks the port for the business date once ([CH8](ch8-the-end-of-day-statement-as-camt-053.md) R12), decides whether the bank takes it as right ([CH10](ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R32), and then asks for one run for each feed, a stopped feed included. Then the tick has ended: it waits for no run. A feed whose run this worker asked for at an earlier tick, and that has not ended, is passed over with one log entry of level `Warning`, and has its next run at the first tick after that one has ended ([CH11](ch11-work-that-holds-up-other-work-and-small-corrections.md) R1, R2 and R5). At most `Channels:Intake:MaxConcurrentRuns` runs of a worker go on at once, whichever ticks asked for them, which is 4 when the configuration gives none. The others wait, and go on in the order in which they were asked for ([CH11](ch11-work-that-holds-up-other-work-and-small-corrections.md) R3). That number is a limit on what is asked of the backend at once, not a lock. A business date that the backend does not give, or that is a jump, is logged, and the runs go on without one. A run that fails ends neither a tick, nor another run, nor the host. Every wait goes through the `TimeProvider`. When the host is asked to stop, no tick begins and a run that waits is not started; a run that goes on ends at the end of its step, or its transaction is rolled back; and intake has stopped when every run has ended ([CH11](ch11-work-that-holds-up-other-work-and-small-corrections.md) R6). | ADR 0005 points 17 and 35; ADR 0001 point 23; ADR 0003 point 6 | Tests |
 | R33 | **One run for a feed at a time.** A run opens one connection and takes an exclusive application lock (`sp_getapplock`) named for the feed, owned by the session, without waiting. When the lock is not free the run ends at once and has changed nothing. Every transaction of the run is made on that connection, and R9 gives each a fresh `DbContext` on it. The lock is released when the run ends, and SQL Server releases it when the connection ends, however that happens. Runs of two feeds share no lock. | ADR 0005 point 17; ADR 0001 point 26; ADR 0002 point 23 | Tests |
 | R34 | **The steps of a run.** A run is given the business date of its tick, or none, and does not ask for one itself ([CH8](ch8-the-end-of-day-statement-as-camt-053.md) R12). (1) Take the lock of R33. (2) Read the feed's intake position. (3) Ask the port for the account's activity after that position, with no transaction open. When the page has a movement that carries a booking reference, ask the payments module what it knows of each, also with no transaction open ([CH4](ch4-payment-instructions.md) R43). (4) Take the page in (R35). When it was not the last page, go to step 3 with the position after it. (5) With the last page, in the same transaction, make the backend balance check (R42 to R45). (6) Release the lock. Steps 4 and 5 are each one transaction, run by R9. A run has no step that undoes anything. | ADR 0005 points 18, 19, 26 and 27; ADR 0002 point 38 | Tests |
 | R35 | **Taking a page in** is one transaction in the `channels` module schema. It takes the lock of R31 and reads the feed's row. If the row's intake position is not the one the page was asked after, the feed has moved under the run: the transaction writes nothing and the run ends. Otherwise it turns each item into an entry, in the page's order (R36 to R38), appends the entries, and writes to the feed's row the position after the page, with the last number and the last balance of R31. All of it commits together or none of it does. Every entry of a page has the same system time, read once from the `TimeProvider`. | ADR 0005 points 16, 19 and 24 | Tests |
@@ -264,6 +265,7 @@ What these rules do not see:
 - **An adapter that breaks R26 in a way that adds up.** An item that is given again under another source reference becomes a second entry, and the check then stops the feed. An item that the adapter never gives, with a balance that leaves it out too, is seen by nobody.
 - **A feed for an account that no backend will ever have.** It is stopped with `unknownAccount` and stays so, and `channels:feeds` stays `degraded`, until an operator withdraws the feed ([CH10](ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R24): it has never agreed.
 - **A feed that is far behind.** A backend that is out of reach for a day stops no feed and raises no alert: the run logs a warning each tick. The bank reports it and does not judge it: `channels:feeds` gives the oldest of the feeds' last checks that agreed, and each feed has a gauge of its own ([CH7](ch7-credentials-and-what-the-bank-reports.md) R28 and R29).
+- **A feed whose run goes on for a long time.** It is passed over at each tick, and holds one slot. It keeps no other feed waiting while a slot is free: as many slow feeds as there are slots do ([CH11](ch11-work-that-holds-up-other-work-and-small-corrections.md), "What these rules do not see"). The bank logs a warning at each tick, and no status changes.
 - **Two movements undone at once in the database.** That one movement is undone at most once (R39) is kept by code, inside the lock of R31. No key keeps it.
 - **The growth of `channels.BackendBalanceCheck`.** Every check is a row (ADR 0005 point 30): at the interval of one minute, 1,440 rows a day for each feed, whether or not anything happened. At this bank's size that costs little. A shorter interval costs more rows.
 - **A literal that is not SQL.** R14 cannot tell, as SK4 R6 cannot. `dbo.SchemaJournal` belongs to no project by a script, and R14 does not look for it.
@@ -593,7 +595,7 @@ What CH2 adds to `bank-worker`:
 | Name | As an environment variable | Holds | When absent |
 |---|---|---|---|
 | `Channels:Intake:Interval` | `Channels__Intake__Interval` | The wait between two ticks (R32, R50). | `00:01:00` |
-| `Channels:Intake:MaxConcurrentRuns` | `Channels__Intake__MaxConcurrentRuns` | How many runs go on at once (R32, R50). | `4` |
+| `Channels:Intake:MaxConcurrentRuns` | `Channels__Intake__MaxConcurrentRuns` | How many runs of one worker go on at once, across ticks (R32, R50). | `4` |
 | `Channels:Intake:BusinessDateJumpLimit` | `Channels__Intake__BusinessDateJumpLimit` | By how many days the backend's business date may move on before the move is a jump ([CH10](ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R31). | `5` |
 
 What CH2 adds to `bank-api`:

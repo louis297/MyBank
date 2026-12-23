@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Threading.Channels;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -14,9 +16,10 @@ namespace MyBank.Channels.Intake;
 public sealed record IntakeBackend(IBackendActivity Activity, IBackendBusinessDate BusinessDate);
 
 /// <summary>
-/// Intake in bank-worker (CH2 R32 and R49): at each tick, one run for each live feed of the store, a stopped feed included,
-/// at most so many at once. The first tick is when the host has started; the next begins one interval after the one
-/// before it has ended. With no backend it runs no tick, and says so once, for completion too (CH4 R48).
+/// Intake in bank-worker (CH2 R32 and R49; CH11 R1 to R6): each tick asks for one run for each live feed of the store, a stopped
+/// feed included, and waits for none. A feed whose run has not ended is passed over. So many runs at most go on at once, whichever
+/// ticks asked for them, in the order in which they were asked for. The first tick is when the host has started; the next begins
+/// one interval after the one before it has ended. With no backend it runs no tick, and says so once, for completion too (CH4 R48).
 /// </summary>
 public sealed class IntakeWorker(
     ModuleContexts<ChannelsDbContext> contexts,
@@ -32,6 +35,15 @@ public sealed class IntakeWorker(
     private readonly ILogger _logger = loggers.CreateLogger<IntakeWorker>();
     private readonly ILogger<IntakeRun> _runLogger = loggers.CreateLogger<IntakeRun>();
 
+    /// <summary>The runs that were asked for and have no slot yet, the one that was asked for first at the front.</summary>
+    private readonly Channel<AskedRun> _waiting = Channel.CreateUnbounded<AskedRun>();
+
+    /// <summary>
+    /// The run of each feed that this worker asked for and that has not ended, by the feed's id. It is what the worker knows, and no
+    /// lock: between two workers the lock of the run decides (CH2 R33).
+    /// </summary>
+    private readonly ConcurrentDictionary<int, AskedRun> _asked = new();
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (backend is null)
@@ -40,69 +52,110 @@ public sealed class IntakeWorker(
             return;
         }
 
+        // The host stops its work one after the other. Intake ends its own as soon as the host is asked, not when its turn comes.
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, lifetime.ApplicationStopping);
+        var slots = Enumerable.Range(0, settings.MaxConcurrentRuns).Select(_ => Slot(backend, stopping.Token)).ToList();
         try
         {
-            await lifetime.Started(stoppingToken);
+            await lifetime.Started(stopping.Token);
             while (true)
             {
-                await Tick(backend, stoppingToken);
-                _logger.LogDebug("Intake waits {Interval} for its next tick.", settings.Interval);
-                await Task.Delay(settings.Interval, time, stoppingToken);
+                var runs = await Tick(backend, stopping.Token);
+                _logger.LogDebug("Intake asked for {Runs} runs, and waits {Interval} for its next tick.", runs, settings.Interval);
+                await Task.Delay(settings.Interval, time, stopping.Token);
             }
         }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested)
         {
+        }
+        finally
+        {
+            await stopping.CancelAsync();
+            await Task.WhenAll(slots);
         }
     }
 
     /// <summary>
-    /// One run for each live feed of the store, at most so many at once. A run that fails ends neither the tick nor the host. The
-    /// business date is asked for once, before the first run reads any activity, and every run is given it (CH8 R12), when the bank
+    /// Asks for one run for each live feed of the store but those whose run has not ended, and gives back for how many. The
+    /// business date is asked for once, before any of the runs reads activity, and each of them is given it (CH8 R12), when the bank
     /// takes it as right (CH10 R32).
     /// </summary>
-    private async Task Tick(IntakeBackend backend, CancellationToken stoppingToken)
+    private async Task<int> Tick(IntakeBackend backend, CancellationToken stopping)
     {
-        List<int> feeds;
+        List<LiveFeed> feeds;
         try
         {
             await using var context = contexts.Create();
-            feeds = await context.LiveFeeds.AsNoTracking().OrderBy(feed => feed.FeedId).Select(feed => feed.FeedId).ToListAsync(stoppingToken);
+            feeds = await context.LiveFeeds.AsNoTracking().OrderBy(feed => feed.FeedId).Select(feed => new LiveFeed(feed.FeedId, feed.AccountNumber)).ToListAsync(stopping);
         }
-        catch (Exception error) when (!stoppingToken.IsCancellationRequested)
+        catch (Exception error) when (!stopping.IsCancellationRequested)
         {
             _logger.LogError(error, "Intake could not read the feeds of the store. The next tick tries again.");
-            return;
+            return 0;
         }
 
-        alerts.Keep(feeds);
-        var businessDate = await CurrentBusinessDate(backend.BusinessDate, stoppingToken) is { } given ? await dates.Take(given, stoppingToken) : null;
-        var options = new ParallelOptions { MaxDegreeOfParallelism = settings.MaxConcurrentRuns, CancellationToken = stoppingToken };
-        await Parallel.ForEachAsync(feeds, options, async (feedId, token) =>
+        alerts.Keep(feeds.ConvertAll(feed => feed.FeedId));
+        var businessDate = await CurrentBusinessDate(backend.BusinessDate, stopping) is { } given ? await dates.Take(given, stopping) : null;
+        return feeds.Count(feed => Ask(feed, businessDate));
+    }
+
+    /// <summary>Asks for a run for the feed, or passes the feed over when the run before it has not ended (CH11 R2 and R5).</summary>
+    private bool Ask(LiveFeed feed, BusinessDate? businessDate)
+    {
+        var run = new AskedRun(feed.FeedId, businessDate, time.GetUtcNow());
+        var known = _asked.GetOrAdd(feed.FeedId, run);
+        if (!ReferenceEquals(known, run))
         {
-            try
+            _logger.LogWarning(
+                "The feed of {Account} is passed over at this tick: the run that was asked for at {AskedAt} still {Stands}.",
+                feed.Account, InstantText.Of(known.AskedAt), known.GoesOn ? "goes on" : "waits for a slot");
+            return false;
+        }
+
+        return _waiting.Writer.TryWrite(run);
+    }
+
+    /// <summary>
+    /// One of the slots (CH11 R3): takes the run that has waited longest, sees it to its end, and takes the next, until the host is
+    /// asked to stop. A run that waits then is not started. A run that fails ends neither the slot nor the host.
+    /// </summary>
+    private async Task Slot(IntakeBackend backend, CancellationToken stopping)
+    {
+        try
+        {
+            while (true)
             {
-                await new IntakeRun(contexts, backend.Activity, bookings, time, _runLogger, alerts).Run(feedId, businessDate, token);
+                var run = await _waiting.Reader.ReadAsync(stopping);
+                run.GoesOn = true;
+                try
+                {
+                    await new IntakeRun(contexts, backend.Activity, bookings, time, _runLogger, alerts).Run(run.FeedId, run.BusinessDate, stopping);
+                }
+                catch (Exception error) when (error is not OperationCanceledException || !stopping.IsCancellationRequested)
+                {
+                    _logger.LogError(error, "The run of intake for the feed {FeedId} failed. The next tick runs it again.", run.FeedId);
+                }
+                finally
+                {
+                    _asked.TryRemove(run.FeedId, out _);
+                    _logger.LogDebug("The run of intake for the feed {FeedId} has ended.", run.FeedId);
+                }
             }
-            catch (OperationCanceledException) when (token.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                _logger.LogError(error, "The run of intake for the feed {FeedId} failed. The next tick runs it again.", feedId);
-            }
-        });
+        }
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+        {
+        }
     }
 
     /// <summary>The backend's business date, or null when it gives none now: the runs of the tick then end no date.</summary>
-    private async Task<BusinessDate?> CurrentBusinessDate(IBackendBusinessDate backend, CancellationToken stoppingToken)
+    private async Task<BusinessDate?> CurrentBusinessDate(IBackendBusinessDate backend, CancellationToken stopping)
     {
         BusinessDateAnswer answer;
         try
         {
-            answer = await backend.CurrentBusinessDate(stoppingToken);
+            answer = await backend.CurrentBusinessDate(stopping);
         }
-        catch (Exception error) when (!stoppingToken.IsCancellationRequested)
+        catch (Exception error) when (!stopping.IsCancellationRequested)
         {
             _logger.LogError(error, "The backend failed while intake asked for its business date. No date ends in this tick.");
             return null;
@@ -119,6 +172,27 @@ public sealed class IntakeWorker(
 
             default:
                 throw new InvalidOperationException($"The port gave an answer of the kind {answer.GetType().Name}.");
+        }
+    }
+
+    private sealed record LiveFeed(int FeedId, string Account);
+
+    /// <summary>A run that a tick asked for, with the business date that the tick took as right, or none (CH11 R4).</summary>
+    private sealed class AskedRun(int feedId, BusinessDate? businessDate, DateTimeOffset askedAt)
+    {
+        private volatile bool _goesOn;
+
+        public int FeedId { get; } = feedId;
+
+        public BusinessDate? BusinessDate { get; } = businessDate;
+
+        public DateTimeOffset AskedAt { get; } = askedAt;
+
+        /// <summary>Whether it has a slot. Until it has one, it waits.</summary>
+        public bool GoesOn
+        {
+            get => _goesOn;
+            set => _goesOn = value;
         }
     }
 }

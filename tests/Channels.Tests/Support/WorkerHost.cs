@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -14,6 +16,9 @@ internal sealed class WorkerHost : IAsyncDisposable
 {
     /// <summary>What the worker says when a tick has ended. The line about a run that failed speaks of the next tick too.</summary>
     public const string NextTick = "for its next tick";
+
+    private static readonly Regex AskedFor = new("^Intake asked for ([0-9]+) runs, ");
+    private static readonly Regex RunEnded = new("^The run of intake for the feed [0-9]+ has ended\\.$");
 
     private readonly IHost _host;
 
@@ -58,11 +63,12 @@ internal sealed class WorkerHost : IAsyncDisposable
         return new WorkerHost(host, time, logs);
     }
 
-    /// <summary>Waits until the worker has said, this many times in all, that it waits for its next tick.</summary>
+    /// <summary>Waits until so many ticks have ended, and every run that they asked for.</summary>
     public async Task WaitForTicks(int count)
     {
-        await Until(() => Logs.Entries.Count(entry => entry.Message.Contains(NextTick, StringComparison.Ordinal)) >= count);
-        await Task.Delay(100);
+        await WaitForTicksAlone(count);
+        await Until(() => Logs.Entries.Sum(entry => AskedFor.Match(entry.Message) is { Success: true } asked ? int.Parse(asked.Groups[1].Value, CultureInfo.InvariantCulture) : 0)
+            == Logs.Entries.Count(entry => RunEnded.IsMatch(entry.Message)));
     }
 
     /// <summary>How many ticks have ended.</summary>
