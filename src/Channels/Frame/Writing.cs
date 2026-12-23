@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Http;
 
 namespace MyBank.Channels.Frame;
 
-/// <summary>How the frame writes a result (CH1 R23) and an error (R18).</summary>
+/// <summary>How the frame writes a result (CH1 R23), a result that is a document (CH8 R22) and an error (CH1 R18).</summary>
 internal static class Writing
 {
     public const string ResultMediaType = "application/json";
@@ -15,6 +15,15 @@ internal static class Writing
         context.Response.StatusCode = StatusCodes.Status200OK;
         context.Response.ContentType = ResultMediaType;
         await JsonSerializer.SerializeAsync(context.Response.Body, result, result.GetType(), JsonSerializerOptions.Web, context.RequestAborted);
+    }
+
+    /// <summary>A result that is a document: the status 200, and its bytes as the route gave them.</summary>
+    public static async Task Document(HttpContext context, string mediaType, ReadOnlyMemory<byte> document)
+    {
+        context.Response.StatusCode = StatusCodes.Status200OK;
+        context.Response.ContentType = mediaType;
+        context.Response.ContentLength = document.Length;
+        await context.Response.Body.WriteAsync(document, context.RequestAborted);
     }
 
     /// <summary>
