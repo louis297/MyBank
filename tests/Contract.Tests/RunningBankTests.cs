@@ -1,5 +1,3 @@
-using System.Net.Http.Headers;
-
 namespace MyBank.Contract.Tests;
 
 /// <summary>
@@ -24,7 +22,7 @@ public sealed class RunningBankTests
         using var client = new HttpClient { BaseAddress = new Uri(address) };
         foreach (var account in accounts.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
         {
-            var consumer = new ReferenceConsumer(Send, account, ids, onlyReads: true);
+            var consumer = new ReferenceConsumer(Send, account, credential, ids, onlyReads: true);
             var pages = 0;
             ConsumerPage page;
             do
@@ -42,7 +40,6 @@ public sealed class RunningBankTests
 
         async Task<HttpResponseMessage> Send(HttpRequestMessage request)
         {
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential);
             var response = await client.SendAsync(request);
             var failures = await check.Check(response, BankUnderTest.ListEntries);
             Assert.That(failures, Is.Empty, $"{request.RequestUri}:\n{string.Join("\n", failures)}");

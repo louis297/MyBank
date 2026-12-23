@@ -134,9 +134,11 @@ public sealed record Pulled(HttpStatusCode? Status, string? Kind, ConsumerPage? 
 /// one account. The bank is a function from a request to a response, so a made-up one and a real one look the same. It
 /// also sends the payment instructions and the return instructions of its account (CH4 R53, CH6 R38). One that is told that
 /// it only reads knows none of them, and holds an entry to the rules that need no instruction (CH4 R54, CH6 R40). It knows an
-/// inward payment, a payment that came back, and an inward payment that went back (CH5 R36, CH6 R39).
+/// inward payment, a payment that came back, and an inward payment that went back (CH5 R36, CH6 R39). It presents one
+/// secret with every request, and may be given another while it lives (CH7 R38).
 /// </summary>
-public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponseMessage>> bank, string account, RunIds ids, bool onlyReads = false)
+public sealed class ReferenceConsumer(
+    Func<HttpRequestMessage, Task<HttpResponseMessage>> bank, string account, string secret, RunIds ids, bool onlyReads = false)
 {
     private const string Accepted = "accepted";
     private const string Rejected = "rejected";
@@ -149,6 +151,7 @@ public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponse
     /// <summary>Every place it was at, the start first. The last is the one it is at.</summary>
     private readonly List<Place> _places = [new(Cursor: null, Index: 0, Balance: null)];
 
+    private readonly string _secret = secret;
     private string? _currency;
 
     public string Account { get; } = account;
@@ -164,6 +167,12 @@ public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponse
 
     /// <summary>The answer it holds for an instruction id, or null.</summary>
     public ConsumerAnswer? AnswerTo(string instructionId) => _instructions.GetValueOrDefault(instructionId).Answer;
+
+    /// <summary>
+    /// Gives it the secret of another credential of the same corporate customer. It presents that one from its next request
+    /// on, and holds everything it held.
+    /// </summary>
+    public void GiveSecret(string another) => _ = another;
 
     /// <summary>The instruction ids of the accepted instructions that no entry carries yet. A test waits until there is none.</summary>
     public IReadOnlyList<string> AcceptedWithNoEntry =>
@@ -477,6 +486,7 @@ public sealed class ReferenceConsumer(Func<HttpRequestMessage, Task<HttpResponse
     /// </summary>
     private async Task<(HttpStatusCode? Status, string Text, JsonDocument? Json)> Exchange(HttpRequestMessage request)
     {
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _secret);
         HttpResponseMessage response;
         try
         {

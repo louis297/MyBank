@@ -125,6 +125,6 @@ public sealed class ReferenceConsumerClearingTests
     private static ReferenceConsumer Consumer(bool onlyReads, params Func<HttpResponseMessage>[] answers)
     {
         var next = 0;
-        return new ReferenceConsumer(_ => Task.FromResult(answers[next++]()), Account, new RunIds(), onlyReads);
+        return new ReferenceConsumer(_ => Task.FromResult(answers[next++]()), Account, "a-secret", new RunIds(), onlyReads);
     }
 }

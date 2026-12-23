@@ -241,7 +241,7 @@ public sealed class ReferenceConsumerReturnTests
     private static ReferenceConsumer Consumer(List<(string Line, string Body)> asked, bool onlyReads, Func<HttpResponseMessage>[] answers)
     {
         var next = 0;
-        return new ReferenceConsumer(Reply, Account, new RunIds(), onlyReads);
+        return new ReferenceConsumer(Reply, Account, "a-secret", new RunIds(), onlyReads);
 
         async Task<HttpResponseMessage> Reply(HttpRequestMessage request)
         {

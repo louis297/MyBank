@@ -250,7 +250,7 @@ public sealed class BankUnderTest : IAsyncDisposable
 
     /// <summary>A reference consumer of an account, with a credential.</summary>
     public ReferenceConsumer Consumer(string account, string credential = First) => new(
-        request => Send(credential, request, OperationOf(request)), account, Ids);
+        request => Send(request.Headers.Authorization, request, OperationOf(request)), account, _secrets[credential], Ids);
 
     /// <summary>
     /// Sends a request with one of the credentials, and passes the response through the check (CH1 R27, CH3 R33). The
