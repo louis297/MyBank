@@ -127,10 +127,10 @@ public sealed partial class BackendTests(string host)
         return variables;
     }
 
-    /// <summary>The fifth check is the backend's, with this status and this date, or with no date.</summary>
+    /// <summary>The fifth check of six is the backend's, with this status and this date, or with no date.</summary>
     private static Func<JsonElement, bool> IsBackend(string status, string? date) => health =>
         health.GetProperty("checks") is var checks
-        && checks.GetArrayLength() == 5
+        && checks.GetArrayLength() == 6
         && checks[4].GetProperty("status").GetString() == status
         && (checks[4].TryGetProperty("businessDate", out var given) ? given.GetString() : null) == date;
 
@@ -139,7 +139,7 @@ public sealed partial class BackendTests(string host)
     {
         using var body = JsonDocument.Parse(health);
         var checks = body.RootElement.GetProperty("checks");
-        return checks.GetArrayLength() == 5 ? Instant().Replace(checks[4].GetRawText(), "\"at\"") : $"{checks.GetArrayLength()} checks";
+        return checks.GetArrayLength() == 6 ? Instant().Replace(checks[4].GetRawText(), "\"at\"") : $"{checks.GetArrayLength()} checks";
     }
 
     [GeneratedRegex("\"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\"")]

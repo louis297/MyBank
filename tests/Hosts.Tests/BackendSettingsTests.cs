@@ -104,6 +104,15 @@ public sealed class BackendSettingsTests(string host)
         await AssertProblems(variables, "Channels__BackendWatch__Interval");
     }
 
+    [Test]
+    public async Task A_limit_of_waiting_work_it_cannot_read_is_a_problem()
+    {
+        var variables = Variables.Nowhere();
+        variables["Payments__Waiting__Limit"] = "soon";
+
+        await AssertProblems(variables, "Payments__Waiting__Limit");
+    }
+
     /// <summary>The host exits with 2, with one problem for each variable, and connected to nothing.</summary>
     private async Task<string> AssertProblems(IReadOnlyDictionary<string, string> variables, params string[] named)
     {

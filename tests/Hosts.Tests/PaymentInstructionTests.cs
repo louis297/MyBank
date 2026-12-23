@@ -14,6 +14,7 @@ public sealed class PaymentInstructionTests
     private const string Number = "99-0001-0000002-000";
     private const string Secret = "hosts0123456789abcdefghijklmnopqrstu";
     private const string EverySecond = "00:00:01";
+    private const string WaitingLimit = "00:00:02";
 
     [Test]
     public async Task An_instruction_is_debited_in_Fineract_and_shows_in_the_feed()
@@ -72,6 +73,38 @@ public sealed class PaymentInstructionTests
         Assert.That(account.Transactions.Count(transaction => transaction.ExternalId is not null), Is.EqualTo(1));
     }
 
+    /// <summary>CH7 R30 to R32: while the backend is away, both hosts show the instruction that waits too long, and answer 200.</summary>
+    [Test]
+    public async Task While_Fineract_is_away_both_hosts_show_the_instruction_that_waits_and_healthy_again_after()
+    {
+        await using var database = await WithAccount();
+        await using var standIn = await Variables.StartStandIn();
+        Funded(standIn);
+        await using var api = StartApi(database, standIn);
+        await using var worker = StartWorker(database, standIn);
+        Assert.That(await api.WaitUntilAlive() && await worker.WaitUntilAlive(), Is.True, api.Output + worker.Output);
+        standIn.GoAway();
+
+        var (sent, body) = await Send(api);
+        Assert.That((sent, body.GetProperty("kind").GetString()), Is.EqualTo((HttpStatusCode.ServiceUnavailable, "unavailable")), api.Output);
+        foreach (var host in new[] { api, worker })
+        {
+            var (status, health) = await host.HealthOnce(Waiting("degraded"), TimeSpan.FromSeconds(10));
+            Assert.That(status, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(health, Does.Contain("""{"name":"payments:waiting","status":"degraded","instructions":"1","recalls":"0","clearingBookings":"0","waitingSinceDateTime":""").And.Not.Contain(Number), host.Output);
+        }
+
+        standIn.ComeBack();
+        foreach (var host in new[] { api, worker })
+        {
+            var (_, health) = await host.HealthOnce(Waiting("healthy"), TimeSpan.FromSeconds(10));
+            Assert.That(health, Does.Contain("""{"name":"payments:waiting","status":"healthy","instructions":"0","recalls":"0","clearingBookings":"0"}"""), host.Output);
+        }
+    }
+
+    private static Func<JsonElement, bool> Waiting(string status) => health => health.GetProperty("checks").EnumerateArray()
+        .Any(check => check.GetProperty("name").GetString() == "payments:waiting" && check.GetProperty("status").GetString() == status);
+
     /// <summary>A database whose account has a feed that is given to the corporate customer harbour-traders.</summary>
     private static async Task<TestDatabase> WithAccount()
     {
@@ -92,6 +125,7 @@ public sealed class PaymentInstructionTests
     {
         var variables = standIn is null ? Variables.Of(database) : Variables.Of(database).WithFineract(standIn);
         variables["Channels__StandInCredentials__harbour-traders"] = Secret;
+        variables["Payments__Waiting__Limit"] = WaitingLimit;
         return HostProcess.Start("bank-api", HostProcess.FreeLoopbackPort(), variables);
     }
 
@@ -100,6 +134,7 @@ public sealed class PaymentInstructionTests
         var variables = Variables.Of(database).WithFineract(standIn);
         variables["Channels__Intake__Interval"] = EverySecond;
         variables["Payments__Completion__Interval"] = EverySecond;
+        variables["Payments__Waiting__Limit"] = WaitingLimit;
         return HostProcess.Start("bank-worker", HostProcess.FreeLoopbackPort(), variables);
     }
 
