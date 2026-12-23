@@ -35,7 +35,8 @@ public static class StatementDates
     /// The date of a feed's first statement (R11): the booking date of its first entry when that date has ended, and
     /// otherwise the business date that is open.
     /// </summary>
-    public static BusinessDate First(BusinessDate? firstBookingDate, BusinessDate businessDate) => throw new NotImplementedException();
+    public static BusinessDate First(BusinessDate? firstBookingDate, BusinessDate businessDate) =>
+        firstBookingDate is { } first && first < businessDate ? first : businessDate;
 
     /// <summary>Ends every date of the feed before the business date.</summary>
     /// <param name="next">The feed's next statement date, or none when no check has given it one.</param>
@@ -45,6 +46,23 @@ public static class StatementDates
     /// <param name="newStatementId">Gives a new statement id for each date.</param>
     /// <param name="endedAt">The system time, the same for every date.</param>
     public static EndedDates End(
-        BusinessDate? next, BusinessDate businessDate, FeedCut lastCut, IReadOnlyList<DatedEntry> after, Func<string> newStatementId, DateTimeOffset endedAt) =>
-        throw new NotImplementedException();
+        BusinessDate? next, BusinessDate businessDate, FeedCut lastCut, IReadOnlyList<DatedEntry> after, Func<string> newStatementId, DateTimeOffset endedAt)
+    {
+        var days = new List<StatementDay>();
+        var cut = lastCut;
+        var taken = 0;
+        var date = next ?? First(after.Count == 0 ? null : after[0].BookingDate, businessDate);
+        for (; date < businessDate; date = date.AddDays(1))
+        {
+            var before = cut;
+            for (; taken < after.Count && after[taken].BookingDate <= date; taken++)
+            {
+                cut = new FeedCut(after[taken].SequenceNumber, after[taken].StatementBalance);
+            }
+
+            days.Add(new StatementDay(date, newStatementId(), before.SequenceNumber, cut.SequenceNumber, before.Balance, cut.Balance, endedAt));
+        }
+
+        return new EndedDates(days, date);
+    }
 }
