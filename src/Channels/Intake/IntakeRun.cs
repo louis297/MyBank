@@ -54,9 +54,11 @@ public sealed class IntakeRun(
     TimeProvider time,
     ILogger<IntakeRun> logger,
     FeedAlerts alerts,
-    Func<string>? newEntryId = null)
+    Func<string>? newEntryId = null,
+    Func<string>? newStatementId = null)
 {
     private readonly Func<string> _newEntryId = newEntryId ?? EntryIds.New;
+    private readonly Func<string> _newStatementId = newStatementId ?? EntryIds.New;
 
     /// <summary>The name of the application lock of a feed's runs (R33).</summary>
     public static string LockName(int feedId) => string.Create(CultureInfo.InvariantCulture, $"MyBank.Channels.Feed.{feedId}");

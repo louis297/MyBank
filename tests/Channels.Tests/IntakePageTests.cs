@@ -1,4 +1,5 @@
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using MyBank.Backends.Port.Domain;
@@ -133,7 +134,8 @@ public class IntakePageTests
         Assert.That(await Entries(database.Channels, otherFeed), Is.Empty);
     }
 
-    internal static Task<RunEnd> Run(string connectionString, CannedBackend backend, int feedId, Func<string>? ids = null, TimeProvider? time = null, IKnownBookings? bookings = null, BusinessDate? businessDate = null) =>
-        new IntakeRun(Contexts(connectionString), backend, bookings ?? new NoBookings(), time ?? new FakeTimeProvider(Now), NullLogger<IntakeRun>.Instance, Alerts.Quiet(), ids)
+    internal static Task<RunEnd> Run(string connectionString, CannedBackend backend, int feedId, Func<string>? ids = null, TimeProvider? time = null, IKnownBookings? bookings = null,
+        BusinessDate? businessDate = null, ILogger<IntakeRun>? log = null, Func<string>? statementIds = null) =>
+        new IntakeRun(Contexts(connectionString), backend, bookings ?? new NoBookings(), time ?? new FakeTimeProvider(Now), log ?? NullLogger<IntakeRun>.Instance, Alerts.Quiet(), ids, statementIds)
             .Run(feedId, businessDate, CancellationToken.None);
 }

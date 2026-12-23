@@ -69,6 +69,12 @@ internal static class StoreFixture
         return await context.StatementEntries.AsNoTracking().Where(entry => entry.FeedId == feedId).OrderBy(entry => entry.SequenceNumber).ToListAsync();
     }
 
+    public static async Task<IReadOnlyList<StatementDayRecord>> StatementDays(string connectionString, int feedId)
+    {
+        await using var context = Contexts(connectionString).Create();
+        return await context.StatementDays.AsNoTracking().Where(day => day.FeedId == feedId).OrderBy(day => day.StatementDate).ToListAsync();
+    }
+
     public static async Task<IReadOnlyList<BackendBalanceCheckRecord>> Checks(string connectionString, int feedId)
     {
         await using var context = Contexts(connectionString).Create();
