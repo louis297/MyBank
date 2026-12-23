@@ -10,7 +10,8 @@ namespace MyBank.Channels.Intake;
 
 /// <summary>
 /// What a tick of intake does with the business date that the backend gave (CH10 R31 to R33), before any run starts: it takes
-/// the date as right, or holds the bank at a jump. One transaction of the channels module schema decides, under a lock.
+/// the date as right, or holds the bank at a jump. One transaction of the channels module schema decides, under a lock. A worker
+/// has one of these, which remembers the jump that it has told of: it tells once of a jump that it finds, whoever wrote it (CH11 R16).
 /// </summary>
 public sealed class BusinessDateTaking(
     ModuleContexts<ChannelsDbContext> contexts, IntakeSettings settings, TimeProvider time, ILogger<BusinessDateTaking> logger, IMeterFactory meters)
@@ -23,6 +24,9 @@ public sealed class BusinessDateTaking(
 
     private readonly Counter<long> _jumps =
         meters.Create(FeedAlerts.MeterName).CreateCounter<long>(JumpsCounter, description: "Jumps of the backend's business date.");
+
+    /// <summary>The jump that this worker has told of last. The ticks of a worker follow one another, and no id is used twice.</summary>
+    private int? _told;
 
     /// <summary>The business date for the runs of the tick, or null when they get none: the bank is held at a jump, or could not decide now.</summary>
     public async Task<BusinessDate?> Take(BusinessDate given, CancellationToken cancellationToken)
@@ -53,7 +57,15 @@ public sealed class BusinessDateTaking(
                 logger.LogError(
                     "The backend's business date jumped from {FromDate} to {ToDate}, by more than {Limit} days. No date ends until an operator confirms it, or it is back.",
                     jumped.From, given, settings.BusinessDateJumpLimit);
+                _told = jumped.JumpId;
                 _jumps.Add(1);
+                return null;
+
+            case Decision.StillHeld still when still.JumpId != _told:
+                logger.LogError(
+                    "The bank is held at the backend's business date {ToDate}, which jumped from {FromDate}, by more than {Limit} days. No date ends until an operator confirms it, or it is back.",
+                    given, still.From, settings.BusinessDateJumpLimit);
+                _told = still.JumpId;
                 return null;
 
             case Decision.StillHeld still:
@@ -101,7 +113,7 @@ public sealed class BusinessDateTaking(
         {
             if (open.ToDate == given)
             {
-                return new Decision.StillHeld(open.FromDate);
+                return new Decision.StillHeld(open.JumpId, open.FromDate);
             }
 
             // At most one jump is open, and a key keeps it so: this one ends before the next is written.
@@ -109,9 +121,10 @@ public sealed class BusinessDateTaking(
             await context.SaveChangesAsync(cancellationToken);
         }
 
-        context.BusinessDateJumps.Add(new BusinessDateJumpRecord { FromDate = from, ToDate = given, SeenAt = now });
+        var jump = new BusinessDateJumpRecord { FromDate = from, ToDate = given, SeenAt = now };
+        context.BusinessDateJumps.Add(jump);
         await context.SaveChangesAsync(cancellationToken);
-        return new Decision.Jumped(from);
+        return new Decision.Jumped(jump.JumpId, from);
     }
 
     /// <summary>What the transaction decided about the date.</summary>
@@ -121,10 +134,10 @@ public sealed class BusinessDateTaking(
         public sealed record Taken(BusinessDateJumpRecord? Ended) : Decision;
 
         /// <summary>It is a jump, and the bank meets it now.</summary>
-        public sealed record Jumped(BusinessDate From) : Decision;
+        public sealed record Jumped(int JumpId, BusinessDate From) : Decision;
 
         /// <summary>It is the jump that the bank is held at.</summary>
-        public sealed record StillHeld(BusinessDate From) : Decision;
+        public sealed record StillHeld(int JumpId, BusinessDate From) : Decision;
 
         /// <summary>The lock was not free.</summary>
         public sealed record NotNow : Decision;

@@ -49,7 +49,7 @@ public enum RunEnd
 /// module for what it knows of the page's bookings (CH4 R43), with no transaction open, and takes each page in, in one transaction of its own on that connection, until the last page,
 /// whose transaction also makes the backend balance check, and, when it agreed, ends the business dates before the
 /// backend's (CH8 R14). A run has no step that undoes anything. At its end, however it
-/// ended, it records how the feed stands (CH7 R29).
+/// ended, it records how the feed stands (CH7 R29), and tells of a stop that it left as it was (CH11 R16).
 /// </summary>
 public sealed class IntakeRun(
     ModuleContexts<ChannelsDbContext> contexts,
@@ -63,6 +63,9 @@ public sealed class IntakeRun(
 {
     private readonly Func<string> _newEntryId = newEntryId ?? EntryIds.New;
     private readonly Func<string> _newStatementId = newStatementId ?? EntryIds.New;
+
+    /// <summary>Whether a transaction of this run has told how the feed's stop stands.</summary>
+    private bool _hasTold;
 
     /// <summary>The name of the application lock of a feed's runs (R33).</summary>
     public static string LockName(int feedId) => string.Create(CultureInfo.InvariantCulture, $"MyBank.Channels.Feed.{feedId}");
@@ -81,6 +84,7 @@ public sealed class IntakeRun(
         }
 
         var locked = contexts.On(connection);
+        _hasTold = false;
         try
         {
             return await RunLocked(locked, feedId, businessDate, cancellationToken);
@@ -92,8 +96,10 @@ public sealed class IntakeRun(
     }
 
     /// <summary>
-    /// Records the two gauges of the feed from its row, as the run's last transaction left it. A row that cannot be read
-    /// now is not reported: that hides no error of the run, and the next run reports. A withdrawn feed is not reported either.
+    /// Records the two gauges of the feed from its row, as the run's last transaction left it. When no transaction of the run told
+    /// how the feed's stop stands, as when the backend was out of reach, the row does: a stop that this worker has not told of is
+    /// told now (CH11 R16). A row that cannot be read now is not reported: that hides no error of the run, and the next run
+    /// reports. A withdrawn feed is not reported either.
     /// </summary>
     private async Task Report(ModuleContexts<ChannelsDbContext> held, int feedId, CancellationToken cancellationToken)
     {
@@ -102,7 +108,14 @@ public sealed class IntakeRun(
             await using var context = held.Create();
             if (await context.LiveFeeds.AsNoTracking().SingleOrDefaultAsync(row => row.FeedId == feedId, cancellationToken) is { } feed)
             {
-                alerts.Record(feedId, AccountNumber.Of(feed.AccountNumber), feed.StoppedSince is not null, feed.LastAgreedCheckAt, time.GetUtcNow());
+                var account = AccountNumber.Of(feed.AccountNumber);
+                if (!_hasTold)
+                {
+                    var item = feed.StopItemBackend is { } name && feed.StopItemId is { } id ? SourceReference.Of(name, id) : null;
+                    alerts.Raise(feedId, account, new StopChange(feed.StopReason, feed.StopReason, item));
+                }
+
+                alerts.Record(feedId, account, feed.StoppedSince is not null, feed.LastAgreedCheckAt, time.GetUtcNow());
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -152,7 +165,7 @@ public sealed class IntakeRun(
                     return RunEnd.Unreachable;
 
                 case ActivityAnswer.UnknownAccount:
-                    return Ended(await held.Run((context, token) => StopUnknown(context, feedId, position, token), cancellationToken), account);
+                    return Ended(await held.Run((context, token) => StopUnknown(context, feedId, position, token), cancellationToken), feedId, account);
 
                 case ActivityAnswer.Found found:
                     if (Broken(found.Page, position) is { } problem)
@@ -173,7 +186,7 @@ public sealed class IntakeRun(
                         return RunEnd.PaymentsUnreachable;
                     }
 
-                    var end = Ended(await held.Run((context, token) => TakeIn(context, feedId, position, found.Page, known, businessDate, token), cancellationToken), account);
+                    var end = Ended(await held.Run((context, token) => TakeIn(context, feedId, position, found.Page, known, businessDate, token), cancellationToken), feedId, account);
                     if (end != RunEnd.Done || found.Page.IsLast)
                     {
                         return end;
@@ -211,7 +224,7 @@ public sealed class IntakeRun(
     /// The end of a transaction of the run, after it committed, with the alert of what it did to the feed's stop; or
     /// "try again later" when R9 gave up on it.
     /// </summary>
-    private RunEnd Ended(UseCaseOutcome<Step> outcome, AccountNumber account)
+    private RunEnd Ended(UseCaseOutcome<Step> outcome, int feedId, AccountNumber account)
     {
         if (outcome is UseCaseOutcome<Step>.Done done)
         {
@@ -224,7 +237,8 @@ public sealed class IntakeRun(
 
             if (done.Value.Change is { } change)
             {
-                alerts.Raise(account, change);
+                alerts.Raise(feedId, account, change);
+                _hasTold = true;
             }
 
             return done.Value.End;
