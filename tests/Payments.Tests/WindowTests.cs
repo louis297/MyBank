@@ -57,7 +57,7 @@ public sealed class WindowTests : ClearingFixture
         await Inject(NewRequest(), Inward());
         var number = await AskForWindow();
 
-        Assert.That(await Read(number), Is.EqualTo(new WindowReport(number, "requested", Operator, Now, null, null, 0, 0, 0)));
+        Assert.That(await Read(number), Is.EqualTo(new WindowReport(number, "requested", Operator, Now, null, null, 0, 0, 0, 0)));
         Assert.That(await Read(int.MaxValue), Is.Null);
     }
 

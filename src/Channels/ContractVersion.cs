@@ -4,7 +4,7 @@ namespace MyBank.Channels;
 public static class ContractVersion
 {
     /// <summary>The landed version: the one in "Landed" of docs/contracts/README.md. The two change in one commit.</summary>
-    public const string Landed = "0.7.1";
+    public const string Landed = "0.8.0";
 
     /// <summary>The header that every response to a contract path carries, with the landed version.</summary>
     public const string Header = "MyBank-Contract-Version";

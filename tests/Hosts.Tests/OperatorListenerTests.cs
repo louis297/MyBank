@@ -59,6 +59,12 @@ public sealed class OperatorListenerTests
     [TestCase("/operator/payments/recalls")]
     [TestCase("/operator/payments/settlement-windows")]
     [TestCase("/operator/payments/settlement-windows/1")]
+    [TestCase("/operator/channels/withdrawn-feeds")]
+    [TestCase("/operator/channels/corporate-customers/harbour-traders/withdrawn-accounts")]
+    [TestCase("/operator/channels/confirmed-business-dates")]
+    [TestCase("/operator/payments/waiting-work")]
+    [TestCase("/operator/payments/refused-credits")]
+    [TestCase("/operator/payments/inward-payments/7c1e9a4b2d6f4c08b5a3e1f09d8c7b6a")]
     public async Task At_the_contract_address_an_operator_path_answers_404_with_no_body(string path)
     {
         var database = await TestRun.SharedDatabase();

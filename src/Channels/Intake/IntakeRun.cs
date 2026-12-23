@@ -27,6 +27,9 @@ public enum RunEnd
     /// <summary>Another run held the feed's lock: this one changed nothing (R33).</summary>
     Busy,
 
+    /// <summary>The feed is withdrawn: nothing was written (CH10 R27).</summary>
+    Withdrawn,
+
     /// <summary>The backend gave no answer that can be used now: the feed is behind, not stopped (R40).</summary>
     Unreachable,
 
@@ -90,15 +93,17 @@ public sealed class IntakeRun(
 
     /// <summary>
     /// Records the two gauges of the feed from its row, as the run's last transaction left it. A row that cannot be read
-    /// now is not reported: that hides no error of the run, and the next run reports.
+    /// now is not reported: that hides no error of the run, and the next run reports. A withdrawn feed is not reported either.
     /// </summary>
     private async Task Report(ModuleContexts<ChannelsDbContext> held, int feedId, CancellationToken cancellationToken)
     {
         try
         {
             await using var context = held.Create();
-            var feed = await context.Feeds.AsNoTracking().SingleAsync(row => row.FeedId == feedId, cancellationToken);
-            alerts.Record(AccountNumber.Of(feed.AccountNumber), feed.StoppedSince is not null, feed.LastAgreedCheckAt, time.GetUtcNow());
+            if (await context.LiveFeeds.AsNoTracking().SingleOrDefaultAsync(row => row.FeedId == feedId, cancellationToken) is { } feed)
+            {
+                alerts.Record(feedId, AccountNumber.Of(feed.AccountNumber), feed.StoppedSince is not null, feed.LastAgreedCheckAt, time.GetUtcNow());
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -247,13 +252,13 @@ public sealed class IntakeRun(
             : null;
     }
 
-    /// <summary>Stops the feed of an account the backend does not have (R40), when the feed has not moved.</summary>
+    /// <summary>Stops the feed of an account the backend does not have (R40), when the feed is live and has not moved.</summary>
     private async Task<Step> StopUnknown(ChannelsDbContext context, int feedId, IntakePosition? askedAfter, CancellationToken cancellationToken)
     {
         var feed = await LockedFeed(context, feedId, cancellationToken);
-        if (!string.Equals(feed.IntakePosition, askedAfter?.Text, StringComparison.Ordinal))
+        if (await Passed(context, feed, askedAfter, cancellationToken) is { } end)
         {
-            return new Step(RunEnd.FeedMoved);
+            return new Step(end);
         }
 
         var change = Stop(feed, Reasons.UnknownAccount, item: null, time.GetUtcNow());
@@ -264,15 +269,29 @@ public sealed class IntakeRun(
     private static Task<FeedRecord> LockedFeed(ChannelsDbContext context, int feedId, CancellationToken cancellationToken) =>
         context.Feeds.FromSql($"SELECT * FROM channels.Feed WITH (UPDLOCK) WHERE FeedId = {feedId}").SingleAsync(cancellationToken);
 
+    /// <summary>
+    /// How the run ends when the answer it brings is of no use to the feed any more, read under the lock of the feed's row: the
+    /// feed is withdrawn (CH10 R27), or it has moved. Null when the feed is as it was when the backend was asked.
+    /// </summary>
+    private static async Task<RunEnd?> Passed(ChannelsDbContext context, FeedRecord feed, IntakePosition? askedAfter, CancellationToken cancellationToken)
+    {
+        if (await context.IsWithdrawn(feed, cancellationToken))
+        {
+            return RunEnd.Withdrawn;
+        }
+
+        return string.Equals(feed.IntakePosition, askedAfter?.Text, StringComparison.Ordinal) ? null : RunEnd.FeedMoved;
+    }
+
     /// <summary>The transaction of one page (R35).</summary>
     private async Task<Step> TakeIn(
         ChannelsDbContext context, int feedId, IntakePosition? askedAfter, ActivityPage page, IReadOnlyDictionary<BookingReference, KnownBooking> known,
         BusinessDate? businessDate, CancellationToken cancellationToken)
     {
         var feed = await LockedFeed(context, feedId, cancellationToken);
-        if (!string.Equals(feed.IntakePosition, askedAfter?.Text, StringComparison.Ordinal))
+        if (await Passed(context, feed, askedAfter, cancellationToken) is { } end)
         {
-            return new Step(RunEnd.FeedMoved);
+            return new Step(end);
         }
 
         var ids = page.Items.Select(_ => _newEntryId()).ToList();
@@ -281,7 +300,7 @@ public sealed class IntakeRun(
             new FeedState(AccountNumber.Of(feed.AccountNumber), feed.Currency, feed.LastSequenceNumber, feed.LastStatementBalance),
             page.Items,
             await Known(context, feed, page.Items, cancellationToken),
-            new PageBookings(known, await OnAnEntry(context, page, cancellationToken), await Returned(context, feedId, known, cancellationToken)),
+            new PageBookings(known, await OnAnEntry(context, feedId, page, cancellationToken), await Returned(context, feedId, known, cancellationToken)),
             ids,
             now);
         if (result is PageIntakeResult.CannotTakeIn refused)
@@ -447,8 +466,11 @@ public sealed class IntakeRun(
                 undone.Contains(entry.EntryId)));
     }
 
-    /// <summary>Those of the page's booking references that an entry carries already, of this feed or of another (CH4 R45).</summary>
-    private static async Task<IReadOnlySet<BookingReference>> OnAnEntry(ChannelsDbContext context, ActivityPage page, CancellationToken cancellationToken)
+    /// <summary>
+    /// Those of the page's booking references that an entry of this feed carries already (CH4 R45). The entries of a withdrawn feed
+    /// of the account carry some of the same ones (CH10 R26).
+    /// </summary>
+    private static async Task<IReadOnlySet<BookingReference>> OnAnEntry(ChannelsDbContext context, int feedId, ActivityPage page, CancellationToken cancellationToken)
     {
         var references = ReferencesOf(page).ConvertAll(reference => reference.Text);
         if (references.Count == 0)
@@ -456,9 +478,9 @@ public sealed class IntakeRun(
             return PageBookings.None.OnAnEntry;
         }
 
-        // The second condition names the filter of the index, which SQL Server then knows it can use.
+        // The last condition names the filter of the index, which SQL Server then knows it can use.
         var found = await context.StatementEntries.AsNoTracking()
-            .Where(entry => references.Contains(entry.BookingReference!) && entry.BookingReference != null)
+            .Where(entry => entry.FeedId == feedId && references.Contains(entry.BookingReference!) && entry.BookingReference != null)
             .Select(entry => entry.BookingReference!)
             .ToListAsync(cancellationToken);
         return found.Select(BookingReference.Of).ToHashSet();

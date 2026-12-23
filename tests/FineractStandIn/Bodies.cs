@@ -40,7 +40,15 @@ internal static class Bodies
         json.WriteString("accountNo", account.Id.ToString("D9", CultureInfo.InvariantCulture));
         json.WriteString("externalId", account.AccountNumber);
         json.WriteNumber("savingsProductId", account.ProductId);
-        Coded(json, "status", account.Closed ? 600 : 300, "savingsAccountStatusType." + (account.Closed ? "closed" : "active"), account.Closed ? "Closed" : "Active");
+        Coded(
+            json, "status", account.Closed ? 600 : 300, "savingsAccountStatusType." + (account.Closed ? "closed" : "active"), account.Closed ? "Closed" : "Active",
+            ("active", !account.Closed), ("closed", account.Closed));
+        json.WriteStartObject("subStatus");
+        json.WriteBoolean("none", account.Blocked == AccountBlock.None);
+        json.WriteBoolean("block", account.Blocked == AccountBlock.Both);
+        json.WriteBoolean("blockCredit", account.Blocked == AccountBlock.Credits);
+        json.WriteBoolean("blockDebit", account.Blocked == AccountBlock.Debits);
+        json.WriteEndObject();
         Currency(json, account.Currency, account.DecimalPlaces);
         json.WriteStartObject("summary");
         Amount(json, "accountBalance", account.Balance);
@@ -170,10 +178,18 @@ internal static class Bodies
         (400, Refusal(400, "validation.msg.validation.errors.exist", "Validation errors exist.", entryCode));
 
     /// <summary>A withdrawal the available balance does not cover (LG6 R9, R40).</summary>
-    public static (int Status, string Body) LackOfMoney() =>
-        (403, Refusal(
-            403, "validation.msg.domain.rule.violation", "Errors contain reason for domain rule violation.",
-            "error.msg.savingsaccount.transaction.insufficient.account.balance"));
+    public static (int Status, string Body) LackOfMoney() => RuleViolation("error.msg.savingsaccount.transaction.insufficient.account.balance");
+
+    /// <summary>A write that a block of the account keeps off it (LG6 R72).</summary>
+    public static (int Status, string Body) Blocked(AccountBlock block) => RuleViolation(block switch
+    {
+        AccountBlock.Debits => "error.msg.savings.account.debit.transaction.not.allowed",
+        AccountBlock.Credits => "error.msg.savings.account.credit.transaction.not.allowed",
+        _ => "error.msg.saving.account.blocked.transaction.not.allowed",
+    });
+
+    private static (int Status, string Body) RuleViolation(string entryCode) =>
+        (403, Refusal(403, "validation.msg.domain.rule.violation", "Errors contain reason for domain rule violation.", entryCode));
 
     /// <summary>An external id that a transaction has (LG6 R24). Its text repeats the message of the database.</summary>
     public static (int Status, string Body) ExternalIdInUse(string externalId) =>
@@ -242,12 +258,17 @@ internal static class Bodies
         json.WriteEndObject();
     }
 
-    private static void Coded(Utf8JsonWriter json, string name, int id, string code, string value)
+    private static void Coded(Utf8JsonWriter json, string name, int id, string code, string value, params (string Name, bool Value)[] flags)
     {
         json.WriteStartObject(name);
         json.WriteNumber("id", id);
         json.WriteString("code", code);
         json.WriteString("value", value);
+        foreach (var flag in flags)
+        {
+            json.WriteBoolean(flag.Name, flag.Value);
+        }
+
         json.WriteEndObject();
     }
 

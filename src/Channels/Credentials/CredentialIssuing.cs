@@ -46,12 +46,6 @@ public abstract record IssueOutcome
 /// </summary>
 public sealed class CredentialIssuing(ModuleContexts<ChannelsDbContext> contexts, TimeProvider time, ILogger<CredentialIssuing> logger)
 {
-    /// <summary>
-    /// How many times a request begins again at most after another won a key. It loses one only to a request that has
-    /// committed, and a corporate customer has two slots, so one request seldom loses more than twice.
-    /// </summary>
-    private const int Attempts = 5;
-
     public async Task<IssueOutcome> Issue(string corporateCustomerId, string requestId, string operatorName, CancellationToken cancellationToken)
     {
         if (!CorporateCustomerId.TryOf(corporateCustomerId, out var customer))
@@ -64,7 +58,8 @@ public sealed class CredentialIssuing(ModuleContexts<ChannelsDbContext> contexts
             return new IssueOutcome.NotARequestId();
         }
 
-        var outcome = await Answer(customer, request, operatorName, cancellationToken);
+        var ran = await contexts.RecordOnce((context, token) => ReadAndWrite(context, customer, request, operatorName, token), cancellationToken);
+        var outcome = ran is UseCaseOutcome<IssueOutcome>.Done done ? done.Value : new IssueOutcome.TryAgainLater();
         switch (outcome)
         {
             case IssueOutcome.Issued issued:
@@ -81,24 +76,6 @@ public sealed class CredentialIssuing(ModuleContexts<ChannelsDbContext> contexts
         }
 
         return outcome;
-    }
-
-    /// <summary>Runs the transaction. When a key refuses the row, another request wrote first, and this one begins again from its first read.</summary>
-    private async Task<IssueOutcome> Answer(CorporateCustomerId customer, RequestId request, string operatorName, CancellationToken cancellationToken)
-    {
-        for (var attempt = 1; attempt <= Attempts; attempt++)
-        {
-            try
-            {
-                var outcome = await contexts.Run((context, token) => ReadAndWrite(context, customer, request, operatorName, token), cancellationToken);
-                return outcome is UseCaseOutcome<IssueOutcome>.Done done ? done.Value : new IssueOutcome.TryAgainLater();
-            }
-            catch (DbUpdateException error) when (ModuleContexts<ChannelsDbContext>.LostAKey(error))
-            {
-            }
-        }
-
-        return new IssueOutcome.TryAgainLater();
     }
 
     private async Task<IssueOutcome> ReadAndWrite(

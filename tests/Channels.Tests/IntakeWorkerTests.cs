@@ -1,5 +1,8 @@
+using System.Diagnostics.Metrics;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using MyBank.Channels.Intake;
 using MyBank.Channels.Tests.Support;
 using MyBank.Testing;
 using static MyBank.Channels.Tests.Support.StoreFixture;
@@ -51,6 +54,36 @@ public class IntakeWorkerTests
         host.Time.Advance(TimeSpan.FromSeconds(5));
 
         await host.Until(() => started.Calls == 1 && stopped.Calls == 2);
+    }
+
+    [Test]
+    public async Task A_withdrawn_feed_has_no_run_and_its_gauges_no_value_and_the_feed_that_replaces_it_has_both()
+    {
+        await using var database = await TestRun.FreshDatabase();
+        var backend = new CannedBackend();
+        var (account, _) = await StartedFeed(database.Channels, "USD");
+        var canned = backend.Account(account).Credit("1", 1m);
+        await using var host = await WorkerHost.Start(database.Channels, backend, interval: "00:00:05");
+        await host.WaitForTicks(1);
+        using var meters = new FeedMeters(host.Services.GetRequiredService<IMeterFactory>());
+        host.Time.Advance(TimeSpan.FromSeconds(5));
+        await host.WaitForTicks(2);
+        Assert.That(canned.Calls, Is.EqualTo(2));
+        Assert.That(meters.Gauge(FeedAlerts.StoppedGauge), Is.EqualTo(new[] { (account, 1L) }));
+
+        await Withdrawn(database.Channels, account);
+        host.Time.Advance(TimeSpan.FromSeconds(5));
+        await host.WaitForTicks(3);
+        Assert.That(canned.Calls, Is.EqualTo(2));
+        Assert.That(meters.Gauge(FeedAlerts.StoppedGauge), Is.Empty);
+        Assert.That(meters.Gauge(FeedAlerts.LastAgreedCheckAgeGauge), Is.Empty);
+
+        await StartedAgain(database.Channels, account);
+        host.Time.Advance(TimeSpan.FromSeconds(5));
+        await host.WaitForTicks(4);
+        Assert.That(canned.Calls, Is.EqualTo(3));
+        Assert.That(meters.Gauge(FeedAlerts.StoppedGauge), Is.EqualTo(new[] { (account, 0L) }));
+        Assert.That(meters.Gauge(FeedAlerts.LastAgreedCheckAgeGauge), Is.EqualTo(new[] { (account, 0L) }));
     }
 
     [Test]

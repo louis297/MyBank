@@ -37,6 +37,14 @@ public interface ITestBackend : IAsyncDisposable
     Task LoseTheNextAnswer();
 }
 
+/// <summary>The bookings that a block keeps off an account (CH10 R9).</summary>
+public enum BlockedBookings
+{
+    Debits,
+    Credits,
+    Both,
+}
+
 /// <summary>An account of the test backend.</summary>
 public interface ITestAccount
 {
@@ -61,6 +69,14 @@ public interface ITestAccount
 
     /// <summary>The balance that the backend gives for the account.</summary>
     Task<decimal> Balance();
+
+    /// <summary>Closes the account: the backend still has it, and takes no booking on it any more (CH10 R9).</summary>
+    Task Close();
+
+    /// <summary>Blocks the account, for one direction or for both, until <see cref="Unblock"/> (CH10 R9).</summary>
+    Task Block(BlockedBookings bookings);
+
+    Task Unblock();
 
     /// <summary>Hook: the account's balance differs from its activity by the amount, until <see cref="PutRight"/>.</summary>
     Task DifferBy(decimal amount);

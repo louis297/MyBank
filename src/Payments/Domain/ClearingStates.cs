@@ -19,7 +19,7 @@ public enum InstructionState
     Returned,
 }
 
-/// <summary>The states of a clearing booking (CH5 R13).</summary>
+/// <summary>The states of a clearing booking (CH5 R13, CH10 R13).</summary>
 public enum ClearingBookingState
 {
     /// <summary>It waits for a window.</summary>
@@ -30,6 +30,9 @@ public enum ClearingBookingState
 
     /// <summary>The backend has made it.</summary>
     Booked,
+
+    /// <summary>The backend refused it, and it is never asked for again.</summary>
+    Refused,
 }
 
 /// <summary>The states of a settlement window (CH5 R13).</summary>
@@ -71,7 +74,7 @@ public static class ClearingStates
 
     public static bool MayFollow(ClearingBookingState from, ClearingBookingState to) => (from, to) is
         (ClearingBookingState.Waiting, ClearingBookingState.Settling)
-        or (ClearingBookingState.Settling, ClearingBookingState.Booked);
+        or (ClearingBookingState.Settling, ClearingBookingState.Booked or ClearingBookingState.Refused);
 
     public static bool MayFollow(WindowState from, WindowState to) => (from, to) is
         (WindowState.Requested, WindowState.Settling)

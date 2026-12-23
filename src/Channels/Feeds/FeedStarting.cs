@@ -9,7 +9,7 @@ namespace MyBank.Channels.Feeds;
 /// <summary>What starting a feed answered (CH2 R28).</summary>
 public enum StartFeedOutcome
 {
-    /// <summary>The account had no feed, and now has one.</summary>
+    /// <summary>The account had no live feed, and now has one.</summary>
     Started,
 
     /// <summary>The account has a feed in the same currency. Nothing changed.</summary>
@@ -30,7 +30,8 @@ public enum StartFeedOutcome
 
 /// <summary>
 /// The use case that starts a feed for an account number and a currency (CH2 R27 and R28), in one transaction of the
-/// channels module schema. It asks no backend: intake finds out whether the backend has the account.
+/// channels module schema. A feed that is withdrawn is no feed here: the new one replaces it (CH10 R26). It asks no backend:
+/// intake finds out whether the backend has the account.
 /// </summary>
 public sealed class FeedStarting(ModuleContexts<ChannelsDbContext> contexts, TimeProvider time)
 {
@@ -50,13 +51,18 @@ public sealed class FeedStarting(ModuleContexts<ChannelsDbContext> contexts, Tim
             async (context, token) =>
             {
                 // The range lock keeps a second request for the account waiting until this one has committed, so it
-                // finds the feed this one wrote and is answered as a repeat.
-                var found = await context.Feeds
-                    .FromSql($"SELECT * FROM channels.Feed WITH (UPDLOCK, HOLDLOCK) WHERE AccountNumber = {account.Text}")
-                    .SingleOrDefaultAsync(token);
-                if (found is not null)
+                // finds the feed this one wrote and is answered as a repeat. The seek keeps the locks to this account: a
+                // scan would wait for the feed's row of every other one, which intake locks.
+                var feeds = await context.Feeds
+                    .FromSql($"SELECT * FROM channels.Feed WITH (UPDLOCK, HOLDLOCK, FORCESEEK) WHERE AccountNumber = {account.Text}")
+                    .AsNoTracking()
+                    .ToListAsync(token);
+
+                // The feeds of an account are a chain. Only the last can be live.
+                var last = feeds.MaxBy(feed => feed.FeedId);
+                if (last is not null && !await context.IsWithdrawn(last, token))
                 {
-                    return found.Currency.Equals(feedCurrency) ? StartFeedOutcome.AlreadyStarted : StartFeedOutcome.CurrencyDiffers;
+                    return last.Currency.Equals(feedCurrency) ? StartFeedOutcome.AlreadyStarted : StartFeedOutcome.CurrencyDiffers;
                 }
 
                 context.Feeds.Add(new FeedRecord
@@ -66,6 +72,7 @@ public sealed class FeedStarting(ModuleContexts<ChannelsDbContext> contexts, Tim
                     StartedAt = time.GetUtcNow(),
                     StartedBy = operatorName,
                     LastStatementBalance = Money.Zero(feedCurrency),
+                    Replaces = last?.FeedId,
                 });
                 await context.SaveChangesAsync(token);
                 return StartFeedOutcome.Started;

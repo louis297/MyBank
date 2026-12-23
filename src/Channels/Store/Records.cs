@@ -43,6 +43,9 @@ public sealed class FeedRecord
 
     /// <summary>The first business date that has not ended for the feed (CH8 R11). Null until a check that agreed gave it one.</summary>
     public BusinessDate? NextStatementDate { get; set; }
+
+    /// <summary>The withdrawn feed of the same account that this one replaces (CH10 R26). Null for the first feed of an account.</summary>
+    public int? Replaces { get; set; }
 }
 
 /// <summary>One row of <c>channels.StatementEntry</c>: one statement entry (CH2 R29), never changed.</summary>
@@ -182,9 +185,11 @@ public sealed class CorporateCustomerRecord
     public required string MadeBy { get; set; }
 }
 
-/// <summary>One row of <c>channels.CorporateCustomerAccount</c>: a feed given to a corporate customer (CH3 R8), never changed.</summary>
+/// <summary>One row of <c>channels.CorporateCustomerAccount</c>: a giving, of a feed to a corporate customer (CH3 R8, CH10 R28), never changed.</summary>
 public sealed class CorporateCustomerAccountRecord
 {
+    public int GivingId { get; set; }
+
     public int FeedId { get; set; }
 
     public required string CorporateCustomerId { get; set; }
@@ -192,6 +197,9 @@ public sealed class CorporateCustomerAccountRecord
     public DateTimeOffset GivenAt { get; set; }
 
     public required string GivenBy { get; set; }
+
+    /// <summary>The giving of the same feed that has ended and that this one follows. Null for the first giving of a feed.</summary>
+    public int? Follows { get; set; }
 }
 
 /// <summary>
@@ -220,4 +228,66 @@ public sealed class CredentialRecord
     public DateTimeOffset? WithdrawnAt { get; set; }
 
     public string? WithdrawnBy { get; set; }
+}
+
+/// <summary>One row of <c>channels.FeedWithdrawal</c>: that an operator took a feed away, and why (CH10 R24), never changed.</summary>
+public sealed class FeedWithdrawalRecord
+{
+    public int FeedId { get; set; }
+
+    /// <summary>The feed's account number. It is here so that a key can hold the feed that replaces this one to its own account.</summary>
+    public required string AccountNumber { get; set; }
+
+    public required string RequestId { get; set; }
+
+    public required string Reason { get; set; }
+
+    public DateTimeOffset WithdrawnAt { get; set; }
+
+    public required string WithdrawnBy { get; set; }
+}
+
+/// <summary>One row of <c>channels.AccountWithdrawal</c>: the end of a giving (CH10 R28), never changed.</summary>
+public sealed class AccountWithdrawalRecord
+{
+    public int GivingId { get; set; }
+
+    /// <summary>The giving's feed.</summary>
+    public int FeedId { get; set; }
+
+    public required string RequestId { get; set; }
+
+    public required string Reason { get; set; }
+
+    public DateTimeOffset WithdrawnAt { get; set; }
+
+    public required string WithdrawnBy { get; set; }
+}
+
+/// <summary>One row of <c>channels.AcceptedBusinessDate</c>: a business date of the backend that the bank took as right (CH10 R31), never changed.</summary>
+public sealed class AcceptedBusinessDateRecord
+{
+    public BusinessDate BusinessDate { get; set; }
+
+    public DateTimeOffset AcceptedAt { get; set; }
+
+    /// <summary>The operator who confirmed the date, or null when a tick took it by itself.</summary>
+    public string? ConfirmedBy { get; set; }
+}
+
+/// <summary>One row of <c>channels.BusinessDateJump</c>: a business date that the bank did not take as right (CH10 R33). It changes once, when the jump ends.</summary>
+public sealed class BusinessDateJumpRecord
+{
+    public int JumpId { get; set; }
+
+    /// <summary>The accepted business date that the jump comes from.</summary>
+    public BusinessDate FromDate { get; set; }
+
+    /// <summary>The date that the backend gave.</summary>
+    public BusinessDate ToDate { get; set; }
+
+    public DateTimeOffset SeenAt { get; set; }
+
+    /// <summary>Null while the jump is open.</summary>
+    public DateTimeOffset? EndedAt { get; set; }
 }

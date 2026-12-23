@@ -4,7 +4,7 @@ using static MyBank.Backends.Port.Tests.Values;
 
 namespace MyBank.Backends.Port.Tests;
 
-/// <summary>CH4 R30 to R34: a booking, its reference, and the reference on a movement.</summary>
+/// <summary>CH4 R30 to R34 and CH10 R5: a booking, its reference, the reasons of a refusal, and the reference on a movement.</summary>
 public class BookingTests
 {
     private const string Good = "MB-5f7a0c1d2e3b4a5968778695a4b3c2d1";
@@ -75,5 +75,23 @@ public class BookingTests
         Assert.That(booking.Reference.Text, Is.EqualTo(Good));
         Assert.That(() => Ask(0m), Throws.InstanceOf<ArgumentException>());
         Assert.That(() => Ask(-1m), Throws.InstanceOf<ArgumentException>());
+    }
+
+    [Test]
+    public void A_refusal_has_one_of_five_reasons_of_the_banks_own_and_is_equal_to_another_with_the_same()
+    {
+        var reasons = Enum.GetValues<RefusalReason>();
+
+        Assert.That(
+            reasons.Select(reason => reason.ToString()),
+            Is.EqualTo(new[] { "InsufficientFunds", "AccountClosed", "AccountBlocked", "UnknownAccount", "CurrencyDiffers" }));
+        Assert.That(reasons.Select(reason => reason.ToString()), Has.None.Contains("Fineract").IgnoreCase);
+        foreach (var reason in reasons)
+        {
+            var refused = new BookingAnswer.Refused(reason);
+            Assert.That(refused.Reason, Is.EqualTo(reason));
+            Assert.That(refused, Is.EqualTo(new BookingAnswer.Refused(reason)));
+            Assert.That(reasons.Where(other => refused == new BookingAnswer.Refused(other)), Is.EqualTo(new[] { reason }));
+        }
     }
 }

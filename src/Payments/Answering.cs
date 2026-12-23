@@ -6,6 +6,7 @@ using MyBank.Backends.Port.Domain;
 using MyBank.Payments.Clearing;
 using MyBank.Payments.Domain;
 using MyBank.Payments.Store;
+using MyBank.Payments.Waiting;
 using MyBank.Platform;
 
 namespace MyBank.Payments;
@@ -96,33 +97,43 @@ public sealed class Answering
             booking = BookingRequest.Of(AccountNumber.Of(instruction.AccountNumber), Direction.Debit, amount, BookingReference.Of(row.BookingReference));
         }
 
+        var returnDebit = sendsBack ? booking.Reference.Text : null;
         switch (await backend.Book(booking, cancellationToken))
         {
             case BookingAnswer.Booked:
-                return await Write(contexts, paymentId, new PaymentAnswer.Accepted(), EndOf(ReturnDebitState.Booked), answerer, cancellationToken);
+                return await Write(contexts, paymentId, refusal: null, returnDebit, answerer, cancellationToken);
 
             case BookingAnswer.Refused refused:
-                return await Write(contexts, paymentId, new PaymentAnswer.Rejected(RejectionReason.CodeOf(refused.Reason)), EndOf(ReturnDebitState.Refused), answerer, cancellationToken);
+                var rejected = await Write(contexts, paymentId, refused.Reason, returnDebit, answerer, cancellationToken);
+                if (rejected is not null && refused.Reason is RefusalReason.UnknownAccount or RefusalReason.CurrencyDiffers)
+                {
+                    // The bank's own records and the backend do not agree about the account. An operator has to put that right (CH10 R10).
+                    _logger.LogError(
+                        "The backend refused the debit of the payment {PaymentId} on the account {AccountNumber} with {Reason}: it does not know the account as the bank does.",
+                        paymentId, booking.Account.Text, StoreWords.Of(refused.Reason));
+                }
+
+                return rejected;
 
             case BookingAnswer.TryAgainLater later:
                 _logger.LogWarning("The payment {PaymentId} has no answer yet: {Reason}.", paymentId, later.Reason);
+                await contexts.KeepLastSaid(booking.Reference, later.Reason, _time, _logger, cancellationToken);
                 return null;
 
             case var other:
                 throw new InvalidOperationException($"The port gave an answer of the kind {other.GetType().Name}.");
         }
-
-        (string, ReturnDebitState)? EndOf(ReturnDebitState state) => sendsBack ? (booking.Reference.Text, state) : null;
     }
 
     /// <summary>
-    /// Writes the answer and the state in one transaction, and gives the answer once that has committed. The key of the
-    /// answer lets the database refuse a second one (R28). With the answer of a return instruction goes the end of its return
-    /// debit (CH6 R16).
+    /// Writes the answer and the state in one transaction, and gives the answer once that has committed: rejected with the code
+    /// of the refusal, or accepted when there is none. The key of the answer lets the database refuse a second one (R28). With
+    /// the answer of a return instruction goes the end of its return debit (CH6 R16, CH10 R11).
     /// </summary>
     private async Task<PaymentAnswer?> Write(
-        ModuleContexts<PaymentsDbContext> contexts, string paymentId, PaymentAnswer answer, (string BookingReference, ReturnDebitState State)? returnDebit, Answerer answerer, CancellationToken cancellationToken)
+        ModuleContexts<PaymentsDbContext> contexts, string paymentId, RefusalReason? refusal, string? returnDebit, Answerer answerer, CancellationToken cancellationToken)
     {
+        PaymentAnswer answer = refusal is { } reason ? new PaymentAnswer.Rejected(RejectionReason.CodeOf(reason)) : new PaymentAnswer.Accepted();
         var outcome = await contexts.Run(
             async (context, token) =>
             {
@@ -131,9 +142,9 @@ public sealed class Answering
                 context.Answers.Add(written);
                 var state = await context.States.SingleAsync(row => row.PaymentId == paymentId, token);
                 (state.State, state.Since) = (written.Answer, now);
-                if (returnDebit is var (bookingReference, end))
+                if (returnDebit is not null)
                 {
-                    await context.EndReturnDebit(bookingReference, end, now, token);
+                    await context.EndReturnDebit(returnDebit, refusal, now, token);
                 }
 
                 await context.SaveChangesAsync(token);

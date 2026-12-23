@@ -41,6 +41,9 @@ public abstract class ClearingFixture : PaymentsFixture
 
     protected Task<WindowReport?> Read(int windowNumber) => new WindowReading(Contexts).Read(windowNumber, CancellationToken.None);
 
+    /// <summary>What the payments module says of each booking reference (CH5 R22).</summary>
+    protected Task<IReadOnlyList<KnownBooking?>> Known(params BookingReference[] references) => new KnownBookings(Contexts).Of(references, CancellationToken.None);
+
     /// <summary>What the store holds for an account of inward payments, in the order of their ids.</summary>
     protected async Task<IReadOnlyList<KeptInward>> InwardInStore(AccountNumber account)
     {

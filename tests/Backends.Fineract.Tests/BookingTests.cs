@@ -7,7 +7,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Backends.Fineract.Tests;
 
-/// <summary>CH4 R35 to R39 and R41: how the adapter books, once for one booking reference.</summary>
+/// <summary>CH4 R35 to R39 and R41, and CH10 R7: how the adapter books, once for one booking reference, and what it tells of a refusal.</summary>
 public sealed class BookingTests : AdapterFixture
 {
     private const string Reference = "MB-5f7a0c1d2e3b4a5968778695a4b3c2d1";
@@ -80,6 +80,96 @@ public sealed class BookingTests : AdapterFixture
         BeforeTheWrite().ThenCanned(403, Canned.LackOfMoney);
         AssertLater(await Book(backend, Booking(direction: Direction.Credit)));
         Assert.That(Errors, Has.Count.EqualTo(1));
+    }
+
+    [TestCase(Direction.Debit)]
+    [TestCase(Direction.Credit)]
+    public async Task An_account_that_Fineract_does_not_have_is_told_by_the_look_and_nothing_more_is_asked(Direction direction)
+    {
+        using var backend = CannedBackend();
+        Handler.ThenCanned(404, Canned.NoSuchAccountToTheLook);
+
+        AssertRefused(await Book(backend, Booking(direction: direction, number: Canned.UnknownNumber)), RefusalReason.UnknownAccount);
+
+        Assert.That(Handler.Sent.Select(request => request.Method), Is.EqualTo(new[] { "GET" }));
+    }
+
+    [TestCase(Direction.Debit)]
+    [TestCase(Direction.Credit)]
+    public async Task An_account_that_is_gone_when_it_is_read_is_unknown(Direction direction)
+    {
+        using var backend = CannedBackend();
+        Handler.ThenCanned(404, Canned.NoSuchReference).ThenCanned(404, Canned.UnknownAccount);
+
+        AssertRefused(await Book(backend, Booking(direction: direction)), RefusalReason.UnknownAccount);
+
+        Assert.That(Handler.Sent.Select(request => request.Method), Is.EqualTo(new[] { "GET", "GET" }));
+    }
+
+    private static IEnumerable<TestCaseData> RefusedWrites()
+    {
+        yield return new TestCaseData(Direction.Debit, "closed", 400, RefusalReason.AccountClosed);
+        yield return new TestCaseData(Direction.Credit, "closed", 400, RefusalReason.AccountClosed);
+        yield return new TestCaseData(Direction.Debit, "blocked", 403, RefusalReason.AccountBlocked);
+        yield return new TestCaseData(Direction.Credit, "blocked", 403, RefusalReason.AccountBlocked);
+        yield return new TestCaseData(Direction.Debit, "debits-blocked", 403, RefusalReason.AccountBlocked);
+        yield return new TestCaseData(Direction.Credit, "credits-blocked", 403, RefusalReason.AccountBlocked);
+        yield return new TestCaseData(Direction.Debit, "unknown-account", 404, RefusalReason.UnknownAccount);
+        yield return new TestCaseData(Direction.Credit, "unknown-account", 404, RefusalReason.UnknownAccount);
+    }
+
+    private static string CommandOf(Direction direction) => direction == Direction.Debit ? "withdrawal" : "deposit";
+
+    [TestCaseSource(nameof(RefusedWrites))]
+    public async Task A_write_that_the_account_does_not_take_is_refused_once_the_reference_was_not_found_again(Direction direction, string how, int status, RefusalReason reason)
+    {
+        using var backend = CannedBackend();
+        BeforeTheWrite().ThenCanned(status, Canned.RefusedWrite(CommandOf(direction), how));
+        if (reason != RefusalReason.UnknownAccount)
+        {
+            Handler.ThenCanned(404, Canned.NoSuchReference);
+        }
+
+        AssertRefused(await Book(backend, Booking(direction: direction)), reason);
+
+        Assert.That(Handler.Sent.Count(request => request.Method == "POST"), Is.EqualTo(1));
+    }
+
+    [TestCase(Direction.Debit, "closed", 400)]
+    [TestCase(Direction.Credit, "closed", 400)]
+    [TestCase(Direction.Debit, "blocked", 403)]
+    [TestCase(Direction.Credit, "credits-blocked", 403)]
+    public async Task After_such_a_refusal_a_booking_that_is_found_is_booked_and_with_no_answer_it_is_try_again_later(Direction direction, string how, int status)
+    {
+        using var backend = CannedBackend();
+        var (amount, reference, found) = direction == Direction.Debit
+            ? (600.50m, Canned.WithdrawnReference, Canned.Withdrawn)
+            : (250m, Canned.UndoneReference, Canned.Undone);
+        BeforeTheWrite().ThenCanned(status, Canned.RefusedWrite(CommandOf(direction), how)).ThenCanned(200, found);
+        Assert.That(await Book(backend, Booking(amount, direction, reference: reference)), Is.EqualTo(Booked));
+
+        BeforeTheWrite().ThenCanned(status, Canned.RefusedWrite(CommandOf(direction), how)).Then(500, "{\"status\":500}");
+        AssertLater(await Book(backend, Booking(direction: direction)));
+    }
+
+    /// <summary>Fineract does not send these. A refusal that says nothing of the direction is not guessed at (CH10 R6).</summary>
+    [TestCase(Direction.Credit, "withdrawal", "debits-blocked")]
+    [TestCase(Direction.Debit, "deposit", "credits-blocked")]
+    public async Task The_refusal_of_the_other_direction_is_no_refusal(Direction direction, string command, string how)
+    {
+        using var backend = CannedBackend();
+        BeforeTheWrite().ThenCanned(403, Canned.RefusedWrite(command, how));
+
+        AssertLater(await Book(backend, Booking(direction: direction)));
+
+        Assert.That(Errors, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>Refused for the reason, and no line for the log: the caller records the refusal, and logs it (CH10 R7).</summary>
+    private void AssertRefused(BookingAnswer answer, RefusalReason reason)
+    {
+        Assert.That(answer, Is.EqualTo(new BookingAnswer.Refused(reason)));
+        Assert.That(Errors.Concat(Warnings), Is.Empty);
     }
 
     [Test]
@@ -343,17 +433,33 @@ public sealed class BookingTests : AdapterFixture
         Assert.That(Writes(bank), Is.Empty);
     }
 
-    [Test]
-    public async Task An_account_Fineract_lacks_and_an_amount_in_another_currency_are_never_sent()
+    [TestCase(Direction.Debit)]
+    [TestCase(Direction.Credit)]
+    public async Task An_account_Fineract_lacks_and_an_amount_in_another_currency_are_refused_and_never_sent(Direction direction)
     {
         var bank = await Rich();
 
-        AssertLater(await Book(bank.Backend, Booking(number: "99-0001-0099999-000")));
-        Assert.That(Errors, Has.Count.EqualTo(1));
-        AssertLater(await Book(bank.Backend, Booking(currency: "USD")));
-        Assert.That(Errors, Has.Count.EqualTo(2));
+        AssertRefused(await Book(bank.Backend, Booking(direction: direction, number: "99-0001-0099999-000")), RefusalReason.UnknownAccount);
+        AssertRefused(await Book(bank.Backend, Booking(direction: direction, currency: "USD")), RefusalReason.CurrencyDiffers);
 
         Assert.That(Writes(bank), Is.Empty);
+    }
+
+    [TestCase(Direction.Debit)]
+    [TestCase(Direction.Credit)]
+    public async Task An_account_that_was_blocked_takes_the_same_booking_once_the_block_is_off_and_a_closed_one_takes_none(Direction direction)
+    {
+        var bank = await Rich();
+        bank.Account.Block(AccountBlock.Both);
+        AssertRefused(await Book(bank.Backend, Booking(direction: direction)), RefusalReason.AccountBlocked);
+        Assert.That(Under(bank), Is.Empty);
+
+        bank.Account.Unblock();
+        Assert.That(await Book(bank.Backend, Booking(direction: direction)), Is.EqualTo(Booked));
+
+        bank.Account.Close();
+        AssertRefused(await Book(bank.Backend, Booking(direction: direction, reference: "MB-" + new string('0', 32))), RefusalReason.AccountClosed);
+        Assert.That(await Book(bank.Backend, Booking(direction: direction)), Is.EqualTo(Booked), "it was booked before the account was closed");
     }
 
     [Test]

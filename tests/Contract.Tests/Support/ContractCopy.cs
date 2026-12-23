@@ -13,6 +13,7 @@ public sealed class ContractCopy : IDisposable
 {
     public const string Readme = ContractPaths.Readme;
     public static readonly string Description = ContractPaths.Description(1);
+    public static readonly string Landed = ContractPaths.Landed(1);
     public static readonly string Changelog = ContractPaths.Changelog(1);
     public static readonly string Examples = ContractPaths.Examples(1);
 
@@ -117,26 +118,65 @@ public sealed class ContractCopy : IDisposable
     /// Changes the description as JSON, and writes it back as JSON, which YAML reads as it is. The test changes the
     /// tree in the same form as the checks read it.
     /// </summary>
-    public void EditDescription(Action<JsonObject> edit)
+    public void EditDescription(Action<JsonObject> edit) => Edit(Description, Description, edit);
+
+    /// <summary>
+    /// Lands the description as it is now, under a version, as the last commit of an item does (CH10 R35): the landed
+    /// description is a copy of it, and the table of versions names the version. Without a version it is the described one.
+    /// </summary>
+    public void Land(string? version = null)
+    {
+        version ??= DescribedVersion;
+        Edit(Description, Landed, json => json["info"]!["version"] = version);
+        SetVersionRow($"`{DescribedVersion}`", $"`{version}`");
+    }
+
+    /// <summary>
+    /// Gives the description a new version, with its row and its heading, as an item that changes the contract does: what a test
+    /// then changes is no change without a new version (CH10 R37).
+    /// </summary>
+    public void Raise()
+    {
+        var (before, next, landed) = (DescribedVersion, NextVersion, VersionTable.Landed(Root, 1));
+        SetDescribedVersion(next);
+        Replace(Changelog, $"\n## {before}\n", $"\n## {next}\n\nText.\n\n## {before}\n");
+        SetVersionRow($"`{next}`", landed == "none" ? "none" : $"`{landed}`");
+    }
+
+    private void Edit(string from, string to, Action<JsonObject> edit)
     {
         var stream = new YamlStream();
-        stream.Load(new StringReader(Read(Description)));
+        stream.Load(new StringReader(Read(from)));
         var json = YamlConverter.ToJsonNode(stream.Documents[0])!.AsObject();
         edit(json);
-        Write(Description, json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
+        Write(to, json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
     }
 
     /// <summary>Adds the made-up routes, their schemas and their examples.</summary>
     public ContractCopy WithMadeUpRoutes()
     {
         MadeUp.AddTo(this);
-        return this;
+        return LandedToo();
     }
 
     /// <summary>Adds the made-up route whose result is a document, and its example (CH8 R29).</summary>
     public ContractCopy WithMadeUpPaper()
     {
         MadeUpPaper.AddTo(this);
+        return LandedToo();
+    }
+
+    /// <summary>
+    /// Between two items the described version is the landed one, and one version has one description (CH10 R37). What a test
+    /// adds to the description has then landed too.
+    /// </summary>
+    private ContractCopy LandedToo()
+    {
+        if (VersionTable.Landed(Root, 1) == DescribedVersion)
+        {
+            Land();
+        }
+
         return this;
     }
 

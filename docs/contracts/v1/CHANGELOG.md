@@ -13,11 +13,22 @@ related:
   - docs/features/ch6-return-of-an-inward-payment-and-recalls.md
   - docs/features/ch7-credentials-and-what-the-bank-reports.md
   - docs/features/ch8-the-end-of-day-statement-as-camt-053.md
+  - docs/features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md
 ---
 
 # Changelog of the outward contract, major version 1
 
 One entry for each version, newest first. Each names the roadmap item that brought it. Below `1.0.0` any version may break a client.
+
+## 0.8.0
+
+Brought by [CH10](../../features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md). More reasons of a rejection, and what a client sees when the bank ends a corporate customer's use of an account. No route, no field and no error kind.
+
+- Four more codes of `rejectionReason`, for a payment instruction and for a return instruction alike. `AC04`: the account is closed. `AC06`: the account is blocked. `AC01`: the bank's books have no account with this number. `AM03`: the bank's books keep the account in another currency than the amount's. Each is about the account in the path, never about the payee. Until this version the bank answered `unavailable` in these cases, each time the instruction was sent.
+- A rejection is still the answer for good. After a return instruction was rejected with one of these codes, or with `AM04`, the inward payment has not gone back, and a later return instruction may send it back.
+- Under "Credentials": the bank may end a corporate customer's use of an account. Every request of that corporate customer that names the account then gets `unknownAccount`, also one that sends an earlier instruction again. If the bank gives the account back, what the client holds is good again.
+- The example `sendPaymentInstruction/rejectedAccountClosed.response.json`.
+- No change to the routes and the shapes that `0.7.1` described. A new value in an open set is a compatible change.
 
 ## 0.7.1
 

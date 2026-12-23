@@ -158,6 +158,31 @@ public sealed class IntakeBookingTests : IDisposable
         Assert.That((await FeedById(_channels, _feedId)).StopReason, Is.Null);
     }
 
+    [Test]
+    public async Task The_feed_that_replaces_a_withdrawn_one_takes_its_bookings_in_anew()
+    {
+        var booking = await Booked();
+        Activity.Add(Debit("1", booking));
+        Activity.Balance = Money.Of(1m, Currency.FromCode("NZD"));
+        await Run();
+        var withdrawn = (await Entries(_channels, _feedId)).Single();
+        Assert.That((await FeedById(_channels, _feedId)).StopReason, Is.EqualTo("balanceDiffers"));
+
+        await Withdrawn(_channels, _account);
+        Activity.Balance = null;
+        _feedId = await StartedAgain(_channels, _account);
+        Assert.That(await Run(), Is.EqualTo(RunEnd.Done));
+
+        var entry = (await Entries(_channels, _feedId)).Single();
+        Assert.That(Details(entry), Is.EqualTo(Details(withdrawn)));
+        Assert.That(entry.EndToEndId, Is.EqualTo("pay-1"));
+        Assert.That(entry.EntryId, Is.Not.EqualTo(withdrawn.EntryId));
+        Assert.That((await FeedById(_channels, _feedId)).ServingLimit, Is.EqualTo(1));
+
+        Activity.Add(Debit("2", booking));
+        await AssertStops("itemBookingTwice", "2", entries: 1);
+    }
+
     [TestCase(true)]
     [TestCase(false)]
     public async Task The_same_movement_with_another_booking_reference_and_with_none_cannot_be_taken_in(bool another)

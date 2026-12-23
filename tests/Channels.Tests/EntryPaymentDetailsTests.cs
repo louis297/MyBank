@@ -6,7 +6,7 @@ using static MyBank.Channels.Tests.Support.StoreFixture;
 namespace MyBank.Channels.Tests;
 
 /// <summary>
-/// CH4 R29: what the database keeps of the payment behind a statement entry, whatever the code does. Each test is
+/// CH4 R29, CH10 R26: what the database keeps of the payment behind a statement entry, whatever the code does. Each test is
 /// connected as the module login and writes its rows itself.
 /// </summary>
 public class EntryPaymentDetailsTests
@@ -36,7 +36,7 @@ public class EntryPaymentDetailsTests
     }
 
     [Test]
-    public async Task A_booking_reference_is_on_one_entry_at_most_over_all_feeds()
+    public async Task A_booking_reference_is_on_one_entry_of_a_feed_at_most_and_may_be_on_an_entry_of_another()
     {
         var store = (await TestRun.SharedDatabase()).Channels;
         var (_, feedId) = await StartedFeed(store);
@@ -44,7 +44,8 @@ public class EntryPaymentDetailsTests
         var reference = Reference();
         Assert.That(await ErrorOf(store, Entry(feedId, 1, reference, "pay-1")), Is.Null);
 
-        Assert.That(await ErrorOf(store, Entry(other, 1, reference, "pay-1")), Is.EqualTo(UniqueIndexBroken));
+        Assert.That(await ErrorOf(store, Entry(feedId, 2, reference, "pay-1")), Is.EqualTo(UniqueIndexBroken));
+        Assert.That(await ErrorOf(store, Entry(other, 1, reference, "pay-1")), Is.Null, "the entry of another feed");
     }
 
     [Test]

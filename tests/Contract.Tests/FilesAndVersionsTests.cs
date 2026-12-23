@@ -128,6 +128,7 @@ public sealed class FilesAndVersionsTests
         using var copy = ContractCopy.Make();
 
         copy.SetVersionRow($"`{copy.DescribedVersion}`", "none");
+        copy.Delete(ContractCopy.Landed);
 
         FailureAssert.None(copy.Check());
     }
@@ -136,7 +137,7 @@ public sealed class FilesAndVersionsTests
     public void A_landed_version_that_is_the_described_one_is_no_failure()
     {
         using var copy = ContractCopy.Make();
-        copy.SetVersionRow($"`{copy.DescribedVersion}`", $"`{copy.DescribedVersion}`");
+        copy.Land();
 
         FailureAssert.None(copy.Check());
     }

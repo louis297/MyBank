@@ -20,6 +20,7 @@ related:
   - docs/contracts/README.md
   - docs/adr/0007-operator-routes.md
   - docs/features/ch8-the-end-of-day-statement-as-camt-053.md
+  - docs/features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md
 ---
 
 # Form of the outward contract
@@ -377,3 +378,11 @@ The [CH8 spec](../features/ch8-the-end-of-day-statement-as-camt-053.md) was acce
 - **Point 56.** Inside the document a balance has no sign. ISO's credit or debit indicator stands beside it: `CRDT` for zero or more, and `DBIT` below zero (CH8 R5).
 - **Point 67.** The contract tests hold every document to ISO's schema of its message, which `Testing` keeps as a file, and to the list of elements in the description: an element that holds a value and is not in the list fails the test (CH8 R29 to R31).
 - **"What is left open": the end-of-day statement.** `GET /v1/accounts/{accountNumber}/statements/{statementDate}`. A statement is made once the backend has ended its date and a backend balance check has agreed after that, and it never changes (CH8 R2, R14 and R28).
+
+### 2026-12-23: what a backend refuses
+
+The [CH10 spec](../features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) was accepted.
+
+- **Point 10.** The folder of a major version keeps one copy of an earlier description: the landed description, `openapi.landed.yaml`, which is the description of the version that the bank serves. It is the same as `openapi.yaml` but for the time in which an item with a contract change is being built. The commit that moves the landed version copies the one over the other (CH10 R35).
+- **Point 49.** Four more codes of a rejection, from version `0.8.0`, from ISO 20022's external code set for status reasons: `AC04`, the account is closed; `AC06`, the account is blocked; `AC01`, the backend has no account with this number; and `AM03`, the backend keeps the account in another currency. Each is about the account in the path, for a payment instruction and for a return instruction alike (CH10 R3).
+- **"What is left open": a check for breaking changes.** Built by CH10, as a check of `Contract.Tests` that needs no bank. It compares the description with the landed description, and gives a finding, with its place, for each difference that point 17 calls breaking and that a shape can show. Below `1.0.0` it reports. From a landed version of `1.0.0` on it fails. It also fails, at every version, when a description has changed and its version has not, or when the described version is below the landed one. A change of meaning is still for a person to judge (CH10 R35 to R38).

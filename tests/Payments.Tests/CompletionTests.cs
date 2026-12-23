@@ -98,15 +98,16 @@ public sealed class CompletionTests : PaymentsFixture
         Assert.That(Backend.Asked.Select(asked => asked.Reference).Distinct(), Has.One.Items);
     }
 
-    [Test]
-    public async Task A_refusal_is_written_as_a_rejection()
+    [TestCase(RefusalReason.InsufficientFunds, "AM04")]
+    [TestCase(RefusalReason.AccountClosed, "AC04")]
+    public async Task A_refusal_is_written_as_a_rejection(RefusalReason reason, string code)
     {
         await Unanswered();
-        Backend.Answer = new BookingAnswer.Refused(RefusalReason.InsufficientFunds);
+        Backend.Answer = new BookingAnswer.Refused(reason);
         await using var host = await PaymentsHost.StartCompletion(Store, Backend, Time);
         await host.WaitForTicks(1);
 
-        Assert.That((await TheOne()).Answers.Select(row => (row.Answer, row.RejectionReason, row.AnsweredBy)), Is.EqualTo(new[] { ("rejected", "AM04", "completion") }));
+        Assert.That((await TheOne()).Answers.Select(row => (row.Answer, row.RejectionReason, row.AnsweredBy)), Is.EqualTo(new[] { ("rejected", code, "completion") }));
     }
 
     [Test]

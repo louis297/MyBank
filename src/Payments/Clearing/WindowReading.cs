@@ -14,6 +14,7 @@ namespace MyBank.Payments.Clearing;
 /// <param name="PaymentsSent">How many instructions it sent.</param>
 /// <param name="Bookings">How many clearing bookings its batch has.</param>
 /// <param name="BookingsNotBooked">How many of them the backend has not made yet.</param>
+/// <param name="BookingsRefused">How many of them the backend refused (CH10 R23).</param>
 public sealed record WindowReport(
     int WindowNumber,
     string State,
@@ -23,7 +24,8 @@ public sealed record WindowReport(
     DateTimeOffset? SettledAt,
     int PaymentsSent,
     int Bookings,
-    int BookingsNotBooked);
+    int BookingsNotBooked,
+    int BookingsRefused);
 
 /// <summary>Reads a settlement window (CH5 R21), in one statement and with no lock.</summary>
 public sealed class WindowReading(ModuleContexts<PaymentsDbContext> contexts)
@@ -43,7 +45,8 @@ public sealed class WindowReading(ModuleContexts<PaymentsDbContext> contexts)
                 window.SettledAt,
                 context.States.Count(state => state.WindowNumber == window.WindowNumber),
                 context.ClearingBookings.Count(booking => booking.WindowNumber == window.WindowNumber),
-                context.ClearingBookings.Count(booking => booking.WindowNumber == window.WindowNumber && booking.State != StoreWords.Booked)))
+                context.ClearingBookings.Count(booking => booking.WindowNumber == window.WindowNumber && booking.State == StoreWords.Settling),
+                context.ClearingBookings.Count(booking => booking.WindowNumber == window.WindowNumber && booking.State == StoreWords.Refused)))
             .SingleOrDefaultAsync(cancellationToken);
     }
 }

@@ -23,6 +23,9 @@ internal sealed class FineractReads(FineractClient client)
     /// <summary>The entry of the refusal that says no transaction has an external id, in Fineract's spelling (LG6 R25).</summary>
     private const string NoSuchReference = "error.msg.saving.account.trasaction.external.id.invalid";
 
+    /// <summary>The entry of the refusal that says no account has the external id (LG6 R70).</summary>
+    public const string NoSuchAccount = "error.msg.saving.account.id.invalid";
+
     /// <summary>The answer to a read whose refusal has no meaning of its own: any refusal is unreachable (R24).</summary>
     public async Task<FineractResponse.Answer> Answer(string path, string query, CancellationToken cancellationToken) =>
         await client.Get(path, query, cancellationToken) switch
@@ -81,6 +84,9 @@ internal sealed class FineractReads(FineractClient client)
 
     /// <summary>Whether the refusal of <see cref="Booked"/> says that no transaction has the reference.</summary>
     public static bool IsNoSuchReference(FineractResponse.Refusal refusal) => refusal.Code == NoSuchThing && refusal.EntryCodes.Contains(NoSuchReference);
+
+    /// <summary>Whether the refusal of <see cref="Booked"/> says that Fineract does not have the account (CH10 R7).</summary>
+    public static bool IsNoSuchAccount(FineractResponse.Refusal refusal) => refusal.Code == NoSuchThing && refusal.EntryCodes.Contains(NoSuchAccount);
 
     /// <summary>The booking reference that the account's transaction was sent with, or none (CH4 R40).</summary>
     public async Task<BookingReference?> BookingReference(FineractAccount account, long transaction, CancellationToken cancellationToken)

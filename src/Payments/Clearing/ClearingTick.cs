@@ -7,14 +7,16 @@ using MyBank.Backends.Port;
 using MyBank.Backends.Port.Domain;
 using MyBank.Payments.Domain;
 using MyBank.Payments.Store;
+using MyBank.Payments.Waiting;
 using MyBank.Platform;
 
 namespace MyBank.Payments.Clearing;
 
 /// <summary>
 /// One tick of clearing (CH5 R14 to R18). Under the clearing lock it cuts off each window that an operator asked for, asks
-/// the backend for the credits that are in a batch, and settles each window whose credits are all booked. A stop at any
-/// place leaves nothing half done: the next tick goes on from what the store holds.
+/// the backend for the credits that are in a batch, and settles each window that has none left to ask for: each is booked,
+/// or has ended because the backend refused it (CH10 R13). A stop at any place leaves nothing half done: the next tick goes
+/// on from what the store holds.
 /// </summary>
 /// <remarks>
 /// Every write names the state that it changes from, so a row that has gone further is left as it is, and none goes
@@ -23,6 +25,7 @@ namespace MyBank.Payments.Clearing;
 public sealed class ClearingTick
 {
     public const string BookedCounter = "mybank.payments.clearing.bookings.booked";
+    public const string RefusedCounter = "mybank.payments.clearing.bookings.refused";
     public const string SettledCounter = "mybank.payments.clearing.windows.settled";
 
     /// <summary>The name of the clearing lock.</summary>
@@ -36,6 +39,7 @@ public sealed class ClearingTick
     private static readonly (string From, string To) WindowSettled = StoreWords.Step(WindowState.Settling, WindowState.Settled);
     private static readonly (string From, string To) CreditTaken = StoreWords.Step(ClearingBookingState.Waiting, ClearingBookingState.Settling);
     private static readonly (string From, string To) CreditBooked = StoreWords.Step(ClearingBookingState.Settling, ClearingBookingState.Booked);
+    private static readonly (string From, string To) CreditRefused = StoreWords.Step(ClearingBookingState.Settling, ClearingBookingState.Refused);
     private static readonly (string From, string To) PaymentSent = StoreWords.Step(InstructionState.Accepted, InstructionState.Sent);
     private static readonly (string From, string To) PaymentReturned = StoreWords.Step(InstructionState.Sent, InstructionState.Returned);
 
@@ -43,6 +47,7 @@ public sealed class ClearingTick
     private readonly IBackendBooking? _backend;
     private readonly TimeProvider _time;
     private readonly Counter<long> _booked;
+    private readonly Counter<long> _refused;
     private readonly Counter<long> _settled;
     private readonly ILogger<ClearingTick> _logger;
 
@@ -60,6 +65,7 @@ public sealed class ClearingTick
         _time = time;
         var meter = meters.Create(Answering.MeterName);
         _booked = meter.CreateCounter<long>(BookedCounter, description: "Credits of simulated clearing that the backend has booked.");
+        _refused = meter.CreateCounter<long>(RefusedCounter, description: "Credits of simulated clearing that the backend refused.");
         _settled = meter.CreateCounter<long>(SettledCounter, description: "Settlement windows that were settled.");
         _logger = logger;
     }
@@ -116,6 +122,9 @@ public sealed class ClearingTick
     /// </summary>
     private sealed record WaitingCredit(int WindowNumber, string ParentId, bool IsReturn, BookingRequest Booking)
     {
+        /// <summary>What it is, for the counters.</summary>
+        public KeyValuePair<string, object?> Kind => new("kind", IsReturn ? "return" : "inwardPayment");
+
         /// <summary>What it is, for the log.</summary>
         public string What => IsReturn ? $"credit that sends the payment {ParentId} back" : $"credit of the inward payment {ParentId}";
     }
@@ -235,7 +244,7 @@ public sealed class ClearingTick
         ];
     }
 
-    /// <summary>Asks the backend for one credit, with no transaction open, and writes that it is booked (R16).</summary>
+    /// <summary>Asks the backend for one credit, with no transaction open, and writes that it is booked, or refused (R16, CH10 R13).</summary>
     private async Task Book(ModuleContexts<PaymentsDbContext> contexts, IBackendBooking backend, WaitingCredit credit, CancellationToken cancellationToken)
     {
         switch (await backend.Book(credit.Booking, cancellationToken))
@@ -248,10 +257,15 @@ public sealed class ClearingTick
                 _logger.LogWarning(
                     "The {Credit}, in the settlement window {WindowNumber}, is not booked yet: {Reason}.",
                     credit.What, credit.WindowNumber, later.Reason);
+                await contexts.KeepLastSaid(credit.Booking.Reference, later.Reason, _time, _logger, cancellationToken);
+                break;
+
+            case BookingAnswer.Refused { Reason: not RefusalReason.InsufficientFunds } refused:
+                await WriteRefused(contexts, credit, StoreWords.Of(refused.Reason), cancellationToken);
                 break;
 
             case BookingAnswer.Refused refused:
-                // The port has no reason for which a credit is refused (CH4 R32), so this is a fault. It is never given up.
+                // No credit is refused for lack of money, so this is a fault (CH10 R13). It is not given up.
                 _logger.LogError(
                     "The backend refused the {Credit}, in the settlement window {WindowNumber}, with {Reason}. It is asked for again.",
                     credit.What, credit.WindowNumber, refused.Reason);
@@ -290,11 +304,42 @@ public sealed class ClearingTick
         switch (outcome)
         {
             case UseCaseOutcome<int>.Done { Value: 1 }:
-                _booked.Add(1, new KeyValuePair<string, object?>("kind", credit.IsReturn ? "return" : "inwardPayment"));
+                _booked.Add(1, credit.Kind);
                 _logger.LogInformation("Booked the {Credit}, in the settlement window {WindowNumber}.", credit.What, credit.WindowNumber);
                 break;
             case UseCaseOutcome<int>.TryAgainLater:
                 _logger.LogWarning("The {Credit} is booked, and not marked so yet: the store did not grant its locks three times.", credit.What);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Writes that the backend refused a credit, and why, which ends it (CH10 R13). Nothing else changes: a payment that came
+    /// back stays sent, and the bank holds the money. The bank tells of it by an entry at level Error (CH10 R15).
+    /// </summary>
+    private async Task WriteRefused(ModuleContexts<PaymentsDbContext> contexts, WaitingCredit credit, string reason, CancellationToken cancellationToken)
+    {
+        var reference = credit.Booking.Reference.Text;
+        var outcome = await contexts.Run(
+            async (context, token) =>
+            {
+                var now = _time.GetUtcNow();
+                return await context.ClearingBookings
+                    .Where(row => row.BookingReference == reference && row.State == CreditRefused.From)
+                    .ExecuteUpdateAsync(
+                        set => set.SetProperty(row => row.State, CreditRefused.To).SetProperty(row => row.RefusalReason, reason).SetProperty(row => row.Since, now), token);
+            },
+            cancellationToken);
+        switch (outcome)
+        {
+            case UseCaseOutcome<int>.Done { Value: 1 }:
+                _refused.Add(1, credit.Kind, new KeyValuePair<string, object?>("reason", reason));
+                _logger.LogError(
+                    "The backend refused the {Credit}, on the account {AccountNumber}, in the settlement window {WindowNumber}, with {Reason}. It is not asked for again.",
+                    credit.What, credit.Booking.Account.Text, credit.WindowNumber, reason);
+                break;
+            case UseCaseOutcome<int>.TryAgainLater:
+                _logger.LogWarning("The {Credit} is refused, and not marked so yet: the store did not grant its locks three times.", credit.What);
                 break;
         }
     }

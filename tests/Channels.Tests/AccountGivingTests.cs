@@ -1,6 +1,7 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Time.Testing;
 using MyBank.Channels.Customers;
+using MyBank.Channels.Store;
 using MyBank.Testing;
 using static MyBank.Channels.Tests.Support.StoreFixture;
 
@@ -137,6 +138,40 @@ public class AccountGivingTests
         await command.ExecuteScalarAsync();
 
         Assert.That(await Give(database.Channels, customer, account), Is.EqualTo(GiveAccountOutcome.Given));
+    }
+
+    [Test]
+    public async Task An_account_is_given_while_another_account_is_being_given()
+    {
+        await using var database = await TestRun.FreshDatabase();
+        var customer = await MadeCustomer(database.Channels);
+        var (another, _) = await StartedFeed(database.Channels);
+        var (account, _) = await StartedFeed(database.Channels);
+        await Give(database.Channels, customer, another);
+        await using var connection = new SqlConnection(database.Channels);
+        await connection.OpenAsync();
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync();
+        await using var command = new SqlCommand("SELECT COUNT(*) FROM channels.CorporateCustomerAccount WITH (UPDLOCK, HOLDLOCK, INDEX (PK_CorporateCustomerAccount)) WHERE GivingId = 1", connection, transaction);
+        Assert.That(await command.ExecuteScalarAsync(), Is.EqualTo(1));
+        var giving = new AccountGiving(ChannelsStore.Contexts(database.Channels, lockTimeout: TimeSpan.FromMilliseconds(200)), new FakeTimeProvider(Now));
+
+        Assert.That(await giving.Give(customer, account, "ana", CancellationToken.None), Is.EqualTo(GiveAccountOutcome.Given));
+    }
+
+    [Test]
+    public async Task An_account_whose_only_feed_is_withdrawn_cannot_be_given_and_the_feed_that_replaces_it_can()
+    {
+        var database = await TestRun.SharedDatabase();
+        var customer = await MadeCustomer(database.Channels);
+        var (account, first) = await StartedFeed(database.Channels, "USD");
+        await Give(database.Channels, customer, account);
+        await Withdrawn(database.Channels, account);
+        Assert.That(await Give(database.Channels, customer, account), Is.EqualTo(GiveAccountOutcome.NoFeed));
+
+        var second = await StartedAgain(database.Channels, account);
+        Assert.That(await Give(database.Channels, customer, account), Is.EqualTo(GiveAccountOutcome.Given));
+
+        Assert.That((await Given(database.Channels, first))!.GivingId, Is.Not.EqualTo((await Given(database.Channels, second))!.GivingId));
     }
 
     private static Task<GiveAccountOutcome> Give(string connectionString, string customer, string account, string operatorName = "ana", DateTimeOffset? at = null) =>

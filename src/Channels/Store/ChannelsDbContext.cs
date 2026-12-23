@@ -7,8 +7,8 @@ namespace MyBank.Channels.Store;
 /// <summary>
 /// The context of the channel store (CH2 R10, CH3 R27, CH4 R29): the three tables of <c>0002_channel_store.sql</c>, with
 /// the columns that <c>0005_entry_payment_details.sql</c> adds, the two of <c>0003_corporate_customers.sql</c>, that of
-/// <c>0009_credentials.sql</c> (CH7 R23), and that of <c>0010_statement_days.sql</c> with the two columns it adds (CH8 R20),
-/// in the module schema <c>channels</c>, and no other. It is made through Platform, from <c>ConnectionStrings:Channels</c> (R6).
+/// <c>0009_credentials.sql</c> (CH7 R23), that of <c>0010_statement_days.sql</c> with the two columns it adds (CH8 R20), and
+/// the four of <c>0012_withdrawals_and_business_dates.sql</c> with the three columns it adds (CH10 R42), in the module schema <c>channels</c>, and no other. It is made through Platform, from <c>ConnectionStrings:Channels</c> (R6).
 /// </summary>
 public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> options) : DbContext(options)
 {
@@ -28,6 +28,37 @@ public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> option
 
     public DbSet<CredentialRecord> Credentials => Set<CredentialRecord>();
 
+    public DbSet<FeedWithdrawalRecord> FeedWithdrawals => Set<FeedWithdrawalRecord>();
+
+    public DbSet<AccountWithdrawalRecord> AccountWithdrawals => Set<AccountWithdrawalRecord>();
+
+    public DbSet<AcceptedBusinessDateRecord> AcceptedBusinessDates => Set<AcceptedBusinessDateRecord>();
+
+    public DbSet<BusinessDateJumpRecord> BusinessDateJumps => Set<BusinessDateJumpRecord>();
+
+    /// <summary>The feeds that are not withdrawn (CH10 R26). An account has at most one.</summary>
+    public IQueryable<FeedRecord> LiveFeeds => Feeds.Where(feed => !FeedWithdrawals.Any(withdrawal => withdrawal.FeedId == feed.FeedId));
+
+    /// <summary>The givings that have not ended (CH10 R28). A feed has at most one.</summary>
+    public IQueryable<CorporateCustomerAccountRecord> LiveGivings =>
+        CorporateCustomerAccounts.Where(giving => !AccountWithdrawals.Any(end => end.GivingId == giving.GivingId));
+
+    /// <summary>
+    /// Whether a feed is withdrawn. A transaction that asks holds the lock of the feed's row by then, and asks in a statement of
+    /// its own: one that waited for the lock would not see what was written while it waited. A feed that has agreed is never
+    /// withdrawn (CH10 R24), so for one that has, nothing is read.
+    /// </summary>
+    public async Task<bool> IsWithdrawn(FeedRecord feed, CancellationToken cancellationToken) =>
+        feed.LastAgreedCheckAt is null && await FeedWithdrawals.AnyAsync(withdrawal => withdrawal.FeedId == feed.FeedId, cancellationToken);
+
+    /// <summary>Whether a giving has ended. A transaction that asks holds the lock of the giving's row by then, and asks in a statement of its own, as above.</summary>
+    public Task<bool> HasEnded(CorporateCustomerAccountRecord giving, CancellationToken cancellationToken) =>
+        AccountWithdrawals.AnyAsync(end => end.GivingId == giving.GivingId, cancellationToken);
+
+    /// <summary>The jump of the business date that has not ended (CH10 R33), or null when the bank is held at none. A key keeps it at one.</summary>
+    public Task<BusinessDateJumpRecord?> OpenJump(CancellationToken cancellationToken) =>
+        BusinessDateJumps.SingleOrDefaultAsync(jump => jump.EndedAt == null, cancellationToken);
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<FeedRecord>(Feed);
@@ -37,6 +68,10 @@ public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> option
         modelBuilder.Entity<CorporateCustomerRecord>(CorporateCustomer);
         modelBuilder.Entity<CorporateCustomerAccountRecord>(CorporateCustomerAccount);
         modelBuilder.Entity<CredentialRecord>(Credential);
+        modelBuilder.Entity<FeedWithdrawalRecord>(FeedWithdrawal);
+        modelBuilder.Entity<AccountWithdrawalRecord>(AccountWithdrawal);
+        modelBuilder.Entity<AcceptedBusinessDateRecord>(AcceptedBusinessDate);
+        modelBuilder.Entity<BusinessDateJumpRecord>(BusinessDateJump);
     }
 
     private static void Feed(EntityTypeBuilder<FeedRecord> feed)
@@ -120,8 +155,8 @@ public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> option
     private static void CorporateCustomerAccount(EntityTypeBuilder<CorporateCustomerAccountRecord> given)
     {
         given.ToTable("CorporateCustomerAccount", Schema);
-        given.HasKey(row => row.FeedId);
-        given.Property(row => row.FeedId).ValueGeneratedNever();
+        given.HasKey(row => row.GivingId);
+        given.Property(row => row.GivingId).UseIdentityColumn();
         Text(given.Property(row => row.CorporateCustomerId), 35);
         given.Property(row => row.GivenAt).AsInstant();
         Text(given.Property(row => row.GivenBy), 35);
@@ -139,6 +174,49 @@ public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> option
         Text(credential.Property(row => row.IssuedBy), 35);
         credential.Property(row => row.WithdrawnAt).AsInstant();
         Text(credential.Property(row => row.WithdrawnBy), 35);
+    }
+
+    private static void FeedWithdrawal(EntityTypeBuilder<FeedWithdrawalRecord> withdrawal)
+    {
+        withdrawal.ToTable("FeedWithdrawal", Schema);
+        withdrawal.HasKey(row => row.FeedId);
+        withdrawal.Property(row => row.FeedId).ValueGeneratedNever();
+        Text(withdrawal.Property(row => row.AccountNumber), 19);
+        Text(withdrawal.Property(row => row.RequestId), 35);
+        Text(withdrawal.Property(row => row.Reason), 280);
+        withdrawal.Property(row => row.WithdrawnAt).AsInstant();
+        Text(withdrawal.Property(row => row.WithdrawnBy), 35);
+    }
+
+    private static void AccountWithdrawal(EntityTypeBuilder<AccountWithdrawalRecord> withdrawal)
+    {
+        withdrawal.ToTable("AccountWithdrawal", Schema);
+        withdrawal.HasKey(row => row.GivingId);
+        withdrawal.Property(row => row.GivingId).ValueGeneratedNever();
+        Text(withdrawal.Property(row => row.RequestId), 35);
+        Text(withdrawal.Property(row => row.Reason), 280);
+        withdrawal.Property(row => row.WithdrawnAt).AsInstant();
+        Text(withdrawal.Property(row => row.WithdrawnBy), 35);
+    }
+
+    private static void AcceptedBusinessDate(EntityTypeBuilder<AcceptedBusinessDateRecord> accepted)
+    {
+        accepted.ToTable("AcceptedBusinessDate", Schema);
+        accepted.HasKey(row => row.BusinessDate);
+        accepted.Property(row => row.BusinessDate).AsBusinessDate();
+        accepted.Property(row => row.AcceptedAt).AsInstant();
+        Text(accepted.Property(row => row.ConfirmedBy), 35);
+    }
+
+    private static void BusinessDateJump(EntityTypeBuilder<BusinessDateJumpRecord> jump)
+    {
+        jump.ToTable("BusinessDateJump", Schema);
+        jump.HasKey(row => row.JumpId);
+        jump.Property(row => row.JumpId).UseIdentityColumn();
+        jump.Property(row => row.FromDate).AsBusinessDate();
+        jump.Property(row => row.ToDate).AsBusinessDate();
+        jump.Property(row => row.SeenAt).AsInstant();
+        jump.Property(row => row.EndedAt).AsInstant();
     }
 
     /// <summary>A text column: nvarchar of its length, matched exactly in the binary collation.</summary>
