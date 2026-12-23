@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using MyBank.Channels.Domain;
 using MyBank.Channels.Store;
 using MyBank.Platform;
@@ -27,9 +28,26 @@ public abstract record ReadCredentialsOutcome
 /// <summary>The use case that reads the credentials of a corporate customer (CH7 R19), in one statement and with no lock.</summary>
 public sealed class CredentialReading(ModuleContexts<ChannelsDbContext> contexts)
 {
-    public Task<ReadCredentialsOutcome> Read(string corporateCustomerId, CancellationToken cancellationToken)
+    public async Task<ReadCredentialsOutcome> Read(string corporateCustomerId, CancellationToken cancellationToken)
     {
-        _ = contexts;
-        return Task.FromResult<ReadCredentialsOutcome>(new ReadCredentialsOutcome.Found([]));
+        if (!CorporateCustomerId.TryOf(corporateCustomerId, out var id))
+        {
+            return new ReadCredentialsOutcome.NotACorporateCustomerId();
+        }
+
+        await using var context = contexts.Create();
+        var found = await context.CorporateCustomers.AsNoTracking()
+            .Where(customer => customer.CorporateCustomerId == id.Text)
+            .Select(customer => new
+            {
+                customer.CorporateCustomerId,
+                Credentials = context.Credentials
+                    .Where(row => row.CorporateCustomerId == customer.CorporateCustomerId)
+                    .OrderBy(row => row.IssuedAt).ThenBy(row => row.CredentialId)
+                    .Select(row => new CredentialReport(row.CredentialId, row.IssuedBy, row.IssuedAt, row.WithdrawnBy, row.WithdrawnAt))
+                    .ToList(),
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+        return found is null ? new ReadCredentialsOutcome.UnknownCorporateCustomer() : new ReadCredentialsOutcome.Found(found.Credentials);
     }
 }

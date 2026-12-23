@@ -1,4 +1,6 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using MyBank.Channels.Domain;
 using MyBank.Channels.Store;
 using MyBank.Platform;
 
@@ -26,9 +28,36 @@ public enum WithdrawOutcome
 /// <summary>The use case that withdraws a credential, for good (CH7 R17), in one transaction of the channels module schema.</summary>
 public sealed class CredentialWithdrawing(ModuleContexts<ChannelsDbContext> contexts, TimeProvider time, ILogger<CredentialWithdrawing> logger)
 {
-    public Task<WithdrawOutcome> Withdraw(string credentialId, string operatorName, CancellationToken cancellationToken)
+    public async Task<WithdrawOutcome> Withdraw(string credentialId, string operatorName, CancellationToken cancellationToken)
     {
-        _ = (contexts, time, logger);
-        return Task.FromResult(WithdrawOutcome.TryAgainLater);
+        if (!CredentialId.TryOf(credentialId, out var id))
+        {
+            return WithdrawOutcome.NotACredentialId;
+        }
+
+        var outcome = await contexts.Run(
+            async (context, token) =>
+            {
+                // The update names only a live credential, so nothing writes the two columns a second time. Of two
+                // requests at once the second waits for the first, and then finds no live one.
+                var written = await context.Credentials
+                    .Where(row => row.CredentialId == id.Text && row.WithdrawnAt == null)
+                    .ExecuteUpdateAsync(
+                        set => set.SetProperty(row => row.WithdrawnAt, time.GetUtcNow()).SetProperty(row => row.WithdrawnBy, operatorName), token);
+                var customer = await context.Credentials.Where(row => row.CredentialId == id.Text).Select(row => row.CorporateCustomerId).SingleOrDefaultAsync(token);
+                return (Outcome: customer is null ? WithdrawOutcome.UnknownCredential : written == 1 ? WithdrawOutcome.Withdrawn : WithdrawOutcome.AlreadyWithdrawn, Customer: customer);
+            },
+            cancellationToken);
+        if (outcome is not UseCaseOutcome<(WithdrawOutcome Outcome, string? Customer)>.Done { Value: var (answer, whose) })
+        {
+            return WithdrawOutcome.TryAgainLater;
+        }
+
+        if (answer == WithdrawOutcome.Withdrawn)
+        {
+            logger.LogInformation("Withdrew the credential {CredentialId} of {CorporateCustomerId}, for {Operator}.", id.Text, whose, operatorName);
+        }
+
+        return answer;
     }
 }
