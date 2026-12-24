@@ -12,17 +12,7 @@ public sealed class StoreContext(DbContextOptions<StoreContext> options) : DbCon
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<FeedRow>(feed =>
-        {
-            feed.ToTable("Feed", "channels");
-            feed.HasKey(row => row.FeedId);
-            feed.Property(row => row.FeedId).UseIdentityColumn();
-            feed.Property(row => row.AccountNumber).HasMaxLength(19).UseCollation(Columns.BinaryCollation);
-            feed.Property(row => row.Currency).AsCurrency();
-            feed.Property(row => row.StartedAt).AsInstant();
-            feed.Property(row => row.StartedBy).HasMaxLength(35).UseCollation(Columns.BinaryCollation);
-            feed.Amount("LastStatementBalance", "_lastStatementBalance", nameof(FeedRow.Currency));
-        });
+        modelBuilder.MapFeed();
 
         modelBuilder.Entity<EntryRow>(entry =>
         {
@@ -36,6 +26,29 @@ public sealed class StoreContext(DbContextOptions<StoreContext> options) : DbCon
             entry.Property(row => row.AppendedAt).AsInstant();
         });
     }
+}
+
+/// <summary>A second context that maps the feed too, as one of another project of the module would (CL1, test list of R3).</summary>
+public sealed class OtherContext(DbContextOptions<OtherContext> options) : DbContext(options)
+{
+    public DbSet<FeedRow> Feeds => Set<FeedRow>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.MapFeed();
+}
+
+internal static class FeedMapping
+{
+    public static void MapFeed(this ModelBuilder modelBuilder) => modelBuilder.Entity<FeedRow>(feed =>
+    {
+        feed.ToTable("Feed", "channels");
+        feed.HasKey(row => row.FeedId);
+        feed.Property(row => row.FeedId).UseIdentityColumn();
+        feed.Property(row => row.AccountNumber).HasMaxLength(19).UseCollation(Columns.BinaryCollation);
+        feed.Property(row => row.Currency).AsCurrency();
+        feed.Property(row => row.StartedAt).AsInstant();
+        feed.Property(row => row.StartedBy).HasMaxLength(35).UseCollation(Columns.BinaryCollation);
+        feed.Amount("LastStatementBalance", "_lastStatementBalance", nameof(FeedRow.Currency));
+    });
 }
 
 public sealed class FeedRow
