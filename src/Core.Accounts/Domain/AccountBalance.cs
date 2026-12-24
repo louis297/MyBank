@@ -27,9 +27,35 @@ public sealed record AccountBalance
     /// <summary>The balance of an account that was just opened: no money, and no line.</summary>
     public static AccountBalance OfANewAccount(Currency currency) => Of(Money.Zero(currency), 0);
 
-    /// <summary>The line numbers that the lines of a posting take which name the account (R10), each by the place of its line.</summary>
-    public IReadOnlyDictionary<int, LineNumber> NextLineNumbers(AccountId account, IReadOnlyList<AccountId?> named) => new Dictionary<int, LineNumber>();
+    /// <summary>
+    /// The line numbers that the lines of a posting take which name the account (R10): the numbers after the last, one by one, in the
+    /// order of the places. Each is given by the place of its line.
+    /// </summary>
+    /// <param name="account">The account that the balance is of.</param>
+    /// <param name="named">The account that each line of the posting names, or none, in the order of their places.</param>
+    public IReadOnlyDictionary<int, LineNumber> NextLineNumbers(AccountId account, IReadOnlyList<AccountId?> named)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(named);
+        return named
+            .Select((its, at) => (Account: its, Place: at + 1))
+            .Where(line => line.Account == account)
+            .Select((line, at) => (line.Place, Number: LineNumber.Of(LastLineNumber + at + 1)))
+            .ToDictionary(line => line.Place, line => line.Number);
+    }
 
-    /// <summary>The balance after a posting (R10).</summary>
-    public AccountBalance After(AccountId account, IReadOnlyList<PostingLine> lines) => this;
+    /// <summary>
+    /// The balance after a posting (R10): the kept balance, raised by the credits and lowered by the debits of the lines that name the
+    /// account, and the last line number that those lines took. A posting that does not name the account leaves it as it is.
+    /// </summary>
+    /// <param name="account">The account that the balance is of.</param>
+    /// <param name="lines">The lines of the posting.</param>
+    public AccountBalance After(AccountId account, IReadOnlyList<PostingLine> lines)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(lines);
+        return lines.Where(line => line.Account == account).Aggregate(
+            this,
+            (balance, line) => Of(line.Side == Side.Credit ? balance.Kept + line.Amount : balance.Kept - line.Amount, line.LineNumber!.Value));
+    }
 }

@@ -11,6 +11,12 @@ namespace MyBank.Core.Accounts.Tests.Support;
 /// </summary>
 public sealed class HeldBalance : IAsyncDisposable
 {
+    /// <summary>
+    /// The error of a session that SQL Server has ended. It ends one that reads the locks of the server, once in a long while, when
+    /// another test drops its database at that moment.
+    /// </summary>
+    private const int SessionEnded = 596;
+
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(30);
 
     private readonly SqlConnection _connection;
@@ -45,15 +51,27 @@ public sealed class HeldBalance : IAsyncDisposable
     public async Task UntilWaiting(int count)
     {
         var until = DateTime.UtcNow + Limit;
-        while (await Waiting() != count)
+        while (await WaitingOrNotTold() != count)
         {
             Assert.That(DateTime.UtcNow, Is.LessThan(until), $"{count} requests for the balance row never waited at once");
             await Task.Delay(20);
         }
     }
 
+    private async Task<int?> WaitingOrNotTold()
+    {
+        try
+        {
+            return await Waiting();
+        }
+        catch (SqlException error) when (error.Number == SessionEnded)
+        {
+            return null;
+        }
+    }
+
     /// <summary>How many requests for the row wait now: for a lock, or for a stronger one than they hold.</summary>
-    public async Task<int> Waiting()
+    private async Task<int> Waiting()
     {
         // Read as the administrator of the test server, in the database, whose own row it is: a key of another table may have the same hash.
         var server = new SqlConnectionStringBuilder((await TestRun.Server()).AdministratorConnectionString) { InitialCatalog = _database.Name };

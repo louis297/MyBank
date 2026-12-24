@@ -1,0 +1,50 @@
+using Microsoft.EntityFrameworkCore;
+using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Ledger.Domain;
+
+namespace MyBank.Core.Accounts.Store;
+
+/// <summary>
+/// The balance rows of the accounts that a posting names, each held with an update lock to the end of the transaction (CL7 R9): postings
+/// to one account are made one after the other. It is the only code that moves a balance (R10).
+/// </summary>
+internal sealed class LockedBalances
+{
+    private readonly AccountsDbContext _context;
+    private readonly Dictionary<AccountId, AccountBalanceRecord> _rows = [];
+
+    private LockedBalances(AccountsDbContext context) => _context = context;
+
+    /// <summary>
+    /// Takes the lock on each of the accounts, in ascending order of their account ids and each by a statement of its own, and reads its
+    /// balance. The business date lock is taken before them.
+    /// </summary>
+    public static async Task<LockedBalances> Take(AccountsDbContext context, IEnumerable<AccountId> accounts, CancellationToken cancellationToken)
+    {
+        var locked = new LockedBalances(context);
+        foreach (var account in accounts.Distinct().OrderBy(account => account.Value))
+        {
+            var rows = await context.AccountBalances
+                .FromSql($"SELECT * FROM core.AccountBalance WITH (UPDLOCK, ROWLOCK, FORCESEEK) WHERE AccountId = {account.Value}")
+                .ToListAsync(cancellationToken);
+            locked._rows.Add(account, rows.SingleOrDefault() ?? throw new InvalidOperationException($"The account with the id {account} has no balance row."));
+        }
+
+        return locked;
+    }
+
+    /// <summary>The balance of one of the accounts.</summary>
+    public AccountBalance Of(AccountId account) => _rows[account].Balance();
+
+    /// <summary>Moves the balance of each of the accounts by the lines of a posting that was just written.</summary>
+    public Task Move(IReadOnlyList<PostingLine> lines, CancellationToken cancellationToken)
+    {
+        foreach (var (account, row) in _rows)
+        {
+            var after = row.Balance().After(account, lines);
+            (row.KeptBalance, row.LastLineNumber) = (after.Kept, after.LastLineNumber);
+        }
+
+        return _context.SaveChangesAsync(cancellationToken);
+    }
+}

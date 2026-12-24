@@ -66,6 +66,10 @@ public sealed class AccountRecord
     /// <summary>The request id of its opening.</summary>
     public required string RequestId { get; set; }
 
+    /// <summary>What it is to a posting (CL7 R12).</summary>
+    public PostingAccount ToAPosting() =>
+        new(Ledger.Domain.AccountId.Of(AccountId), Domain.AccountNumber.Of(AccountNumber), Currency, Ledger.Domain.GlAccountNumber.Of(GlAccountNumber));
+
     /// <summary>What was said of it when it was opened.</summary>
     public AccountContent Content() => new(Domain.CustomerNumber.Of(CustomerNumber), Currency, Ledger.Domain.GlAccountNumber.Of(GlAccountNumber));
 }
