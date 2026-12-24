@@ -23,6 +23,14 @@ public sealed class BooksProvingTests : ProofFixture
     private static (int, int, int) CountsOf(ProofRun run) => (run.Found.UnbalancedCurrencies, run.Found.DifferingGlAccounts, run.Found.DifferingAccounts);
 
     [Test]
+    public void A_proof_run_id_is_a_whole_number_from_1_and_is_written_as_digits()
+    {
+        Assert.That((ProofRunId.Of(1).Value, ProofRunId.Of(17).ToString(), ProofRunId.Of(long.MaxValue).ToString()), Is.EqualTo((1L, "17", "9223372036854775807")));
+        Assert.That(() => ProofRunId.Of(0), Throws.InstanceOf<ArgumentOutOfRangeException>());
+        Assert.That(() => ProofRunId.Of(-1), Throws.InstanceOf<ArgumentOutOfRangeException>());
+    }
+
+    [Test]
     public async Task Books_that_agree_are_recorded_as_proved()
     {
         await Books();
