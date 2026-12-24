@@ -1,3 +1,4 @@
+using System.Text.Json;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Platform.Operator;
 using MyBank.Primitives;
@@ -17,6 +18,7 @@ internal static class RouteValues
     public const string CurrencyField = "currency";
     public const string GlAccountNumberField = "glAccountNumber";
     public const string AccountNumberField = "accountNumber";
+    public const string AmountField = "amount";
 
     /// <summary>A field of the body, as a detail names it.</summary>
     public static string Field(string name) => $"The field '{name}'";
@@ -39,12 +41,53 @@ internal static class RouteValues
 
     public static OperatorAnswer.Invalid NoAccountNumber(string what) => new($"{what} is no account number of the bank.");
 
-    /// <summary>The text of a field of the body, or null when it is none: an escape such as \ud800 with no second half is JSON, and is no text.</summary>
-    public static string? TextOf(OperatorRequest request, string field)
+    /// <summary>
+    /// What is wrong with the amount of the body, or null and the money: an object with an amount and a currency and nothing else (ADR 0006
+    /// point 55), of money above zero that is no finer than its currency.
+    /// </summary>
+    public static OperatorAnswer.Invalid? AmountProblem(OperatorRequest request, out Money? money)
+    {
+        money = null;
+        var value = request.Fields[AmountField];
+        string[] members = [AmountField, CurrencyField];
+        static string Of(string member) => Field($"{AmountField}.{member}");
+        foreach (var member in value.EnumerateObject())
+        {
+            if (!members.Any(member.NameEquals))
+            {
+                return new($"{Of(member.Name)} is not a field of this route.");
+            }
+
+            if (member.Value.ValueKind != JsonValueKind.String)
+            {
+                return new($"{Of(member.Name)} is a string.");
+            }
+        }
+
+        if (members.FirstOrDefault(member => !value.TryGetProperty(member, out _)) is { } missing)
+        {
+            return new($"{Of(missing)} must be there.");
+        }
+
+        if (!Currency.TryFromCode(TextOf(value.GetProperty(CurrencyField)), out var currency))
+        {
+            return new($"{Of(CurrencyField)} is no currency that the bank has.");
+        }
+
+        return Money.TryRead(TextOf(value.GetProperty(AmountField)), currency, out money) && money > Money.Zero(currency)
+            ? null
+            : new($"{Of(AmountField)} is no amount above zero in {currency.Code}, with at most {currency.DecimalPlaces} decimal places.");
+    }
+
+    /// <summary>The text of a field of the body, or null when it is none.</summary>
+    public static string? TextOf(OperatorRequest request, string field) => TextOf(request.Fields[field]);
+
+    /// <summary>The text of a string, or null when it is none: an escape such as \ud800 with no second half is JSON, and is no text.</summary>
+    private static string? TextOf(JsonElement value)
     {
         try
         {
-            return request.Fields[field].GetString();
+            return value.GetString();
         }
         catch (InvalidOperationException)
         {

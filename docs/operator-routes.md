@@ -57,7 +57,11 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `POST` | `/operator/core/customers` | Opens a customer of the new core, which gives it a customer number. Nothing of it ever changes. A repeat with the same request id is harmless: it answers `alreadyOpened`, with the same number. | [CL2](features/cl2-customers-and-accounts.md) R7 |
 | `GET` | `/operator/core/customers/{customerNumber}` | Reads one customer, with its accounts in the order in which they were opened. | [CL2](features/cl2-customers-and-accounts.md) R8 |
 | `POST` | `/operator/core/accounts` | Opens an account for a customer of the new core, in the currency of a GL account that has a subledger, under which it stands. The core gives it an account number. An account that cannot be is `refused`, with the reason. A repeat with the same request id is harmless: it answers `alreadyOpened`, with the same number. | [CL2](features/cl2-customers-and-accounts.md) R12 |
-| `GET` | `/operator/core/accounts/{accountNumber}` | Reads one account of the new core. It has no balance yet. | [CL2](features/cl2-customers-and-accounts.md) R13 |
+| `GET` | `/operator/core/accounts/{accountNumber}` | Reads one account of the new core, with its balance, its available balance and the line number of its last line. | [CL2](features/cl2-customers-and-accounts.md) R13, [CL7](features/cl7-postings-to-an-account.md) R18 |
+| `POST` | `/operator/core/credits` | Credits an account from a GL account that the operator names. A credit that cannot be is `refused`, with the reason and which kind it is of. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R13 |
+| `POST` | `/operator/core/debits` | Debits an account, to a GL account that the operator names. A debit of more than the available balance is `refused`. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R13 |
+| `POST` | `/operator/core/transfers` | Moves money from one account to another in the same currency, by one posting. A transfer of more than the available balance is `refused`. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R13 |
+| `GET` | `/operator/core/accounts/{accountNumber}/lines/{afterLineNumber}` | Reads the lines of an account after a line number, 100 at most, with the balance of the same moment. `0` reads from the first line. | [CL7](features/cl7-postings-to-an-account.md) R19 |
 
 ## Requests
 
@@ -372,7 +376,7 @@ curl -sS -X POST http://127.0.0.1:14412/operator/core/reversals \
   -d '{"postingReference": "OP-2026-12-24-capital-1-undo", "reversesPostingId": "17", "narrative": "Booked in the wrong currency"}'
 ```
 
-It is answered `posted`. The reversal is booked on the business date, with the value date of the posting that it reverses. A posting is reversed once, and a reversal is not reversed.
+It is answered `posted`. The reversal is booked on the business date, with the value date of the posting that it reverses. A posting is reversed once, and a reversal is not reversed. A posting that names an account is reversed in the same way, and the balance of the account moves with it, also below zero. A request that cannot be is answered `refused`, with the `reasonKind` `bookkeeping`.
 
 #### Read the balance of a GL account
 
@@ -428,4 +432,54 @@ curl -sS http://127.0.0.1:14412/operator/core/accounts/99-0001-0500007-000 \
   -H "Authorization: Bearer $OPERATOR_SECRET"
 ```
 
-An account number whose digits do not pass the check is answered `400`, and not `unknownAccount`.
+It is answered with the `balance`, the `availableBalance`, which is what a debit is checked against, and the `lastLineNumber`, which is `0` until a posting names the account. An account number whose digits do not pass the check is answered `400`, and not `unknownAccount`.
+
+### The new core's account postings
+
+A credit, a debit and a transfer each make one posting. As with a GL posting, the posting reference is the operator's own, new for each posting, and begins with `OP-`. Sent again, the same request is answered `alreadyPosted`, with the same `postingId`, on any later day, and moves nothing. The same reference with another account, amount or GL account is answered `refused`, with the reason `referenceUsed`.
+
+A refusal has a `reasonKind`: `business` when the bank will not do it, and `bookkeeping` when the ledger will not record it. Nothing is written, and the same reference can be used again.
+
+A new posting needs a business date, and is answered `503`, `unavailable`, while the core has none or is closing it.
+
+#### Credit an account
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/core/credits \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"postingReference": "OP-2026-12-24-credit-1", "accountNumber": "99-0001-0500007-000", "amount": {"amount": "500.00", "currency": "NZD"}, "glAccountNumber": "1010-NZD", "narrative": "Paid in at the counter"}'
+```
+
+It is answered `posted`, with the `postingId` and its two dates. `glAccountNumber` is the other side of the credit: the GL account that the money comes from, in the same currency, with no accounts under it.
+
+#### Debit an account
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/core/debits \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"postingReference": "OP-2026-12-24-debit-1", "accountNumber": "99-0001-0500007-000", "amount": {"amount": "20.00", "currency": "NZD"}, "glAccountNumber": "1010-NZD", "narrative": "Paid out at the counter"}'
+```
+
+A debit of more than there is is answered `refused`, with `insufficientFunds` and the `availableBalance`.
+
+#### Move money between two accounts
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/core/transfers \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"postingReference": "OP-2026-12-24-transfer-1", "fromAccountNumber": "99-0001-0500007-000", "toAccountNumber": "99-0001-0500023-000", "amount": {"amount": "200.00", "currency": "NZD"}, "narrative": "Rent"}'
+```
+
+The two accounts are in one currency. A wrong transfer is reversed, as any posting is: see "Reverse a posting" above.
+
+#### Read the lines of an account
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/accounts/99-0001-0500007-000/lines/0 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+The last segment is the line number to read after. It is answered with 100 lines at most, in the order of their line numbers. When the last of them is below `lastLineNumber` there are more: ask again, after that line number.

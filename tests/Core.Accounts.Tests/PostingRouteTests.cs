@@ -91,6 +91,8 @@ public sealed class PostingRouteTests : OperatorRouteFixture
         await IsRefused(Transfers, Between(from, dollars), $"\"business\",\"reason\":\"wrongCurrency\",\"accountNumber\":\"{dollars}\",\"currency\":\"USD\"");
         await IsRefused(Transfers, Between(from, to, "100.01"), "\"business\",\"reason\":\"insufficientFunds\",\"availableBalance\":{\"amount\":\"100.00\",\"currency\":\"NZD\"}");
         body["narrative"] = "Bond";
+        await Answers(Program.Post(Transfers, body.ToJsonString()), Made("alreadyPosted", posting));
+        body["amount"]!["amount"] = "199.00";
         await Answers(
             Program.Post(Transfers, body.ToJsonString()), $$"""{"outcome":"refused","reasonKind":"bookkeeping","reason":"referenceUsed","postingId":"{{posting.Id}}"}""");
         Assert.That((await BalanceRow(from), await BalanceRow(to)), Is.EqualTo((Holds(NzdOf(100m), 2), Holds(NzdOf(200m), 1))));
