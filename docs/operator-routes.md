@@ -16,6 +16,7 @@ related:
   - docs/features/cl2-customers-and-accounts.md
   - docs/features/cl3-the-gl-and-the-posting-engine.md
   - docs/features/cl4-back-dated-postings-and-the-balance-on-any-date.md
+  - docs/features/cl5-holds-account-freezes-and-account-states.md
 ---
 
 # Operator routes
@@ -58,13 +59,19 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `POST` | `/operator/core/customers` | Opens a customer of the new core, which gives it a customer number. Nothing of it ever changes. A repeat with the same request id is harmless: it answers `alreadyOpened`, with the same number. | [CL2](features/cl2-customers-and-accounts.md) R7 |
 | `GET` | `/operator/core/customers/{customerNumber}` | Reads one customer, with its accounts in the order in which they were opened. | [CL2](features/cl2-customers-and-accounts.md) R8 |
 | `POST` | `/operator/core/accounts` | Opens an account for a customer of the new core, in the currency of a GL account that has a subledger, under which it stands. The core gives it an account number. An account that cannot be is `refused`, with the reason. A repeat with the same request id is harmless: it answers `alreadyOpened`, with the same number. | [CL2](features/cl2-customers-and-accounts.md) R12 |
-| `GET` | `/operator/core/accounts/{accountNumber}` | Reads one account of the new core, with its balance, its available balance and the line number of its last line. | [CL2](features/cl2-customers-and-accounts.md) R13, [CL7](features/cl7-postings-to-an-account.md) R18 |
+| `GET` | `/operator/core/accounts/{accountNumber}` | Reads one account of the new core, with its state, its balance, its amount on hold, its available balance, the line number of its last line, and its account freeze when it has one. | [CL2](features/cl2-customers-and-accounts.md) R13, [CL7](features/cl7-postings-to-an-account.md) R18, [CL5](features/cl5-holds-account-freezes-and-account-states.md) R18 |
 | `POST` | `/operator/core/credits` | Credits an account from a GL account that the operator names. It may be given a value date, which is not after the business date and not before the account was opened. A credit that cannot be is `refused`, with the reason and which kind it is of. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R13 |
 | `POST` | `/operator/core/debits` | Debits an account, to a GL account that the operator names. It may be given a value date, as a credit may. A debit of more than the available balance is `refused`. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R13 |
 | `POST` | `/operator/core/transfers` | Moves money from one account to another in the same currency, by one posting. It may be given a value date, one for both accounts. A transfer of more than the available balance is `refused`. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R13 |
 | `GET` | `/operator/core/accounts/{accountNumber}/lines/{afterLineNumber}` | Reads the lines of an account after a line number, 100 at most, with the balance of the same moment. `0` reads from the first line. | [CL7](features/cl7-postings-to-an-account.md) R19 |
 | `GET` | `/operator/core/accounts/{accountNumber}/balances/{valueDate}` | Reads the balance of an account on a value date, as the books stand: a back-dated posting that counts from that day or before is in it. | [CL4](features/cl4-back-dated-postings-and-the-balance-on-any-date.md) R12 |
 | `GET` | `/operator/core/accounts/{accountNumber}/balances/{valueDate}/closed-business-dates/{businessDate}` | Reads the same as the books stood at the close of a business date. It never changes afterwards. | [CL4](features/cl4-back-dated-postings-and-the-balance-on-any-date.md) R12 |
+| `POST` | `/operator/core/holds` | Places a hold: it sets money of an account aside, so that no debit takes it. The balance stays, and the available balance falls. A hold of more than the available balance is `refused`. A repeat with the same request id is harmless: it answers `alreadyPlaced`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R11 |
+| `POST` | `/operator/core/released-holds` | Releases a hold, in whole. A repeat is harmless: it answers `alreadyReleased`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R12 |
+| `GET` | `/operator/core/accounts/{accountNumber}/holds` | Reads the holds of an account that are in place, with its balance, its amount on hold and its available balance of the same moment. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R20 |
+| `POST` | `/operator/core/account-freezes` | Freezes an account, for debits or for all activity. An account has one account freeze at most. No freeze stands in the way of a reversal. A repeat with the same request id is harmless: it answers `alreadyPlaced`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R14 |
+| `POST` | `/operator/core/lifted-account-freezes` | Lifts an account freeze. A repeat is harmless: it answers `alreadyLifted`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R15 |
+| `POST` | `/operator/core/account-state-changes` | Makes an account dormant, makes it open again, or closes it. A closed account is never opened again. One that holds money, has a hold in place or is frozen is not closed. A repeat with the same request id is harmless: it answers `alreadyChanged`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R17 |
 
 ## Requests
 
@@ -379,7 +386,7 @@ curl -sS -X POST http://127.0.0.1:14412/operator/core/reversals \
   -d '{"postingReference": "OP-2026-12-24-capital-1-undo", "reversesPostingId": "17", "narrative": "Booked in the wrong currency"}'
 ```
 
-It is answered `posted`. The reversal is booked on the business date, with the value date of the posting that it reverses. A posting is reversed once, and a reversal is not reversed. A posting that names an account is reversed in the same way, and the balance of the account moves with it, also below zero. A request that cannot be is answered `refused`, with the `reasonKind` `bookkeeping`.
+It is answered `posted`. The reversal is booked on the business date, with the value date of the posting that it reverses. A posting is reversed once, and a reversal is not reversed. A posting that names an account is reversed in the same way, and the balance of the account moves with it, also below zero, and also when the account is frozen or dormant. One that names a closed account is not: it is answered `refused`, with the `reasonKind` `business` and `accountClosed`. A request that cannot be for another reason is answered `refused`, with the `reasonKind` `bookkeeping`.
 
 #### Read the balance of a GL account
 
@@ -435,7 +442,7 @@ curl -sS http://127.0.0.1:14412/operator/core/accounts/99-0001-0500007-000 \
   -H "Authorization: Bearer $OPERATOR_SECRET"
 ```
 
-It is answered with the `balance`, the `availableBalance`, which is what a debit is checked against, and the `lastLineNumber`, which is `0` until a posting names the account. An account number whose digits do not pass the check is answered `400`, and not `unknownAccount`.
+It is answered with the `accountState`, which is `open`, `dormant` or `closed`; the `balance`; the `amountOnHold`; the `availableBalance`, which is the balance less the amount on hold and is what a debit is checked against; and the `lastLineNumber`, which is `0` until a posting names the account. An account that is frozen has an `accountFreeze` too. An account number whose digits do not pass the check is answered `400`, and not `unknownAccount`.
 
 ### The new core's account postings
 
@@ -476,7 +483,7 @@ curl -sS -X POST http://127.0.0.1:14412/operator/core/debits \
   -d '{"postingReference": "OP-2026-12-24-debit-1", "accountNumber": "99-0001-0500007-000", "amount": {"amount": "20.00", "currency": "NZD"}, "glAccountNumber": "1010-NZD", "narrative": "Paid out at the counter"}'
 ```
 
-A debit of more than there is is answered `refused`, with `insufficientFunds` and the `availableBalance`.
+A debit of more than is available is answered `refused`, with `insufficientFunds` and the `availableBalance`. One of an account that is closed, frozen or dormant is answered `refused` too: see "Holds, account freezes and account states" below.
 
 #### Move money between two accounts
 
@@ -513,3 +520,80 @@ It is answered with the `credits`, the `debits` and the `balance` of the posting
 curl -sS http://127.0.0.1:14412/operator/core/accounts/99-0001-0500007-000/balances/2026-11-02/closed-business-dates/2026-11-03 \
   -H "Authorization: Bearer $OPERATOR_SECRET"
 ```
+
+### Holds, account freezes and account states
+
+An operator can restrain an account of the new core in three ways, and none of them moves money. A **hold** sets an amount aside. An **account freeze** stops debits, or all activity. The **account state** is `open`, `dormant` or `closed`. Each request says why, in a `reason` of 1 to 140 characters, which is kept with who asked, and by which nothing decides. A request that cannot be is answered `refused`, with a reason of the bank's business, and writes nothing.
+
+| The account | Money comes in | Money leaves | A hold is placed | A reversal |
+|---|---|---|---|---|
+| Is `dormant` | Yes | `accountDormant` | `accountDormant` | Yes |
+| Is frozen, for `debits` | Yes | `accountFrozen` | `accountFrozen` | Yes |
+| Is frozen, for `allActivity` | `accountFrozen` | `accountFrozen` | `accountFrozen` | Yes |
+| Is `closed` | `accountClosed` | `accountClosed` | `accountClosed` | `accountClosed` |
+
+Three of the five requests below have a request id, new for each, as opening an account has. Sent again, the same request is told what the first did, on any later day. The same request id with anything else in the request is answered `409`, `requestIdReused`. A new request needs a business date, and is answered `503`, `unavailable`, while the core has none or is closing it.
+
+#### Place a hold
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/core/holds \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"requestId": "2026-12-25-hold-1", "accountNumber": "99-0001-0500007-000", "amount": {"amount": "120.00", "currency": "NZD"}, "reason": "Cheque 000117 under inquiry"}'
+```
+
+It is answered `placed`, with the `holdId`. A hold of more than the available balance is answered `refused`, with `insufficientFunds` and the `availableBalance`. A hold has no end date: it is in place until it is released, and nothing takes the money that it sets aside.
+
+#### Release a hold
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/core/released-holds \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"holdId": "1", "reason": "Inquiry closed, cheque paid"}'
+```
+
+It is answered `released`, and `alreadyReleased` from then on. It has no request id. A hold is released in whole, also when its account is frozen or dormant.
+
+#### Read the holds of an account
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/accounts/99-0001-0500007-000/holds \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+It is answered with every hold that is in place. Their amounts add up to the `amountOnHold`.
+
+#### Freeze an account
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/core/account-freezes \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"requestId": "2026-12-25-freeze-1", "accountNumber": "99-0001-0500007-000", "blocks": "debits", "reason": "Order of the District Court, CIV-2026-085-113"}'
+```
+
+It is answered `placed`, with the `accountFreezeId`. `blocks` is `debits` or `allActivity`. An account that is frozen already is answered `refused`, with `alreadyFrozen` and the freeze that is in place: to change what it blocks, lift it and place another.
+
+#### Lift an account freeze
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/core/lifted-account-freezes \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"accountFreezeId": "1", "reason": "Order discharged"}'
+```
+
+It is answered `lifted`, and `alreadyLifted` from then on. A debit that was refused while the freeze was in place is posted when it is sent again, under the same reference.
+
+#### Change the state of an account
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/core/account-state-changes \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"requestId": "2026-12-25-close-1", "accountNumber": "99-0001-0500007-000", "accountState": "closed", "reason": "Closed at the request of the customer"}'
+```
+
+It is answered `changed`, with the `fromAccountState` and the `accountState`. **Closed is for good.** An account is closed when its balance is zero, nothing is on hold and it is not frozen, and is answered `refused` until then, with `balanceNotZero`, `holdsInPlace` or `accountFrozen`. A closed account is still read, with its lines.

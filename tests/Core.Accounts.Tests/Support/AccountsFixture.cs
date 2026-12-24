@@ -173,7 +173,7 @@ public abstract class AccountsFixture
         await using var context = Context();
         var row = await context.AccountBalances.AsNoTracking()
             .SingleOrDefaultAsync(its => context.Accounts.Any(account => account.AccountId == its.AccountId && account.AccountNumber == number.Value));
-        return row is null ? null : AccountBalance.Of(row.KeptBalance, row.LastLineNumber);
+        return row?.Balance();
     }
 
     /// <summary>How many balance rows there are.</summary>

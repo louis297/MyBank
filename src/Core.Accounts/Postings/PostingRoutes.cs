@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using MyBank.Core.Accounts.Domain;
@@ -90,7 +89,7 @@ internal static class PostingRoutes
             return problem;
         }
 
-        if (AccountProblem(request, RouteValues.AccountNumberField, out var account) is { } ofTheAccount)
+        if (RouteValues.AccountProblem(request, RouteValues.AccountNumberField, out var account) is { } ofTheAccount)
         {
             return ofTheAccount;
         }
@@ -121,12 +120,12 @@ internal static class PostingRoutes
             return problem;
         }
 
-        if (AccountProblem(request, FromAccountNumberField, out var from) is { } ofTheFirst)
+        if (RouteValues.AccountProblem(request, FromAccountNumberField, out var from) is { } ofTheFirst)
         {
             return ofTheFirst;
         }
 
-        if (AccountProblem(request, ToAccountNumberField, out var to) is { } ofTheSecond)
+        if (RouteValues.AccountProblem(request, ToAccountNumberField, out var to) is { } ofTheSecond)
         {
             return ofTheSecond;
         }
@@ -167,7 +166,7 @@ internal static class PostingRoutes
             return RouteValues.NoAccountNumber(RouteValues.InPath(RouteValues.AccountNumberField));
         }
 
-        if (!TryDigits(request.Values[AfterLineNumberField], out var after))
+        if (!AccountsText.TryDigits(request.Values[AfterLineNumberField], out var after))
         {
             return new OperatorAnswer.Invalid($"{RouteValues.InPath(AfterLineNumberField)} is no line number: it is a whole number from 0, in digits, with no zero before it.");
         }
@@ -184,13 +183,6 @@ internal static class PostingRoutes
                 lines = account.Lines.Select(LineBody.Of),
             })
             : new OperatorAnswer.Result(new { outcome = "unknownAccount" });
-    }
-
-    /// <summary>What is wrong with an account number of the body, or null and the number, as the rule of the bank reads it.</summary>
-    private static OperatorAnswer.Invalid? AccountProblem(OperatorRequest request, string field, out AccountNumber? number)
-    {
-        number = request.Services.GetRequiredService<IAccountNumberRule>().Read(RouteValues.TextOf(request, field));
-        return number is null ? RouteValues.NoAccountNumber(RouteValues.Field(field)) : null;
     }
 
     /// <summary>What is wrong with the two fields that every request to post has, or null and their values.</summary>
@@ -211,14 +203,7 @@ internal static class PostingRoutes
     private static bool TryPostingId(string? text, [NotNullWhen(true)] out PostingId? id)
     {
         id = null;
-        return TryDigits(text, out var number) && PostingId.TryOf(number, out id);
-    }
-
-    /// <summary>Reads a whole number from 0 that is written as digits, with no sign and no zero before it.</summary>
-    private static bool TryDigits(string? text, out long number)
-    {
-        number = 0;
-        return text is "0" || (text is { Length: > 0 } && text[0] != '0' && long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out number));
+        return AccountsText.TryDigits(text, out var number) && PostingId.TryOf(number, out id);
     }
 
     private static OperatorAnswer Answer(AccountPostingOutcome outcome) => outcome switch
@@ -238,6 +223,13 @@ internal static class PostingRoutes
     {
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? AccountNumber { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? AccountFreezeId { get; init; }
+
+        /// <summary>What the account freeze blocks.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Blocks { get; init; }
 
         /// <summary>The place of a line.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -273,6 +265,9 @@ internal static class PostingRoutes
                 AccountPostingRefusal.UnknownAccount its => body with { AccountNumber = its.Account.Value },
                 AccountPostingRefusal.WrongCurrency its => body with { AccountNumber = its.Account.Value, Currency = its.Currency.Code },
                 AccountPostingRefusal.ValueDateBeforeOpening its => body with { AccountNumber = its.Account.Value, OpenedDate = its.OpenedOn.ToString() },
+                AccountPostingRefusal.AccountClosed its => body with { AccountNumber = its.Account.Value },
+                AccountPostingRefusal.AccountFrozen its => body with { AccountNumber = its.Account.Value, AccountFreezeId = its.Freeze.ToString(), Blocks = its.Blocks.Word() },
+                AccountPostingRefusal.AccountDormant its => body with { AccountNumber = its.Account.Value },
                 AccountPostingRefusal.InsufficientFunds its => body with { AvailableBalance = AmountBody.Of(its.Available) },
                 _ => body,
             };

@@ -7,19 +7,27 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Reads;
 
-/// <summary>An account with its balance (CL2 R11 and R13, CL7 R18). The request id of its opening is told to nobody.</summary>
+/// <summary>An account as it is now, with its balance (CL2 R11 and R13, CL7 R18, CL5 R18). The request id of its opening is told to nobody.</summary>
 /// <param name="Id">The id by which the ledger knows it.</param>
 /// <param name="Number">Its account number.</param>
 /// <param name="Content">Its customer, its currency and the GL account that it stands under.</param>
 /// <param name="OpenedOn">The business date on which it was opened.</param>
 /// <param name="OpenedBy">The name of who opened it.</param>
 /// <param name="OpenedAt">The system time at which it was opened.</param>
-/// <param name="Balance">Its balance, as the last posting that has committed left it.</param>
+/// <param name="Balance">Its balance, its amount on hold and its state, as the last use case that has committed left them.</param>
+/// <param name="Freeze">Its account freeze in place, or null.</param>
 public sealed record Account(
-    AccountId Id, AccountNumber Number, AccountContent Content, BusinessDate OpenedOn, string OpenedBy, DateTimeOffset OpenedAt, AccountBalance Balance);
+    AccountId Id,
+    AccountNumber Number,
+    AccountContent Content,
+    BusinessDate OpenedOn,
+    string OpenedBy,
+    DateTimeOffset OpenedAt,
+    AccountBalance Balance,
+    AccountFreeze? Freeze);
 
 /// <summary>
-/// The read of an account with its balance (CL2 R13, CL7 R18). It takes no lock and waits for none, changes nothing, and is answered
+/// The read of an account with its balance (CL2 R13, CL7 R18, CL5 R18). It takes no lock and waits for none, changes nothing, and is answered
 /// whatever the state of the business date.
 /// </summary>
 public sealed class AccountReading(ModuleContexts<AccountsDbContext> contexts)
@@ -32,10 +40,11 @@ public sealed class AccountReading(ModuleContexts<AccountsDbContext> contexts)
         ArgumentNullException.ThrowIfNull(number);
         await using var context = contexts.Create();
 
-        // One statement, so that the account and its balance are of one moment.
+        // One statement, so that the account, its balance and its account freeze are of one moment.
         var row = await context.Accounts.AsNoTracking()
             .Where(account => account.AccountNumber == number.Value)
             .LeftJoin(context.AccountBalances.AsNoTracking(), account => account.AccountId, balance => balance.AccountId, (account, balance) => new { Account = account, Balance = balance })
+            .LeftJoin(context.AccountFreezes.AsNoTracking(), its => its.Balance!.AccountFreezeId, freeze => freeze.AccountFreezeId, (its, freeze) => new { its.Account, its.Balance, Freeze = freeze })
             .SingleOrDefaultAsync(cancellationToken);
         return row is null
             ? null
@@ -46,6 +55,9 @@ public sealed class AccountReading(ModuleContexts<AccountsDbContext> contexts)
                 row.Account.OpenedOn,
                 row.Account.OpenedBy,
                 row.Account.OpenedAt,
-                row.Balance?.Balance() ?? throw new InvalidOperationException($"The account {number} has no balance row."));
+                row.Balance?.Balance() ?? throw new InvalidOperationException($"The account {number} has no balance row."),
+                row.Freeze is { } freeze
+                    ? new AccountFreeze(AccountFreezeId.Of(freeze.AccountFreezeId), freeze.Blocks, StatedReason.Of(freeze.Reason), freeze.PlacedOn, freeze.PlacedBy, freeze.PlacedAt)
+                    : null);
     }
 }

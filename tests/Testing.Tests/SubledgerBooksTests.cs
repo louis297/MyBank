@@ -12,9 +12,10 @@ using MyBank.Testing.Tests.Support;
 namespace MyBank.Testing.Tests;
 
 /// <summary>
-/// CL7 R24 and CL4 R16: the check finds each way in which the subledger is not whole. The tests write the postings and move the balance rows
+/// CL7 R24, CL4 R16 and CL5 R25: the check finds each way in which the subledger is not whole. The tests write the postings and move the balance rows
 /// themselves, as the owner login, into a database of their own: the use cases would write none of the wrong ones.
 /// </summary>
+[Parallelizable(ParallelScope.Children)]
 public sealed class SubledgerBooksTests
 {
     private static readonly Currency Nzd = Currency.FromCode("NZD");
@@ -120,6 +121,153 @@ public sealed class SubledgerBooksTests
 
         Assert.That(await SubledgerBooks.Problems(database), Is.EqualTo(expected.Select(line => line.Replace("{0}", account, StringComparison.Ordinal))));
         Assert.That(await LedgerBooks.Problems(database), Is.Empty, "the check of the ledger sees nothing of it");
+    }
+
+    /// <summary>
+    /// What an account is said to be, and what is wrong with it, by statements that the test runs as the owner login; what the check gives;
+    /// and what puts it right again. The ids are those of a fresh database, from 1.
+    /// </summary>
+    private static IEnumerable<TestCaseData> WhatAnAccountIs()
+    {
+        yield return Wrong(
+            "An amount on hold that is not the sum of the holds",
+            [Hold(20m), Now("AmountOnHold = 30")],
+            "its amount on hold is 30, and its holds in place add up to 20.",
+            [Now("AmountOnHold = 20")]);
+        yield return Wrong(
+            "An amount on hold that still counts a hold which was released",
+            [Hold(20m), Hold(10m), Release(1), Now("AmountOnHold = 30")],
+            "its amount on hold is 30, and its holds in place add up to 10.",
+            [Now("AmountOnHold = 10")]);
+        yield return Wrong(
+            "Two account freezes in place",
+            [Freeze(), Freeze(), Now("AccountFreezeId = 2, FreezeBlocks = N'debits'")],
+            "it has the account freezes 1 and 2 in place.",
+            [Lift(1)]);
+        yield return Wrong(
+            "An account freeze in place that the balance row does not name",
+            [Freeze()],
+            "its balance row names no account freeze, and the account freeze 1 is in place.",
+            [Now("AccountFreezeId = 1, FreezeBlocks = N'debits'")]);
+        yield return Wrong(
+            "A balance row that names an account freeze which was lifted",
+            [Freeze(), Lift(1), Now("AccountFreezeId = 1, FreezeBlocks = N'debits'")],
+            "its balance row names the account freeze 1, which is not in place.",
+            [Now("AccountFreezeId = NULL, FreezeBlocks = NULL")]);
+        yield return Wrong(
+            "A state that no change of state made", [Now("AccountState = N'dormant'")], "its state is dormant, and its changes of state left it open.", [Change("open", "dormant")]);
+        yield return Wrong(
+            "A state that is not where the last change went",
+            [Change("open", "dormant")],
+            "its state is open, and its changes of state left it dormant.",
+            [Now("AccountState = N'dormant'")]);
+        yield return Wrong(
+            "A change of state that does not begin where the one before it ended",
+            [Change("open", "dormant"), Change("open", "closed"), Now("AccountState = N'closed'")],
+            "its change of state 2 begins at open, and the account was dormant.",
+            ["UPDATE core.AccountStateChange SET FromState = N'dormant' WHERE AccountStateChangeId = 2"]);
+        yield return Wrong(
+            "A first change of state that does not begin at open",
+            [Change("dormant", "closed"), Now("AccountState = N'closed'")],
+            "its change of state 1 begins at dormant, and the account was open.",
+            ["UPDATE core.AccountStateChange SET FromState = N'open'"]);
+        yield return Wrong(
+            "A hold that was released before it was placed",
+            [Hold(20m, day: 2), Release(1, day: 1)],
+            "its hold 1 was released on 2027-03-01, and placed on 2027-03-02.",
+            ["UPDATE core.HoldRelease SET ReleasedOn = '2027-03-02'"]);
+        yield return Wrong(
+            "An account freeze that was lifted before it was placed",
+            [Freeze(day: 2), Lift(1, day: 1)],
+            "its account freeze 1 was lifted on 2027-03-01, and placed on 2027-03-02.",
+            ["UPDATE core.AccountFreezeLift SET LiftedOn = '2027-03-02'"]);
+    }
+
+    private static TestCaseData Wrong(string name, string[] statements, string expected, string[] putRight) => new TestCaseData(statements, expected, putRight).SetName(name);
+
+    [TestCaseSource(nameof(WhatAnAccountIs))]
+    public async Task The_check_names_an_account_whose_balance_row_and_records_differ(string[] statements, string expected, string[] putRight)
+    {
+        await using var database = await OfTwoCurrencies();
+        var account = (await database.OpenAccount(Nzd)).Value;
+
+        await Run(database, account, statements);
+
+        Assert.That(await SubledgerBooks.Problems(database), Is.EqualTo(new[] { $"the account {account}: {expected}" }));
+
+        await Run(database, account, putRight);
+
+        Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
+    }
+
+    [Test]
+    public async Task A_line_that_was_booked_after_the_closing_of_its_account_is_found()
+    {
+        await using var database = await OfTwoCurrencies();
+        var (cash, deposits) = (await database.OpenGlAccount(GlAccountType.Asset, Nzd), await database.OpenGlAccount(GlAccountType.Liability, Nzd, hasSubledger: true));
+        var account = (await database.OpenAccount(Nzd, under: deposits)).Value;
+        var names = new Dictionary<string, string> { ["cash"] = cash.Value, ["deposits"] = deposits.Value, ["first"] = account };
+        await Write(database, names, "P-1", Paid);
+        await Write(database, names, "P-2", "100: deposits first 2 > cash", bookingDate: "2027-03-03");
+        await Run(database, account, Now("LastLineNumber = 2, AccountState = N'closed'"), Change("open", "closed", day: 2));
+
+        Assert.That(await SubledgerBooks.Problems(database), Is.EqualTo(new[] { $"the account {account}: its line 2 was booked on 2027-03-03, and it was closed on 2027-03-02." }));
+
+        await Run(database, account, "UPDATE core.Posting SET BookingDate = '2027-03-02' WHERE PostingReference = N'P-2'");
+
+        Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
+    }
+
+    [Test]
+    public async Task Holds_freezes_and_states_that_agree_with_the_balance_rows_are_whole()
+    {
+        await using var database = await OfTwoCurrencies();
+        var (cash, deposits) = (await database.OpenGlAccount(GlAccountType.Asset, Nzd), await database.OpenGlAccount(GlAccountType.Liability, Nzd, hasSubledger: true));
+        var accounts = new List<string>();
+        for (var n = 0; n < 5; n++)
+        {
+            accounts.Add((await database.OpenAccount(Nzd, under: deposits)).Value);
+        }
+
+        await Run(database, accounts[0], Hold(20m), Hold(5m), Hold(10m, day: 2), Release(2, day: 3), Now("AmountOnHold = 30"));
+        await Run(database, accounts[1], Freeze(), Lift(1), Freeze("allActivity", day: 2), Now("AccountFreezeId = 2, FreezeBlocks = N'allActivity'"));
+        await Run(database, accounts[2], Change("open", "dormant"), Change("dormant", "open"));
+        await Run(database, accounts[3], Change("open", "closed"), Now("AccountState = N'closed'"));
+        await Write(database, new Dictionary<string, string> { ["cash"] = cash.Value, ["deposits"] = deposits.Value, ["first"] = accounts[4] }, "P-1", Paid);
+        await Run(database, accounts[4], Hold(150m), Now("KeptBalance = 100, LastLineNumber = 1, AmountOnHold = 150"));
+
+        Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
+    }
+
+    private const string Its = "(SELECT AccountId FROM core.Account WHERE AccountNumber = N'{account}')";
+    private const string At = "'2027-03-01T02:00:00+00:00'";
+
+    private static string Now(string set) => $"UPDATE core.AccountBalance SET {set} WHERE AccountId = {Its}";
+
+    private static string Hold(decimal amount, int day = 1) =>
+        "INSERT INTO core.Hold (AccountId, Currency, Amount, Reason, PlacedOn, PlacedBy, PlacedAt, RequestId) " +
+        FormattableString.Invariant($"VALUES ({Its}, 'NZD', {amount}, N'Test hold', '2027-03-0{day}', N'test', {At}, CONVERT(nvarchar(35), ABS(CHECKSUM(NEWID()))))");
+
+    private static string Release(int hold, int day = 1) =>
+        $"INSERT INTO core.HoldRelease (HoldId, Reason, ReleasedOn, ReleasedBy, ReleasedAt) VALUES ({hold}, N'Test release', '2027-03-0{day}', N'test', {At})";
+
+    private static string Freeze(string blocks = "debits", int day = 1) =>
+        "INSERT INTO core.AccountFreeze (AccountId, Blocks, Reason, PlacedOn, PlacedBy, PlacedAt, RequestId) " +
+        $"VALUES ({Its}, N'{blocks}', N'Test freeze', '2027-03-0{day}', N'test', {At}, CONVERT(nvarchar(35), ABS(CHECKSUM(NEWID()))))";
+
+    private static string Lift(int freeze, int day = 1) =>
+        $"INSERT INTO core.AccountFreezeLift (AccountFreezeId, Reason, LiftedOn, LiftedBy, LiftedAt) VALUES ({freeze}, N'Test lifting', '2027-03-0{day}', N'test', {At})";
+
+    private static string Change(string from, string to, int day = 1) =>
+        "INSERT INTO core.AccountStateChange (AccountId, FromState, ToState, Reason, ChangedOn, ChangedBy, ChangedAt, RequestId) " +
+        $"VALUES ({Its}, N'{from}', N'{to}', N'Test change', '2027-03-0{day}', N'test', {At}, CONVERT(nvarchar(35), ABS(CHECKSUM(NEWID()))))";
+
+    private static async Task Run(TestDatabase database, string account, params string[] statements)
+    {
+        foreach (var statement in statements)
+        {
+            await Sql.Scalar(database.Owner, statement.Replace("{account}", account, StringComparison.Ordinal));
+        }
     }
 
     [Test]

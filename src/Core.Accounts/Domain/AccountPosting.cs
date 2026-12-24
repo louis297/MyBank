@@ -61,7 +61,7 @@ public sealed record AccountPosting
     }
 
     /// <summary>
-    /// The first reason of the bank's business to refuse it (CL7 R14, CL4 R9), or null when there is none. It says nothing of the other side, which
+    /// The first reason of the bank's business to refuse it (CL7 R14, CL4 R9, CL5 R7), or null when there is none. It says nothing of the other side, which
     /// is the ledger's to judge.
     /// </summary>
     /// <param name="found">Those of the accounts that are there, by their numbers.</param>
@@ -88,8 +88,45 @@ public sealed record AccountPosting
             return new AccountPostingRefusal.ValueDateBeforeOpening(notOpen.Number, notOpen.OpenedOn);
         }
 
-        return From is not null && found[From].Balance is var balance && !balance.Covers(Amount) ? new AccountPostingRefusal.InsufficientFunds(balance.Available) : null;
+        if (Accounts.FirstOrDefault(number => found[number].Balance.State == AccountState.Closed) is { } closed)
+        {
+            return new AccountPostingRefusal.AccountClosed(closed);
+        }
+
+        if (Accounts.FirstOrDefault(number => found[number].Balance.Freeze is { } freeze && IsStoppedBy(freeze.Blocks, number)) is { } frozen)
+        {
+            var (freeze, blocks) = found[frozen].Balance.Freeze!;
+            return new AccountPostingRefusal.AccountFrozen(frozen, freeze, blocks);
+        }
+
+        if (From is null)
+        {
+            return null;
+        }
+
+        var balance = found[From].Balance;
+        if (balance.State == AccountState.Dormant)
+        {
+            return new AccountPostingRefusal.AccountDormant(From);
+        }
+
+        return balance.Covers(Amount) ? null : new AccountPostingRefusal.InsufficientFunds(balance.Available);
     }
+
+    /// <summary>
+    /// The one reason of the bank's business to refuse the reversal of a posting (CL5 R8), or null when there is none: an account that a line
+    /// of the posting names is closed. An account freeze and a dormant account do not stand in the way of one, and what is available is not
+    /// looked at: a reversal corrects the bank's own books.
+    /// </summary>
+    /// <param name="named">The accounts that the lines of the posting to reverse name, in the order of the places.</param>
+    public static AccountPostingRefusal? ReasonToRefuseAReversal(IEnumerable<FoundAccount> named)
+    {
+        ArgumentNullException.ThrowIfNull(named);
+        return named.FirstOrDefault(its => its.Balance.State == AccountState.Closed) is { } closed ? new AccountPostingRefusal.AccountClosed(closed.Account.Number) : null;
+    }
+
+    /// <summary>Whether an account freeze on one of its accounts stands in its way: the money leaves that account, or comes into it.</summary>
+    private bool IsStoppedBy(FreezeBlocks blocks, AccountNumber number) => number == From ? blocks.StopsMoneyThatLeaves() : blocks.StopsMoneyThatComesIn();
 
     /// <summary>
     /// Its two lines (R12): a debit of the side that the money leaves, and then a credit of the side that it goes to, with the line

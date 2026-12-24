@@ -3,6 +3,7 @@ using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Openings;
 using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Accounts.Reads;
+using MyBank.Core.Accounts.Restraints;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Platform;
 using MyBank.Platform.Operator;
@@ -11,7 +12,7 @@ using MyBank.Primitives;
 namespace MyBank.Core.Accounts;
 
 /// <summary>
-/// The operator routes of customers and accounts (CL2 R16, CL7 R21, CL4 R14, ADR 0007 point 43): one public table, which bank-api hands to the operator frame
+/// The operator routes of customers and accounts (CL2 R16, CL7 R21, CL4 R14, CL5 R22, ADR 0007 point 43): one public table, which bank-api hands to the operator frame
 /// beside that of the ledger. Core.Accounts maps none of them itself. A POST that opens something has a request id, and is harmless to
 /// repeat by it. One that posts is harmless to repeat by its posting reference.
 /// </summary>
@@ -45,6 +46,7 @@ public static class OperatorRoutes
         new("GET", "/operator/core/accounts/{accountNumber}", [], ReadAccount),
         .. PostingRoutes.Table,
         .. ValueDateBalanceRoutes.Table,
+        .. RestraintRoutes.Table,
     ];
 
     private static async Task<OperatorAnswer> OpenCustomer(OperatorRequest request, CancellationToken cancellationToken)
@@ -143,21 +145,7 @@ public static class OperatorRoutes
         }
 
         return await request.Services.GetRequiredService<AccountReading>().Read(number, cancellationToken) is { } account
-            ? new OperatorAnswer.Result(new
-            {
-                outcome = "found",
-                accountNumber = account.Number.Value,
-                accountId = account.Id.ToString(),
-                customerNumber = account.Content.Customer.Value,
-                currency = account.Content.Currency.Code,
-                glAccountNumber = account.Content.GlAccount.Value,
-                openedDate = account.OpenedOn.ToString(),
-                openedBy = account.OpenedBy,
-                openedDateTime = InstantText.Of(account.OpenedAt),
-                balance = AmountBody.Of(account.Balance.Kept),
-                availableBalance = AmountBody.Of(account.Balance.Available),
-                lastLineNumber = account.Balance.LastLineNumber,
-            })
+            ? new OperatorAnswer.Result(AccountBody.Of(account))
             : new OperatorAnswer.Result(new { outcome = "unknownAccount" });
     }
 

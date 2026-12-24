@@ -48,6 +48,7 @@ public sealed class OperatorRouteProgram : IAsyncDisposable
             builder.Services.AddAccounts(builder.Configuration);
             builder.Services.AddAccountsOperatorUseCases();
             builder.Services.AddAccountPostings();
+            builder.Services.AddAccountRestraints();
             builder.AddOperatorFrame(Accounts.OperatorRoutes.Table);
             var app = builder.Build();
             app.MapOperatorFrame();

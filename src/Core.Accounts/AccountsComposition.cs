@@ -4,6 +4,7 @@ using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Openings;
 using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Accounts.Reads;
+using MyBank.Core.Accounts.Restraints;
 using MyBank.Core.Accounts.Store;
 using MyBank.Core.Ledger.Store;
 
@@ -17,8 +18,8 @@ public static class AccountsComposition
 {
     /// <summary>
     /// Adds the store of Core.Accounts, over the module connection string of the new core; the account number rule of the new core; and
-    /// the reads of a customer, of an account, of the lines of an account, and of its balance on a value date. The host has checked its
-    /// settings.
+    /// the reads of a customer, of an account, of the lines of an account, of its balance on a value date, and of its holds. The host has
+    /// checked its settings.
     /// </summary>
     public static IServiceCollection AddAccounts(this IServiceCollection services, IConfiguration configuration) => services
         .AddSingleton(_ => AccountsStore.Contexts(configuration.GetConnectionString(LedgerStore.ConnectionStringName) ?? string.Empty))
@@ -26,7 +27,8 @@ public static class AccountsComposition
         .AddSingleton<CustomerReading>()
         .AddSingleton<AccountReading>()
         .AddSingleton<AccountLinesReading>()
-        .AddSingleton<ValueDateBalanceReading>();
+        .AddSingleton<ValueDateBalanceReading>()
+        .AddSingleton<AccountHoldsReading>();
 
     /// <summary>
     /// Adds what an operator asks of Core.Accounts and no other work does (R7 and R12; CL7 R16), beside <see cref="AddAccounts"/>: what the
@@ -42,4 +44,15 @@ public static class AccountsComposition
     /// postings call in bank-api.
     /// </summary>
     public static IServiceCollection AddAccountPostings(this IServiceCollection services) => services.AddSingleton<AccountPostings>();
+
+    /// <summary>
+    /// Adds the use cases that restrain an account (CL5 R23), beside <see cref="AddAccounts"/>: a hold and its release, an account freeze and
+    /// its lifting, and a change of state. The routes of <see cref="OperatorRoutes"/> call them in bank-api.
+    /// </summary>
+    public static IServiceCollection AddAccountRestraints(this IServiceCollection services) => services
+        .AddSingleton<HoldPlacing>()
+        .AddSingleton<HoldReleasing>()
+        .AddSingleton<AccountFreezePlacing>()
+        .AddSingleton<AccountFreezeLifting>()
+        .AddSingleton<AccountStateChanging>();
 }

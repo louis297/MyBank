@@ -5,8 +5,8 @@ using MyBank.Core.Ledger.Domain;
 namespace MyBank.Core.Accounts.Store;
 
 /// <summary>
-/// The balance rows of the accounts that a posting names, each held with an update lock to the end of the transaction (CL7 R9): postings
-/// to one account are made one after the other. It is the only code that moves a balance (R10).
+/// The balance rows of the accounts that a use case names, each held with an update lock to the end of the transaction (CL7 R9, CL5 R6):
+/// whatever changes one account is done one after the other. It is the only code that writes what an account is (CL7 R10, CL5 R5).
 /// </summary>
 internal sealed class LockedBalances
 {
@@ -46,10 +46,16 @@ internal sealed class LockedBalances
     {
         foreach (var (account, row) in _rows)
         {
-            var after = row.Balance().After(account, lines);
-            (row.KeptBalance, row.LastLineNumber) = (after.Kept, after.LastLineNumber);
+            row.Hold(row.Balance().After(account, lines));
         }
 
+        return _context.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>Writes what one of the accounts is from now on, with whatever else the context was given to write.</summary>
+    public Task Becomes(AccountId account, AccountBalance balance, CancellationToken cancellationToken)
+    {
+        _rows[account].Hold(balance);
         return _context.SaveChangesAsync(cancellationToken);
     }
 }

@@ -15,6 +15,14 @@ public static class StoreWords
 
     public static NumberSeries NumberSeriesOf(string word) => Value(AllSeries, word);
 
+    public static string Of(AccountState state) => state.Word();
+
+    public static string Of(FreezeBlocks blocks) => blocks.Word();
+
+    public static AccountState AccountStateOf(string word) => AccountStates.TryOf(word, out var state) ? state : throw IsNone(word, nameof(AccountState));
+
+    public static FreezeBlocks FreezeBlocksOf(string word) => FreezeBlocksWords.TryOf(word, out var blocks) ? blocks : throw IsNone(word, nameof(FreezeBlocks));
+
     private static string Word<T>((T Value, string Word)[] words, T value)
         where T : struct, Enum => words.Single(pair => EqualityComparer<T>.Default.Equals(pair.Value, value)).Word;
 

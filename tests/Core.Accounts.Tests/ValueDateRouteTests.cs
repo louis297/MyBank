@@ -171,6 +171,4 @@ public sealed class ValueDateRouteTests : OperatorRouteFixture
         ["amount"] = new JsonObject { ["amount"] = "1.00", ["currency"] = "NZD" },
         ["valueDate"] = valueDate,
     };
-
-    private static string NewOperatorReference() => $"OP-{Guid.NewGuid():N}";
 }

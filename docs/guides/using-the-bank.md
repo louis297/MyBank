@@ -12,6 +12,7 @@ related:
   - docs/features/cl2-customers-and-accounts.md
   - docs/features/cl3-the-gl-and-the-posting-engine.md
   - docs/features/cl4-back-dated-postings-and-the-balance-on-any-date.md
+  - docs/features/cl5-holds-account-freezes-and-account-states.md
   - docs/features/cl7-postings-to-an-account.md
 ---
 
@@ -268,7 +269,7 @@ core $books/accounts/99-0001-0500007-000
 
 Each opening is answered `opened`, with the number. The same request again is answered `alreadyOpened` with the same number, on any later day, and opens nothing: so a request whose answer was lost is sent again as it was. The same request id with anything else in the request is answered `409`, `requestIdReused`. An account that cannot be opened is `refused`, and the answer says why: `unknownCustomer`, `unknownGlAccount`, `noSubledger` or `wrongCurrency`. A refusal uses up neither the request id nor a number.
 
-Nothing of a customer or of an account changes, and neither is ever removed: one that was opened wrongly goes with a reset. The numbers of two accounts that were opened one after the other may leave a gap, since not every serial gives an account number. While the business date is closing, a new opening is answered `503`, and the repeat of an earlier one is answered as before.
+Nothing of a customer changes, and of an account only what an operator restrains it by, below. Neither is ever removed: a customer that was opened wrongly goes with a reset, and an account can be closed. The numbers of two accounts that were opened one after the other may leave a gap, since not every serial gives an account number. While the business date is closing, a new opening is answered `503`, and the repeat of an earlier one is answered as before.
 
 ## Money on the accounts of the new core
 
@@ -294,7 +295,7 @@ core $books/accounts/99-0001-0500007-000
 core $books/accounts/99-0001-0500007-000/lines/0
 ```
 
-A credit, a debit and a transfer are answered as a GL posting is: `posted`, then `alreadyPosted` for the same request again, and `referenceUsed` for the same reference with other content. One that cannot be is `refused`, and moves nothing. Its `reasonKind` says who refuses. `business` is the bank: `unknownAccount`, `sameAccount`, `wrongCurrency`, or `insufficientFunds` with the `availableBalance`. `bookkeeping` is the ledger, as with a GL posting.
+A credit, a debit and a transfer are answered as a GL posting is: `posted`, then `alreadyPosted` for the same request again, and `referenceUsed` for the same reference with other content. One that cannot be is `refused`, and moves nothing. Its `reasonKind` says who refuses. `business` is the bank: `unknownAccount`, `sameAccount`, `wrongCurrency`, `insufficientFunds` with the `availableBalance`, or one of the three that say what an operator restrained the account by, below. `bookkeeping` is the ledger, as with a GL posting.
 
 Each posting that names an account gives it one line, with the next line number. A line never changes. The read gives 100 lines at most: when the last of them is below `lastLineNumber`, ask again after that line number.
 
@@ -320,3 +321,42 @@ The second request has the credit in it, and the third has not: it was booked af
 The balance of the account moves at once. A back-dated debit is checked against what is available now, and not against what the account held on that day, so a balance on a past day may be below zero. The value date is not after the business date (`valueDateAfterBusinessDate`), and not before the day on which the account was opened (`valueDateBeforeOpening`). A GL posting goes back to the first business date (`valueDateBeforeFirstBusinessDate`). The same reference with another value date, or with none, is `referenceUsed`. A reversal takes no value date: it counts from the day of the posting that it reverses.
 
 The balance of a GL account is by booking date alone, so a back-dated posting changes none at an earlier close.
+
+## Holds, account freezes and the state of an account
+
+An operator restrains an account of the new core in three ways, and none of them moves money. Each says why, in a `reason` that is kept and that nothing decides by. With `core` and `books` as above, and money on the account:
+
+```sh
+# 1. Place a hold: it sets an amount aside, which no debit takes until the hold is released.
+core $books/holds -d '{"requestId": "hold-1", "accountNumber": "99-0001-0500007-000", "amount": {"amount": "120.00", "currency": "NZD"}, "reason": "Cheque 000117 under inquiry"}'
+
+# 2. Read the holds of the account that are in place.
+core $books/accounts/99-0001-0500007-000/holds
+
+# 3. Release the hold, by the holdId in the answer of the first request.
+core $books/released-holds -d '{"holdId": "1", "reason": "Inquiry closed, cheque paid"}'
+
+# 4. Freeze the account: blocks is debits or allActivity.
+core $books/account-freezes -d '{"requestId": "freeze-1", "accountNumber": "99-0001-0500007-000", "blocks": "debits", "reason": "Order of the District Court"}'
+
+# 5. Lift the account freeze, by the accountFreezeId in the answer of the fourth request.
+core $books/lifted-account-freezes -d '{"accountFreezeId": "1", "reason": "Order discharged"}'
+
+# 6. Make the account dormant, and then open again.
+core $books/account-state-changes -d '{"requestId": "state-1", "accountNumber": "99-0001-0500007-000", "accountState": "dormant", "reason": "No activity for two years"}'
+core $books/account-state-changes -d '{"requestId": "state-2", "accountNumber": "99-0001-0500007-000", "accountState": "open", "reason": "The customer came back"}'
+
+# 7. Close the account, once it is empty. This is for good.
+core $books/account-state-changes -d '{"requestId": "state-3", "accountNumber": "99-0001-0500007-000", "accountState": "closed", "reason": "Closed at the request of the customer"}'
+```
+
+The read of an account shows what it is: its `accountState`, its `balance`, its `amountOnHold`, its `availableBalance`, which is the balance less the amount on hold, and an `accountFreeze` while one is in place.
+
+- **A hold** is not of more than the available balance (`insufficientFunds`). It has no end date, and is released in whole.
+- **An account freeze** for `debits` stops what takes money from the account, and one for `allActivity` stops credits too: `accountFrozen`. An account has one at most (`alreadyFrozen`).
+- **A dormant account** takes credits, and no debit and no hold (`accountDormant`). Nothing makes an account dormant by itself, and no credit makes it open again.
+- **A closed account** takes nothing more (`accountClosed`), and is still read, with its lines. An account is closed when its balance is zero (`balanceNotZero`), nothing is on hold (`holdsInPlace`) and it is not frozen (`accountFrozen`).
+
+A posting that is refused for one of these can be sent again under the same reference once the account is free, and is then posted. A reversal goes through on an account that is frozen, dormant or has money on hold, and may take its balance below what is on hold. It does not on a closed account.
+
+A hold, an account freeze and a change of state are harmless to repeat by the `requestId`, as an opening is: `alreadyPlaced` or `alreadyChanged`. A release and a lifting are harmless by what they ask for: `alreadyReleased` and `alreadyLifted`. While the business date is closing, a new request is answered `503`.
