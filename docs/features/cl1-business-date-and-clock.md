@@ -448,7 +448,7 @@ GET /operator/core/business-date
 | `firstBusinessDate`, `setBy`, `setDateTime` | The first business date record: the date, who set it, and when, as ADR 0006 point 54 writes an instant. |
 | `openedDateTime`, `closingSinceDateTime` | The system times of the business date's rows. The second is left out while the date is open. |
 | `takingBusiness` | `true` or `false`. |
-| `notTakingBusinessReason` | `noBusinessDate`, `closing` or `due`. Left out when `takingBusiness` is `true`. |
+| `notTakingBusinessReason` | `closing` or `due`. Left out when `takingBusiness` is `true`, and when `state` is `none`, which says why. |
 | `due`, `dueDateTime`, `daysBehind` | On the real calendar only: whether the business date is due, the instant at which it is or was due, and the number of days by which it is behind the calendar date. |
 
 **Asking for a close.**
