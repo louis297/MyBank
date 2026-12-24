@@ -3,7 +3,7 @@ title: "CL7: Postings to an account"
 status: accepted
 language: en
 created: 2026-12-24
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - docs/README.md
   - docs/glossary.md
@@ -25,6 +25,7 @@ related:
   - docs/features/cl1-business-date-and-clock.md
   - docs/features/cl3-the-gl-and-the-posting-engine.md
   - docs/features/cl2-customers-and-accounts.md
+  - docs/features/cl4-back-dated-postings-and-the-balance-on-any-date.md
 ---
 
 # CL7: Postings to an account
@@ -184,7 +185,7 @@ The words of CL1, CL3 and CL2 hold here: the business date, taking the business 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
 | R23 | **The fixture.** `Testing` gives a test an account that holds money: it opens an account in the currency of the money (CL2 R18), opens an asset of that currency with no subledger (CL3 R27), unless the test gives one, and credits the account from it by the use case of R13, as the module login, under the name `test-fixture` and under a posting reference of the fixture's own (CL3 R27). No fixture writes a balance row, or a line that names an account, past the use cases. Two kinds of test write a balance row themselves, each into a fresh database: the tests of what the database refuses (R3), and the test of the check of R24, which writes what the use cases never would. This adds to CL2 R18 and CL3 R27. | ADR 0002 points 27 to 29; ADR 0001 point 46; CL roadmap, principle 2; CL2 R18; CL3 R27 | Tests |
-| R24 | **The check of the subledger.** `Testing` holds a second check, written once, which a test runs on a database after its own assertions, beside the check of the ledger (CL3 R28) and the check of the history (CL1 R31). It reads the tables itself, as the module login, in one `SNAPSHOT` transaction, and not through the code that it checks. It fails, with a message that names the account or the GL account, when: an account has no balance row; a line names an account that no account has the id of, or is against another GL account than the one that the account stands under; the line numbers of an account do not run from 1 with no gap; the last line number of a balance row is not the number of the lines that name its account; a kept balance is not the credits less the debits of those lines; or, for a GL account that has a subledger, the sum of the kept balances of the accounts that stand under it is not the balance of the GL account from its posting lines. The last is the comparison of the subledger with the GL (ADR 0008 point 40): its two figures were written by two projects into two tables. Every test that posts runs both checks, in every test project of the new core, and on the shared test database they read what every test of the run has written. The one exception is a test of the engine that gives a line an account of its own making (CL3 R18 and R27): it runs on a fresh database, and runs the check of the ledger alone. With this check the whole of ADR 0008 point 50 is built. This adds to CL3 R28 and CL1 R31. | ADR 0008 points 40 and 50; ADR 0002 point 40; CL roadmap, principles 8 and 9; CL3 R28 | Tests |
+| R24 | **The check of the subledger.** `Testing` holds a second check, written once, which a test runs on a database after its own assertions, beside the check of the ledger (CL3 R28) and the check of the history (CL1 R31). It reads the tables itself, as the module login, in one `SNAPSHOT` transaction, and not through the code that it checks. It fails, with a message that names the account or the GL account, when: an account has no balance row; a line names an account that no account has the id of, or is against another GL account than the one that the account stands under; a line names an account whose opening date is after the value date of the line's posting ([CL4](cl4-back-dated-postings-and-the-balance-on-any-date.md) R16); the line numbers of an account do not run from 1 with no gap; the last line number of a balance row is not the number of the lines that name its account; a kept balance is not the credits less the debits of those lines; or, for a GL account that has a subledger, the sum of the kept balances of the accounts that stand under it is not the balance of the GL account from its posting lines. The last is the comparison of the subledger with the GL (ADR 0008 point 40): its two figures were written by two projects into two tables. Every test that posts runs both checks, in every test project of the new core, and on the shared test database they read what every test of the run has written. The one exception is a test of the engine that gives a line an account of its own making (CL3 R18 and R27): it runs on a fresh database, and runs the check of the ledger alone. With this check the whole of ADR 0008 point 50 is built. This adds to CL3 R28 and CL1 R31. | ADR 0008 points 40 and 50; ADR 0002 point 40; CL roadmap, principles 8 and 9; CL3 R28 | Tests |
 
 ### The local run and the documents
 

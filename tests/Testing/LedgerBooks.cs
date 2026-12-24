@@ -5,7 +5,7 @@ using Microsoft.Data.SqlClient;
 namespace MyBank.Testing;
 
 /// <summary>
-/// The check of the ledger (CL3 R28, ADR 0008 point 50), written once. A test that posts runs it on its database after its own
+/// The check of the ledger (CL3 R28, CL4 R16, ADR 0008 point 50), written once. A test that posts runs it on its database after its own
 /// assertions, and with it the check of the history (<see cref="BusinessDateHistory"/>) and that of the subledger
 /// (<see cref="SubledgerBooks"/>).
 /// </summary>
@@ -14,7 +14,7 @@ public static class LedgerBooks
     /// <summary>
     /// What is wrong with the postings, each as one line that names a posting, or nothing. Each posting has two lines or more, at the
     /// places from 1 with no gap, and balances for each currency; each line is as its GL account is; each posting was booked on a
-    /// business date of the core, and counts from no later date; and each reversal has the kind, the value date and the lines of the
+    /// business date of the core, and counts from no later date and from none before the first business date; and each reversal has the kind, the value date and the lines of the
     /// posting it names, with the sides exchanged, and names no reversal.
     /// </summary>
     /// <remarks>It reads the tables itself, in one SNAPSHOT transaction, and not through the ledger, whose code it checks.</remarks>
@@ -80,6 +80,12 @@ public static class LedgerBooks
         if (posting.ValueDate > posting.BookingDate)
         {
             yield return $"its value date {Text(posting.ValueDate)} is after its booking date {Text(posting.BookingDate)}.";
+        }
+
+        // The history begins with the first business date, to which the check of the history holds it.
+        if (dates.Count > 0 && posting.ValueDate < dates.Min)
+        {
+            yield return $"its value date {Text(posting.ValueDate)} is before the first business date {Text(dates.Min)}.";
         }
 
         if (dates.Count > 0 && posting.BookingDate > dates.Max)
