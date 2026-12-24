@@ -108,6 +108,9 @@ The terms every document, commit and identifier in this repository uses. One row
 | Account freeze | A restriction on one account that blocks debits, or all activity. | The freeze window of a cutover. |
 | Dormant account | An account with no customer activity for the period its product sets. | A closed account. |
 | Closed account | An account that accepts no more postings. | Deleted. Its history stays. |
+| Account state | Where an account of the new core is in its life: `open`, `dormant` or `closed`. An account is opened `open`. An operator makes it dormant and open again, and closes it. Closed is for good. It is kept beside the row of the account, on its balance row, with a record for each change. | The state of a business date. Not an account freeze, which is placed on an account and lifted, whatever its state. Not something that a posting changes. |
+| Amount on hold | The sum of the money of an account's holds that are in place. The available balance is the balance less it. `Core.Accounts` keeps it on the account's balance row, and moves it when a hold is placed and when one is released. | A balance: no money has moved, and no posting line says it. Not the money of one hold. |
+| Stated reason | The text for a person that says why an operator placed or released a hold, placed or lifted an account freeze, or changed the state of an account: 1 to 140 characters, kept as it was given. Nothing decides by it. | The reason of a refusal, which is a word from a list. Not a narrative, which is of a posting. |
 
 ## Ledger
 
