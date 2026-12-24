@@ -47,12 +47,13 @@ public abstract record AccountPostingOutcome
 }
 
 /// <summary>
-/// The use cases that post to accounts (CL7 R13), and with the reversal the only way to post to one. Each is one module transaction, in
+/// The use cases that post to accounts (CL7 R13, CL4 R8), and with the reversal the only way to post to one. Each is one module transaction, in
 /// which the posting is written and the balance of each account that it names is moved.
 /// </summary>
 /// <remarks>
 /// A request under the reference of a posting is answered from that posting, whatever the state of the business date, whatever the account
-/// holds by now, and whatever has become of the account.
+/// holds by now, and whatever has become of the account. A value date that a caller gives is the date from which the posting counts, for
+/// every account that it names. With none it counts from the business date.
 /// </remarks>
 public sealed class AccountPostings(
     ModuleTransactions transactions, BusinessDateTaking taking, PostingEngine engine, PostingReading postings, ILogger<AccountPostings> logger)
@@ -107,8 +108,14 @@ public sealed class AccountPostings(
         if (outcome is AccountPostingOutcome.Posted posted)
         {
             logger.LogInformation(
-                "Posted {PostingId}, {PostingReference}: a {AccountPosting} on {AccountNumbers}, booked on {BookingDate}, which {AskedBy} asked for.",
-                posted.PostingId.Value, reference.Value, posting.Word, string.Join(" and ", posting.Accounts), posted.BookingDate, askedBy.Name);
+                "Posted {PostingId}, {PostingReference}: a {AccountPosting} on {AccountNumbers}, booked on {BookingDate} with the value date {ValueDate}, which {AskedBy} asked for.",
+                posted.PostingId.Value,
+                reference.Value,
+                posting.Word,
+                string.Join(" and ", posting.Accounts),
+                posted.BookingDate,
+                posted.ValueDate,
+                askedBy.Name);
         }
 
         AccountPostingLog.Refusal(logger, posting.Word, reference, outcome);
@@ -146,7 +153,7 @@ public sealed class AccountPostings(
         }
 
         var lines = posting.Lines(found);
-        var answer = await engine.Post(transaction, new PostingAsked(reference, PostingKind.Movement, ValueDate: null, askedBy, narrative, lines), cancellationToken);
+        var answer = await engine.Post(transaction, new PostingAsked(reference, PostingKind.Movement, posting.ValueDate, askedBy, narrative, lines), cancellationToken);
         if (answer is PostingOutcome.Posted)
         {
             await balances.Move(lines, cancellationToken);

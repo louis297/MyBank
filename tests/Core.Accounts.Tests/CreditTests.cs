@@ -238,7 +238,7 @@ public sealed class CreditTests : AccountPostingFixture
         Assert.That(types, Has.None.AnyOf(
             typeof(DateOnly), typeof(DateTime), typeof(DateTimeOffset), typeof(PostingKind), typeof(AccountId), typeof(LineNumber), typeof(PostingLine)));
         Assert.That(
-            given.Where(parameter => parameter.ParameterType == typeof(BusinessDate)).Select(parameter => (parameter.Member.Name, parameter.Name)),
+            given.Where(parameter => parameter.ParameterType == typeof(BusinessDate?)).Select(parameter => (parameter.Member.Name, parameter.Name)),
             Is.EquivalentTo(useCases.Select(method => (method.Name, "valueDate"))));
     }
 }

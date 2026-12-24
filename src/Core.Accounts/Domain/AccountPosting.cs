@@ -61,7 +61,7 @@ public sealed record AccountPosting
     }
 
     /// <summary>
-    /// The first reason of the bank's business to refuse it (R14), or null when there is none. It says nothing of the other side, which
+    /// The first reason of the bank's business to refuse it (CL7 R14, CL4 R9), or null when there is none. It says nothing of the other side, which
     /// is the ledger's to judge.
     /// </summary>
     /// <param name="found">Those of the accounts that are there, by their numbers.</param>
@@ -81,6 +81,11 @@ public sealed record AccountPosting
         if (Accounts.Select(number => found[number].Account).FirstOrDefault(account => account.Currency != Amount.Currency) is { } inAnother)
         {
             return new AccountPostingRefusal.WrongCurrency(inAnother.Number, inAnother.Currency);
+        }
+
+        if (Accounts.Select(number => found[number].Account).FirstOrDefault(account => ValueDate < account.OpenedOn) is { } notOpen)
+        {
+            return new AccountPostingRefusal.ValueDateBeforeOpening(notOpen.Number, notOpen.OpenedOn);
         }
 
         return From is not null && found[From].Balance is var balance && !balance.Covers(Amount) ? new AccountPostingRefusal.InsufficientFunds(balance.Available) : null;
