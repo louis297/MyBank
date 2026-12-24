@@ -196,9 +196,9 @@ public sealed class PostingRouteTests : OperatorRouteFixture
     }
 
     [Test]
-    public void The_table_of_Core_Accounts_holds_eleven_routes()
+    public void The_table_of_Core_Accounts_holds_seventeen_routes()
     {
-        Assert.That(OperatorRoutes.Table, Has.Count.EqualTo(11));
+        Assert.That(OperatorRoutes.Table, Has.Count.EqualTo(17));
         Assert.That(
             OperatorRoutes.Table.Select(route => $"{route.Method} {route.Path}"),
             Is.SupersetOf(new[]
@@ -210,6 +210,12 @@ public sealed class PostingRouteTests : OperatorRouteFixture
                 $"GET {Accounts}/{{accountNumber}}/lines/{{afterLineNumber}}",
                 $"GET {Accounts}/{{accountNumber}}/balances/{{valueDate}}",
                 $"GET {Accounts}/{{accountNumber}}/balances/{{valueDate}}/closed-business-dates/{{businessDate}}",
+                "POST /operator/core/holds",
+                "POST /operator/core/released-holds",
+                $"GET {Accounts}/{{accountNumber}}/holds",
+                "POST /operator/core/account-freezes",
+                "POST /operator/core/lifted-account-freezes",
+                "POST /operator/core/account-state-changes",
             }));
     }
 
@@ -331,8 +337,6 @@ public sealed class PostingRouteTests : OperatorRouteFixture
 
     private static string Undo(string reference, string posting, string? narrative = null) =>
         $$"""{ "postingReference": "{{reference}}", "reversesPostingId": "{{posting}}"{{(narrative is null ? string.Empty : $", \"narrative\": \"{narrative}\"")}} }""";
-
-    private static string NewOperatorReference() => $"OP-{Guid.NewGuid():N}";
 
     private static PostingReference ReferenceOf(JsonObject body) => PostingReference.Of(body["postingReference"]!.GetValue<string>());
 
