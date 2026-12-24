@@ -5,7 +5,7 @@ using MyBank.Testing.Tests.Support;
 namespace MyBank.Testing.Tests;
 
 /// <summary>
-/// CL3 R28: the check finds each way in which the books are not whole. The tests write the postings themselves, as the owner login,
+/// CL3 R28 and CL4 R16: the check finds each way in which the books are not whole. The tests write the postings themselves, as the owner login,
 /// into a database of their own: the engine would write none of the wrong ones.
 /// </summary>
 public sealed class LedgerBooksTests
@@ -41,6 +41,7 @@ public sealed class LedgerBooksTests
         yield return Case("A posting with a place left out", "A", "1, 3", "A 01 01: 1 cash debit 100, 3 capital credit 100");
         yield return Case("A posting that was booked before the first business date", "A", "2027-02-28", $"A 28 28: {Two}");
         yield return Case("A posting that was booked after the business date", "A", "2027-03-03", $"A 03 03: {Two}");
+        yield return Case("A posting that counts from before the first business date", "A", "its value date 2027-02-28 is before the first business date 2027-03-01", $"A 01 28: {Two}");
         yield return Case("A reversal of a reversal", "C", "is a reversal", $"A 01 01: {Two}", $"B>A 01 01: {TwoBack}", $"C>B 01 01: {Two}");
         yield return Case("A reversal with a side that is not exchanged", "B", "sides exchanged",
             "A 01 01: 1 cash debit 100, 2 capital credit 100, 3 cash debit 7, 4 cash credit 7", "B>A 01 01: 1 cash credit 100, 2 capital debit 100, 3 cash debit 7, 4 cash credit 7");

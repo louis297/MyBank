@@ -12,7 +12,7 @@ using MyBank.Testing.Tests.Support;
 namespace MyBank.Testing.Tests;
 
 /// <summary>
-/// CL7 R24: the check finds each way in which the subledger is not whole. The tests write the postings and move the balance rows
+/// CL7 R24 and CL4 R16: the check finds each way in which the subledger is not whole. The tests write the postings and move the balance rows
 /// themselves, as the owner login, into a database of their own: the use cases would write none of the wrong ones.
 /// </summary>
 public sealed class SubledgerBooksTests
@@ -105,6 +105,23 @@ public sealed class SubledgerBooksTests
         Assert.That(await LedgerBooks.Problems(database), Is.Empty, "the check of the ledger sees nothing of it");
     }
 
+    [TestCase("2027-03-01", "the account {0}: its line 1 counts from 2027-03-01, and it was opened on 2027-03-02.")]
+    [TestCase("2027-03-02")]
+    public async Task A_line_that_counts_from_a_day_before_its_account_was_opened_is_found(string valueDate, params string[] expected)
+    {
+        await using var database = await OfTwoCurrencies();
+        await database.MoveTheBusinessDateOn(1);
+        var (cash, deposits) = (await database.OpenGlAccount(GlAccountType.Asset, Nzd), await database.OpenGlAccount(GlAccountType.Liability, Nzd, hasSubledger: true));
+        var account = (await database.OpenAccount(Nzd, under: deposits)).Value;
+        var names = new Dictionary<string, string> { ["cash"] = cash.Value, ["deposits"] = deposits.Value, ["first"] = account };
+
+        await Write(database, names, "P-1", Paid, bookingDate: "2027-03-02", valueDate);
+        await Sql.Scalar(database.Owner, "UPDATE core.AccountBalance SET KeptBalance = 100, LastLineNumber = 1");
+
+        Assert.That(await SubledgerBooks.Problems(database), Is.EqualTo(expected.Select(line => line.Replace("{0}", account, StringComparison.Ordinal))));
+        Assert.That(await LedgerBooks.Problems(database), Is.Empty, "the check of the ledger sees nothing of it");
+    }
+
     [Test]
     public async Task What_the_use_cases_leave_is_whole()
     {
@@ -156,14 +173,15 @@ public sealed class SubledgerBooksTests
     private static Task<TestDatabase> OfTwoCurrencies() =>
         TestRun.FreshDatabase(first: new FirstBusinessDate(BusinessDate.Of(2027, 3, 1), CalendarMode.FastForward), currencies: [Nzd, Usd]);
 
-    private static async Task Write(TestDatabase database, Dictionary<string, string> names, string reference, string posting)
+    private static async Task Write(
+        TestDatabase database, Dictionary<string, string> names, string reference, string posting, string bookingDate = "2027-03-01", string valueDate = "2027-03-01")
     {
         var (head, body) = (posting.Split(": ")[0].Split(' '), posting.Split(": ")[1]);
         var debitFirst = body.Contains(" > ", StringComparison.Ordinal);
         await Sql.Scalar(
             database.Owner,
             "INSERT INTO core.Posting (PostingReference, PostingKind, BookingDate, ValueDate, RecordedAt, AskedBy, Narrative, ReversesPostingId) " +
-            $"VALUES (N'{reference}', N'movement', '2027-03-01', '2027-03-01', '2027-03-01T02:00:00+00:00', N'test', NULL, {(head.Length > 1 ? Id($"P-{head[1]}") : "NULL")})");
+            $"VALUES (N'{reference}', N'movement', '{bookingDate}', '{valueDate}', '2027-03-01T02:00:00+00:00', N'test', NULL, {(head.Length > 1 ? Id($"P-{head[1]}") : "NULL")})");
         foreach (var (place, line) in body.Split(debitFirst ? " > " : " < ").Select((line, at) => (at + 1, line.Split(' '))))
         {
             var account = line.Length == 1 ? "NULL" : names.TryGetValue(line[1], out var number) ? $"(SELECT AccountId FROM core.Account WHERE AccountNumber = N'{number}')" : line[1];
