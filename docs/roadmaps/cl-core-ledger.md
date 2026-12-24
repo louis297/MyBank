@@ -280,7 +280,7 @@ CL1 to CL6 keep the numbers and the subjects that the ADRs name them by. CL7 is 
 | 23 | **A hold.** Suggestion: placed and released by an operator, each in whole, with a reason. A hold that is placed and the release of it are two records, each written once. A hold has no end date in CL. A hold above the available balance is refused. Nothing of the payments module places one (ADR 0005 point 48). | Open. The CL5 spec decides. |
 | 24 | **Which date the trial balance is by.** Suggestion: by booking date. The trial balance of a business date is the books as they stood when that date closed, so it never changes afterwards, whatever is back-dated later. A trial balance of the open business date is the books as they stand. A trial balance by value date is not built. | Open. The CL6 spec decides. |
 | 25 | **When the books do not agree.** A trial balance that does not balance, or a subledger that differs from its GL account, means a defect in the core. Suggestion: CL6 builds both as reads that an operator asks for, with a health check that is degraded and an alert, as for a stopped feed (CH2 R46 and R47), and no close is held up in CL. PE3 decides whether EOD runs them as a step and stops on a difference. | Open. The CL6 spec decides. |
-| 26 | **The cost of the tests.** A test that closes a business date asks for a fresh database (ADR 0003 point 40), and CL has many. Suggestion: measure with CL1. If a full run grows past a minute or two, the template database of ADR 0002, "What is left open", is built as work of its own, outside the items. | Open. Decided when CL1 has landed. |
+| 26 | **The cost of the tests.** A test that closes a business date asks for a fresh database (ADR 0003 point 40), and CL has many. Suggestion: measure with CL1. If a full run grows past a minute or two, the template database of ADR 0002, "What is left open", is built as work of its own, outside the items. | Open. Measured on 2026-12-24, on a developer's machine, with `dotnet test` at the root and one test server: 304 to 310 seconds before the tests of CL1's ledger, and 291 seconds with all of CL1, for 3,367 tests. So a full run was past a minute or two before CL opened, and CL1 made it no longer. Whether the template database is built now is for the user to decide. |
 | 27 | **Trust-style accounts and RWT** ([README.md](README.md), section 7, question 5). Not CL's. An account of CL pays no interest, so nothing in CL books an interest entry or a tax entry on any account. | Stays open for PE. |
 
 ## 8. Order and tracking
@@ -300,7 +300,7 @@ A spec is written when the item before it is close to landed. The CL1 spec was w
 
 | Item | Spec | State |
 |---|---|---|
-| CL1 Business date and clock | [cl1-business-date-and-clock.md](../features/cl1-business-date-and-clock.md), `accepted` | Spec accepted |
+| CL1 Business date and clock | [cl1-business-date-and-clock.md](../features/cl1-business-date-and-clock.md), `accepted` | Landed |
 | CL3 The GL and the posting engine | None yet | Not started |
 | CL2 Customers and accounts | None yet | Not started |
 | CL7 Postings to an account | None yet | Not started |
