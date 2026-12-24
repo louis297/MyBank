@@ -234,7 +234,7 @@ public sealed class BooksRouteTests : PostingFixture
     [Test]
     public async Task A_posting_with_a_line_that_names_an_account_is_read_and_is_not_reversed_here()
     {
-        await InFastForward("NZD");
+        await InFastForwardWithMadeUpAccounts();
         await Start();
         var (cash, deposits) = (await Cash(), await Deposits());
         var posted = await Posted(Asked(Debit(cash, 100m), CreditOf(deposits, 100m, 7001, 1)));

@@ -117,7 +117,7 @@ public sealed class ReversalTests : PostingFixture
     [Test]
     public async Task A_posting_with_a_line_that_names_an_account_is_not_reversed_here()
     {
-        await InFastForward("NZD");
+        await InFastForwardWithMadeUpAccounts();
         var first = await Posted(Asked(Debit(await Cash(), 100m), CreditOf(await Deposits(), 100m, 7001, 1)));
         var asked = Reversal(first.PostingId);
 

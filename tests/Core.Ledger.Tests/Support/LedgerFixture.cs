@@ -36,7 +36,13 @@ public abstract class LedgerFixture
 
     protected ListLogger<FirstBusinessDateSetting> StepLog { get; } = new();
 
-    /// <summary>After each test the history is whole (CL1 R31), and so are the books (CL3 R28).</summary>
+    /// <summary>
+    /// Whether the test gives lines accounts of its own making, which nobody opened (CL3 R18). It runs on a fresh database then, and runs
+    /// the check of the ledger without that of the subledger (CL7 R24).
+    /// </summary>
+    private bool _makesUpAccounts;
+
+    /// <summary>After each test the history is whole (CL1 R31), and so are the books (CL3 R28) and the subledger (CL7 R24).</summary>
     [TearDown]
     public async Task TheHistoryAndTheBooksAreWhole()
     {
@@ -46,6 +52,10 @@ public abstract class LedgerFixture
             await using var database = _database;
             Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
             Assert.That(await LedgerBooks.Problems(database), Is.Empty);
+            if (!_makesUpAccounts)
+            {
+                Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
+            }
         }
     }
 
@@ -55,6 +65,13 @@ public abstract class LedgerFixture
     /// <summary>Makes the test's database, a core in fast-forward.</summary>
     /// <param name="currencies">The codes of its ledger currencies.</param>
     protected async Task InFastForward(params string[] currencies) => _database = await Started(CalendarMode.FastForward, currencies);
+
+    /// <summary>Makes the test's database, a core in fast-forward that keeps its books in NZD, for a test that gives lines accounts of its own making.</summary>
+    protected async Task InFastForwardWithMadeUpAccounts()
+    {
+        await InFastForward("NZD");
+        _makesUpAccounts = true;
+    }
 
     /// <summary>Makes the test's database, a core on the real calendar.</summary>
     /// <param name="currencies">The codes of its ledger currencies.</param>

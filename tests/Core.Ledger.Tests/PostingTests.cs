@@ -250,7 +250,7 @@ public sealed class PostingTests : PostingFixture
     [Test]
     public async Task A_line_that_names_an_account_is_written_with_the_account_and_the_line_number_that_it_is_given()
     {
-        await InFastForward("NZD");
+        await InFastForwardWithMadeUpAccounts();
         var (cash, deposits) = (await Cash(), await Deposits());
 
         var posted = await Posted(Asked(Debit(cash, 100m), CreditOf(deposits, 100m, 7001, 1)));

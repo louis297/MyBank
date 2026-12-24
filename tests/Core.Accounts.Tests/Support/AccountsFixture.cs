@@ -54,7 +54,7 @@ public abstract class AccountsFixture
     /// <summary>The account number rule of the test: New Zealand's as the hosts compose it, unless the test has another.</summary>
     protected IAccountNumberRule Rule { get; set; } = NewZealandAccountNumberRule.OfTheNewCore;
 
-    /// <summary>After each test the history is whole (CL1 R31), and so are the books (CL3 R28).</summary>
+    /// <summary>After each test the history is whole (CL1 R31), and so are the books (CL3 R28) and the subledger (CL7 R24).</summary>
     [TearDown]
     public async Task TheHistoryAndTheBooksAreWhole()
     {
@@ -63,6 +63,7 @@ public abstract class AccountsFixture
             await using var database = _database;
             Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
             Assert.That(await LedgerBooks.Problems(database), Is.Empty);
+            Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
         }
     }
 

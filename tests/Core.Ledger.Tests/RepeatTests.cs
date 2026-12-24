@@ -122,7 +122,7 @@ public sealed class RepeatTests : PostingFixture
     [Test]
     public async Task A_line_number_is_no_content_and_an_account_is()
     {
-        await InFastForward("NZD");
+        await InFastForwardWithMadeUpAccounts();
         var (cash, deposits) = (await Cash(), await Deposits());
         var asked = Asked(Debit(cash, 100m), CreditOf(deposits, 100m, 7001, 1));
         var posted = await Posted(asked);
