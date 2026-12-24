@@ -4,7 +4,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Tests;
 
-/// <summary>CL7 R10, R12 and R14, and CL4 R9 and R12: the domain code of an account posting, with no database.</summary>
+/// <summary>CL7 R10, R12 and R14, CL4 R9 and R12, and CL5 R7: the domain code of an account posting, with no database.</summary>
 public sealed class AccountPostingRulesTests
 {
     private static readonly Currency Nzd = Currency.FromCode("NZD");
@@ -173,6 +173,54 @@ public sealed class AccountPostingRulesTests
     }
 
     [Test]
+    public void A_frozen_account_is_a_reason_when_its_freeze_stands_in_the_way_of_the_money()
+    {
+        var transfer = AccountPosting.Transfer(First.Number, Second.Number, NzdOf(10m));
+        var credit = AccountPosting.Credit(First.Number, NzdOf(10m), Cash);
+        var debit = AccountPosting.Debit(First.Number, NzdOf(10m), Cash);
+        var (whole, noDebits, nothing) = (Balance(100m), Frozen(100m, 7, FreezeBlocks.Debits), Frozen(100m, 8, FreezeBlocks.AllActivity));
+
+        Assert.That(transfer.ReasonToRefuse(Found((First, noDebits), (Second, whole))), Is.EqualTo(Because(First, 7, FreezeBlocks.Debits)));
+        Assert.That(transfer.ReasonToRefuse(Found((First, whole), (Second, noDebits))), Is.Null, "money comes into an account that is frozen for debits");
+        Assert.That(transfer.ReasonToRefuse(Found((First, nothing), (Second, whole))), Is.EqualTo(Because(First, 8, FreezeBlocks.AllActivity)));
+        Assert.That(transfer.ReasonToRefuse(Found((First, whole), (Second, nothing))), Is.EqualTo(Because(Second, 8, FreezeBlocks.AllActivity)));
+        Assert.That(transfer.ReasonToRefuse(Found((First, noDebits), (Second, nothing))), Is.EqualTo(Because(First, 7, FreezeBlocks.Debits)));
+        Assert.That(credit.ReasonToRefuse(Found((First, noDebits))), Is.Null);
+        Assert.That(credit.ReasonToRefuse(Found((First, nothing))), Is.EqualTo(Because(First, 8, FreezeBlocks.AllActivity)));
+        Assert.That(debit.ReasonToRefuse(Found((First, noDebits))), Is.EqualTo(Because(First, 7, FreezeBlocks.Debits)));
+        Assert.That(debit.ReasonToRefuse(Found((First, nothing))), Is.EqualTo(Because(First, 8, FreezeBlocks.AllActivity)));
+    }
+
+    [Test]
+    public void A_frozen_account_is_a_reason_after_the_value_date_and_before_the_money()
+    {
+        var debit = AccountPosting.Debit(First.Number, NzdOf(10m), Cash);
+        var spent = Found((First, Frozen(0m, 7, FreezeBlocks.Debits)));
+
+        Assert.That(debit.ReasonToRefuse(spent), Is.EqualTo(Because(First, 7, FreezeBlocks.Debits)));
+        Assert.That(
+            (debit with { ValueDate = First.OpenedOn.AddDays(-1) }).ReasonToRefuse(spent),
+            Is.EqualTo(new AccountPostingRefusal.ValueDateBeforeOpening(First.Number, First.OpenedOn)));
+        Assert.That(AccountPosting.Debit(First.Number, Money.Of(10m, Usd), Cash).ReasonToRefuse(spent), Is.EqualTo(new AccountPostingRefusal.WrongCurrency(First.Number, Nzd)));
+    }
+
+    [TestCase("70.01", false)]
+    [TestCase("70.00", true)]
+    public void A_transfer_is_checked_against_what_is_not_on_hold(string amount, bool isTaken)
+    {
+        Assert.That(Money.TryRead(amount, Nzd, out var money), Is.True);
+
+        var reason = AccountPosting.Transfer(First.Number, Second.Number, money!).ReasonToRefuse(Found((First, Balance(100m).WithHold(NzdOf(30m))), (Second, Balance(0m))));
+
+        Assert.That(reason, isTaken ? Is.Null : Is.EqualTo(new AccountPostingRefusal.InsufficientFunds(NzdOf(70m))));
+    }
+
+    private static AccountBalance Frozen(decimal kept, long freeze, FreezeBlocks blocks) => Balance(kept).WithFreeze(new AccountFreezeInPlace(AccountFreezeId.Of(freeze), blocks));
+
+    private static AccountPostingRefusal Because(PostingAccount account, long freeze, FreezeBlocks blocks) =>
+        new AccountPostingRefusal.AccountFrozen(account.Number, AccountFreezeId.Of(freeze), blocks);
+
+    [Test]
     public void A_credit_that_counts_from_the_opening_date_or_from_the_business_date_is_not_refused()
     {
         var credit = AccountPosting.Credit(First.Number, NzdOf(1m), Cash);
@@ -201,6 +249,7 @@ public sealed class AccountPostingRulesTests
         yield return new TestCaseData(new AccountPostingRefusal.SameAccount(), "sameAccount");
         yield return new TestCaseData(new AccountPostingRefusal.WrongCurrency(First.Number, Nzd), "wrongCurrency");
         yield return new TestCaseData(new AccountPostingRefusal.ValueDateBeforeOpening(First.Number, First.OpenedOn), "valueDateBeforeOpening");
+        yield return new TestCaseData(new AccountPostingRefusal.AccountFrozen(First.Number, AccountFreezeId.Of(1), FreezeBlocks.Debits), "accountFrozen");
         yield return new TestCaseData(new AccountPostingRefusal.InsufficientFunds(NzdOf(1m)), "insufficientFunds");
     }
 

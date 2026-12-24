@@ -322,6 +322,8 @@ public sealed class HoldPlacingTests : RestraintFixture
     /// <summary>What a use case works out itself is not for a caller to give.</summary>
     [TestCase(typeof(HoldPlacing))]
     [TestCase(typeof(HoldReleasing), typeof(HoldId))]
+    [TestCase(typeof(AccountFreezePlacing))]
+    [TestCase(typeof(AccountFreezeLifting), typeof(AccountFreezeId))]
     public void No_use_case_that_restrains_an_account_is_given_a_date_or_an_id_that_it_makes(Type useCase, params Type[] ids)
     {
         var given = useCase.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).SelectMany(method => method.GetParameters()).ToList();

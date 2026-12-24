@@ -57,6 +57,16 @@ public sealed record AccountBalance
         return this with { OnHold = NotBelowZero(OnHold - money) };
     }
 
+    /// <summary>With an account freeze in place (CL5 R14).</summary>
+    public AccountBalance WithFreeze(AccountFreezeInPlace freeze)
+    {
+        ArgumentNullException.ThrowIfNull(freeze);
+        throw new NotImplementedException();
+    }
+
+    /// <summary>With its account freeze lifted (CL5 R15).</summary>
+    public AccountBalance WithoutFreeze() => throw new NotImplementedException();
+
     /// <summary>The balance on a value date (CL4 R12): the credits less the debits of the lines that count by then. It may be below zero.</summary>
     public static Money OnAValueDate(AccountSums sums)
     {

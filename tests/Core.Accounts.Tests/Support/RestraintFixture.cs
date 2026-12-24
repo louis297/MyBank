@@ -19,6 +19,10 @@ public abstract class RestraintFixture : AccountPostingFixture
 
     protected ListLogger<HoldReleasing> ReleasingLog { get; } = new();
 
+    protected ListLogger<AccountFreezePlacing> FreezingLog { get; } = new();
+
+    protected ListLogger<AccountFreezeLifting> LiftingLog { get; } = new();
+
     /// <summary>Places a hold, as <c>local</c>, under a new request id unless one is given.</summary>
     protected Task<PlaceHoldOutcome> PlaceHold(
         AccountNumber account, Money money, RequestId? request = null, string reason = "Test hold", string askedBy = "local", TimeSpan? lockTimeout = null, TimeProvider? time = null) =>
@@ -42,6 +46,34 @@ public abstract class RestraintFixture : AccountPostingFixture
 
     protected static PlaceHoldOutcome NoHold(RestraintRefusal reason) => new PlaceHoldOutcome.Refused(reason);
 
+    /// <summary>Places an account freeze, as <c>local</c>, under a new request id unless one is given.</summary>
+    protected Task<PlaceAccountFreezeOutcome> PlaceFreeze(
+        AccountNumber account,
+        FreezeBlocks blocks = FreezeBlocks.Debits,
+        RequestId? request = null,
+        string reason = "Test freeze",
+        string askedBy = "local",
+        TimeSpan? lockTimeout = null) =>
+        new AccountFreezePlacing(Transactions(lockTimeout), Taking, Clock, FreezingLog).Place(
+            request ?? NewRequest(), account, blocks, StatedReason.Of(reason), AskedBy.Of(askedBy), CancellationToken.None);
+
+    /// <summary>Holds that an account freeze was placed, and gives its account freeze id.</summary>
+    protected static async Task<AccountFreezeId> Placed(Task<PlaceAccountFreezeOutcome> asked)
+    {
+        var outcome = await asked;
+        Assert.That(outcome, Is.InstanceOf<PlaceAccountFreezeOutcome.Placed>());
+        return ((PlaceAccountFreezeOutcome.Placed)outcome).Id;
+    }
+
+    protected static PlaceAccountFreezeOutcome NoFreeze(RestraintRefusal reason) => new PlaceAccountFreezeOutcome.Refused(reason);
+
+    /// <summary>Lifts an account freeze, as <c>local</c>.</summary>
+    protected Task<LiftAccountFreezeOutcome> LiftFreeze(AccountFreezeId freeze, string reason = "Test lifting", string askedBy = "local", TimeSpan? lockTimeout = null) =>
+        new AccountFreezeLifting(Transactions(lockTimeout), Taking, Clock, LiftingLog).Lift(freeze, StatedReason.Of(reason), AskedBy.Of(askedBy), CancellationToken.None);
+
+    /// <summary>Holds that an account freeze was lifted.</summary>
+    protected static async Task Lifted(Task<LiftAccountFreezeOutcome> asked) => Assert.That(await asked, Is.EqualTo(new LiftAccountFreezeOutcome.Lifted()));
+
     /// <summary>The account id of an account, as its rows have it.</summary>
     protected async Task<long> Key(AccountNumber account) => (await IdOf(account)).Value;
 
@@ -58,6 +90,21 @@ public abstract class RestraintFixture : AccountPostingFixture
     {
         await using var context = Context();
         return await context.HoldReleases.AsNoTracking().SingleOrDefaultAsync(row => row.HoldId == hold.Value);
+    }
+
+    /// <summary>The rows of the account freezes of an account, in the order of their ids.</summary>
+    protected async Task<IReadOnlyList<AccountFreezeRecord>> Freezes(AccountNumber account)
+    {
+        var id = await Key(account);
+        await using var context = Context();
+        return await context.AccountFreezes.AsNoTracking().Where(row => row.AccountId == id).OrderBy(row => row.AccountFreezeId).ToListAsync();
+    }
+
+    /// <summary>The row of the lifting of an account freeze, or null when it has none.</summary>
+    protected async Task<AccountFreezeLiftRecord?> LiftingOf(AccountFreezeId freeze)
+    {
+        await using var context = Context();
+        return await context.AccountFreezeLifts.AsNoTracking().SingleOrDefaultAsync(row => row.AccountFreezeId == freeze.Value);
     }
 
     /// <summary>What the read of an account gives of its money: its balance, its amount on hold and its available balance.</summary>
