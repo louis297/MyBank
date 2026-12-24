@@ -35,7 +35,10 @@ public sealed class TestDatabases(TestServer server) : IAsyncDisposable
     }
 
     /// <summary>A database of the test's own, dropped when the test lets it go.</summary>
-    public Task<TestDatabase> Fresh(bool empty = false) => Make(empty, release: Drop);
+    /// <param name="empty">Whether no script is applied to it.</param>
+    /// <param name="first">The first business date that the ledger is to have, or none (CL1 R30).</param>
+    public Task<TestDatabase> Fresh(bool empty = false, FirstBusinessDate? first = null) =>
+        first is null ? Make(empty, release: Drop) : throw new NotImplementedException();
 
     /// <summary>Drops every database this run made that still exists.</summary>
     public async ValueTask DisposeAsync()
