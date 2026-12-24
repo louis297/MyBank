@@ -3,7 +3,7 @@ title: "SK2: Schema applicator and the test database"
 status: accepted
 language: en
 created: 2026-12-18
-updated: 2026-12-22
+updated: 2026-12-24
 related:
   - docs/README.md
   - docs/glossary.md
@@ -124,8 +124,8 @@ Words used below.
 | R23 | A test project's run has one **test server**. When the environment variable `MYBANK_TEST_SQLSERVER` holds a connection string, that is the server, and `Testing` starts nothing. When the variable is not set or is empty, `Testing` starts one SQL Server container for the run with Testcontainers: the image that `database/sqlserver-image` names, an administrator's password made at random for that run, and `MSSQL_MEMORY_LIMIT_MB` set to `4096`. Either way `Testing` waits until the server answers, for at most 120 seconds. | ADR 0002 points 3, 25 and 26 | Tests |
 | R24 | `database/sqlserver-image` is one line of text: `mcr.microsoft.com/mssql/server:2022-latest`. It is the only place where the image is named. `Testing`, the scripts of R28 and R29, and the AppHost (SK3 R16) read it. | ADR 0002 point 3 | Tests; review |
 | R25 | On a test server the passwords of the four logins are worked out from the administrator's password, by a fixed calculation that gives a password SQL Server's policy accepts. Every run on one server therefore uses the same four, and none is stored anywhere. A connection string that `Testing` hands out is the administrator's with the user, the password and the database replaced, and every other setting kept. | ADR 0002 points 9, 26 and 29 | Tests |
-| R26 | `Testing` hands out **test databases**. Each is named `MyBankTest_` and a random suffix, is provisioned, and has the carried set applied. A run has one shared test database, made when it is first asked for and the same every time after. A test may ask for a fresh one, which is dropped as soon as the test lets it go. A fresh one may be asked for empty: provisioned, with no script applied. For a test database `Testing` gives a connection string for each module login and one for the owner login. Tests connect as the module logins; the owner's is for fixtures and for running the applicator. | ADR 0002 points 25, 28 and 29 | Tests |
-| R27 | When a run ends, `Testing` drops every database it made that still exists, and removes a container it started. The test project ends the run from a fixture of its own that runs once, after its last test. `Testing` also gives fixtures the administrator's connection string, for a test that has to make and drop names of its own. | ADR 0002 point 30 | Tests |
+| R26 | `Testing` hands out **test databases**. Each is named `MyBankTest_` and a random suffix, is provisioned, and has the carried set applied. A run has one shared test database, made when it is first asked for and the same every time after. A test may ask for a fresh one, which is dropped as soon as the test lets it go. A fresh one may be asked for empty: provisioned, with no script applied. Every other test database of a run, the shared one too, is a copy of one **template database**: when the first is asked for, `Testing` provisions a database, applies the carried set to it, backs it up once to the server's data folder under its own name with `.bak` after it, and drops it; each test database is then restored from that backup under its own name, and given back to the owner login. A copy differs from a database that was provisioned and applied to in nothing that provisioning or applying looks at. For a test database `Testing` gives a connection string for each module login and one for the owner login. Tests connect as the module logins; the owner's is for fixtures and for running the applicator. | ADR 0002 points 25, 28 and 29 | Tests |
+| R27 | When a run ends, `Testing` drops every database it made that still exists, deletes the backup of its template, and removes a container it started. The test project ends the run from a fixture of its own that runs once, after its last test. `Testing` also gives fixtures the administrator's connection string, for a test that has to make and drop names of its own. | ADR 0002 point 30 | Tests |
 
 ### The test server and CI
 
@@ -133,7 +133,7 @@ Words used below.
 |---|---|---|---|
 | R28 | `tests/test-server/start.sh` gives a developer's machine a test server that stays up between runs. It makes the container `mybank-test-sqlserver` if there is none: the image of R24, an administrator's password made at random when the container is made, `MSSQL_MEMORY_LIMIT_MB` set to `4096`, the port published on `127.0.0.1` only, at `14330` or at the value of `MYBANK_TEST_SQLSERVER_PORT`, and a restart policy that brings it back after a reboot. If the container exists, the script starts it when it is stopped and changes nothing else. It writes the server's connection string, and nothing else, to standard output: the value for `MYBANK_TEST_SQLSERVER`. `tests/test-server/remove.sh` removes the container and every database in it. | ADR 0002 point 26; SK roadmap, section 7 row 11 | By hand; CI's runs (R30) |
 | R29 | When `MYBANK_TEST_SQLSERVER_TMPFS` is `1` as the container is made, `start.sh` builds and runs an image of its own in place of the pinned one: the pinned image with a small library, `tests/test-server/tmpfs/nodirect.c`, loaded before every other, that takes the `O_DIRECT` flag off each call that opens a file and changes nothing else. All of the server's files are then on a tmpfs of at most 8 GB. The library is written in this repository. Microsoft does not support this. It holds test data only, and it is never used in CI or for a database that is kept. | ADR 0002 point 26; SK roadmap, section 7 row 11 | By hand |
-| R30 | In CI the job `build-and-test` starts one test server before it runs the tests, by running `start.sh`, and puts what the script writes into `MYBANK_TEST_SQLSERVER` for the steps that follow, masked in the job's log. It never sets `MYBANK_TEST_SQLSERVER_TMPFS`. This adds a step to SK1 R11 and changes nothing else in it. | ADR 0002 point 26; SK roadmap, section 5 | The workflow's own runs |
+| R30 | In CI the job of each group of tests (SK1 R11) starts one test server before it runs them, by running `start.sh`, and puts what the script writes into `MYBANK_TEST_SQLSERVER` for the steps that follow, masked in the job's log. It never sets `MYBANK_TEST_SQLSERVER_TMPFS`. This adds a step to SK1 R11 and changes nothing else in it. | ADR 0002 point 26; SK roadmap, section 5 | The workflow's own runs |
 
 ### Script tests
 
@@ -318,7 +318,9 @@ The tests call the command's entry point in process, with arguments, an environm
 - A fresh test database asked for empty has no journal table and no module schema.
 - A connection as each module login to a test database works, and the server reports that login as the one connected. `CREATE TABLE` is refused on it.
 - Two test databases on one server share the four logins: the second is made without creating one.
-- When a run is ended, every database it made is gone from the server. A database that a test had already dropped is not an error.
+- The shared test database and two fresh ones, asked for at the same time, are copies of one template: their journals say that each script was applied at the same instant.
+- A fresh test database has the settings and the owner of R8. Provisioning it again and applying the carried set again both give back an empty report.
+- When a run is ended, every database it made is gone from the server, and so is the backup of its template. A database that a test had already dropped is not an error.
 
 ### R31 to R38 Script tests
 
