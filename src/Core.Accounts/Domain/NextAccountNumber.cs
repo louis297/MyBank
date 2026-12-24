@@ -6,6 +6,18 @@ namespace MyBank.Core.Accounts.Domain;
 public sealed record NextAccountNumber(AccountNumber Number, int Taken)
 {
     /// <summary>The first account number that the rule gives from the count on, or null when it has no serial left.</summary>
-    public static NextAccountNumber? From(IAccountNumberRule rule, int count) =>
-        throw new NotImplementedException();
+    public static NextAccountNumber? From(IAccountNumberRule rule, int count)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+        for (var place = count; ; place++)
+        {
+            switch (rule.Issue(place))
+            {
+                case IssuedAccountNumber.Issued issued:
+                    return new NextAccountNumber(issued.Number, place + 1);
+                case IssuedAccountNumber.NoSerialLeft:
+                    return null;
+            }
+        }
+    }
 }

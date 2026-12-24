@@ -16,8 +16,13 @@ public sealed record AccountNumber
     public string Value { get; }
 
     /// <summary>The number of the text, or false when the text is none.</summary>
-    public static bool TryOf(string? text, [NotNullWhen(true)] out AccountNumber? number) =>
-        throw new NotImplementedException();
+    public static bool TryOf(string? text, [NotNullWhen(true)] out AccountNumber? number)
+    {
+        number = text is { Length: >= 1 and <= Longest } && text.All(letter => char.IsAsciiLetterUpper(letter) || char.IsAsciiDigit(letter) || letter == '-')
+            ? new AccountNumber(text)
+            : null;
+        return number is not null;
+    }
 
     /// <summary>The number of the text. Throws when it is none.</summary>
     public static AccountNumber Of(string text) =>
