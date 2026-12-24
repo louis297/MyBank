@@ -24,12 +24,17 @@ public sealed class PostingEngine(BusinessDateTaking taking, TimeProvider time)
         ArgumentNullException.ThrowIfNull(transaction);
         ArgumentNullException.ThrowIfNull(asked);
         var taken = await taking.Take(transaction, cancellationToken);
+        await using var context = transaction.LedgerContext();
+        if (await context.Postings.AnyAsync(row => row.PostingReference == asked.Reference.Value, cancellationToken))
+        {
+            throw new NotImplementedException("A posting holds the reference.");
+        }
+
         if (taken is not TakeBusinessDateOutcome.Taken { Date: var businessDate })
         {
             return NotTakingBusiness(taken);
         }
 
-        await using var context = transaction.LedgerContext();
         var chart = await ChartOf(asked.Lines, context, cancellationToken);
         if (Bookkeeping.ReasonToRefuse(asked.Lines, chart.ToDictionary(pair => pair.Key, pair => pair.Value.Content())) is { } reason)
         {

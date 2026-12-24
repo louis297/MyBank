@@ -50,6 +50,12 @@ public abstract class PostingFixture : LedgerFixture
         return (PostingOutcome.Posted)outcome;
     }
 
+    /// <summary>What a repeat of the posting is told.</summary>
+    protected static PostingOutcome.AlreadyPosted Again(PostingOutcome.Posted posted) => new(posted.PostingId, posted.BookingDate, posted.ValueDate);
+
+    /// <summary>What other content under the reference of the posting is told.</summary>
+    protected static PostingOutcome Used(PostingOutcome.Posted posted) => new PostingOutcome.Refused(new RefusalReason.ReferenceUsed(posted.PostingId));
+
     protected static T Done<T>(UseCaseOutcome<T> run)
     {
         Assert.That(run, Is.InstanceOf<UseCaseOutcome<T>.Done>());

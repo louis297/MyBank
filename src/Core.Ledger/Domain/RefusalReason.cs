@@ -3,7 +3,7 @@ using MyBank.Primitives;
 namespace MyBank.Core.Ledger.Domain;
 
 /// <summary>
-/// Why the ledger refuses a posting (ADR 0008 point 47, CL3 R14): a reason of bookkeeping, with what was found. None is about a
+/// Why the ledger refuses a posting (ADR 0008 point 47, CL3 R14 and R15): a reason of bookkeeping, with what was found. None is about a
 /// customer. A refusal writes nothing, so it uses no posting reference up.
 /// </summary>
 public abstract record RefusalReason
@@ -35,4 +35,7 @@ public abstract record RefusalReason
 
     /// <summary>The line at the place names no account, and accounts stand under its GL account.</summary>
     public sealed record MissingAccount(int Place) : RefusalReason("missingAccount");
+
+    /// <summary>The posting reference holds a posting with other content (R15), which is given.</summary>
+    public sealed record ReferenceUsed(PostingId PostingId) : RefusalReason("referenceUsed");
 }

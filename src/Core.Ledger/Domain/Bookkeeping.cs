@@ -2,7 +2,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Ledger.Domain;
 
-/// <summary>The rules of bookkeeping that a posting is held to (ADR 0008 points 1 to 7, CL3 R14).</summary>
+/// <summary>The rules of bookkeeping that a posting is held to (ADR 0008 points 1 to 7 and 17, CL3 R14 and R15).</summary>
 public static class Bookkeeping
 {
     private const int FewestLines = 2;
@@ -38,6 +38,13 @@ public static class Bookkeeping
             ? new RefusalReason.Unbalanced(currencies)
             : lines.Select((line, at) => Against(chart.GetValueOrDefault(line.GlAccount), line, at + 1)).FirstOrDefault(reason => reason is not null);
     }
+
+    /// <summary>
+    /// Whether what is asked for has the lines of a posting (R15): at each place the same GL account, side, money, and account or none. A
+    /// line number is no content.
+    /// </summary>
+    public static bool IsSameContent(IReadOnlyList<PostingLine> asked, IReadOnlyList<PostingLine> posted) =>
+        throw new NotImplementedException();
 
     private static RefusalReason? Against(GlAccountContent? account, PostingLine line, int place) => account switch
     {

@@ -18,6 +18,12 @@ public abstract record PostingOutcome
     /// <param name="LineCount">How many lines it has.</param>
     public sealed record Posted(PostingId PostingId, BusinessDate BookingDate, BusinessDate ValueDate, PostingKind Kind, int LineCount) : PostingOutcome;
 
+    /// <summary>
+    /// The posting reference holds a posting with the content that was asked for: the request is a repeat, and is told what the first
+    /// was (R15). Nothing is written.
+    /// </summary>
+    public sealed record AlreadyPosted(PostingId PostingId, BusinessDate BookingDate, BusinessDate ValueDate) : PostingOutcome;
+
     /// <summary>The core is not taking business. Nothing is written, and the use case gives its own caller "try again later".</summary>
     public sealed record NotTakingBusiness(NotTakingBusinessReason Reason) : PostingOutcome;
 
