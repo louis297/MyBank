@@ -12,6 +12,7 @@ related:
   - docs/features/cl1-business-date-and-clock.md
   - docs/features/cl3-the-gl-and-the-posting-engine.md
   - docs/features/cl4-back-dated-postings-and-the-balance-on-any-date.md
+  - docs/features/cl5-holds-account-freezes-and-account-states.md
 ---
 
 # Run the bank locally
@@ -84,6 +85,8 @@ After a `--reset` the new core has no customer and no account, and no start of t
 An account is opened with a balance of zero. It gets money by a credit from the settlement account of its currency, `1010-NZD` or `1010-USD`, and money leaves it by a debit against the same. Those requests, a transfer between two accounts and the reversal of a posting are in [using-the-bank.md](using-the-bank.md) too. A local bank that was started before accounts had a balance needs no reset: the next start gives each of its accounts a balance of zero.
 
 A posting can count from a day that has passed, when the bank has such a day. A local bank in fast-forward gets a past by closing business dates: open the accounts, close three dates, and there are three earlier days to post into. An account has no day before the one on which it was opened, so one that is opened after the closes cannot be posted to on those days.
+
+An operator can restrain an account of a local bank by a hold on some of its money, by an account freeze, and by its state, which is open, dormant or closed. The requests are in [using-the-bank.md](using-the-bank.md) as well. No close of a business date ends any of them: a hold is in place until it is released, and a freeze until it is lifted. A closed account is not opened again, so open another one to go on, or reset the bank. A local bank that was started before accounts could be restrained needs no reset: from the next start each of its accounts is open, with nothing on hold and no freeze.
 
 ## Intake
 
