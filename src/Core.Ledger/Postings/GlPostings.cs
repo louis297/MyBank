@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Store;
 using MyBank.Platform;
+using MyBank.Primitives;
 
 namespace MyBank.Core.Ledger.Postings;
 
@@ -26,8 +27,19 @@ public abstract record GlPostingOutcome
 public sealed class GlPostings(ModuleTransactions transactions, PostingEngine engine, ILogger<GlPostings> logger)
 {
     /// <summary>Makes a GL posting, whose kind is a movement.</summary>
+    /// <param name="reference">The posting reference.</param>
+    /// <param name="lines">Its lines, none of which names an account.</param>
+    /// <param name="valueDate">The date from which it counts, or none: the business date (CL4 R6).</param>
+    /// <param name="narrative">A text for a person, or none.</param>
+    /// <param name="askedBy">Who asks.</param>
+    /// <param name="cancellationToken">Ends the use case.</param>
     public async Task<GlPostingOutcome> Post(
-        PostingReference reference, IReadOnlyList<PostingLine> lines, Narrative? narrative, AskedBy askedBy, CancellationToken cancellationToken)
+        PostingReference reference,
+        IReadOnlyList<PostingLine> lines,
+        BusinessDate? valueDate,
+        Narrative? narrative,
+        AskedBy askedBy,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(reference);
         ArgumentNullException.ThrowIfNull(lines);

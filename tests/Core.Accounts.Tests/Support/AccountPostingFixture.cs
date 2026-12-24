@@ -76,10 +76,10 @@ public abstract class AccountPostingFixture : AccountsFixture
             reference ?? NewReference(), posting, narrative is null ? null : Narrative.Of(narrative), AskedBy.Of("local"), CancellationToken.None);
 
     /// <summary>Makes a GL posting of the test's own, from one GL account to another.</summary>
-    protected async Task<Posting> GlPosting(GlAccountNumber from, GlAccountNumber to, Money amount)
+    protected async Task<Posting> GlPosting(GlAccountNumber from, GlAccountNumber to, Money amount, BusinessDate? valueDate = null)
     {
         var outcome = await new GlPostings(Transactions(), new PostingEngine(Taking, Clock), NullLogger<GlPostings>.Instance).Post(
-            NewReference(), [PostingLine.Of(to, Side.Debit, amount), PostingLine.Of(from, Side.Credit, amount)], null, AskedBy.Of("local"), CancellationToken.None);
+            NewReference(), [PostingLine.Of(to, Side.Debit, amount), PostingLine.Of(from, Side.Credit, amount)], valueDate, null, AskedBy.Of("local"), CancellationToken.None);
         return (await Postings.Read(((PostingOutcome.Posted)((GlPostingOutcome.Answered)outcome).Outcome).PostingId, CancellationToken.None))!;
     }
 

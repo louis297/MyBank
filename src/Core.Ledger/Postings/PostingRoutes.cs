@@ -63,7 +63,7 @@ internal static class PostingRoutes
             lines.Add(line!);
         }
 
-        return Answer(await request.Services.GetRequiredService<GlPostings>().Post(reference!, lines, narrative, AskedBy.Of(request.OperatorName), cancellationToken));
+        return Answer(await request.Services.GetRequiredService<GlPostings>().Post(reference!, lines, valueDate: null, narrative, AskedBy.Of(request.OperatorName), cancellationToken));
     }
 
     private static async Task<OperatorAnswer> ReadPosting(OperatorRequest request, CancellationToken cancellationToken)
