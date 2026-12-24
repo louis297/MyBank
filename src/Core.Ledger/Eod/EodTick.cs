@@ -60,5 +60,113 @@ public sealed class EodTick
     /// <summary>Does the work of one tick.</summary>
     /// <param name="cancellationToken">Ends the tick after the step that is under way.</param>
     /// <param name="stepToken">Cuts off the step that is under way.</param>
-    public Task Run(CancellationToken cancellationToken, CancellationToken stepToken) => throw new NotImplementedException();
+    public async Task Run(CancellationToken cancellationToken, CancellationToken stepToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var picture = await _reading.Picture(stepToken);
+        if (picture.Current?.Calendar is { DaysBehind: > 1 and var days })
+        {
+            _logger.LogWarning("The business date {BusinessDate} is {Days} days behind the calendar date.", picture.Current.Date, days);
+        }
+
+        while (picture.Current is { } current)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await EndDoneRequests(current.Date, stepToken);
+
+            cancellationToken.ThrowIfCancellationRequested();
+            var closed = await IsToClose(current, stepToken) && await Close(current.Date, stepToken);
+            picture = await _reading.Picture(stepToken);
+            if (!closed)
+            {
+                break;
+            }
+        }
+
+        if (picture.Current is { } last)
+        {
+            Record(last, picture.IsTakingBusiness);
+        }
+    }
+
+    /// <summary>
+    /// Whether the business date is to close now. On the real calendar EOD asks nobody, and a request for a date that is not due is
+    /// refused. In fast-forward it closes a date for a request alone.
+    /// </summary>
+    private async Task<bool> IsToClose(CurrentBusinessDate current, CancellationToken cancellationToken)
+    {
+        if (current.State == BusinessDateState.Closing)
+        {
+            // A close that stopped after its start. The close goes on from there.
+            return true;
+        }
+
+        if (current.Calendar is { } position)
+        {
+            if (!position.IsDue)
+            {
+                await RefuseRequest(current.Date, cancellationToken);
+            }
+
+            return position.IsDue;
+        }
+
+        await using var context = _contexts.Create();
+        return await context.CloseRequests.AsNoTracking().AnyAsync(row => row.BusinessDate == current.Date && row.State == CloseRequestState.Requested, cancellationToken);
+    }
+
+    /// <summary>Closes the business date, and says whether this close did.</summary>
+    private async Task<bool> Close(BusinessDate date, CancellationToken cancellationToken)
+    {
+        if (await _closing.Close(date, cancellationToken) is not CloseOutcome.Closed)
+        {
+            return false;
+        }
+
+        _closed.Add(1);
+        return true;
+    }
+
+    /// <summary>A close request is done once its date is before the business date (R21).</summary>
+    private Task EndDoneRequests(BusinessDate businessDate, CancellationToken cancellationToken) =>
+        End(rows => rows.Where(row => row.BusinessDate < businessDate), CloseRequestState.Done, null, cancellationToken);
+
+    /// <summary>A request on the real calendar closes no date that is not due (R21).</summary>
+    private async Task RefuseRequest(BusinessDate businessDate, CancellationToken cancellationToken)
+    {
+        if (await End(rows => rows.Where(row => row.BusinessDate == businessDate), CloseRequestState.Refused, CloseRefusalReason.NotDue, cancellationToken) > 0)
+        {
+            _logger.LogInformation("Refused the request to close the business date {BusinessDate}: {Reason}.", businessDate, StoreWords.Of(CloseRefusalReason.NotDue));
+        }
+    }
+
+    /// <summary>Ends the requests that are still requested among some, and says how many. One that has ended stays as it is (R18).</summary>
+    private async Task<int> End(
+        Func<IQueryable<CloseRequestRecord>, IQueryable<CloseRequestRecord>> some, CloseRequestState state, CloseRefusalReason? reason, CancellationToken cancellationToken)
+    {
+        var now = _time.GetUtcNow();
+        var run = await _contexts.Run(
+            (context, token) => some(context.CloseRequests)
+                .Where(row => row.State == CloseRequestState.Requested)
+                .ExecuteUpdateAsync(set => set.SetProperty(row => row.State, state).SetProperty(row => row.RefusalReason, reason).SetProperty(row => row.EndedAt, now), token),
+            cancellationToken);
+        if (run is UseCaseOutcome<int>.Done { Value: var ended })
+        {
+            return ended;
+        }
+
+        _logger.LogWarning("The close requests are not marked {State} yet: the store did not grant its locks three times.", StoreWords.Of(state));
+        return 0;
+    }
+
+    private void Record(CurrentBusinessDate current, bool isTakingBusiness)
+    {
+        var day = current.Date.ToDateOnly();
+        _businessDate.Record((day.Year * 10_000) + (day.Month * 100) + day.Day, new KeyValuePair<string, object?>("calendarMode", StoreWords.Of(current.First.Mode)));
+        _takingBusiness.Record(isTakingBusiness ? 1 : 0);
+        if (current.Calendar is { } position)
+        {
+            _daysBehind.Record(position.DaysBehind);
+        }
+    }
 }
