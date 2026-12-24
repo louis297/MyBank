@@ -69,7 +69,8 @@ public sealed class PostingReversing(
         await using var context = transaction.AccountsContext();
 
         // Nothing of a posting ever changes, so it is read before the locks on the accounts that its lines name.
-        var lines = await postings.Read(asked.Reverses, cancellationToken) is { } posting ? posting.Lines : [];
+        var posting = await postings.Read(asked.Reverses, cancellationToken);
+        var lines = posting?.Lines ?? [];
         var named = lines.Select(line => line.Account).ToList();
         var ids = named.OfType<AccountId>().Distinct().ToList();
         var balances = await LockedBalances.Take(context, ids, cancellationToken);
@@ -81,6 +82,13 @@ public sealed class PostingReversing(
             if (took is not TakeBusinessDateOutcome.Taken)
             {
                 return new Recorded(new AccountPostingOutcome.TryAgainLater(), []);
+            }
+
+            // The engine reads in the transaction, and would find a posting that was recorded since the read above, with no lock taken and
+            // no line number given for it. So a posting that was not there is unknown to this reversal (CL7 R16).
+            if (posting is null)
+            {
+                return new Recorded(new AccountPostingOutcome.RefusedByTheLedger(new RefusalReason.UnknownPosting()), []);
             }
 
             if (AccountPosting.ReasonToRefuseAReversal(accounts) is { } reason)
