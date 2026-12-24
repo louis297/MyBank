@@ -271,3 +271,32 @@ public sealed class AccountStateChangeRecord
     /// <summary>What was asked for.</summary>
     public AccountStateChangeContent Content() => new(Ledger.Domain.AccountId.Of(AccountId), ToState, StatedReason.Of(Reason));
 }
+
+/// <summary>One row of <c>core.ProofRun</c> (CL6 R9): one making of the two proofs of the books, with what it found. Never changed.</summary>
+public sealed class ProofRunRecord
+{
+    /// <summary>The proof run id, which the database gives. It may have gaps.</summary>
+    public long ProofRunId { get; set; }
+
+    /// <summary>The request id of the request that asked for it.</summary>
+    public required string RequestId { get; set; }
+
+    /// <summary>The business date on which it was made.</summary>
+    public required BusinessDate RunOn { get; set; }
+
+    /// <summary>What it says of the books, which the database keeps to the three counts.</summary>
+    public required ProvedBooks Books { get; set; }
+
+    /// <summary>The number of the currencies of the trial balance that were not balanced.</summary>
+    public required int UnbalancedCurrencies { get; set; }
+
+    /// <summary>The number of the GL accounts of the comparison that did not agree.</summary>
+    public required int DifferingGlAccounts { get; set; }
+
+    /// <summary>The number of all the accounts that differed.</summary>
+    public required int DifferingAccounts { get; set; }
+
+    public required string RunBy { get; set; }
+
+    public required DateTimeOffset RunAt { get; set; }
+}
