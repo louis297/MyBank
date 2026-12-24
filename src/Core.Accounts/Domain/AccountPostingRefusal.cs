@@ -25,8 +25,14 @@ public abstract record AccountPostingRefusal
     /// <summary>The value date is before the opening date of the account, which is given.</summary>
     public sealed record ValueDateBeforeOpening(AccountNumber Account, BusinessDate OpenedOn) : AccountPostingRefusal("valueDateBeforeOpening");
 
+    /// <summary>The account is closed, and takes nothing.</summary>
+    public sealed record AccountClosed(AccountNumber Account) : AccountPostingRefusal("accountClosed");
+
     /// <summary>The account has an account freeze in place, which is given, that stands in the way of the money.</summary>
     public sealed record AccountFrozen(AccountNumber Account, AccountFreezeId Freeze, FreezeBlocks Blocks) : AccountPostingRefusal("accountFrozen");
+
+    /// <summary>The account is dormant, and no money leaves it.</summary>
+    public sealed record AccountDormant(AccountNumber Account) : AccountPostingRefusal("accountDormant");
 
     /// <summary>The money is more than the account that it leaves has available, which is given.</summary>
     public sealed record InsufficientFunds(Money Available) : AccountPostingRefusal("insufficientFunds");

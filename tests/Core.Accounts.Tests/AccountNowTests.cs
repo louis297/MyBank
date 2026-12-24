@@ -52,6 +52,17 @@ public sealed class AccountNowTests
     }
 
     [Test]
+    public void An_account_goes_to_a_state_that_its_own_can_be_left_for_and_to_no_other()
+    {
+        var open = AccountBalance.OfANewAccount(Currency.FromCode("NZD"));
+        var closed = open.InState(AccountState.Dormant).InState(AccountState.Closed);
+
+        Assert.That((open.State, closed.State, closed.Kept, closed.OnHold), Is.EqualTo((AccountState.Open, AccountState.Closed, open.Kept, open.OnHold)));
+        Assert.That(() => open.InState(AccountState.Open), Throws.ArgumentException);
+        Assert.That(() => closed.InState(AccountState.Open), Throws.ArgumentException);
+    }
+
+    [Test]
     public void A_state_can_be_left_for_each_other_one_but_closed_for_none()
     {
         var changes =

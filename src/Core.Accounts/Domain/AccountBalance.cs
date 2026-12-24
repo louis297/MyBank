@@ -67,6 +67,9 @@ public sealed record AccountBalance
     /// <summary>With its account freeze lifted (CL5 R15).</summary>
     public AccountBalance WithoutFreeze() => this with { Freeze = null };
 
+    /// <summary>In another state (CL5 R17). Throws when the state that it is in cannot be left for that one, which is a mistake of the caller.</summary>
+    public AccountBalance InState(AccountState state) => throw new NotImplementedException();
+
     /// <summary>The balance on a value date (CL4 R12): the credits less the debits of the lines that count by then. It may be below zero.</summary>
     public static Money OnAValueDate(AccountSums sums)
     {

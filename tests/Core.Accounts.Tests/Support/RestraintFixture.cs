@@ -5,6 +5,7 @@ using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Accounts.Restraints;
 using MyBank.Core.Accounts.Store;
 using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Postings;
 using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Tests.Support;
@@ -22,6 +23,8 @@ public abstract class RestraintFixture : AccountPostingFixture
     protected ListLogger<AccountFreezePlacing> FreezingLog { get; } = new();
 
     protected ListLogger<AccountFreezeLifting> LiftingLog { get; } = new();
+
+    protected ListLogger<AccountStateChanging> ChangingLog { get; } = new();
 
     /// <summary>Places a hold, as <c>local</c>, under a new request id unless one is given.</summary>
     protected Task<PlaceHoldOutcome> PlaceHold(
@@ -74,6 +77,18 @@ public abstract class RestraintFixture : AccountPostingFixture
     /// <summary>Holds that an account freeze was lifted.</summary>
     protected static async Task Lifted(Task<LiftAccountFreezeOutcome> asked) => Assert.That(await asked, Is.EqualTo(new LiftAccountFreezeOutcome.Lifted()));
 
+    /// <summary>Changes the state of an account, as <c>local</c>, under a new request id unless one is given.</summary>
+    protected Task<ChangeAccountStateOutcome> ChangeState(
+        AccountNumber account, AccountState state, RequestId? request = null, string reason = "Test change", string askedBy = "local", TimeSpan? lockTimeout = null) =>
+        new AccountStateChanging(Transactions(lockTimeout), Taking, Clock, ChangingLog).Change(
+            request ?? NewRequest(), account, state, StatedReason.Of(reason), AskedBy.Of(askedBy), CancellationToken.None);
+
+    /// <summary>Holds that an account went from one state to the other.</summary>
+    protected static async Task Changed(AccountState from, AccountState to, Task<ChangeAccountStateOutcome> asked) =>
+        Assert.That(await asked, Is.EqualTo(new ChangeAccountStateOutcome.Changed(from, to)));
+
+    protected static ChangeAccountStateOutcome NoChange(RestraintRefusal reason) => new ChangeAccountStateOutcome.Refused(reason);
+
     /// <summary>The account id of an account, as its rows have it.</summary>
     protected async Task<long> Key(AccountNumber account) => (await IdOf(account)).Value;
 
@@ -107,6 +122,17 @@ public abstract class RestraintFixture : AccountPostingFixture
         return await context.AccountFreezeLifts.AsNoTracking().SingleOrDefaultAsync(row => row.AccountFreezeId == freeze.Value);
     }
 
+    /// <summary>The rows of the changes of state of an account, in the order of their ids.</summary>
+    protected async Task<IReadOnlyList<AccountStateChangeRecord>> Changes(AccountNumber account)
+    {
+        var id = await Key(account);
+        await using var context = Context();
+        return await context.AccountStateChanges.AsNoTracking().Where(row => row.AccountId == id).OrderBy(row => row.AccountStateChangeId).ToListAsync();
+    }
+
+    /// <summary>The state of an account, as the read of it gives it.</summary>
+    protected async Task<AccountState?> StateOf(AccountNumber account) => (await ReadAccount(account))?.Balance.State;
+
     /// <summary>What the read of an account gives of its money: its balance, its amount on hold and its available balance.</summary>
     protected async Task<(decimal Kept, decimal OnHold, decimal Available)> MoneyOf(AccountNumber account)
     {
@@ -120,6 +146,17 @@ public abstract class RestraintFixture : AccountPostingFixture
         var account = await AccountWith(NzdOf(kept));
         await Placed(PlaceHold(account, NzdOf(onHold)));
         return account;
+    }
+
+    /// <summary>Opens an account in NZD that was credited with 100.00 and debited with it, and closes it.</summary>
+    /// <returns>The account, and the credit.</returns>
+    protected async Task<(AccountNumber Account, Posting Credit)> ClosedAccount(GlAccountNumber cash)
+    {
+        var account = await NewAccount();
+        var credit = await Posted(Credit(account, NzdOf(100m), cash));
+        await Posted(Debit(account, NzdOf(100m), cash));
+        await Changed(AccountState.Open, AccountState.Closed, ChangeState(account, AccountState.Closed));
+        return (account, credit);
     }
 
     /// <summary>Opens an account in NZD that the reversal of a credit left below zero by so much.</summary>

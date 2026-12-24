@@ -204,6 +204,43 @@ public sealed class AccountPostingRulesTests
         Assert.That(AccountPosting.Debit(First.Number, Money.Of(10m, Usd), Cash).ReasonToRefuse(spent), Is.EqualTo(new AccountPostingRefusal.WrongCurrency(First.Number, Nzd)));
     }
 
+    [Test]
+    public void A_closed_account_is_a_reason_after_the_value_date_and_before_a_freeze()
+    {
+        var transfer = AccountPosting.Transfer(First.Number, Second.Number, NzdOf(10m));
+        var closed = Balance(0m).InState(AccountState.Closed);
+
+        Assert.That(
+            (transfer with { ValueDate = BusinessDate.Of(2027, 3, 1) }).ReasonToRefuse(Found((First, closed), (Second, closed))),
+            Is.EqualTo(new AccountPostingRefusal.ValueDateBeforeOpening(First.Number, First.OpenedOn)));
+        Assert.That(transfer.ReasonToRefuse(Found((First, closed), (Second, closed))), Is.EqualTo(new AccountPostingRefusal.AccountClosed(First.Number)));
+        Assert.That(transfer.ReasonToRefuse(Found((First, Balance(100m)), (Second, closed))), Is.EqualTo(new AccountPostingRefusal.AccountClosed(Second.Number)));
+        Assert.That(
+            transfer.ReasonToRefuse(Found((First, Frozen(100m, 7, FreezeBlocks.Debits)), (Second, closed))), Is.EqualTo(new AccountPostingRefusal.AccountClosed(Second.Number)));
+        Assert.That(
+            transfer.ReasonToRefuse(Found((First, Balance(100m).InState(AccountState.Dormant)), (Second, closed))),
+            Is.EqualTo(new AccountPostingRefusal.AccountClosed(Second.Number)));
+        Assert.That(
+            transfer.ReasonToRefuse(Found((First, Frozen(0m, 7, FreezeBlocks.Debits).InState(AccountState.Closed)), (Second, Balance(0m)))),
+            Is.EqualTo(new AccountPostingRefusal.AccountClosed(First.Number)));
+        Assert.That(AccountPosting.Credit(First.Number, NzdOf(1m), Cash).ReasonToRefuse(Found((First, closed))), Is.EqualTo(new AccountPostingRefusal.AccountClosed(First.Number)));
+    }
+
+    [Test]
+    public void A_dormant_account_is_a_reason_when_money_leaves_it_after_a_freeze_and_before_the_money()
+    {
+        var transfer = AccountPosting.Transfer(First.Number, Second.Number, NzdOf(200m));
+        var dormant = Balance(100m).InState(AccountState.Dormant);
+
+        Assert.That(transfer.ReasonToRefuse(Found((First, dormant), (Second, Balance(0m)))), Is.EqualTo(new AccountPostingRefusal.AccountDormant(First.Number)));
+        Assert.That(transfer.ReasonToRefuse(Found((First, Balance(200m)), (Second, dormant))), Is.Null, "money comes into a dormant account");
+        Assert.That(
+            transfer.ReasonToRefuse(Found((First, Frozen(100m, 7, FreezeBlocks.Debits).InState(AccountState.Dormant)), (Second, Balance(0m)))),
+            Is.EqualTo(Because(First, 7, FreezeBlocks.Debits)));
+        Assert.That(AccountPosting.Debit(First.Number, NzdOf(1m), Cash).ReasonToRefuse(Found((First, dormant))), Is.EqualTo(new AccountPostingRefusal.AccountDormant(First.Number)));
+        Assert.That(AccountPosting.Credit(First.Number, NzdOf(1m), Cash).ReasonToRefuse(Found((First, dormant))), Is.Null);
+    }
+
     [TestCase("70.01", false)]
     [TestCase("70.00", true)]
     public void A_transfer_is_checked_against_what_is_not_on_hold(string amount, bool isTaken)
@@ -249,6 +286,8 @@ public sealed class AccountPostingRulesTests
         yield return new TestCaseData(new AccountPostingRefusal.SameAccount(), "sameAccount");
         yield return new TestCaseData(new AccountPostingRefusal.WrongCurrency(First.Number, Nzd), "wrongCurrency");
         yield return new TestCaseData(new AccountPostingRefusal.ValueDateBeforeOpening(First.Number, First.OpenedOn), "valueDateBeforeOpening");
+        yield return new TestCaseData(new AccountPostingRefusal.AccountClosed(First.Number), "accountClosed");
+        yield return new TestCaseData(new AccountPostingRefusal.AccountDormant(First.Number), "accountDormant");
         yield return new TestCaseData(new AccountPostingRefusal.AccountFrozen(First.Number, AccountFreezeId.Of(1), FreezeBlocks.Debits), "accountFrozen");
         yield return new TestCaseData(new AccountPostingRefusal.InsufficientFunds(NzdOf(1m)), "insufficientFunds");
     }
