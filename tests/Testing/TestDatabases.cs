@@ -21,6 +21,9 @@ public sealed class TestDatabases(TestServer server) : IAsyncDisposable
 
     public TestServer Server { get; } = server;
 
+    /// <summary>The file on the server that holds the backup of this run's template database, or null while there is none.</summary>
+    public string? TemplateBackup => null;
+
     /// <summary>The run's shared test database, the same every time it is asked for.</summary>
     public async Task<TestDatabase> Shared()
     {

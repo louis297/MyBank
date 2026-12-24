@@ -134,6 +134,55 @@ public sealed class TestDatabaseTests
     }
 
     [Test]
+    public async Task The_shared_test_database_and_fresh_ones_asked_for_at_the_same_time_are_copies_of_one_template()
+    {
+        await using var databases = new TestDatabases(await TestRun.Server());
+
+        var made = await Task.WhenAll(databases.Shared(), databases.Fresh(), databases.Fresh());
+
+        var applied = new List<string>();
+        foreach (var database in made)
+        {
+            applied.Add((string)(await Sql.Scalar(database.Core, "SELECT STRING_AGG(CONVERT(nvarchar(40), AppliedAt, 127), N' ') WITHIN GROUP (ORDER BY Number) FROM dbo.SchemaJournal"))!);
+        }
+
+        Assert.That(applied[0], Is.Not.Empty);
+        Assert.That(applied.Distinct().Count(), Is.EqualTo(1), string.Join(Environment.NewLine, applied));
+    }
+
+    [Test]
+    public async Task On_a_fresh_test_database_provisioning_and_applying_find_nothing_to_do()
+    {
+        var server = await TestRun.Server();
+        await using var fresh = await TestRun.FreshDatabase();
+
+        // Provisioning refuses a database whose settings or owner are not those of R8.
+        var provisioned = await Provisioning.RunAsync(server.AdministratorConnectionString, fresh.Name, SchemaApplicator.Logins.Real, server.LoginPasswords);
+        var applied = await Applying.RunAsync(fresh.Owner, ScriptSet.Carried, SchemaApplicator.Logins.Real, TimeProvider.System);
+
+        Assert.That(provisioned, Is.Empty);
+        Assert.That(applied, Is.Empty);
+    }
+
+    [Test]
+    public async Task When_a_run_is_ended_the_backup_of_its_template_is_gone_from_the_server()
+    {
+        var server = await TestRun.Server();
+        await using var databases = new TestDatabases(server);
+        await databases.Fresh();
+        var backup = databases.TemplateBackup;
+
+        Assert.That(backup, Is.Not.Null);
+        Assert.That(backup, Does.Match(@"MyBankTest_[0-9a-z]+\.bak$"));
+        var exists = $"SELECT CAST(file_exists AS int) FROM sys.dm_os_file_exists(N'{backup}')";
+        Assert.That(await Sql.Scalar(server.AdministratorConnectionString, exists), Is.EqualTo(1));
+
+        await databases.DisposeAsync();
+
+        Assert.That(await Sql.Scalar(server.AdministratorConnectionString, exists), Is.EqualTo(0));
+    }
+
+    [Test]
     public async Task When_a_run_is_ended_every_database_it_made_is_gone_and_one_already_dropped_is_not_an_error()
     {
         var server = await TestRun.Server();
