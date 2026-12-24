@@ -39,12 +39,55 @@ public sealed class GlAccountBalances(ModuleContexts<LedgerDbContext> contexts, 
 {
     /// <summary>The balance as the books stand: over every line that has been recorded.</summary>
     public Task<GlAccountBalanceAnswer> AsTheBooksStand(GlAccountNumber number, CancellationToken cancellationToken) =>
-        throw new NotImplementedException($"{contexts} {chart} {dates}");
+        Read(number, closed: null, cancellationToken);
 
     /// <summary>
     /// The balance as the books stood at the close of a business date: over the lines of the postings that were booked on or before it.
     /// It is the same whenever it is asked for: no later posting is booked on a date that has closed.
     /// </summary>
     public Task<GlAccountBalanceAnswer> AtTheCloseOf(BusinessDate date, GlAccountNumber number, CancellationToken cancellationToken) =>
-        throw new NotImplementedException($"{contexts} {chart} {dates}");
+        Read(number, date, cancellationToken);
+
+    private async Task<GlAccountBalanceAnswer> Read(GlAccountNumber number, BusinessDate? closed, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(number);
+        if (await chart.Read(number, cancellationToken) is not { } account)
+        {
+            return new GlAccountBalanceAnswer.UnknownGlAccount();
+        }
+
+        if (closed is { } date)
+        {
+            switch (await dates.Read(date, cancellationToken))
+            {
+                case null:
+                    return new GlAccountBalanceAnswer.UnknownBusinessDate();
+                case { State: not BusinessDateState.Closed }:
+                    return new GlAccountBalanceAnswer.NotClosed(date);
+                default:
+                    break;
+            }
+        }
+
+        var sums = await Sums(number, closed, cancellationToken);
+        Money Sum(Side side) => Money.Of(sums.GetValueOrDefault(side), account.Content.Currency);
+        var (debits, credits) = (Sum(Side.Debit), Sum(Side.Credit));
+        return new GlAccountBalanceAnswer.Found(account, debits, credits, Bookkeeping.Balance(account.Content.Type, debits, credits));
+    }
+
+    /// <summary>The sum of the lines of each side that has one, in one statement, so that both are of one moment.</summary>
+    private async Task<Dictionary<Side, decimal>> Sums(GlAccountNumber number, BusinessDate? closed, CancellationToken cancellationToken)
+    {
+        await using var context = contexts.Create();
+        var lines = context.PostingLines.Where(line => context.GlAccounts.Any(account => account.GlAccountId == line.GlAccountId && account.GlAccountNumber == number.Value));
+        if (closed is { } date)
+        {
+            lines = lines.Where(line => context.Postings.Any(posting => posting.PostingId == line.PostingId && posting.BookingDate <= date));
+        }
+
+        return await lines
+            .GroupBy(line => line.Side)
+            .Select(side => new { side.Key, Sum = side.Sum(line => EF.Property<decimal>(line, "_amount")) })
+            .ToDictionaryAsync(side => side.Key, side => side.Sum, cancellationToken);
+    }
 }

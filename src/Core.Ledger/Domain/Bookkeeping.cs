@@ -2,7 +2,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Ledger.Domain;
 
-/// <summary>The rules of bookkeeping that a posting is held to (ADR 0008 points 1 to 7 and 17, CL3 R14 and R15).</summary>
+/// <summary>The rules of bookkeeping (ADR 0008 points 1 to 7 and 17, CL3 R14, R15 and R22).</summary>
 public static class Bookkeeping
 {
     private const int FewestLines = 2;
@@ -48,6 +48,14 @@ public static class Bookkeeping
         ArgumentNullException.ThrowIfNull(asked);
         ArgumentNullException.ThrowIfNull(posted);
         return asked.Select(Content).SequenceEqual(posted.Select(Content));
+    }
+
+    /// <summary>The balance of a GL account (R22): its lines on the side that raises it, less those on the other. It may be below zero.</summary>
+    public static Money Balance(GlAccountType type, Money debits, Money credits)
+    {
+        ArgumentNullException.ThrowIfNull(debits);
+        ArgumentNullException.ThrowIfNull(credits);
+        return type.RaisedBy() == Side.Debit ? debits - credits : credits - debits;
     }
 
     private static RefusalReason? Against(GlAccountContent? account, PostingLine line, int place) => account switch

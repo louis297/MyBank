@@ -36,13 +36,42 @@ public sealed record Posting(
 public sealed class PostingReading(ModuleContexts<LedgerDbContext> contexts)
 {
     /// <summary>The posting with the id, or null when no posting has it.</summary>
-    public Task<Posting?> Read(PostingId id, CancellationToken cancellationToken) =>
-        throw new NotImplementedException($"{contexts}");
+    public Task<Posting?> Read(PostingId id, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        return Read(row => row.PostingId == id.Value, cancellationToken);
+    }
 
     /// <summary>The posting under the reference, or null when no posting holds it.</summary>
-    public Task<Posting?> Read(PostingReference reference, CancellationToken cancellationToken) =>
-        throw new NotImplementedException($"{contexts}");
+    public Task<Posting?> Read(PostingReference reference, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        return Read(row => row.PostingReference == reference.Value, cancellationToken);
+    }
 
-    private Task<Posting?> Read(Expression<Func<PostingRecord, bool>> which, CancellationToken cancellationToken) =>
-        throw new NotImplementedException($"{contexts}");
+    private async Task<Posting?> Read(Expression<Func<PostingRecord, bool>> which, CancellationToken cancellationToken)
+    {
+        await using var context = contexts.Create();
+        if (await context.Postings.AsNoTracking().SingleOrDefaultAsync(which, cancellationToken) is not { } row)
+        {
+            return null;
+        }
+
+        var reversal = await context.Postings.AsNoTracking()
+            .Where(other => other.ReversesPostingId == row.PostingId)
+            .Select(other => (long?)other.PostingId)
+            .SingleOrDefaultAsync(cancellationToken);
+        return new Posting(
+            PostingId.Of(row.PostingId),
+            PostingReference.Of(row.PostingReference),
+            row.PostingKind,
+            row.BookingDate,
+            row.ValueDate,
+            row.RecordedAt,
+            row.AskedBy,
+            row.Narrative is { } narrative ? Narrative.Of(narrative) : null,
+            row.ReversesPostingId is { } reversed ? PostingId.Of(reversed) : null,
+            reversal is { } id ? PostingId.Of(id) : null,
+            await context.LinesOf(row.PostingId, cancellationToken));
+    }
 }
