@@ -87,12 +87,14 @@ public sealed class ModuleContexts<TContext>
         return new UseCaseOutcome<T>.TryAgainLater();
     }
 
-    /// <summary>The numbers of SQL Server's errors after which a use case is run again.</summary>
+    /// <summary>
+    /// Whether a use case is run again after it: SQL Server's errors above, and an application lock that was not granted (CL1 R4).
+    /// </summary>
     public static bool LostALock(Exception error)
     {
         for (var at = error; at is not null; at = at.InnerException)
         {
-            if (at is SqlException { Number: Deadlock or LockNotGranted })
+            if (at is SqlException { Number: Deadlock or LockNotGranted } or LockNotGrantedException)
             {
                 return true;
             }

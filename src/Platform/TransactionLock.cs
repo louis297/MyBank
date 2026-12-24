@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -21,26 +22,49 @@ public enum TransactionLockMode
 /// </summary>
 public static class TransactionLock
 {
+    private const int TimedOut = -1;
+    private const int DeadlockVictim = -3;
+
     /// <summary>
     /// Takes the lock in exclusive mode in the transaction that the context is in, waiting for it at most so long. False when it
     /// was not granted: the transaction goes on, without the lock.
     /// </summary>
-    public static async Task<bool> TryTake(DbContext context, string name, TimeSpan wait, CancellationToken cancellationToken)
-    {
-        var transaction = context.Database.CurrentTransaction ?? throw new InvalidOperationException("A lock that a transaction owns is taken in one.");
-        await using var command = new SqlCommand(
-            "DECLARE @result int; EXEC @result = sp_getapplock @Resource = @name, @LockMode = N'Exclusive', @LockOwner = N'Transaction', @LockTimeout = @wait; SELECT @result;",
-            (SqlConnection)context.Database.GetDbConnection(),
-            (SqlTransaction)transaction.GetDbTransaction());
-        command.Parameters.AddWithValue("@name", name);
-        command.Parameters.AddWithValue("@wait", (int)wait.TotalMilliseconds);
-        return (int)(await command.ExecuteScalarAsync(cancellationToken))! >= 0;
-    }
+    public static async Task<bool> TryTake(DbContext context, string name, TimeSpan wait, CancellationToken cancellationToken) =>
+        await Ask(context, name, TransactionLockMode.Exclusive, wait, cancellationToken) >= 0;
 
     /// <summary>
     /// Takes the lock in the transaction that the context is in, waiting for as long as the lock time-out of its connection. When
     /// it is not granted, the use case ends as one that lost a lock does, and is run again (CL1 R4).
     /// </summary>
-    public static Task Take(DbContext context, string name, TransactionLockMode mode, CancellationToken cancellationToken) =>
-        throw new NotImplementedException();
+    public static async Task Take(DbContext context, string name, TransactionLockMode mode, CancellationToken cancellationToken)
+    {
+        var answer = await Ask(context, name, mode, wait: null, cancellationToken);
+        if (answer is TimedOut or DeadlockVictim)
+        {
+            throw new LockNotGrantedException(name);
+        }
+
+        if (answer < 0)
+        {
+            throw new InvalidOperationException($"sp_getapplock answered {answer} for the lock {name}.");
+        }
+    }
+
+    /// <summary>What sp_getapplock answers: 0 or 1 when the lock is granted, and a number below zero when it is not. It raises no error.</summary>
+    private static async Task<int> Ask(DbContext context, string name, TransactionLockMode mode, TimeSpan? wait, CancellationToken cancellationToken)
+    {
+        var transaction = context.Database.CurrentTransaction ?? throw new InvalidOperationException("A lock that a transaction owns is taken in one.");
+        await using var command = new SqlCommand(
+            "DECLARE @result int, @timeout int = COALESCE(@wait, @@LOCK_TIMEOUT); " +
+            "EXEC @result = sp_getapplock @Resource = @name, @LockMode = @mode, @LockOwner = N'Transaction', @LockTimeout = @timeout; SELECT @result;",
+            (SqlConnection)context.Database.GetDbConnection(),
+            (SqlTransaction)transaction.GetDbTransaction());
+        command.Parameters.AddWithValue("@name", name);
+        command.Parameters.AddWithValue("@mode", mode.ToString());
+        command.Parameters.Add("@wait", SqlDbType.Int).Value = wait is { } given ? (int)given.TotalMilliseconds : DBNull.Value;
+        return (int)(await command.ExecuteScalarAsync(cancellationToken))!;
+    }
 }
+
+/// <summary>A lock was not granted within the lock time-out, or its transaction lost a deadlock while it waited (CL1 R4).</summary>
+public sealed class LockNotGrantedException(string name) : Exception($"The lock {name} was not granted.");
