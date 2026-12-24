@@ -2,20 +2,22 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using MyBank.Core.Ledger.BusinessDates;
+using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Eod;
 using MyBank.Core.Ledger.Health;
+using MyBank.Core.Ledger.Postings;
 using MyBank.Core.Ledger.Store;
 
 namespace MyBank.Core.Ledger;
 
-/// <summary>What a host adds of the ledger (CL1 R27). The host registers the clock.</summary>
+/// <summary>What a host adds of the ledger (CL1 R27, CL3 R26). The host registers the clock.</summary>
 public static class LedgerComposition
 {
     /// <summary>
     /// Adds the ledger's store and the runner of the new core's module transactions, both over the module connection string of the
-    /// new core; the operations of the business date; and the health check core:business-date, after the checks that the host added
-    /// before. The host has checked its settings.
+    /// new core; the operations of the business date; the posting engine; the reads of the chart, of postings and of balances; and the
+    /// health check core:business-date, after the checks that the host added before. The host has checked its settings.
     /// </summary>
     public static IServiceCollection AddLedger(this IServiceCollection services, IConfiguration configuration)
     {
@@ -28,7 +30,11 @@ public static class LedgerComposition
             .AddSingleton<FirstBusinessDateSetting>()
             .AddSingleton<BusinessDateTaking>()
             .AddSingleton<BusinessDateReading>()
-            .AddSingleton<BusinessDateClosing>();
+            .AddSingleton<BusinessDateClosing>()
+            .AddSingleton<PostingEngine>()
+            .AddSingleton<PostingReading>()
+            .AddSingleton<ChartReading>()
+            .AddSingleton<GlAccountBalances>();
         services.AddHealthChecks().Add(new HealthCheckRegistration(
             BusinessDateHealthCheck.Name,
             provider => ActivatorUtilities.CreateInstance<BusinessDateHealthCheck>(provider),
@@ -39,10 +45,14 @@ public static class LedgerComposition
     }
 
     /// <summary>
-    /// Adds what an operator asks of the ledger and no other work does (R19), beside <see cref="AddLedger"/>: what the routes of
-    /// <see cref="OperatorRoutes"/> call in bank-api.
+    /// Adds what an operator asks of the ledger and no other work does (R19; CL3 R7, R9 and R20), beside
+    /// <see cref="AddLedger"/>: what the routes of <see cref="OperatorRoutes"/> call in bank-api.
     /// </summary>
-    public static IServiceCollection AddLedgerOperatorUseCases(this IServiceCollection services) => services.AddSingleton<CloseRequesting>();
+    public static IServiceCollection AddLedgerOperatorUseCases(this IServiceCollection services) => services
+        .AddSingleton<CloseRequesting>()
+        .AddSingleton<CurrencyKeeping>()
+        .AddSingleton<GlAccountOpening>()
+        .AddSingleton<GlPostings>();
 
     /// <summary>Adds EOD (R20), beside <see cref="AddLedger"/>: bank-worker's scheduled work. The host has checked its setting.</summary>
     public static IServiceCollection AddLedgerEod(this IServiceCollection services, IConfiguration configuration)
