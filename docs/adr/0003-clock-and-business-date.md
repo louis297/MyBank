@@ -20,6 +20,7 @@ related:
   - docs/features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md
   - docs/features/cl1-business-date-and-clock.md
   - docs/features/cl4-back-dated-postings-and-the-balance-on-any-date.md
+  - docs/features/cl5-holds-account-freezes-and-account-states.md
 ---
 
 # Clock and business date
@@ -206,3 +207,4 @@ What is left open or is weaker than it looks:
 - **2026-12-24, point 41** ([CL1](../features/cl1-business-date-and-clock.md) R23 and R24). Each host reports the new core's business date by a health check of its own, `core:business-date`, whatever the backend in use. With Fineract behind the bank a host reports two business dates, each under its own name. The gauges of the new core's business date are recorded by `bank-worker` alone.
 - **2026-12-25, point 22** ([CL4](../features/cl4-back-dated-postings-and-the-balance-on-any-date.md) R2 and R3). The rules of a value date are in ADR 0008, and CL4 builds them. A value date is held against the business date that the engine took, in the transaction of the posting and under the business date lock, and not against a date that the caller saw. So no close comes between the look and the write, and no posting is written with a value date after its booking date.
 - **2026-12-25, point 23** ([CL4](../features/cl4-back-dated-postings-and-the-balance-on-any-date.md) R3). Taking the business date gives the first business date with the business date, so a use case that needs both reads the record once, in its own transaction.
+- **2026-12-25, points 23 and 33, as first used by a hold, an account freeze and a change of state** ([CL5](../features/cl5-holds-account-freezes-and-account-states.md) R11, R12, R14, R15 and R17). Each of the five use cases takes the business date though it posts nothing, gives "try again later" when the core is not taking business, and writes the business date that it took on its record. A repeat is answered from the record that exists, whatever the state of the business date.

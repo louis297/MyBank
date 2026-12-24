@@ -1,6 +1,6 @@
 ---
 title: "CL5: Holds, account freezes and account states"
-status: draft
+status: accepted
 language: en
 created: 2026-12-25
 updated: 2026-12-25
@@ -35,7 +35,7 @@ related:
 
 The sixth item of the [CL roadmap](../roadmaps/cl-core-ledger.md) in its order, after CL1, CL3, CL2, CL7 and CL4. It relies on [ADR 0008](../adr/0008-postings-value-dates-and-balances.md) points 17, 25, 36, 37, 42 and 48 to 50 for a repeat that is answered whatever has become of the account, a reversal on a closed account, the kept balance, the lock on an account, the available balance and the two kinds of refusal; on [ADR 0001](../adr/0001-modules-and-hosts.md) points 18 to 21 for the wall between the ledger and `Core.Accounts`; on [ADR 0002](../adr/0002-database-and-schema-management.md) points 13, 17 and 39 to 42 for tables that are written once, what a script may do, the update lock, the order of locks, a read that is one picture and a use case that is run again; on [ADR 0003](../adr/0003-clock-and-business-date.md) points 23 and 33 for a change that takes the business date though it posts nothing; on [ADR 0007](../adr/0007-operator-routes.md) for how an operator route is written; on [CL1](cl1-business-date-and-clock.md) for the business date and the module transaction; on [CL3](cl3-the-gl-and-the-posting-engine.md) for the posting engine and a repeat; on [CL2](cl2-customers-and-accounts.md) for accounts and a request id; on [CL7](cl7-postings-to-an-account.md) for account postings, the balance row, the lock on an account, a picture and the reasons of the bank's business; and on [CL4](cl4-back-dated-postings-and-the-balance-on-any-date.md) for a value date and the order of those reasons.
 
-This spec is a `draft`. It is no build contract until the user accepts it. It was written on 2026-12-25, when the CL4 spec had been accepted and CL4 had not been built: it rests on CL4 as its spec says it will be. CL5 is built after CL4 has landed, in the order of the roadmap. If building CL4 changes something that this spec cites, this spec is changed in that change.
+The user accepted this spec on 2026-12-25. It was written on that day, when the CL4 spec had been accepted and CL4 had not been built: it rests on CL4 as its spec says it will be. CL5 is built after CL4 has landed, in the order of the roadmap. If building CL4 changes something that this spec cites, this spec is changed in that change.
 
 ## Summary
 

@@ -3,7 +3,7 @@ title: Money, currency and rounding
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - docs/README.md
   - docs/glossary.md
@@ -22,6 +22,7 @@ related:
   - docs/features/cl3-the-gl-and-the-posting-engine.md
   - docs/features/cl2-customers-and-accounts.md
   - docs/features/cl7-postings-to-an-account.md
+  - docs/features/cl5-holds-account-freezes-and-account-states.md
 ---
 
 # Money, currency and rounding
@@ -205,3 +206,4 @@ What is left open or is weaker than it looks:
 - **2026-12-24, point 4** ([CL2](../features/cl2-customers-and-accounts.md) R12). The new core keeps accounts in each ledger currency in which its chart has a GL account that accounts stand under. It has no other record of the currencies of its accounts.
 - **2026-12-24, point 5** ([CL2](../features/cl2-customers-and-accounts.md) R3). In the new core a foreign key keeps an account to the currency of the GL account that it stands under, and nothing of an account ever changes.
 - **2026-12-24, point 13** ([CL7](../features/cl7-postings-to-an-account.md) R3). The currency of a kept balance is a column of its own row, and a foreign key keeps it the currency of the account.
+- **2026-12-25, point 13** ([CL5](../features/cl5-holds-account-freezes-and-account-states.md) R3 and R4). The currency of a hold is a column of its own row, and a foreign key keeps it the currency of the account. The amount on hold has no column for its currency: it is in the currency of its balance row.
