@@ -16,6 +16,7 @@ related:
   - docs/features/cl2-customers-and-accounts.md
   - docs/features/cl3-the-gl-and-the-posting-engine.md
   - docs/features/cl4-back-dated-postings-and-the-balance-on-any-date.md
+  - docs/features/cl5-holds-account-freezes-and-account-states.md
 ---
 
 # Operator routes
@@ -58,7 +59,7 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `POST` | `/operator/core/customers` | Opens a customer of the new core, which gives it a customer number. Nothing of it ever changes. A repeat with the same request id is harmless: it answers `alreadyOpened`, with the same number. | [CL2](features/cl2-customers-and-accounts.md) R7 |
 | `GET` | `/operator/core/customers/{customerNumber}` | Reads one customer, with its accounts in the order in which they were opened. | [CL2](features/cl2-customers-and-accounts.md) R8 |
 | `POST` | `/operator/core/accounts` | Opens an account for a customer of the new core, in the currency of a GL account that has a subledger, under which it stands. The core gives it an account number. An account that cannot be is `refused`, with the reason. A repeat with the same request id is harmless: it answers `alreadyOpened`, with the same number. | [CL2](features/cl2-customers-and-accounts.md) R12 |
-| `GET` | `/operator/core/accounts/{accountNumber}` | Reads one account of the new core, with its balance, its available balance and the line number of its last line. | [CL2](features/cl2-customers-and-accounts.md) R13, [CL7](features/cl7-postings-to-an-account.md) R18 |
+| `GET` | `/operator/core/accounts/{accountNumber}` | Reads one account of the new core, with its state, its balance, its amount on hold, its available balance, the line number of its last line, and its account freeze when it has one. | [CL2](features/cl2-customers-and-accounts.md) R13, [CL7](features/cl7-postings-to-an-account.md) R18, [CL5](features/cl5-holds-account-freezes-and-account-states.md) R18 |
 | `POST` | `/operator/core/credits` | Credits an account from a GL account that the operator names. It may be given a value date, which is not after the business date and not before the account was opened. A credit that cannot be is `refused`, with the reason and which kind it is of. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R13 |
 | `POST` | `/operator/core/debits` | Debits an account, to a GL account that the operator names. It may be given a value date, as a credit may. A debit of more than the available balance is `refused`. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R13 |
 | `POST` | `/operator/core/transfers` | Moves money from one account to another in the same currency, by one posting. It may be given a value date, one for both accounts. A transfer of more than the available balance is `refused`. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R13 |

@@ -32,7 +32,7 @@ internal sealed record AccountBody(
         account.OpenedOn.ToString(),
         account.OpenedBy,
         InstantText.Of(account.OpenedAt),
-        string.Empty,
+        account.Balance.State.Word(),
         AmountBody.Of(account.Balance.Kept),
         AmountBody.Of(account.Balance.OnHold),
         AmountBody.Of(account.Balance.Available),

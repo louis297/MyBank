@@ -16,7 +16,10 @@ public sealed record AccountFreezeId
 
     /// <summary>The id that is written as digits, with no sign and no zero before it, or false when the text is none.</summary>
     public static bool TryRead(string? text, [NotNullWhen(true)] out AccountFreezeId? id)
-        => throw new NotImplementedException();
+    {
+        id = AccountsText.TryDigits(text, out var value) && value >= 1 ? new AccountFreezeId(value) : null;
+        return id is not null;
+    }
 
     public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
 }

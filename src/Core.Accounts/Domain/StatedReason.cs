@@ -16,7 +16,10 @@ public sealed record StatedReason
 
     /// <summary>The stated reason, of 1 to 140 characters and none a control character, or false when the text is none.</summary>
     public static bool TryOf(string? text, [NotNullWhen(true)] out StatedReason? reason)
-        => throw new NotImplementedException();
+    {
+        reason = AccountsText.IsText(text, Longest) ? new StatedReason(text!) : null;
+        return reason is not null;
+    }
 
     /// <summary>The stated reason. Throws when the text is none.</summary>
     public static StatedReason Of(string text) =>

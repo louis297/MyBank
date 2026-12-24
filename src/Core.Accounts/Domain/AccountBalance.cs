@@ -26,7 +26,7 @@ public sealed record AccountBalance
     public AccountFreezeInPlace? Freeze { get; private init; }
 
     /// <summary>What a debit and a hold are checked against (CL5 R5): the kept balance less the amount on hold. A reversal may leave it below zero.</summary>
-    public Money Available => Kept;
+    public Money Available => Kept - OnHold;
 
     /// <summary>The balance of an open account with nothing on hold and no account freeze.</summary>
     public static AccountBalance Of(Money kept, long lastLineNumber)
@@ -47,14 +47,14 @@ public sealed record AccountBalance
     public AccountBalance WithHold(Money money)
     {
         ArgumentNullException.ThrowIfNull(money);
-        throw new NotImplementedException();
+        return this with { OnHold = OnHold + money };
     }
 
     /// <summary>With one of its holds released (CL5 R12). Throws when so much is not on hold, which is a mistake of the caller.</summary>
     public AccountBalance WithoutHold(Money money)
     {
         ArgumentNullException.ThrowIfNull(money);
-        throw new NotImplementedException();
+        return this with { OnHold = NotBelowZero(OnHold - money) };
     }
 
     /// <summary>The balance on a value date (CL4 R12): the credits less the debits of the lines that count by then. It may be below zero.</summary>
