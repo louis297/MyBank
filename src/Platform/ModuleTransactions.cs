@@ -23,13 +23,28 @@ public sealed class ModuleTransaction
     /// they are when it is disposed.
     /// </summary>
     public TContext Context<TContext>(Func<DbContextOptions<TContext>, TContext> make)
-        where TContext : DbContext => throw new NotImplementedException();
+        where TContext : DbContext
+    {
+        // The connection is open already, with its lock time-out, so the interceptor of these options never sets another.
+        var context = make(ModuleDatabase.Options<TContext>(_connection));
+        try
+        {
+            context.Database.UseTransaction(_transaction);
+            return context;
+        }
+        catch
+        {
+            context.Dispose();
+            throw;
+        }
+    }
 
     /// <summary>
     /// Takes an application lock that the transaction owns, waiting for as long as the lock time-out of the connection. When it is
     /// not granted, the use case is run again (CL1 R4).
     /// </summary>
-    public Task Lock(string name, TransactionLockMode mode, CancellationToken cancellationToken) => throw new NotImplementedException();
+    public Task Lock(string name, TransactionLockMode mode, CancellationToken cancellationToken) =>
+        TransactionLock.Take(_connection, _transaction, name, mode, cancellationToken);
 }
 
 /// <summary>
@@ -43,5 +58,13 @@ public sealed class ModuleTransactions(string connectionString, TimeSpan? lockTi
     /// reaches the caller as it is, with nothing written, and nothing is run again.
     /// </summary>
     public Task<UseCaseOutcome<T>> Run<T>(Func<ModuleTransaction, CancellationToken, Task<T>> useCase, CancellationToken cancellationToken) =>
-        throw new NotImplementedException($"{connectionString.Length} {lockTimeout}");
+        LostLocks.RunAgain(
+            async () =>
+            {
+                await using var connection = await ModuleDatabase.OpenConnection(connectionString, lockTimeout, cancellationToken);
+                await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(cancellationToken);
+                var value = await useCase(new ModuleTransaction(connection, transaction), cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return value;
+            });
 }

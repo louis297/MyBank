@@ -30,15 +30,18 @@ public static class TransactionLock
     /// was not granted: the transaction goes on, without the lock.
     /// </summary>
     public static async Task<bool> TryTake(DbContext context, string name, TimeSpan wait, CancellationToken cancellationToken) =>
-        await Ask(context, name, TransactionLockMode.Exclusive, wait, cancellationToken) >= 0;
+        await Ask(Connection(context), Transaction(context), name, TransactionLockMode.Exclusive, wait, cancellationToken) >= 0;
 
     /// <summary>
     /// Takes the lock in the transaction that the context is in, waiting for as long as the lock time-out of its connection. When
     /// it is not granted, the use case ends as one that lost a lock does, and is run again (CL1 R4).
     /// </summary>
-    public static async Task Take(DbContext context, string name, TransactionLockMode mode, CancellationToken cancellationToken)
+    public static Task Take(DbContext context, string name, TransactionLockMode mode, CancellationToken cancellationToken) =>
+        Take(Connection(context), Transaction(context), name, mode, cancellationToken);
+
+    internal static async Task Take(SqlConnection connection, SqlTransaction transaction, string name, TransactionLockMode mode, CancellationToken cancellationToken)
     {
-        var answer = await Ask(context, name, mode, wait: null, cancellationToken);
+        var answer = await Ask(connection, transaction, name, mode, wait: null, cancellationToken);
         if (answer is TimedOut or DeadlockVictim)
         {
             throw new LockNotGrantedException(name);
@@ -50,15 +53,20 @@ public static class TransactionLock
         }
     }
 
+    private static SqlConnection Connection(DbContext context) => (SqlConnection)context.Database.GetDbConnection();
+
+    private static SqlTransaction Transaction(DbContext context) =>
+        (SqlTransaction)(context.Database.CurrentTransaction ?? throw new InvalidOperationException("A lock that a transaction owns is taken in one.")).GetDbTransaction();
+
     /// <summary>What sp_getapplock answers: 0 or 1 when the lock is granted, and a number below zero when it is not. It raises no error.</summary>
-    private static async Task<int> Ask(DbContext context, string name, TransactionLockMode mode, TimeSpan? wait, CancellationToken cancellationToken)
+    private static async Task<int> Ask(
+        SqlConnection connection, SqlTransaction transaction, string name, TransactionLockMode mode, TimeSpan? wait, CancellationToken cancellationToken)
     {
-        var transaction = context.Database.CurrentTransaction ?? throw new InvalidOperationException("A lock that a transaction owns is taken in one.");
         await using var command = new SqlCommand(
             "DECLARE @result int, @timeout int = COALESCE(@wait, @@LOCK_TIMEOUT); " +
             "EXEC @result = sp_getapplock @Resource = @name, @LockMode = @mode, @LockOwner = N'Transaction', @LockTimeout = @timeout; SELECT @result;",
-            (SqlConnection)context.Database.GetDbConnection(),
-            (SqlTransaction)transaction.GetDbTransaction());
+            connection,
+            transaction);
         command.Parameters.AddWithValue("@name", name);
         command.Parameters.AddWithValue("@mode", mode.ToString());
         command.Parameters.Add("@wait", SqlDbType.Int).Value = wait is { } given ? (int)given.TotalMilliseconds : DBNull.Value;
