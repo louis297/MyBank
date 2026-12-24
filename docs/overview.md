@@ -3,7 +3,7 @@ title: Overview
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - docs/README.md
   - docs/glossary.md
@@ -129,7 +129,7 @@ About four fifths of the kernel does not depend on a country: ledger, GL, produc
 
 | Direction | Fixed by |
 |---|---|
-| The ledger only appends. A correction is a reversal, a new posting. A posting may have a value date in the past. | ADR 0008, [CL3](features/cl3-the-gl-and-the-posting-engine.md). The value date in the past is CL4's to build. |
+| The ledger only appends. A correction is a reversal, a new posting. A posting may have a value date in the past. | ADR 0008, [CL3](features/cl3-the-gl-and-the-posting-engine.md), and [CL4](features/cl4-back-dated-postings-and-the-balance-on-any-date.md) for the value date in the past. |
 | Every posting balances for each currency. | ADR 0004, ADR 0008, [CL3](features/cl3-the-gl-and-the-posting-engine.md) |
 | The payments module is outside the core. The core keeps accounts and records postings; instructions, idempotency, clearing and returns belong to the payments module. When the core is replaced, the payments module and the channel layer stay. | ADR 0001 |
 | The business date is separate from system time and is read through the clock, from the first day. | ADR 0003 |
