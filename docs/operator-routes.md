@@ -13,6 +13,7 @@ related:
   - docs/features/ch7-credentials-and-what-the-bank-reports.md
   - docs/features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md
   - docs/features/cl1-business-date-and-clock.md
+  - docs/features/cl3-the-gl-and-the-posting-engine.md
 ---
 
 # Operator routes
@@ -44,6 +45,14 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `GET` | `/operator/core/business-date` | Reads the new core's business date: its state, its calendar mode, whether the core is taking business, and on the real calendar when the date is due and how far it is behind. | [CL1](features/cl1-business-date-and-clock.md) R14 |
 | `POST` | `/operator/core/closed-business-dates` | Asks for the close of the new core's business date, which `bank-worker` carries out in fast-forward. On the real calendar a date closes when it is due, and a request for one that is not due is refused. A repeat is harmless: it answers `alreadyRequested`, and `alreadyClosed` once the date has closed. | [CL1](features/cl1-business-date-and-clock.md) R19 |
 | `GET` | `/operator/core/closed-business-dates/{businessDate}` | Reads one business date of the new core, and what became of the request to close it. | [CL1](features/cl1-business-date-and-clock.md) R22 |
+| `POST` | `/operator/core/ledger-currencies` | Makes a currency a ledger currency: one that the new core keeps its books in. It is never removed. A repeat is harmless: it answers `alreadyKept`. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R7 |
+| `POST` | `/operator/core/gl-accounts` | Opens a GL account of the new core's chart, under the GL account number that the operator gives, in a ledger currency. Nothing of it ever changes. A repeat is harmless: it answers `alreadyOpen`. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R9 |
+| `GET` | `/operator/core/gl-accounts` | Reads the chart: the ledger currencies and every GL account, with no balance. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R10 |
+| `GET` | `/operator/core/gl-accounts/{glAccountNumber}` | Reads one GL account with its debits, its credits and its balance, as the books stand. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R22 |
+| `GET` | `/operator/core/gl-accounts/{glAccountNumber}/balances/{businessDate}` | Reads the same as the books stood at the close of a business date. It never changes afterwards. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R22 |
+| `POST` | `/operator/core/postings` | Makes a GL posting: lines against GL accounts that no accounts stand under, which balance for each currency. A posting that breaks a rule of bookkeeping is `refused`, with the reason. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R20 |
+| `POST` | `/operator/core/reversals` | Reverses a posting, once, by a new posting with the sides exchanged. Both stay in the books. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R20 |
+| `GET` | `/operator/core/postings/{postingId}` | Reads one posting with its lines, and the posting that reverses it when one does. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R21 |
 
 ## Requests
 
@@ -291,3 +300,85 @@ curl -sS http://127.0.0.1:14412/operator/core/closed-business-dates/2026-11-01 \
 ```
 
 `state` is `closed` when the date has closed, and the `closeRequest` is `done`. On the real calendar a request for a date that is not due becomes `refused`, with the reason `notDue`.
+
+### The new core's books
+
+The new core keeps its books in the currencies that an operator adds, in GL accounts that an operator opens. A new core has neither. Each of these requests that changes something needs a business date, and is answered `503`, `unavailable`, while the core has none or is closing it.
+
+#### Keep a currency
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/core/ledger-currencies \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"currency": "NZD"}'
+```
+
+It is answered `kept`, and `alreadyKept` from then on. A ledger currency is never removed.
+
+#### Open a GL account
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/core/gl-accounts \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"glAccountNumber": "1010-NZD", "name": "Settlement (NZD)", "glAccountType": "asset", "currency": "NZD", "hasSubledger": false}'
+```
+
+It is answered `opened`. The type is `asset`, `liability`, `equity`, `income` or `expense`, and only a liability can have a subledger, which is to say accounts under it. A GL account never changes: one that was opened wrongly stays, and the right one is opened under another number. A number that is taken by another GL account is answered `openOtherwise`, with what that one holds.
+
+#### Read the chart
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/gl-accounts \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+#### Make a GL posting
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/core/postings \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"postingReference": "OP-2026-12-24-capital-1", "narrative": "Capital paid in", "lines": [
+        {"glAccountNumber": "1010-NZD", "side": "debit", "amount": {"amount": "1000000.00", "currency": "NZD"}},
+        {"glAccountNumber": "3010-NZD", "side": "credit", "amount": {"amount": "1000000.00", "currency": "NZD"}}]}'
+```
+
+It is answered `posted`, with the `postingId` that the core gave it and its two dates. The posting reference is the operator's own, new for each posting, and begins with `OP-`. The same request again is answered `alreadyPosted`, and posts nothing. The same reference with other lines is answered `refused`, with the reason `referenceUsed`.
+
+#### Read a posting
+
+By the id that the core gave it:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/postings/17 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+#### Reverse a posting
+
+A posting is never changed or removed. A wrong one is reversed, by a new posting with a reference of its own:
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/core/reversals \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"postingReference": "OP-2026-12-24-capital-1-undo", "reversesPostingId": "17", "narrative": "Booked in the wrong currency"}'
+```
+
+It is answered `posted`. The reversal is booked on the business date, with the value date of the posting that it reverses. A posting is reversed once, and a reversal is not reversed.
+
+#### Read the balance of a GL account
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/gl-accounts/1010-NZD \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+And this reads it as the books stood at the close of a business date:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/gl-accounts/1010-NZD/balances/2026-11-01 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
