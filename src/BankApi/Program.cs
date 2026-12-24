@@ -30,7 +30,7 @@ var channels = new HostComposition(
         builder.Services.AddChannelsCredentials();
         builder.AddChannels();
 
-        // CH2 R53 to R56, CH5 R24, CL1 R25, CL2 R16, CL4 R14, CL5 R22 and CL7 R21: the operator frame, at the operator listener, before the frame of the outward contract.
+        // CH2 R53 to R56, CH5 R24, CL1 R25, CL2 R16, CL4 R14, CL5 R22, CL6 R16 and CL7 R21: the operator frame, at the operator listener, before the frame of the outward contract.
         builder.AddOperatorFrame(
         [
             .. MyBank.Core.Ledger.OperatorRoutes.Table,
