@@ -13,6 +13,7 @@ related:
   - docs/features/ch7-credentials-and-what-the-bank-reports.md
   - docs/features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md
   - docs/features/cl1-business-date-and-clock.md
+  - docs/features/cl2-customers-and-accounts.md
   - docs/features/cl3-the-gl-and-the-posting-engine.md
 ---
 
@@ -53,6 +54,10 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `POST` | `/operator/core/postings` | Makes a GL posting: lines against GL accounts that no accounts stand under, which balance for each currency. A posting that breaks a rule of bookkeeping is `refused`, with the reason. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R20 |
 | `POST` | `/operator/core/reversals` | Reverses a posting, once, by a new posting with the sides exchanged. Both stay in the books. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R20 |
 | `GET` | `/operator/core/postings/{postingId}` | Reads one posting with its lines, and the posting that reverses it when one does. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R21 |
+| `POST` | `/operator/core/customers` | Opens a customer of the new core, which gives it a customer number. Nothing of it ever changes. A repeat with the same request id is harmless: it answers `alreadyOpened`, with the same number. | [CL2](features/cl2-customers-and-accounts.md) R7 |
+| `GET` | `/operator/core/customers/{customerNumber}` | Reads one customer, with its accounts in the order in which they were opened. | [CL2](features/cl2-customers-and-accounts.md) R8 |
+| `POST` | `/operator/core/accounts` | Opens an account for a customer of the new core, in the currency of a GL account that has a subledger, under which it stands. The core gives it an account number. An account that cannot be is `refused`, with the reason. A repeat with the same request id is harmless: it answers `alreadyOpened`, with the same number. | [CL2](features/cl2-customers-and-accounts.md) R12 |
+| `GET` | `/operator/core/accounts/{accountNumber}` | Reads one account of the new core. It has no balance yet. | [CL2](features/cl2-customers-and-accounts.md) R13 |
 
 ## Requests
 
@@ -382,3 +387,45 @@ And this reads it as the books stood at the close of a business date:
 curl -sS http://127.0.0.1:14412/operator/core/gl-accounts/1010-NZD/balances/2026-11-01 \
   -H "Authorization: Bearer $OPERATOR_SECRET"
 ```
+
+### The new core's customers and accounts
+
+The new core issues the customer number and the account number itself. Each of the two requests that open something has a request id, which the operator makes up, new for each. Sent again, the same request is answered `alreadyOpened`, with the number that the first was given, on any later day. The same request id with anything else in the request is answered `409`, `requestIdReused`. A new request needs a business date, and is answered `503`, `unavailable`, while the core has none or is closing it.
+
+#### Open a customer
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/core/customers \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"requestId": "2026-12-24-customer-1", "customerKind": "person", "name": "Aroha Ngata"}'
+```
+
+It is answered `opened`, with the `customerNumber`. The first customer of a new core is `C100001`. The kind is `person` or `organisation`. A customer never changes and is never removed, so a name that was typed wrongly stays.
+
+#### Read a customer
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/customers/C100001 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+#### Open an account
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/core/accounts \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"requestId": "2026-12-24-account-1", "customerNumber": "C100001", "currency": "NZD", "glAccountNumber": "2010-NZD"}'
+```
+
+It is answered `opened`, with the `accountNumber`. The first account of a new core is `99-0001-0500007-000`. The account stands under the GL account for good, and is in its currency. It is answered `refused` when there is no such customer (`unknownCustomer`) or no such GL account (`unknownGlAccount`), when no accounts stand under the GL account (`noSubledger`), and when that is in another currency, which is given (`wrongCurrency`).
+
+#### Read an account
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/accounts/99-0001-0500007-000 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+An account number whose digits do not pass the check is answered `400`, and not `unknownAccount`.

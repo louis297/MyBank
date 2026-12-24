@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../Testing/MyBank.Testing.csproj" />
+    <ProjectReference Include="../../src/Core.Accounts/MyBank.Core.Accounts.csproj" />
+    <ProjectReference Include="../../src/Core.Ledger/MyBank.Core.Ledger.csproj" />
+    <ProjectReference Include="../../src/Primitives/MyBank.Primitives.csproj" />
+    <ProjectReference Include="../../src/Platform/MyBank.Platform.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="NUnit3TestAdapter" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="NUnit.Framework" />
+  </ItemGroup>
+
+  <!-- The one logger of the tests that keeps what was logged. -->
+  <ItemGroup>
+    <Compile Include="../Channels.Tests/Support/ListLogger.cs" Link="Support/Channels/ListLogger.cs" />
+  </ItemGroup>
+
+  <!-- Statements that a test sends itself, as the tests of the ledger send them. -->
+  <ItemGroup>
+    <Compile Include="../Core.Ledger.Tests/Support/Statements.cs" Link="Support/Core.Ledger/Statements.cs" />
+  </ItemGroup>
+
+</Project>

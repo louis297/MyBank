@@ -3,7 +3,7 @@ title: "LG2: Reference data"
 status: accepted
 language: en
 created: 2026-12-19
-updated: 2026-12-21
+updated: 2026-12-24
 related:
   - docs/README.md
   - docs/glossary.md
@@ -16,6 +16,7 @@ related:
   - docs/features/lg1-fineract-running-locally.md
   - docs/features/lg3-the-generator.md
   - docs/features/lg4-advancing-the-business-date.md
+  - docs/features/cl2-customers-and-accounts.md
   - docs/features/lg5-control-reports.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
 ---
@@ -159,7 +160,7 @@ The fields compared (R18). A field of Fineract's answer is named as Fineract nam
 |---|---|---|---|
 | R20 | **Its form.** An account number of the legacy bank is sixteen digits in four parts: the bank number (two digits), the branch number (four), the base (seven) and the suffix (three). As text it is always `BB-bbbb-AAAAAAA-SSS`: nineteen characters, with a hyphen after the second, the sixth and the thirteenth digit. The tooling reads no other spelling: no spaces, no missing hyphen, no part with fewer digits. The type is `AccountNumber`, in `Tooling`. It is the tooling's own code and shares none with the bank (ADR 0001 point 48). | Glossary, "Account number"; LG roadmap, item LG2 | Tests |
 | R21 | **Its check.** Each of the sixteen digits is multiplied by its weight, and the products are added up. The weights, in the order of the digits: `0 0` for the bank number, `6 3 7 9` for the branch number, `0 10 5 8 4 2 1` for the base, `0 0 0` for the suffix. The number passes when the sum divides by 11. These are the weights New Zealand banks commonly use for a base below `0990000`. A base from `0990000` up has other weights at a real bank. The legacy bank issues none, and the tooling refuses one. | LG roadmap, section 7 row 11 | Tests |
-| R22 | **Bank and branch.** The legacy bank has the bank number `99` and one branch, `0001`, which stands for Fineract's one office. An `AccountNumber` can be made only with this bank number and this branch number: any other is not an account of the legacy bank, and is refused. Neither number is held anywhere in Fineract but inside the account numbers. A second branch is added by a change to this rule. CL2 uses the same numbers, because a migrated account keeps its account number. | LG roadmap, section 7 row 11 | Tests; review for "not a real bank" (see below) |
+| R22 | **Bank and branch.** The legacy bank has the bank number `99` and one branch, `0001`, which stands for Fineract's one office. An `AccountNumber` can be made only with this bank number and this branch number: any other is not an account of the legacy bank, and is refused. Neither number is held anywhere in Fineract but inside the account numbers. A second branch is added by a change to this rule. The new core has the same two numbers, in code of its own ([CL2](cl2-customers-and-accounts.md) R10), because a migrated account keeps its account number. | LG roadmap, section 7 row 11 | Tests; review for "not a real bank" (see below) |
 | R23 | **Making one.** Given a serial from `000000` to `098999` and a suffix from `000` to `999`, the tooling makes the account number whose base is the six digits of the serial followed by the one digit that lets the number pass R21. For one serial in eleven that digit would have to be ten: there is then no account number, the tooling says so, and the caller takes the next serial. The suffix does not change the digit. Which serial and which suffix an account gets is the generator's (LG3). | LG roadmap, item LG2 | Tests |
 | R24 | **Where Fineract holds it.** The account number is the external id (`externalId`) of the savings account, in the text of R20. LG3 gives it when it opens the account. Fineract keeps an external id unique among all savings accounts, and finds an account by it: `GET /savingsaccounts/external-id/{externalId}`. This is the number that is the same in every rebuild (LG roadmap, section 7 row 3). | LG roadmap, section 7 rows 3 and 11 | Live checks; LG3 |
 | R25 | **Fineract's own account number** (`accountNo`) is left to Fineract, which makes it from the account's id. It is not the same in two builds of the same bank, and nothing outside Fineract uses it: not the generator's plan, not a control report's key, not the Fineract adapter. | LG roadmap, section 7 row 3 | Review |

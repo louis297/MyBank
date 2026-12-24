@@ -17,6 +17,7 @@ related:
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
   - docs/features/cl1-business-date-and-clock.md
   - docs/features/cl3-the-gl-and-the-posting-engine.md
+  - docs/features/cl2-customers-and-accounts.md
 ---
 
 # Database and schema management
@@ -214,3 +215,6 @@ What is left open or is weaker than it looks:
 - **2026-12-24, point 42** ([CL1](../features/cl1-business-date-and-clock.md) R4). An application lock that is not granted within the lock time-out, or whose transaction lost a deadlock while it waited, runs the use case again, as errors 1222 and 1205 do. `sp_getapplock` tells both by its answer. A lock that is asked for with a wait of the caller's own is not run again: the caller is told that it was not granted.
 - **2026-12-24, point 13** ([CL3](../features/cl3-the-gl-and-the-posting-engine.md) R4). Four more tables of `core` are written once: `core.LedgerCurrency`, `core.GlAccount`, `core.Posting` and `core.PostingLine`. `core_module` is denied `UPDATE` and `DELETE` on each.
 - **2026-12-24, points 24 and 42** ([CL3](../features/cl3-the-gl-and-the-posting-engine.md) R1). A module transaction can be run in a second way, for a use case that reads the record it is about to write. When a unique key refuses what it wrote, SQL Server's errors 2627 and 2601, nothing of the run stays, and the use case is run once more, from its start, in a fresh module transaction. The run of point 42 is as it was, and runs nothing again for a lost key.
+- **2026-12-24, point 13** ([CL2](../features/cl2-customers-and-accounts.md) R2). Two more tables of `core` are written once: `core.Customer` and `core.Account`. `core_module` is denied `UPDATE` and `DELETE` on both. It is denied `INSERT` and `DELETE` on `core.NumberSeries`, whose two rows it only moves on.
+- **2026-12-24, point 17** ([CL2](../features/cl2-customers-and-accounts.md) R1 and R3). The first foreign key from a table of `Core.Accounts` to a table of `Core.Ledger` keeps an account to its GL account. The key that it points to is added by a script of `Core.Ledger`. The first rows that a schema script inserts are the two of `core.NumberSeries`: the code locks them, and they hold no business data.
+- **2026-12-24, points 39 and 41** ([CL2](../features/cl2-customers-and-accounts.md) R12 and R14). The next customer number and the next account number are taken from a count, under an update lock on the row of its series. That lock is "anything else" in the order of point 41: after the business date lock, and after the lock on an account.

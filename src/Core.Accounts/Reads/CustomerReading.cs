@@ -1,0 +1,52 @@
+using Microsoft.EntityFrameworkCore;
+using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Accounts.Store;
+using MyBank.Platform;
+using MyBank.Primitives;
+
+namespace MyBank.Core.Accounts.Reads;
+
+/// <summary>A customer (CL2 R5 and R8). The request id of its opening is told to nobody.</summary>
+/// <param name="Number">Its customer number.</param>
+/// <param name="Content">Its kind and its name.</param>
+/// <param name="OpenedOn">The business date on which it was opened.</param>
+/// <param name="OpenedBy">The name of who opened it.</param>
+/// <param name="OpenedAt">The system time at which it was opened.</param>
+/// <param name="Accounts">Its accounts, in the order of their account ids.</param>
+public sealed record Customer(
+    CustomerNumber Number, CustomerContent Content, BusinessDate OpenedOn, string OpenedBy, DateTimeOffset OpenedAt, IReadOnlyList<AccountOfCustomer> Accounts);
+
+/// <summary>An account, as the read of its customer lists it (CL2 R8).</summary>
+/// <param name="Number">Its account number.</param>
+/// <param name="Currency">Its currency.</param>
+/// <param name="OpenedOn">The business date on which it was opened.</param>
+public sealed record AccountOfCustomer(AccountNumber Number, Currency Currency, BusinessDate OpenedOn);
+
+/// <summary>The read of a customer (CL2 R8). It takes no lock and changes nothing, and is answered whatever the state of the business date.</summary>
+public sealed class CustomerReading(ModuleContexts<AccountsDbContext> contexts)
+{
+    /// <summary>The customer, or null when none has the number.</summary>
+    public async Task<Customer?> Read(CustomerNumber number, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(number);
+        await using var context = contexts.Create();
+        if (await context.Customers.AsNoTracking().SingleOrDefaultAsync(row => row.CustomerNumber == number.Value, cancellationToken) is not { } customer)
+        {
+            return null;
+        }
+
+        // Nothing of the customer has changed since, so the two statements give one picture.
+        var accounts = await context.Accounts.AsNoTracking()
+            .Where(row => row.CustomerNumber == number.Value)
+            .OrderBy(row => row.AccountId)
+            .Select(row => new { row.AccountNumber, row.Currency, row.OpenedOn })
+            .ToListAsync(cancellationToken);
+        return new Customer(
+            number,
+            customer.Content(),
+            customer.OpenedOn,
+            customer.OpenedBy,
+            customer.OpenedAt,
+            accounts.ConvertAll(row => new AccountOfCustomer(AccountNumber.Of(row.AccountNumber), row.Currency, row.OpenedOn)));
+    }
+}

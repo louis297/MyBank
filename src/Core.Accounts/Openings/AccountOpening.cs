@@ -1,0 +1,133 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Accounts.Store;
+using MyBank.Core.Ledger.BusinessDates;
+using MyBank.Core.Ledger.Chart;
+using MyBank.Core.Ledger.Domain;
+using MyBank.Platform;
+
+namespace MyBank.Core.Accounts.Openings;
+
+/// <summary>What opening an account gave (CL2 R12).</summary>
+public abstract record OpenAccountOutcome
+{
+    private OpenAccountOutcome()
+    {
+    }
+
+    /// <summary>The customer has the account from now on, under this number.</summary>
+    public sealed record Opened(AccountNumber Number) : OpenAccountOutcome;
+
+    /// <summary>The request id opened this account, with the same content. Nothing changed.</summary>
+    public sealed record AlreadyOpened(AccountNumber Number) : OpenAccountOutcome;
+
+    /// <summary>The request id opened an account with other content. Nothing changed.</summary>
+    public sealed record RequestIdReused : OpenAccountOutcome;
+
+    /// <summary>It is refused for a reason of the bank's business. Nothing was written.</summary>
+    public sealed record Refused(OpeningRefusal Reason) : OpenAccountOutcome;
+
+    /// <summary>The core is not taking business, or the store did not grant its locks. The same may be asked again.</summary>
+    public sealed record TryAgainLater : OpenAccountOutcome;
+}
+
+/// <summary>
+/// The use case that opens an account for a customer, under a GL account of the ledger (CL2 R12). It is harmless to repeat by its request
+/// id, on any later day and whatever the state of the business date. The account number is what the core's rule gives. Nothing is posted.
+/// </summary>
+public sealed class AccountOpening(
+    ModuleTransactions transactions, BusinessDateTaking taking, ChartReading chart, IAccountNumberRule rule, TimeProvider time, ILogger<AccountOpening> logger)
+{
+    public async Task<OpenAccountOutcome> Open(RequestId request, AccountContent content, AskedBy askedBy, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(askedBy);
+        var run = await transactions.RecordOnce((transaction, token) => Record(transaction, request, content, askedBy, token), cancellationToken);
+        if (run is not UseCaseOutcome<OpenAccountOutcome>.Done { Value: var outcome })
+        {
+            return new OpenAccountOutcome.TryAgainLater();
+        }
+
+        switch (outcome)
+        {
+            case OpenAccountOutcome.Opened opened:
+                logger.LogInformation(
+                    "Opened the account {AccountNumber} of the customer {CustomerNumber}, in {Currency}, under the GL account {GlAccountNumber}, for the request {RequestId}, which {AskedBy} sent.",
+                    opened.Number.Value, content.Customer.Value, content.Currency.Code, content.GlAccount.Value, request.Value, askedBy.Name);
+                break;
+            case OpenAccountOutcome.Refused refused:
+                logger.LogInformation("Refused to open an account for the request {RequestId}: {Reason}.", request.Value, refused.Reason.Word);
+                break;
+            case OpenAccountOutcome.RequestIdReused:
+                logger.LogWarning("{AskedBy} sent the request id {RequestId} again, to open an account. It opened one with other content.", askedBy.Name, request.Value);
+                break;
+        }
+
+        return outcome;
+    }
+
+    private async Task<OpenAccountOutcome> Record(ModuleTransaction transaction, RequestId request, AccountContent content, AskedBy askedBy, CancellationToken cancellationToken)
+    {
+        var took = await taking.Take(transaction, cancellationToken);
+        await using var context = transaction.AccountsContext();
+
+        // What the request opened is told whatever the state of the business date.
+        if (await context.Accounts.AsNoTracking().SingleOrDefaultAsync(row => row.RequestId == request.Value, cancellationToken) is { } before)
+        {
+            return before.Content() == content ? new OpenAccountOutcome.AlreadyOpened(AccountNumber.Of(before.AccountNumber)) : new OpenAccountOutcome.RequestIdReused();
+        }
+
+        if (took is not TakeBusinessDateOutcome.Taken { Date: var businessDate })
+        {
+            return new OpenAccountOutcome.TryAgainLater();
+        }
+
+        if (await WhyNot(context, content, cancellationToken) is { } reason)
+        {
+            return new OpenAccountOutcome.Refused(reason);
+        }
+
+        var series = await context.Lock(NumberSeries.Account, cancellationToken);
+        if (NextAccountNumber.From(rule, series.Taken) is not { } next)
+        {
+            return new OpenAccountOutcome.Refused(new OpeningRefusal.NoAccountNumberLeft());
+        }
+
+        series.Taken = next.Taken;
+        context.Accounts.Add(new AccountRecord
+        {
+            AccountNumber = next.Number.Value,
+            CustomerNumber = content.Customer.Value,
+            Currency = content.Currency,
+            GlAccountNumber = content.GlAccount.Value,
+            OpenedOn = businessDate,
+            OpenedBy = askedBy.Name,
+            OpenedAt = time.GetUtcNow(),
+            RequestId = request.Value,
+        });
+        await context.SaveChangesAsync(cancellationToken);
+        return new OpenAccountOutcome.Opened(next.Number);
+    }
+
+    /// <summary>
+    /// Why there can be no such account, or null. A customer and a GL account never change and are never removed, so neither is locked,
+    /// and the ledger is asked outside the transaction.
+    /// </summary>
+    private async Task<OpeningRefusal?> WhyNot(AccountsDbContext context, AccountContent content, CancellationToken cancellationToken)
+    {
+        if (!await context.Customers.AnyAsync(row => row.CustomerNumber == content.Customer.Value, cancellationToken))
+        {
+            return new OpeningRefusal.UnknownCustomer();
+        }
+
+        return await chart.Read(content.GlAccount, cancellationToken) switch
+        {
+            null => new OpeningRefusal.UnknownGlAccount(),
+            { Content.HasSubledger: false } => new OpeningRefusal.NoSubledger(),
+            { Content.Currency: var currency } when currency != content.Currency => new OpeningRefusal.WrongCurrency(currency),
+            _ => null,
+        };
+    }
+}

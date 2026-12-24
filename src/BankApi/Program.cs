@@ -1,6 +1,7 @@
 using MyBank.Backends.Fineract;
 using MyBank.Channels;
 using MyBank.Channels.Backend;
+using MyBank.Core.Accounts;
 using MyBank.Core.Ledger;
 using MyBank.Payments;
 using MyBank.Payments.Waiting;
@@ -13,20 +14,28 @@ const string name = "bank-api";
 
 // CH1 R13 and CH2 R48: bank-api composes Channels: the frame of the outward contract, the store and the check
 // channels:feeds. It runs no intake. CH4 R47: it also composes the store of Payments and the taking of an instruction,
-// which the payment route hands to. CL1 R27: before them it composes the new core, which stands behind no port, and what an
-// operator asks of it.
+// which the payment route hands to. CL1 R27 and CL2 R17: before them it composes the new core, which stands behind no port, and
+// what an operator asks of it.
 var channels = new HostComposition(
     builder =>
     {
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddLedger(builder.Configuration);
         builder.Services.AddLedgerOperatorUseCases();
+        builder.Services.AddAccounts(builder.Configuration);
+        builder.Services.AddAccountsOperatorUseCases();
         builder.Services.AddChannelsStore(builder.Configuration);
         builder.Services.AddChannelsCredentials();
         builder.AddChannels();
 
-        // CH2 R53 to R56, CH5 R24 and CL1 R25: the operator frame, at the operator listener, before the frame of the outward contract.
-        builder.AddOperatorFrame([.. MyBank.Core.Ledger.OperatorRoutes.Table, .. MyBank.Channels.OperatorRoutes.Table, .. MyBank.Payments.OperatorRoutes.Table]);
+        // CH2 R53 to R56, CH5 R24, CL1 R25 and CL2 R16: the operator frame, at the operator listener, before the frame of the outward contract.
+        builder.AddOperatorFrame(
+        [
+            .. MyBank.Core.Ledger.OperatorRoutes.Table,
+            .. MyBank.Core.Accounts.OperatorRoutes.Table,
+            .. MyBank.Channels.OperatorRoutes.Table,
+            .. MyBank.Payments.OperatorRoutes.Table,
+        ]);
 
         // CH9 R1 to R4: the backend that the configuration names. With a problem in its settings there is none to
         // compose, and the check below ends the host.

@@ -1,0 +1,34 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Accounts.Openings;
+using MyBank.Core.Accounts.Reads;
+using MyBank.Core.Accounts.Store;
+using MyBank.Core.Ledger.Store;
+
+namespace MyBank.Core.Accounts;
+
+/// <summary>
+/// What a host adds of customers and accounts (CL2 R17), after the ledger: the runner of module transactions, the taking of the business
+/// date and the read of the chart are the ledger's. The host registers the clock.
+/// </summary>
+public static class AccountsComposition
+{
+    /// <summary>
+    /// Adds the store of Core.Accounts, over the module connection string of the new core; the account number rule of the new core; and
+    /// the reads of a customer and of an account. The host has checked its settings.
+    /// </summary>
+    public static IServiceCollection AddAccounts(this IServiceCollection services, IConfiguration configuration) => services
+        .AddSingleton(_ => AccountsStore.Contexts(configuration.GetConnectionString(LedgerStore.ConnectionStringName) ?? string.Empty))
+        .AddSingleton<IAccountNumberRule>(NewZealandAccountNumberRule.OfTheNewCore)
+        .AddSingleton<CustomerReading>()
+        .AddSingleton<AccountReading>();
+
+    /// <summary>
+    /// Adds what an operator asks of Core.Accounts and no other work does (R7 and R12), beside <see cref="AddAccounts"/>: what the routes
+    /// of <see cref="OperatorRoutes"/> call in bank-api.
+    /// </summary>
+    public static IServiceCollection AddAccountsOperatorUseCases(this IServiceCollection services) => services
+        .AddSingleton<CustomerOpening>()
+        .AddSingleton<AccountOpening>();
+}
