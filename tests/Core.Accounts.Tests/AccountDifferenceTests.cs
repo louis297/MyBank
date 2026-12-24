@@ -4,7 +4,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Tests;
 
-/// <summary>CL6 R7 and R8: the things by which an account differs from its records, and by which a GL account does not agree, with no database.</summary>
+/// <summary>CL6 R7 to R9: the things by which an account differs from its records, and by which a GL account does not agree, and what a proof run says of them, with no database.</summary>
 public sealed class AccountDifferenceTests
 {
     private static readonly Currency Nzd = Currency.FromCode("NZD");
@@ -109,6 +109,19 @@ public sealed class AccountDifferenceTests
     [Test]
     public void What_the_row_says_of_the_account_comes_after_the_kept_balance() =>
         Assert.That(Words(Row(100.01m, 30m, AccountState.Dormant, 4), Restrained(20m)), Is.EqualTo(new[] { "keptBalance", "amountOnHold", "accountState", "accountFreeze" }));
+
+    [TestCase(0, 0, 0, ProvedBooks.Agree)]
+    [TestCase(1, 0, 0, ProvedBooks.Differ)]
+    [TestCase(0, 1, 0, ProvedBooks.Differ)]
+    [TestCase(0, 0, 101, ProvedBooks.Differ)]
+    public void The_books_agree_exactly_when_the_three_counts_are_zero(int currencies, int glAccounts, int accounts, ProvedBooks books) =>
+        Assert.That(ProofFindings.Of(currencies, glAccounts, accounts).Books, Is.EqualTo(books));
+
+    [TestCase(-1, 0, 0)]
+    [TestCase(0, -1, 0)]
+    [TestCase(0, 0, -1)]
+    public void A_count_is_never_below_zero(int currencies, int glAccounts, int accounts) =>
+        Assert.That(() => ProofFindings.Of(currencies, glAccounts, accounts), Throws.InstanceOf<ArgumentOutOfRangeException>());
 
     [TestCase(400, 400, 0, true)]
     [TestCase(400.01, 400, 0.01, false)]

@@ -299,4 +299,8 @@ public sealed class ProofRunRecord
     public required string RunBy { get; set; }
 
     public required DateTimeOffset RunAt { get; set; }
+
+    /// <summary>The proof run as it was recorded.</summary>
+    public Proofs.ProofRun ProofRun() =>
+        new(Domain.ProofRunId.Of(ProofRunId), RunOn, ProofFindings.Of(UnbalancedCurrencies, DifferingGlAccounts, DifferingAccounts), RunBy, RunAt);
 }

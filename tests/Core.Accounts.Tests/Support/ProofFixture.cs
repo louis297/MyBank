@@ -1,6 +1,9 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using MyBank.Channels.Tests.Support;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Proofs;
+using MyBank.Core.Accounts.Store;
 using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Postings;
@@ -40,6 +43,39 @@ public abstract class ProofFixture : RestraintFixture
     protected SubledgerComparing Comparing(TimeSpan? lockTimeout = null) => new(Transactions(lockTimeout), new TrialBalanceReading(Transactions(lockTimeout)), new AccountTotalsReading());
 
     protected Task<SubledgerComparison> Compare(TimeSpan? lockTimeout = null) => Comparing(lockTimeout).Compare(CancellationToken.None);
+
+    protected ProofRunMeter Meter { get; } = new();
+
+    protected ListLogger<BooksProving> ProvingLog { get; } = new();
+
+    [TearDown]
+    public void NothingListens() => Meter.Dispose();
+
+    /// <summary>Proves the books, as <c>local</c>, under a new request id unless one is given.</summary>
+    protected Task<ProveBooksOutcome> Prove(RequestId? request = null, string askedBy = "local", TimeSpan? lockTimeout = null, TimeProvider? time = null) =>
+        new BooksProving(
+            Transactions(lockTimeout), new TrialBalanceReading(Transactions(lockTimeout)), Comparing(lockTimeout), Taking, time ?? Clock, Meter.Factory, ProvingLog)
+            .Prove(request ?? NewRequest(), AskedBy.Of(askedBy), CancellationToken.None);
+
+    /// <summary>Holds that a proof run was recorded, and gives it.</summary>
+    protected static async Task<ProofRun> Recorded(Task<ProveBooksOutcome> asked)
+    {
+        var outcome = await asked;
+        Assert.That(outcome, Is.InstanceOf<ProveBooksOutcome.Recorded>());
+        return ((ProveBooksOutcome.Recorded)outcome).Run;
+    }
+
+    protected LastProofRunReading LastProofRun => new(AccountsStore.Contexts(Database.Core));
+
+    /// <summary>The rows of the proof runs, in the order of their ids.</summary>
+    protected async Task<IReadOnlyList<ProofRunRecord>> ProofRuns()
+    {
+        await using var context = Context();
+        return await context.ProofRuns.AsNoTracking().OrderBy(row => row.ProofRunId).ToListAsync();
+    }
+
+    /// <summary>1,000.00 is paid in, from capital to cash.</summary>
+    protected Task PaidIn() => GlPosting(Capital1, Cash1, NzdOf(1000m));
 
     /// <summary>Each GL account of a comparison as one line of text.</summary>
     protected static IReadOnlyList<string> GlText(SubledgerComparison comparison) =>
