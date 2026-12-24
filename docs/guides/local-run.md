@@ -3,7 +3,7 @@ title: Run the bank locally
 status: note
 language: en
 created: 2026-12-24
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - docs/guides/using-the-bank.md
   - docs/guides/host-configuration.md

@@ -3,7 +3,7 @@ title: Operator routes
 status: note
 language: en
 created: 2026-12-22
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - docs/adr/0007-operator-routes.md
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md

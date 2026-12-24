@@ -3,7 +3,7 @@ title: "CL2: Customers and accounts"
 status: accepted
 language: en
 created: 2026-12-24
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - docs/README.md
   - docs/glossary.md
