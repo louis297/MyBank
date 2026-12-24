@@ -191,7 +191,7 @@ A close that stops (R17).
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R24 | **The health check `core:business-date`.** A host that composes `Core.Ledger` has one more check in `/health`, after the three database checks and before `channels:feeds`. It reads the picture (R14) each time it is asked. It is `healthy` when the core has no business date, and when it is taking business. It is `degraded` when the core has a business date and is not taking business on it: the date is closing, or due. It is `unhealthy` when the store did not answer within 5 seconds. It carries fields of its own. `state` is `none`, `open` or `closing`. `businessDate`, as `yyyy-MM-dd`, and `calendarMode`, `realCalendar` or `fastForward`, are left out when the state is `none`. On the real calendar it also has `due`, `true` or `false`, and `daysBehind`, a whole number. A check that is `degraded` leaves `/health` at `200` (CH2 R47). This adds to SK3 R7 and to its wire shape. | ADR 0003 point 41; CL roadmap, section 7, row 9; CH2 R47; CH9 R28 | Tests |
+| R24 | **The health check `core:business-date`.** A host that composes `Core.Ledger` has one more check in `/health`, after the three database checks and before `core:books` ([CL6](cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R14) and `channels:feeds`. It reads the picture (R14) each time it is asked. It is `healthy` when the core has no business date, and when it is taking business. It is `degraded` when the core has a business date and is not taking business on it: the date is closing, or due. It is `unhealthy` when the store did not answer within 5 seconds. It carries fields of its own. `state` is `none`, `open` or `closing`. `businessDate`, as `yyyy-MM-dd`, and `calendarMode`, `realCalendar` or `fastForward`, are left out when the state is `none`. On the real calendar it also has `due`, `true` or `false`, and `daysBehind`, a whole number. A check that is `degraded` leaves `/health` at `200` (CH2 R47). This adds to SK3 R7 and to its wire shape. | ADR 0003 point 41; CL roadmap, section 7, row 9; CH2 R47; CH9 R28 | Tests |
 
 ### The operator routes
 
@@ -381,11 +381,14 @@ A host that composes `Core.Ledger` has the check `core:business-date`, after the
     { "name": "database:channels", "status": "healthy" },
     { "name": "database:payments", "status": "healthy" },
     { "name": "core:business-date", "status": "healthy", "state": "open", "businessDate": "2026-11-03", "calendarMode": "fastForward" },
+    { "name": "core:books", "status": "healthy", "books": "notProved" },
     { "name": "channels:feeds", "status": "healthy", "feeds": "0", "stopped": "0", "unchecked": "0" },
     { "name": "payments:waiting", "status": "healthy", "instructions": "0", "recalls": "0", "clearingBookings": "0" }
   ]
 }
 ```
+
+`core:books` is the check of [CL6](cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R14, which says what it holds.
 
 | The new core | The check |
 |---|---|

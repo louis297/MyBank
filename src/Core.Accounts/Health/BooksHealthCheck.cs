@@ -1,4 +1,6 @@
+using System.Globalization;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Proofs;
 
 namespace MyBank.Core.Accounts.Health;
@@ -27,6 +29,26 @@ public sealed class BooksHealthCheck(LastProofRunReading reading) : IHealthCheck
 
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
 
-    public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException($"{reading}");
+    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+    {
+        if (await reading.Read(cancellationToken) is not { } run)
+        {
+            return HealthCheckResult.Healthy(data: new Dictionary<string, object> { [BooksField] = NotProved });
+        }
+
+        var data = new Dictionary<string, object>
+        {
+            [BooksField] = run.Found.Books.Word(),
+            [ProofRunIdField] = run.Id.ToString(),
+            [RunDateField] = run.RunOn.ToString(),
+            [UnbalancedCurrenciesField] = TextOf(run.Found.UnbalancedCurrencies),
+            [DifferingGlAccountsField] = TextOf(run.Found.DifferingGlAccounts),
+            [DifferingAccountsField] = TextOf(run.Found.DifferingAccounts),
+        };
+        return run.Found.Books == ProvedBooks.Agree
+            ? HealthCheckResult.Healthy(data: data)
+            : HealthCheckResult.Degraded("The books of the new core differ, by its last proof run.", data: data);
+    }
+
+    private static string TextOf(int count) => count.ToString(CultureInfo.InvariantCulture);
 }
