@@ -1,8 +1,8 @@
 using System.Net;
-using System.Text;
 using System.Text.Json;
 using MyBank.Hosts.Tests.Support;
 using MyBank.Testing;
+using static MyBank.Hosts.Tests.Support.NewCoreHosts;
 
 namespace MyBank.Hosts.Tests;
 
@@ -12,7 +12,6 @@ namespace MyBank.Hosts.Tests;
 /// </summary>
 public sealed class LedgerTests
 {
-    private const string OperatorSecret = "ana0123456789abcdefghijklmnopqrstuvw";
     private const string FirstBusinessDates = "/operator/core/first-business-date";
     private const string Current = "/operator/core/business-date";
     private const string Closed = "/operator/core/closed-business-dates";
@@ -49,7 +48,7 @@ public sealed class LedgerTests
         await using (var worker = StartWorker(database))
         {
             Assert.That(await Task.WhenAll(api.WaitUntilAlive(), worker.WaitUntilAlive()), Has.All.True, api.Output + worker.Output);
-            using var listener = OperatorListenerTests.Client(operatorPort, OperatorSecret);
+            using var listener = Listener(operatorPort);
 
             Assert.That(await Ask(listener, FirstBusinessDates, FastForward), Is.EqualTo("""{"outcome":"set","firstBusinessDate":"2027-03-01","calendarMode":"fastForward"}"""));
             foreach (var host in new[] { api, worker })
@@ -91,7 +90,7 @@ public sealed class LedgerTests
         var operatorPort = HostProcess.FreeLoopbackPort();
         await using var api = StartApi(database, operatorPort);
         Assert.That(await api.WaitUntilAlive(), Is.True, api.Output);
-        using var listener = OperatorListenerTests.Client(operatorPort, OperatorSecret);
+        using var listener = Listener(operatorPort);
         await Ask(listener, FirstBusinessDates, FastForward);
         await Ask(listener, Closed, """{ "businessDate": "2027-03-01" }""");
         await Task.Delay(TimeSpan.FromSeconds(3));
@@ -120,7 +119,7 @@ public sealed class LedgerTests
         await using (var worker = StartWorker(database))
         {
             Assert.That(await Task.WhenAll(api.WaitUntilAlive(), worker.WaitUntilAlive()), Has.All.True, api.Output + worker.Output);
-            using var listener = OperatorListenerTests.Client(operatorPort, OperatorSecret);
+            using var listener = Listener(operatorPort);
             await Ask(listener, FirstBusinessDates, FastForward);
 
             Assert.That(await Ask(listener, LedgerCurrencies, """{ "currency": "NZD" }"""), Is.EqualTo("""{"outcome":"kept"}"""), api.Output);
@@ -167,7 +166,7 @@ public sealed class LedgerTests
         await using var apiAgain = StartApi(database, operatorPort);
         await using var workerAgain = StartWorker(database);
         Assert.That(await Task.WhenAll(apiAgain.WaitUntilAlive(), workerAgain.WaitUntilAlive()), Has.All.True, apiAgain.Output + workerAgain.Output);
-        using var again = OperatorListenerTests.Client(operatorPort, OperatorSecret);
+        using var again = Listener(operatorPort);
         List<string> after = [];
         foreach (var path in reads)
         {
@@ -186,7 +185,7 @@ public sealed class LedgerTests
         await using var api = StartApi(database, operatorPort);
         await using var worker = StartWorker(database);
         Assert.That(await Task.WhenAll(api.WaitUntilAlive(), worker.WaitUntilAlive()), Has.All.True, api.Output + worker.Output);
-        using var listener = OperatorListenerTests.Client(operatorPort, OperatorSecret);
+        using var listener = Listener(operatorPort);
         Assert.That(await Read(listener, GlAccounts), Is.EqualTo("""{"ledgerCurrencies":[],"glAccounts":[]}"""));
 
         foreach (var host in new[] { api, worker })
@@ -217,19 +216,6 @@ public sealed class LedgerTests
         return document.RootElement.GetProperty("balance").GetProperty("amount").GetString();
     }
 
-    private static HostProcess StartApi(TestDatabase database, int operatorPort)
-    {
-        var variables = OperatorListenerTests.Variables(database, operatorPort);
-        return HostProcess.Start("bank-api", HostProcess.FreeLoopbackPort(), variables);
-    }
-
-    private static HostProcess StartWorker(TestDatabase database)
-    {
-        var variables = Variables.Of(database);
-        variables["Core__Eod__Interval"] = "00:00:01";
-        return HostProcess.Start("bank-worker", HostProcess.FreeLoopbackPort(), variables);
-    }
-
     private static string Open(string date) =>
         $$"""{"name":"core:business-date","status":"healthy","state":"open","businessDate":"{{date}}","calendarMode":"fastForward"}""";
 
@@ -244,40 +230,4 @@ public sealed class LedgerTests
 
     private static JsonElement? Find(JsonElement health) =>
         health.GetProperty("checks").EnumerateArray().Cast<JsonElement?>().SingleOrDefault(check => check!.Value.GetProperty("name").GetString() == "core:business-date");
-
-    private static async Task<string> Ask(HttpClient listener, string path, string body)
-    {
-        using var content = new StringContent(body, Encoding.UTF8, "application/json");
-        using var response = await listener.PostAsync(path, content);
-        return await response.Content.ReadAsStringAsync();
-    }
-
-    private static async Task<string> Read(HttpClient listener, string path)
-    {
-        using var response = await listener.GetAsync(path);
-        var body = await response.Content.ReadAsStringAsync();
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), body);
-        return body;
-    }
-
-    /// <summary>What a route gives, once it is as expected, or after 30 seconds.</summary>
-    private static async Task<string> Once(HttpClient listener, string path, Func<string, bool> expected)
-    {
-        for (var n = 0; ; n++)
-        {
-            var body = await Read(listener, path);
-            if (expected(body) || n == 150)
-            {
-                return body;
-            }
-
-            await Task.Delay(200);
-        }
-    }
-
-    private static string? Text(string body, string field)
-    {
-        using var document = JsonDocument.Parse(body);
-        return document.RootElement.TryGetProperty(field, out var value) ? value.GetString() : null;
-    }
 }
