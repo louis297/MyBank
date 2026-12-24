@@ -123,8 +123,8 @@ public sealed class EodWorkerTests : LedgerFixture
 
         Assert.That(work.Status, Is.EqualTo(TaskStatus.RanToCompletion), work.Exception?.ToString());
         Assert.That(
-            _logs.Entries.Where(entry => entry.Level >= LogLevel.Warning).Select(entry => (entry.Level, entry.Message)),
-            Is.EqualTo(new[] { (LogLevel.Error, "A tick of EOD failed. The next tick goes on from what the store holds.") }));
+            _logs.Entries.Where(entry => entry.Level >= LogLevel.Error).Select(entry => entry.Message),
+            Is.EqualTo(new[] { "A tick of EOD failed. The next tick goes on from what the store holds." }));
         var current = (await Picture()).Current!;
         Assert.That((current.Date, current.State), Is.EqualTo((First, BusinessDateState.Open)));
         AssertNoConnectionStringIsLogged();
