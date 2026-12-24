@@ -117,7 +117,9 @@ public sealed class PostingRouteTests : OperatorRouteFixture
             ("amount", """{ "amount": "1.00", "currency": "nzd" }""", "amount.currency"),
             ("amount", """{ "amount": "1.00", "currency": "NZD", "side": "debit" }""", "amount.side"),
             ("narrative", $"\"{new string('a', 141)}\"", "narrative"),
-            ("valueDate", "\"2030-01-01\"", "valueDate"),
+            ("valueDate", "\"2030-1-1\"", "valueDate"),
+            ("valueDate", "\"2030-02-30\"", "valueDate"),
+            ("bookingDate", "\"2030-01-01\"", "bookingDate"),
         ];
         (string Field, string? Value, string Named)[] ofAnAccount =
         [
@@ -194,12 +196,21 @@ public sealed class PostingRouteTests : OperatorRouteFixture
     }
 
     [Test]
-    public void The_table_of_Core_Accounts_holds_nine_routes()
+    public void The_table_of_Core_Accounts_holds_eleven_routes()
     {
-        Assert.That(OperatorRoutes.Table, Has.Count.EqualTo(9));
+        Assert.That(OperatorRoutes.Table, Has.Count.EqualTo(11));
         Assert.That(
             OperatorRoutes.Table.Select(route => $"{route.Method} {route.Path}"),
-            Is.SupersetOf(new[] { $"POST {Credits}", $"POST {Debits}", $"POST {Transfers}", $"POST {Reversals}", $"GET {Accounts}/{{accountNumber}}/lines/{{afterLineNumber}}" }));
+            Is.SupersetOf(new[]
+            {
+                $"POST {Credits}",
+                $"POST {Debits}",
+                $"POST {Transfers}",
+                $"POST {Reversals}",
+                $"GET {Accounts}/{{accountNumber}}/lines/{{afterLineNumber}}",
+                $"GET {Accounts}/{{accountNumber}}/balances/{{valueDate}}",
+                $"GET {Accounts}/{{accountNumber}}/balances/{{valueDate}}/closed-business-dates/{{businessDate}}",
+            }));
     }
 
     [Test]
@@ -242,6 +253,7 @@ public sealed class PostingRouteTests : OperatorRouteFixture
     [TestCase("""{ "postingReference": "OP-1", "reversesPostingId": "99999999999999999999" }""", "reversesPostingId")]
     [TestCase("""{ "postingReference": "1", "reversesPostingId": "17" }""", "postingReference")]
     [TestCase("""{ "postingReference": "OP-1", "reversesPostingId": "17", "narrative": "" }""", "narrative")]
+    [TestCase("""{ "postingReference": "OP-1", "reversesPostingId": "17", "valueDate": "2030-01-01" }""", "valueDate")]
     public async Task A_reversal_outside_its_form_answers_400(string body, string named)
     {
         await OnTheSharedDatabase();
