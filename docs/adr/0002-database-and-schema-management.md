@@ -3,7 +3,7 @@ title: Database and schema management
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - docs/README.md
   - docs/glossary.md
@@ -224,3 +224,4 @@ What is left open or is weaker than it looks:
 - **2026-12-24, point 17** ([CL7](../features/cl7-postings-to-an-account.md) R2). A schema script inserts one row for each row that another table holds when it is applied: a balance row of zero for each account that was there before the table was.
 - **2026-12-24, points 39 and 41, as first used for an account** ([CL7](../features/cl7-postings-to-an-account.md) R9). The update lock on an account is taken on its balance row, by one statement for each account, in ascending order of the account ids, after the business date lock. No row of `core.Account` is locked.
 - **2026-12-24, points 24 and 40** ([CL7](../features/cl7-postings-to-an-account.md) R1). `Platform` runs a picture for a read over the tables of more than one project: a module transaction at `SNAPSHOT`, which is run once and always rolled back.
+- **2026-12-25, point 26** ([SK2](../features/sk2-schema-applicator-and-test-database.md) R28 and R29). The memory limit of a test server on tmpfs is 16384, and no longer 4096. A server with the first limit, shared by the test projects of a full run, ran out of memory on 2026-12-24 and answered nothing until it was started again. The process had used the whole limit, of which SQL Server's own memory manager held 659 MB. What held the rest is not known. With the new limit, the process held 4,228 MB after a run of four test projects, when every test database was gone: more than the first limit. How far that grows over many runs is not measured. A server that is not on tmpfs, as in CI, and one that a test project starts for itself keep 4096.

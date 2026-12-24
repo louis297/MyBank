@@ -6,7 +6,8 @@
 # MYBANK_TEST_SQLSERVER.
 #
 #   MYBANK_TEST_SQLSERVER_PORT   the port on 127.0.0.1, when the container is made (default 14330)
-#   MYBANK_TEST_SQLSERVER_TMPFS  1 to keep the server's files in memory, when the container is made (SK2 R29)
+#   MYBANK_TEST_SQLSERVER_TMPFS  1 to keep the server's files in memory, and to let SQL Server use up to 16 GB
+#                                beside them in place of 4 GB, when the container is made (SK2 R29)
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -19,17 +20,19 @@ if ! docker container inspect "$name" >/dev/null 2>&1; then
   # SQL Server's policy wants upper and lower case letters, digits and a symbol.
   password="Aa1!$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')"
   run_image="$image"
+  memory_mb=4096
   storage=()
   if [ "${MYBANK_TEST_SQLSERVER_TMPFS:-}" = "1" ]; then
     # The pinned image with a library that lets SQL Server keep its files on tmpfs, at most 8 GB (SK2 R29).
     run_image="mybank-test-sqlserver-tmpfs:local"
     docker build --quiet --build-arg "SQLSERVER_IMAGE=$image" --tag "$run_image" "$here/tmpfs" >/dev/null
+    memory_mb=16384
     storage=(--mount "type=tmpfs,destination=/var/opt/mssql,tmpfs-size=8g,tmpfs-mode=1777")
   fi
   docker run --detach --name "$name" \
     --env ACCEPT_EULA=Y \
     --env "MSSQL_SA_PASSWORD=$password" \
-    --env MSSQL_MEMORY_LIMIT_MB=4096 \
+    --env "MSSQL_MEMORY_LIMIT_MB=$memory_mb" \
     --publish "127.0.0.1:$port:1433" \
     --restart unless-stopped \
     "${storage[@]}" \
