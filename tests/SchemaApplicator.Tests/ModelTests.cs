@@ -1,4 +1,5 @@
 using MyBank.Channels.Store;
+using MyBank.Core.Accounts.Store;
 using MyBank.Core.Ledger.Store;
 using MyBank.Payments.Store;
 using MyBank.SchemaApplicator.Tests.Checks;
@@ -18,6 +19,7 @@ public sealed class ModelTests
         Assert.That(ModelCheck.Discover(), Has.Member(new ContextUnderTest(typeof(ChannelsDbContext), Channels)));
         Assert.That(ModelCheck.Discover(), Has.Member(new ContextUnderTest(typeof(PaymentsDbContext), "Payments")));
         Assert.That(ModelCheck.Discover(), Has.Member(new ContextUnderTest(typeof(LedgerDbContext), "Core.Ledger")));
+        Assert.That(ModelCheck.Discover(), Has.Member(new ContextUnderTest(typeof(AccountsDbContext), "Core.Accounts")));
     }
 
     [Test]
