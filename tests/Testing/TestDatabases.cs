@@ -8,21 +8,24 @@ namespace MyBank.Testing;
 /// <summary>
 /// The test databases of one run on one test server (SK2 R26 and R27): one shared database, made when it is
 /// first asked for, with the first business date of CL1 R30 and the ledger currencies of CL3 R27, and fresh ones that a
-/// test asks for. Disposing drops every database it made that still exists.
+/// test asks for. All but the empty ones are copies of one template, made when the first is asked for. Disposing drops every database it
+/// made that still exists, and deletes the backup of the template.
 /// </summary>
 public sealed class TestDatabases(TestServer server) : IAsyncDisposable
 {
     public const string NamePrefix = "MyBankTest_";
 
     private readonly SemaphoreSlim _sharedGate = new(1, 1);
+    private readonly SemaphoreSlim _templateGate = new(1, 1);
     private readonly Lock _madeGate = new();
     private readonly List<TestDatabase> _made = [];
     private TestDatabase? _shared;
+    private TestTemplate? _template;
 
     public TestServer Server { get; } = server;
 
     /// <summary>The file on the server that holds the backup of this run's template database, or null while there is none.</summary>
-    public string? TemplateBackup => null;
+    public string? TemplateBackup => _template?.Backup;
 
     /// <summary>The run's shared test database, the same every time it is asked for.</summary>
     public async Task<TestDatabase> Shared()
@@ -49,9 +52,15 @@ public sealed class TestDatabases(TestServer server) : IAsyncDisposable
                 ? throw new ArgumentException("A core with no first business date keeps no currency.", nameof(currencies))
                 : Make(empty, first, currencies ?? [], isShared: false, release: Drop);
 
-    /// <summary>Drops every database this run made that still exists.</summary>
+    /// <summary>Drops every database this run made that still exists, and deletes the backup of its template.</summary>
     public async ValueTask DisposeAsync()
     {
+        if (_template is { } template)
+        {
+            _template = null;
+            await template.DeleteBackup();
+        }
+
         List<TestDatabase> made;
         lock (_madeGate)
         {
@@ -69,7 +78,7 @@ public sealed class TestDatabases(TestServer server) : IAsyncDisposable
 
     private async Task<TestDatabase> Make(bool empty, FirstBusinessDate? first, IReadOnlyList<Currency> currencies, bool isShared, Func<TestDatabase, ValueTask> release)
     {
-        var name = NamePrefix + Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
+        var name = NewName();
         var logins = Logins.Real;
         var passwords = Server.LoginPasswords;
         var database = new TestDatabase(
@@ -86,10 +95,13 @@ public sealed class TestDatabases(TestServer server) : IAsyncDisposable
             _made.Add(database);
         }
 
-        await Provisioning.RunAsync(Server.AdministratorConnectionString, name, logins, passwords);
-        if (!empty)
+        if (empty)
         {
-            await Applying.RunAsync(database.Owner, ScriptSet.Carried, logins, TimeProvider.System);
+            await Provisioning.RunAsync(Server.AdministratorConnectionString, name, logins, passwords);
+        }
+        else
+        {
+            await (await Template()).RestoreAs(name);
         }
 
         if (first is not null)
@@ -103,6 +115,22 @@ public sealed class TestDatabases(TestServer server) : IAsyncDisposable
 
         return database;
     }
+
+    /// <summary>This run's template, made when it is first asked for. One that could not be made is tried again by the next to ask.</summary>
+    private async Task<TestTemplate> Template()
+    {
+        await _templateGate.WaitAsync();
+        try
+        {
+            return _template ??= await TestTemplate.Make(Server, NewName());
+        }
+        finally
+        {
+            _templateGate.Release();
+        }
+    }
+
+    private static string NewName() => NamePrefix + Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
 
     private async ValueTask Drop(TestDatabase database)
     {
@@ -122,7 +150,13 @@ public sealed class TestDatabases(TestServer server) : IAsyncDisposable
             SqlConnection.ClearPool(pooled);
         }
 
-        await using var connection = new SqlConnection(Server.AdministratorConnectionString);
+        await DropIfExists(Server, database.Name);
+    }
+
+    /// <summary>Drops the database of a name, if the server has one.</summary>
+    internal static async Task DropIfExists(TestServer server, string name)
+    {
+        await using var connection = new SqlConnection(server.AdministratorConnectionString);
         await connection.OpenAsync();
         await using var command = new SqlCommand("""
             IF DB_ID(@name) IS NOT NULL
@@ -133,7 +167,7 @@ public sealed class TestDatabases(TestServer server) : IAsyncDisposable
                 EXEC sys.sp_executesql @drop;
             END
             """, connection);
-        command.Parameters.AddWithValue("@name", database.Name);
+        command.Parameters.AddWithValue("@name", name);
         await command.ExecuteNonQueryAsync();
     }
 }
