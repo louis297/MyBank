@@ -241,6 +241,21 @@ public sealed class AccountPostingRulesTests
         Assert.That(AccountPosting.Credit(First.Number, NzdOf(1m), Cash).ReasonToRefuse(Found((First, dormant))), Is.Null);
     }
 
+    [Test]
+    public void The_first_closed_account_that_a_posting_names_is_the_reason_to_refuse_its_reversal_and_nothing_else_is()
+    {
+        var closed = Balance(0m).InState(AccountState.Closed);
+
+        Assert.That(Reason(Balance(0m), Balance(100m)), Is.Null);
+        Assert.That(Reason(Balance(0m), closed), Is.EqualTo(new AccountPostingRefusal.AccountClosed(Second.Number)));
+        Assert.That(Reason(closed, closed), Is.EqualTo(new AccountPostingRefusal.AccountClosed(First.Number)));
+        Assert.That(Reason(Frozen(0m, 7, FreezeBlocks.AllActivity), Balance(0m).InState(AccountState.Dormant)), Is.Null);
+        Assert.That(AccountPosting.ReasonToRefuseAReversal([]), Is.Null, "a GL posting names no account");
+
+        static AccountPostingRefusal? Reason(AccountBalance first, AccountBalance second) =>
+            AccountPosting.ReasonToRefuseAReversal([new FoundAccount(First, first), new FoundAccount(Second, second)]);
+    }
+
     [TestCase("70.01", false)]
     [TestCase("70.00", true)]
     public void A_transfer_is_checked_against_what_is_not_on_hold(string amount, bool isTaken)

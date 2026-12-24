@@ -113,6 +113,17 @@ public sealed record AccountPosting
         return balance.Covers(Amount) ? null : new AccountPostingRefusal.InsufficientFunds(balance.Available);
     }
 
+    /// <summary>
+    /// The one reason of the bank's business to refuse the reversal of a posting (CL5 R8), or null when there is none: an account that a line
+    /// of the posting names is closed. An account freeze and a dormant account do not stand in the way of one, and what is available is not
+    /// looked at: a reversal corrects the bank's own books.
+    /// </summary>
+    /// <param name="named">The accounts that the lines of the posting to reverse name, in the order of the places.</param>
+    public static AccountPostingRefusal? ReasonToRefuseAReversal(IEnumerable<FoundAccount> named)
+    {
+        throw new NotImplementedException();
+    }
+
     /// <summary>Whether an account freeze on one of its accounts stands in its way: the money leaves that account, or comes into it.</summary>
     private bool IsStoppedBy(FreezeBlocks blocks, AccountNumber number) => number == From ? blocks.StopsMoneyThatLeaves() : blocks.StopsMoneyThatComesIn();
 
