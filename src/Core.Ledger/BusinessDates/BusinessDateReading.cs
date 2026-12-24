@@ -32,7 +32,20 @@ public sealed record FirstBusinessDateSet(BusinessDate Date, CalendarMode Mode, 
 /// <param name="DaysBehind">The number of days by which it is behind the calendar date.</param>
 public sealed record CalendarPosition(bool IsDue, DateTimeOffset DueAt, int DaysBehind);
 
-/// <summary>The reads of the business date (CL1 R14). They take no lock and change nothing.</summary>
+/// <summary>What the core knows of one business date that it has or has had (CL1 R22).</summary>
+/// <param name="Date">The date.</param>
+/// <param name="State">Its state.</param>
+/// <param name="OpenedAt">The system time at which it was opened.</param>
+/// <param name="ClosingSince">The system time at which its close started, when it has.</param>
+/// <param name="ClosedAt">The system time at which it was closed, when it is.</param>
+/// <param name="CloseRequest">The request to close it, when an operator asked.</param>
+public sealed record BusinessDateReport(
+    BusinessDate Date, BusinessDateState State, DateTimeOffset OpenedAt, DateTimeOffset? ClosingSince, DateTimeOffset? ClosedAt, CloseRequestReport? CloseRequest);
+
+/// <summary>A close request: who asked and when, and what became of it (CL1 R18).</summary>
+public sealed record CloseRequestReport(string RequestedBy, DateTimeOffset RequestedAt, CloseRequestState State, CloseRefusalReason? Reason, DateTimeOffset? EndedAt);
+
+/// <summary>The reads of the business date (CL1 R14 and R22). They take no lock and change nothing.</summary>
 public sealed class BusinessDateReading(ModuleContexts<LedgerDbContext> contexts, BankCalendar calendar, TimeProvider time)
 {
     public async Task<BusinessDatePicture> Picture(CancellationToken cancellationToken)
@@ -50,6 +63,9 @@ public sealed class BusinessDateReading(ModuleContexts<LedgerDbContext> contexts
                 date, current.State, current.OpenedAt, current.ClosingSince, new FirstBusinessDateSet(first.BusinessDate, first.CalendarMode, first.SetBy, first.SetAt), position),
             TakingBusiness.ReasonNotTo(current.State, position?.IsDue ?? false));
     }
+
+    /// <summary>One business date and its close request, or null when the core neither has the date nor has had it.</summary>
+    public Task<BusinessDateReport?> Read(BusinessDate date, CancellationToken cancellationToken) => throw new NotImplementedException();
 
     private CalendarPosition Position(BusinessDate date, DateTimeOffset at) =>
         new(calendar.IsDue(date, CalendarMode.RealCalendar, at), calendar.DueAt(date), calendar.DaysBehind(date, at));

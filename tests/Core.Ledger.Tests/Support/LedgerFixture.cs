@@ -74,7 +74,22 @@ public abstract class LedgerFixture
 
     protected Task<CloseOutcome> Close(BusinessDate date) => Closing().Close(date, CancellationToken.None);
 
-    protected Task<BusinessDatePicture> Picture() => new BusinessDateReading(LedgerStore.Contexts(Database.Core), Calendar, Clock).Picture(CancellationToken.None);
+    protected ListLogger<CloseRequesting> RequestLog { get; } = new();
+
+    protected CloseRequesting Requesting(TimeSpan? lockTimeout = null) => new(Transactions(lockTimeout), Taking, Clock, RequestLog);
+
+    /// <summary>Asks for the close of the date, as the operator <c>local</c>.</summary>
+    protected Task<RequestCloseOutcome> Request(BusinessDate date) => Requesting().Request(date, "local", CancellationToken.None);
+
+    protected async Task<IReadOnlyList<CloseRequestRecord>> Requests()
+    {
+        await using var context = Context();
+        return await context.CloseRequests.AsNoTracking().OrderBy(row => row.BusinessDate).ToListAsync();
+    }
+
+    protected BusinessDateReading Reading => new(LedgerStore.Contexts(Database.Core), Calendar, Clock);
+
+    protected Task<BusinessDatePicture> Picture() => Reading.Picture(CancellationToken.None);
 
     protected LedgerDbContext Context() => LedgerStore.Contexts(Database.Core).Create();
 
