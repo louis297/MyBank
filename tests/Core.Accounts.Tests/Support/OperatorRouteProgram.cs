@@ -5,9 +5,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Ledger;
-using MyBank.Core.Ledger.Postings;
 using MyBank.Platform.Operator;
 
 namespace MyBank.Core.Accounts.Tests.Support;
@@ -50,7 +48,6 @@ public sealed class OperatorRouteProgram : IAsyncDisposable
             builder.Services.AddAccounts(builder.Configuration);
             builder.Services.AddAccountsOperatorUseCases();
             builder.Services.AddAccountPostings();
-            builder.Services.AddSingleton<AccountSumsReading>().AddSingleton<ValueDateBalanceReading>();
             builder.AddOperatorFrame(Accounts.OperatorRoutes.Table);
             var app = builder.Build();
             app.MapOperatorFrame();

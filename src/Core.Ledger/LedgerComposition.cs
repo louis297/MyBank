@@ -35,6 +35,7 @@ public static class LedgerComposition
             .AddSingleton<PostingEngine>()
             .AddSingleton<PostingReading>()
             .AddSingleton<AccountLines>()
+            .AddSingleton<AccountSumsReading>()
             .AddSingleton<ChartReading>()
             .AddSingleton<GlAccountBalances>();
         services.AddHealthChecks().Add(new HealthCheckRegistration(
