@@ -54,6 +54,9 @@ public abstract class AccountsFixture
     /// <summary>The account number rule of the test: New Zealand's as the hosts compose it, unless the test has another.</summary>
     protected IAccountNumberRule Rule { get; set; } = NewZealandAccountNumberRule.OfTheNewCore;
 
+    /// <summary>Whether the test wrote rows past the code, which the checks after it would find. Only on a database of its own (CL6 R18).</summary>
+    protected bool WroteWrongRows { get; set; }
+
     /// <summary>After each test the history is whole (CL1 R31), and so are the books (CL3 R28) and the subledger (CL7 R24).</summary>
     [TearDown]
     public async Task TheHistoryAndTheBooksAreWhole()
@@ -61,6 +64,11 @@ public abstract class AccountsFixture
         if (_database is not null)
         {
             await using var database = _database;
+            if (WroteWrongRows)
+            {
+                return;
+            }
+
             Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
             Assert.That(await LedgerBooks.Problems(database), Is.Empty);
             Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
@@ -70,9 +78,9 @@ public abstract class AccountsFixture
     /// <summary>Makes the test's database, with no first business date.</summary>
     protected async Task Empty() => _database = await TestRun.FreshDatabase();
 
-    /// <summary>Makes the test's database, a core in fast-forward that keeps its books in NZD.</summary>
-    protected async Task InFastForward() =>
-        _database = await TestRun.FreshDatabase(first: new FirstBusinessDate(First, CalendarMode.FastForward, Clock), currencies: [Nzd]);
+    /// <summary>Makes the test's database, a core in fast-forward that keeps its books in NZD, and in these currencies.</summary>
+    protected async Task InFastForward(params Currency[] others) =>
+        _database = await TestRun.FreshDatabase(first: new FirstBusinessDate(First, CalendarMode.FastForward, Clock), currencies: [Nzd, .. others]);
 
     /// <summary>Takes the shared test database, for a test that closes no date and asserts no number that the core issued.</summary>
     protected async Task OnTheSharedDatabase() => _database = await TestRun.SharedDatabase();

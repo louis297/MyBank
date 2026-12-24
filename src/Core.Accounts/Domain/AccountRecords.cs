@@ -1,0 +1,22 @@
+using MyBank.Core.Ledger.Domain;
+using MyBank.Primitives;
+
+namespace MyBank.Core.Accounts.Domain;
+
+/// <summary>What the records say of an account (CL6 R8): what its balance row is held against.</summary>
+/// <param name="StandsUnder">The GL account that the account stands under.</param>
+/// <param name="Currency">The currency of the account.</param>
+/// <param name="Lines">The lines that name it, added up for each GL account against which they are.</param>
+public sealed record AccountRecords(GlAccountNumber StandsUnder, Currency Currency, IReadOnlyList<AccountTotal> Lines)
+{
+    /// <summary>
+    /// The credits less the debits of the lines that name the account, and zero when none does. A line in another currency is against another
+    /// GL account than the account's own, and is not in it: no figure adds amounts of two currencies.
+    /// </summary>
+    public Money LinesBalance => throw new NotImplementedException();
+
+    /// <summary>By what the account differs, in the order of the things, and empty when its balance row says what its records say.</summary>
+    /// <param name="row">What its balance row says, or null when it has none.</param>
+    /// <param name="records">What the records say, or null when no account has the account id.</param>
+    public static IReadOnlyList<AccountDifference> Differences(AccountBalance? row, AccountRecords? records) => throw new NotImplementedException();
+}
