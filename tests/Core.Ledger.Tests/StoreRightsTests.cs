@@ -95,11 +95,15 @@ public sealed class StoreRightsTests
         Assert.That(await ErrorOf(Database.Core, First(oneRow: 2)), Is.EqualTo(ConstraintBroken));
     }
 
-    [TestCase("fastforward", "local")]
-    [TestCase("", "local")]
-    [TestCase("fastForward", "")]
-    public async Task A_first_business_date_with_another_mode_or_with_no_name_is_refused(string mode, string setBy) =>
-        Assert.That(await ErrorOf((await TestRun.SharedDatabase()).Core, First(mode: mode, setBy: setBy)), Is.EqualTo(ConstraintBroken));
+    [Test]
+    public async Task A_first_business_date_with_another_mode_or_with_no_name_is_refused()
+    {
+        _made = await TestRun.FreshDatabase();
+
+        Assert.That(await ErrorOf(Database.Core, First(mode: "fastforward")), Is.EqualTo(ConstraintBroken), "a mode in other letters");
+        Assert.That(await ErrorOf(Database.Core, First(mode: string.Empty)), Is.EqualTo(ConstraintBroken), "no mode");
+        Assert.That(await ErrorOf(Database.Core, First(setBy: string.Empty)), Is.EqualTo(ConstraintBroken), "no name");
+    }
 
     [Test]
     public async Task A_date_has_one_row_for_each_state_in_the_words_of_the_table()

@@ -24,8 +24,7 @@ public abstract class LedgerFixture
     /// <summary>The lock time-out of a test of a lock that is not granted (CL1 R32).</summary>
     protected static readonly TimeSpan Short = TimeSpan.FromMilliseconds(200);
 
-    protected static readonly BankTimeZone Zone =
-        BankTimeZone.TryOf("Pacific/Auckland", out var zone) ? zone : throw new InvalidOperationException("The machine has no rules for Pacific/Auckland.");
+    protected static readonly BankTimeZone Zone = FirstBusinessDate.Zone;
 
     private TestDatabase? _database;
 
@@ -35,12 +34,14 @@ public abstract class LedgerFixture
 
     protected ListLogger<FirstBusinessDateSetting> StepLog { get; } = new();
 
+    /// <summary>After each test the history is whole (CL1 R31).</summary>
     [TearDown]
-    public async Task LetTheDatabaseGo()
+    public async Task TheHistoryIsWhole()
     {
         if (_database is not null)
         {
-            await _database.DisposeAsync();
+            await using var database = _database;
+            Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
         }
     }
 
