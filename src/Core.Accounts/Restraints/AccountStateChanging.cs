@@ -1,5 +1,7 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Accounts.Store;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Platform;
@@ -37,10 +39,77 @@ public abstract record ChangeAccountStateOutcome
 public sealed class AccountStateChanging(ModuleTransactions transactions, BusinessDateTaking taking, TimeProvider time, ILogger<AccountStateChanging> logger)
 {
     /// <summary>Changes the state of an account.</summary>
-    public Task<ChangeAccountStateOutcome> Change(
+    public async Task<ChangeAccountStateOutcome> Change(
         RequestId request, AccountNumber account, AccountState state, StatedReason reason, AskedBy askedBy, CancellationToken cancellationToken)
     {
-        _ = (transactions, taking, time, logger);
-        throw new NotImplementedException();
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(reason);
+        ArgumentNullException.ThrowIfNull(askedBy);
+        var asked = new AccountStateChangeAsked(account, state, reason);
+        var run = await transactions.RecordOnce((transaction, token) => Record(transaction, request, asked, askedBy, token), cancellationToken);
+        if (run is not UseCaseOutcome<ChangeAccountStateOutcome>.Done { Value: var outcome })
+        {
+            return new ChangeAccountStateOutcome.TryAgainLater();
+        }
+
+        switch (outcome)
+        {
+            case ChangeAccountStateOutcome.Changed changed:
+                logger.LogInformation(
+                    "Changed the state of the account {AccountNumber} from {FromAccountState} to {AccountState}, for the request {RequestId}, which {AskedBy} sent.",
+                    account.Value, changed.From.Word(), changed.To.Word(), request.Value, askedBy.Name);
+                break;
+            case ChangeAccountStateOutcome.Refused refused:
+                logger.LogInformation("Refused to change the state of an account for the request {RequestId}: {Reason}.", request.Value, refused.Reason.Word);
+                break;
+            case ChangeAccountStateOutcome.RequestIdReused:
+                logger.LogWarning(
+                    "{AskedBy} sent the request id {RequestId} again, to change the state of an account. It made a change with other content.", askedBy.Name, request.Value);
+                break;
+        }
+
+        return outcome;
+    }
+
+    private async Task<ChangeAccountStateOutcome> Record(
+        ModuleTransaction transaction, RequestId request, AccountStateChangeAsked asked, AskedBy askedBy, CancellationToken cancellationToken)
+    {
+        var took = await taking.Take(transaction, cancellationToken);
+        await using var context = transaction.AccountsContext();
+        var account = await LockedAccount.Take(context, asked.Account, cancellationToken);
+
+        // Read after the lock: of two at once under one request id, the second finds the change of the first, and not the state that it left.
+        if (await context.AccountStateChanges.AsNoTracking().SingleOrDefaultAsync(row => row.RequestId == request.Value, cancellationToken) is { } before)
+        {
+            return account is not null && before.Content() == new AccountStateChangeContent(account.Found.Account.Id, asked.State, asked.Reason)
+                ? new ChangeAccountStateOutcome.AlreadyChanged(before.FromState, before.ToState)
+                : new ChangeAccountStateOutcome.RequestIdReused();
+        }
+
+        if (took is not TakeBusinessDateOutcome.Taken { Date: var businessDate })
+        {
+            return new ChangeAccountStateOutcome.TryAgainLater();
+        }
+
+        if (asked.ReasonToRefuse(account?.Found) is { } reason)
+        {
+            return new ChangeAccountStateOutcome.Refused(reason);
+        }
+
+        var (its, balance) = account!.Found;
+        context.AccountStateChanges.Add(new AccountStateChangeRecord
+        {
+            AccountId = its.Id.Value,
+            FromState = balance.State,
+            ToState = asked.State,
+            Reason = asked.Reason.Value,
+            ChangedOn = businessDate,
+            ChangedBy = askedBy.Name,
+            ChangedAt = time.GetUtcNow(),
+            RequestId = request.Value,
+        });
+        await account.Becomes(balance.InState(asked.State), cancellationToken);
+        return new ChangeAccountStateOutcome.Changed(balance.State, asked.State);
     }
 }

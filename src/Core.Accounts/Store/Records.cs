@@ -264,4 +264,7 @@ public sealed class AccountStateChangeRecord
 
     /// <summary>The request id of the change.</summary>
     public required string RequestId { get; set; }
+
+    /// <summary>What was asked for.</summary>
+    public AccountStateChangeContent Content() => new(Ledger.Domain.AccountId.Of(AccountId), ToState, StatedReason.Of(Reason));
 }

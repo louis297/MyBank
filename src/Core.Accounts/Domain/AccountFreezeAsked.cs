@@ -17,6 +17,11 @@ public sealed record AccountFreezeAsked(AccountNumber Account, FreezeBlocks Bloc
             return new RestraintRefusal.UnknownAccount(Account);
         }
 
+        if (found.Balance.State == AccountState.Closed)
+        {
+            return new RestraintRefusal.AccountClosed(Account);
+        }
+
         return found.Balance.Freeze is { } freeze ? new RestraintRefusal.AlreadyFrozen(freeze.Id, freeze.Blocks) : null;
     }
 }

@@ -68,7 +68,8 @@ public sealed record AccountBalance
     public AccountBalance WithoutFreeze() => this with { Freeze = null };
 
     /// <summary>In another state (CL5 R17). Throws when the state that it is in cannot be left for that one, which is a mistake of the caller.</summary>
-    public AccountBalance InState(AccountState state) => throw new NotImplementedException();
+    public AccountBalance InState(AccountState state) =>
+        State.CanBecome(state) ? this with { State = state } : throw new ArgumentException($"An account that is {State.Word()} does not become {state.Word()}.", nameof(state));
 
     /// <summary>The balance on a value date (CL4 R12): the credits less the debits of the lines that count by then. It may be below zero.</summary>
     public static Money OnAValueDate(AccountSums sums)

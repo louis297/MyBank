@@ -88,13 +88,29 @@ public sealed record AccountPosting
             return new AccountPostingRefusal.ValueDateBeforeOpening(notOpen.Number, notOpen.OpenedOn);
         }
 
+        if (Accounts.FirstOrDefault(number => found[number].Balance.State == AccountState.Closed) is { } closed)
+        {
+            return new AccountPostingRefusal.AccountClosed(closed);
+        }
+
         if (Accounts.FirstOrDefault(number => found[number].Balance.Freeze is { } freeze && IsStoppedBy(freeze.Blocks, number)) is { } frozen)
         {
             var (freeze, blocks) = found[frozen].Balance.Freeze!;
             return new AccountPostingRefusal.AccountFrozen(frozen, freeze, blocks);
         }
 
-        return From is not null && found[From].Balance is var balance && !balance.Covers(Amount) ? new AccountPostingRefusal.InsufficientFunds(balance.Available) : null;
+        if (From is null)
+        {
+            return null;
+        }
+
+        var balance = found[From].Balance;
+        if (balance.State == AccountState.Dormant)
+        {
+            return new AccountPostingRefusal.AccountDormant(From);
+        }
+
+        return balance.Covers(Amount) ? null : new AccountPostingRefusal.InsufficientFunds(balance.Available);
     }
 
     /// <summary>Whether an account freeze on one of its accounts stands in its way: the money leaves that account, or comes into it.</summary>
