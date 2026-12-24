@@ -3,6 +3,7 @@ using Microsoft.Extensions.Time.Testing;
 using MyBank.Channels.Tests.Support;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Eod;
 using MyBank.Core.Ledger.Store;
 using MyBank.Platform;
 using MyBank.Primitives;
@@ -38,6 +39,7 @@ public abstract class LedgerFixture
     [TearDown]
     public async Task TheHistoryIsWhole()
     {
+        Meter.Dispose();
         if (_database is not null)
         {
             await using var database = _database;
@@ -86,6 +88,13 @@ public abstract class LedgerFixture
         await using var context = Context();
         return await context.CloseRequests.AsNoTracking().OrderBy(row => row.BusinessDate).ToListAsync();
     }
+
+    protected EodMeter Meter { get; } = new();
+
+    protected ListLogger<EodTick> EodLog { get; } = new();
+
+    protected EodTick Eod(TimeSpan? lockTimeout = null) =>
+        new(LedgerStore.Contexts(Database.Core), Reading, Closing(lockTimeout), Clock, Meter.Factory, EodLog);
 
     protected BusinessDateReading Reading => new(LedgerStore.Contexts(Database.Core), Calendar, Clock);
 
