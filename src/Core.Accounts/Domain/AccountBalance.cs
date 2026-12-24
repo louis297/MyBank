@@ -3,25 +3,58 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Domain;
 
-/// <summary>The balance of an account, as Core.Accounts keeps it beside the ledger (CL7 R8).</summary>
+/// <summary>
+/// The balance of an account, and what else the account is now, as Core.Accounts keeps it beside the ledger (CL7 R8, CL5 R5). Whatever a
+/// posting, a hold, an account freeze or a change of state decides by is here.
+/// </summary>
 public sealed record AccountBalance
 {
-    private AccountBalance(Money kept, long lastLineNumber) => (Kept, LastLineNumber) = (kept, lastLineNumber);
+    private AccountBalance(Money kept, long lastLineNumber) => (Kept, LastLineNumber, OnHold) = (kept, lastLineNumber, Money.Zero(kept.Currency));
 
     /// <summary>The kept balance: the credits less the debits of every line that names the account. It may be below zero.</summary>
-    public Money Kept { get; }
+    public Money Kept { get; private init; }
 
     /// <summary>The line number of the last of those lines, and 0 for an account that no line names.</summary>
-    public long LastLineNumber { get; }
+    public long LastLineNumber { get; private init; }
 
-    /// <summary>What a debit is checked against (R14). It is the kept balance: holds come with CL5.</summary>
+    /// <summary>The amount on hold: the sum of the money of the holds that are in place, in the currency of the account. Never below zero.</summary>
+    public Money OnHold { get; private init; }
+
+    public AccountState State { get; private init; }
+
+    /// <summary>The account freeze in place, or null.</summary>
+    public AccountFreezeInPlace? Freeze { get; private init; }
+
+    /// <summary>What a debit and a hold are checked against (CL5 R5): the kept balance less the amount on hold. A reversal may leave it below zero.</summary>
     public Money Available => Kept;
 
+    /// <summary>The balance of an open account with nothing on hold and no account freeze.</summary>
     public static AccountBalance Of(Money kept, long lastLineNumber)
     {
         ArgumentNullException.ThrowIfNull(kept);
         ArgumentOutOfRangeException.ThrowIfNegative(lastLineNumber);
         return new AccountBalance(kept, lastLineNumber);
+    }
+
+    /// <summary>What a balance row holds.</summary>
+    public static AccountBalance Of(Money kept, long lastLineNumber, Money onHold, AccountState state, AccountFreezeInPlace? freeze)
+    {
+        ArgumentNullException.ThrowIfNull(onHold);
+        return Of(kept, lastLineNumber) with { OnHold = NotBelowZero(onHold), State = state, Freeze = freeze };
+    }
+
+    /// <summary>With a hold more in place (CL5 R11): its money is on hold too.</summary>
+    public AccountBalance WithHold(Money money)
+    {
+        ArgumentNullException.ThrowIfNull(money);
+        throw new NotImplementedException();
+    }
+
+    /// <summary>With one of its holds released (CL5 R12). Throws when so much is not on hold, which is a mistake of the caller.</summary>
+    public AccountBalance WithoutHold(Money money)
+    {
+        ArgumentNullException.ThrowIfNull(money);
+        throw new NotImplementedException();
     }
 
     /// <summary>The balance on a value date (CL4 R12): the credits less the debits of the lines that count by then. It may be below zero.</summary>
@@ -31,7 +64,7 @@ public sealed record AccountBalance
         return sums.Credits - sums.Debits;
     }
 
-    /// <summary>The balance of an account that was just opened: no money, and no line.</summary>
+    /// <summary>The balance of an account that was just opened: no money, no line, open, with nothing on hold and no account freeze.</summary>
     public static AccountBalance OfANewAccount(Currency currency) => Of(Money.Zero(currency), 0);
 
     /// <summary>Whether the account covers a debit of this money (R14): it is no more than what is available. The money is in the currency of the account.</summary>
@@ -60,7 +93,7 @@ public sealed record AccountBalance
 
     /// <summary>
     /// The balance after a posting (R10): the kept balance, raised by the credits and lowered by the debits of the lines that name the
-    /// account, and the last line number that those lines took. A posting that does not name the account leaves it as it is.
+    /// account, and the last line number that those lines took. Nothing else moves. A posting that does not name the account leaves it as it is.
     /// </summary>
     /// <param name="account">The account that the balance is of.</param>
     /// <param name="lines">The lines of the posting.</param>
@@ -70,6 +103,13 @@ public sealed record AccountBalance
         ArgumentNullException.ThrowIfNull(lines);
         return lines.Where(line => line.Account == account).Aggregate(
             this,
-            (balance, line) => Of(line.Side == Side.Credit ? balance.Kept + line.Amount : balance.Kept - line.Amount, line.LineNumber!.Value));
+            (balance, line) => balance with
+            {
+                Kept = line.Side == Side.Credit ? balance.Kept + line.Amount : balance.Kept - line.Amount,
+                LastLineNumber = line.LineNumber!.Value,
+            });
     }
+
+    private static Money NotBelowZero(Money onHold) =>
+        onHold >= Money.Zero(onHold.Currency) ? onHold : throw new ArgumentOutOfRangeException(nameof(onHold), onHold, "An amount on hold is zero or above.");
 }

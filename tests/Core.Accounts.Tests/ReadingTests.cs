@@ -48,6 +48,7 @@ public sealed class ReadingTests : AccountsFixture
             Is.EqualTo((row.AccountNumber, content, Today, "local", Afternoon)));
         var balance = account!.Balance;
         Assert.That((balance?.Kept, balance?.Available, balance?.LastLineNumber), Is.EqualTo((Money.Zero(Usd), Money.Zero(Usd), 0)));
+        Assert.That((balance?.State, balance?.OnHold, balance?.Freeze, account.Freeze), Is.EqualTo(((AccountState?)AccountState.Open, Money.Zero(Usd), (AccountFreezeInPlace?)null, (AccountFreeze?)null)));
     }
 
     [Test]
@@ -62,7 +63,7 @@ public sealed class ReadingTests : AccountsFixture
             Is.EquivalentTo(new[] { "Number", "Content", "OpenedOn", "OpenedBy", "OpenedAt", "Accounts" }));
         Assert.That(
             typeof(Account).GetProperties().Select(property => property.Name),
-            Is.EquivalentTo(new[] { "Id", "Number", "Content", "OpenedOn", "OpenedBy", "OpenedAt", "Balance" }));
+            Is.EquivalentTo(new[] { "Id", "Number", "Content", "OpenedOn", "OpenedBy", "OpenedAt", "Balance", "Freeze" }));
     }
 
     [Test]

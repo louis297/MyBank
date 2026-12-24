@@ -123,12 +123,17 @@ public sealed class AccountBalanceRecord
             Currency = account.Currency,
             KeptBalance = balance.Kept,
             LastLineNumber = balance.LastLineNumber,
-            AmountOnHold = Money.Zero(account.Currency),
-            AccountState = AccountState.Open,
+            AmountOnHold = balance.OnHold,
+            AccountState = balance.State,
         };
 
-    /// <summary>The balance that the row holds.</summary>
-    public AccountBalance Balance() => AccountBalance.Of(KeptBalance, LastLineNumber);
+    /// <summary>The balance that the row holds, and what else the account is now.</summary>
+    public AccountBalance Balance() => AccountBalance.Of(
+        KeptBalance,
+        LastLineNumber,
+        AmountOnHold,
+        AccountState,
+        AccountFreezeId is { } freeze ? new AccountFreezeInPlace(Domain.AccountFreezeId.Of(freeze), FreezeBlocks!.Value) : null);
 }
 
 /// <summary>One row of <c>core.Hold</c> (CL5 R10): a hold that was placed. Never changed: its release is a row of its own.</summary>

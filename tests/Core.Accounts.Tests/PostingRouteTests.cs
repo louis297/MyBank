@@ -179,7 +179,7 @@ public sealed class PostingRouteTests : OperatorRouteFixture
         await Answers(Program.Get($"{Accounts}/{account.Value[..^3]}001/lines/0"), """{"outcome":"unknownAccount"}""");
         Assert.That(
             (await Program.Get($"{Accounts}/{account}")).Body,
-            Does.EndWith(""","balance":{"amount":"-500.00","currency":"NZD"},"availableBalance":{"amount":"-500.00","currency":"NZD"},"lastLineNumber":3}"""));
+            Does.EndWith(""","balance":{"amount":"-500.00","currency":"NZD"},"amountOnHold":{"amount":"0.00","currency":"NZD"},"availableBalance":{"amount":"-500.00","currency":"NZD"},"lastLineNumber":3}"""));
 
         foreach (var after in new[] { "-1", "01", "abc", "99999999999999999999" })
         {
