@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using MyBank.Core.Ledger.Chart;
+using MyBank.Core.Ledger.Postings;
 using MyBank.Platform.Operator;
 
 namespace MyBank.Core.Ledger.Tests.Support;
@@ -45,6 +47,14 @@ public sealed class OperatorRouteProgram : IAsyncDisposable
             builder.Services.AddSingleton(time);
             builder.Services.AddLedger(builder.Configuration);
             builder.Services.AddLedgerOperatorUseCases();
+            builder.Services
+                .AddSingleton<ChartReading>()
+                .AddSingleton<GlAccountBalances>()
+                .AddSingleton<PostingEngine>()
+                .AddSingleton<PostingReading>()
+                .AddSingleton<CurrencyKeeping>()
+                .AddSingleton<GlAccountOpening>()
+                .AddSingleton<GlPostings>();
             builder.AddOperatorFrame(OperatorRoutes.Table);
             var app = builder.Build();
             app.MapOperatorFrame();
