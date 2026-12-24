@@ -2,7 +2,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Ledger.Domain;
 
-/// <summary>The rules of bookkeeping (ADR 0008 points 1 to 7 and 17, CL3 R14, R15 and R22).</summary>
+/// <summary>The rules of bookkeeping (ADR 0008 points 1 to 7 and 17, CL3 R14, R15, R19 and R22).</summary>
 public static class Bookkeeping
 {
     private const int FewestLines = 2;
@@ -57,6 +57,13 @@ public static class Bookkeeping
         ArgumentNullException.ThrowIfNull(credits);
         return type.RaisedBy() == Side.Debit ? debits - credits : credits - debits;
     }
+
+    /// <summary>
+    /// The lines of the reversal of a posting (R19): each at its place, of the same money against the same GL account, on the other side.
+    /// None names an account: a line number is given, and not taken over.
+    /// </summary>
+    public static IReadOnlyList<PostingLine> LinesOfAReversal(IReadOnlyList<PostingLine> lines) =>
+        throw new NotImplementedException();
 
     private static RefusalReason? Against(GlAccountContent? account, PostingLine line, int place) => account switch
     {

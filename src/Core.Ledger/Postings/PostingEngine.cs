@@ -9,14 +9,14 @@ using MyBank.Primitives;
 namespace MyBank.Core.Ledger.Postings;
 
 /// <summary>
-/// The posting engine (CL3 R13): the only code of the bank that writes a posting. It works in the module transaction of the
+/// The posting engine (CL3 R13 and R19): the only code of the bank that writes a posting. It works in the module transaction of the
 /// use case that calls it, commits nothing and rolls nothing back, and logs nothing: that is for the use case, once its transaction
 /// has committed. Every use case that calls it is run by <see cref="ModuleTransactions.RecordOnce{T}"/>, so that of two at once under
 /// one posting reference the second is run again, and finds the posting of the first (R16).
 /// </summary>
 /// <remarks>
-/// It takes the business date itself, whatever its caller took before, and books on no other date: a caller gives none. A repeat is
-/// answered from the posting that exists, also when the core is not taking business (R15).
+/// Both operations take the business date themselves, whatever their caller took before, and book on no other date: a caller gives
+/// none. A repeat is answered from the posting that exists, also when the core is not taking business (R15).
 /// </remarks>
 public sealed class PostingEngine(BusinessDateTaking taking, TimeProvider time)
 {
@@ -49,6 +49,13 @@ public sealed class PostingEngine(BusinessDateTaking taking, TimeProvider time)
         var posting = Row(asked.Reference, asked.Kind, businessDate, valueDate: businessDate, asked.AskedBy, asked.Narrative);
         return await Write(posting, asked.Lines, chart, context, cancellationToken);
     }
+
+    /// <summary>
+    /// Records the reversal of one posting: a posting of its kind and its value date, with its lines and the sides exchanged. The
+    /// posting that is reversed stays as it is.
+    /// </summary>
+    public Task<PostingOutcome> Reverse(ModuleTransaction transaction, ReversalAsked asked, CancellationToken cancellationToken) =>
+        throw new NotImplementedException($"{taking} {time}");
 
     /// <summary>The posting that holds the reference, or null.</summary>
     private static Task<PostingRecord?> PostingUnder(PostingReference reference, LedgerDbContext context, CancellationToken cancellationToken) =>

@@ -51,6 +51,21 @@ public abstract class PostingFixture : LedgerFixture
         return (PostingOutcome.Posted)outcome;
     }
 
+    /// <summary>Asks for the reversal of a posting, under a new reference, as <c>local</c>.</summary>
+    protected static ReversalAsked Reversal(PostingId reverses) => new(LedgerFixtures.PostingReference(), reverses, AskedBy.Of("local"), null);
+
+    /// <summary>Reverses in a use case that does nothing else.</summary>
+    protected async Task<PostingOutcome> Reverse(ReversalAsked asked, TimeProvider? time = null) =>
+        Done(await Transactions().RecordOnce((transaction, token) => Engine(time).Reverse(transaction, asked, token), CancellationToken.None));
+
+    /// <summary>Reverses, and holds that the reversal was posted.</summary>
+    protected async Task<PostingOutcome.Posted> Reversed(ReversalAsked asked)
+    {
+        var outcome = await Reverse(asked);
+        Assert.That(outcome, Is.InstanceOf<PostingOutcome.Posted>());
+        return (PostingOutcome.Posted)outcome;
+    }
+
     /// <summary>What a repeat of the posting is told.</summary>
     protected static PostingOutcome.AlreadyPosted Again(PostingOutcome.Posted posted) => new(posted.PostingId, posted.BookingDate, posted.ValueDate);
 
