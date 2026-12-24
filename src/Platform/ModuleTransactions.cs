@@ -85,4 +85,8 @@ public sealed class ModuleTransactions(string connectionString, TimeSpan? lockTi
             return await Run(useCase, cancellationToken);
         }
     }
+
+    /// <summary>Runs a read that needs one picture of the tables of more than one project (CL7 R1).</summary>
+    public async Task<T> Picture<T>(Func<ModuleTransaction, CancellationToken, Task<T>> read, CancellationToken cancellationToken) =>
+        await Run(read, cancellationToken) is UseCaseOutcome<T>.Done { Value: var value } ? value : throw new NotImplementedException();
 }
