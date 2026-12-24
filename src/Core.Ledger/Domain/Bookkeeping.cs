@@ -68,7 +68,8 @@ public static class Bookkeeping
 
     /// <summary>
     /// Whether what is asked for has the content of a posting (CL3 R15, CL4 R4): its kind, its value date, and at each place the same GL
-    /// account, side, money, and account or none. A line number is no content.
+    /// account, side, money, and account or none. With no value date asked, that of the posting is its booking date. A line number is no
+    /// content.
     /// </summary>
     /// <param name="asked">What is asked for.</param>
     /// <param name="kind">The kind of the posting.</param>
@@ -79,7 +80,7 @@ public static class Bookkeeping
     {
         ArgumentNullException.ThrowIfNull(asked);
         ArgumentNullException.ThrowIfNull(lines);
-        return asked.Kind == kind && asked.Lines.Select(Content).SequenceEqual(lines.Select(Content));
+        return asked.Kind == kind && ValueDate(asked.ValueDate, bookingDate) == valueDate && asked.Lines.Select(Content).SequenceEqual(lines.Select(Content));
     }
 
     /// <summary>The balance of a GL account (R22): its lines on the side that raises it, less those on the other. It may be below zero.</summary>
