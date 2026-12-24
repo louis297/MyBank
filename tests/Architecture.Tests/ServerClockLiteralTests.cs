@@ -25,7 +25,7 @@ public sealed class ServerClockLiteralTests
 
     [TestCase("public const string Query = \"SELECT GETDATE()\";")]
     [TestCase("[System.ComponentModel.Description(\"SELECT GETDATE()\")] public void A() { }")]
-    [TestCase("public string A(int accountId) => $\"SELECT Id FROM core.Posting WHERE AccountId = {accountId} AND At < GETDATE()\";")]
+    [TestCase("public string A(int accountId) => $\"SELECT Id FROM core.Person WHERE AccountId = {accountId} AND At < GETDATE()\";")]
     [TestCase("public string A() => \"SELECT GET\" + \"DATE()\";")]
     public void Every_form_of_literal_is_read(string members)
     {
@@ -75,7 +75,7 @@ public sealed class ServerClockLiteralTests
     [TestCase("@GETDATE")]
     public void A_name_inside_a_longer_word_or_a_parameter_is_not_a_failure(string text)
     {
-        using var code = CodeCase.Clean().Add("Channels", Type(Channels, $"public string A() => \"SELECT {text} FROM core.Posting\";"));
+        using var code = CodeCase.Clean().Add("Channels", Type(Channels, $"public string A() => \"SELECT {text} FROM core.Person\";"));
 
         Assert.That(code.Failures(), Is.Empty);
     }

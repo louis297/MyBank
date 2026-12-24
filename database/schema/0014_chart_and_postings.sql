@@ -77,7 +77,10 @@ CREATE TABLE core.PostingLine
         REFERENCES core.GlAccount (GlAccountId, Currency, HasSubledger),
     CONSTRAINT CK_PostingLine_Place CHECK (Place >= 1),
     CONSTRAINT CK_PostingLine_Side CHECK (Side IN (N'debit', N'credit')),
-    CONSTRAINT CK_PostingLine_Amount CHECK (Amount > 0)
+    CONSTRAINT CK_PostingLine_Amount CHECK (Amount > 0),
+    CONSTRAINT CK_PostingLine_AccountId CHECK (
+        (HasSubledger = 0 AND AccountId IS NULL AND LineNumber IS NULL)
+        OR (HasSubledger = 1 AND AccountId IS NOT NULL AND LineNumber IS NOT NULL AND AccountId >= 1 AND LineNumber >= 1))
 );
 
 CREATE INDEX IX_PostingLine_GlAccountId ON core.PostingLine (GlAccountId, PostingId) INCLUDE (Side, Amount);
@@ -85,3 +88,8 @@ CREATE INDEX IX_PostingLine_GlAccountId ON core.PostingLine (GlAccountId, Postin
 CREATE UNIQUE INDEX IX_PostingLine_AccountId_LineNumber
     ON core.PostingLine (AccountId, LineNumber)
     WHERE AccountId IS NOT NULL;
+
+DENY UPDATE, DELETE ON core.LedgerCurrency TO core_module;
+DENY UPDATE, DELETE ON core.GlAccount TO core_module;
+DENY UPDATE, DELETE ON core.Posting TO core_module;
+DENY UPDATE, DELETE ON core.PostingLine TO core_module;
