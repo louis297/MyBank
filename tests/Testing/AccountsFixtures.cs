@@ -62,4 +62,9 @@ public static class AccountsFixtures
         var outcome = await opening.Open(RequestId(), content, Fixture, CancellationToken.None);
         return outcome is OpenAccountOutcome.Opened opened ? opened.Number : throw new InvalidOperationException($"The account was not opened: {outcome}.");
     }
+
+    /// <summary>Opens an account of the test's own that holds money, and gives its number.</summary>
+    public static Task<AccountNumber> OpenAccountWith(
+        this TestDatabase database, Money money, CustomerNumber? customer = null, GlAccountNumber? under = null, GlAccountNumber? from = null, TimeProvider? clock = null) =>
+        database.OpenAccount(money?.Currency!, customer, under, clock);
 }
