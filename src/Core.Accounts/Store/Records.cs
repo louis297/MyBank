@@ -127,6 +127,13 @@ public sealed class AccountBalanceRecord
             AccountState = balance.State,
         };
 
+    /// <summary>Makes the row hold this balance, and what else the account is from now on.</summary>
+    public void Hold(AccountBalance balance)
+    {
+        (KeptBalance, LastLineNumber, AmountOnHold, AccountState) = (balance.Kept, balance.LastLineNumber, balance.OnHold, balance.State);
+        (AccountFreezeId, FreezeBlocks) = (balance.Freeze?.Id.Value, balance.Freeze?.Blocks);
+    }
+
     /// <summary>The balance that the row holds, and what else the account is now.</summary>
     public AccountBalance Balance() => AccountBalance.Of(
         KeptBalance,
@@ -168,6 +175,9 @@ public sealed class HoldRecord
 
     /// <summary>The request id of its placing.</summary>
     public required string RequestId { get; set; }
+
+    /// <summary>What was asked for when it was placed.</summary>
+    public HoldContent Content() => new(Ledger.Domain.AccountId.Of(AccountId), Amount, StatedReason.Of(Reason));
 }
 
 /// <summary>One row of <c>core.HoldRelease</c> (CL5 R10): the release of a hold, once. A hold with none is in place.</summary>
