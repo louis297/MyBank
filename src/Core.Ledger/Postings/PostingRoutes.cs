@@ -12,7 +12,7 @@ using MyBank.Primitives;
 namespace MyBank.Core.Ledger.Postings;
 
 /// <summary>
-/// The operator routes of postings (CL3 R25), which are part of <see cref="OperatorRoutes.Table"/>. The POST is harmless to repeat by its
+/// The operator routes of postings (CL3 R25, CL4 R14), which are part of <see cref="OperatorRoutes.Table"/>. The POST is harmless to repeat by its
 /// posting reference, which does what a request id does elsewhere: the posting is the record. The route of a reversal is in the table of
 /// Core.Accounts (CL7 R6).
 /// </summary>
@@ -20,6 +20,7 @@ internal static class PostingRoutes
 {
     private const string PostingReferenceField = "postingReference";
     private const string PostingIdField = "postingId";
+    private const string ValueDateField = "valueDate";
     private const string NarrativeField = "narrative";
     private const string LinesField = "lines";
     private const string SideField = "side";
@@ -36,6 +37,7 @@ internal static class PostingRoutes
             "/operator/core/postings",
             [
                 new(PostingReferenceField, required: true, OperatorFieldType.String),
+                new(ValueDateField, required: false, OperatorFieldType.String),
                 new(NarrativeField, required: false, OperatorFieldType.String),
                 new(LinesField, required: true, OperatorFieldType.List),
             ],
@@ -52,6 +54,17 @@ internal static class PostingRoutes
             return problem;
         }
 
+        BusinessDate? valueDate = null;
+        if (request.Fields.ContainsKey(ValueDateField))
+        {
+            if (!RouteValues.TryDate(RouteValues.TextOf(request, ValueDateField), out var date))
+            {
+                return RouteValues.NoDate(RouteValues.Field(ValueDateField), "value date");
+            }
+
+            valueDate = date;
+        }
+
         var lines = new List<PostingLine>();
         foreach (var item in request.Fields[LinesField].EnumerateArray())
         {
@@ -63,7 +76,7 @@ internal static class PostingRoutes
             lines.Add(line!);
         }
 
-        return Answer(await request.Services.GetRequiredService<GlPostings>().Post(reference!, lines, valueDate: null, narrative, AskedBy.Of(request.OperatorName), cancellationToken));
+        return Answer(await request.Services.GetRequiredService<GlPostings>().Post(reference!, lines, valueDate, narrative, AskedBy.Of(request.OperatorName), cancellationToken));
     }
 
     private static async Task<OperatorAnswer> ReadPosting(OperatorRequest request, CancellationToken cancellationToken)
@@ -198,12 +211,20 @@ internal static class PostingRoutes
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? PostingId { get; init; }
 
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? BusinessDate { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? FirstBusinessDate { get; init; }
+
         public static RefusalBody Of(RefusalReason reason)
         {
             var body = new RefusalBody("refused", reason.Word);
             return reason switch
             {
                 RefusalReason.Unbalanced its => body with { Currencies = [.. its.Currencies.Select(currency => currency.Code)] },
+                RefusalReason.ValueDateAfterBusinessDate its => body with { BusinessDate = its.BusinessDate.ToString() },
+                RefusalReason.ValueDateBeforeFirstBusinessDate its => body with { FirstBusinessDate = its.FirstBusinessDate.ToString() },
                 RefusalReason.UnknownGlAccount its => body with { Line = its.Place, GlAccountNumber = its.GlAccount.Value },
                 RefusalReason.WrongCurrency its => body with { Line = its.Place, Currency = its.Currency.Code },
                 RefusalReason.UnexpectedAccount its => body with { Line = its.Place },

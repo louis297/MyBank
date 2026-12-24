@@ -172,7 +172,7 @@ The words of CL1, CL3 and CL2 hold here: the business date, taking the business 
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R21 | **The routes.** The table of `Core.Accounts` (CL2 R16) gets five routes, and then holds nine. `POST /operator/core/credits`, `POST /operator/core/debits` and `POST /operator/core/transfers` call the three use cases of R13. `POST /operator/core/reversals` calls the use case of R16: the path is the one that the ledger's table had (R6), and the request is the same. `GET /operator/core/accounts/{accountNumber}/lines/{afterLineNumber}` gives the read of R19. `GET /operator/core/accounts/{accountNumber}` gives the read of R18, with three fields more. Each `POST` is given the operator's name by the frame, as who asks. Each is harmless to repeat by its posting reference, as CL3 R25 says of a posting: it takes no request id, the posting is the record, the same reference with the same content is told the posting that the first made, and the same reference with other content is the result `refused`, with `referenceUsed`, and never the error `requestIdReused`. A posting reference of these four routes is an operator's: `OP-` and then 1 to 32 letters, digits and hyphens (CL3 R25). A request that is refused records nothing. A refusal is the result `refused`, with `reasonKind`, which is `business` for a reason of R14 and `bookkeeping` for a reason of the ledger, and with `reason` and the fields of that reason. A value outside its form is refused with `invalidRequest` before anything is read: a posting reference, an account number that the rule does not read, an amount, a GL account number, a narrative, a posting id or a line number. An amount of zero or below is outside its form. A posting id is written as digits, with no sign and no leading zero, and so is a line number, but that `0` is one. Each route does nothing but call `Core.Accounts` and write what it answers, as "Routes and wire shapes" says. An answer about the bank's business is a result, also when it is a no. "Try again later" is `503`, `unavailable`. `docs/operator-routes.md` gets a row and a `curl` request for each new route, and the row of a reversal names this spec, in the commit that adds or moves the route (CH2 R63). This changes CL2 R16 and CL3 R25. | ADR 0007 points 3, 7 to 9, 22 to 25, 28 to 31, 38, 41, 43 to 46 and 48; ADR 0008 points 14 to 19; CL roadmap, section 7, row 5, and principle 10; CL2 R16; CL3 R25 | Tests |
+| R21 | **The routes.** The table of `Core.Accounts` (CL2 R16) gets five routes, and then holds nine; from [CL4](cl4-back-dated-postings-and-the-balance-on-any-date.md) R14 on it holds eleven. `POST /operator/core/credits`, `POST /operator/core/debits` and `POST /operator/core/transfers` call the three use cases of R13, each with the value date that the request gives, or none ([CL4](cl4-back-dated-postings-and-the-balance-on-any-date.md) R14). `POST /operator/core/reversals` calls the use case of R16: the path is the one that the ledger's table had (R6), and the request is the same. `GET /operator/core/accounts/{accountNumber}/lines/{afterLineNumber}` gives the read of R19. `GET /operator/core/accounts/{accountNumber}` gives the read of R18, with three fields more. Each `POST` is given the operator's name by the frame, as who asks. Each is harmless to repeat by its posting reference, as CL3 R25 says of a posting: it takes no request id, the posting is the record, the same reference with the same content is told the posting that the first made, and the same reference with other content is the result `refused`, with `referenceUsed`, and never the error `requestIdReused`. A posting reference of these four routes is an operator's: `OP-` and then 1 to 32 letters, digits and hyphens (CL3 R25). A request that is refused records nothing. A refusal is the result `refused`, with `reasonKind`, which is `business` for a reason of R14 and `bookkeeping` for a reason of the ledger, and with `reason` and the fields of that reason. A value outside its form is refused with `invalidRequest` before anything is read: a posting reference, an account number that the rule does not read, an amount, a GL account number, a value date, a narrative, a posting id or a line number. An amount of zero or below is outside its form. A posting id is written as digits, with no sign and no leading zero, and so is a line number, but that `0` is one. Each route does nothing but call `Core.Accounts` and write what it answers, as "Routes and wire shapes" says. An answer about the bank's business is a result, also when it is a no. "Try again later" is `503`, `unavailable`. `docs/operator-routes.md` gets a row and a `curl` request for each new route, and the row of a reversal names this spec, in the commit that adds or moves the route (CH2 R63). This changes CL2 R16 and CL3 R25. | ADR 0007 points 3, 7 to 9, 22 to 25, 28 to 31, 38, 41, 43 to 46 and 48; ADR 0008 points 14 to 19; CL roadmap, section 7, row 5, and principle 10; CL2 R16; CL3 R25 | Tests |
 
 ### The hosts
 
@@ -329,9 +329,10 @@ POST /operator/core/credits
 | `accountNumber` | A string that must be there: an account number that the rule reads. |
 | `amount` | An object that must be there: an amount above zero, with its currency. |
 | `glAccountNumber` | A string that must be there: the GL account number of the other side (CL3 R8). |
+| `valueDate` | A string that may be left out: a date, from which the credit counts. Left out, it counts from its booking date ([CL4](cl4-back-dated-postings-and-the-balance-on-any-date.md), "Routes and wire shapes"). |
 | `narrative` | A string that may be left out: 1 to 140 characters, none a control character. |
 
-The route has no field for a posting kind, a date, an account id, a line number or a side.
+The route has no field for a posting kind, a booking date, an account id, a line number or a side.
 
 | The use case answers | The route answers |
 |---|---|
@@ -346,10 +347,12 @@ The route has no field for a posting kind, a date, an account id, a line number 
 | `unknownAccount` | `accountNumber`: the account number that no account has. | A credit, a debit, a transfer |
 | `sameAccount` | None. | A transfer |
 | `wrongCurrency` | `accountNumber`, and `currency`, the currency of that account. | A credit, a debit, a transfer |
+| `valueDateBeforeOpening` | `accountNumber`, and `openedDate`, the date on which that account was opened ([CL4](cl4-back-dated-postings-and-the-balance-on-any-date.md) R9). | A credit, a debit, a transfer |
 | `insufficientFunds` | `availableBalance`: an amount, with its own sign. | A debit, a transfer |
 
 | `reason`, with `reasonKind` `bookkeeping` | Fields beside it | On |
 |---|---|---|
+| `valueDateAfterBusinessDate` | `businessDate`: the business date ([CL4](cl4-back-dated-postings-and-the-balance-on-any-date.md) R3). | A credit, a debit, a transfer |
 | `unknownGlAccount` | `line`, the place of the other side, and `glAccountNumber`. | A credit, a debit |
 | `wrongCurrency` | `line`, and `currency`, the currency of the other side. | A credit, a debit |
 | `missingAccount` | `line`. | A credit, a debit |
@@ -389,7 +392,7 @@ POST /operator/core/transfers
 
 | Field | Holds |
 |---|---|
-| `postingReference`, `amount`, `narrative` | As for a credit. |
+| `postingReference`, `amount`, `valueDate`, `narrative` | As for a credit. The value date is one, for both accounts. |
 | `fromAccountNumber` | A string that must be there: the account that the money leaves. |
 | `toAccountNumber` | A string that must be there: the account that the money goes to. |
 
@@ -665,14 +668,14 @@ In `Core.Accounts.Tests`, with the table of `Core.Accounts` in the operator fram
 - `POST /operator/core/credits` answers `posted` with `postingId`, `bookingDate` and `valueDate`, then `alreadyPosted` with the same three. It answers `refused` with `reasonKind` `business` for `unknownAccount` and `wrongCurrency`, and with `reasonKind` `bookkeeping` for `unknownGlAccount`, `wrongCurrency`, `missingAccount` and `referenceUsed`, each with the fields of its table.
 - `POST /operator/core/debits` answers the same, and `refused` with `insufficientFunds` and `availableBalance`.
 - `POST /operator/core/transfers` answers `posted`, `alreadyPosted`, and `refused` with `unknownAccount`, `sameAccount`, `wrongCurrency`, `insufficientFunds` and `referenceUsed`.
-- Each of the three answers `400`, and writes nothing, for: a reference `PAY-1`, and one of `OP-` and 33 characters; no `amount`; an amount of `"0.00"`, of `"-1.00"` and of `"1.005"` in NZD; an amount that is a JSON number; an account number with a digit of its base changed; a narrative of 141 characters; and a body with a field `valueDate`. A credit and a debit answer `400` for a GL account number in small letters and for no `glAccountNumber`, and a transfer for a body with a field `glAccountNumber`.
-- `POST /operator/core/reversals` answers `posted` for a credit, with the value date of the credit, and for a GL posting; then `alreadyPosted`; and `refused` with `reasonKind` `bookkeeping` for `unknownPosting`, `isAReversal`, `alreadyReversed` and `referenceUsed`. No answer is `namesAnAccount`. It answers `400` for a `reversesPostingId` of `017`, of `-1` and of the number `17`.
+- Each of the three answers `400`, and writes nothing, for: a reference `PAY-1`, and one of `OP-` and 33 characters; no `amount`; an amount of `"0.00"`, of `"-1.00"` and of `"1.005"` in NZD; an amount that is a JSON number; an account number with a digit of its base changed; a narrative of 141 characters; and a `valueDate` that is no date ([CL4](cl4-back-dated-postings-and-the-balance-on-any-date.md), test list of R14). A credit and a debit answer `400` for a GL account number in small letters and for no `glAccountNumber`, and a transfer for a body with a field `glAccountNumber`.
+- `POST /operator/core/reversals` answers `posted` for a credit, with the value date of the credit, and for a GL posting; then `alreadyPosted`; and `refused` with `reasonKind` `bookkeeping` for `unknownPosting`, `isAReversal`, `alreadyReversed` and `referenceUsed`. No answer is `namesAnAccount`. It answers `400` for a `reversesPostingId` of `017`, of `-1` and of the number `17`, and for a body with a field `valueDate`.
 - `GET /operator/core/accounts/{accountNumber}` gives `found` with `balance`, `availableBalance` and `lastLineNumber` beside the fields of CL2, and a balance below zero with a minus sign.
 - `GET /operator/core/accounts/{accountNumber}/lines/{afterLineNumber}` gives `found` with the fields of "Routes and wire shapes": `lines/0` with every line, `lines/2` with those after the second, and a line of a reversal with `reversesPostingId`. It gives `unknownAccount` for the number of the test's account with the suffix `001`. It answers `400` for `lines/-1`, `lines/01` and `lines/abc`, for an account number with a digit of its base changed, and for `lines/0?limit=5`.
 - Each `POST` leaves the operator's name on the posting that it made.
 - On a database with no first business date each `POST` answers `503`, `unavailable`, and each `GET` its result.
 - With no good credential each answers `401`, and nothing is written.
-- The test of the tables (CH2 R61) passes: each route is under `/operator/core/`, and has its row in `docs/operator-routes.md`. The table of `Core.Accounts` holds nine routes.
+- The test of the tables (CH2 R61) passes: each route is under `/operator/core/`, and has its row in `docs/operator-routes.md`. The table of `Core.Accounts` holds nine routes, and from [CL4](cl4-back-dated-postings-and-the-balance-on-any-date.md) on eleven.
 
 In `Core.Ledger.Tests`: the table of `Core.Ledger` holds eleven routes, and none is `POST /operator/core/reversals`.
 

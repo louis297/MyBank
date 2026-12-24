@@ -15,6 +15,7 @@ related:
   - docs/features/cl1-business-date-and-clock.md
   - docs/features/cl2-customers-and-accounts.md
   - docs/features/cl3-the-gl-and-the-posting-engine.md
+  - docs/features/cl4-back-dated-postings-and-the-balance-on-any-date.md
 ---
 
 # Operator routes
@@ -51,17 +52,19 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `GET` | `/operator/core/gl-accounts` | Reads the chart: the ledger currencies and every GL account, with no balance. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R10 |
 | `GET` | `/operator/core/gl-accounts/{glAccountNumber}` | Reads one GL account with its debits, its credits and its balance, as the books stand. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R22 |
 | `GET` | `/operator/core/gl-accounts/{glAccountNumber}/balances/{businessDate}` | Reads the same as the books stood at the close of a business date. It never changes afterwards. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R22 |
-| `POST` | `/operator/core/postings` | Makes a GL posting: lines against GL accounts that no accounts stand under, which balance for each currency. A posting that breaks a rule of bookkeeping is `refused`, with the reason. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R20 |
+| `POST` | `/operator/core/postings` | Makes a GL posting: lines against GL accounts that no accounts stand under, which balance for each currency. It may be given a value date, which is not after the business date and not before the first one. A posting that breaks a rule of bookkeeping is `refused`, with the reason. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R20, [CL4](features/cl4-back-dated-postings-and-the-balance-on-any-date.md) R6 |
 | `POST` | `/operator/core/reversals` | Reverses a posting, once, by a new posting with the sides exchanged, whether or not it names an account. The balance of each account that it names moves back, also below zero. Both postings stay in the books. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R16 |
 | `GET` | `/operator/core/postings/{postingId}` | Reads one posting with its lines, and the posting that reverses it when one does. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R21 |
 | `POST` | `/operator/core/customers` | Opens a customer of the new core, which gives it a customer number. Nothing of it ever changes. A repeat with the same request id is harmless: it answers `alreadyOpened`, with the same number. | [CL2](features/cl2-customers-and-accounts.md) R7 |
 | `GET` | `/operator/core/customers/{customerNumber}` | Reads one customer, with its accounts in the order in which they were opened. | [CL2](features/cl2-customers-and-accounts.md) R8 |
 | `POST` | `/operator/core/accounts` | Opens an account for a customer of the new core, in the currency of a GL account that has a subledger, under which it stands. The core gives it an account number. An account that cannot be is `refused`, with the reason. A repeat with the same request id is harmless: it answers `alreadyOpened`, with the same number. | [CL2](features/cl2-customers-and-accounts.md) R12 |
 | `GET` | `/operator/core/accounts/{accountNumber}` | Reads one account of the new core, with its balance, its available balance and the line number of its last line. | [CL2](features/cl2-customers-and-accounts.md) R13, [CL7](features/cl7-postings-to-an-account.md) R18 |
-| `POST` | `/operator/core/credits` | Credits an account from a GL account that the operator names. A credit that cannot be is `refused`, with the reason and which kind it is of. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R13 |
-| `POST` | `/operator/core/debits` | Debits an account, to a GL account that the operator names. A debit of more than the available balance is `refused`. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R13 |
-| `POST` | `/operator/core/transfers` | Moves money from one account to another in the same currency, by one posting. A transfer of more than the available balance is `refused`. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R13 |
+| `POST` | `/operator/core/credits` | Credits an account from a GL account that the operator names. It may be given a value date, which is not after the business date and not before the account was opened. A credit that cannot be is `refused`, with the reason and which kind it is of. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R13 |
+| `POST` | `/operator/core/debits` | Debits an account, to a GL account that the operator names. It may be given a value date, as a credit may. A debit of more than the available balance is `refused`. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R13 |
+| `POST` | `/operator/core/transfers` | Moves money from one account to another in the same currency, by one posting. It may be given a value date, one for both accounts. A transfer of more than the available balance is `refused`. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R13 |
 | `GET` | `/operator/core/accounts/{accountNumber}/lines/{afterLineNumber}` | Reads the lines of an account after a line number, 100 at most, with the balance of the same moment. `0` reads from the first line. | [CL7](features/cl7-postings-to-an-account.md) R19 |
+| `GET` | `/operator/core/accounts/{accountNumber}/balances/{valueDate}` | Reads the balance of an account on a value date, as the books stand: a back-dated posting that counts from that day or before is in it. | [CL4](features/cl4-back-dated-postings-and-the-balance-on-any-date.md) R12 |
+| `GET` | `/operator/core/accounts/{accountNumber}/balances/{valueDate}/closed-business-dates/{businessDate}` | Reads the same as the books stood at the close of a business date. It never changes afterwards. | [CL4](features/cl4-back-dated-postings-and-the-balance-on-any-date.md) R12 |
 
 ## Requests
 
@@ -453,6 +456,17 @@ curl -sS -X POST http://127.0.0.1:14412/operator/core/credits \
 
 It is answered `posted`, with the `postingId` and its two dates. `glAccountNumber` is the other side of the credit: the GL account that the money comes from, in the same currency, with no accounts under it.
 
+With a `valueDate` it counts from an earlier day, and is booked on the business date all the same:
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/core/credits \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"postingReference": "OP-2026-12-25-credit-7", "accountNumber": "99-0001-0500007-000", "amount": {"amount": "50.00", "currency": "NZD"}, "glAccountNumber": "1010-NZD", "valueDate": "2026-11-02", "narrative": "Paid in on the second, booked late"}'
+```
+
+A value date after the business date is answered `refused`, with `valueDateAfterBusinessDate`, and one before the account was opened with `valueDateBeforeOpening`. The value date is part of what a repeat repeats: the same reference with another one is `referenceUsed`. A debit, a transfer and a GL posting take the field in the same way.
+
 #### Debit an account
 
 ```sh
@@ -483,3 +497,19 @@ curl -sS http://127.0.0.1:14412/operator/core/accounts/99-0001-0500007-000/lines
 ```
 
 The last segment is the line number to read after. It is answered with 100 lines at most, in the order of their line numbers. When the last of them is below `lastLineNumber` there are more: ask again, after that line number.
+
+#### Read the balance of an account on a value date
+
+As the books stand:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/accounts/99-0001-0500007-000/balances/2026-11-02 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+It is answered with the `credits`, the `debits` and the `balance` of the postings that count from that day or before. A back-dated posting changes it. As the books stood at the close of a business date, which nothing changes afterwards:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/accounts/99-0001-0500007-000/balances/2026-11-02/closed-business-dates/2026-11-03 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```

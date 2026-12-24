@@ -11,7 +11,7 @@ using MyBank.Primitives;
 namespace MyBank.Core.Accounts;
 
 /// <summary>
-/// The operator routes of customers and accounts (CL2 R16, ADR 0007 point 43): one public table, which bank-api hands to the operator frame
+/// The operator routes of customers and accounts (CL2 R16, CL7 R21, CL4 R14, ADR 0007 point 43): one public table, which bank-api hands to the operator frame
 /// beside that of the ledger. Core.Accounts maps none of them itself. A POST that opens something has a request id, and is harmless to
 /// repeat by it. One that posts is harmless to repeat by its posting reference.
 /// </summary>
@@ -44,6 +44,7 @@ public static class OperatorRoutes
             OpenAccount),
         new("GET", "/operator/core/accounts/{accountNumber}", [], ReadAccount),
         .. PostingRoutes.Table,
+        .. ValueDateBalanceRoutes.Table,
     ];
 
     private static async Task<OperatorAnswer> OpenCustomer(OperatorRequest request, CancellationToken cancellationToken)

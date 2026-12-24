@@ -26,7 +26,9 @@ internal static class RouteValues
     /// <summary>A value of the path, as a detail names it.</summary>
     public static string InPath(string name) => $"The value '{name}' of the path";
 
-    public static OperatorAnswer.Invalid NoDate(string what) => new($"{what} is no business date: {FormOfADate}");
+    /// <param name="what">What holds it.</param>
+    /// <param name="kind">Which date it was to be.</param>
+    public static OperatorAnswer.Invalid NoDate(string what, string kind = "business date") => new($"{what} is no {kind}: {FormOfADate}");
 
     public static OperatorAnswer.Invalid NoGlAccountNumber(string what) => new($"{what} is no GL account number: it is 1 to 20 capital letters, digits and hyphens.");
 
