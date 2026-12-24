@@ -8,5 +8,11 @@ namespace MyBank.Core.Ledger.Domain;
 /// </summary>
 public readonly record struct HistoryEntry(BusinessDate Date, BusinessDateState State)
 {
-    public HistoryEntry Next => throw new NotImplementedException();
+    public HistoryEntry Next => State switch
+    {
+        BusinessDateState.Open => this with { State = BusinessDateState.Closing },
+        BusinessDateState.Closing => this with { State = BusinessDateState.Closed },
+        BusinessDateState.Closed => new HistoryEntry(Date.AddDays(1), BusinessDateState.Open),
+        _ => throw new InvalidOperationException($"Nothing follows the state {State}."),
+    };
 }

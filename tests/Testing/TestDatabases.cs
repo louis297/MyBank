@@ -26,7 +26,7 @@ public sealed class TestDatabases(TestServer server) : IAsyncDisposable
         await _sharedGate.WaitAsync();
         try
         {
-            return _shared ??= await Make(empty: false, FirstBusinessDate.Shared, release: _ => ValueTask.CompletedTask);
+            return _shared ??= await Make(empty: false, FirstBusinessDate.Shared, isShared: true, release: _ => ValueTask.CompletedTask);
         }
         finally
         {
@@ -40,7 +40,7 @@ public sealed class TestDatabases(TestServer server) : IAsyncDisposable
     public Task<TestDatabase> Fresh(bool empty = false, FirstBusinessDate? first = null) =>
         empty && first is not null
             ? throw new ArgumentException("A database with no table has no first business date.", nameof(first))
-            : Make(empty, first, release: Drop);
+            : Make(empty, first, isShared: false, release: Drop);
 
     /// <summary>Drops every database this run made that still exists.</summary>
     public async ValueTask DisposeAsync()
@@ -60,7 +60,7 @@ public sealed class TestDatabases(TestServer server) : IAsyncDisposable
         _shared = null;
     }
 
-    private async Task<TestDatabase> Make(bool empty, FirstBusinessDate? first, Func<TestDatabase, ValueTask> release)
+    private async Task<TestDatabase> Make(bool empty, FirstBusinessDate? first, bool isShared, Func<TestDatabase, ValueTask> release)
     {
         var name = NamePrefix + Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
         var logins = Logins.Real;
@@ -71,6 +71,7 @@ public sealed class TestDatabases(TestServer server) : IAsyncDisposable
             Server.ConnectionStringFor(logins.Core, passwords.Core, name),
             Server.ConnectionStringFor(logins.Channels, passwords.Channels, name),
             Server.ConnectionStringFor(logins.Payments, passwords.Payments, name),
+            isShared,
             release);
 
         lock (_madeGate)
