@@ -95,13 +95,15 @@ else
     lastSchemaStep = SchemaStep("schema-apply", "apply").WaitForCompletion(provision);
 }
 
-// SK3 R16 (4): the hosts, with the three module connection strings and neither the owner's nor the administrator's.
+// SK3 R16 (4): the hosts, with the three module connection strings and neither the owner's nor the administrator's,
+// and with the bank's time zone, which has no default (CL1 R34).
 IResourceBuilder<DotnetProjectResource> Host(string name, string path, int port) =>
     builder.AddDotnetProject(name, path, options => options.ExcludeLaunchProfile = true)
         .WithHttpEndpoint(port: port, isProxied: false)
         .WithEnvironment("ConnectionStrings__Core", core)
         .WithEnvironment("ConnectionStrings__Channels", channels)
         .WithEnvironment("ConnectionStrings__Payments", payments)
+        .WithEnvironment("Bank__TimeZone", "Pacific/Auckland")
         .WithHttpHealthCheck("/health")
         .WaitForCompletion(lastSchemaStep);
 

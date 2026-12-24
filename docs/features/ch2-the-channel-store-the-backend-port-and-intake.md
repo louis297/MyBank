@@ -815,7 +815,7 @@ In `Channels.Tests`, with the work of `Channels` composed into a small host of t
 In `Hosts.Tests`:
 
 - `bank-worker` with `Channels__Intake__Interval` of `soon` exits with `2`, and what it wrote names the variable. The connection strings named a server that does not exist.
-- `bank-worker` starts, and what it wrote says at level `Warning` that it has no backend and runs no intake. `GET /health` answers `200`, its fourth check is `channels:feeds`, `healthy`, and its fifth and last is `payments:waiting`.
+- `bank-worker` starts, and what it wrote says at level `Warning` that it has no backend and runs no intake. `GET /health` answers `200`, its check after `core:business-date` is `channels:feeds`, `healthy`, and its last is `payments:waiting`.
 - `GET /health` of `bank-api` has the same five checks.
 - With a feed that the test's fixture marked as stopped, `GET /health` of both hosts answers `200`, with the whole `degraded`.
 - `GET /v1/accounts` answers as CH1 says for both hosts: `bank-worker` serves no contract path.
