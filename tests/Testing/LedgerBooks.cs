@@ -1,3 +1,7 @@
+using System.Data;
+using System.Globalization;
+using Microsoft.Data.SqlClient;
+
 namespace MyBank.Testing;
 
 /// <summary>
@@ -13,6 +17,188 @@ public static class LedgerBooks
     /// posting it names, with the sides exchanged, and names no reversal.
     /// </summary>
     /// <remarks>It reads the tables itself, in one SNAPSHOT transaction, and not through the ledger, whose code it checks.</remarks>
-    public static Task<IReadOnlyList<string>> Problems(TestDatabase database) =>
-        throw new NotImplementedException();
+    public static async Task<IReadOnlyList<string>> Problems(TestDatabase database)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        await using var connection = new SqlConnection(database.Core);
+        await connection.OpenAsync();
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(IsolationLevel.Snapshot);
+        var dates = await Dates(connection, transaction);
+        var postings = await Postings(connection, transaction);
+        foreach (var line in await Lines(connection, transaction))
+        {
+            postings[line.PostingId].Lines.Add(line);
+        }
+
+        var problems = new List<string>();
+        foreach (var posting in postings.Values)
+        {
+            problems.AddRange(OfItsLines(posting).Concat(OfItsDates(posting, dates)).Concat(OfAReversal(posting, postings)).Select(problem => $"{posting}: {problem}"));
+        }
+
+        return problems;
+    }
+
+    private static IEnumerable<string> OfItsLines(Posting posting)
+    {
+        if (posting.Lines.Count < 2)
+        {
+            yield return $"it has {posting.Lines.Count} lines.";
+        }
+
+        foreach (var currency in posting.Lines.GroupBy(line => line.Currency))
+        {
+            var (debits, credits) = (Sum(currency, "debit"), Sum(currency, "credit"));
+            if (debits != credits)
+            {
+                yield return Invariant($"its debits in {currency.Key} are {debits}, and its credits {credits}.");
+            }
+        }
+
+        if (!posting.Lines.Select(line => line.Place).SequenceEqual(Enumerable.Range(1, posting.Lines.Count)))
+        {
+            yield return $"its places are {string.Join(", ", posting.Lines.Select(line => line.Place))}.";
+        }
+
+        foreach (var line in posting.Lines)
+        {
+            if (line.Currency != line.GlAccountCurrency)
+            {
+                yield return $"its line {line.Place} is in {line.Currency}, and the GL account in {line.GlAccountCurrency}.";
+            }
+
+            if (line.AccountId is null == line.GlAccountHasSubledger)
+            {
+                yield return $"its line {line.Place} names {(line.AccountId is null ? "no account" : "an account")}, and the GL account has {(line.GlAccountHasSubledger ? "a" : "no")} subledger.";
+            }
+        }
+    }
+
+    private static IEnumerable<string> OfItsDates(Posting posting, SortedSet<DateOnly> dates)
+    {
+        if (posting.ValueDate > posting.BookingDate)
+        {
+            yield return $"its value date {Text(posting.ValueDate)} is after its booking date {Text(posting.BookingDate)}.";
+        }
+
+        if (dates.Count > 0 && posting.BookingDate > dates.Max)
+        {
+            yield return $"its booking date {Text(posting.BookingDate)} is after the business date {Text(dates.Max)}.";
+        }
+        else if (!dates.Contains(posting.BookingDate))
+        {
+            yield return $"its booking date {Text(posting.BookingDate)} is no date of the history of the business date.";
+        }
+    }
+
+    private static IEnumerable<string> OfAReversal(Posting posting, Dictionary<long, Posting> postings)
+    {
+        if (posting.Reverses is not { } id)
+        {
+            yield break;
+        }
+
+        var reversed = postings[id];
+        if (reversed.Reverses is not null)
+        {
+            yield return $"it reverses {reversed}, which is a reversal.";
+        }
+
+        if (posting.Kind != reversed.Kind)
+        {
+            yield return $"its kind is {posting.Kind}, and that of {reversed}, which it reverses, is {reversed.Kind}.";
+        }
+
+        if (posting.ValueDate != reversed.ValueDate)
+        {
+            yield return $"its value date is {Text(posting.ValueDate)}, and that of {reversed}, which it reverses, is {Text(reversed.ValueDate)}.";
+        }
+
+        if (!posting.Lines.Select(line => line.Content).SequenceEqual(reversed.Lines.Select(line => line.Exchanged)))
+        {
+            yield return $"its lines are not those of {reversed}, which it reverses, with the sides exchanged.";
+        }
+    }
+
+    private static decimal Sum(IEnumerable<Line> lines, string side) => lines.Where(line => line.Side == side).Sum(line => line.Amount);
+
+    private static async Task<SortedSet<DateOnly>> Dates(SqlConnection connection, SqlTransaction transaction)
+    {
+        await using var command = new SqlCommand("SELECT DISTINCT BusinessDate FROM core.BusinessDateChange", connection, transaction);
+        await using var reader = await command.ExecuteReaderAsync();
+        var dates = new SortedSet<DateOnly>();
+        while (await reader.ReadAsync())
+        {
+            dates.Add(await reader.GetFieldValueAsync<DateOnly>(0));
+        }
+
+        return dates;
+    }
+
+    private static async Task<Dictionary<long, Posting>> Postings(SqlConnection connection, SqlTransaction transaction)
+    {
+        await using var command = new SqlCommand(
+            "SELECT PostingId, PostingReference, PostingKind, BookingDate, ValueDate, ReversesPostingId FROM core.Posting ORDER BY PostingId", connection, transaction);
+        await using var reader = await command.ExecuteReaderAsync();
+        var postings = new Dictionary<long, Posting>();
+        while (await reader.ReadAsync())
+        {
+            var id = reader.GetInt64(0);
+            postings.Add(id, new Posting(
+                id,
+                reader.GetString(1),
+                reader.GetString(2),
+                await reader.GetFieldValueAsync<DateOnly>(3),
+                await reader.GetFieldValueAsync<DateOnly>(4),
+                await reader.IsDBNullAsync(5) ? null : reader.GetInt64(5),
+                []));
+        }
+
+        return postings;
+    }
+
+    private static async Task<List<Line>> Lines(SqlConnection connection, SqlTransaction transaction)
+    {
+        await using var command = new SqlCommand(
+            "SELECT line.PostingId, line.Place, line.GlAccountId, line.Side, line.Amount, line.Currency, line.AccountId, account.Currency, account.HasSubledger " +
+            "FROM core.PostingLine AS line INNER JOIN core.GlAccount AS account ON account.GlAccountId = line.GlAccountId ORDER BY line.PostingId, line.Place",
+            connection,
+            transaction);
+        await using var reader = await command.ExecuteReaderAsync();
+        var lines = new List<Line>();
+        while (await reader.ReadAsync())
+        {
+            lines.Add(new Line(
+                reader.GetInt64(0),
+                reader.GetInt32(1),
+                reader.GetInt32(2),
+                reader.GetString(3),
+                reader.GetDecimal(4),
+                reader.GetString(5),
+                await reader.IsDBNullAsync(6) ? null : reader.GetInt64(6),
+                reader.GetString(7),
+                reader.GetBoolean(8)));
+        }
+
+        return lines;
+    }
+
+    private static string Text(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static string Invariant(FormattableString text) => FormattableString.Invariant(text);
+
+    private sealed record Posting(long Id, string Reference, string Kind, DateOnly BookingDate, DateOnly ValueDate, long? Reverses, List<Line> Lines)
+    {
+        public override string ToString() => FormattableString.Invariant($"the posting {Id} ({Reference})");
+    }
+
+    private sealed record Line(
+        long PostingId, int Place, int GlAccountId, string Side, decimal Amount, string Currency, long? AccountId, string GlAccountCurrency, bool GlAccountHasSubledger)
+    {
+        /// <summary>What a reversal takes over, with the sides exchanged. A line number is the line's own.</summary>
+        public (int Place, int GlAccountId, string Side, decimal Amount, string Currency, long? AccountId) Content => (Place, GlAccountId, Side, Amount, Currency, AccountId);
+
+        public (int Place, int GlAccountId, string Side, decimal Amount, string Currency, long? AccountId) Exchanged =>
+            Content with { Side = Side == "debit" ? "credit" : "debit" };
+    }
 }

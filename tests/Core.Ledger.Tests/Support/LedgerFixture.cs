@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
 using MyBank.Channels.Tests.Support;
@@ -14,8 +13,8 @@ using MyBank.Testing;
 namespace MyBank.Core.Ledger.Tests.Support;
 
 /// <summary>
-/// What the tests of the ledger share: a fresh test database, a clock that the test controls, which stands at 15:00 on 2027-03-01
-/// in the bank's time zone, and the ledger's operations over both.
+/// What the tests of the ledger share: a test database, fresh unless the test needs no core of its own; a clock that the test
+/// controls, which stands at 15:00 on 2027-03-01 in the bank's time zone; and the ledger's operations over both.
 /// </summary>
 public abstract class LedgerFixture
 {
@@ -37,15 +36,16 @@ public abstract class LedgerFixture
 
     protected ListLogger<FirstBusinessDateSetting> StepLog { get; } = new();
 
-    /// <summary>After each test the history is whole (CL1 R31).</summary>
+    /// <summary>After each test the history is whole (CL1 R31), and so are the books (CL3 R28).</summary>
     [TearDown]
-    public async Task TheHistoryIsWhole()
+    public async Task TheHistoryAndTheBooksAreWhole()
     {
         Meter.Dispose();
         if (_database is not null)
         {
             await using var database = _database;
             Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
+            Assert.That(await LedgerBooks.Problems(database), Is.Empty);
         }
     }
 
@@ -53,29 +53,24 @@ public abstract class LedgerFixture
     protected async Task Empty() => _database = await TestRun.FreshDatabase();
 
     /// <summary>Makes the test's database, a core in fast-forward.</summary>
-    protected async Task InFastForward() => _database = await TestRun.FreshDatabase(first: new FirstBusinessDate(First, CalendarMode.FastForward, Clock));
-
-    /// <summary>Makes the test's database, a core in fast-forward that keeps these currencies.</summary>
-    protected async Task InFastForward(params string[] currencies)
-    {
-        await InFastForward();
-        foreach (var code in currencies)
-        {
-            await Keeping().Keep(Currency.FromCode(code), AskedBy.Of(FirstBusinessDate.SetBy), CancellationToken.None);
-        }
-    }
-
-    /// <summary>Makes a core in fast-forward that keeps NZD and USD.</summary>
-    protected Task WithBooks() => InFastForward("NZD", "USD");
-
-    /// <summary>The business date of the core that <see cref="WithBooks"/> gives.</summary>
-    protected static BusinessDate Today => First;
-
-    /// <summary>A GL account number that no other test has.</summary>
-    protected static GlAccountNumber ANumber() => GlAccountNumber.Of($"T-{Convert.ToHexString(RandomNumberGenerator.GetBytes(8))}");
+    /// <param name="currencies">The codes of its ledger currencies.</param>
+    protected async Task InFastForward(params string[] currencies) => _database = await Started(CalendarMode.FastForward, currencies);
 
     /// <summary>Makes the test's database, a core on the real calendar.</summary>
-    protected async Task OnTheRealCalendar() => _database = await TestRun.FreshDatabase(first: new FirstBusinessDate(First, CalendarMode.RealCalendar, Clock));
+    /// <param name="currencies">The codes of its ledger currencies.</param>
+    protected async Task OnTheRealCalendar(params string[] currencies) => _database = await Started(CalendarMode.RealCalendar, currencies);
+
+    private Task<TestDatabase> Started(CalendarMode mode, string[] currencies) =>
+        TestRun.FreshDatabase(first: new FirstBusinessDate(First, mode, Clock), currencies: [.. currencies.Select(Currency.FromCode)]);
+
+    /// <summary>
+    /// Takes the shared test database, a core in fast-forward that keeps every currency, for a test that closes no date and gives no
+    /// line an account.
+    /// </summary>
+    protected async Task OnTheSharedDatabase() => _database = await TestRun.SharedDatabase();
+
+    /// <summary>The business date of the shared test database.</summary>
+    protected static BusinessDate Today => FirstBusinessDate.Shared.Date;
 
     protected ModuleTransactions Transactions(TimeSpan? lockTimeout = null) => LedgerStore.Transactions(Database.Core, lockTimeout);
 

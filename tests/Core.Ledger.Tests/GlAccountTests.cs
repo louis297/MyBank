@@ -3,6 +3,7 @@ using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Tests.Support;
 using MyBank.Primitives;
+using MyBank.Testing;
 
 namespace MyBank.Core.Ledger.Tests;
 
@@ -16,8 +17,8 @@ public sealed class GlAccountTests : LedgerFixture
     [Test]
     public async Task A_GL_account_is_opened_once_with_the_business_date_the_name_and_the_time()
     {
-        await WithBooks();
-        var number = ANumber();
+        await OnTheSharedDatabase();
+        var number = LedgerFixtures.GlAccountNumber();
 
         Assert.That(await Open(number, Cash), Is.EqualTo(new OpenGlAccountOutcome.Opened()));
 
@@ -36,8 +37,8 @@ public sealed class GlAccountTests : LedgerFixture
     [Test]
     public async Task A_number_that_the_chart_has_with_anything_else_is_open_otherwise_and_nothing_changes()
     {
-        await WithBooks();
-        var number = ANumber();
+        await OnTheSharedDatabase();
+        var number = LedgerFixtures.GlAccountNumber();
         var liability = new GlAccountContent(GlAccountName.Of("Deposits"), GlAccountType.Liability, Nzd, HasSubledger: false);
         await Open(number, liability);
 
@@ -59,8 +60,8 @@ public sealed class GlAccountTests : LedgerFixture
     [Test]
     public async Task A_number_that_the_chart_has_is_open_otherwise_before_anything_else_is_wrong()
     {
-        await WithBooks();
-        var number = ANumber();
+        await OnTheSharedDatabase();
+        var number = LedgerFixtures.GlAccountNumber();
         await Open(number, Cash);
 
         Assert.That(await Open(number, Cash with { HasSubledger = true }), Is.EqualTo(new OpenGlAccountOutcome.OpenOtherwise(Cash)));
@@ -69,11 +70,11 @@ public sealed class GlAccountTests : LedgerFixture
     [Test]
     public async Task Only_a_liability_is_opened_with_a_subledger()
     {
-        await WithBooks();
+        await OnTheSharedDatabase();
 
         foreach (var type in Enum.GetValues<GlAccountType>())
         {
-            var number = ANumber();
+            var number = LedgerFixtures.GlAccountNumber();
             var asked = new GlAccountContent(GlAccountName.Of("A name"), type, Nzd, HasSubledger: true);
             var isLiability = type == GlAccountType.Liability;
 
@@ -89,7 +90,7 @@ public sealed class GlAccountTests : LedgerFixture
     public async Task A_GL_account_is_opened_only_in_a_ledger_currency()
     {
         await InFastForward("NZD");
-        var (number, inUsd) = (ANumber(), Cash with { Currency = Usd });
+        var (number, inUsd) = (LedgerFixtures.GlAccountNumber(), Cash with { Currency = Usd });
 
         Assert.That(await Open(number, inUsd), Is.EqualTo(new OpenGlAccountOutcome.NotALedgerCurrency()));
         Assert.That(await Open(number, inUsd with { HasSubledger = true }), Is.EqualTo(new OpenGlAccountOutcome.NotALedgerCurrency()), "the currency is looked at before the subledger");
@@ -102,8 +103,8 @@ public sealed class GlAccountTests : LedgerFixture
     [Test]
     public async Task Of_two_at_once_with_one_content_one_opens_it_and_the_other_is_told_that_it_is_open()
     {
-        await WithBooks();
-        var number = ANumber();
+        await OnTheSharedDatabase();
+        var number = LedgerFixtures.GlAccountNumber();
         using var meeting = new MeetingClock(Clock);
 
         var outcomes = await MeetingClock.Both(() => Open(number, Cash, time: meeting), () => Open(number, Cash, "another", meeting));
@@ -115,8 +116,8 @@ public sealed class GlAccountTests : LedgerFixture
     [Test]
     public async Task Of_two_at_once_with_two_contents_one_opens_it_and_the_other_is_told_what_won()
     {
-        await WithBooks();
-        var number = ANumber();
+        await OnTheSharedDatabase();
+        var number = LedgerFixtures.GlAccountNumber();
         var other = Cash with { Name = GlAccountName.Of("Notes and coins") };
         using var meeting = new MeetingClock(Clock);
 
@@ -132,7 +133,7 @@ public sealed class GlAccountTests : LedgerFixture
     {
         await InFastForward("NZD");
         await Closing().Start(First, CancellationToken.None);
-        var number = ANumber();
+        var number = LedgerFixtures.GlAccountNumber();
 
         Assert.That(await Open(number, Cash), Is.EqualTo(new OpenGlAccountOutcome.TryAgainLater()));
 
@@ -143,8 +144,8 @@ public sealed class GlAccountTests : LedgerFixture
     [Test]
     public async Task The_chart_gives_the_GL_accounts_in_the_order_of_their_numbers()
     {
-        await WithBooks();
-        var start = ANumber().Value[..12];
+        await OnTheSharedDatabase();
+        var start = LedgerFixtures.GlAccountNumber().Value[..12];
         // In the binary collation the hyphen comes before the digits, and the digits before the letters.
         GlAccountNumber[] ordered = [GlAccountNumber.Of($"{start}-B"), GlAccountNumber.Of($"{start}10"), GlAccountNumber.Of($"{start}9"), GlAccountNumber.Of($"{start}A")];
         foreach (var number in ordered.Reverse())
@@ -158,9 +159,9 @@ public sealed class GlAccountTests : LedgerFixture
     [Test]
     public async Task The_chart_tells_no_id_and_knows_no_GL_account_that_nobody_opened()
     {
-        await WithBooks();
+        await OnTheSharedDatabase();
 
-        Assert.That(await Read(ANumber()), Is.Null);
+        Assert.That(await Read(LedgerFixtures.GlAccountNumber()), Is.Null);
         Assert.That(typeof(GlAccount).GetProperties().Select(property => property.Name), Is.EquivalentTo(new[] { "Number", "Content", "OpenedOn", "OpenedBy", "OpenedAt" }));
     }
 

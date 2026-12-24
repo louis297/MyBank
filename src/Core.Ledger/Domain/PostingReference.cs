@@ -15,8 +15,13 @@ public sealed record PostingReference
     public string Value { get; }
 
     /// <summary>The reference of the text: 1 to 35 characters, each a letter of ASCII, a digit or a hyphen. False when it is none.</summary>
-    public static bool TryOf(string? text, [NotNullWhen(true)] out PostingReference? reference) =>
-        throw new NotImplementedException();
+    public static bool TryOf(string? text, [NotNullWhen(true)] out PostingReference? reference)
+    {
+        reference = text is { Length: >= 1 and <= Longest } && text.All(letter => char.IsAsciiLetterOrDigit(letter) || letter == '-')
+            ? new PostingReference(text)
+            : null;
+        return reference is not null;
+    }
 
     /// <summary>The reference of the text. Throws when it is none.</summary>
     public static PostingReference Of(string text) =>
