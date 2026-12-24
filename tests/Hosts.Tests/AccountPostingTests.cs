@@ -55,6 +55,8 @@ public sealed class AccountPostingTests
         await Once(listener, "/operator/core/business-date", body => Text(body, "businessDate") == "2027-03-02");
         await Posted(listener, Credits, OfAnAccount("OP-credit-5", Aroha, "1.00"), "2027-03-02");
 
+        Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
+        Assert.That(await LedgerBooks.Problems(database), Is.Empty);
         Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
 
         async Task Holds(params string[] balances)
@@ -108,6 +110,8 @@ public sealed class AccountPostingTests
         await Posted(again, Debits, OfAnAccount("OP-debit-1", Aroha, "300.00"), "2027-03-01");
         using var last = JsonDocument.Parse(await Read(again, $"{Accounts}/{Aroha}/lines/2"));
         Assert.That(last.RootElement.GetProperty("lines").EnumerateArray().Select(line => line.GetProperty("lineNumber").GetInt64()), Is.EqualTo(new[] { 3 }));
+        Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
+        Assert.That(await LedgerBooks.Problems(database), Is.Empty);
         Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
     }
 

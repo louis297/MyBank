@@ -61,6 +61,7 @@ public sealed class ProvedBooksTests
         using var again = Listener(operatorPort);
         await BothSay(apiAgain, workerAgain, Agree);
         Assert.That(await Read(again, OfTheFirstDate), Is.EqualTo(closed));
+        Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
         Assert.That(await LedgerBooks.Problems(database), Is.Empty);
         Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
     }
@@ -94,6 +95,8 @@ public sealed class ProvedBooksTests
         Assert.That(Text(await Ask(listener, ProofRuns, """{ "requestId": "proof-2" }"""), "books"), Is.EqualTo("agree"));
         await BothSay(
             api, worker, """{"name":"core:books","status":"healthy","books":"agree","proofRunId":"2","runDate":"2027-03-02","unbalancedCurrencies":"0","differingGlAccounts":"0","differingAccounts":"0"}""");
+        Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
+        Assert.That(await LedgerBooks.Problems(database), Is.Empty);
         Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
     }
 

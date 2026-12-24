@@ -59,8 +59,9 @@ public sealed class BackDatedPostingTests
         Assert.That(await Task.WhenAll(apiAgain.WaitUntilAlive(), workerAgain.WaitUntilAlive()), Has.All.True, apiAgain.Output + workerAgain.Output);
         using var again = Listener(operatorPort);
         await IsAsItWasPosted(again);
-        Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
+        Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
         Assert.That(await LedgerBooks.Problems(database), Is.Empty);
+        Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
     }
 
     /// <summary>Holds every balance and line that the two credits left.</summary>
