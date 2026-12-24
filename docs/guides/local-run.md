@@ -13,6 +13,7 @@ related:
   - docs/features/cl3-the-gl-and-the-posting-engine.md
   - docs/features/cl4-back-dated-postings-and-the-balance-on-any-date.md
   - docs/features/cl5-holds-account-freezes-and-account-states.md
+  - docs/features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md
 ---
 
 # Run the bank locally
@@ -48,11 +49,12 @@ The dashboard is at <http://localhost:14400>. To sign in, open the link with a t
 
 ## Health
 
-`GET /health` gives each check as `healthy`, `degraded` or `unhealthy`: the three database checks; `core:business-date`, which is `degraded` while the new core has a business date and takes no business on it (see "The new core's business date" below); `channels:feeds`, which is `degraded` for as long as a feed is stopped, or the bank is held at a business date (see "A business date that jumps" below); `channels:backend`, when the bank has a backend (see below); and `payments:waiting`, which is `degraded` while a payment instruction, a return instruction, a recall or a credit of clearing has waited longer than five minutes for the backend. None of them names an account; the operator routes that do are under "Operator routes" below. A stopped feed is the feed of one account whose activity the bank could not take in, or whose balance differs from the backend's; the host still does its work for every other account, so `degraded` answers `200`. Only `unhealthy` answers `503`. Why a feed stopped is in the host's log, at level `Error`, and in the counter `mybank.channels.feed.stops`.
+`GET /health` gives each check as `healthy`, `degraded` or `unhealthy`: the three database checks; `core:business-date`, which is `degraded` while the new core has a business date and takes no business on it (see "The new core's business date" below); `core:books`, which is `degraded` from a proof run that found that the new core's books differ until a later one finds that they agree (see "The proof of the new core's books" below); `channels:feeds`, which is `degraded` for as long as a feed is stopped, or the bank is held at a business date (see "A business date that jumps" below); `channels:backend`, when the bank has a backend (see below); and `payments:waiting`, which is `degraded` while a payment instruction, a return instruction, a recall or a credit of clearing has waited longer than five minutes for the backend. None of them names an account; the operator routes that do are under "Operator routes" below. A stopped feed is the feed of one account whose activity the bank could not take in, or whose balance differs from the backend's; the host still does its work for every other account, so `degraded` answers `200`. Only `unhealthy` answers `503`. Why a feed stopped is in the host's log, at level `Error`, and in the counter `mybank.channels.feed.stops`.
 
 | Check | Its fields |
 |---|---|
 | `core:business-date` | `state`: `none` while the new core has no first business date, and then there is no other field; otherwise `open` or `closing`. `businessDate` and `calendarMode`, which is `fastForward` or `realCalendar`. On the real calendar also `due`, which is `true` once the date can close, and `daysBehind`, how many days the business date is behind the New Zealand date. |
+| `core:books` | `books`: what the last proof run found, `agree` or `differ`, however long ago it was. It is `notProved` while there is no proof run, and then there is no other field. `proofRunId` and `runDate`, the business date of that proof run. `unbalancedCurrencies`, `differingGlAccounts` and `differingAccounts`: how many of each did not hold. |
 | `channels:feeds` | `feeds`, `stopped` and `unchecked`: how many feeds there are, how many are stopped, and how many were never compared with the backend and found equal. A withdrawn feed is in none of the three. `oldestCheckedDateTime`: the earliest of the feeds' last checks that agreed. A feed that is far behind shows here before anything stops. `heldBusinessDate`: the business date at which the bank is held, while it is. |
 | `channels:backend` | `businessDate` and `answeredDateTime`: what the backend last answered this host, and when. `unreachableSinceDateTime`: since when it has not answered, while it does not. |
 | `payments:waiting` | `instructions`, `recalls` and `clearingBookings`: how many of each wait too long. `waitingSinceDateTime`: since when the oldest of them waits. |
@@ -61,7 +63,7 @@ The dashboard is at <http://localhost:14400>. To sign in, open the link with a t
 
 The dashboard shows them under the meter `MyBank.Channels`. Each host that has a backend reports `mybank.channels.backend.reachable`, which is 1 or 0, and `mybank.channels.backend.last_answer.age`, in seconds. `bank-worker` reports two for each feed, with the attribute `account`: `mybank.channels.feed.stopped`, which is 1 or 0, and `mybank.channels.feed.last_agreed_check.age`, in seconds.
 
-The new core's are under the meter `MyBank.Core`, from `bank-worker` alone, once the core has a business date: `mybank.core.business_date`, the date as a number, such as `20261101`; `mybank.core.business_date.taking_business`, which is 1 or 0; and on the real calendar `mybank.core.business_date.days_behind`. The counter `mybank.core.business_dates.closed` goes up by 1 with each date that closes.
+The new core's are under the meter `MyBank.Core`, from `bank-worker` alone, once the core has a business date: `mybank.core.business_date`, the date as a number, such as `20261101`; `mybank.core.business_date.taking_business`, which is 1 or 0; and on the real calendar `mybank.core.business_date.days_behind`. The counter `mybank.core.business_dates.closed` goes up by 1 with each date that closes. From `bank-api`, the counter `mybank.core.proof_runs` goes up by 1 with each proof run, with the attribute `books`, which is `agree` or `differ`.
 
 ## The new core's business date
 
@@ -87,6 +89,14 @@ An account is opened with a balance of zero. It gets money by a credit from the 
 A posting can count from a day that has passed, when the bank has such a day. A local bank in fast-forward gets a past by closing business dates: open the accounts, close three dates, and there are three earlier days to post into. An account has no day before the one on which it was opened, so one that is opened after the closes cannot be posted to on those days.
 
 An operator can restrain an account of a local bank by a hold on some of its money, by an account freeze, and by its state, which is open, dormant or closed. The requests are in [using-the-bank.md](using-the-bank.md) as well. No close of a business date ends any of them: a hold is in place until it is released, and a freeze until it is lifted. A closed account is not opened again, so open another one to go on, or reset the bank. A local bank that was started before accounts could be restrained needs no reset: from the next start each of its accounts is open, with nothing on hold and no freeze.
+
+## The proof of the new core's books
+
+An operator proves the books of the new core with one request, which is in [using-the-bank.md](using-the-bank.md). Nothing else proves them: no start of the bank does, and no close of a business date. The proof run compares the figures that the bank keeps by two ways, and records whether they agree. From then on `core:books` in `/health` of both hosts says what it found, also after the bank has been stopped and started. So `agree` is as old as its `runDate`: prove the books again to know how they are now.
+
+Books that differ stop nothing: the bank goes on, `core:books` is `degraded`, and the log of `bank-api` has an entry of level `Error` that says what differs. They mean a defect in the bank's code, or a row that something other than the bank wrote. No operator route puts it right. On a local bank a reset does, once the reason is known.
+
+A local bank that was started before there were proof runs needs no reset: `core:books` says `notProved` until the first.
 
 ## Intake
 
