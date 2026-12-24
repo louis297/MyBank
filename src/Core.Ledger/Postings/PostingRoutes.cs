@@ -12,13 +12,13 @@ using MyBank.Primitives;
 namespace MyBank.Core.Ledger.Postings;
 
 /// <summary>
-/// The operator routes of postings (CL3 R25), which are part of <see cref="OperatorRoutes.Table"/>. Each POST is harmless to repeat by
-/// its posting reference, which does what a request id does elsewhere: the posting is the record.
+/// The operator routes of postings (CL3 R25), which are part of <see cref="OperatorRoutes.Table"/>. The POST is harmless to repeat by its
+/// posting reference, which does what a request id does elsewhere: the posting is the record. The route of a reversal is in the table of
+/// Core.Accounts (CL7 R6).
 /// </summary>
 internal static class PostingRoutes
 {
     private const string PostingReferenceField = "postingReference";
-    private const string ReversesPostingIdField = "reversesPostingId";
     private const string PostingIdField = "postingId";
     private const string NarrativeField = "narrative";
     private const string LinesField = "lines";
@@ -30,7 +30,7 @@ internal static class PostingRoutes
 
     public static IReadOnlyList<OperatorRoute> Table { get; } =
     [
-        // R20: a GL posting, and the reversal of one.
+        // R20: a GL posting.
         new(
             "POST",
             "/operator/core/postings",
@@ -40,15 +40,6 @@ internal static class PostingRoutes
                 new(LinesField, required: true, OperatorFieldType.List),
             ],
             Post),
-        new(
-            "POST",
-            "/operator/core/reversals",
-            [
-                new(PostingReferenceField, required: true, OperatorFieldType.String),
-                new(ReversesPostingIdField, required: true, OperatorFieldType.String),
-                new(NarrativeField, required: false, OperatorFieldType.String),
-            ],
-            Reverse),
 
         // R21: reads a posting.
         new("GET", "/operator/core/postings/{postingId}", [], ReadPosting),
@@ -75,21 +66,6 @@ internal static class PostingRoutes
         return Answer(await request.Services.GetRequiredService<GlPostings>().Post(reference!, lines, narrative, AskedBy.Of(request.OperatorName), cancellationToken));
     }
 
-    private static async Task<OperatorAnswer> Reverse(OperatorRequest request, CancellationToken cancellationToken)
-    {
-        if (Problem(request, out var reference, out var narrative) is { } problem)
-        {
-            return problem;
-        }
-
-        if (!TryPostingId(RouteValues.TextOf(request, ReversesPostingIdField), out var reverses))
-        {
-            return NoPostingId(RouteValues.Field(ReversesPostingIdField));
-        }
-
-        return Answer(await request.Services.GetRequiredService<GlPostings>().Reverse(reference!, reverses, narrative, AskedBy.Of(request.OperatorName), cancellationToken));
-    }
-
     private static async Task<OperatorAnswer> ReadPosting(OperatorRequest request, CancellationToken cancellationToken)
     {
         if (!TryPostingId(request.Values[PostingIdField], out var id))
@@ -102,7 +78,7 @@ internal static class PostingRoutes
             : new OperatorAnswer.Result(new { outcome = "unknownPosting" });
     }
 
-    /// <summary>What is wrong with the two fields that a posting and a reversal both have, or null and their values.</summary>
+    /// <summary>What is wrong with the reference or the narrative of a posting, or null and their values.</summary>
     private static OperatorAnswer.Invalid? Problem(OperatorRequest request, out PostingReference? reference, out Narrative? narrative)
     {
         narrative = null;
@@ -197,7 +173,6 @@ internal static class PostingRoutes
             PostingOutcome.Posted posted => Made("posted", posted.PostingId, posted.BookingDate, posted.ValueDate),
             PostingOutcome.AlreadyPosted already => Made("alreadyPosted", already.PostingId, already.BookingDate, already.ValueDate),
             PostingOutcome.Refused refused => RefusalBody.Of(refused.Reason),
-            PostingOutcome.NamesAnAccount => new { outcome = "namesAnAccount" },
             _ => throw new InvalidOperationException($"A GL posting gave {answer}."),
         });
 
@@ -223,9 +198,6 @@ internal static class PostingRoutes
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? PostingId { get; init; }
 
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public string? ReversedByPostingId { get; init; }
-
         public static RefusalBody Of(RefusalReason reason)
         {
             var body = new RefusalBody("refused", reason.Word);
@@ -237,7 +209,6 @@ internal static class PostingRoutes
                 RefusalReason.UnexpectedAccount its => body with { Line = its.Place },
                 RefusalReason.MissingAccount its => body with { Line = its.Place },
                 RefusalReason.ReferenceUsed its => body with { PostingId = its.PostingId.ToString() },
-                RefusalReason.AlreadyReversed its => body with { ReversedByPostingId = its.ReversedBy.ToString() },
                 _ => body,
             };
         }

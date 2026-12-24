@@ -6,7 +6,8 @@ namespace MyBank.Testing;
 
 /// <summary>
 /// The check of the ledger (CL3 R28, ADR 0008 point 50), written once. A test that posts runs it on its database after its own
-/// assertions, and with it the check of the history (<see cref="BusinessDateHistory"/>).
+/// assertions, and with it the check of the history (<see cref="BusinessDateHistory"/>) and that of the subledger
+/// (<see cref="SubledgerBooks"/>).
 /// </summary>
 public static class LedgerBooks
 {

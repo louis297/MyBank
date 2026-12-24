@@ -3,7 +3,7 @@ title: Run the bank locally
 status: note
 language: en
 created: 2026-12-24
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - docs/guides/using-the-bank.md
   - docs/guides/host-configuration.md
@@ -78,7 +78,9 @@ After a `--reset` the new core has no ledger currency and no GL account either, 
 
 ## The new core's customers and accounts
 
-After a `--reset` the new core has no customer and no account, and no start of the bank makes one. They are not the legacy bank's: those stay in Fineract until a migration brings them. Once the chart is made, an operator opens customers and accounts by hand, with the requests in [using-the-bank.md](using-the-bank.md). Accounts stand under `2010-NZD` and `2010-USD`. The new core issues the numbers itself: the first customer is `C100001`, and the first account is `99-0001-0500007-000`. An account has no money yet, and nothing of the outward contract reaches it.
+After a `--reset` the new core has no customer and no account, and no start of the bank makes one. They are not the legacy bank's: those stay in Fineract until a migration brings them. Once the chart is made, an operator opens customers and accounts by hand, with the requests in [using-the-bank.md](using-the-bank.md). Accounts stand under `2010-NZD` and `2010-USD`. The new core issues the numbers itself: the first customer is `C100001`, and the first account is `99-0001-0500007-000`. Nothing of the outward contract reaches such an account.
+
+An account is opened with a balance of zero. It gets money by a credit from the settlement account of its currency, `1010-NZD` or `1010-USD`, and money leaves it by a debit against the same. Those requests, a transfer between two accounts and the reversal of a posting are in [using-the-bank.md](using-the-bank.md) too. A local bank that was started before accounts had a balance needs no reset: the next start gives each of its accounts a balance of zero.
 
 ## Intake
 

@@ -30,6 +30,7 @@ public abstract class AccountsFixture
 
     protected static readonly Currency Nzd = Currency.FromCode("NZD");
     protected static readonly Currency Usd = Currency.FromCode("USD");
+    protected static readonly Currency Jpy = Currency.FromCode("JPY");
 
     /// <summary>The business date of the shared test database.</summary>
     protected static BusinessDate Today => FirstBusinessDate.Shared.Date;
@@ -53,7 +54,7 @@ public abstract class AccountsFixture
     /// <summary>The account number rule of the test: New Zealand's as the hosts compose it, unless the test has another.</summary>
     protected IAccountNumberRule Rule { get; set; } = NewZealandAccountNumberRule.OfTheNewCore;
 
-    /// <summary>After each test the history is whole (CL1 R31), and so are the books (CL3 R28).</summary>
+    /// <summary>After each test the history is whole (CL1 R31), and so are the books (CL3 R28) and the subledger (CL7 R24).</summary>
     [TearDown]
     public async Task TheHistoryAndTheBooksAreWhole()
     {
@@ -62,6 +63,7 @@ public abstract class AccountsFixture
             await using var database = _database;
             Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
             Assert.That(await LedgerBooks.Problems(database), Is.Empty);
+            Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
         }
     }
 
@@ -76,11 +78,9 @@ public abstract class AccountsFixture
     protected async Task OnTheSharedDatabase() => _database = await TestRun.SharedDatabase();
 
     /// <summary>Starts the close of the business date, and does not finish it: the core takes no business.</summary>
-    protected async Task StartAlone()
-    {
-        var closing = new BusinessDateClosing(Transactions(), Calendar, Clock, NullLogger<BusinessDateClosing>.Instance);
-        Assert.That(await closing.Start(First, CancellationToken.None), Is.InstanceOf<StartCloseOutcome.Started>());
-    }
+    protected async Task StartAlone() => Assert.That(await Closing().Start(First, CancellationToken.None), Is.InstanceOf<StartCloseOutcome.Started>());
+
+    protected BusinessDateClosing Closing(TimeSpan? lockTimeout = null) => new(Transactions(lockTimeout), Calendar, Clock, NullLogger<BusinessDateClosing>.Instance);
 
     protected static BankCalendar Calendar { get; } = new(FirstBusinessDate.Zone, EodStartTime.Midnight);
 
@@ -108,7 +108,7 @@ public abstract class AccountsFixture
     protected Task<GlAccountNumber> Deposits(Currency? currency = null) => Database.OpenGlAccount(GlAccountType.Liability, currency ?? Nzd, hasSubledger: true, clock: Clock);
 
     /// <summary>An asset, of the test's own. No account stands under it.</summary>
-    protected Task<GlAccountNumber> Cash() => Database.OpenGlAccount(GlAccountType.Asset, Nzd, clock: Clock);
+    protected Task<GlAccountNumber> Cash(Currency? currency = null) => Database.OpenGlAccount(GlAccountType.Asset, currency ?? Nzd, clock: Clock);
 
     protected Task<OpenAccountOutcome> OpenAccount(RequestId request, AccountContent content, string askedBy = "local", TimeSpan? lockTimeout = null) =>
         new AccountOpening(Transactions(lockTimeout), Taking, Chart, Rule, Clock, AccountLog).Open(request, content, AskedBy.Of(askedBy), CancellationToken.None);
@@ -152,6 +152,22 @@ public abstract class AccountsFixture
         await using var context = Context();
         var ids = requests.Select(request => request.Value).ToList();
         return await context.Accounts.AsNoTracking().Where(row => ids.Contains(row.RequestId)).OrderBy(row => row.AccountId).ToListAsync();
+    }
+
+    /// <summary>The balance that the balance row of an account holds, or null when it has no such row.</summary>
+    protected async Task<AccountBalance?> BalanceRow(AccountNumber number)
+    {
+        await using var context = Context();
+        var row = await context.AccountBalances.AsNoTracking()
+            .SingleOrDefaultAsync(its => context.Accounts.Any(account => account.AccountId == its.AccountId && account.AccountNumber == number.Value));
+        return row is null ? null : AccountBalance.Of(row.KeptBalance, row.LastLineNumber);
+    }
+
+    /// <summary>How many balance rows there are.</summary>
+    protected async Task<int> BalanceRows()
+    {
+        await using var context = Context();
+        return await context.AccountBalances.CountAsync();
     }
 
     /// <summary>The count of a series.</summary>

@@ -8,7 +8,7 @@ using MyBank.Testing;
 
 namespace MyBank.Core.Ledger.Tests;
 
-/// <summary>CL3 R20 and R23: the two use cases of a posting that touches only GL accounts, and what they log.</summary>
+/// <summary>CL3 R20 and R23: the use case of a posting that touches only GL accounts, and what it logs.</summary>
 public sealed class GlPostingTests : PostingFixture
 {
     [Test]
@@ -68,44 +68,14 @@ public sealed class GlPostingTests : PostingFixture
     }
 
     [Test]
-    public async Task A_GL_reversal_reverses_and_its_entry_names_both_postings()
-    {
-        await OnTheSharedDatabase();
-        var posted = Posted(await Post(LedgerFixtures.PostingReference(), Debit(await Cash(), 100m), Credit(await Capital(), 100m)));
-        var reference = LedgerFixtures.PostingReference();
-
-        var reversed = Posted(await GlPostings().Reverse(reference, posted.PostingId, Narrative.Of("Booked wrongly"), AskedBy.Of("another"), CancellationToken.None));
-
-        var read = (await Postings.Read(reversed.PostingId, CancellationToken.None))!;
-        Assert.That((read.Reverses, read.AskedBy, read.Narrative), Is.EqualTo((posted.PostingId, "another", Narrative.Of("Booked wrongly"))));
-        Assert.That(Logged()[1..], Is.EqualTo(new[]
-        {
-            (LogLevel.Information, $"Posted {reversed.PostingId}, {reference}, the reversal of {posted.PostingId}: a movement of 2 lines, booked on 2030-01-01, which another asked for."),
-        }));
-    }
-
-    [Test]
-    public async Task A_reversal_that_is_refused_is_logged()
-    {
-        await OnTheSharedDatabase();
-        var reference = LedgerFixtures.PostingReference();
-
-        var outcome = await Reverse(reference, PostingId.Of(long.MaxValue));
-
-        Assert.That(outcome, Is.EqualTo(new GlPostingOutcome.Answered(new PostingOutcome.Refused(new RefusalReason.UnknownPosting()))));
-        Assert.That(Logged(), Is.EqualTo(new[] { (LogLevel.Information, $"Refused {reference}: unknownPosting.") }));
-    }
-
-    [Test]
-    public async Task While_the_core_is_not_taking_business_each_is_to_be_tried_again_later()
+    public async Task While_the_core_is_not_taking_business_a_GL_posting_is_to_be_tried_again_later()
     {
         await InFastForward("NZD");
         var (cash, capital) = (await Cash(), await Capital());
-        var posted = Posted(await Post(LedgerFixtures.PostingReference(), Debit(cash, 1m), Credit(capital, 1m)));
+        Posted(await Post(LedgerFixtures.PostingReference(), Debit(cash, 1m), Credit(capital, 1m)));
         await Closing().Start(First, CancellationToken.None);
 
         Assert.That(await Post(LedgerFixtures.PostingReference(), Debit(cash, 1m), Credit(capital, 1m)), Is.EqualTo(new GlPostingOutcome.TryAgainLater()));
-        Assert.That(await Reverse(LedgerFixtures.PostingReference(), posted.PostingId), Is.EqualTo(new GlPostingOutcome.TryAgainLater()));
 
         Assert.That(Log.Entries, Has.Count.EqualTo(1), "only the posting that was made is logged");
     }
@@ -137,8 +107,8 @@ public sealed class GlPostingTests : PostingFixture
     public async Task No_entry_holds_a_connection_string()
     {
         await OnTheSharedDatabase();
-        var posted = Posted(await Post(LedgerFixtures.PostingReference(), Debit(await Cash(), 1m), Credit(await Capital(), 1m)));
-        await Reverse(LedgerFixtures.PostingReference(), posted.PostingId);
+        Posted(await Post(LedgerFixtures.PostingReference(), Debit(await Cash(), 1m), Credit(await Capital(), 1m)));
+        await Post(LedgerFixtures.PostingReference());
 
         Assert.That(Log.Entries.Select(entry => entry.Message).ToList(), Has.Count.EqualTo(2).And.None.Contains("Password").And.None.Contains("Server="));
     }
@@ -149,9 +119,6 @@ public sealed class GlPostingTests : PostingFixture
 
     private Task<GlPostingOutcome> Post(PostingReference reference, params PostingLine[] lines) =>
         GlPostings().Post(reference, lines, null, AskedBy.Of("local"), CancellationToken.None);
-
-    private Task<GlPostingOutcome> Reverse(PostingReference reference, PostingId posting) =>
-        GlPostings().Reverse(reference, posting, null, AskedBy.Of("local"), CancellationToken.None);
 
     private static PostingOutcome.Posted Posted(GlPostingOutcome outcome)
     {

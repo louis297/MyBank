@@ -3,6 +3,7 @@ using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Accounts.Store;
 using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Postings;
 using MyBank.Core.Ledger.Store;
 using MyBank.Primitives;
 
@@ -59,6 +60,42 @@ public sealed class AccountsFixturesTests
         Assert.That(account?.Content, Is.EqualTo(new AccountContent(customer, Nzd, deposits)));
     }
 
+    /// <summary>CL7 R23.</summary>
+    [TestCase("NZD", "100.00")]
+    [TestCase("USD", "250.00")]
+    public async Task An_account_that_it_gives_money_was_credited_with_it_by_the_fixture(string code, string amount)
+    {
+        var shared = await TestRun.SharedDatabase();
+        var currency = Currency.FromCode(code);
+        Assert.That(Money.TryRead(amount, currency, out var money), Is.True);
+        var (customer, deposits, cash) = (
+            await shared.OpenCustomer(), await shared.OpenGlAccount(GlAccountType.Liability, currency, hasSubledger: true), await shared.OpenGlAccount(GlAccountType.Asset, currency));
+
+        var account = await Account(shared, await shared.OpenAccountWith(money!, customer, deposits, cash));
+
+        Assert.That(account?.Content, Is.EqualTo(new AccountContent(customer, currency, deposits)));
+        Assert.That(account?.Balance, Is.EqualTo(AccountBalance.Of(money!, 1)));
+        var posting = await OnlyPosting(shared, account!);
+        Assert.That(posting.AskedBy, Is.EqualTo("test-fixture"));
+        Assert.That(posting.Lines, Is.EqualTo(new[]
+        {
+            PostingLine.Of(cash, Side.Debit, money!), PostingLine.Of(deposits, Side.Credit, money!, account!.Id, LineNumber.Of(1)),
+        }));
+    }
+
+    [Test]
+    public async Task The_money_of_an_account_comes_from_an_asset_of_the_fixtures_own_unless_the_test_gives_one()
+    {
+        var shared = await TestRun.SharedDatabase();
+
+        var account = await Account(shared, await shared.OpenAccountWith(Money.Of(100m, Nzd)));
+
+        Assert.That(account?.Balance, Is.EqualTo(AccountBalance.Of(Money.Of(100m, Nzd), 1)));
+        var from = (await OnlyPosting(shared, account!)).Lines[0].GlAccount;
+        var content = (await new ChartReading(LedgerStore.Contexts(shared.Core)).Read(from, CancellationToken.None))?.Content;
+        Assert.That((content?.Type, content?.Currency, content?.HasSubledger), Is.EqualTo((GlAccountType.Asset, Nzd, false)));
+    }
+
     [Test]
     public async Task On_a_core_with_no_business_date_it_is_a_fault_of_the_test()
     {
@@ -66,7 +103,17 @@ public sealed class AccountsFixturesTests
 
         Assert.That(() => fresh.OpenCustomer(), Throws.InvalidOperationException);
         Assert.That(() => fresh.OpenAccount(Nzd), Throws.InvalidOperationException);
+        Assert.That(() => fresh.OpenAccountWith(Money.Of(100m, Nzd)), Throws.InvalidOperationException);
         Assert.That(() => fresh.OpenAccount(Nzd, CustomerNumber.Of("C100001"), GlAccountNumber.Of("2010-NZD")), Throws.InvalidOperationException);
+    }
+
+    /// <summary>The posting of the one line that names the account.</summary>
+    private static async Task<Posting> OnlyPosting(TestDatabase database, Account account)
+    {
+        var lines = await LedgerStore.Transactions(database.Core).Picture(
+            (transaction, token) => new AccountLines().Read(transaction, account.Id, after: 0, atMost: 2, token), CancellationToken.None);
+        Assert.That(lines, Has.Count.EqualTo(1));
+        return (await new PostingReading(LedgerStore.Contexts(database.Core)).Read(lines[0].PostingId, CancellationToken.None))!;
     }
 
     private static Task<Customer?> Customer(TestDatabase database, CustomerNumber number) =>

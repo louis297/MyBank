@@ -20,6 +20,7 @@ related:
   - docs/features/cl1-business-date-and-clock.md
   - docs/features/cl3-the-gl-and-the-posting-engine.md
   - docs/features/cl2-customers-and-accounts.md
+  - docs/features/cl7-postings-to-an-account.md
 ---
 
 # Modules and hosts
@@ -225,3 +226,6 @@ What is left open or is weaker than it looks:
 - **2026-12-24, point 18** ([CL3](../features/cl3-the-gl-and-the-posting-engine.md) R13 to R15 and R18). The reasons of bookkeeping as built, in the order in which the ledger looks for them: `tooFewLines`; `unbalanced`, with the currencies that do not balance; and then for each line, in the order of the lines, `unknownGlAccount`, `wrongCurrency`, `unexpectedAccount` and `missingAccount`. `referenceUsed` is said of a posting reference that another posting holds, and `unknownPosting`, `isAReversal` and `alreadyReversed` of a reversal. CL4 adds the two about a value date. A business date that is not taking business is no reason of bookkeeping, but "try again later", and a repeat is answered before it is looked at. The id by which the ledger knows an account is the type `AccountId` of its public interface.
 - **2026-12-24, point 20** ([CL2](../features/cl2-customers-and-accounts.md) R11 and R12). `Core.Accounts` asks the ledger for a GL account through its public read, and reads no table of the ledger. It holds the GL account number of the GL account that an account stands under, and no id of the ledger's.
 - **2026-12-24, point 21, as first used by a second core project** ([CL2](../features/cl2-customers-and-accounts.md) R7 and R12). Opening a customer and opening an account are use cases of `Core.Accounts`. Each takes the business date from the ledger in its own module transaction, and writes its rows in the same one.
+- **2026-12-24, point 19, as first used** ([CL7](../features/cl7-postings-to-an-account.md) R13 to R15). A posting to an account is a use case of `Core.Accounts`. It takes the business date, takes the lock on each account, asks whether a posting holds the reference, looks for a reason of the bank's business, and gives the engine the posting. A refusal of the ledger is given to the caller unchanged, as an answer of another type than a refusal of `Core.Accounts`.
+- **2026-12-24, point 20** ([CL7](../features/cl7-postings-to-an-account.md) R7 and R19). `Core.Accounts` reads the lines of an account through a public read of the ledger, which reads in the transaction that it is given, so that the lines and the kept balance are one picture.
+- **2026-12-24, point 21** ([CL7](../features/cl7-postings-to-an-account.md) R10 and R13). The first transaction in which both core projects write: the ledger writes the posting, and `Core.Accounts` moves the kept balance of each account that it names. Neither stays without the other.

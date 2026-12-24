@@ -21,6 +21,7 @@ related:
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
   - docs/features/cl3-the-gl-and-the-posting-engine.md
   - docs/features/cl2-customers-and-accounts.md
+  - docs/features/cl7-postings-to-an-account.md
 ---
 
 # Money, currency and rounding
@@ -203,3 +204,4 @@ What is left open or is weaker than it looks:
 - **2026-12-24, points 4 and 13, and "What is left open"** ([CL3](../features/cl3-the-gl-and-the-posting-engine.md) R5 and R7). The currencies that the new core keeps its books in are the ledger currencies: a record that an operator adds to, and that nothing is removed from. A GL account is opened only in one of them. No schema script inserts one. The currency of a posting line is a column of its own row, and a foreign key keeps it the currency of the line's GL account.
 - **2026-12-24, point 4** ([CL2](../features/cl2-customers-and-accounts.md) R12). The new core keeps accounts in each ledger currency in which its chart has a GL account that accounts stand under. It has no other record of the currencies of its accounts.
 - **2026-12-24, point 5** ([CL2](../features/cl2-customers-and-accounts.md) R3). In the new core a foreign key keeps an account to the currency of the GL account that it stands under, and nothing of an account ever changes.
+- **2026-12-24, point 13** ([CL7](../features/cl7-postings-to-an-account.md) R3). The currency of a kept balance is a column of its own row, and a foreign key keeps it the currency of the account.

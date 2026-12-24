@@ -52,7 +52,10 @@ public abstract class PostingFixture : LedgerFixture
     }
 
     /// <summary>Asks for the reversal of a posting, under a new reference, as <c>local</c>.</summary>
-    protected static ReversalAsked Reversal(PostingId reverses) => new(LedgerFixtures.PostingReference(), reverses, AskedBy.Of("local"), null);
+    /// <param name="reverses">The posting.</param>
+    /// <param name="numbers">The line number of each line of the reversal that names an account, with its place.</param>
+    protected static ReversalAsked Reversal(PostingId reverses, params (int Place, long Number)[] numbers) =>
+        new(LedgerFixtures.PostingReference(), reverses, AskedBy.Of("local"), null) { LineNumbers = numbers.ToDictionary(its => its.Place, its => LineNumber.Of(its.Number)) };
 
     /// <summary>Reverses in a use case that does nothing else.</summary>
     protected async Task<PostingOutcome> Reverse(ReversalAsked asked, TimeProvider? time = null) =>

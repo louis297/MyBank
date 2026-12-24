@@ -1,0 +1,159 @@
+using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Ledger.Domain;
+using MyBank.Primitives;
+
+namespace MyBank.Core.Accounts.Tests;
+
+/// <summary>CL7 R10, R12 and R14: the domain code of an account posting, with no database.</summary>
+public sealed class AccountPostingRulesTests
+{
+    private static readonly Currency Nzd = Currency.FromCode("NZD");
+    private static readonly Currency Usd = Currency.FromCode("USD");
+    private static readonly GlAccountNumber Cash = GlAccountNumber.Of("1010-NZD");
+
+    private static readonly PostingAccount First = new(AccountId.Of(1), AccountNumber.Of("99-0001-0500007-000"), Nzd, GlAccountNumber.Of("2010-NZD"));
+    private static readonly PostingAccount Second = new(AccountId.Of(2), AccountNumber.Of("99-0001-0500015-000"), Nzd, GlAccountNumber.Of("2020-NZD"));
+
+    private static Money NzdOf(decimal amount) => Money.Of(amount, Nzd);
+
+    private static AccountBalance Balance(decimal kept, long last = 0) => AccountBalance.Of(NzdOf(kept), last);
+
+    private static Dictionary<AccountNumber, FoundAccount> Found(params (PostingAccount Account, AccountBalance Balance)[] accounts) =>
+        accounts.ToDictionary(its => its.Account.Number, its => new FoundAccount(its.Account, its.Balance));
+
+    [Test]
+    public void A_credit_is_a_debit_of_the_other_side_and_then_a_credit_of_the_GL_account_of_the_account()
+    {
+        var lines = AccountPosting.Credit(First.Number, NzdOf(500m), Cash).Lines(Found((First, Balance(0m, 5))));
+
+        Assert.That(lines, Is.EqualTo(new[]
+        {
+            PostingLine.Of(Cash, Side.Debit, NzdOf(500m)),
+            PostingLine.Of(First.GlAccount, Side.Credit, NzdOf(500m), First.Id, LineNumber.Of(6)),
+        }));
+    }
+
+    [Test]
+    public void A_debit_is_a_debit_of_the_GL_account_of_the_account_and_then_a_credit_of_the_other_side()
+    {
+        var lines = AccountPosting.Debit(First.Number, NzdOf(500m), Cash).Lines(Found((First, Balance(900m, 5))));
+
+        Assert.That(lines, Is.EqualTo(new[]
+        {
+            PostingLine.Of(First.GlAccount, Side.Debit, NzdOf(500m), First.Id, LineNumber.Of(6)),
+            PostingLine.Of(Cash, Side.Credit, NzdOf(500m)),
+        }));
+    }
+
+    [Test]
+    public void A_transfer_is_a_debit_that_names_the_first_account_and_then_a_credit_that_names_the_second()
+    {
+        var lines = AccountPosting.Transfer(First.Number, Second.Number, NzdOf(500m)).Lines(Found((First, Balance(900m, 5)), (Second, Balance(0m))));
+
+        Assert.That(lines, Is.EqualTo(new[]
+        {
+            PostingLine.Of(First.GlAccount, Side.Debit, NzdOf(500m), First.Id, LineNumber.Of(6)),
+            PostingLine.Of(Second.GlAccount, Side.Credit, NzdOf(500m), Second.Id, LineNumber.Of(1)),
+        }));
+    }
+
+    [TestCase("0.00")]
+    [TestCase("-1.00")]
+    public void Money_that_is_not_above_zero_is_a_mistake_of_the_caller(string amount)
+    {
+        Assert.That(Money.TryRead(amount, Nzd, out var money), Is.True);
+
+        Assert.That(() => AccountPosting.Credit(First.Number, money!, Cash), Throws.ArgumentException);
+        Assert.That(() => AccountPosting.Debit(First.Number, money!, Cash), Throws.ArgumentException);
+        Assert.That(() => AccountPosting.Transfer(First.Number, Second.Number, money!), Throws.ArgumentException);
+    }
+
+    [Test]
+    public void The_lines_that_name_an_account_take_the_numbers_after_its_last_by_their_places()
+    {
+        Assert.That(Numbers(Balance(0m, 0), null, First.Id), Is.EqualTo(new[] { (2, 1L) }));
+        Assert.That(Numbers(Balance(0m, 5), First.Id, null, First.Id, Second.Id), Is.EqualTo(new[] { (1, 6L), (3, 7L) }));
+        Assert.That(Numbers(Balance(0m, 5), Second.Id, null), Is.Empty);
+
+        static IEnumerable<(int, long)> Numbers(AccountBalance balance, params AccountId?[] named) =>
+            balance.NextLineNumbers(First.Id, named).OrderBy(pair => pair.Key).Select(pair => (pair.Key, pair.Value.Value));
+    }
+
+    [Test]
+    public void The_balance_after_a_posting_is_raised_by_the_credits_and_lowered_by_the_debits_of_the_account()
+    {
+        Assert.That(Balance(100m, 1).After(First.Id, [Line(Side.Credit, 50m, 2)]), Is.EqualTo(Balance(150m, 2)));
+        Assert.That(Balance(100m, 1).After(First.Id, [Line(Side.Debit, 150m, 2)]), Is.EqualTo(Balance(-50m, 2)));
+        Assert.That(Balance(100m, 5).After(First.Id, [Line(Side.Credit, 30m, 6), Line(Side.Debit, 30m, 7)]), Is.EqualTo(Balance(100m, 7)));
+        Assert.That(
+            Balance(100m, 1).After(First.Id, [PostingLine.Of(Cash, Side.Debit, NzdOf(50m)), PostingLine.Of(Second.GlAccount, Side.Credit, NzdOf(50m), Second.Id, LineNumber.Of(9))]),
+            Is.EqualTo(Balance(100m, 1)),
+            "no line names the account");
+
+        static PostingLine Line(Side side, decimal amount, long number) => PostingLine.Of(First.GlAccount, side, NzdOf(amount), First.Id, LineNumber.Of(number));
+    }
+
+    [Test]
+    public void The_first_reason_to_refuse_a_credit_is_an_account_that_is_not_there_and_then_its_currency()
+    {
+        var inUsd = AccountPosting.Credit(First.Number, Money.Of(1m, Usd), Cash);
+
+        Assert.That(inUsd.ReasonToRefuse(Found()), Is.EqualTo(new AccountPostingRefusal.UnknownAccount(First.Number)));
+        Assert.That(inUsd.ReasonToRefuse(Found((First, Balance(0m)))), Is.EqualTo(new AccountPostingRefusal.WrongCurrency(First.Number, Nzd)));
+        Assert.That(AccountPosting.Credit(First.Number, NzdOf(1m), Cash).ReasonToRefuse(Found((First, Balance(-5m)))), Is.Null, "a credit is not checked against a balance");
+    }
+
+    [TestCase(100, "100.00", true)]
+    [TestCase(100, "99.99", true)]
+    [TestCase(100, "100.01", false)]
+    [TestCase(0, "0.01", false)]
+    [TestCase(-5, "0.01", false)]
+    public void A_debit_is_covered_when_it_is_no_more_than_the_available_balance(int available, string debit, bool isCovered)
+    {
+        Assert.That(Money.TryRead(debit, Nzd, out var money), Is.True);
+
+        Assert.That(Balance(available).Covers(money!), Is.EqualTo(isCovered));
+    }
+
+    [Test]
+    public void The_reasons_to_refuse_a_transfer_are_looked_for_in_their_order()
+    {
+        var inUsd = AccountPosting.Transfer(First.Number, Second.Number, Money.Of(200m, Usd));
+        var toItself = AccountPosting.Transfer(First.Number, First.Number, Money.Of(200m, Usd));
+        var dollars = Second with { Currency = Usd };
+
+        Assert.That(inUsd.ReasonToRefuse(Found()), Is.EqualTo(new AccountPostingRefusal.UnknownAccount(First.Number)));
+        Assert.That(toItself.ReasonToRefuse(Found()), Is.EqualTo(new AccountPostingRefusal.UnknownAccount(First.Number)));
+        Assert.That(inUsd.ReasonToRefuse(Found((First, Balance(100m)))), Is.EqualTo(new AccountPostingRefusal.UnknownAccount(Second.Number)));
+        Assert.That(toItself.ReasonToRefuse(Found((First, Balance(100m)))), Is.EqualTo(new AccountPostingRefusal.SameAccount()));
+        Assert.That(inUsd.ReasonToRefuse(Found((First, Balance(100m)), (Second, Balance(0m)))), Is.EqualTo(new AccountPostingRefusal.WrongCurrency(First.Number, Nzd)));
+        var tooMuch = AccountPosting.Transfer(First.Number, Second.Number, NzdOf(100.01m));
+        Assert.That(
+            tooMuch.ReasonToRefuse(Found((First, Balance(100m)), (dollars, AccountBalance.OfANewAccount(Usd)))),
+            Is.EqualTo(new AccountPostingRefusal.WrongCurrency(Second.Number, Usd)));
+        Assert.That(tooMuch.ReasonToRefuse(Found((First, Balance(100m)), (Second, Balance(0m)))), Is.EqualTo(new AccountPostingRefusal.InsufficientFunds(NzdOf(100m))));
+        Assert.That(AccountPosting.Transfer(First.Number, Second.Number, NzdOf(100m)).ReasonToRefuse(Found((First, Balance(100m)), (Second, Balance(-5m)))), Is.Null);
+    }
+
+    [Test]
+    public void The_reasons_to_refuse_a_debit_are_looked_for_in_their_order()
+    {
+        var inUsd = AccountPosting.Debit(First.Number, Money.Of(200m, Usd), Cash);
+
+        Assert.That(inUsd.ReasonToRefuse(Found()), Is.EqualTo(new AccountPostingRefusal.UnknownAccount(First.Number)));
+        Assert.That(inUsd.ReasonToRefuse(Found((First, Balance(100m)))), Is.EqualTo(new AccountPostingRefusal.WrongCurrency(First.Number, Nzd)));
+        Assert.That(AccountPosting.Debit(First.Number, NzdOf(1m), Cash).ReasonToRefuse(Found((First, Balance(-5m)))), Is.EqualTo(new AccountPostingRefusal.InsufficientFunds(NzdOf(-5m))));
+        Assert.That(AccountPosting.Debit(First.Number, NzdOf(100m), Cash).ReasonToRefuse(Found((First, Balance(100m)))), Is.Null);
+    }
+
+    private static IEnumerable<TestCaseData> Words()
+    {
+        yield return new TestCaseData(new AccountPostingRefusal.UnknownAccount(First.Number), "unknownAccount");
+        yield return new TestCaseData(new AccountPostingRefusal.SameAccount(), "sameAccount");
+        yield return new TestCaseData(new AccountPostingRefusal.WrongCurrency(First.Number, Nzd), "wrongCurrency");
+        yield return new TestCaseData(new AccountPostingRefusal.InsufficientFunds(NzdOf(1m)), "insufficientFunds");
+    }
+
+    [TestCaseSource(nameof(Words))]
+    public void A_reason_is_written_as_its_word(AccountPostingRefusal reason, string word) => Assert.That(reason.Word, Is.EqualTo(word));
+}

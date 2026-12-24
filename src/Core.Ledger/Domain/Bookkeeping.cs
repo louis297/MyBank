@@ -2,7 +2,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Ledger.Domain;
 
-/// <summary>The rules of bookkeeping (ADR 0008 points 1 to 7 and 17, CL3 R14, R15, R19 and R22).</summary>
+/// <summary>The rules of bookkeeping (ADR 0008 points 1 to 7 and 17, CL3 R14, R15, R19 and R22, CL7 R5).</summary>
 public static class Bookkeeping
 {
     private const int FewestLines = 2;
@@ -59,15 +59,20 @@ public static class Bookkeeping
     }
 
     /// <summary>
-    /// The lines of the reversal of a posting (R19): each at its place, of the same money against the same GL account, on the other side.
-    /// None names an account: a line number is given, and not taken over.
+    /// The lines of the reversal of a posting (R19, CL7 R5): each at its place, of the same money against the same GL account, on the other
+    /// side, and naming the same account or none, with the line number that is given for its place. Null when the numbers are not for exactly
+    /// the places of the lines that name an account.
     /// </summary>
-    public static IReadOnlyList<PostingLine> LinesOfAReversal(IReadOnlyList<PostingLine> lines)
+    /// <param name="lines">The lines of the posting, in the order of their places.</param>
+    /// <param name="numbers">The line numbers that the lines of the reversal take, by the places of the lines.</param>
+    public static IReadOnlyList<PostingLine>? LinesOfAReversal(IReadOnlyList<PostingLine> lines, IReadOnlyDictionary<int, LineNumber> numbers)
     {
         ArgumentNullException.ThrowIfNull(lines);
-        return [.. lines.Select(line => line.Account is null
-            ? PostingLine.Of(line.GlAccount, line.Side.Other(), line.Amount)
-            : throw new ArgumentException("A line of the posting names an account.", nameof(lines)))];
+        ArgumentNullException.ThrowIfNull(numbers);
+        var places = lines.Select((line, at) => (line.Account, Place: at + 1)).Where(line => line.Account is not null).Select(line => line.Place);
+        return places.ToHashSet().SetEquals(numbers.Keys)
+            ? [.. lines.Select((line, at) => PostingLine.Of(line.GlAccount, line.Side.Other(), line.Amount, line.Account, numbers.GetValueOrDefault(at + 1)))]
+            : null;
     }
 
     private static RefusalReason? Against(GlAccountContent? account, PostingLine line, int place) => account switch

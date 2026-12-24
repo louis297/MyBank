@@ -7,13 +7,12 @@ using MyBank.Testing;
 
 namespace MyBank.Core.Ledger.Tests;
 
-/// <summary>CL3 R24 and R25: the eight operator routes of the chart and of postings, in the operator frame. Ana is the operator.</summary>
+/// <summary>CL3 R24 and R25: the seven operator routes of the chart and of postings, in the operator frame. Ana is the operator.</summary>
 public sealed class BooksRouteTests : PostingFixture
 {
     private const string LedgerCurrencies = "/operator/core/ledger-currencies";
     private const string GlAccounts = "/operator/core/gl-accounts";
     private const string PostingsPath = "/operator/core/postings";
-    private const string Reversals = "/operator/core/reversals";
 
     private OperatorRouteProgram _program = null!;
 
@@ -206,58 +205,30 @@ public sealed class BooksRouteTests : PostingFixture
     }
 
     [Test]
-    public async Task A_posting_is_reversed_once_and_both_are_read()
+    public async Task A_posting_is_read_with_its_reversal_and_with_the_account_that_a_line_names()
     {
-        await InFastForward("NZD");
-        await Start();
-        var (cash, capital) = (await Cash(), await Capital());
-        var first = await Posted(Asked(Debit(cash, 100m), Credit(capital, 100m)));
-        await Close(First);
-        var body = Undo("OP-undo", first.PostingId.ToString(), "Booked wrongly");
-
-        var answer = await _program.Post(Reversals, body);
-
-        var id = (await Row(PostingReference.Of("OP-undo")))!.PostingId;
-        Assert.That(answer, Is.EqualTo((HttpStatusCode.OK, $$"""{"outcome":"posted","postingId":"{{id}}","bookingDate":"2027-03-02","valueDate":"2027-03-01"}""")));
-        await Answers(_program.Post(Reversals, body), $$"""{"outcome":"alreadyPosted","postingId":"{{id}}","bookingDate":"2027-03-02","valueDate":"2027-03-01"}""");
-        await Answers(
-            _program.Get($"{PostingsPath}/{id}"),
-            $$$"""{"outcome":"found","postingId":"{{{id}}}","postingReference":"OP-undo","postingKind":"movement","bookingDate":"2027-03-02","valueDate":"2027-03-01","recordedDateTime":"2027-03-01T02:00:00Z","askedBy":"ana","narrative":"Booked wrongly","reversesPostingId":"{{{first.PostingId}}}","lines":[{"glAccountNumber":"{{{cash}}}","side":"credit","amount":{"amount":"100.00","currency":"NZD"}},{"glAccountNumber":"{{{capital}}}","side":"debit","amount":{"amount":"100.00","currency":"NZD"}}]}""");
-        Assert.That((await _program.Get($"{PostingsPath}/{first.PostingId}")).Body, Does.Contain($"\"reversedByPostingId\":\"{id}\",\"lines\""));
-
-        await Answers(_program.Post(Reversals, Undo("OP-again", first.PostingId.ToString())), $$"""{"outcome":"refused","reason":"alreadyReversed","reversedByPostingId":"{{id}}"}""");
-        await Answers(_program.Post(Reversals, Undo("OP-again", $"{id}")), """{"outcome":"refused","reason":"isAReversal"}""");
-        await Answers(_program.Post(Reversals, Undo("OP-again", "999999")), """{"outcome":"refused","reason":"unknownPosting"}""");
-        await Answers(_program.Post(Reversals, Undo("OP-undo", $"{id}")), $$"""{"outcome":"refused","reason":"referenceUsed","postingId":"{{id}}"}""");
-    }
-
-    [Test]
-    public async Task A_posting_with_a_line_that_names_an_account_is_read_and_is_not_reversed_here()
-    {
-        await InFastForward("NZD");
+        await InFastForwardWithMadeUpAccounts();
         await Start();
         var (cash, deposits) = (await Cash(), await Deposits());
         var posted = await Posted(Asked(Debit(cash, 100m), CreditOf(deposits, 100m, 7001, 1)));
+        await Close(First);
+        var undo = Reversal(posted.PostingId, (2, 2));
+        var reversed = await Reversed(undo);
 
+        await Answers(
+            _program.Get($"{PostingsPath}/{reversed.PostingId}"),
+            $$$"""{"outcome":"found","postingId":"{{{reversed.PostingId}}}","postingReference":"{{{undo.Reference}}}","postingKind":"movement","bookingDate":"2027-03-02","valueDate":"2027-03-01","recordedDateTime":"2027-03-01T02:00:00Z","askedBy":"local","reversesPostingId":"{{{posted.PostingId}}}","lines":[{"glAccountNumber":"{{{cash}}}","side":"credit","amount":{"amount":"100.00","currency":"NZD"}},{"glAccountNumber":"{{{deposits}}}","side":"debit","amount":{"amount":"100.00","currency":"NZD"},"accountId":"7001","lineNumber":2}]}""");
         Assert.That(
             (await _program.Get($"{PostingsPath}/{posted.PostingId}")).Body,
-            Does.EndWith($$$"""{"glAccountNumber":"{{{deposits}}}","side":"credit","amount":{"amount":"100.00","currency":"NZD"},"accountId":"7001","lineNumber":1}]}"""));
-        await Answers(_program.Post(Reversals, Undo("OP-undo", posted.PostingId.ToString())), """{"outcome":"namesAnAccount"}""");
+            Does.Contain($"\"reversedByPostingId\":\"{reversed.PostingId}\",\"lines\"").And.EndsWith("\"accountId\":\"7001\",\"lineNumber\":1}]}"));
     }
 
-    [TestCase("""{ "postingReference": "OP-1", "reversesPostingId": "017" }""", "reversesPostingId")]
-    [TestCase("""{ "postingReference": "OP-1", "reversesPostingId": "-1" }""", "reversesPostingId")]
-    [TestCase("""{ "postingReference": "OP-1", "reversesPostingId": "0" }""", "reversesPostingId")]
-    [TestCase("""{ "postingReference": "OP-1", "reversesPostingId": 17 }""", "reversesPostingId")]
-    [TestCase("""{ "postingReference": "OP-1", "reversesPostingId": "99999999999999999999" }""", "reversesPostingId")]
-    [TestCase("""{ "postingReference": "1", "reversesPostingId": "17" }""", "postingReference")]
-    [TestCase("""{ "postingReference": "OP-1", "reversesPostingId": "17", "narrative": "" }""", "narrative")]
-    public async Task A_reversal_outside_its_form_answers_400(string body, string named)
+    /// <summary>CL7 R6: a reversal is asked for at the route of Core.Accounts.</summary>
+    [Test]
+    public void The_table_of_the_ledger_holds_eleven_routes_and_none_reverses()
     {
-        await OnTheSharedDatabase();
-        await Start();
-
-        AssertInvalid(await _program.Post(Reversals, body), named);
+        Assert.That(OperatorRoutes.Table, Has.Count.EqualTo(11));
+        Assert.That(OperatorRoutes.Table.Select(route => route.Path), Has.None.EqualTo("/operator/core/reversals"));
     }
 
     [Test]
@@ -307,17 +278,16 @@ public sealed class BooksRouteTests : PostingFixture
             answers.Add(await _program.Get(path));
         }
 
-        Assert.That(answers.Select(answer => answer.Status).ToList(), Has.Count.EqualTo(8).And.All.EqualTo(HttpStatusCode.Unauthorized));
+        Assert.That(answers.Select(answer => answer.Status).ToList(), Has.Count.EqualTo(7).And.All.EqualTo(HttpStatusCode.Unauthorized));
         Assert.That((await Chart.Read(CancellationToken.None)).Currencies, Is.Empty);
     }
 
-    /// <summary>One good request for each of the four routes that change something.</summary>
+    /// <summary>One good request for each of the three routes that change something.</summary>
     private static (string Path, string Body)[] Changes(string reference) =>
     [
         (LedgerCurrencies, """{ "currency": "NZD" }"""),
         (GlAccounts, Account("1010-NZD", "Settlement (NZD)", "asset", "NZD", "false")),
         (PostingsPath, Posting(reference, GoodLine, GoodLine)),
-        (Reversals, Undo(reference, "17")),
     ];
 
     private async Task Start() => _program = await OperatorRouteProgram.Start(Database.Core, Clock);
@@ -332,9 +302,6 @@ public sealed class BooksRouteTests : PostingFixture
         $$$"""{ "glAccountNumber": "{{{account}}}", "side": "{{{side}}}", "amount": { "amount": "{{{amount}}}", "currency": "{{{currency}}}" } }""";
 
     private static string Posting(string reference, params string[] lines) => $$"""{ "postingReference": "{{reference}}", "lines": [{{string.Join(", ", lines)}}] }""";
-
-    private static string Undo(string reference, string posting, string? narrative = null) =>
-        $$"""{ "postingReference": "{{reference}}", "reversesPostingId": "{{posting}}"{{(narrative is null ? string.Empty : $", \"narrative\": \"{narrative}\"")}} }""";
 
     private async Task Refuses(string answer, params string[] lines)
     {

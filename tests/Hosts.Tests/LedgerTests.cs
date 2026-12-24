@@ -175,6 +175,7 @@ public sealed class LedgerTests
 
         Assert.That(after, Is.EqualTo(before));
         Assert.That(await LedgerBooks.Problems(database), Is.Empty);
+        Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
     }
 
     [Test]

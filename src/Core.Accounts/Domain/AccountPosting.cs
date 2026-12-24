@@ -1,0 +1,108 @@
+using MyBank.Core.Ledger.Domain;
+using MyBank.Primitives;
+
+namespace MyBank.Core.Accounts.Domain;
+
+/// <summary>
+/// An account posting that is asked for (CL7 R11): money that leaves one side and goes to the other. A side is an account, or the one GL
+/// account that the caller names, the other side of a credit or a debit.
+/// </summary>
+public sealed record AccountPosting
+{
+    private AccountPosting(string word, AccountNumber? from, AccountNumber? to, GlAccountNumber? otherSide, Money amount)
+    {
+        ArgumentNullException.ThrowIfNull(amount);
+        (Word, From, To, OtherSide) = (word, from, to, otherSide);
+        Amount = amount > Money.Zero(amount.Currency) ? amount : throw new ArgumentException("An account posting is of money above zero.", nameof(amount));
+    }
+
+    /// <summary>The word for the use case, in a log entry.</summary>
+    public string Word { get; }
+
+    /// <summary>The account that the money leaves, or none for a credit.</summary>
+    public AccountNumber? From { get; }
+
+    /// <summary>The account that the money goes to, or none for a debit.</summary>
+    public AccountNumber? To { get; }
+
+    /// <summary>The GL account of the side that is no account, or none for a transfer.</summary>
+    public GlAccountNumber? OtherSide { get; }
+
+    public Money Amount { get; }
+
+    /// <summary>The accounts that it names, in the order in which they are looked at (R14).</summary>
+    public IReadOnlyList<AccountNumber> Accounts => [.. new[] { From, To }.OfType<AccountNumber>()];
+
+    /// <summary>Money for an account, from the other side. Throws when the money is not above zero.</summary>
+    public static AccountPosting Credit(AccountNumber account, Money amount, GlAccountNumber otherSide)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(otherSide);
+        return new("credit", from: null, account, otherSide, amount);
+    }
+
+    /// <summary>Money from an account, to the other side. Throws when the money is not above zero.</summary>
+    public static AccountPosting Debit(AccountNumber account, Money amount, GlAccountNumber otherSide)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(otherSide);
+        return new("debit", account, to: null, otherSide, amount);
+    }
+
+    /// <summary>Money from one account to another. Throws when the money is not above zero. That the two are one is a reason to refuse it.</summary>
+    public static AccountPosting Transfer(AccountNumber from, AccountNumber to, Money amount)
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        ArgumentNullException.ThrowIfNull(to);
+        return new("transfer", from, to, otherSide: null, amount);
+    }
+
+    /// <summary>
+    /// The first reason of the bank's business to refuse it (R14), or null when there is none. It says nothing of the other side, which
+    /// is the ledger's to judge.
+    /// </summary>
+    /// <param name="found">Those of the accounts that are there, by their numbers.</param>
+    public AccountPostingRefusal? ReasonToRefuse(IReadOnlyDictionary<AccountNumber, FoundAccount> found)
+    {
+        ArgumentNullException.ThrowIfNull(found);
+        if (Accounts.FirstOrDefault(number => !found.ContainsKey(number)) is { } nobodys)
+        {
+            return new AccountPostingRefusal.UnknownAccount(nobodys);
+        }
+
+        if (From is not null && From == To)
+        {
+            return new AccountPostingRefusal.SameAccount();
+        }
+
+        if (Accounts.Select(number => found[number].Account).FirstOrDefault(account => account.Currency != Amount.Currency) is { } inAnother)
+        {
+            return new AccountPostingRefusal.WrongCurrency(inAnother.Number, inAnother.Currency);
+        }
+
+        return From is not null && found[From].Balance is var balance && !balance.Covers(Amount) ? new AccountPostingRefusal.InsufficientFunds(balance.Available) : null;
+    }
+
+    /// <summary>
+    /// Its two lines (R12): a debit of the side that the money leaves, and then a credit of the side that it goes to, with the line
+    /// numbers that the lines of its accounts take (R10). Every account that it names is there.
+    /// </summary>
+    public IReadOnlyList<PostingLine> Lines(IReadOnlyDictionary<AccountNumber, FoundAccount> found)
+    {
+        ArgumentNullException.ThrowIfNull(found);
+        AccountNumber?[] sides = [From, To];
+        var named = sides.Select(number => number is null ? null : found[number].Account.Id).ToList();
+        return [Line(1, Side.Debit), Line(2, Side.Credit)];
+
+        PostingLine Line(int place, Side side)
+        {
+            if (sides[place - 1] is not { } number)
+            {
+                return PostingLine.Of(OtherSide!, side, Amount);
+            }
+
+            var (account, balance) = found[number];
+            return PostingLine.Of(account.GlAccount, side, Amount, account.Id, balance.NextLineNumbers(account.Id, named)[place]);
+        }
+    }
+}

@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
@@ -49,7 +50,8 @@ public sealed class ModuleTransaction
 
 /// <summary>
 /// Runs the use cases of a module that span its projects, each in a module transaction (CL1 R3), and again from its start when it
-/// lost a lock, as <see cref="ModuleContexts{TContext}.Run{T}"/> does for a use case with one context (CH2 R9).
+/// lost a lock, as <see cref="ModuleContexts{TContext}.Run{T}"/> does for a use case with one context (CH2 R9). It runs a read that
+/// spans them as a picture.
 /// </summary>
 public sealed class ModuleTransactions(string connectionString, TimeSpan? lockTimeout = null)
 {
@@ -84,5 +86,18 @@ public sealed class ModuleTransactions(string connectionString, TimeSpan? lockTi
         {
             return await Run(useCase, cancellationToken);
         }
+    }
+
+    /// <summary>
+    /// Runs a read that needs one picture of the tables of more than one project (CL7 R1): every statement of every context that is
+    /// made in it reads the database as it was when the first of them read. It takes no lock on a row and waits for none. The
+    /// transaction is rolled back when the function has ended, so nothing that was written in it by mistake stays. It is run once, and
+    /// a failure reaches the caller as it is.
+    /// </summary>
+    public async Task<T> Picture<T>(Func<ModuleTransaction, CancellationToken, Task<T>> read, CancellationToken cancellationToken)
+    {
+        await using var connection = await ModuleDatabase.OpenConnection(connectionString, lockTimeout, cancellationToken);
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(IsolationLevel.Snapshot, cancellationToken);
+        return await read(new ModuleTransaction(connection, transaction), cancellationToken);
     }
 }

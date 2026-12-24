@@ -2,10 +2,11 @@ using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Accounts.Store;
 using MyBank.Core.Accounts.Tests.Support;
+using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Tests;
 
-/// <summary>CL2 R8 and R13: reading a customer, and reading an account.</summary>
+/// <summary>CL2 R8 and R13, and CL7 R18: reading a customer, and reading an account with its balance.</summary>
 public sealed class ReadingTests : AccountsFixture
 {
     [Test]
@@ -45,10 +46,12 @@ public sealed class ReadingTests : AccountsFixture
         Assert.That(
             (account?.Number.Value, account?.Content, account?.OpenedOn, account?.OpenedBy, account?.OpenedAt),
             Is.EqualTo((row.AccountNumber, content, Today, "local", Afternoon)));
+        var balance = account!.Balance;
+        Assert.That((balance?.Kept, balance?.Available, balance?.LastLineNumber), Is.EqualTo((Money.Zero(Usd), Money.Zero(Usd), 0)));
     }
 
     [Test]
-    public async Task Neither_read_tells_the_request_id_or_a_balance()
+    public async Task Neither_read_tells_the_request_id()
     {
         await OnTheSharedDatabase();
         var number = await Customer();
@@ -59,7 +62,7 @@ public sealed class ReadingTests : AccountsFixture
             Is.EquivalentTo(new[] { "Number", "Content", "OpenedOn", "OpenedBy", "OpenedAt", "Accounts" }));
         Assert.That(
             typeof(Account).GetProperties().Select(property => property.Name),
-            Is.EquivalentTo(new[] { "Id", "Number", "Content", "OpenedOn", "OpenedBy", "OpenedAt" }));
+            Is.EquivalentTo(new[] { "Id", "Number", "Content", "OpenedOn", "OpenedBy", "OpenedAt", "Balance" }));
     }
 
     [Test]

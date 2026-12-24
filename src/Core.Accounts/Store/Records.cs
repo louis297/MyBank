@@ -1,4 +1,5 @@
 using MyBank.Core.Accounts.Domain;
+using MyBank.Platform;
 using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Store;
@@ -65,6 +66,42 @@ public sealed class AccountRecord
     /// <summary>The request id of its opening.</summary>
     public required string RequestId { get; set; }
 
+    /// <summary>What it is to a posting (CL7 R12).</summary>
+    public PostingAccount ToAPosting() =>
+        new(Ledger.Domain.AccountId.Of(AccountId), Domain.AccountNumber.Of(AccountNumber), Currency, Ledger.Domain.GlAccountNumber.Of(GlAccountNumber));
+
     /// <summary>What was said of it when it was opened.</summary>
     public AccountContent Content() => new(Domain.CustomerNumber.Of(CustomerNumber), Currency, Ledger.Domain.GlAccountNumber.Of(GlAccountNumber));
+}
+
+/// <summary>
+/// One row of <c>core.AccountBalance</c> (CL7 R8): the balance row of an account. The opening of the account writes it, every posting that
+/// names the account updates it, and it is never removed.
+/// </summary>
+public sealed class AccountBalanceRecord
+{
+    private decimal _keptBalance;
+
+    /// <summary>The account. There is one row for it.</summary>
+    public required long AccountId { get; set; }
+
+    /// <summary>The currency of the kept balance, which a foreign key keeps the currency of the account.</summary>
+    public required Currency Currency { get; set; }
+
+    /// <summary>The credits less the debits of every line that names the account. It may be below zero.</summary>
+    public required Money KeptBalance
+    {
+        get => Money.Of(_keptBalance, Currency);
+        set => _keptBalance = Columns.AmountOf(value, Currency);
+    }
+
+    /// <summary>The line number of the last line that names the account, and 0 when none does.</summary>
+    public required long LastLineNumber { get; set; }
+
+    /// <summary>The balance row that the opening of an account writes.</summary>
+    public static AccountBalanceRecord Of(AccountRecord account, AccountBalance balance) =>
+        new() { AccountId = account.AccountId, Currency = account.Currency, KeptBalance = balance.Kept, LastLineNumber = balance.LastLineNumber };
+
+    /// <summary>The balance that the row holds.</summary>
+    public AccountBalance Balance() => AccountBalance.Of(KeptBalance, LastLineNumber);
 }

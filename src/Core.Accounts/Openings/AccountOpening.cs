@@ -34,7 +34,8 @@ public abstract record OpenAccountOutcome
 
 /// <summary>
 /// The use case that opens an account for a customer, under a GL account of the ledger (CL2 R12). It is harmless to repeat by its request
-/// id, on any later day and whatever the state of the business date. The account number is what the core's rule gives. Nothing is posted.
+/// id, on any later day and whatever the state of the business date. The account number is what the core's rule gives. Nothing is posted:
+/// the account has a balance row from its opening on, with no money and no line (CL7 R8).
 /// </summary>
 public sealed class AccountOpening(
     ModuleTransactions transactions, BusinessDateTaking taking, ChartReading chart, IAccountNumberRule rule, TimeProvider time, ILogger<AccountOpening> logger)
@@ -96,7 +97,7 @@ public sealed class AccountOpening(
         }
 
         series.Taken = next.Taken;
-        context.Accounts.Add(new AccountRecord
+        var account = new AccountRecord
         {
             AccountNumber = next.Number.Value,
             CustomerNumber = content.Customer.Value,
@@ -106,7 +107,12 @@ public sealed class AccountOpening(
             OpenedBy = askedBy.Name,
             OpenedAt = time.GetUtcNow(),
             RequestId = request.Value,
-        });
+        };
+        context.Accounts.Add(account);
+        await context.SaveChangesAsync(cancellationToken);
+
+        // The database has given the account its id.
+        context.AccountBalances.Add(AccountBalanceRecord.Of(account, AccountBalance.OfANewAccount(account.Currency)));
         await context.SaveChangesAsync(cancellationToken);
         return new OpenAccountOutcome.Opened(next.Number);
     }

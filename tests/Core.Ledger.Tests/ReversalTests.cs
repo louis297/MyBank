@@ -1,3 +1,5 @@
+using System.Reflection;
+using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
@@ -8,7 +10,7 @@ using MyBank.Testing;
 
 namespace MyBank.Core.Ledger.Tests;
 
-/// <summary>CL3 R19, and R15 and R16 for it: the reversal of a posting.</summary>
+/// <summary>CL3 R19, and R15 and R16 for it, and CL7 R5: the reversal of a posting.</summary>
 public sealed class ReversalTests : PostingFixture
 {
     [Test]
@@ -114,16 +116,90 @@ public sealed class ReversalTests : PostingFixture
         Assert.That((await Postings.Read(second.PostingId, CancellationToken.None))!.ReversedBy, Is.Null);
     }
 
+    /// <summary>CL7 R5, and so are the tests after it that give a line number.</summary>
     [Test]
-    public async Task A_posting_with_a_line_that_names_an_account_is_not_reversed_here()
+    public async Task A_line_that_names_an_account_is_reversed_under_the_line_number_that_is_given_for_its_place()
     {
-        await InFastForward("NZD");
-        var first = await Posted(Asked(Debit(await Cash(), 100m), CreditOf(await Deposits(), 100m, 7001, 1)));
-        var asked = Reversal(first.PostingId);
+        await InFastForwardWithMadeUpAccounts();
+        var (cash, deposits) = (await Cash(), await Deposits());
+        var first = await Posted(Asked(Debit(cash, 100m), CreditOf(deposits, 100m, 7001, 1)));
 
-        Assert.That(await Reverse(asked), Is.EqualTo(new PostingOutcome.NamesAnAccount()));
+        var reversed = await Reversed(Reversal(first.PostingId, (2, 2)));
+
+        Assert.That((await Postings.Read(reversed.PostingId, CancellationToken.None))!.Lines, Is.EqualTo(new[] { Credit(cash, 100m), DebitOf(deposits, 100m, 7001, 2) }));
+    }
+
+    [Test]
+    public async Task A_posting_whose_lines_name_two_accounts_is_reversed_with_a_number_for_each()
+    {
+        await InFastForwardWithMadeUpAccounts();
+        var deposits = await Deposits();
+        var first = await Posted(Asked(DebitOf(deposits, 100m, 7001, 4), CreditOf(deposits, 100m, 7002, 9)));
+
+        var reversed = await Reversed(Reversal(first.PostingId, (1, 5), (2, 10)));
+
+        Assert.That(
+            (await Postings.Read(reversed.PostingId, CancellationToken.None))!.Lines,
+            Is.EqualTo(new[] { CreditOf(deposits, 100m, 7001, 5), DebitOf(deposits, 100m, 7002, 10) }));
+    }
+
+    [Test]
+    public async Task Line_numbers_that_are_not_for_the_lines_that_name_an_account_are_a_mistake_of_the_caller()
+    {
+        await InFastForwardWithMadeUpAccounts();
+        var (cash, deposits) = (await Cash(), await Deposits());
+        var one = await Posted(Asked(Debit(cash, 100m), CreditOf(deposits, 100m, 7001, 1)));
+        var two = await Posted(Asked(DebitOf(deposits, 100m, 7001, 2), CreditOf(deposits, 100m, 7002, 1)));
+        var none = await Posted(await APosting());
+
+        await Throws(Reversal(one.PostingId), "no number");
+        await Throws(Reversal(two.PostingId, (2, 2)), "a number for one of two");
+        await Throws(Reversal(one.PostingId, (1, 1), (2, 3)), "a number for a line that names no account");
+        await Throws(Reversal(one.PostingId, (2, 3), (3, 4)), "a number for a place that is not there");
+        await Throws(Reversal(none.PostingId, (1, 1)), "a number for a GL posting");
+        Assert.That(() => Reversal(one.PostingId, (0, 1)), NUnit.Framework.Throws.ArgumentException, "a place below 1");
+
+        async Task Throws(ReversalAsked asked, string why)
+        {
+            Assert.That(() => Reverse(asked), NUnit.Framework.Throws.ArgumentException, why);
+            Assert.That(await Row(asked.Reference), Is.Null, why);
+        }
+    }
+
+    [Test]
+    public async Task What_there_is_to_say_of_a_reversal_is_said_whatever_line_numbers_come_with_it()
+    {
+        await InFastForwardWithMadeUpAccounts();
+        var first = await Posted(Asked(Debit(await Cash(), 100m), CreditOf(await Deposits(), 100m, 7001, 1)));
+        var asked = Reversal(first.PostingId, (2, 2));
+        var reversed = await Reversed(asked);
+
+        Assert.That(await Reverse(Reversal(PostingId.Of(999), (7, 7))), Is.EqualTo(new PostingOutcome.Refused(new RefusalReason.UnknownPosting())));
+        Assert.That(await Reverse(Reversal(reversed.PostingId, (7, 7))), Is.EqualTo(new PostingOutcome.Refused(new RefusalReason.IsAReversal())));
+        Assert.That(await Reverse(Reversal(first.PostingId, (7, 7))), Is.EqualTo(new PostingOutcome.Refused(new RefusalReason.AlreadyReversed(reversed.PostingId))));
+        Assert.That(await Reverse(Reversal(first.PostingId, (2, 3)) with { Reference = asked.Reference }), Is.EqualTo(Again(reversed)), "a line number is no content");
+    }
+
+    [Test]
+    public async Task A_line_number_that_a_line_of_the_account_has_is_a_fault_and_writes_nothing()
+    {
+        await InFastForwardWithMadeUpAccounts();
+        var first = await Posted(Asked(Debit(await Cash(), 100m), CreditOf(await Deposits(), 100m, 7001, 1)));
+        var asked = Reversal(first.PostingId, (2, 1));
+
+        await Assert.CatchAsync<DbUpdateException>(() => Reverse(asked));
 
         Assert.That(await Row(asked.Reference), Is.Null);
+    }
+
+    /// <summary>CL7 R6: every reversal is asked for at Core.Accounts.</summary>
+    [Test]
+    public void No_use_case_of_the_ledger_reverses()
+    {
+        var reversing = typeof(PostingEngine).Assembly.GetExportedTypes()
+            .Where(type => type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Any(method => method.Name.StartsWith("Reverse", StringComparison.Ordinal)));
+
+        Assert.That(reversing, Is.EqualTo(new[] { typeof(PostingEngine) }));
     }
 
     [Test]
@@ -158,10 +234,27 @@ public sealed class ReversalTests : PostingFixture
         PostingLine[] lines = [Debit(GlAccountNumber.Of("A"), 1m), Credit(GlAccountNumber.Of("B"), 1m), Credit(GlAccountNumber.Of("C"), 2m, Usd), Debit(GlAccountNumber.Of("D"), 2m, Usd)];
         PostingLine[] exchanged = [Credit(GlAccountNumber.Of("A"), 1m), Debit(GlAccountNumber.Of("B"), 1m), Debit(GlAccountNumber.Of("C"), 2m, Usd), Credit(GlAccountNumber.Of("D"), 2m, Usd)];
 
-        Assert.That(Bookkeeping.LinesOfAReversal(lines), Is.EqualTo(exchanged));
-        Assert.That(Bookkeeping.LinesOfAReversal(exchanged), Is.EqualTo(lines));
-        Assert.That(() => Bookkeeping.LinesOfAReversal([CreditOf(GlAccountNumber.Of("A"), 1m, 7001, 1)]), Throws.ArgumentException);
+        Assert.That(Bookkeeping.LinesOfAReversal(lines, None), Is.EqualTo(exchanged));
+        Assert.That(Bookkeeping.LinesOfAReversal(exchanged, None), Is.EqualTo(lines));
     }
+
+    [Test]
+    public void A_line_of_a_reversal_that_names_an_account_has_the_number_of_its_place()
+    {
+        var (cash, deposits) = (GlAccountNumber.Of("A"), GlAccountNumber.Of("B"));
+        PostingLine[] lines = [CreditOf(deposits, 1m, 7001, 1), Debit(cash, 3m), CreditOf(deposits, 2m, 7002, 5)];
+
+        Assert.That(
+            Bookkeeping.LinesOfAReversal(lines, new Dictionary<int, LineNumber> { [1] = LineNumber.Of(2), [3] = LineNumber.Of(6) }),
+            Is.EqualTo(new[] { DebitOf(deposits, 1m, 7001, 2), Credit(cash, 3m), DebitOf(deposits, 2m, 7002, 6) }));
+        Assert.That(Bookkeeping.LinesOfAReversal(lines, None), Is.Null);
+        Assert.That(Bookkeeping.LinesOfAReversal(lines, new Dictionary<int, LineNumber> { [1] = LineNumber.Of(2), [2] = LineNumber.Of(6) }), Is.Null);
+    }
+
+    private static readonly Dictionary<int, LineNumber> None = [];
+
+    private static PostingLine DebitOf(GlAccountNumber deposits, decimal amount, long account, long lineNumber) =>
+        PostingLine.Of(deposits, Side.Debit, Money.Of(amount, Nzd), AccountId.Of(account), LineNumber.Of(lineNumber));
 
     private async Task<PostingAsked> APosting() => Asked(Debit(await Cash(), 100m), Credit(await Capital(), 100m));
 
