@@ -50,7 +50,12 @@ public abstract record AccountPostingOutcome
 /// The use cases that post to accounts (CL7 R13), and with the reversal the only way to post to one. Each is one module transaction, in
 /// which the posting is written and the balance of each account that it names is moved.
 /// </summary>
-public sealed class AccountPostings(ModuleTransactions transactions, BusinessDateTaking taking, PostingEngine engine, ILogger<AccountPostings> logger)
+/// <remarks>
+/// A request under the reference of a posting is answered from that posting, whatever the state of the business date, whatever the account
+/// holds by now, and whatever has become of the account.
+/// </remarks>
+public sealed class AccountPostings(
+    ModuleTransactions transactions, BusinessDateTaking taking, PostingEngine engine, PostingReading postings, ILogger<AccountPostings> logger)
 {
     /// <summary>Credits an account, from the other side: a GL account with no subledger, in the currency of the money.</summary>
     public Task<AccountPostingOutcome> Credit(
@@ -115,12 +120,19 @@ public sealed class AccountPostings(ModuleTransactions transactions, BusinessDat
         var balances = await LockedBalances.Take(context, accounts.Select(account => account.Id), cancellationToken);
         var found = accounts.ToDictionary(account => account.Number, account => new FoundAccount(account, balances.Of(account.Id)));
 
-        if (took is not TakeBusinessDateOutcome.Taken)
+        // Read after the locks: of two at once under one reference to one account, the second finds the posting of the first.
+        if (await postings.Read(reference, cancellationToken) is { } holder)
+        {
+            if (posting.Accounts.Any(number => !found.ContainsKey(number)))
+            {
+                return new AccountPostingOutcome.RefusedByTheLedger(new RefusalReason.ReferenceUsed(holder.Id));
+            }
+        }
+        else if (took is not TakeBusinessDateOutcome.Taken)
         {
             return new AccountPostingOutcome.TryAgainLater();
         }
-
-        if (posting.ReasonToRefuse(found) is { } reason)
+        else if (posting.ReasonToRefuse(found) is { } reason)
         {
             return new AccountPostingOutcome.Refused(reason);
         }

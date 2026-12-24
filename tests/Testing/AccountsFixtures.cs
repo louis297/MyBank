@@ -82,7 +82,12 @@ public static class AccountsFixtures
         ArgumentNullException.ThrowIfNull(money);
         var time = clock ?? TimeProvider.System;
         var taking = new BusinessDateTaking(Calendar, time);
-        var postings = new AccountPostings(LedgerStore.Transactions(database.Core), taking, new PostingEngine(taking, time), NullLogger<AccountPostings>.Instance);
+        var postings = new AccountPostings(
+            LedgerStore.Transactions(database.Core),
+            taking,
+            new PostingEngine(taking, time),
+            new PostingReading(LedgerStore.Contexts(database.Core)),
+            NullLogger<AccountPostings>.Instance);
         var number = await database.OpenAccount(money.Currency, customer, under, clock);
         var otherSide = from ?? await database.OpenGlAccount(GlAccountType.Asset, money.Currency, clock: clock);
         var outcome = await postings.Credit(LedgerFixtures.PostingReference(), number, money, otherSide, narrative: null, Fixture, CancellationToken.None);

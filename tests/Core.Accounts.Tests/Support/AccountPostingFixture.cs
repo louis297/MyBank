@@ -47,7 +47,7 @@ public abstract class AccountPostingFixture : AccountsFixture
     /// <param name="engineTime">The clock of the posting engine, when it is not the clock of the test.</param>
     /// <param name="taking">What takes the business date, when it is not that of the test.</param>
     protected AccountPostings AccountPostings(TimeSpan? lockTimeout = null, TimeProvider? engineTime = null, BusinessDateTaking? taking = null) =>
-        new(Transactions(lockTimeout), taking ?? Taking, new PostingEngine(Taking, engineTime ?? Clock), PostingLog);
+        new(Transactions(lockTimeout), taking ?? Taking, new PostingEngine(Taking, engineTime ?? Clock), Postings, PostingLog);
 
     /// <summary>Credits an account, as <c>local</c>, under a new reference unless one is given.</summary>
     protected Task<AccountPostingOutcome> Credit(
