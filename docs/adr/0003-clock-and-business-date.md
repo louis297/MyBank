@@ -3,7 +3,7 @@ title: Clock and business date
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - docs/README.md
   - docs/glossary.md
@@ -12,6 +12,7 @@ related:
   - docs/adr/0001-modules-and-hosts.md
   - docs/adr/0002-database-and-schema-management.md
   - docs/adr/0006-form-of-the-outward-contract.md
+  - docs/adr/0008-postings-value-dates-and-balances.md
   - docs/features/lg4-advancing-the-business-date.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
@@ -195,3 +196,4 @@ What is left open or is weaker than it looks:
 - **2026-12-23, point 17** ([CH8](../features/ch8-the-end-of-day-statement-as-camt-053.md) R11 to R14). The channel store records two things about the backend's business date: with each backend balance check, what the backend said its business date was before the check's run read any activity; and for each feed, which business dates had ended by then. It still keeps no current business date and works none out. Whether there is an end-of-day statement of a date is decided by those records and by nothing else: a request asks no backend for the date, and none is taken from the system time.
 - **2026-12-23, point 17** ([CH10](../features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R31 to R34). The channel store records one thing more about the backend's business date: which of the dates that the backend gave the bank took as right. The first is taken, and so is one that is at most a few days after the last that was taken; the number of days is a setting. Any other is a jump: the bank is held, no date ends for any feed, and an alert is raised, until an operator confirms the date that the backend gave or the backend's date is within the limit again. It is still the backend's date. The bank works none out, and an operator can confirm no date that the backend has not given.
 - **2026-12-23, point 35** ([CH10](../features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R5, R6 and R10 to R13). A rejection for a business reason says which reason, for a debit and for a credit: the account is closed, is blocked, is not known to the backend, or is kept there in another currency. For a debit alone it may also say that the account does not hold the money. Behind the port a refusal is not remembered, so the same booking asked for again may be made. It is for good above the port: the payments module records what it was told, and asks no more. A backend whose reason an adapter cannot tell is one that cannot take the change for a while.
+- **2026-12-24, Context and point 22** ([ADR 0008](0008-postings-value-dates-and-balances.md) points 28 to 33 and 52). The rules for a posting's value date, which this ADR leaves to CL3 and CL4, are in ADR 0008. A posting has one value date, for all of its lines. The caller gives it, and it is the booking date when the caller gives none. It is never after the business date, never before the core's first business date, and never before the date on which an account that the posting names was opened. CL sets no other limit on how far back it may lie. CL4 builds the past: until it has landed, a value date is the business date. The rest of the point stands: the booking date is the business date, the ledger reads it itself under the business date lock, and no caller passes one in.

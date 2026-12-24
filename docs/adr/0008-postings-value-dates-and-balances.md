@@ -1,6 +1,6 @@
 ---
 title: Postings, value dates and balances
-status: review
+status: accepted
 language: en
 created: 2026-12-24
 updated: 2026-12-24
@@ -137,7 +137,7 @@ It does not settle any table, column or route (the specs of CL3, CL7, CL4 and CL
 50. One check is written once, for every test project of the new core, and every test that posts runs it after its own assertions (CL roadmap, principle 8). It asserts that each posting balances for each currency; that each line's amount is in the currency of its GL account; that the line numbers of each account run from 1 with no gap; that each kept balance is the sum of its account's lines; and that, for each GL account that accounts stand under, the sum of the kept balances is the balance of the GL account.
 51. The script tests show that the database refuses the module login an update and a delete of a posting and of a posting line (ADR 0002 point 13).
 52. CL3 builds the chart of accounts, the posting, the posting reference, the reversal of a posting that touches only GL accounts, and the balance of a GL account. CL7 builds the line number, the kept balance, a posting to an account, and a reversal through `Core.Accounts`. CL4 opens the past: points 30 to 33 and the two forms of point 35. CL6 builds the comparison of point 40. Until CL4 has landed, a value date is the business date.
-53. When this ADR is accepted, these are amended: ADR 0001 points 18 and 19 (the reasons of bookkeeping; that every posting to an account takes the lock, and that `Core.Accounts` keeps a balance); ADR 0003 point 22 (where the rules of a value date are); ADR 0004, Context and "What is left open" (the shape of a posting, and one currency for a GL account); the glossary's rows "Ledger", "Posting", "Posting line", "GL account", "Subledger", "Reversal", "Balance", "Value date", "Back-dated posting" and "Settlement account"; [../overview.md](../overview.md), section 4.4 (which document fixes the rows of the ledger); and the CL roadmap, section 7, rows 2, 11, 13 to 15 and 19 to 21. The specs of CL amend what they build "as built", as the CL roadmap's section 9 says.
+53. With this ADR these were amended: ADR 0001 points 18 and 19 (the reasons of bookkeeping; that every posting to an account takes the lock, and that `Core.Accounts` keeps a balance); ADR 0003 point 22 (where the rules of a value date are); ADR 0004, Context and "What is left open" (the shape of a posting, and one currency for a GL account); the glossary's rows "Ledger", "Posting", "Posting line", "GL account", "Subledger", "Reversal", "Balance", "Value date", "Back-dated posting" and "Settlement account"; [../overview.md](../overview.md), section 4.4 (which document fixes the rows of the ledger); and the CL roadmap, section 7, rows 2, 11, 13 to 15 and 19 to 21. The specs of CL amend what they build "as built", as the CL roadmap's section 9 says.
 
 ## Consequences
 

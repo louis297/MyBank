@@ -3,7 +3,7 @@ title: Modules and hosts
 status: accepted
 language: en
 created: 2026-12-16
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - docs/README.md
   - docs/glossary.md
@@ -14,6 +14,7 @@ related:
   - docs/adr/0004-money-currency-and-rounding.md
   - docs/adr/0005-the-channel-layer-owns-its-store.md
   - docs/adr/0007-operator-routes.md
+  - docs/adr/0008-postings-value-dates-and-balances.md
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
   - docs/features/ch8-the-end-of-day-statement-as-camt-053.md
 ---
@@ -213,3 +214,5 @@ What is left open or is weaker than it looks:
 - **2026-12-22, point 43** ([CH9](../features/ch9-the-fineract-adapter-reading.md) R2, R3 and R40). The base URL and the credential are four settings of both hosts: `Fineract:BaseUrl`, `Fineract:Tenant`, `Fineract:User` and `Fineract:Password`. In the local run the AppHost gives them, and the backend `fineract`, only when it is started with the argument `--fineract`. It takes the base URL and the password from two parameters, `fineract-base-url` and `fineract-password`, which a person sets and Aspire keeps outside the repository. The AppHost still starts no Fineract.
 - **2026-12-22, point 46** ([CH9](../features/ch9-the-fineract-adapter-reading.md) R31 and R34). `FineractStandIn` (`MyBank.FineractStandIn`) is a second library under `tests/`, not a test project: a stand-in for Fineract's API that a test starts. It references nothing under `src/`. Its own tests are in `FineractStandIn.Tests`.
 - **2026-12-23, point 46** ([CH8](../features/ch8-the-end-of-day-statement-as-camt-053.md) R30). `Testing` is more than a database for tests. It also holds the schema that ISO 20022 publishes for a message of which the bank writes a document, unchanged, as a file, and says whether a document is valid under it. Nothing under `src/` reads it.
+- **2026-12-24, point 18** ([ADR 0008](0008-postings-value-dates-and-balances.md) points 13, 47 and 49). The reasons of bookkeeping for which the ledger refuses a posting are those of ADR 0008 point 47. The posting has fewer than two lines. It does not balance for each currency. A line names a GL account that does not exist, or has an amount in another currency than its GL account. A line names an account against a GL account that has none under it, or names none against a GL account that has. The value date is after the business date or before the first business date. The posting reference is that of an earlier posting with other content. And for a reversal: the posting that it names does not exist, is itself a reversal, or has been reversed. A posting that comes when the business date is not taking business gets "try again later", which ADR 0008 point 49 counts as neither a reason of bookkeeping nor a reason of the bank's business. The rest of the point stands: only `Core.Ledger` writes a posting, and it knows an account by its id alone.
+- **2026-12-24, point 19** ([ADR 0008](0008-postings-value-dates-and-balances.md) points 12, 25, 36 and 37). Every posting that names an account takes the update lock on that account: a credit and a reversal too, though neither is checked against the available balance. Each takes its line numbers and moves the kept balance under that lock. `Core.Accounts` keeps, for each account, the kept balance: one figure, the account's balance as the books stand, moved in the transaction of every posting that names the account. It is what the update lock is taken on and what the available balance is worked out from, and it is not part of the ledger. A reversal with a line that names an account goes through `Core.Accounts` like every posting to an account, and is not refused for lack of money.
