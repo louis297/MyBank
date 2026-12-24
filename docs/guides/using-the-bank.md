@@ -9,6 +9,7 @@ related:
   - docs/operator-routes.md
   - docs/contracts/README.md
   - docs/features/cl1-business-date-and-clock.md
+  - docs/features/cl2-customers-and-accounts.md
   - docs/features/cl3-the-gl-and-the-posting-engine.md
 ---
 
@@ -241,6 +242,28 @@ core $books/reversals -d '{"postingReference": "OP-capital-1-undo", "reversesPos
 core $books/gl-accounts/1010-NZD/balances/2026-11-01
 ```
 
-A posting is answered `posted`, with its `postingId`, its booking date and its value date. The same request again is answered `alreadyPosted` with the same three, on any later day, and posts nothing: so a request whose answer was lost is sent again as it was. The same reference with other lines is `refused`, with the reason `referenceUsed`. A posting that breaks a rule of bookkeeping is `refused` too, and its answer says which: `tooFewLines`, `unbalanced`, `unknownGlAccount`, `wrongCurrency` or `missingAccount`. The last is what a line against `2010-NZD` gets: accounts stand under it, and no account of the new core exists yet.
+A posting is answered `posted`, with its `postingId`, its booking date and its value date. The same request again is answered `alreadyPosted` with the same three, on any later day, and posts nothing: so a request whose answer was lost is sent again as it was. The same reference with other lines is `refused`, with the reason `referenceUsed`. A posting that breaks a rule of bookkeeping is `refused` too, and its answer says which: `tooFewLines`, `unbalanced`, `unknownGlAccount`, `wrongCurrency` or `missingAccount`. The last is what a line against `2010-NZD` gets: accounts stand under it, and a GL posting names none.
 
 A posting is never changed. A reversal is booked on the business date, with the value date of the posting that it reverses, so the balance at the close of an earlier date stays as it was. While the business date is closing, a new posting is answered `503`, and the repeat of an earlier one is answered as before.
+
+## The customers and accounts of the new core
+
+The new core has customers and accounts of its own, which an operator opens. It issues the customer number and the account number itself. An account belongs to one customer and stands under one GL account that has a subledger, in the currency of that GL account: in the chart above, `2010-NZD` or `2010-USD`. With `core` and `books` as above:
+
+```sh
+# 1. Open a customer. The request id is the operator's own, new for each. The kind is person or organisation.
+core $books/customers -d '{"requestId": "customer-1", "customerKind": "person", "name": "Aroha Ngata"}'
+
+# 2. Open an account for it, by the customerNumber in the answer.
+core $books/accounts -d '{"requestId": "account-1", "customerNumber": "C100001", "currency": "NZD", "glAccountNumber": "2010-NZD"}'
+
+# 3. Read the customer, with its accounts.
+core $books/customers/C100001
+
+# 4. Read the account, by the accountNumber in the answer.
+core $books/accounts/99-0001-0500007-000
+```
+
+Each opening is answered `opened`, with the number. The same request again is answered `alreadyOpened` with the same number, on any later day, and opens nothing: so a request whose answer was lost is sent again as it was. The same request id with anything else in the request is answered `409`, `requestIdReused`. An account that cannot be opened is `refused`, and the answer says why: `unknownCustomer`, `unknownGlAccount`, `noSubledger` or `wrongCurrency`. A refusal uses up neither the request id nor a number.
+
+Nothing of a customer or of an account changes, and neither is ever removed: one that was opened wrongly goes with a reset. The numbers of two accounts that were opened one after the other may leave a gap, since not every serial gives an account number. An account has no balance yet, and no posting names one. While the business date is closing, a new opening is answered `503`, and the repeat of an earlier one is answered as before.

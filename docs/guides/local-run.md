@@ -76,6 +76,10 @@ In fast-forward an operator moves the date on by one day in two requests, a clos
 
 After a `--reset` the new core has no ledger currency and no GL account either, and no start of the bank makes one. Once the first business date is set, an operator makes the chart by hand: the currencies NZD and USD, and for each of them a settlement account, customer deposits and capital. The requests are in [using-the-bank.md](using-the-bank.md), with a posting to try. Until then every posting is refused, and nothing else of the bank is in the way: nothing uses the new core's books yet.
 
+## The new core's customers and accounts
+
+After a `--reset` the new core has no customer and no account, and no start of the bank makes one. They are not the legacy bank's: those stay in Fineract until a migration brings them. Once the chart is made, an operator opens customers and accounts by hand, with the requests in [using-the-bank.md](using-the-bank.md). Accounts stand under `2010-NZD` and `2010-USD`. The new core issues the numbers itself: the first customer is `C100001`, and the first account is `99-0001-0500007-000`. An account has no money yet, and nothing of the outward contract reaches it.
+
 ## Intake
 
 `bank-worker` takes each feed's activity in from a backend, at every tick. Without `--fineract` the bank has no backend: `bank-worker` runs neither intake nor completion nor clearing, `bank-api` takes no payment instruction and no return instruction and recalls nothing, and each says so once in its log, at level `Warning`.
