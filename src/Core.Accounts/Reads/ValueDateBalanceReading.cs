@@ -1,5 +1,7 @@
+using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Store;
+using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Postings;
 using MyBank.Platform;
 using MyBank.Primitives;
@@ -49,7 +51,7 @@ public sealed class ValueDateBalanceReading(ModuleContexts<AccountsDbContext> co
     /// <param name="valueDate">The value date.</param>
     /// <param name="cancellationToken">Ends the read.</param>
     public Task<ValueDateBalanceAnswer> AsTheBooksStand(AccountNumber number, BusinessDate valueDate, CancellationToken cancellationToken) =>
-        throw new NotImplementedException($"{contexts} {sums}");
+        Read(number, valueDate, closed: null, cancellationToken);
 
     /// <summary>
     /// The balance as the books stood at the close of a business date: no posting that was booked later is in it, whatever its value date.
@@ -60,5 +62,39 @@ public sealed class ValueDateBalanceReading(ModuleContexts<AccountsDbContext> co
     /// <param name="valueDate">The value date.</param>
     /// <param name="cancellationToken">Ends the read.</param>
     public Task<ValueDateBalanceAnswer> AtTheCloseOf(BusinessDate date, AccountNumber number, BusinessDate valueDate, CancellationToken cancellationToken) =>
-        throw new NotImplementedException();
+        Read(number, valueDate, date, cancellationToken);
+
+    /// <summary>It is no picture: the row of the account never changes, and the ledger reads the sums by one statement.</summary>
+    private async Task<ValueDateBalanceAnswer> Read(AccountNumber number, BusinessDate valueDate, BusinessDate? closed, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(number);
+        if (await Find(number, cancellationToken) is not { } account)
+        {
+            return new ValueDateBalanceAnswer.UnknownAccount();
+        }
+
+        if (valueDate < account.OpenedOn)
+        {
+            return new ValueDateBalanceAnswer.BeforeOpening(account.OpenedOn);
+        }
+
+        var (id, currency) = (AccountId.Of(account.AccountId), account.Currency);
+        var answer = closed is { } date
+            ? await sums.AtTheCloseOf(date, id, currency, valueDate, cancellationToken)
+            : await sums.AsTheBooksStand(id, currency, valueDate, cancellationToken);
+        return answer switch
+        {
+            AccountSumsAnswer.Found { Sums: var its } => new ValueDateBalanceAnswer.Found(number, valueDate, closed, its.Credits, its.Debits, AccountBalance.OnAValueDate(its)),
+            AccountSumsAnswer.UnknownBusinessDate => new ValueDateBalanceAnswer.UnknownBusinessDate(),
+            AccountSumsAnswer.NotClosed { BusinessDate: var businessDate } => new ValueDateBalanceAnswer.NotClosed(businessDate),
+            AccountSumsAnswer.AfterBusinessDate { BusinessDate: var last } => new ValueDateBalanceAnswer.AfterBusinessDate(last),
+            _ => throw new InvalidOperationException($"The ledger gave {answer}."),
+        };
+    }
+
+    private async Task<AccountRecord?> Find(AccountNumber number, CancellationToken cancellationToken)
+    {
+        await using var context = contexts.Create();
+        return await context.Accounts.AsNoTracking().SingleOrDefaultAsync(row => row.AccountNumber == number.Value, cancellationToken);
+    }
 }

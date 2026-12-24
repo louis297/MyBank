@@ -25,7 +25,11 @@ public sealed record AccountBalance
     }
 
     /// <summary>The balance on a value date (CL4 R12): the credits less the debits of the lines that count by then. It may be below zero.</summary>
-    public static Money OnAValueDate(AccountSums sums) => throw new NotImplementedException();
+    public static Money OnAValueDate(AccountSums sums)
+    {
+        ArgumentNullException.ThrowIfNull(sums);
+        return sums.Credits - sums.Debits;
+    }
 
     /// <summary>The balance of an account that was just opened: no money, and no line.</summary>
     public static AccountBalance OfANewAccount(Currency currency) => Of(Money.Zero(currency), 0);
