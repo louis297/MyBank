@@ -12,7 +12,7 @@
 set -euo pipefail
 
 contract=(Contract Core.Accounts)
-hosts=(Hosts Architecture)
+hosts=(Hosts Architecture SchemaApplicator)
 payments=(Payments Core.Ledger)
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
