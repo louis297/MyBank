@@ -19,6 +19,7 @@ related:
   - docs/features/ch8-the-end-of-day-statement-as-camt-053.md
   - docs/features/cl1-business-date-and-clock.md
   - docs/features/cl3-the-gl-and-the-posting-engine.md
+  - docs/features/cl2-customers-and-accounts.md
 ---
 
 # Modules and hosts
@@ -222,3 +223,5 @@ What is left open or is weaker than it looks:
 - **2026-12-24, point 21** ([CL1](../features/cl1-business-date-and-clock.md) R3). The plumbing is the module transaction in `Platform`. The run of a use case opens one connection and one transaction, and each core project makes its `DbContext` in it. A context commits nothing and rolls nothing back: only the run does. `Core.Ledger` gives the one runner of the new core, and every core project uses it.
 - **2026-12-24, point 46** ([CL1](../features/cl1-business-date-and-clock.md) R30 and R31). `Testing` references `Core.Ledger`. It gives a test database its first business date, by the ledger's own step, and holds the check that the history of the business date is whole.
 - **2026-12-24, point 18** ([CL3](../features/cl3-the-gl-and-the-posting-engine.md) R13 to R15 and R18). The reasons of bookkeeping as built, in the order in which the ledger looks for them: `tooFewLines`; `unbalanced`, with the currencies that do not balance; and then for each line, in the order of the lines, `unknownGlAccount`, `wrongCurrency`, `unexpectedAccount` and `missingAccount`. `referenceUsed` is said of a posting reference that another posting holds, and `unknownPosting`, `isAReversal` and `alreadyReversed` of a reversal. CL4 adds the two about a value date. A business date that is not taking business is no reason of bookkeeping, but "try again later", and a repeat is answered before it is looked at. The id by which the ledger knows an account is the type `AccountId` of its public interface.
+- **2026-12-24, point 20** ([CL2](../features/cl2-customers-and-accounts.md) R11 and R12). `Core.Accounts` asks the ledger for a GL account through its public read, and reads no table of the ledger. It holds the GL account number of the GL account that an account stands under, and no id of the ledger's.
+- **2026-12-24, point 21, as first used by a second core project** ([CL2](../features/cl2-customers-and-accounts.md) R7 and R12). Opening a customer and opening an account are use cases of `Core.Accounts`. Each takes the business date from the ledger in its own module transaction, and writes its rows in the same one.

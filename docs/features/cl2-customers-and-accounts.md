@@ -1,6 +1,6 @@
 ---
 title: "CL2: Customers and accounts"
-status: draft
+status: accepted
 language: en
 created: 2026-12-24
 updated: 2026-12-24
@@ -33,7 +33,7 @@ related:
 
 The third item of the [CL roadmap](../roadmaps/cl-core-ledger.md) in its order, after CL1 and CL3. It relies on [ADR 0001](../adr/0001-modules-and-hosts.md) points 16 to 21 for the two core projects and the transaction that they share; on [ADR 0002](../adr/0002-database-and-schema-management.md) for schema scripts, keys, rights and locks; on [ADR 0004](../adr/0004-money-currency-and-rounding.md) points 4 and 5 for the one currency of an account; on [ADR 0007](../adr/0007-operator-routes.md) for how an operator route is written and what makes a repeat harmless; on [ADR 0008](../adr/0008-postings-value-dates-and-balances.md) points 3, 4 and 30 for what an account is to the ledger; on [CL1](cl1-business-date-and-clock.md) for the business date, taking it and the module transaction; and on [CL3](cl3-the-gl-and-the-posting-engine.md) for the chart of accounts, `AccountId`, and the run of a use case that lost a key. From [LG2](lg2-reference-data.md) and [LG3](lg3-the-generator.md) it takes how the legacy bank numbers its accounts and its customers, because a migrated account keeps its account number.
 
-This spec is a `draft`. It is no build contract until the user accepts it.
+The user accepted this spec on 2026-12-24, when CL3 had landed.
 
 ## Summary
 
@@ -497,7 +497,7 @@ Tests are in these projects.
 - `Testing.Tests`: the fixture.
 - `Hosts.Tests`, `Contract.Tests`: what the hosts compose, and that the contract tests pass as they did.
 
-Unless a test says otherwise, it runs on the shared test database, whose business date is 2030-01-01, in fast-forward, and whose ledger currencies are NZD, USD, JPY and KWD (CL3 R27). It opens GL accounts and customers of its own and makes request ids of its own, so it meets no other test, and it asserts no number that the core issued, only its form (R18). In a test, **deposits** is a liability with a subledger and **cash** is an asset, each in NZD and each opened for that test; "deposits in USD" is the same in another currency. "A core in fast-forward" is a fresh test database whose first business date is 2027-03-01, with the ledger currency NZD and deposits. "A start alone" is what it is in the test list of CL1. The rule is New Zealand's, with the serials of R10, unless the test names another.
+Unless a test says otherwise, it runs on the shared test database, whose business date is 2030-01-01, in fast-forward, and whose ledger currencies are NZD, USD, JPY and KWD (CL3 R27). It opens GL accounts and customers of its own and makes request ids of its own, so it meets no other test, and it asserts no number that the core issued, only its form (R18). A test that asserts a count, that begins two openings together, or that holds the row of a series runs on a core in fast-forward: on the shared test database other tests move the counts, and wait for the rows. In a test, **deposits** is a liability with a subledger and **cash** is an asset, each in NZD and each opened for that test; "deposits in USD" is the same in another currency. "A core in fast-forward" is a fresh test database whose first business date is 2027-03-01, with the ledger currency NZD and deposits. "A start alone" is what it is in the test list of CL1. The rule is New Zealand's, with the serials of R10, unless the test names another.
 
 ### R1 to R4 The scripts, the rights and the model
 
@@ -594,7 +594,7 @@ In `Core.Accounts.Tests`, with the table of `Core.Accounts` in the operator fram
 In `Hosts.Tests`:
 
 - **End to end.** The first business date 2027-03-01 is set in fast-forward at the operator listener of `bank-api`. NZD and USD are kept, and a liability with a subledger is opened in each. Two customers are opened. The first gets an account in NZD and one in USD, the second an account in NZD: `99-0001-0500007-000`, `99-0001-0500015-000` and `99-0001-0500023-000`. Each customer and each account is read. The date is closed by a close request, with `Core__Eod__Interval` of `00:00:01`, and an account that is opened afterwards has the date 2027-03-02.
-- **The hosts stop and start.** Both hosts are stopped and started on the same database: the customers and the accounts are as they were, and the next account is `99-0001-0500031-000`.
+- **The hosts stop and start.** In a run of its own, with the two customers and the first three accounts of the run above, both hosts are stopped and started on the same database: the customers and the accounts are as they were, and the next account is `99-0001-0500031-000`.
 - `/health` of both hosts is what it was before CL2.
 - At the contract's address each of the four paths answers `404` with no body, and `bank-worker` serves none of them.
 

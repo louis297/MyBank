@@ -23,6 +23,7 @@ related:
   - docs/features/ch5-simulated-clearing.md
   - docs/features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md
   - docs/features/cl3-the-gl-and-the-posting-engine.md
+  - docs/features/cl2-customers-and-accounts.md
 ---
 
 # Postings, value dates and balances
@@ -212,3 +213,6 @@ What is left open or is weaker than it looks:
 - **2026-12-24, points 25 and 26** ([CL3](../features/cl3-the-gl-and-the-posting-engine.md) R19). Until CL7, `Core.Ledger` answers the reversal of a posting with a line that names an account with "names an account", and writes nothing. That is no reason of bookkeeping. CL7 builds such a reversal in `Core.Accounts`, and the answer then goes.
 - **2026-12-24, point 50** ([CL3](../features/cl3-the-gl-and-the-posting-engine.md) R28). CL3 builds the part of the check that needs no account: the lines of a posting and their places, that each posting balances for each currency, each line against its GL account, the two dates, and each reversal against the posting it reverses. It reads the tables itself, in one `SNAPSHOT` transaction. CL7 adds the line numbers, the kept balances and the subledger.
 - **2026-12-24, "What is left open"** ([CL3](../features/cl3-the-gl-and-the-posting-engine.md) R13 and R15). A repeat that arrives while the business date is not taking business is answered as point 17 says, from the posting that exists. The ledger looks up the posting reference before it looks at the state of the business date.
+- **2026-12-24, point 3** ([CL2](../features/cl2-customers-and-accounts.md) R3 and R11). An account names its GL account by the GL account number. By one foreign key the database keeps that the GL account is in the account's currency and that accounts stand under it.
+- **2026-12-24, point 30** ([CL2](../features/cl2-customers-and-accounts.md) R11). The date on which an account was opened is the business date of its opening. The account holds it. CL4 is the first to decide by it.
+- **2026-12-24, point 36** ([CL2](../features/cl2-customers-and-accounts.md) R2 and R11). The row of an account is written once, and the database refuses to change it. What changes of an account, its kept balance among it, is kept beside that row.

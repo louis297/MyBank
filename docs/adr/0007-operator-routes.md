@@ -21,6 +21,7 @@ related:
   - docs/features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md
   - docs/features/cl1-business-date-and-clock.md
   - docs/features/cl3-the-gl-and-the-posting-engine.md
+  - docs/features/cl2-customers-and-accounts.md
 ---
 
 # Operator routes
@@ -198,3 +199,4 @@ What is left open or is weaker than it looks:
 - **2026-12-24, points 31 and 34 to 36, as first used by the new core** ([CL1](../features/cl1-business-date-and-clock.md) R10 and R19 to R22). A request to close a business date is harmless by what it asks for: it names the business date, there is one request for a date at most, and it has no request id. A request for a date that is not the business date is answered with a no and records nothing. On the real calendar a request is recorded, taken up by EOD and refused with the reason `notDue`, unless the date is due. What became of it is read by a `GET` route for that date.
 - **2026-12-24, point 31, as first used by a posting** ([CL3](../features/cl3-the-gl-and-the-posting-engine.md) R25). A GL posting and a GL reversal are harmless to repeat by the posting reference, which does for a posting what a request id does for another event. They take no request id, and there is no record beside the posting. The same reference with other content is a result, `refused` with the reason `referenceUsed`, and not the error `requestIdReused`.
 - **2026-12-24, points 22 and 24** ([CL3](../features/cl3-the-gl-and-the-posting-engine.md) R2). A field of a body may be a list. The frame checks that it is one, and the route reads each item as strictly as the frame reads the body.
+- **2026-12-24, point 31, as first used by the new core with a request id** ([CL2](../features/cl2-customers-and-accounts.md) R7, R12 and R16). Opening a customer and opening an account ask for an event, since the core issues the number. Each has a request id, which is a column of the row that the request made, with no record beside it. A repeat is told `alreadyOpened` in place of `opened`, with the same number. Other content under the request id is the error `requestIdReused`.
