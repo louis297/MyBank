@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Accounts.Health;
 using MyBank.Core.Accounts.Openings;
 using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Accounts.Proofs;
@@ -32,6 +34,21 @@ public static class AccountsComposition
         .AddSingleton<AccountHoldsReading>()
         .AddSingleton<SubledgerComparing>()
         .AddSingleton<LastProofRunReading>();
+
+    /// <summary>
+    /// Adds the health check core:books (CL6 R14), beside <see cref="AddAccounts"/> and after the checks that the host added before: that of the
+    /// ledger is one of them.
+    /// </summary>
+    public static IServiceCollection AddBooksHealthCheck(this IServiceCollection services)
+    {
+        services.AddHealthChecks().Add(new HealthCheckRegistration(
+            BooksHealthCheck.Name,
+            provider => ActivatorUtilities.CreateInstance<BooksHealthCheck>(provider),
+            HealthStatus.Unhealthy,
+            tags: null,
+            timeout: BooksHealthCheck.Timeout));
+        return services;
+    }
 
     /// <summary>
     /// Adds what an operator asks of Core.Accounts and no other work does (R7 and R12; CL7 R16), beside <see cref="AddAccounts"/>: what the
