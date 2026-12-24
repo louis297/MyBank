@@ -10,6 +10,7 @@ related:
   - docs/operator-routes.md
   - docs/features/sk3-hosts-and-the-local-run.md
   - docs/features/cl1-business-date-and-clock.md
+  - docs/features/cl3-the-gl-and-the-posting-engine.md
 ---
 
 # Run the bank locally
@@ -70,6 +71,10 @@ The new core stands beside the backend: nothing of the outward contract uses it 
 `fastForward` has to be named: a request with no `calendarMode` sets the real calendar. Neither the first business date nor the mode can be changed afterwards. The way from one mode to the other is a reset, which drops everything else that the bank has stored too (see "Reset" below).
 
 In fast-forward an operator moves the date on by one day in two requests, a close and a read of the business date. They are in [using-the-bank.md](using-the-bank.md). A `bank-worker` has to run: `bank-api` records what was asked for, and closes nothing itself.
+
+## The new core's chart
+
+After a `--reset` the new core has no ledger currency and no GL account either, and no start of the bank makes one. Once the first business date is set, an operator makes the chart by hand: the currencies NZD and USD, and for each of them a settlement account, customer deposits and capital. The requests are in [using-the-bank.md](using-the-bank.md), with a posting to try. Until then every posting is refused, and nothing else of the bank is in the way: nothing uses the new core's books yet.
 
 ## Intake
 
