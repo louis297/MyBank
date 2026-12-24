@@ -8,8 +8,8 @@ using static MyBank.Core.Ledger.Tests.Support.Statements;
 namespace MyBank.Core.Accounts.Tests;
 
 /// <summary>
-/// CL2 R1 to R4: what the database keeps of customers and accounts, whatever the code does. Each test is connected as the module login
-/// and writes its rows itself, in a database of its own.
+/// CL2 R1 to R4 and CL7 R2 to R4: what the database keeps of customers, accounts and balance rows, whatever the code does. Each test is
+/// connected as the module login and writes its rows itself, in a database of its own.
 /// </summary>
 public sealed class StoreRightsTests
 {
@@ -163,8 +163,69 @@ public sealed class StoreRightsTests
     }
 
     [Test]
-    public async Task Another_module_does_not_read_a_customer() =>
-        Assert.That(await ErrorOf((await TestRun.SharedDatabase()).Channels, "SELECT * FROM core.Customer"), Is.EqualTo(PermissionDenied));
+    public async Task A_balance_row_is_written_and_moved_also_to_a_balance_below_zero()
+    {
+        _made = await TestRun.FreshDatabase();
+        await AChart();
+        await Succeeds(Customer("C100001"));
+        await Succeeds(Account("A-1"));
+        var account = await IdOf("A-1");
+        await using (var context = AccountsStore.Contexts(Database.Core).Create())
+        {
+            context.Add(new AccountBalanceRecord { AccountId = account, Currency = Nzd, KeptBalance = Money.Zero(Nzd), LastLineNumber = 0 });
+            await context.SaveChangesAsync();
+        }
+
+        Assert.That(await BalanceRow(account), Is.EqualTo("NZD 0.0000 0"));
+        foreach (var (balance, last, row) in new[] { (100m, 1, "NZD 100.0000 1"), (-5m, 2, "NZD -5.0000 2") })
+        {
+            await using var context = AccountsStore.Contexts(Database.Core).Create();
+            var moved = await context.AccountBalances.SingleAsync(its => its.AccountId == account);
+            (moved.KeptBalance, moved.LastLineNumber) = (Money.Of(balance, Nzd), last);
+            await context.SaveChangesAsync();
+            Assert.That(await BalanceRow(account), Is.EqualTo(row));
+        }
+
+        await using var again = AccountsStore.Contexts(Database.Core).Create();
+        var read = await again.AccountBalances.SingleAsync();
+        Assert.That((read.AccountId, read.KeptBalance, read.LastLineNumber), Is.EqualTo((account, Money.Of(-5m, Nzd), 2)));
+    }
+
+    [Test]
+    public async Task A_balance_row_is_never_removed_and_its_account_stays_as_it_is()
+    {
+        _made = await TestRun.FreshDatabase();
+        await AChart();
+        await Succeeds(Customer("C100001"));
+        await Succeeds(Account("A-1"));
+        await Succeeds(BalanceOf(await IdOf("A-1")));
+
+        Assert.That(await ErrorOf(Database.Core, "DELETE FROM core.AccountBalance"), Is.EqualTo(PermissionDenied));
+        Assert.That(await ErrorOf(Database.Core, "UPDATE core.Account SET OpenedBy = OpenedBy"), Is.EqualTo(PermissionDenied));
+        Assert.That(await ErrorOf(Database.Core, "DELETE FROM core.Account"), Is.EqualTo(PermissionDenied));
+    }
+
+    [Test]
+    public async Task What_a_balance_row_does_not_take()
+    {
+        _made = await TestRun.FreshDatabase();
+        await AChart();
+        await Succeeds(Customer("C100001"));
+        await Succeeds(Account("A-1"));
+        await Succeeds(Account("A-2"));
+        var (first, second) = (await IdOf("A-1"), await IdOf("A-2"));
+        await Succeeds(BalanceOf(first));
+
+        await IsRefused(BalanceOf(first), KeyBroken, "a second balance row for one account");
+        await IsRefused(BalanceOf(second + 1), ConstraintBroken, "a balance row of an account id that no account has");
+        await IsRefused(BalanceOf(second, currency: "USD"), ConstraintBroken, "a balance row in USD for an account in NZD");
+        await IsRefused(BalanceOf(second, last: -1), ConstraintBroken, "a last line number below zero");
+    }
+
+    [TestCase("Customer")]
+    [TestCase("AccountBalance")]
+    public async Task Another_module_does_not_read_a_customer_or_a_balance(string table) =>
+        Assert.That(await ErrorOf((await TestRun.SharedDatabase()).Channels, $"SELECT * FROM core.{table}"), Is.EqualTo(PermissionDenied));
 
     /// <summary>The ledger currencies NZD and USD, with deposits in each, and cash in NZD.</summary>
     private async Task AChart()
@@ -179,6 +240,15 @@ public sealed class StoreRightsTests
     }
 
     private Task<object?> Series() => Scalar(Database.Core, "SELECT STRING_AGG(CONCAT(Series, ' ', Taken), ', ') WITHIN GROUP (ORDER BY Series) FROM core.NumberSeries");
+
+    private async Task<long> IdOf(string accountNumber) =>
+        (long)(await Scalar(Database.Core, $"SELECT AccountId FROM core.Account WHERE AccountNumber = N'{accountNumber}'"))!;
+
+    private Task<object?> BalanceRow(long account) =>
+        Scalar(Database.Core, $"SELECT CONCAT(Currency, ' ', KeptBalance, ' ', LastLineNumber) FROM core.AccountBalance WHERE AccountId = {account}");
+
+    private static string BalanceOf(long account, string currency = "NZD", int last = 0) =>
+        $"INSERT INTO core.AccountBalance (AccountId, Currency, KeptBalance, LastLineNumber) VALUES ({account}, '{currency}', 0, {last})";
 
     private async Task Succeeds(string statement) => Assert.That(await ErrorOf(Database.Core, statement), Is.Null, statement);
 

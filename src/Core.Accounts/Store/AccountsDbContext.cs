@@ -5,8 +5,9 @@ using MyBank.Platform;
 namespace MyBank.Core.Accounts.Store;
 
 /// <summary>
-/// The context of the store of Core.Accounts (CL2 R4): the three tables of <c>0016_customers_and_accounts.sql</c> in the module schema
-/// <c>core</c>, and no other: none of the ledger. It is made through Platform, from <c>ConnectionStrings:Core</c>.
+/// The context of the store of Core.Accounts (CL2 R4, CL7 R4): the three tables of <c>0016_customers_and_accounts.sql</c> and the one of
+/// <c>0017_kept_balances.sql</c> in the module schema <c>core</c>, and no other: none of the ledger. It is made through Platform, from
+/// <c>ConnectionStrings:Core</c>.
 /// </summary>
 public sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> options) : DbContext(options)
 {
@@ -18,11 +19,14 @@ public sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> option
 
     public DbSet<AccountRecord> Accounts => Set<AccountRecord>();
 
+    public DbSet<AccountBalanceRecord> AccountBalances => Set<AccountBalanceRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<NumberSeriesRecord>(Series);
         modelBuilder.Entity<CustomerRecord>(Customer);
         modelBuilder.Entity<AccountRecord>(Account);
+        modelBuilder.Entity<AccountBalanceRecord>(AccountBalance);
     }
 
     private static void Series(EntityTypeBuilder<NumberSeriesRecord> series)
@@ -58,6 +62,15 @@ public sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> option
         Text(account.Property(row => row.OpenedBy), 35);
         account.Property(row => row.OpenedAt).AsInstant();
         Text(account.Property(row => row.RequestId), 35);
+    }
+
+    private static void AccountBalance(EntityTypeBuilder<AccountBalanceRecord> balance)
+    {
+        balance.ToTable("AccountBalance", Schema);
+        balance.HasKey(row => row.AccountId);
+        balance.Property(row => row.AccountId).ValueGeneratedNever();
+        balance.Property(row => row.Currency).AsCurrency();
+        balance.Amount(nameof(AccountBalanceRecord.KeptBalance), "_keptBalance", nameof(AccountBalanceRecord.Currency));
     }
 
     /// <summary>Text that is matched exactly is in the binary collation. Only the name of a customer is not: nothing matches it.</summary>
