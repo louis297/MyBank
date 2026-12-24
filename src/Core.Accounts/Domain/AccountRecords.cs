@@ -50,5 +50,21 @@ public sealed record AccountRecords(
         {
             yield return AccountDifference.KeptBalance;
         }
+
+        if (row.OnHold != HoldsInPlace)
+        {
+            yield return AccountDifference.AmountOnHold;
+        }
+
+        if (row.State != (LastChangeTo ?? AccountState.Open))
+        {
+            yield return AccountDifference.AccountState;
+        }
+
+        AccountFreezeId[] named = row.Freeze is { } freeze ? [freeze.Id] : [];
+        if (!FreezesInPlace.SequenceEqual(named))
+        {
+            yield return AccountDifference.AccountFreeze;
+        }
     }
 }
