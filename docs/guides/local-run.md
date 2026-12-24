@@ -9,6 +9,7 @@ related:
   - docs/guides/host-configuration.md
   - docs/operator-routes.md
   - docs/features/sk3-hosts-and-the-local-run.md
+  - docs/features/cl1-business-date-and-clock.md
 ---
 
 # Run the bank locally
@@ -44,10 +45,11 @@ The dashboard is at <http://localhost:14400>. To sign in, open the link with a t
 
 ## Health
 
-`GET /health` gives each check as `healthy`, `degraded` or `unhealthy`: the three database checks; `channels:feeds`, which is `degraded` for as long as a feed is stopped, or the bank is held at a business date (see "A business date that jumps" below); `channels:backend`, when the bank has a backend (see below); and `payments:waiting`, which is `degraded` while a payment instruction, a return instruction, a recall or a credit of clearing has waited longer than five minutes for the backend. None of them names an account; the operator routes that do are under "Operator routes" below. A stopped feed is the feed of one account whose activity the bank could not take in, or whose balance differs from the backend's; the host still does its work for every other account, so `degraded` answers `200`. Only `unhealthy` answers `503`. Why a feed stopped is in the host's log, at level `Error`, and in the counter `mybank.channels.feed.stops`.
+`GET /health` gives each check as `healthy`, `degraded` or `unhealthy`: the three database checks; `core:business-date`, which is `degraded` while the new core has a business date and takes no business on it (see "The new core's business date" below); `channels:feeds`, which is `degraded` for as long as a feed is stopped, or the bank is held at a business date (see "A business date that jumps" below); `channels:backend`, when the bank has a backend (see below); and `payments:waiting`, which is `degraded` while a payment instruction, a return instruction, a recall or a credit of clearing has waited longer than five minutes for the backend. None of them names an account; the operator routes that do are under "Operator routes" below. A stopped feed is the feed of one account whose activity the bank could not take in, or whose balance differs from the backend's; the host still does its work for every other account, so `degraded` answers `200`. Only `unhealthy` answers `503`. Why a feed stopped is in the host's log, at level `Error`, and in the counter `mybank.channels.feed.stops`.
 
 | Check | Its fields |
 |---|---|
+| `core:business-date` | `state`: `none` while the new core has no first business date, and then there is no other field; otherwise `open` or `closing`. `businessDate` and `calendarMode`, which is `fastForward` or `realCalendar`. On the real calendar also `due`, which is `true` once the date can close, and `daysBehind`, how many days the business date is behind the New Zealand date. |
 | `channels:feeds` | `feeds`, `stopped` and `unchecked`: how many feeds there are, how many are stopped, and how many were never compared with the backend and found equal. A withdrawn feed is in none of the three. `oldestCheckedDateTime`: the earliest of the feeds' last checks that agreed. A feed that is far behind shows here before anything stops. `heldBusinessDate`: the business date at which the bank is held, while it is. |
 | `channels:backend` | `businessDate` and `answeredDateTime`: what the backend last answered this host, and when. `unreachableSinceDateTime`: since when it has not answered, while it does not. |
 | `payments:waiting` | `instructions`, `recalls` and `clearingBookings`: how many of each wait too long. `waitingSinceDateTime`: since when the oldest of them waits. |
@@ -55,6 +57,19 @@ The dashboard is at <http://localhost:14400>. To sign in, open the link with a t
 ## Gauges
 
 The dashboard shows them under the meter `MyBank.Channels`. Each host that has a backend reports `mybank.channels.backend.reachable`, which is 1 or 0, and `mybank.channels.backend.last_answer.age`, in seconds. `bank-worker` reports two for each feed, with the attribute `account`: `mybank.channels.feed.stopped`, which is 1 or 0, and `mybank.channels.feed.last_agreed_check.age`, in seconds.
+
+The new core's are under the meter `MyBank.Core`, from `bank-worker` alone, once the core has a business date: `mybank.core.business_date`, the date as a number, such as `20261101`; `mybank.core.business_date.taking_business`, which is 1 or 0; and on the real calendar `mybank.core.business_date.days_behind`. The counter `mybank.core.business_dates.closed` goes up by 1 with each date that closes.
+
+## The new core's business date
+
+The new core stands beside the backend: nothing of the outward contract uses it yet, with `--fineract` or without. It has a business date of its own, which is not Fineract's. After a `--reset` it has none, and both hosts start and do all their other work. An operator sets the first business date once, with a request in [`docs/operator-routes.md`](../operator-routes.md), and with it the calendar mode:
+
+- **`fastForward`**, for a local run: the business date closes when an operator asks, and at no other time.
+- **`realCalendar`**: a business date closes when it is due, once the next day has begun in New Zealand. `bank-worker` looks every ten seconds, and closes each date that was missed while it was down, in order. A request to close a date that is not due is refused. Choose it to practise that catch-up, or when a real consumer is connected.
+
+`fastForward` has to be named: a request with no `calendarMode` sets the real calendar. Neither the first business date nor the mode can be changed afterwards. The way from one mode to the other is a reset, which drops everything else that the bank has stored too (see "Reset" below).
+
+In fast-forward an operator moves the date on by one day in two requests, a close and a read of the business date. They are in [using-the-bank.md](using-the-bank.md). A `bank-worker` has to run: `bank-api` records what was asked for, and closes nothing itself.
 
 ## Intake
 

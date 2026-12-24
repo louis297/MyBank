@@ -3,7 +3,7 @@ title: "CH9: The Fineract adapter: reading"
 status: accepted
 language: en
 created: 2026-12-22
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - docs/README.md
   - docs/glossary.md
@@ -607,7 +607,7 @@ In `ServiceDefaults.Tests`:
 
 In `Hosts.Tests`, for both hosts, with the stand-in and a watch interval of one second:
 
-- `/health` answers `200`, and its fifth check is `channels:backend`, `healthy`, with the stand-in's business date.
+- `/health` answers `200`, and its check after `channels:feeds` is `channels:backend`, `healthy`, with the stand-in's business date.
 - **The date moves while the host runs.** The test sets the next date in the stand-in. `/health` then shows it, and what the process wrote names both dates.
 - **Fineract goes away and comes back.** The stand-in gives no response: `/health` answers `200`, the whole is `degraded`, and the check carries the last date. The stand-in answers again: `healthy`.
 - `Channels__BackendWatch__Interval` of `soon` exits with `2` and names the variable.

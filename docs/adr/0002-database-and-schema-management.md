@@ -3,7 +3,7 @@ title: Database and schema management
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-22
+updated: 2026-12-24
 related:
   - docs/README.md
   - docs/glossary.md
@@ -15,6 +15,7 @@ related:
   - docs/adr/0005-the-channel-layer-owns-its-store.md
   - docs/adr/0006-form-of-the-outward-contract.md
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
+  - docs/features/cl1-business-date-and-clock.md
 ---
 
 # Database and schema management
@@ -207,3 +208,6 @@ What is left open or is weaker than it looks:
 - **2026-12-22, point 31** ([CH2](../features/ch2-the-channel-store-the-backend-port-and-intake.md) R12 and R13). The script tests also check text columns: no `varchar`, `nchar`, `text` or `ntext`, and a `char` column only as `char(3)` in the binary collation. The third test finds every `DbContext` by itself. Beyond what the point lists, it fails on a column of a mapped table that the model lacks, on a model's key that is not the table's primary key, and on a `DbContext` that maps a table its project does not own.
 - **2026-12-22, point 33** ([CH2](../features/ch2-the-channel-store-the-backend-port-and-intake.md) R13 and R14). The first half of the check, what a `DbContext` maps, is made by the script test of point 31. The architecture test makes the second half, and reads the literals of each project's assembly, not its source, as its other checks on code do (SK4 R1).
 - **2026-12-22, point 42** ([CH2](../features/ch2-the-channel-store-the-backend-port-and-intake.md) R6 and R9). A use case is run at most three times in all. It is run again on SQL Server's errors 1205, a deadlock, and 1222, a lock that was not granted in time. Every connection that `Platform` opens has a lock time-out of 5 seconds.
+- **2026-12-24, point 13** ([CL1](../features/cl1-business-date-and-clock.md) R6). The first tables of `core` that are written once are `core.FirstBusinessDate` and `core.BusinessDateChange`: `core_module` is denied `UPDATE` and `DELETE` on both. It is denied `DELETE` on `core.BusinessDateCloseRequest`, whose rows come to an outcome.
+- **2026-12-24, point 24** ([CL1](../features/cl1-business-date-and-clock.md) R3). Beside the run of a use case with one context, `Platform` has the module transaction, which the contexts of several projects of one module join.
+- **2026-12-24, point 42** ([CL1](../features/cl1-business-date-and-clock.md) R4). An application lock that is not granted within the lock time-out, or whose transaction lost a deadlock while it waited, runs the use case again, as errors 1222 and 1205 do. `sp_getapplock` tells both by its answer. A lock that is asked for with a wait of the caller's own is not run again: the caller is told that it was not granted.

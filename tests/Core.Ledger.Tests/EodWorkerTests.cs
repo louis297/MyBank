@@ -1,0 +1,140 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using MyBank.Channels.Tests.Support;
+using MyBank.Core.Ledger.BusinessDates;
+using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Eod;
+using MyBank.Core.Ledger.Tests.Support;
+using MyBank.Platform.Tests.Support;
+using MyBank.Primitives;
+using static MyBank.Core.Ledger.Tests.Support.Statements;
+
+namespace MyBank.Core.Ledger.Tests;
+
+/// <summary>CL1 R20, R23 and R29: EOD in a small host of the test's, whose clock the test moves.</summary>
+public sealed class EodWorkerTests : LedgerFixture
+{
+    private static readonly BusinessDate Second = First.AddDays(1);
+    private static readonly DateTimeOffset DueAt = new(2027, 3, 1, 11, 0, 0, TimeSpan.Zero);
+
+    private readonly ListLoggerProvider _logs = new();
+
+    [Test]
+    public async Task It_ticks_when_the_host_has_started_and_one_interval_after_each_tick()
+    {
+        await InFastForward();
+        await Request(First);
+        using var host = await Start();
+        await UntilTicks(1);
+        Assert.That((await Picture()).Current!.Date, Is.EqualTo(Second));
+
+        await Request(Second);
+        Clock.Advance(TimeSpan.FromSeconds(9));
+        await Task.Delay(100);
+        Assert.That(Ticks, Is.EqualTo(1));
+
+        Clock.Advance(TimeSpan.FromSeconds(1));
+        await UntilTicks(2);
+        Assert.That((await Picture()).Current!.Date, Is.EqualTo(First.AddDays(2)));
+        await host.StopAsync();
+
+        Assert.That(
+            _logs.Entries.Where(entry => entry.Message.StartsWith("The new core", StringComparison.Ordinal)).Select(entry => (entry.Level, entry.Message)),
+            Is.EqualTo(new[] { (LogLevel.Information, "The new core's business date is 2027-03-01, open, with the calendar mode fastForward.") }));
+        AssertNoConnectionStringIsLogged();
+    }
+
+    [Test]
+    public async Task With_a_core_that_was_never_started_it_says_so_once()
+    {
+        await Empty();
+        using var host = await Start();
+        await UntilTicks(1);
+        Clock.Advance(TimeSpan.FromSeconds(10));
+        await UntilTicks(2);
+        await host.StopAsync();
+
+        Assert.That(_logs.Entries.Count(entry => entry.Message == "The new core has no business date."), Is.EqualTo(1));
+        Assert.That(_logs.Entries.Select(entry => entry.Level), Has.None.GreaterThan(LogLevel.Information));
+    }
+
+    [Test]
+    public async Task A_tick_that_fails_is_logged_and_the_next_goes_on()
+    {
+        await InFastForward();
+        await Request(First);
+        await Scalar(Database.Owner, "DENY SELECT ON core.BusinessDateChange TO core_module");
+        using var host = await Start();
+        await UntilTicks(1);
+        Assert.That(_logs.Entries.Count(entry => entry.Level == LogLevel.Error), Is.EqualTo(1));
+
+        await Scalar(Database.Owner, "REVOKE SELECT ON core.BusinessDateChange TO core_module");
+        Clock.Advance(TimeSpan.FromSeconds(10));
+        await UntilTicks(2);
+        await host.StopAsync();
+
+        Assert.That((await Picture()).Current!.Date, Is.EqualTo(Second));
+        AssertNoConnectionStringIsLogged();
+    }
+
+    [Test]
+    public async Task Asked_to_stop_it_ends_the_close_that_is_under_way_and_begins_no_other()
+    {
+        await OnTheRealCalendar();
+        Clock.SetUtcNow(DueAt.AddDays(3));
+        IHost host;
+        Task end;
+        await using (await HeldLock.Take(Database, BusinessDateLock.Name, "Shared"))
+        {
+            host = await Start();
+            await Locks.UntilWaiting(Database, BusinessDateLock.Name, 1);
+            end = host.StopAsync();
+        }
+
+        await end.WaitAsync(TimeSpan.FromSeconds(30));
+        host.Dispose();
+
+        var current = (await Picture()).Current!;
+        Assert.That((current.Date, current.State), Is.EqualTo((Second, BusinessDateState.Open)));
+        Assert.That(_logs.Entries.Select(entry => entry.Level), Has.None.EqualTo(LogLevel.Error));
+    }
+
+    private int Ticks => _logs.Entries.Count(entry => entry.Message.Contains("for its next tick", StringComparison.Ordinal));
+
+    private async Task<IHost> Start()
+    {
+        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Logging.SetMinimumLevel(LogLevel.Debug).AddFilter("Microsoft", LogLevel.None).AddProvider(_logs);
+        builder.Services
+            .AddSingleton<TimeProvider>(Clock)
+            .AddSingleton(Calendar)
+            .AddSingleton(_ => Store.LedgerStore.Contexts(Database.Core))
+            .AddSingleton(_ => Transactions(TimeSpan.FromSeconds(30)))
+            .AddSingleton<BusinessDateReading>()
+            .AddSingleton<BusinessDateClosing>()
+            .AddSingleton(EodSettings.Default)
+            .AddSingleton<EodTick>()
+            .AddHostedService<EodWorker>();
+        var host = builder.Build();
+        await host.StartAsync();
+        return host;
+    }
+
+    /// <summary>Waits until so many ticks have ended, and the worker waits for the next.</summary>
+    private async Task UntilTicks(int count)
+    {
+        for (var waited = 0; Ticks < count && waited < 1500; waited++)
+        {
+            await Task.Delay(20);
+        }
+
+        Assert.That(Ticks, Is.EqualTo(count));
+
+        // The line is written just before the wait begins.
+        await Task.Delay(100);
+    }
+
+    private void AssertNoConnectionStringIsLogged() =>
+        Assert.That(_logs.Entries.Select(entry => entry.Message), Has.None.Contains("Password").And.None.Contains("Server="));
+}

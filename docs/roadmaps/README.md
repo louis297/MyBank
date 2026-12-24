@@ -3,7 +3,7 @@ title: Map of roadmaps
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - docs/README.md
   - docs/overview.md
@@ -13,6 +13,7 @@ related:
   - docs/roadmaps/sk-solution-skeleton.md
   - docs/roadmaps/lg-legacy-bank.md
   - docs/roadmaps/ch-channel-layer.md
+  - docs/roadmaps/cl-core-ledger.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
 ---
 
@@ -89,7 +90,7 @@ Dirty data is not made here. It belongs to the Migration roadmap, which is when 
 
 ### CH: Channel layer
 
-Written: [ch-channel-layer.md](ch-channel-layer.md). Open since 2026-12-21. The list below is from before it was written; where the two differ, the roadmap file holds. It has three items more: CH9, the Fineract adapter's reading, cut from CH2; and CH10 and CH11, added on 2026-12-23. CH8 is not optional: it is built before CH closes. CH closes after CH10, and does not wait for CH11: what is not done of it goes to the roadmap that opens next.
+Written: [ch-channel-layer.md](ch-channel-layer.md). Closed on 2026-12-24. The list below is from before it was written; where the two differ, the roadmap file holds. It has three items more: CH9, the Fineract adapter's reading, cut from CH2; and CH10 and CH11, added on 2026-12-23. CH8 was not optional. CH did not wait for CH11, which landed before CH closed all the same.
 
 - CH1 The outward contract: API description, version, error model, contract tests.
 - CH2 The channel store and the backend port; the Fineract adapter; intake; undo and back-dated transactions become appended entries; the backend balance check.
@@ -105,6 +106,8 @@ Written: [ch-channel-layer.md](ch-channel-layer.md). Open since 2026-12-21. The 
 The behaviour a first consumer needs is in [../consumers/mywealth.md](../consumers/mywealth.md). It is the main input to CH1, CH3, CH4 and CH6.
 
 ### CL: Core ledger
+
+Written: [cl-core-ledger.md](cl-core-ledger.md). Open since 2026-12-24. It was written on the same day, one step before CH closed. The list below is from before it was written; where the two differ, the roadmap file holds. It has one item more: CL7, postings to an account, cut from CL3. Its order is CL1, CL3, CL2, CL7, CL4, CL5, CL6.
 
 - CL1 Business date and clock.
 - CL2 Customers and CASA accounts; replaceable account number rules, New Zealand first.

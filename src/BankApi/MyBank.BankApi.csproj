@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="../ServiceDefaults/MyBank.ServiceDefaults.csproj" />
     <ProjectReference Include="../SchemaApplicator/MyBank.SchemaApplicator.csproj" />
+    <ProjectReference Include="../Core.Ledger/MyBank.Core.Ledger.csproj" />
     <ProjectReference Include="../Channels/MyBank.Channels.csproj" />
     <ProjectReference Include="../Payments/MyBank.Payments.csproj" />
     <ProjectReference Include="../Backends.Fineract/MyBank.Backends.Fineract.csproj" />

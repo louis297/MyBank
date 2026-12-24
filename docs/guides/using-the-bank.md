@@ -8,6 +8,7 @@ related:
   - docs/guides/local-run.md
   - docs/operator-routes.md
   - docs/contracts/README.md
+  - docs/features/cl1-business-date-and-clock.md
 ---
 
 # Using the bank
@@ -165,3 +166,27 @@ The bank does not ask its customer, only whether the account holds the money. `r
 Neither a return instruction nor a recall waits for a settlement window: each is a debit, and is booked when it is asked for.
 
 A `bank-worker` with no backend carries no window out: a window that is asked for stays `requested` until a `bank-worker` with a backend runs. `bank-api` takes the three requests with or without a backend. A recall needs one.
+
+## The business date of the new core
+
+The new core has a business date of its own, which no route of the outward contract reads yet. There are four requests. `$operator_secret` is the operator's secret, as under "Operator routes" in [local-run.md](local-run.md). None has a request id: each is harmless to send again by what it asks for.
+
+```sh
+# 1. Set the first business date, once, with the calendar mode. Neither ever changes.
+curl -i -X POST http://127.0.0.1:14412/operator/core/first-business-date \
+  -H "Authorization: Bearer $operator_secret" -H "Content-Type: application/json" \
+  -d '{"firstBusinessDate": "2026-11-01", "calendarMode": "fastForward"}'
+
+# 2. Read the business date: its state, and whether the core takes business on it.
+curl -i http://127.0.0.1:14412/operator/core/business-date -H "Authorization: Bearer $operator_secret"
+
+# 3. Ask for the close of the business date, in fast-forward.
+curl -i -X POST http://127.0.0.1:14412/operator/core/closed-business-dates \
+  -H "Authorization: Bearer $operator_secret" -H "Content-Type: application/json" \
+  -d '{"businessDate": "2026-11-01"}'
+
+# 4. Read one business date, and what became of the request to close it.
+curl -i http://127.0.0.1:14412/operator/core/closed-business-dates/2026-11-01 -H "Authorization: Bearer $operator_secret"
+```
+
+A close is answered `recorded`, and `bank-worker` carries it out within about ten seconds. The next business date is then open. A request closes the date that it names and no other, so sending it twice closes one date: the second is answered `alreadyRequested`, or `alreadyClosed` once the date has closed. A date that is neither the business date nor closed is answered `notTheBusinessDate`, with the business date. On the real calendar a request for a date that is not due is recorded, and ends as `refused`, with the reason `notDue`.

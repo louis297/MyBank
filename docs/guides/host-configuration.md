@@ -8,6 +8,7 @@ related:
   - docs/guides/local-run.md
   - docs/adr/0001-modules-and-hosts.md
   - docs/features/sk3-hosts-and-the-local-run.md
+  - docs/features/cl1-business-date-and-clock.md
 ---
 
 # Configuration of a host
@@ -20,6 +21,9 @@ A host starts from its configuration alone: environment variables, command-line 
 |---|---|
 | `ConnectionStrings__Core`, `ConnectionStrings__Channels`, `ConnectionStrings__Payments` | One connection string for each module login (`mybank_core`, `mybank_channels`, `mybank_payments`), each with its password, all three to the same database. |
 | `ASPNETCORE_URLS` | Where to listen, over plain HTTP, for example `http://127.0.0.1:14410`. |
+| `Bank__TimeZone` | The id of the bank's time zone: `Pacific/Auckland`. It has no default: without it, or with an id that the machine has no rules for, the host does not start. Give both hosts of one bank the same. |
+| `Core__Eod__StartTime` (optional) | The EOD start time: the time of day, in the bank's time zone, at which the new core's business date of the day before becomes due on the real calendar, as `HH:mm`, from `00:00` to `23:59`. Without it, `00:00`. Give both hosts of one bank the same. |
+| `Core__Eod__Interval` (`bank-worker` only, optional) | The wait between two ticks of EOD, which closes the new core's business date when it is due or an operator asked for it, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. Without it, ten seconds. |
 | `Operator__Url` (`bank-api` only, optional) | The address of the operator listener: one URL, `http://`, a host and a port, with nothing after it, for example `http://127.0.0.1:14412`. Its port is not one of `ASPNETCORE_URLS`. Only operator routes and the health checks are served there. Without it, `bank-api` serves no operator route, and says so once in its log. |
 | `Operator__Credentials__<name>` (`bank-api` only) | The secret of the operator credential named `<name>`, which is the operator's name: 32 to 128 letters, digits, `-`, `.`, `_` or `~`. A name is 1 to 35 letters, digits or hyphens. With an operator listener and none, `bank-api` starts, logs a warning, and answers every operator route with `401`. |
 | `Channels__Intake__Interval` (`bank-worker` only, optional) | The wait between two ticks of intake, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. Without it, one minute. |
@@ -35,4 +39,4 @@ A host starts from its configuration alone: environment variables, command-line 
 | `Channels__BackendWatch__Interval` (optional) | The wait between two questions for the backend's business date, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. Without it, one minute. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` (optional) | Where to send telemetry over OTLP, with `OTEL_EXPORTER_OTLP_PROTOCOL` and `OTEL_EXPORTER_OTLP_HEADERS` if needed. Without it, the host sends none. |
 
-A host never holds the owner's or the administrator's connection string (`ConnectionStrings__Owner`, `ConnectionStrings__Admin`). Before it listens, it checks that the schema journal names exactly the scripts its build carries. It exits with `2` when its configuration is wrong, a credential, the operator listener, the backend, or a setting of intake, of completion, of clearing, of waiting work or of the backend watch outside its form included, with `1` when the check refuses or it cannot start, and with `0` when it is asked to stop.
+A host never holds the owner's or the administrator's connection string (`ConnectionStrings__Owner`, `ConnectionStrings__Admin`). Before it listens, it checks that the schema journal names exactly the scripts its build carries. It exits with `2` when its configuration is wrong, a credential, the operator listener, the backend, the bank's time zone, a setting of EOD, or a setting of intake, of completion, of clearing, of waiting work or of the backend watch outside its form included, with `1` when the check refuses or it cannot start, and with `0` when it is asked to stop.

@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace MyBank.Platform;
@@ -25,6 +26,23 @@ public static class ModuleDatabase
     public static DbContextOptions<TContext> Options<TContext>(DbConnection connection, TimeSpan? lockTimeout = null)
         where TContext : DbContext =>
         Build<TContext>(builder => builder.UseSqlServer(connection), lockTimeout);
+
+    /// <summary>A connection of the module login, opened, with the lock time-out set (CH2 R6). The caller owns it.</summary>
+    public static async Task<SqlConnection> OpenConnection(string connectionString, TimeSpan? lockTimeout, CancellationToken cancellationToken)
+    {
+        var connection = new SqlConnection(connectionString);
+        try
+        {
+            await connection.OpenAsync(cancellationToken);
+            await new LockTimeoutInterceptor(lockTimeout ?? LockTimeout).SetOn(connection, cancellationToken);
+            return connection;
+        }
+        catch
+        {
+            await connection.DisposeAsync();
+            throw;
+        }
+    }
 
     private static DbContextOptions<TContext> Build<TContext>(Action<DbContextOptionsBuilder<TContext>> provider, TimeSpan? lockTimeout)
         where TContext : DbContext

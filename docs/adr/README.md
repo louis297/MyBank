@@ -3,11 +3,12 @@ title: Architecture decision records
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-22
+updated: 2026-12-24
 related:
   - docs/README.md
   - docs/overview.md
   - docs/roadmaps/ch-channel-layer.md
+  - docs/roadmaps/cl-core-ledger.md
 ---
 
 # Architecture decision records
@@ -32,12 +33,13 @@ The index of ADRs, and the list of those still to be written. What an ADR is and
 | 0005 | The channel layer owns its store | `accepted` | [0005-the-channel-layer-owns-its-store.md](0005-the-channel-layer-owns-its-store.md) |
 | 0006 | Form of the outward contract | `accepted` | [0006-form-of-the-outward-contract.md](0006-form-of-the-outward-contract.md) |
 | 0007 | Operator routes | `accepted` | [0007-operator-routes.md](0007-operator-routes.md) |
+| 0008 | Postings, value dates and balances | `accepted` | [0008-postings-value-dates-and-balances.md](0008-postings-value-dates-and-balances.md) |
 
 A row gets its file link and its status when the ADR is first committed.
 
 ## Still to be written
 
-None. [ADR 0007](0007-operator-routes.md), on operator routes, was the one the CH roadmap asked for ([../roadmaps/ch-channel-layer.md](../roadmaps/ch-channel-layer.md), section 7, row 2). It was accepted on 2026-12-22, before the first spec that adds an operator route.
+None. [ADR 0008](0008-postings-value-dates-and-balances.md), on postings, value dates and balances, was the one the CL roadmap asked for ([../roadmaps/cl-core-ledger.md](../roadmaps/cl-core-ledger.md), section 7, row 2). It was accepted on 2026-12-24, before the CL3 spec was written. Before it, [ADR 0007](0007-operator-routes.md), on operator routes, was the one the CH roadmap asked for ([../roadmaps/ch-channel-layer.md](../roadmaps/ch-channel-layer.md), section 7, row 2). It was accepted on 2026-12-22, before the first spec that adds an operator route.
 
 An ADR is written when a roadmap meets a direction or a rule that more than one roadmap relies on.
 
@@ -51,7 +53,7 @@ These six are needed by every roadmap, so they were decided once, during bootstr
 |---|---|---|
 | 0001 Modules and hosts | The shape of the system, a modular monolith. The projects and what each may reference. How a module and the new core are divided inside. Where the backend port lives and who uses it. How the modules share one database and how they talk inside a process. The two hosts. The root namespace, the test framework and the language of the legacy tooling. | The projects for products, interest, tax and EOD (PE roadmap). What "the extract part of `Migration`" is (MG roadmap). |
 | 0002 Database and schema management | The engine and where it runs. The database's name and settings. The logins and their rights. The rules for schema scripts, and the schema applicator. How code reaches the database, and how tests get one. How the module boundaries are checked. Backup, restore and reset. Transactions and locks. | The backup schedule on the VPS and the provisioning steps there (CO1). How a load records the batches it has seen (MG roadmap). |
-| 0003 Clock and business date | The two kinds of time and how code reads each. The types for dates and instants. The bank's time zone. That every calendar day is a business date. Which part of the system keeps the business date, how it moves, and what the bank accepts while it moves. What starts EOD on the real calendar, and when. Catch-up. Fast-forward, and why it is impossible on the VPS. | The steps of EOD (PE3). The rules for a posting's value date (CL3, CL4). Calendars of working days (PE1, CH5). The EOD start time on the VPS (CO1). How Fineract keeps its business date (LG4, LG6). |
-| 0004 Money, currency and rounding | The currencies the system can represent and their decimal places. The types for an amount, in code and in the database. What happens to an amount with too many decimal places. Unrounded amounts, the rounding mode and where rounding is done. Where a rounding difference goes. How an amount is written on the wire. | The shape of a posting (CL3). Which currencies the bank keeps accounts in (CL2, CL3). Rates, tiers, day count and the interest formula (PE1, PE2). The rules of RWT (PE4). How Fineract rounds (LG6, MG8). |
+| 0003 Clock and business date | The two kinds of time and how code reads each. The types for dates and instants. The bank's time zone. That every calendar day is a business date. Which part of the system keeps the business date, how it moves, and what the bank accepts while it moves. What starts EOD on the real calendar, and when. Catch-up. Fast-forward, and why it is impossible on the VPS. | The steps of EOD (PE3). The rules for a posting's value date (ADR 0008; CL3, CL4). Calendars of working days (PE1, CH5). The EOD start time on the VPS (CO1). How Fineract keeps its business date (LG4, LG6). |
+| 0004 Money, currency and rounding | The currencies the system can represent and their decimal places. The types for an amount, in code and in the database. What happens to an amount with too many decimal places. Unrounded amounts, the rounding mode and where rounding is done. Where a rounding difference goes. How an amount is written on the wire. | The shape of a posting, and whether a GL account holds one currency (ADR 0008; CL3). Which currencies the bank keeps accounts in (CL2, CL3). Rates, tiers, day count and the interest formula (PE1, PE2). The rules of RWT (PE4). How Fineract rounds (LG6, MG8). |
 | 0005 The channel layer owns its store | Which module keeps which record. The ids the bank issues. What a feed, a sequence number and a statement balance are, and that none of them changes. What intake guarantees. The backend balance check and the serving limit. What a client sees when a feed has stopped. What a cursor is. The idempotency record and how long it is kept. What a change of backend changes. | The fields of a statement entry and the interfaces of the backend port (CH2, CH4). The size of a page and the form of a cursor (CH3). The states of a payment instruction and the rules of clearing (CH4 to CH6). Credentials (CH7). How the two stores are moved in a migration (CO2). Routing by account (CX2). |
 | 0006 Form of the outward contract | The format of the contract description and the layout of `docs/contracts/`. The contract version and what breaks a client. What a client must tolerate and what the bank refuses. The conventions of HTTP. Results, errors and error kinds. How fields are named and what they take from ISO 20022. How ids, cursors, dates, amounts, text and enumerations are written. How authentication appears. How the contract tests keep all of it. | Every route and list of fields (CH1, CH3, CH4, CH6). The mechanism of a credential (CH7). The end-of-day statement as camt.053 XML (CH8). The base URL and where TLS ends (CO1). |

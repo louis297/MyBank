@@ -1,0 +1,70 @@
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+
+namespace MyBank.Platform;
+
+/// <summary>
+/// One connection of a module login, and one transaction on it (CL1 R3, ADR 0001 point 21). Each project of the module makes its
+/// contexts in it, and what one of them wrote the next one reads. Only the run that made it commits it or rolls it back.
+/// </summary>
+public sealed class ModuleTransaction
+{
+    private readonly SqlConnection _connection;
+    private readonly SqlTransaction _transaction;
+
+    internal ModuleTransaction(SqlConnection connection, SqlTransaction transaction)
+    {
+        _connection = connection;
+        _transaction = transaction;
+    }
+
+    /// <summary>
+    /// A context in the transaction. It begins no transaction and commits none, and leaves the connection and the transaction as
+    /// they are when it is disposed.
+    /// </summary>
+    public TContext Context<TContext>(Func<DbContextOptions<TContext>, TContext> make)
+        where TContext : DbContext
+    {
+        // The connection is open already, with its lock time-out, so the interceptor of these options never sets another.
+        var context = make(ModuleDatabase.Options<TContext>(_connection));
+        try
+        {
+            context.Database.UseTransaction(_transaction);
+            return context;
+        }
+        catch
+        {
+            context.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Takes an application lock that the transaction owns, waiting for as long as the lock time-out of the connection. When it is
+    /// not granted, the use case is run again (CL1 R4).
+    /// </summary>
+    public Task Lock(string name, TransactionLockMode mode, CancellationToken cancellationToken) =>
+        TransactionLock.Take(_connection, _transaction, name, mode, cancellationToken);
+}
+
+/// <summary>
+/// Runs the use cases of a module that span its projects, each in a module transaction (CL1 R3), and again from its start when it
+/// lost a lock, as <see cref="ModuleContexts{TContext}.Run{T}"/> does for a use case with one context (CH2 R9).
+/// </summary>
+public sealed class ModuleTransactions(string connectionString, TimeSpan? lockTimeout = null)
+{
+    /// <summary>
+    /// Runs the use case in a fresh module transaction, which commits when the use case has ended. Any failure but a lost lock
+    /// reaches the caller as it is, with nothing written, and nothing is run again.
+    /// </summary>
+    public Task<UseCaseOutcome<T>> Run<T>(Func<ModuleTransaction, CancellationToken, Task<T>> useCase, CancellationToken cancellationToken) =>
+        LostLocks.RunAgain(
+            async () =>
+            {
+                await using var connection = await ModuleDatabase.OpenConnection(connectionString, lockTimeout, cancellationToken);
+                await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(cancellationToken);
+                var value = await useCase(new ModuleTransaction(connection, transaction), cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return value;
+            });
+}

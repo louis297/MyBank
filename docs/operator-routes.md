@@ -3,7 +3,7 @@ title: Operator routes
 status: note
 language: en
 created: 2026-12-22
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - docs/adr/0007-operator-routes.md
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
@@ -12,6 +12,7 @@ related:
   - docs/features/ch6-return-of-an-inward-payment-and-recalls.md
   - docs/features/ch7-credentials-and-what-the-bank-reports.md
   - docs/features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md
+  - docs/features/cl1-business-date-and-clock.md
 ---
 
 # Operator routes
@@ -39,6 +40,10 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `GET` | `/operator/payments/waiting-work` | Reads what waits for the backend: the instructions, the recalls and the clearing bookings, the longest first, with what the backend last said of each. | [CH10](features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R20 |
 | `GET` | `/operator/payments/refused-credits` | Reads the credits of simulated clearing that the backend refused, the last first, and how much money the bank holds for its customers because of them. | [CH10](features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R21 |
 | `GET` | `/operator/payments/inward-payments/{inwardPaymentId}` | Reads one inward payment: what became of its credit, and each debit that would send it back. | [CH10](features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R22 |
+| `POST` | `/operator/core/first-business-date` | Sets the first business date of the new core, once, with its calendar mode, which never changes. With no mode named it is the real calendar. A repeat is harmless: it answers `alreadySet`. | [CL1](features/cl1-business-date-and-clock.md) R10 |
+| `GET` | `/operator/core/business-date` | Reads the new core's business date: its state, its calendar mode, whether the core is taking business, and on the real calendar when the date is due and how far it is behind. | [CL1](features/cl1-business-date-and-clock.md) R14 |
+| `POST` | `/operator/core/closed-business-dates` | Asks for the close of the new core's business date, which `bank-worker` carries out in fast-forward. On the real calendar a date closes when it is due, and a request for one that is not due is refused. A repeat is harmless: it answers `alreadyRequested`, and `alreadyClosed` once the date has closed. | [CL1](features/cl1-business-date-and-clock.md) R19 |
+| `GET` | `/operator/core/closed-business-dates/{businessDate}` | Reads one business date of the new core, and what became of the request to close it. | [CL1](features/cl1-business-date-and-clock.md) R22 |
 
 ## Requests
 
@@ -244,3 +249,45 @@ And this reads one inward payment, by the id that the bank gave when the payment
 curl -sS http://127.0.0.1:14412/operator/payments/inward-payments/7c1e9a4b2d6f4c08b5a3e1f09d8c7b6a \
   -H "Authorization: Bearer $OPERATOR_SECRET"
 ```
+
+### The new core's business date
+
+The new core stands beside the backend, and nothing of the bank uses it yet. It has a business date of its own, which an operator sets once. The calendar mode is chosen with it: `fastForward` for a local run, in which a date closes when an operator asks, or `realCalendar`, in which a date closes when it is due. Neither the date nor the mode can be changed afterwards.
+
+#### Set the first business date
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/core/first-business-date \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"firstBusinessDate": "2026-11-01", "calendarMode": "fastForward"}'
+```
+
+It is answered `set`. A core that has another first business date, or the other mode, answers `setOtherwise`, with what it has. The real calendar takes no date that New Zealand has not reached: that is answered `laterThanCalendar`.
+
+#### Read the business date
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/business-date \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+#### Close the business date, and read what became of it
+
+In fast-forward. The request names the business date, so a repeat closes nothing twice:
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/core/closed-business-dates \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"businessDate": "2026-11-01"}'
+```
+
+It is answered `recorded`, and `bank-worker` closes the date at its next tick. This says whether it has:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/closed-business-dates/2026-11-01 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+`state` is `closed` when the date has closed, and the `closeRequest` is `done`. On the real calendar a request for a date that is not due becomes `refused`, with the reason `notDue`.

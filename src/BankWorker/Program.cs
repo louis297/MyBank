@@ -2,6 +2,8 @@ using MyBank.Backends.Fineract;
 using MyBank.Channels;
 using MyBank.Channels.Backend;
 using MyBank.Channels.Intake;
+using MyBank.Core.Ledger;
+using MyBank.Core.Ledger.Eod;
 using MyBank.Payments;
 using MyBank.Payments.Clearing;
 using MyBank.Payments.Completion;
@@ -14,11 +16,14 @@ const string name = "bank-worker";
 
 // CH2 R48 and R49: bank-worker composes the work of Channels: the store, intake and the check channels:feeds. It
 // maps no route of Channels. CH4 R47 and CH5 R33: it also composes the store of Payments, completion and clearing. With no
-// backend none of the three runs a tick, and there is no backend watch.
+// backend none of the three runs a tick, and there is no backend watch. CL1 R27: before them it composes the new core and
+// EOD, which needs no backend.
 var channels = new HostComposition(
     builder =>
     {
         builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddLedger(builder.Configuration);
+        builder.Services.AddLedgerEod(builder.Configuration);
         builder.Services.AddChannelsStore(builder.Configuration);
 
         // CH9 R1 to R4: the backend that the configuration names. With a problem in its settings there is none to
@@ -59,8 +64,10 @@ var channels = new HostComposition(
 
 return await BankHost.RunAsync(args, name, async (configuration, cancellationToken) =>
 {
-    // CH2 R50, CH4 R47, CH5 R33, CH7 R31, and CH9 R2 and R27: settings that are wrong are configuration that is wrong, found before anything is connected.
-    var problems = BackendProblems(configuration)
+    // CH2 R50, CH4 R47, CH5 R33, CH7 R31, CH9 R2 and R27, and CL1 R28: settings that are wrong are configuration that is wrong, found before anything is connected.
+    var problems = LedgerSettings.Check(configuration)
+        .Concat(EodSettings.Check(configuration))
+        .Concat(BackendProblems(configuration))
         .Concat(BackendWatchSettings.Check(configuration))
         .Concat(IntakeSettings.Check(configuration))
         .Concat(CompletionSettings.Check(configuration))

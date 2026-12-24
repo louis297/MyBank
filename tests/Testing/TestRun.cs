@@ -44,7 +44,8 @@ public static class TestRun
     public static async Task<TestDatabase> SharedDatabase() => await (await Databases()).Shared();
 
     /// <summary>A fresh test database for one test, dropped when the test lets it go (SK2 R26).</summary>
-    public static async Task<TestDatabase> FreshDatabase(bool empty = false) => await (await Databases()).Fresh(empty);
+    public static async Task<TestDatabase> FreshDatabase(bool empty = false, FirstBusinessDate? first = null) =>
+        await (await Databases()).Fresh(empty, first);
 
     /// <summary>Ends the run: drops every database it made that still exists, and removes a container it started.</summary>
     public static async Task End()

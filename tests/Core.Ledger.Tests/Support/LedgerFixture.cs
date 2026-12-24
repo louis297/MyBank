@@ -1,0 +1,118 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
+using MyBank.Channels.Tests.Support;
+using MyBank.Core.Ledger.BusinessDates;
+using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Eod;
+using MyBank.Core.Ledger.Store;
+using MyBank.Platform;
+using MyBank.Primitives;
+using MyBank.Testing;
+
+namespace MyBank.Core.Ledger.Tests.Support;
+
+/// <summary>
+/// What the tests of the ledger share: a fresh test database, a clock that the test controls, which stands at 15:00 on 2027-03-01
+/// in the bank's time zone, and the ledger's operations over both.
+/// </summary>
+public abstract class LedgerFixture
+{
+    /// <summary>The first business date of the tests.</summary>
+    protected static readonly BusinessDate First = BusinessDate.Of(2027, 3, 1);
+
+    protected static readonly DateTimeOffset Afternoon = new(2027, 3, 1, 2, 0, 0, TimeSpan.Zero);
+
+    /// <summary>The lock time-out of a test of a lock that is not granted (CL1 R32).</summary>
+    protected static readonly TimeSpan Short = TimeSpan.FromMilliseconds(200);
+
+    protected static readonly BankTimeZone Zone = FirstBusinessDate.Zone;
+
+    private TestDatabase? _database;
+
+    protected TestDatabase Database => _database ?? throw new InvalidOperationException("The test made no database.");
+
+    protected FakeTimeProvider Clock { get; } = new(Afternoon);
+
+    protected ListLogger<FirstBusinessDateSetting> StepLog { get; } = new();
+
+    /// <summary>After each test the history is whole (CL1 R31).</summary>
+    [TearDown]
+    public async Task TheHistoryIsWhole()
+    {
+        Meter.Dispose();
+        if (_database is not null)
+        {
+            await using var database = _database;
+            Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
+        }
+    }
+
+    /// <summary>Makes the test's database, with no first business date.</summary>
+    protected async Task Empty() => _database = await TestRun.FreshDatabase();
+
+    /// <summary>Makes the test's database, a core in fast-forward.</summary>
+    protected async Task InFastForward() => _database = await TestRun.FreshDatabase(first: new FirstBusinessDate(First, CalendarMode.FastForward, Clock));
+
+    /// <summary>Makes the test's database, a core on the real calendar.</summary>
+    protected async Task OnTheRealCalendar() => _database = await TestRun.FreshDatabase(first: new FirstBusinessDate(First, CalendarMode.RealCalendar, Clock));
+
+    protected ModuleTransactions Transactions(TimeSpan? lockTimeout = null) => LedgerStore.Transactions(Database.Core, lockTimeout);
+
+    protected FirstBusinessDateSetting Step(TimeSpan? lockTimeout = null) => new(Transactions(lockTimeout), Zone, Clock, StepLog);
+
+    protected BankCalendar Calendar { get; set; } = new(Zone, EodStartTime.Midnight);
+
+    protected BusinessDateTaking Taking => new(Calendar, Clock);
+
+    /// <summary>Takes the business date in a use case that does nothing else.</summary>
+    protected Task<UseCaseOutcome<TakeBusinessDateOutcome>> Take(TimeSpan? lockTimeout = null) => Transactions(lockTimeout).Run(Taking.Take, CancellationToken.None);
+
+    /// <summary>A use case that has taken the business date and is held open by the test (R32).</summary>
+    protected HeldUseCase<TakeBusinessDateOutcome> HeldChange() => new(Transactions(TimeSpan.FromSeconds(30)), Taking.Take);
+
+    protected ListLogger<BusinessDateClosing> ClosingLog { get; } = new();
+
+    protected BusinessDateClosing Closing(TimeSpan? lockTimeout = null) => new(Transactions(lockTimeout), Calendar, Clock, ClosingLog);
+
+    protected Task<CloseOutcome> Close(BusinessDate date) => Closing().Close(date, CancellationToken.None);
+
+    protected ListLogger<CloseRequesting> RequestLog { get; } = new();
+
+    protected CloseRequesting Requesting(TimeSpan? lockTimeout = null) => new(Transactions(lockTimeout), Taking, Clock, RequestLog);
+
+    /// <summary>Asks for the close of the date, as the operator <c>local</c>.</summary>
+    protected Task<RequestCloseOutcome> Request(BusinessDate date) => Requesting().Request(date, "local", CancellationToken.None);
+
+    protected async Task<IReadOnlyList<CloseRequestRecord>> Requests()
+    {
+        await using var context = Context();
+        return await context.CloseRequests.AsNoTracking().OrderBy(row => row.BusinessDate).ToListAsync();
+    }
+
+    protected EodMeter Meter { get; } = new();
+
+    protected ListLogger<EodTick> EodLog { get; } = new();
+
+    protected EodTick Eod(TimeSpan? lockTimeout = null) =>
+        new(LedgerStore.Contexts(Database.Core), Reading, Closing(lockTimeout), Clock, Meter.Factory, EodLog);
+
+    protected BusinessDateReading Reading => new(LedgerStore.Contexts(Database.Core), Calendar, Clock);
+
+    protected Task<BusinessDatePicture> Picture() => Reading.Picture(CancellationToken.None);
+
+    protected LedgerDbContext Context() => LedgerStore.Contexts(Database.Core).Create();
+
+    protected async Task<FirstBusinessDateRecord?> Record()
+    {
+        await using var context = Context();
+        return await context.FirstBusinessDates.AsNoTracking().SingleOrDefaultAsync();
+    }
+
+    /// <summary>The history, by date and then in the order of the states.</summary>
+    protected async Task<IReadOnlyList<(BusinessDate Date, BusinessDateState State, DateTimeOffset At)>> History()
+    {
+        await using var context = Context();
+        var rows = await context.BusinessDateChanges.AsNoTracking().ToListAsync();
+        return [.. rows.OrderBy(row => row.BusinessDate).ThenBy(row => row.State).Select(row => (row.BusinessDate, row.State, row.ChangedAt))];
+    }
+}

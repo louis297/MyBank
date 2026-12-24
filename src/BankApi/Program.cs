@@ -1,6 +1,7 @@
 using MyBank.Backends.Fineract;
 using MyBank.Channels;
 using MyBank.Channels.Backend;
+using MyBank.Core.Ledger;
 using MyBank.Payments;
 using MyBank.Payments.Waiting;
 using MyBank.Platform.Operator;
@@ -12,17 +13,20 @@ const string name = "bank-api";
 
 // CH1 R13 and CH2 R48: bank-api composes Channels: the frame of the outward contract, the store and the check
 // channels:feeds. It runs no intake. CH4 R47: it also composes the store of Payments and the taking of an instruction,
-// which the payment route hands to.
+// which the payment route hands to. CL1 R27: before them it composes the new core, which stands behind no port, and what an
+// operator asks of it.
 var channels = new HostComposition(
     builder =>
     {
         builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddLedger(builder.Configuration);
+        builder.Services.AddLedgerOperatorUseCases();
         builder.Services.AddChannelsStore(builder.Configuration);
         builder.Services.AddChannelsCredentials();
         builder.AddChannels();
 
-        // CH2 R53 to R56 and CH5 R24: the operator frame, at the operator listener, before the frame of the outward contract.
-        builder.AddOperatorFrame([.. MyBank.Channels.OperatorRoutes.Table, .. MyBank.Payments.OperatorRoutes.Table]);
+        // CH2 R53 to R56, CH5 R24 and CL1 R25: the operator frame, at the operator listener, before the frame of the outward contract.
+        builder.AddOperatorFrame([.. MyBank.Core.Ledger.OperatorRoutes.Table, .. MyBank.Channels.OperatorRoutes.Table, .. MyBank.Payments.OperatorRoutes.Table]);
 
         // CH9 R1 to R4: the backend that the configuration names. With a problem in its settings there is none to
         // compose, and the check below ends the host.
@@ -68,11 +72,12 @@ var channels = new HostComposition(
 
 return await BankHost.RunAsync(args, name, async (configuration, cancellationToken) =>
 {
-    // CH2 R54 and R56, CH7 R31, and CH9 R2 and R27: the operator listener, the operator credentials, the backend, its watch
-    // and the limit of waiting work, checked before anything is connected. A problem in any of them is configuration
+    // CH2 R54 and R56, CH7 R31, CH9 R2 and R27, and CL1 R28: the operator listener, the operator credentials, the bank's time
+    // zone and the EOD start time, the backend, its watch and the limit of waiting work, checked before anything is connected. A problem in any of them is configuration
     // that is wrong.
     var problems = OperatorListener.Check(configuration)
         .Concat(OperatorCredentials.Check(configuration))
+        .Concat(LedgerSettings.Check(configuration))
         .Concat(BackendProblems(configuration))
         .Concat(BackendWatchSettings.Check(configuration))
         .Concat(WaitingSettings.Check(configuration))

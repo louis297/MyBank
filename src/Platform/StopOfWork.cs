@@ -1,12 +1,12 @@
 using Microsoft.Extensions.Hosting;
 
-namespace MyBank.Payments.Completion;
+namespace MyBank.Platform;
 
 /// <summary>
-/// How the work of Payments in bank-worker stops (CH4 R24, CH5 R14). Once the host is asked to stop, nothing new is begun,
+/// How the scheduled work of a module in bank-worker stops (CH4 R24, CH5 R14, CL1 R20). Once the host is asked to stop, nothing new is begun,
 /// and the piece of work that is under way has a while to come to its end.
 /// </summary>
-internal sealed class StopOfWork : IAsyncDisposable
+public sealed class StopOfWork : IAsyncDisposable
 {
     /// <summary>How long the last piece of work has. A host gives all of its work together 30 seconds.</summary>
     public static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);

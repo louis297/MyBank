@@ -13,6 +13,7 @@ related:
   - docs/adr/0002-database-and-schema-management.md
   - docs/adr/0003-clock-and-business-date.md
   - docs/adr/0005-the-channel-layer-owns-its-store.md
+  - docs/adr/0008-postings-value-dates-and-balances.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
 ---
 
@@ -128,8 +129,8 @@ About four fifths of the kernel does not depend on a country: ledger, GL, produc
 
 | Direction | Fixed by |
 |---|---|
-| The ledger only appends. A correction is a reversal, a new posting. A posting may have a value date in the past. | CL roadmap |
-| Every posting balances for each currency. | ADR 0004, CL roadmap |
+| The ledger only appends. A correction is a reversal, a new posting. A posting may have a value date in the past. | ADR 0008. The CL roadmap builds it. |
+| Every posting balances for each currency. | ADR 0004, ADR 0008. The CL roadmap builds it. |
 | The payments module is outside the core. The core keeps accounts and records postings; instructions, idempotency, clearing and returns belong to the payments module. When the core is replaced, the payments module and the channel layer stay. | ADR 0001 |
 | The business date is separate from system time and is read through the clock, from the first day. | ADR 0003 |
 | Two ways to run: fast-forward in tests and local runs (interest needs hundreds of EODs in a row); the real calendar on the VPS. | ADR 0003 |

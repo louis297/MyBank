@@ -42,7 +42,7 @@ public sealed partial class BackendTests(string host)
     }
 
     [Test]
-    public async Task The_fifth_check_has_Fineracts_business_date_and_follows_it_while_the_host_runs()
+    public async Task The_sixth_check_has_Fineracts_business_date_and_follows_it_while_the_host_runs()
     {
         await using var database = await TestRun.FreshDatabase();
         await using var standIn = await Variables.StartStandIn();
@@ -127,19 +127,19 @@ public sealed partial class BackendTests(string host)
         return variables;
     }
 
-    /// <summary>The fifth check of six is the backend's, with this status and this date, or with no date.</summary>
+    /// <summary>The sixth check of seven is the backend's, with this status and this date, or with no date.</summary>
     private static Func<JsonElement, bool> IsBackend(string status, string? date) => health =>
         health.GetProperty("checks") is var checks
-        && checks.GetArrayLength() == 6
-        && checks[4].GetProperty("status").GetString() == status
-        && (checks[4].TryGetProperty("businessDate", out var given) ? given.GetString() : null) == date;
+        && checks.GetArrayLength() == 7
+        && checks[5].GetProperty("status").GetString() == status
+        && (checks[5].TryGetProperty("businessDate", out var given) ? given.GetString() : null) == date;
 
     /// <summary>The backend's check, with every instant in it written as "at".</summary>
     private static string Backend(string health)
     {
         using var body = JsonDocument.Parse(health);
         var checks = body.RootElement.GetProperty("checks");
-        return checks.GetArrayLength() == 6 ? Instant().Replace(checks[4].GetRawText(), "\"at\"") : $"{checks.GetArrayLength()} checks";
+        return checks.GetArrayLength() == 7 ? Instant().Replace(checks[5].GetRawText(), "\"at\"") : $"{checks.GetArrayLength()} checks";
     }
 
     [GeneratedRegex("\"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\"")]
