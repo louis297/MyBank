@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Store;
@@ -141,8 +142,13 @@ public sealed class BooksRightsTests
         await IsRefused(Posting("OP-3", reverses: Id("OP-1")), UniqueIndexBroken, "a second reversal of one posting");
         await IsRefused(Posting("OP-3", reverses: "999999"), ConstraintBroken, "a reversal of an id above its own, which no posting has");
 
+        // The id that it will get itself. Such a row meets the foreign key, so only the check on the two ids refuses it.
+        var own = (long)(await Scalar(Database.Owner, "SELECT CAST(IDENT_CURRENT('core.Posting') AS bigint) + 1"))!;
+        await IsRefused(Posting("OP-3", reverses: own.ToString(CultureInfo.InvariantCulture)), ConstraintBroken, "a reversal of itself");
+
         // An id below its own that no posting has: the inserts that were refused have left gaps.
         await Succeeds(Posting("OP-4"));
+        Assert.That(await Scalar(Database.Owner, "SELECT PostingId FROM core.Posting WHERE PostingReference = N'OP-4'"), Is.EqualTo(own + 1), "the id before it was the one that was refused");
         await IsRefused(Posting("OP-5", reverses: $"({Id("OP-4")} - 1)"), ConstraintBroken, "a reversal of an id that no posting has");
     }
 
