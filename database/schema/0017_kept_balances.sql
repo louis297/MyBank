@@ -17,3 +17,5 @@ CREATE TABLE core.AccountBalance
 
 INSERT INTO core.AccountBalance (AccountId, Currency, KeptBalance, LastLineNumber)
 SELECT AccountId, Currency, 0, 0 FROM core.Account;
+
+DENY DELETE ON core.AccountBalance TO core_module;

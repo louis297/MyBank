@@ -27,6 +27,7 @@ related:
   - docs/features/ch5-simulated-clearing.md
   - docs/features/cl1-business-date-and-clock.md
   - docs/features/cl3-the-gl-and-the-posting-engine.md
+  - docs/features/cl7-postings-to-an-account.md
 ---
 
 # CL2: Customers and accounts
@@ -137,7 +138,7 @@ The words of CL1 and CL3 hold here: the business date, taking the business date,
 | R1 | **The two scripts.** `database/schema/0015_gl_account_number_key.sql`, owned by `Core.Ledger`, adds one unique key to `core.GlAccount`, over the GL account number, the currency and the subledger. It says nothing new of a GL account: the number alone is unique already. It is there for the foreign key of an account to point to. `database/schema/0016_customers_and_accounts.sql`, owned by `Core.Accounts`, creates three tables in the module schema `core`: `core.NumberSeries`, `core.Customer` and `core.Account`. They are the first tables of `Core.Accounts`. It inserts the two rows of `core.NumberSeries`, each with the count 0, and no other row: no schema script opens a customer or an account. If another script has taken a number on `master` first, these two take the next free numbers, in this order (ADR 0002 point 14). | ADR 0002 points 14 to 17; ADR 0008 point 3; CL3 R5 and R8 | Script tests (SK2 R31 to R39; CH2 R12) |
 | R2 | **Written once, by rights.** The second script denies `UPDATE` and `DELETE` on `core.Customer` and on `core.Account` to `core_module`. So the module login can open a customer and an account, and can never change or remove either. It denies `INSERT` and `DELETE` on `core.NumberSeries`: the module login can move a count on, and can add no series and remove none. | ADR 0002 point 13; CL roadmap, principle 1, as the pattern | The database; tests |
 | R3 | **What the database keeps of customers and accounts**, beside the rights. There is one customer for a customer number, and one for a request id. A customer's kind is one of the two words. There is one account for an account id, one for an account number, and one for a request id. An account is of a customer that exists. It stands under a GL account that exists, that is in the account's currency, and that has a subledger: one foreign key over the three keeps it, with a check that the account says "has a subledger". There are two series, `customer` and `account`, and no count is below zero. The database does not keep these: that a customer number has its form; that an account number is one that the rule reads; that a date of opening was the business date; that a count is the number of serials that were taken; and that an account was opened no earlier than its customer. Code keeps them (R6, R7, R9, R12). | ADR 0008 points 3 and 4; ADR 0004 point 5; ADR 0002 points 13 and 17 | The database; R6 to R12 |
-| R4 | **The `DbContext` of `Core.Accounts`** is `AccountsDbContext`. It maps the three tables of R1 and no other, and no table of the ledger. It is made through `Platform` from `ConnectionStrings:Core`: alone, for a read that needs no transaction, or in a module transaction (CL1 R3). A currency, a business date and an instant are mapped as CH2 R7 says. The kind of a customer and the name of a series are written as the words under "Tables", matched exactly. | ADR 0002 points 10, 22 and 24; ADR 0001 point 20; CH2 R6, R7 and R13 | Script tests (CH2 R13); tests |
+| R4 | **The `DbContext` of `Core.Accounts`** is `AccountsDbContext`. It maps the three tables of R1 and `core.AccountBalance` ([CL7](cl7-postings-to-an-account.md) R4) and no other, and no table of the ledger. It is made through `Platform` from `ConnectionStrings:Core`: alone, for a read that needs no transaction, or in a module transaction (CL1 R3). A currency, a business date and an instant are mapped as CH2 R7 says. The kind of a customer and the name of a series are written as the words under "Tables", matched exactly. | ADR 0002 points 10, 22 and 24; ADR 0001 point 20; CH2 R6, R7 and R13 | Script tests (CH2 R13); tests |
 
 ### Customers
 
@@ -280,6 +281,8 @@ One row for each account, written once by the use case of R12, and never changed
 | `RequestId` | `nvarchar(35)` | No | The request id of the opening. Unique, by `UQ_Account_RequestId`. |
 
 `FK_Account_GlAccount` points from `GlAccountNumber`, `Currency` and `HasSubledger` to the new key of `core.GlAccount`. So an account cannot stand under a GL account of another currency, or under one that has no subledger. It is the first foreign key from a table of `Core.Accounts` to a table of `Core.Ledger`, which is the direction that ADR 0002 point 17 allows. `IX_Account_CustomerNumber` is what the read of R8 finds a customer's accounts by.
+
+The script of [CL7](cl7-postings-to-an-account.md) R2 adds a third unique key, `UQ_Account_AccountId_Currency`, over the account id and the currency. The foreign key of `core.AccountBalance` points to it, which keeps the balance row of an account in the currency of the account. The table is described there.
 
 ### The scripts
 
