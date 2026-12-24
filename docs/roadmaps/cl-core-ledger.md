@@ -311,7 +311,9 @@ A spec is written when the item before it is close to landed. The CL1 spec was w
 | CL7 Postings to an account | [cl7-postings-to-an-account.md](../features/cl7-postings-to-an-account.md), `accepted` | Landed |
 | CL4 Back-dated postings, and the balance on any date | [cl4-back-dated-postings-and-the-balance-on-any-date.md](../features/cl4-back-dated-postings-and-the-balance-on-any-date.md), `accepted` | Landed |
 | CL5 Holds, account freezes and account states | [cl5-holds-account-freezes-and-account-states.md](../features/cl5-holds-account-freezes-and-account-states.md), `accepted` | Landed |
-| CL6 The subledger against the GL, and the trial balance | [cl6-the-subledger-against-the-gl-and-the-trial-balance.md](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md), `accepted` | Spec accepted |
+| CL6 The subledger against the GL, and the trial balance | [cl6-the-subledger-against-the-gl-and-the-trial-balance.md](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md), `accepted` | Landed |
+
+Every item has landed. What is left of CL is its closing demo (section 3).
 
 States: not started, spec draft, spec accepted, landed.
 
