@@ -16,8 +16,9 @@ public static class LedgerComposition
 {
     /// <summary>
     /// Adds the ledger's store and the runner of the new core's module transactions, both over the module connection string of the
-    /// new core; the operations of the business date; the posting engine; the reads of the chart, of postings and of balances; and the
-    /// health check core:business-date, after the checks that the host added before. The host has checked its settings.
+    /// new core; the operations of the business date; the posting engine; the reads of the chart, of postings, of the lines of an
+    /// account and of balances; and the health check core:business-date, after the checks that the host added before. The host has
+    /// checked its settings.
     /// </summary>
     public static IServiceCollection AddLedger(this IServiceCollection services, IConfiguration configuration)
     {
@@ -33,6 +34,7 @@ public static class LedgerComposition
             .AddSingleton<BusinessDateClosing>()
             .AddSingleton<PostingEngine>()
             .AddSingleton<PostingReading>()
+            .AddSingleton<AccountLines>()
             .AddSingleton<ChartReading>()
             .AddSingleton<GlAccountBalances>();
         services.AddHealthChecks().Add(new HealthCheckRegistration(
