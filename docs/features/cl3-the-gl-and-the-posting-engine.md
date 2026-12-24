@@ -58,7 +58,7 @@ It leaves these to later items:
 - which GL accounts a use case of CL may name as the other side of a customer's money, and so anything that knows a GL account as the settlement account: CL7 (ADR 0008 point 46). In CL3 a settlement account is a GL account like any other;
 - a value date that a caller gives, and the two reasons of a refusal about it: [CL4](cl4-back-dated-postings-and-the-balance-on-any-date.md) (R2 and R3), which has built them. In CL3 no caller gave one (R11);
 - the balance of an account, on any date: CL7 and CL4;
-- the trial balance, and the comparison of the subledger with the GL: CL6;
+- the trial balance, and the comparison of the subledger with the GL: [CL6](cl6-the-subledger-against-the-gl-and-the-trial-balance.md), which has built the first in this project (CL6 R4);
 - totals for a closed business date (ADR 0008 point 39): none is built until a read is measured to need one;
 - the kinds of posting beyond an ordinary movement: PE2 for interest, PE4 for tax, MG5 for what a migration books (R12);
 - any posting that the bank makes by itself. In CL3 only an operator and the tests ask for one.
@@ -499,7 +499,7 @@ GET /operator/core/gl-accounts
 }
 ```
 
-Both lists are always there, and are empty in a core with no chart. The ledger currencies are in the order of their codes, and the GL accounts in the order of their numbers. No balance is given here: the list of every GL account's balance is the trial balance, which is CL6's.
+Both lists are always there, and are empty in a core with no chart. The ledger currencies are in the order of their codes, and the GL accounts in the order of their numbers. No balance is given here: the list of every GL account's balance is the trial balance ([CL6](cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R4).
 
 **The balance of a GL account, as the books stand.**
 

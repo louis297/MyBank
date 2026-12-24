@@ -5,8 +5,14 @@ namespace MyBank.Core.Ledger.Domain;
 /// <summary>The trial balance of one ledger currency (CL6 R4): its GL accounts, with four totals.</summary>
 public sealed record CurrencyTrialBalance
 {
-    private CurrencyTrialBalance(Currency currency, IReadOnlyList<TrialBalanceRow> rows) =>
-        (Currency, Rows, Debits, Credits, DebitBalances, CreditBalances) = (currency, rows, Money.Zero(currency), Money.Zero(currency), Money.Zero(currency), Money.Zero(currency));
+    private CurrencyTrialBalance(Currency currency, IReadOnlyList<TrialBalanceRow> rows)
+    {
+        (Currency, Rows) = (currency, rows);
+        Debits = Sum(rows, row => row.Debits);
+        Credits = Sum(rows, row => row.Credits);
+        DebitBalances = Sum(rows.Where(row => row.BalanceSide == Side.Debit), row => row.Balance);
+        CreditBalances = Sum(rows.Where(row => row.BalanceSide == Side.Credit), row => row.Balance);
+    }
 
     public Currency Currency { get; }
 
@@ -26,13 +32,19 @@ public sealed record CurrencyTrialBalance
     public Money CreditBalances { get; }
 
     /// <summary>Whether the total debits equal the total credits. The balances of the two sides are equal exactly then.</summary>
-    public bool IsBalanced => throw new NotImplementedException();
+    public bool IsBalanced => Debits == Credits;
 
     /// <summary>The trial balance of the currency over these rows. Throws when a row is in another currency.</summary>
     public static CurrencyTrialBalance Of(Currency currency, IEnumerable<TrialBalanceRow> rows)
     {
         ArgumentNullException.ThrowIfNull(currency);
         ArgumentNullException.ThrowIfNull(rows);
-        return new CurrencyTrialBalance(currency, [.. rows]);
+        var ordered = rows.OrderBy(row => row.Number.Value, StringComparer.Ordinal).ToList();
+        return ordered.Find(row => row.Content.Currency != currency) is { } another
+            ? throw new ArgumentException($"The GL account {another.Number} is in {another.Content.Currency}, and the trial balance in {currency}.", nameof(rows))
+            : new CurrencyTrialBalance(currency, ordered);
     }
+
+    private Money Sum(IEnumerable<TrialBalanceRow> rows, Func<TrialBalanceRow, Money> figure) =>
+        rows.Aggregate(Money.Zero(Currency), (sum, row) => sum + figure(row));
 }

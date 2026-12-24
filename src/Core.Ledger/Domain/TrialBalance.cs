@@ -11,10 +11,10 @@ public sealed record TrialBalance
     public IReadOnlyList<CurrencyTrialBalance> Currencies { get; }
 
     /// <summary>Whether every currency is balanced.</summary>
-    public bool IsBalanced => throw new NotImplementedException();
+    public bool IsBalanced => Currencies.All(currency => currency.IsBalanced);
 
     /// <summary>The currencies that are not balanced, in the order of their codes.</summary>
-    public IReadOnlyList<Currency> Unbalanced => throw new NotImplementedException();
+    public IReadOnlyList<Currency> Unbalanced => [.. Currencies.Where(currency => !currency.IsBalanced).Select(currency => currency.Currency)];
 
     /// <summary>The trial balance of these currencies.</summary>
     public static TrialBalance Of(IEnumerable<CurrencyTrialBalance> currencies)

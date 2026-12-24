@@ -10,8 +10,8 @@ namespace MyBank.Core.Ledger.Domain;
 public sealed record TrialBalanceRow(GlAccountNumber Number, GlAccountContent Content, Money Debits, Money Credits)
 {
     /// <summary>Its balance (CL3 R22), which may be below zero.</summary>
-    public Money Balance => throw new NotImplementedException();
+    public Money Balance => Bookkeeping.Balance(Content.Type, Debits, Credits);
 
     /// <summary>The side on which its balance stands: the one that raises it, also when the balance is below zero.</summary>
-    public Side BalanceSide => throw new NotImplementedException();
+    public Side BalanceSide => Content.Type.RaisedBy();
 }
