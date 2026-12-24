@@ -12,6 +12,9 @@ public static class LedgerStore
     public static ModuleContexts<LedgerDbContext> Contexts(string connectionString, TimeSpan? lockTimeout = null) =>
         new(connectionString, options => new LedgerDbContext(options), lockTimeout);
 
+    /// <summary>The runner of the module transactions of the new core (CL1 R3), which every core project uses.</summary>
+    public static ModuleTransactions Transactions(string connectionString, TimeSpan? lockTimeout = null) => new(connectionString, lockTimeout);
+
     /// <summary>A context in a module transaction of the new core.</summary>
     public static LedgerDbContext LedgerContext(this ModuleTransaction transaction) =>
         transaction.Context<LedgerDbContext>(options => new LedgerDbContext(options));

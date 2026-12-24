@@ -1,0 +1,69 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
+using MyBank.Channels.Tests.Support;
+using MyBank.Core.Ledger.BusinessDates;
+using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Store;
+using MyBank.Platform;
+using MyBank.Primitives;
+using MyBank.Testing;
+
+namespace MyBank.Core.Ledger.Tests.Support;
+
+/// <summary>
+/// What the tests of the ledger share: a fresh test database, a clock that the test controls, which stands at 15:00 on 2027-03-01
+/// in the bank's time zone, and the ledger's operations over both.
+/// </summary>
+public abstract class LedgerFixture
+{
+    /// <summary>The first business date of the tests.</summary>
+    protected static readonly BusinessDate First = BusinessDate.Of(2027, 3, 1);
+
+    protected static readonly DateTimeOffset Afternoon = new(2027, 3, 1, 2, 0, 0, TimeSpan.Zero);
+
+    /// <summary>The lock time-out of a test of a lock that is not granted (CL1 R32).</summary>
+    protected static readonly TimeSpan Short = TimeSpan.FromMilliseconds(200);
+
+    protected static readonly BankTimeZone Zone =
+        BankTimeZone.TryOf("Pacific/Auckland", out var zone) ? zone : throw new InvalidOperationException("The machine has no rules for Pacific/Auckland.");
+
+    private TestDatabase? _database;
+
+    protected TestDatabase Database => _database ?? throw new InvalidOperationException("The test made no database.");
+
+    protected FakeTimeProvider Clock { get; } = new(Afternoon);
+
+    protected ListLogger<FirstBusinessDateSetting> StepLog { get; } = new();
+
+    [TearDown]
+    public async Task LetTheDatabaseGo()
+    {
+        if (_database is not null)
+        {
+            await _database.DisposeAsync();
+        }
+    }
+
+    /// <summary>Makes the test's database, with no first business date.</summary>
+    protected async Task Empty() => _database = await TestRun.FreshDatabase();
+
+    protected ModuleTransactions Transactions(TimeSpan? lockTimeout = null) => LedgerStore.Transactions(Database.Core, lockTimeout);
+
+    protected FirstBusinessDateSetting Step(TimeSpan? lockTimeout = null) => new(Transactions(lockTimeout), Zone, Clock, StepLog);
+
+    protected LedgerDbContext Context() => LedgerStore.Contexts(Database.Core).Create();
+
+    protected async Task<FirstBusinessDateRecord?> Record()
+    {
+        await using var context = Context();
+        return await context.FirstBusinessDates.AsNoTracking().SingleOrDefaultAsync();
+    }
+
+    /// <summary>The history, by date and then in the order of the states.</summary>
+    protected async Task<IReadOnlyList<(BusinessDate Date, BusinessDateState State, DateTimeOffset At)>> History()
+    {
+        await using var context = Context();
+        var rows = await context.BusinessDateChanges.AsNoTracking().ToListAsync();
+        return [.. rows.OrderBy(row => row.BusinessDate).ThenBy(row => row.State).Select(row => (row.BusinessDate, row.State, row.ChangedAt))];
+    }
+}
