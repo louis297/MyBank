@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using MyBank.Core.Ledger.BusinessDates;
+using MyBank.Core.Ledger.Store;
 
 namespace MyBank.Core.Ledger.Health;
 
@@ -27,6 +28,28 @@ public sealed class BusinessDateHealthCheck(BusinessDateReading reading) : IHeal
 
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
 
-    public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException($"{reading}");
+    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+    {
+        var picture = await reading.Picture(cancellationToken);
+        if (picture.Current is not { } current)
+        {
+            return HealthCheckResult.Healthy(data: new Dictionary<string, object> { [StateField] = NoState });
+        }
+
+        var data = new Dictionary<string, object>
+        {
+            [StateField] = StoreWords.Of(current.State),
+            [BusinessDateField] = current.Date.ToString(),
+            [CalendarModeField] = StoreWords.Of(current.First.Mode),
+        };
+        if (current.Calendar is { } position)
+        {
+            data[DueField] = position.IsDue ? "true" : "false";
+            data[DaysBehindField] = position.DaysBehind;
+        }
+
+        return picture.IsTakingBusiness
+            ? HealthCheckResult.Healthy(data: data)
+            : HealthCheckResult.Degraded("The new core takes no business on its business date.", data: data);
+    }
 }
