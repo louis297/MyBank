@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
 using MyBank.Channels.Tests.Support;
@@ -54,6 +55,25 @@ public abstract class LedgerFixture
     /// <summary>Makes the test's database, a core in fast-forward.</summary>
     protected async Task InFastForward() => _database = await TestRun.FreshDatabase(first: new FirstBusinessDate(First, CalendarMode.FastForward, Clock));
 
+    /// <summary>Makes the test's database, a core in fast-forward that keeps these currencies.</summary>
+    protected async Task InFastForward(params string[] currencies)
+    {
+        await InFastForward();
+        foreach (var code in currencies)
+        {
+            await Keeping().Keep(Currency.FromCode(code), AskedBy.Of(FirstBusinessDate.SetBy), CancellationToken.None);
+        }
+    }
+
+    /// <summary>Makes a core in fast-forward that keeps NZD and USD.</summary>
+    protected Task WithBooks() => InFastForward("NZD", "USD");
+
+    /// <summary>The business date of the core that <see cref="WithBooks"/> gives.</summary>
+    protected static BusinessDate Today => First;
+
+    /// <summary>A GL account number that no other test has.</summary>
+    protected static GlAccountNumber ANumber() => GlAccountNumber.Of($"T-{Convert.ToHexString(RandomNumberGenerator.GetBytes(8))}");
+
     /// <summary>Makes the test's database, a core on the real calendar.</summary>
     protected async Task OnTheRealCalendar() => _database = await TestRun.FreshDatabase(first: new FirstBusinessDate(First, CalendarMode.RealCalendar, Clock));
 
@@ -103,6 +123,12 @@ public abstract class LedgerFixture
     /// <param name="time">The clock that it reads itself, when it is not the clock of the test.</param>
     /// <param name="lockTimeout">The lock time-out, when it is not the usual one.</param>
     protected CurrencyKeeping Keeping(TimeProvider? time = null, TimeSpan? lockTimeout = null) => new(Transactions(lockTimeout), Taking, time ?? Clock, KeepingLog);
+
+    protected ListLogger<GlAccountOpening> OpeningLog { get; } = new();
+
+    /// <summary>The use case that opens a GL account.</summary>
+    /// <param name="time">The clock that it reads itself, when it is not the clock of the test.</param>
+    protected GlAccountOpening Opening(TimeProvider? time = null) => new(Transactions(), Taking, time ?? Clock, OpeningLog);
 
     protected ChartReading Chart => new(LedgerStore.Contexts(Database.Core));
 
