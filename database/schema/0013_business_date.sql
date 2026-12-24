@@ -33,5 +33,13 @@ CREATE TABLE core.BusinessDateCloseRequest
     RefusalReason nvarchar(6) COLLATE Latin1_General_100_BIN2 NULL,
     EndedAt datetimeoffset NULL,
     CONSTRAINT PK_BusinessDateCloseRequest PRIMARY KEY (BusinessDate),
-    CONSTRAINT CK_BusinessDateCloseRequest_RequestedBy CHECK (DATALENGTH(RequestedBy) > 0)
+    CONSTRAINT CK_BusinessDateCloseRequest_RequestedBy CHECK (DATALENGTH(RequestedBy) > 0),
+    CONSTRAINT CK_BusinessDateCloseRequest_State CHECK (
+        (State = N'requested' AND RefusalReason IS NULL AND EndedAt IS NULL)
+        OR (State = N'done' AND RefusalReason IS NULL AND EndedAt IS NOT NULL)
+        OR (State = N'refused' AND RefusalReason IS NOT NULL AND RefusalReason = N'notDue' AND EndedAt IS NOT NULL))
 );
+
+DENY UPDATE, DELETE ON core.FirstBusinessDate TO core_module;
+DENY UPDATE, DELETE ON core.BusinessDateChange TO core_module;
+DENY DELETE ON core.BusinessDateCloseRequest TO core_module;
