@@ -53,6 +53,8 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `GET` | `/operator/core/gl-accounts` | Reads the chart: the ledger currencies and every GL account, with no balance. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R10 |
 | `GET` | `/operator/core/gl-accounts/{glAccountNumber}` | Reads one GL account with its debits, its credits and its balance, as the books stand. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R22 |
 | `GET` | `/operator/core/gl-accounts/{glAccountNumber}/balances/{businessDate}` | Reads the same as the books stood at the close of a business date. It never changes afterwards. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R22 |
+| `GET` | `/operator/core/trial-balance` | Reads the trial balance as the books stand: for each ledger currency every GL account with its debits, its credits and its balance, the totals, and whether the currency is balanced. | [CL6](features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R4 |
+| `GET` | `/operator/core/trial-balance/closed-business-dates/{businessDate}` | Reads the trial balance as the books stood at the close of a business date. It never changes afterwards. | [CL6](features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R5 |
 | `POST` | `/operator/core/postings` | Makes a GL posting: lines against GL accounts that no accounts stand under, which balance for each currency. It may be given a value date, which is not after the business date and not before the first one. A posting that breaks a rule of bookkeeping is `refused`, with the reason. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R20, [CL4](features/cl4-back-dated-postings-and-the-balance-on-any-date.md) R6 |
 | `POST` | `/operator/core/reversals` | Reverses a posting, once, by a new posting with the sides exchanged, whether or not it names an account. The balance of each account that it names moves back, also below zero. Both postings stay in the books. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R16 |
 | `GET` | `/operator/core/postings/{postingId}` | Reads one posting with its lines, and the posting that reverses it when one does. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R21 |
@@ -72,6 +74,8 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `POST` | `/operator/core/account-freezes` | Freezes an account, for debits or for all activity. An account has one account freeze at most. No freeze stands in the way of a reversal. A repeat with the same request id is harmless: it answers `alreadyPlaced`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R14 |
 | `POST` | `/operator/core/lifted-account-freezes` | Lifts an account freeze. A repeat is harmless: it answers `alreadyLifted`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R15 |
 | `POST` | `/operator/core/account-state-changes` | Makes an account dormant, makes it open again, or closes it. A closed account is never opened again. One that holds money, has a hold in place or is frozen is not closed. A repeat with the same request id is harmless: it answers `alreadyChanged`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R17 |
+| `GET` | `/operator/core/subledger-comparison` | Compares the subledger with the GL: for each GL account that has a subledger, the sum of the kept balances of its accounts against its balance from the posting lines. It gives the accounts whose balance row is not what their records say, 100 at most, with the number of all. | [CL6](features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R7 and R8 |
+| `POST` | `/operator/core/proof-runs` | Proves the books: it makes the trial balance and the comparison at one moment, and records whether they agree. `core:books` in `/health` says what the last proof run found. Books that differ are a result, and stop nothing. A repeat with the same request id is harmless: it answers `alreadyRecorded`, and proves nothing again. | [CL6](features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R10 |
 
 ## Requests
 
@@ -402,6 +406,24 @@ curl -sS http://127.0.0.1:14412/operator/core/gl-accounts/1010-NZD/balances/2026
   -H "Authorization: Bearer $OPERATOR_SECRET"
 ```
 
+#### Read the trial balance
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/trial-balance \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+It is answered with each ledger currency, in the order of the codes: its GL accounts with their debits, credits and balances, the totals, and `balanced`. `balanceSide` says on which side of the books a balance stands. A posting that does not balance is never booked, so `balanced` is `true` in a bank whose code is right.
+
+#### Read the trial balance of a closed business date
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/trial-balance/closed-business-dates/2026-11-01 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+It is answered with the same, as the books stood when that date closed, with `businessDate`. A posting that was booked later is not in it, also when its value date is earlier. A date that is still open is answered `notClosed`.
+
 ### The new core's customers and accounts
 
 The new core issues the customer number and the account number itself. Each of the two requests that open something has a request id, which the operator makes up, new for each. Sent again, the same request is answered `alreadyOpened`, with the number that the first was given, on any later day. The same request id with anything else in the request is answered `409`, `requestIdReused`. A new request needs a business date, and is answered `503`, `unavailable`, while the core has none or is closing it.
@@ -597,3 +619,27 @@ curl -sS -X POST http://127.0.0.1:14412/operator/core/account-state-changes \
 ```
 
 It is answered `changed`, with the `fromAccountState` and the `accountState`. **Closed is for good.** An account is closed when its balance is zero, nothing is on hold and it is not frozen, and is answered `refused` until then, with `balanceNotZero`, `holdsInPlace` or `accountFrozen`. A closed account is still read, with its lines.
+
+### The two proofs of the new core's books
+
+The trial balance and the comparison of the subledger with the GL are the two proofs of the books. They prove that the figures agree, and not that a posting was right.
+
+#### Compare the subledger with the GL
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/subledger-comparison \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+It is answered with each GL account that has a subledger: the sum of the kept balances of its accounts, its balance from the posting lines, and the difference. `accounts` holds the accounts whose balance row is not what their records say, with the words for what differs. It is empty when `differingAccounts` is `0`.
+
+#### Prove the books
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/core/proof-runs \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"requestId": "2026-12-25-proof-1"}'
+```
+
+It is answered `recorded`, with the `proofRunId`, with `books`, which is `agree` or `differ`, and with how many things do not hold. The same request again is answered `alreadyRecorded`, with what the first found. To prove the books again, use a new request id. When the books differ, `/health` has `core:books` `degraded` until a later proof run says that they agree, the log of `bank-api` has an entry of level `Error`, and the bank goes on.

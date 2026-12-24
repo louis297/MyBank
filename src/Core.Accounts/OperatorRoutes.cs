@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Openings;
 using MyBank.Core.Accounts.Postings;
+using MyBank.Core.Accounts.Proofs;
 using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Accounts.Restraints;
 using MyBank.Core.Ledger.Domain;
@@ -47,6 +48,7 @@ public static class OperatorRoutes
         .. PostingRoutes.Table,
         .. ValueDateBalanceRoutes.Table,
         .. RestraintRoutes.Table,
+        .. ProofRoutes.Table,
     ];
 
     private static async Task<OperatorAnswer> OpenCustomer(OperatorRequest request, CancellationToken cancellationToken)

@@ -43,6 +43,7 @@ public static class OperatorRoutes
         new("GET", "/operator/core/closed-business-dates/{businessDate}", [], ReadBusinessDate),
 
         .. ChartRoutes.Table,
+        .. TrialBalanceRoutes.Table,
         .. PostingRoutes.Table,
     ];
 
