@@ -176,6 +176,9 @@ public sealed class HoldRecord
     /// <summary>The request id of its placing.</summary>
     public required string RequestId { get; set; }
 
+    /// <summary>What it says while it has no release.</summary>
+    public Reads.HoldInPlace InPlace() => new(Domain.HoldId.Of(HoldId), Amount, StatedReason.Of(Reason), PlacedOn, PlacedBy, PlacedAt);
+
     /// <summary>What was asked for when it was placed.</summary>
     public HoldContent Content() => new(Ledger.Domain.AccountId.Of(AccountId), Amount, StatedReason.Of(Reason));
 }

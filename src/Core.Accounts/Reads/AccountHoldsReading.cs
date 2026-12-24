@@ -1,4 +1,6 @@
+using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Accounts.Store;
 using MyBank.Platform;
 using MyBank.Primitives;
 
@@ -29,9 +31,26 @@ public sealed class AccountHoldsReading(ModuleTransactions transactions)
     /// <summary>The account with its holds in place, or null when none has the number.</summary>
     /// <param name="number">An account number that the account number rule has read.</param>
     /// <param name="cancellationToken">Ends the read.</param>
-    public Task<AccountWithHolds?> Read(AccountNumber number, CancellationToken cancellationToken)
+    public async Task<AccountWithHolds?> Read(AccountNumber number, CancellationToken cancellationToken)
     {
-        _ = transactions;
-        throw new NotImplementedException();
+        ArgumentNullException.ThrowIfNull(number);
+        return await transactions.Picture(
+            async (transaction, token) =>
+            {
+                await using var context = transaction.AccountsContext();
+                if (await context.Accounts.AsNoTracking().SingleOrDefaultAsync(row => row.AccountNumber == number.Value, token) is not { } account)
+                {
+                    return null;
+                }
+
+                var balance = await context.AccountBalances.AsNoTracking().SingleOrDefaultAsync(row => row.AccountId == account.AccountId, token)
+                    ?? throw new InvalidOperationException($"The account {number} has no balance row.");
+                var holds = await context.Holds.AsNoTracking()
+                    .Where(row => row.AccountId == account.AccountId && !context.HoldReleases.Any(release => release.HoldId == row.HoldId))
+                    .OrderBy(row => row.HoldId)
+                    .ToListAsync(token);
+                return new AccountWithHolds(number, account.Currency, balance.Balance(), holds.ConvertAll(row => row.InPlace()));
+            },
+            cancellationToken);
     }
 }
