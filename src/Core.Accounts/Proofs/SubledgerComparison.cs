@@ -28,5 +28,5 @@ public sealed record SubledgerComparison(IReadOnlyList<GlAccountComparison> GlAc
     public const int AtMost = 100;
 
     /// <summary>Whether every GL account agrees and no account differs.</summary>
-    public bool Agrees => throw new NotImplementedException();
+    public bool Agrees => DifferingAccounts == 0 && GlAccounts.All(account => account.Agrees);
 }

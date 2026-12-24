@@ -13,10 +13,38 @@ public sealed record AccountRecords(GlAccountNumber StandsUnder, Currency Curren
     /// The credits less the debits of the lines that name the account, and zero when none does. A line in another currency is against another
     /// GL account than the account's own, and is not in it: no figure adds amounts of two currencies.
     /// </summary>
-    public Money LinesBalance => throw new NotImplementedException();
+    public Money LinesBalance => Lines
+        .Where(its => its.Credits.Currency == Currency)
+        .Aggregate(Money.Zero(Currency), (sum, its) => sum + its.Credits - its.Debits);
 
     /// <summary>By what the account differs, in the order of the things, and empty when its balance row says what its records say.</summary>
     /// <param name="row">What its balance row says, or null when it has none.</param>
     /// <param name="records">What the records say, or null when no account has the account id.</param>
-    public static IReadOnlyList<AccountDifference> Differences(AccountBalance? row, AccountRecords? records) => throw new NotImplementedException();
+    public static IReadOnlyList<AccountDifference> Differences(AccountBalance? row, AccountRecords? records)
+    {
+        if (records is null)
+        {
+            return [AccountDifference.NoAccount];
+        }
+
+        return row is null ? [AccountDifference.NoBalanceRow] : [.. records.DifferencesFrom(row)];
+    }
+
+    private IEnumerable<AccountDifference> DifferencesFrom(AccountBalance row)
+    {
+        if (Lines.Any(its => its.GlAccount != StandsUnder))
+        {
+            yield return AccountDifference.GlAccount;
+        }
+
+        if (Lines.Sum(its => its.Lines) != row.LastLineNumber || Lines.Select(its => its.LastLineNumber.Value).DefaultIfEmpty().Max() != row.LastLineNumber)
+        {
+            yield return AccountDifference.LineNumbers;
+        }
+
+        if (row.Kept != LinesBalance)
+        {
+            yield return AccountDifference.KeptBalance;
+        }
+    }
 }

@@ -13,8 +13,8 @@ public sealed record GlAccountComparison(GlAccountNumber GlAccount, int Accounts
     public Currency Currency => GlBalance.Currency;
 
     /// <summary>The kept balances less the GL balance.</summary>
-    public Money Difference => throw new NotImplementedException();
+    public Money Difference => KeptBalances - GlBalance;
 
     /// <summary>Whether the difference is zero. There is no tolerance.</summary>
-    public bool Agrees => throw new NotImplementedException();
+    public bool Agrees => Difference == Money.Zero(Currency);
 }
