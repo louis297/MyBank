@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using MyBank.Payments.Completion;
+using MyBank.Platform;
 
 namespace MyBank.Payments.Clearing;
 
