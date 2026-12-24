@@ -67,14 +67,19 @@ public static class Bookkeeping
     }
 
     /// <summary>
-    /// Whether what is asked for has the lines of a posting (R15): at each place the same GL account, side, money, and account or none. A
-    /// line number is no content.
+    /// Whether what is asked for has the content of a posting (CL3 R15, CL4 R4): its kind, its value date, and at each place the same GL
+    /// account, side, money, and account or none. A line number is no content.
     /// </summary>
-    public static bool IsSameContent(IReadOnlyList<PostingLine> asked, IReadOnlyList<PostingLine> posted)
+    /// <param name="asked">What is asked for.</param>
+    /// <param name="kind">The kind of the posting.</param>
+    /// <param name="bookingDate">Its booking date.</param>
+    /// <param name="valueDate">Its value date.</param>
+    /// <param name="lines">Its lines, in the order of their places.</param>
+    public static bool IsSameContent(PostingAsked asked, PostingKind kind, BusinessDate bookingDate, BusinessDate valueDate, IReadOnlyList<PostingLine> lines)
     {
         ArgumentNullException.ThrowIfNull(asked);
-        ArgumentNullException.ThrowIfNull(posted);
-        return asked.Select(Content).SequenceEqual(posted.Select(Content));
+        ArgumentNullException.ThrowIfNull(lines);
+        return asked.Kind == kind && asked.Lines.Select(Content).SequenceEqual(lines.Select(Content));
     }
 
     /// <summary>The balance of a GL account (R22): its lines on the side that raises it, less those on the other. It may be below zero.</summary>

@@ -7,7 +7,7 @@ using MyBank.Testing;
 
 namespace MyBank.Core.Ledger.Tests;
 
-/// <summary>CL3 R15, R16 and R18: a request under a posting reference that a posting holds, and two at once under one.</summary>
+/// <summary>CL3 R15, R16 and R18, and CL4 R4: a request under a posting reference that a posting holds, and two at once under one.</summary>
 public sealed class RepeatTests : PostingFixture
 {
     [Test]
@@ -129,5 +129,83 @@ public sealed class RepeatTests : PostingFixture
 
         Assert.That(await Post(asked with { Lines = [Debit(cash, 100m), CreditOf(deposits, 100m, 7001, 2)] }), Is.EqualTo(Again(posted)));
         Assert.That(await Post(asked with { Lines = [Debit(cash, 100m), CreditOf(deposits, 100m, 7002, 1)] }), Is.EqualTo(Used(posted)));
+    }
+
+    /// <summary>CL4 R4: asked with this value date or with none, against a posting that was booked and counts from these days.</summary>
+    [TestCase(2, 4, 2, true)]
+    [TestCase(3, 4, 2, false)]
+    [TestCase(null, 4, 2, false)]
+    [TestCase(null, 1, 1, true)]
+    [TestCase(1, 1, 1, true)]
+    [TestCase(2, 1, 1, false)]
+    public void The_value_date_is_content_and_none_is_that_of_the_booking_date(int? asked, int booked, int counts, bool isSame)
+    {
+        PostingLine[] lines = [Debit(GlAccountNumber.Of("1010"), 1m), Credit(GlAccountNumber.Of("3010"), 1m)];
+        var request = Asked(lines) with { ValueDate = asked is { } day ? Day(day) : null };
+
+        Assert.That(Bookkeeping.IsSameContent(request, PostingKind.Movement, Day(booked), Day(counts), lines), Is.EqualTo(isSame));
+        Assert.That(Bookkeeping.IsSameContent(request, PostingKind.Movement, Day(booked), Day(counts), [lines[1], lines[0]]), Is.False);
+    }
+
+    [Test]
+    public async Task A_back_dated_posting_is_told_again_only_to_a_request_with_its_value_date()
+    {
+        await InFastForward("NZD");
+        var (cash, capital) = (await Cash(), await Capital());
+        await OnDay(4);
+        var asked = Asked(Debit(cash, 1m), Credit(capital, 1m)) with { ValueDate = Day(2) };
+        var posted = await Posted(asked);
+
+        Assert.That(await Post(asked), Is.EqualTo(Again(posted)));
+        Assert.That(await Post(asked with { ValueDate = Day(3) }), Is.EqualTo(Used(posted)));
+        Assert.That(await Post(asked with { ValueDate = null }), Is.EqualTo(Used(posted)));
+        Assert.That(await Post(asked with { ValueDate = Day(9) }), Is.EqualTo(Used(posted)), "the reference is looked at before the value date");
+
+        Assert.That(await LinesAgainst(cash), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task A_posting_with_no_value_date_is_told_again_on_a_later_day_to_a_request_with_none_or_with_its_booking_date()
+    {
+        await InFastForward("NZD");
+        var asked = Asked(Debit(await Cash(), 1m), Credit(await Capital(), 1m));
+        var posted = await Posted(asked);
+        await OnDay(2);
+
+        Assert.That(await Post(asked), Is.EqualTo(Again(posted)));
+        Assert.That(await Post(asked with { ValueDate = Day(1) }), Is.EqualTo(Again(posted)));
+        Assert.That(await Post(asked with { ValueDate = Day(2) }), Is.EqualTo(Used(posted)));
+
+        var dated = asked with { Reference = LedgerFixtures.PostingReference(), ValueDate = Day(2) };
+        var second = await Posted(dated);
+        Assert.That(await Post(dated with { ValueDate = null }), Is.EqualTo(Again(second)));
+    }
+
+    [Test]
+    public async Task While_the_date_is_closing_a_repeat_is_still_told_by_its_value_date()
+    {
+        await InFastForward("NZD");
+        var asked = Asked(Debit(await Cash(), 1m), Credit(await Capital(), 1m)) with { ValueDate = Day(1) };
+        var posted = await Posted(asked);
+        await Closing().Start(First, CancellationToken.None);
+
+        Assert.That(await Post(asked), Is.EqualTo(Again(posted)));
+        Assert.That(await Post(asked with { ValueDate = Day(2) }), Is.EqualTo(Used(posted)));
+    }
+
+    [Test]
+    public async Task Of_two_at_once_with_two_value_dates_one_is_posted_and_the_other_is_refused()
+    {
+        await InFastForward("NZD");
+        var one = Asked(Debit(await Cash(), 1m), Credit(await Capital(), 1m)) with { ValueDate = Day(1) };
+        var other = one with { ValueDate = Day(2) };
+        await OnDay(3);
+        using var meeting = new MeetingClock(Clock);
+
+        var outcomes = await MeetingClock.Both(() => Post(one, meeting), () => Post(other, meeting));
+
+        var posted = outcomes.OfType<PostingOutcome.Posted>().Single();
+        Assert.That(outcomes, Is.EquivalentTo(new PostingOutcome[] { posted, Used(posted) }));
+        Assert.That((await Row(one.Reference))!.ValueDate, Is.EqualTo(ReferenceEquals(outcomes[0], posted) ? Day(1) : Day(2)));
     }
 }

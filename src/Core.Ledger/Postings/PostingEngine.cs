@@ -30,8 +30,8 @@ public sealed class PostingEngine(BusinessDateTaking taking, TimeProvider time)
         if (await PostingUnder(asked.Reference, context, cancellationToken) is { } holder)
         {
             // A posting that is a reversal never has the content of a request to post.
-            var isRepeat = holder.ReversesPostingId is null && holder.PostingKind == asked.Kind
-                && Bookkeeping.IsSameContent(asked.Lines, await context.LinesOf(holder.PostingId, cancellationToken));
+            var isRepeat = holder.ReversesPostingId is null && Bookkeeping.IsSameContent(
+                asked, holder.PostingKind, holder.BookingDate, holder.ValueDate, await context.LinesOf(holder.PostingId, cancellationToken));
             return Repeat(holder, isRepeat);
         }
 
