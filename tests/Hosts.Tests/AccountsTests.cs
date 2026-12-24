@@ -5,7 +5,7 @@ using static MyBank.Hosts.Tests.Support.NewCoreHosts;
 
 namespace MyBank.Hosts.Tests;
 
-/// <summary>CL2 R17, and CL7 R22 for its paths: both hosts compose customers and accounts, and bank-api serves them at the operator listener.</summary>
+/// <summary>CL2 R17, and CL7 R22, CL4 R15 and CL5 R23 for their paths: both hosts compose customers and accounts, and bank-api serves them at the operator listener.</summary>
 public sealed class AccountsTests
 {
     private const string BusinessDate = "/operator/core/business-date";
@@ -99,6 +99,8 @@ public sealed class AccountsTests
                 ("POST", Customers), ("GET", $"{Customers}/C100001"), ("POST", Accounts), ("GET", $"{Accounts}/99-0001-0500007-000"),
                 ("POST", "/operator/core/credits"), ("POST", "/operator/core/debits"), ("POST", "/operator/core/transfers"), ("GET", $"{Accounts}/99-0001-0500007-000/lines/0"),
                 ("GET", $"{Accounts}/99-0001-0500007-000/balances/2027-03-01"), ("GET", $"{Accounts}/99-0001-0500007-000/balances/2027-03-01/closed-business-dates/2027-03-01"),
+                ("POST", "/operator/core/holds"), ("POST", "/operator/core/released-holds"), ("GET", $"{Accounts}/99-0001-0500007-000/holds"),
+                ("POST", "/operator/core/account-freezes"), ("POST", "/operator/core/lifted-account-freezes"), ("POST", "/operator/core/account-state-changes"),
             })
             {
                 using var request = new HttpRequestMessage(new HttpMethod(method), path);
