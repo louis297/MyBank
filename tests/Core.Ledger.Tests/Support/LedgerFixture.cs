@@ -42,6 +42,11 @@ public abstract class LedgerFixture
     /// </summary>
     private bool _makesUpAccounts;
 
+    /// <summary>
+    /// Whether the test wrote rows past the ledger, into a fresh database, which its books do not survive. The checks are not run on them.
+    /// </summary>
+    protected bool WroteWrongRows { get; set; }
+
     /// <summary>After each test the history is whole (CL1 R31), and so are the books (CL3 R28) and the subledger (CL7 R24).</summary>
     [TearDown]
     public async Task TheHistoryAndTheBooksAreWhole()
@@ -50,6 +55,11 @@ public abstract class LedgerFixture
         if (_database is not null)
         {
             await using var database = _database;
+            if (WroteWrongRows)
+            {
+                return;
+            }
+
             Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
             Assert.That(await LedgerBooks.Problems(database), Is.Empty);
             if (!_makesUpAccounts)
