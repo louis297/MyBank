@@ -93,4 +93,11 @@ public sealed class AccountBalanceRecord
 
     /// <summary>The line number of the last line that names the account, and 0 when none does.</summary>
     public required long LastLineNumber { get; set; }
+
+    /// <summary>The balance row that the opening of an account writes.</summary>
+    public static AccountBalanceRecord Of(AccountRecord account, AccountBalance balance) =>
+        new() { AccountId = account.AccountId, Currency = account.Currency, KeptBalance = balance.Kept, LastLineNumber = balance.LastLineNumber };
+
+    /// <summary>The balance that the row holds.</summary>
+    public AccountBalance Balance() => AccountBalance.Of(KeptBalance, LastLineNumber);
 }

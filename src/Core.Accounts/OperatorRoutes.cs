@@ -150,6 +150,9 @@ public static class OperatorRoutes
                 openedDate = account.OpenedOn.ToString(),
                 openedBy = account.OpenedBy,
                 openedDateTime = InstantText.Of(account.OpenedAt),
+                balance = AmountBody.Of(account.Balance.Kept),
+                availableBalance = AmountBody.Of(account.Balance.Available),
+                lastLineNumber = account.Balance.LastLineNumber,
             })
             : new OperatorAnswer.Result(new { outcome = "unknownAccount" });
     }

@@ -18,7 +18,10 @@ namespace MyBank.Core.Accounts.Reads;
 public sealed record Account(
     AccountId Id, AccountNumber Number, AccountContent Content, BusinessDate OpenedOn, string OpenedBy, DateTimeOffset OpenedAt, AccountBalance Balance);
 
-/// <summary>The read of an account (CL2 R13). It takes no lock and changes nothing, and is answered whatever the state of the business date.</summary>
+/// <summary>
+/// The read of an account with its balance (CL2 R13, CL7 R18). It takes no lock and waits for none, changes nothing, and is answered
+/// whatever the state of the business date.
+/// </summary>
 public sealed class AccountReading(ModuleContexts<AccountsDbContext> contexts)
 {
     /// <summary>The account, or null when none has the number.</summary>
@@ -28,8 +31,21 @@ public sealed class AccountReading(ModuleContexts<AccountsDbContext> contexts)
     {
         ArgumentNullException.ThrowIfNull(number);
         await using var context = contexts.Create();
-        return await context.Accounts.AsNoTracking().SingleOrDefaultAsync(row => row.AccountNumber == number.Value, cancellationToken) is { } row
-            ? new Account(AccountId.Of(row.AccountId), number, row.Content(), row.OpenedOn, row.OpenedBy, row.OpenedAt, null!)
-            : null;
+
+        // One statement, so that the account and its balance are of one moment.
+        var row = await context.Accounts.AsNoTracking()
+            .Where(account => account.AccountNumber == number.Value)
+            .LeftJoin(context.AccountBalances.AsNoTracking(), account => account.AccountId, balance => balance.AccountId, (account, balance) => new { Account = account, Balance = balance })
+            .SingleOrDefaultAsync(cancellationToken);
+        return row is null
+            ? null
+            : new Account(
+                AccountId.Of(row.Account.AccountId),
+                number,
+                row.Account.Content(),
+                row.Account.OpenedOn,
+                row.Account.OpenedBy,
+                row.Account.OpenedAt,
+                row.Balance?.Balance() ?? throw new InvalidOperationException($"The account {number} has no balance row."));
     }
 }

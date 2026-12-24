@@ -1,5 +1,6 @@
 using MyBank.Core.Accounts.Domain;
 using MyBank.Platform.Operator;
+using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts;
 
@@ -50,4 +51,10 @@ internal static class RouteValues
             return null;
         }
     }
+}
+
+/// <summary>An amount on the wire, with its own sign.</summary>
+internal sealed record AmountBody(string Amount, string Currency)
+{
+    public static AmountBody Of(Money money) => new(money.ToString(), money.Currency.Code);
 }
