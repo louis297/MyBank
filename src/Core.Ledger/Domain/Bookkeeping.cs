@@ -23,13 +23,19 @@ public static class Bookkeeping
     }
 
     /// <summary>The value date of a posting (CL4 R2): the one that was asked for, and the booking date when none was.</summary>
-    public static BusinessDate ValueDate(BusinessDate? asked, BusinessDate bookingDate) => bookingDate;
+    public static BusinessDate ValueDate(BusinessDate? asked, BusinessDate bookingDate) => asked ?? bookingDate;
 
     /// <summary>The reason to refuse a value date (CL4 R3), or null when there is none. There is none when no value date was asked for.</summary>
     /// <param name="asked">The value date as asked, or none.</param>
     /// <param name="businessDate">The business date.</param>
     /// <param name="first">The first business date.</param>
-    public static RefusalReason? ReasonAgainst(BusinessDate? asked, BusinessDate businessDate, BusinessDate first) => null;
+    public static RefusalReason? ReasonAgainst(BusinessDate? asked, BusinessDate businessDate, BusinessDate first) => asked switch
+    {
+        null => null,
+        { } date when date > businessDate => new RefusalReason.ValueDateAfterBusinessDate(businessDate),
+        { } date when date < first => new RefusalReason.ValueDateBeforeFirstBusinessDate(first),
+        _ => null,
+    };
 
     /// <summary>
     /// The first reason to refuse a posting, looked for in the lines alone, then in the value date, and then in the lines against the chart,
@@ -56,7 +62,8 @@ public static class Bookkeeping
 
         return Unbalanced(lines) is { Count: > 0 } currencies
             ? new RefusalReason.Unbalanced(currencies)
-            : lines.Select((line, at) => Against(chart.GetValueOrDefault(line.GlAccount), line, at + 1)).FirstOrDefault(reason => reason is not null);
+            : ReasonAgainst(valueDate, businessDate, first)
+                ?? lines.Select((line, at) => Against(chart.GetValueOrDefault(line.GlAccount), line, at + 1)).FirstOrDefault(reason => reason is not null);
     }
 
     /// <summary>

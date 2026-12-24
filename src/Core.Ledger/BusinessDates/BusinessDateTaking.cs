@@ -44,6 +44,6 @@ public sealed class BusinessDateTaking(BankCalendar calendar, TimeProvider time)
         var isDue = current is not null && calendar.IsDue(current.Date, current.First.CalendarMode, time.GetUtcNow());
         return TakingBusiness.ReasonNotTo(current?.State, isDue) is { } reason
             ? new TakeBusinessDateOutcome.NotTakingBusiness(reason, current?.Date)
-            : new TakeBusinessDateOutcome.Taken(current!.Date, current.Date);
+            : new TakeBusinessDateOutcome.Taken(current!.Date, current.First.BusinessDate);
     }
 }
