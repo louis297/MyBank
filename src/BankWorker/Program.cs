@@ -26,6 +26,7 @@ var channels = new HostComposition(
         builder.Services.AddLedger(builder.Configuration);
         builder.Services.AddLedgerEod(builder.Configuration);
         builder.Services.AddAccounts(builder.Configuration);
+        builder.Services.AddBooksHealthCheck();
         builder.Services.AddChannelsStore(builder.Configuration);
 
         // CH9 R1 to R4: the backend that the configuration names. With a problem in its settings there is none to

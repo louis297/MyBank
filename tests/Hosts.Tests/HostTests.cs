@@ -213,7 +213,7 @@ public sealed class HostTests(string host)
     }
 
     [Test]
-    public async Task When_the_database_goes_away_health_answers_503_with_five_unhealthy_checks_and_alive_200()
+    public async Task When_the_database_goes_away_health_answers_503_with_every_check_unhealthy_and_alive_200()
     {
         var database = await TestRun.FreshDatabase();
         await using var process = Start(Variables(database));
@@ -227,7 +227,7 @@ public sealed class HostTests(string host)
         using var body = JsonDocument.Parse(await health.Content.ReadAsStringAsync());
         Assert.That(
             body.RootElement.GetProperty("checks").EnumerateArray().Select(check => check.GetProperty("status").GetString()),
-            Is.EqualTo(Enumerable.Repeat("unhealthy", 6)));
+            Is.EqualTo(Enumerable.Repeat("unhealthy", 7)));
         Assert.That(alive.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         AssertNoSecrets(process, database);
     }
@@ -248,7 +248,7 @@ public sealed class HostTests(string host)
         Assert.That(health.StatusCode, Is.EqualTo(HttpStatusCode.OK), process.Output);
         using var body = JsonDocument.Parse(await health.Content.ReadAsStringAsync());
         Assert.That(body.RootElement.GetProperty("status").GetString(), Is.EqualTo("degraded"));
-        Assert.That(body.RootElement.GetProperty("checks")[4].GetProperty("status").GetString(), Is.EqualTo("degraded"));
+        Assert.That(body.RootElement.GetProperty("checks")[5].GetProperty("status").GetString(), Is.EqualTo("degraded"));
     }
 
     private HostProcess Start(IReadOnlyDictionary<string, string> variables) =>
