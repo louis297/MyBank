@@ -22,6 +22,7 @@ related:
   - docs/features/cl1-business-date-and-clock.md
   - docs/features/cl3-the-gl-and-the-posting-engine.md
   - docs/features/cl2-customers-and-accounts.md
+  - docs/features/cl7-postings-to-an-account.md
 ---
 
 # Operator routes
@@ -200,3 +201,6 @@ What is left open or is weaker than it looks:
 - **2026-12-24, point 31, as first used by a posting** ([CL3](../features/cl3-the-gl-and-the-posting-engine.md) R25). A GL posting and a GL reversal are harmless to repeat by the posting reference, which does for a posting what a request id does for another event. They take no request id, and there is no record beside the posting. The same reference with other content is a result, `refused` with the reason `referenceUsed`, and not the error `requestIdReused`.
 - **2026-12-24, points 22 and 24** ([CL3](../features/cl3-the-gl-and-the-posting-engine.md) R2). A field of a body may be a list. The frame checks that it is one, and the route reads each item as strictly as the frame reads the body.
 - **2026-12-24, point 31, as first used by the new core with a request id** ([CL2](../features/cl2-customers-and-accounts.md) R7, R12 and R16). Opening a customer and opening an account ask for an event, since the core issues the number. Each has a request id, which is a column of the row that the request made, with no record beside it. A repeat is told `alreadyOpened` in place of `opened`, with the same number. Other content under the request id is the error `requestIdReused`.
+- **2026-12-24, point 23** ([CL7](../features/cl7-postings-to-an-account.md) R21). A refusal of an account posting or of a reversal says which kind its reason is of, in the field `reasonKind`: `business` for a reason of `Core.Accounts`, and `bookkeeping` for a reason of the ledger.
+- **2026-12-24, point 31** ([CL7](../features/cl7-postings-to-an-account.md) R21). A credit, a debit and a transfer of an account, and a reversal, are harmless to repeat by the posting reference, as a GL posting is.
+- **2026-12-24, point 41** ([CL7](../features/cl7-postings-to-an-account.md) R6 and R21). The route of a reversal is in the table of `Core.Accounts`, where its use case is, though a posting is the ledger's. Its path is the one that the ledger's table had.

@@ -18,6 +18,7 @@ related:
   - docs/features/cl1-business-date-and-clock.md
   - docs/features/cl3-the-gl-and-the-posting-engine.md
   - docs/features/cl2-customers-and-accounts.md
+  - docs/features/cl7-postings-to-an-account.md
 ---
 
 # Database and schema management
@@ -219,3 +220,7 @@ What is left open or is weaker than it looks:
 - **2026-12-24, point 17** ([CL2](../features/cl2-customers-and-accounts.md) R1 and R3). The first foreign key from a table of `Core.Accounts` to a table of `Core.Ledger` keeps an account to its GL account. The key that it points to is added by a script of `Core.Ledger`. The first rows that a schema script inserts are the two of `core.NumberSeries`: the code locks them, and they hold no business data.
 - **2026-12-24, points 39 and 41** ([CL2](../features/cl2-customers-and-accounts.md) R12 and R14). The next customer number and the next account number are taken from a count, under an update lock on the row of its series. That lock is "anything else" in the order of point 41: after the business date lock, and after the lock on an account.
 - **2026-12-24, points 25, 28 and 30, and "What is left open"** ([SK2](../features/sk2-schema-applicator-and-test-database.md) R26 and R27). The suggestion of a template database is taken up. The schema applicator provisions and builds one database for each test project's run. It is backed up once, and each test database that is not asked for empty is restored from that backup, in place of being provisioned and applied to by itself. The backup and the restores are made with the administrator's credential of the test server. When a run ends, the backup is deleted with the run's databases; a run that is killed leaves both behind. Points 35 and 36, on the backup and restore of `MyBank`, are as they were.
+- **2026-12-24, point 13** ([CL7](../features/cl7-postings-to-an-account.md) R3). `core.AccountBalance` is the one table of the new core's books that is updated in place. `core_module` is denied `DELETE` on it.
+- **2026-12-24, point 17** ([CL7](../features/cl7-postings-to-an-account.md) R2). A schema script inserts one row for each row that another table holds when it is applied: a balance row of zero for each account that was there before the table was.
+- **2026-12-24, points 39 and 41, as first used for an account** ([CL7](../features/cl7-postings-to-an-account.md) R9). The update lock on an account is taken on its balance row, by one statement for each account, in ascending order of the account ids, after the business date lock. No row of `core.Account` is locked.
+- **2026-12-24, points 24 and 40** ([CL7](../features/cl7-postings-to-an-account.md) R1). `Platform` runs a picture for a read over the tables of more than one project: a module transaction at `SNAPSHOT`, which is run once and always rolled back.

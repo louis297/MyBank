@@ -1,6 +1,6 @@
 ---
 title: "CL7: Postings to an account"
-status: draft
+status: accepted
 language: en
 created: 2026-12-24
 updated: 2026-12-24
@@ -31,7 +31,7 @@ related:
 
 The fourth item of the [CL roadmap](../roadmaps/cl-core-ledger.md) in its order, after CL1, CL3 and CL2. It relies on [ADR 0008](../adr/0008-postings-value-dates-and-balances.md) points 12, 16 to 27, 34 to 37 and 41 to 50 for the line number, a repeat, a reversal, the kept balance, the lock on an account, the other side of a customer's money and the two kinds of refusal; on [ADR 0001](../adr/0001-modules-and-hosts.md) points 18 to 21 for the wall between the ledger and `Core.Accounts` and the transaction that they share; on [ADR 0002](../adr/0002-database-and-schema-management.md) points 39 to 42 for the update lock, the order of locks, a read that is one picture and a use case that is run again; on [ADR 0004](../adr/0004-money-currency-and-rounding.md) for `Money` and an amount's columns; on [ADR 0007](../adr/0007-operator-routes.md) for how an operator route is written; on [CL1](cl1-business-date-and-clock.md) for the business date and the module transaction; on [CL3](cl3-the-gl-and-the-posting-engine.md) for the posting engine, a repeat and the reasons of bookkeeping; and on [CL2](cl2-customers-and-accounts.md) for accounts.
 
-This spec is a `draft`. It is no build contract until the user accepts it.
+The user accepted this spec on 2026-12-24, when CL2 had landed.
 
 ## Summary
 
