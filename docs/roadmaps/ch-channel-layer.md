@@ -40,6 +40,8 @@ related:
 
 # CH: Channel layer
 
+**Closed on 2026-12-24.** Every item has landed, CH1 to CH11, the closing demo (section 3) has been shown, and the next roadmap is the Core ledger (CL).
+
 The second roadmap after bootstrap. It builds the part of the bank that outlasts every core: the outward contract, the channel store, the payments module and the backend port, with Fineract as the first backend behind them. At its end a corporate customer's system can pull the statement feed of its accounts and pay out of them, and nothing it holds will change when MG and CO put the new core behind the same contract.
 
 In section 7, a row marked "Open" is a choice made in the spec the row names, and the suggestion in such a row is only a suggestion.
@@ -371,6 +373,8 @@ A spec is written when the item before it is close to landed. The CH1 spec is wr
 | CH11 Work that holds up other work, and small corrections | [ch11-work-that-holds-up-other-work-and-small-corrections.md](../features/ch11-work-that-holds-up-other-work-and-small-corrections.md), `accepted`. CH did not wait for it | Landed |
 
 States: not started, spec draft, spec accepted, landed.
+
+CH closed on 2026-12-24, when its closing demo had been shown. Version `1.0.0` of the outward contract had not been declared (section 7, row 27).
 
 ## 9. Documents each item will change
 
