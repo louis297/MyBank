@@ -126,30 +126,47 @@ public sealed class SubledgerBooksTests
     public async Task What_the_use_cases_leave_is_whole()
     {
         await using var database = await OfTwoCurrencies();
-        var (transactions, taking) = (LedgerStore.Transactions(database.Core), new BusinessDateTaking(new BankCalendar(FirstBusinessDate.Zone, EodStartTime.Midnight), TimeProvider.System));
-        var (engine, reading, by) = (new PostingEngine(taking, TimeProvider.System), new PostingReading(LedgerStore.Contexts(database.Core)), AskedBy.Of("local"));
-        var postings = new AccountPostings(transactions, taking, engine, reading, NullLogger<AccountPostings>.Instance);
-        var reversing = new PostingReversing(transactions, taking, engine, reading, NullLogger<PostingReversing>.Instance);
+        var (postings, reversing, _, by) = UseCases(database);
         var (cash, savings) = (await database.OpenGlAccount(GlAccountType.Asset, Nzd), await database.OpenGlAccount(GlAccountType.Liability, Nzd, hasSubledger: true));
         await database.OpenAccount(Nzd);
         await database.OpenAccountWith(Money.Of(5m, Usd));
         var (first, second) = (await database.OpenAccountWith(Money.Of(100m, Nzd)), await database.OpenAccount(Nzd, under: savings));
 
-        await Posted(postings.Transfer(LedgerFixtures.PostingReference(), first, second, Money.Of(40m, Nzd), null, by, CancellationToken.None));
-        var credit = await Posted(postings.Credit(LedgerFixtures.PostingReference(), second, Money.Of(100m, Nzd), cash, null, by, CancellationToken.None));
-        await Posted(postings.Debit(LedgerFixtures.PostingReference(), second, Money.Of(140m, Nzd), cash, null, by, CancellationToken.None));
+        await Posted(postings.Transfer(LedgerFixtures.PostingReference(), first, second, Money.Of(40m, Nzd), null, null, by, CancellationToken.None));
+        var credit = await Posted(postings.Credit(LedgerFixtures.PostingReference(), second, Money.Of(100m, Nzd), cash, null, null, by, CancellationToken.None));
+        await Posted(postings.Debit(LedgerFixtures.PostingReference(), second, Money.Of(140m, Nzd), cash, null, null, by, CancellationToken.None));
         await Posted(reversing.Reverse(LedgerFixtures.PostingReference(), credit.PostingId, null, by, CancellationToken.None));
 
         Assert.That((await new AccountReading(AccountsStore.Contexts(database.Core)).Read(second, CancellationToken.None))?.Balance.Kept, Is.EqualTo(Money.Of(-100m, Nzd)));
         Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
         Assert.That(await LedgerBooks.Problems(database), Is.Empty);
+    }
 
-        static async Task<AccountPostingOutcome.Posted> Posted(Task<AccountPostingOutcome> asked)
-        {
-            var outcome = await asked;
-            Assert.That(outcome, Is.InstanceOf<AccountPostingOutcome.Posted>());
-            return (AccountPostingOutcome.Posted)outcome;
-        }
+    /// <summary>CL4 R16: with back-dated postings of every use case, one of which left a balance below zero on a day that has passed.</summary>
+    [Test]
+    public async Task What_back_dated_postings_leave_is_whole()
+    {
+        await using var database = await OfTwoCurrencies();
+        var (postings, reversing, glPostings, by) = UseCases(database);
+        var (first, today) = (BusinessDate.Of(2027, 3, 1), BusinessDate.Of(2027, 3, 4));
+        var (cash, capital) = (await database.OpenGlAccount(GlAccountType.Asset, Nzd), await database.OpenGlAccount(GlAccountType.Equity, Nzd));
+        var (one, other) = (await database.OpenAccount(Nzd), await database.OpenAccount(Nzd));
+        await database.MoveTheBusinessDateOn(3);
+
+        var credit = await Posted(postings.Credit(LedgerFixtures.PostingReference(), one, Money.Of(100m, Nzd), cash, first.AddDays(2), null, by, CancellationToken.None));
+        var debit = await Posted(postings.Debit(LedgerFixtures.PostingReference(), one, Money.Of(30m, Nzd), cash, first, null, by, CancellationToken.None));
+        await Posted(postings.Transfer(LedgerFixtures.PostingReference(), one, other, Money.Of(40m, Nzd), first.AddDays(1), null, by, CancellationToken.None));
+        PostingLine[] lines = [PostingLine.Of(cash, Side.Debit, Money.Of(1m, Nzd)), PostingLine.Of(capital, Side.Credit, Money.Of(1m, Nzd))];
+        var gl = await glPostings.Post(LedgerFixtures.PostingReference(), lines, first, null, by, CancellationToken.None);
+        await database.MoveTheBusinessDateOn(1);
+        var reversal = await Posted(reversing.Reverse(LedgerFixtures.PostingReference(), debit.PostingId, null, by, CancellationToken.None));
+
+        Assert.That((credit.BookingDate, credit.ValueDate), Is.EqualTo((today, first.AddDays(2))));
+        Assert.That((debit.BookingDate, debit.ValueDate), Is.EqualTo((today, first)));
+        Assert.That(gl, Is.InstanceOf<GlPostingOutcome.Answered>().With.Property(nameof(GlPostingOutcome.Answered.Outcome)).InstanceOf<PostingOutcome.Posted>());
+        Assert.That((reversal.BookingDate, reversal.ValueDate), Is.EqualTo((today.AddDays(1), first)));
+        Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
+        Assert.That(await LedgerBooks.Problems(database), Is.Empty);
     }
 
     [Test]
@@ -168,6 +185,24 @@ public sealed class SubledgerBooksTests
 
         Assert.That(await LedgerBooks.Problems(database), Is.Empty);
         Assert.That(await SubledgerBooks.Problems(database), Has.Some.Contains("7001"));
+    }
+
+    private static (AccountPostings Postings, PostingReversing Reversing, GlPostings GlPostings, AskedBy By) UseCases(TestDatabase database)
+    {
+        var (transactions, taking) = (LedgerStore.Transactions(database.Core), new BusinessDateTaking(new BankCalendar(FirstBusinessDate.Zone, EodStartTime.Midnight), TimeProvider.System));
+        var (engine, reading) = (new PostingEngine(taking, TimeProvider.System), new PostingReading(LedgerStore.Contexts(database.Core)));
+        return (
+            new AccountPostings(transactions, taking, engine, reading, NullLogger<AccountPostings>.Instance),
+            new PostingReversing(transactions, taking, engine, reading, NullLogger<PostingReversing>.Instance),
+            new GlPostings(transactions, engine, NullLogger<GlPostings>.Instance),
+            AskedBy.Of("local"));
+    }
+
+    private static async Task<AccountPostingOutcome.Posted> Posted(Task<AccountPostingOutcome> asked)
+    {
+        var outcome = await asked;
+        Assert.That(outcome, Is.InstanceOf<AccountPostingOutcome.Posted>());
+        return (AccountPostingOutcome.Posted)outcome;
     }
 
     private static Task<TestDatabase> OfTwoCurrencies() =>

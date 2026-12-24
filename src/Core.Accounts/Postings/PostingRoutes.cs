@@ -72,7 +72,14 @@ internal static class PostingRoutes
 
     /// <summary>A credit or a debit, as the use case is asked for it.</summary>
     private delegate Task<AccountPostingOutcome> PostToAnAccount(
-        PostingReference reference, AccountNumber account, Money amount, GlAccountNumber otherSide, Narrative? narrative, AskedBy askedBy, CancellationToken cancellationToken);
+        PostingReference reference,
+        AccountNumber account,
+        Money amount,
+        GlAccountNumber otherSide,
+        BusinessDate? valueDate,
+        Narrative? narrative,
+        AskedBy askedBy,
+        CancellationToken cancellationToken);
 
     private static async Task<OperatorAnswer> Post(OperatorRequest request, Func<AccountPostings, PostToAnAccount> useCase, CancellationToken cancellationToken)
     {
@@ -97,7 +104,7 @@ internal static class PostingRoutes
         }
 
         var post = useCase(request.Services.GetRequiredService<AccountPostings>());
-        return Answer(await post(reference!, account!, amount!, otherSide, narrative, AskedBy.Of(request.OperatorName), cancellationToken));
+        return Answer(await post(reference!, account!, amount!, otherSide, null, narrative, AskedBy.Of(request.OperatorName), cancellationToken));
     }
 
     private static async Task<OperatorAnswer> Transfer(OperatorRequest request, CancellationToken cancellationToken)
@@ -123,7 +130,7 @@ internal static class PostingRoutes
         }
 
         return Answer(await request.Services.GetRequiredService<AccountPostings>().Transfer(
-            reference!, from!, to!, amount!, narrative, AskedBy.Of(request.OperatorName), cancellationToken));
+            reference!, from!, to!, amount!, null, narrative, AskedBy.Of(request.OperatorName), cancellationToken));
     }
 
     private static async Task<OperatorAnswer> Reverse(OperatorRequest request, CancellationToken cancellationToken)

@@ -4,15 +4,15 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Tests;
 
-/// <summary>CL7 R10, R12 and R14: the domain code of an account posting, with no database.</summary>
+/// <summary>CL7 R10, R12 and R14, and CL4 R9: the domain code of an account posting, with no database.</summary>
 public sealed class AccountPostingRulesTests
 {
     private static readonly Currency Nzd = Currency.FromCode("NZD");
     private static readonly Currency Usd = Currency.FromCode("USD");
     private static readonly GlAccountNumber Cash = GlAccountNumber.Of("1010-NZD");
 
-    private static readonly PostingAccount First = new(AccountId.Of(1), AccountNumber.Of("99-0001-0500007-000"), Nzd, GlAccountNumber.Of("2010-NZD"));
-    private static readonly PostingAccount Second = new(AccountId.Of(2), AccountNumber.Of("99-0001-0500015-000"), Nzd, GlAccountNumber.Of("2020-NZD"));
+    private static readonly PostingAccount First = new(AccountId.Of(1), AccountNumber.Of("99-0001-0500007-000"), Nzd, GlAccountNumber.Of("2010-NZD"), BusinessDate.Of(2027, 3, 2));
+    private static readonly PostingAccount Second = new(AccountId.Of(2), AccountNumber.Of("99-0001-0500015-000"), Nzd, GlAccountNumber.Of("2020-NZD"), BusinessDate.Of(2027, 3, 4));
 
     private static Money NzdOf(decimal amount) => Money.Of(amount, Nzd);
 
@@ -146,11 +146,51 @@ public sealed class AccountPostingRulesTests
         Assert.That(AccountPosting.Debit(First.Number, NzdOf(100m), Cash).ReasonToRefuse(Found((First, Balance(100m)))), Is.Null);
     }
 
+    [Test]
+    public void A_value_date_before_the_opening_date_is_a_reason_after_the_currency_and_before_the_money()
+    {
+        var both = AccountPosting.Transfer(First.Number, Second.Number, NzdOf(200m)) with { ValueDate = BusinessDate.Of(2027, 3, 1) };
+        var toItself = AccountPosting.Transfer(First.Number, First.Number, NzdOf(200m)) with { ValueDate = both.ValueDate };
+        var found = Found((First, Balance(100m)), (Second, Balance(0m)));
+
+        Assert.That(both.ReasonToRefuse(Found((First, Balance(100m)))), Is.EqualTo(new AccountPostingRefusal.UnknownAccount(Second.Number)));
+        Assert.That(toItself.ReasonToRefuse(found), Is.EqualTo(new AccountPostingRefusal.SameAccount()));
+        Assert.That(
+            both.ReasonToRefuse(Found((First with { Currency = Usd }, AccountBalance.OfANewAccount(Usd)), (Second, Balance(0m)))),
+            Is.EqualTo(new AccountPostingRefusal.WrongCurrency(First.Number, Usd)));
+        Assert.That(
+            both.ReasonToRefuse(Found((First, Balance(100m)), (Second with { Currency = Usd }, AccountBalance.OfANewAccount(Usd)))),
+            Is.EqualTo(new AccountPostingRefusal.WrongCurrency(Second.Number, Usd)));
+        Assert.That(both.ReasonToRefuse(found), Is.EqualTo(new AccountPostingRefusal.ValueDateBeforeOpening(First.Number, First.OpenedOn)));
+        Assert.That(
+            (both with { ValueDate = First.OpenedOn }).ReasonToRefuse(found),
+            Is.EqualTo(new AccountPostingRefusal.ValueDateBeforeOpening(Second.Number, Second.OpenedOn)));
+        Assert.That(
+            (both with { ValueDate = Second.OpenedOn }).ReasonToRefuse(found),
+            Is.EqualTo(new AccountPostingRefusal.InsufficientFunds(NzdOf(100m))),
+            "a value date that is the opening date is taken");
+        Assert.That((both with { ValueDate = null }).ReasonToRefuse(found), Is.EqualTo(new AccountPostingRefusal.InsufficientFunds(NzdOf(100m))));
+    }
+
+    [Test]
+    public void A_credit_that_counts_from_the_opening_date_or_from_the_business_date_is_not_refused()
+    {
+        var credit = AccountPosting.Credit(First.Number, NzdOf(1m), Cash);
+        var found = Found((First, Balance(0m)));
+
+        Assert.That((credit with { ValueDate = First.OpenedOn }).ReasonToRefuse(found), Is.Null);
+        Assert.That(credit.ReasonToRefuse(found), Is.Null);
+        Assert.That(
+            (credit with { ValueDate = First.OpenedOn.AddDays(-1) }).ReasonToRefuse(found),
+            Is.EqualTo(new AccountPostingRefusal.ValueDateBeforeOpening(First.Number, First.OpenedOn)));
+    }
+
     private static IEnumerable<TestCaseData> Words()
     {
         yield return new TestCaseData(new AccountPostingRefusal.UnknownAccount(First.Number), "unknownAccount");
         yield return new TestCaseData(new AccountPostingRefusal.SameAccount(), "sameAccount");
         yield return new TestCaseData(new AccountPostingRefusal.WrongCurrency(First.Number, Nzd), "wrongCurrency");
+        yield return new TestCaseData(new AccountPostingRefusal.ValueDateBeforeOpening(First.Number, First.OpenedOn), "valueDateBeforeOpening");
         yield return new TestCaseData(new AccountPostingRefusal.InsufficientFunds(NzdOf(1m)), "insufficientFunds");
     }
 

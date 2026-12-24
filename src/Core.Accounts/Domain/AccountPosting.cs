@@ -4,7 +4,7 @@ using MyBank.Primitives;
 namespace MyBank.Core.Accounts.Domain;
 
 /// <summary>
-/// An account posting that is asked for (CL7 R11): money that leaves one side and goes to the other. A side is an account, or the one GL
+/// An account posting that is asked for (CL7 R11, CL4 R8): money that leaves one side and goes to the other. A side is an account, or the one GL
 /// account that the caller names, the other side of a credit or a debit.
 /// </summary>
 public sealed record AccountPosting
@@ -29,6 +29,9 @@ public sealed record AccountPosting
     public GlAccountNumber? OtherSide { get; }
 
     public Money Amount { get; }
+
+    /// <summary>The value date as asked, one for every account that it names, or none: then it counts from the business date.</summary>
+    public BusinessDate? ValueDate { get; init; }
 
     /// <summary>The accounts that it names, in the order in which they are looked at (R14).</summary>
     public IReadOnlyList<AccountNumber> Accounts => [.. new[] { From, To }.OfType<AccountNumber>()];

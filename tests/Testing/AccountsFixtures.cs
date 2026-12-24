@@ -90,7 +90,7 @@ public static class AccountsFixtures
             NullLogger<AccountPostings>.Instance);
         var number = await database.OpenAccount(money.Currency, customer, under, clock);
         var otherSide = from ?? await database.OpenGlAccount(GlAccountType.Asset, money.Currency, clock: clock);
-        var outcome = await postings.Credit(LedgerFixtures.PostingReference(), number, money, otherSide, narrative: null, Fixture, CancellationToken.None);
+        var outcome = await postings.Credit(LedgerFixtures.PostingReference(), number, money, otherSide, valueDate: null, narrative: null, Fixture, CancellationToken.None);
         return outcome is AccountPostingOutcome.Posted ? number : throw new InvalidOperationException($"The account {number} was not credited: {outcome}.");
     }
 }

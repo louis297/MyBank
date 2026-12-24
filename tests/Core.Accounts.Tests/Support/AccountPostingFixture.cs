@@ -52,21 +52,39 @@ public abstract class AccountPostingFixture : AccountsFixture
 
     /// <summary>Credits an account, as <c>local</c>, under a new reference unless one is given.</summary>
     protected Task<AccountPostingOutcome> Credit(
-        AccountNumber account, Money amount, GlAccountNumber from, PostingReference? reference = null, string? narrative = null, TimeSpan? lockTimeout = null) =>
+        AccountNumber account,
+        Money amount,
+        GlAccountNumber from,
+        PostingReference? reference = null,
+        string? narrative = null,
+        TimeSpan? lockTimeout = null,
+        BusinessDate? valueDate = null) =>
         AccountPostings(lockTimeout).Credit(
-            reference ?? NewReference(), account, amount, from, narrative is null ? null : Narrative.Of(narrative), AskedBy.Of("local"), CancellationToken.None);
+            reference ?? NewReference(), account, amount, from, valueDate, narrative is null ? null : Narrative.Of(narrative), AskedBy.Of("local"), CancellationToken.None);
 
     /// <summary>Debits an account, as <c>local</c>, under a new reference unless one is given.</summary>
     protected Task<AccountPostingOutcome> Debit(
-        AccountNumber account, Money amount, GlAccountNumber to, PostingReference? reference = null, string? narrative = null, TimeSpan? lockTimeout = null) =>
+        AccountNumber account,
+        Money amount,
+        GlAccountNumber to,
+        PostingReference? reference = null,
+        string? narrative = null,
+        TimeSpan? lockTimeout = null,
+        BusinessDate? valueDate = null) =>
         AccountPostings(lockTimeout).Debit(
-            reference ?? NewReference(), account, amount, to, narrative is null ? null : Narrative.Of(narrative), AskedBy.Of("local"), CancellationToken.None);
+            reference ?? NewReference(), account, amount, to, valueDate, narrative is null ? null : Narrative.Of(narrative), AskedBy.Of("local"), CancellationToken.None);
 
     /// <summary>Moves money between two accounts, as <c>local</c>, under a new reference unless one is given.</summary>
     protected Task<AccountPostingOutcome> Transfer(
-        AccountNumber from, AccountNumber to, Money amount, PostingReference? reference = null, string? narrative = null, TimeSpan? lockTimeout = null) =>
+        AccountNumber from,
+        AccountNumber to,
+        Money amount,
+        PostingReference? reference = null,
+        string? narrative = null,
+        TimeSpan? lockTimeout = null,
+        BusinessDate? valueDate = null) =>
         AccountPostings(lockTimeout).Transfer(
-            reference ?? NewReference(), from, to, amount, narrative is null ? null : Narrative.Of(narrative), AskedBy.Of("local"), CancellationToken.None);
+            reference ?? NewReference(), from, to, amount, valueDate, narrative is null ? null : Narrative.Of(narrative), AskedBy.Of("local"), CancellationToken.None);
 
     protected ListLogger<PostingReversing> ReversingLog { get; } = new();
 

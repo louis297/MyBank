@@ -111,7 +111,7 @@ public sealed class CreditTests : AccountPostingFixture
 
         Assert.That(PostingLog.Entries.Select(entry => (entry.Level, entry.Message)), Is.EqualTo(new[]
         {
-            (LogLevel.Information, $"Posted {posting.Id}, {reference}: a credit on {account}, booked on 2030-01-01, which local asked for."),
+            (LogLevel.Information, $"Posted {posting.Id}, {reference}: a credit on {account}, booked on 2030-01-01 with the value date 2030-01-01, which local asked for."),
         }));
     }
 
@@ -226,17 +226,19 @@ public sealed class CreditTests : AccountPostingFixture
         Assert.That((await ReadAccount(account))?.Balance, Is.EqualTo(Holds(NzdOf(101m), 2)));
     }
 
-    /// <summary>What an account posting works out itself is not for a caller to give.</summary>
+    /// <summary>What an account posting works out itself is not for a caller to give. The one date that it is given is the value date (CL4 R8).</summary>
     [Test]
-    public void No_use_case_that_posts_to_an_account_is_given_a_date_a_kind_an_account_id_or_a_line_number()
+    public void No_use_case_that_posts_to_an_account_is_given_a_booking_date_a_kind_an_account_id_or_a_line_number()
     {
-        var given = typeof(AccountPostings).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
-            .SelectMany(method => method.GetParameters())
-            .Select(parameter => Nullable.GetUnderlyingType(parameter.ParameterType) ?? parameter.ParameterType)
-            .ToList();
+        var useCases = typeof(AccountPostings).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+        var given = useCases.SelectMany(method => method.GetParameters()).ToList();
+        var types = given.ConvertAll(parameter => Nullable.GetUnderlyingType(parameter.ParameterType) ?? parameter.ParameterType);
 
-        Assert.That(given, Does.Contain(typeof(AccountNumber)));
-        Assert.That(given, Has.None.AnyOf(
-            typeof(BusinessDate), typeof(DateOnly), typeof(DateTime), typeof(DateTimeOffset), typeof(PostingKind), typeof(AccountId), typeof(LineNumber), typeof(PostingLine)));
+        Assert.That(types, Does.Contain(typeof(AccountNumber)));
+        Assert.That(types, Has.None.AnyOf(
+            typeof(DateOnly), typeof(DateTime), typeof(DateTimeOffset), typeof(PostingKind), typeof(AccountId), typeof(LineNumber), typeof(PostingLine)));
+        Assert.That(
+            given.Where(parameter => parameter.ParameterType == typeof(BusinessDate)).Select(parameter => (parameter.Member.Name, parameter.Name)),
+            Is.EquivalentTo(useCases.Select(method => (method.Name, "valueDate"))));
     }
 }

@@ -31,7 +31,7 @@ public sealed class TransferTests : AccountPostingFixture
         Assert.That((await BalanceOf(deposits), await BalanceOf(cash)), Is.EqualTo((NzdOf(100m), NzdOf(100m))));
         Assert.That(PostingLog.Entries.Select(entry => (entry.Level, entry.Message)), Is.EqualTo(new[]
         {
-            (LogLevel.Information, $"Posted {posting.Id}, {posting.Reference}: a transfer on {first} and {second}, booked on 2030-01-01, which local asked for."),
+            (LogLevel.Information, $"Posted {posting.Id}, {posting.Reference}: a transfer on {first} and {second}, booked on 2030-01-01 with the value date 2030-01-01, which local asked for."),
         }));
     }
 
@@ -79,8 +79,8 @@ public sealed class TransferTests : AccountPostingFixture
         Task<AccountPostingOutcome> there, back;
         await using (var held = await HeldBalance.AsAPosting(Database, first))
         {
-            there = postings.Transfer(NewReference(), first, second, NzdOf(10m), null, AskedBy.Of("local"), CancellationToken.None);
-            back = postings.Transfer(NewReference(), second, first, NzdOf(25m), null, AskedBy.Of("local"), CancellationToken.None);
+            there = postings.Transfer(NewReference(), first, second, NzdOf(10m), null, null, AskedBy.Of("local"), CancellationToken.None);
+            back = postings.Transfer(NewReference(), second, first, NzdOf(25m), null, null, AskedBy.Of("local"), CancellationToken.None);
             await held.UntilWaiting(2, there, back);
 
             Assert.That(await HeldBalance.IsHeld(Database, second), Is.False, "neither has the lock on the second account");
