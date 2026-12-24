@@ -61,11 +61,11 @@ public sealed record AccountBalance
     public AccountBalance WithFreeze(AccountFreezeInPlace freeze)
     {
         ArgumentNullException.ThrowIfNull(freeze);
-        throw new NotImplementedException();
+        return this with { Freeze = freeze };
     }
 
     /// <summary>With its account freeze lifted (CL5 R15).</summary>
-    public AccountBalance WithoutFreeze() => throw new NotImplementedException();
+    public AccountBalance WithoutFreeze() => this with { Freeze = null };
 
     /// <summary>The balance on a value date (CL4 R12): the credits less the debits of the lines that count by then. It may be below zero.</summary>
     public static Money OnAValueDate(AccountSums sums)

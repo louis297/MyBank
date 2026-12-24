@@ -36,6 +36,11 @@ public sealed record HoldAsked
             return new RestraintRefusal.WrongCurrency(Account, found.Account.Currency);
         }
 
+        if (found.Balance.Freeze is { } freeze)
+        {
+            return new RestraintRefusal.AccountFrozen(Account, freeze.Id, freeze.Blocks);
+        }
+
         return found.Balance.Covers(Money) ? null : new RestraintRefusal.InsufficientFunds(found.Balance.Available);
     }
 }

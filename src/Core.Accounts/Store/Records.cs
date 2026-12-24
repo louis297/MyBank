@@ -218,6 +218,9 @@ public sealed class AccountFreezeRecord
 
     /// <summary>The request id of its placing.</summary>
     public required string RequestId { get; set; }
+
+    /// <summary>What was asked for when it was placed.</summary>
+    public AccountFreezeContent Content() => new(Ledger.Domain.AccountId.Of(AccountId), Blocks, StatedReason.Of(Reason));
 }
 
 /// <summary>One row of <c>core.AccountFreezeLift</c> (CL5 R13): the lifting of an account freeze, once. A freeze with none is in place.</summary>

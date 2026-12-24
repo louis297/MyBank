@@ -1,5 +1,7 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Accounts.Store;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Platform;
@@ -33,9 +35,63 @@ public abstract record LiftAccountFreezeOutcome
 public sealed class AccountFreezeLifting(ModuleTransactions transactions, BusinessDateTaking taking, TimeProvider time, ILogger<AccountFreezeLifting> logger)
 {
     /// <summary>Lifts an account freeze.</summary>
-    public Task<LiftAccountFreezeOutcome> Lift(AccountFreezeId freeze, StatedReason reason, AskedBy askedBy, CancellationToken cancellationToken)
+    public async Task<LiftAccountFreezeOutcome> Lift(AccountFreezeId freeze, StatedReason reason, AskedBy askedBy, CancellationToken cancellationToken)
     {
-        _ = (transactions, taking, time, logger);
-        throw new NotImplementedException();
+        ArgumentNullException.ThrowIfNull(freeze);
+        ArgumentNullException.ThrowIfNull(reason);
+        ArgumentNullException.ThrowIfNull(askedBy);
+        var run = await transactions.RecordOnce((transaction, token) => Record(transaction, freeze, reason, askedBy, token), cancellationToken);
+        if (run is not UseCaseOutcome<(LiftAccountFreezeOutcome Outcome, string? Account)>.Done { Value: var (outcome, account) })
+        {
+            return new LiftAccountFreezeOutcome.TryAgainLater();
+        }
+
+        switch (outcome)
+        {
+            case LiftAccountFreezeOutcome.Lifted:
+                logger.LogInformation("Lifted the account freeze {AccountFreezeId} on the account {AccountNumber}, which {AskedBy} asked for.", freeze.Value, account, askedBy.Name);
+                break;
+            case LiftAccountFreezeOutcome.UnknownAccountFreeze:
+                logger.LogInformation("Refused to lift the account freeze {AccountFreezeId}: {Reason}.", freeze.Value, "unknownAccountFreeze");
+                break;
+        }
+
+        return outcome;
+    }
+
+    /// <summary>What it gives, with the number of the account of the freeze when it was lifted now.</summary>
+    private async Task<(LiftAccountFreezeOutcome Outcome, string? Account)> Record(
+        ModuleTransaction transaction, AccountFreezeId id, StatedReason reason, AskedBy askedBy, CancellationToken cancellationToken)
+    {
+        var took = await taking.Take(transaction, cancellationToken);
+        await using var context = transaction.AccountsContext();
+
+        // The account freeze is read before the lock, to learn its account. It never changes.
+        if (await context.AccountFreezes.AsNoTracking().SingleOrDefaultAsync(row => row.AccountFreezeId == id.Value, cancellationToken) is not { } freeze)
+        {
+            return (new LiftAccountFreezeOutcome.UnknownAccountFreeze(), null);
+        }
+
+        var account = await LockedAccount.Take(context, AccountId.Of(freeze.AccountId), cancellationToken);
+        if (await context.AccountFreezeLifts.AnyAsync(row => row.AccountFreezeId == id.Value, cancellationToken))
+        {
+            return (new LiftAccountFreezeOutcome.AlreadyLifted(), null);
+        }
+
+        if (took is not TakeBusinessDateOutcome.Taken { Date: var businessDate })
+        {
+            return (new LiftAccountFreezeOutcome.TryAgainLater(), null);
+        }
+
+        context.AccountFreezeLifts.Add(new AccountFreezeLiftRecord
+        {
+            AccountFreezeId = id.Value,
+            Reason = reason.Value,
+            LiftedOn = businessDate,
+            LiftedBy = askedBy.Name,
+            LiftedAt = time.GetUtcNow(),
+        });
+        await account.Becomes(account.Found.Balance.WithoutFreeze(), cancellationToken);
+        return (new LiftAccountFreezeOutcome.Lifted(), account.Found.Account.Number.Value);
     }
 }
