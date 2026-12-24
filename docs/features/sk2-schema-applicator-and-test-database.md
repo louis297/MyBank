@@ -3,7 +3,7 @@ title: "SK2: Schema applicator and the test database"
 status: accepted
 language: en
 created: 2026-12-18
-updated: 2026-12-22
+updated: 2026-12-24
 related:
   - docs/README.md
   - docs/glossary.md
@@ -133,7 +133,7 @@ Words used below.
 |---|---|---|---|
 | R28 | `tests/test-server/start.sh` gives a developer's machine a test server that stays up between runs. It makes the container `mybank-test-sqlserver` if there is none: the image of R24, an administrator's password made at random when the container is made, `MSSQL_MEMORY_LIMIT_MB` set to `4096`, the port published on `127.0.0.1` only, at `14330` or at the value of `MYBANK_TEST_SQLSERVER_PORT`, and a restart policy that brings it back after a reboot. If the container exists, the script starts it when it is stopped and changes nothing else. It writes the server's connection string, and nothing else, to standard output: the value for `MYBANK_TEST_SQLSERVER`. `tests/test-server/remove.sh` removes the container and every database in it. | ADR 0002 point 26; SK roadmap, section 7 row 11 | By hand; CI's runs (R30) |
 | R29 | When `MYBANK_TEST_SQLSERVER_TMPFS` is `1` as the container is made, `start.sh` builds and runs an image of its own in place of the pinned one: the pinned image with a small library, `tests/test-server/tmpfs/nodirect.c`, loaded before every other, that takes the `O_DIRECT` flag off each call that opens a file and changes nothing else. All of the server's files are then on a tmpfs of at most 8 GB. The library is written in this repository. Microsoft does not support this. It holds test data only, and it is never used in CI or for a database that is kept. | ADR 0002 point 26; SK roadmap, section 7 row 11 | By hand |
-| R30 | In CI the job `build-and-test` starts one test server before it runs the tests, by running `start.sh`, and puts what the script writes into `MYBANK_TEST_SQLSERVER` for the steps that follow, masked in the job's log. It never sets `MYBANK_TEST_SQLSERVER_TMPFS`. This adds a step to SK1 R11 and changes nothing else in it. | ADR 0002 point 26; SK roadmap, section 5 | The workflow's own runs |
+| R30 | In CI the job of each group of tests (SK1 R11) starts one test server before it runs them, by running `start.sh`, and puts what the script writes into `MYBANK_TEST_SQLSERVER` for the steps that follow, masked in the job's log. It never sets `MYBANK_TEST_SQLSERVER_TMPFS`. This adds a step to SK1 R11 and changes nothing else in it. | ADR 0002 point 26; SK roadmap, section 5 | The workflow's own runs |
 
 ### Script tests
 

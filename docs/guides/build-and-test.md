@@ -33,7 +33,7 @@ They start `bank-api` and `bank-worker` as processes, on a test database, with a
 
 Each end-of-day statement in the tests is held to the schema that ISO 20022 publishes for `camt.053.001.08`. The file is in [`tests/Testing/Iso20022/`](../../tests/Testing/Iso20022), unchanged. Only the tests read it: the bank writes its document by hand.
 
-CI runs `dotnet test` on every pull request and every push to `master` (`.github/workflows/ci.yml`, job `build-and-test`), against one test server that `tests/test-server/start.sh` starts for the run, and then `dotnet test` in `legacy/` for the legacy tooling. Changes reach `master` only through a pull request whose `build-and-test` run has passed.
+CI runs every test, and the legacy tooling's, on every pull request and every push to `master` (`.github/workflows/ci.yml`). The tests are split into four groups, `contract`, `hosts`, `payments` and `rest`, which run at the same time, each on a runner and a test server of its own. [`tests/run-group.sh`](../../tests/run-group.sh) holds the groups, and runs one of them locally too: `tests/run-group.sh contract`. A new test project is in `rest` until it is named in another group. The job `build-and-test` passes when all four have passed. Changes reach `master` only through a pull request whose `build-and-test` run has passed.
 
 ## The legacy-bank checks
 

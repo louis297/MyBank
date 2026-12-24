@@ -3,7 +3,7 @@ title: "LG1: Fineract running locally"
 status: accepted
 language: en
 created: 2026-12-19
-updated: 2026-12-22
+updated: 2026-12-24
 related:
   - docs/README.md
   - docs/glossary.md
@@ -95,7 +95,7 @@ Words used below.
 | R2 | `legacy/` has shared build files of its own. `legacy/Directory.Build.props` sets what SK1 R4 sets, written again: the target framework `net10.0`, nullable reference types on, implicit usings on, warnings treated as errors. `legacy/Directory.Packages.props` keeps the package versions of the tooling (central package management). MSBuild takes the nearest file of each name, so the root's two files do not reach a project under `legacy/`, and neither file under `legacy/` imports or names a file outside it. The SDK is the one the root `global.json` pins: that is the only file outside `legacy/` that the tooling's build reads. | ADR 0001 points 47 and 48 | The build; the architecture test (SK1 R6 and R9) |
 | R3 | `Tooling` is `legacy/src/Tooling/MyBank.Legacy.Tooling.csproj`, a console program. It references no project and declares no package: the base class library has the HTTP client, the JSON reader and the process start it needs. `Tooling.Tests` references `Tooling` and uses the four test packages of SK1, at the versions of `legacy/Directory.Packages.props`. Later items add to `Tooling`, or add a project beside it when the item's spec says so. | ADR 0001 points 45, 47 and 48 | Review |
 | R4 | **Tests.** The tooling is tested in three layers. (1) Logic alone. (2) The client and the commands, against canned responses and a stand-in for Docker: no test of these two layers starts a container, opens a connection to another machine, or needs Fineract. (3) **Live checks**: tests that run against a real Fineract. They run only when the environment variable `MYBANK_LEGACY_TEST_FINERACT` holds the address Fineract listens at, such as `http://127.0.0.1:14480`. Without it each is skipped, and the test run says that it was skipped and why. A live check takes the password of the API user from the password store. A live check of LG1 writes nothing to Fineract. The live checks of [LG6](lg6-verifying-fineracts-behaviour.md), its behaviour checks, write: they run only when a second variable, `MYBANK_LEGACY_TEST_FINERACT_WRITES`, holds `yes` as well, and without it each is skipped with a reason that names it (LG6 R2). All three layers are in `Tooling.Tests`. | LG roadmap, principle 7 and section 7 row 5 | Tests; review |
-| R5 | **CI.** The job `build-and-test` gets one more step, after the one that runs the bank's tests: `dotnet test`, run in `legacy/`. The step sets no `MYBANK_LEGACY_TEST_FINERACT` and starts no Fineract, so it runs the first two layers and skips the third. It fails when the build warns or a test fails. This adds a step to SK1 R11 and changes nothing else in it. `dotnet test` at the root still builds and tests the bank alone (SK1 R1). | LG roadmap, section 7 row 5 | The workflow's own runs |
+| R5 | **CI.** After the bank's tests of its group, the group `rest` (SK1 R11) runs `dotnet test` in `legacy/`. It sets no `MYBANK_LEGACY_TEST_FINERACT` and starts no Fineract, so it runs the first two layers and skips the third. It fails when the build warns or a test fails. `dotnet test` at the root still builds and tests the bank alone (SK1 R1). | LG roadmap, section 7 row 5 | The workflow's own runs |
 
 ### The compose file
 

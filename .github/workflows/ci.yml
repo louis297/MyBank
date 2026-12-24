@@ -10,9 +10,14 @@ permissions:
   contents: read
 
 jobs:
-  build-and-test:
-    name: build-and-test
+  # Every test, in groups that run at the same time, each on a runner and a test server of its own.
+  tests:
+    name: tests (${{ matrix.group }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [contract, hosts, payments, rest]
     steps:
       - name: Check out the commit
         uses: actions/checkout@v7
@@ -22,7 +27,7 @@ jobs:
         with:
           global-json-file: global.json
 
-      # One test server for the whole run, shared by every test project (SK2 R30). Never on tmpfs.
+      # One test server for the group, shared by its test projects (SK2 R30). Never on tmpfs.
       - name: Start the test server
         run: |
           connection_string="$(tests/test-server/start.sh)"
@@ -32,11 +37,17 @@ jobs:
           echo "::add-mask::$connection_string"
           echo "MYBANK_TEST_SQLSERVER=$connection_string" >> "$GITHUB_ENV"
 
-      # Warnings are errors (Directory.Build.props), so a build that warns fails here.
-      - name: Build and run every test
-        run: dotnet test
+      # Warnings are errors (Directory.Build.props), so a build that warns fails here. The group `rest` also builds and
+      # tests the legacy tooling's own solution (LG1 R5). No Fineract is started, so its live checks are skipped.
+      - name: Build, and run the group's tests
+        run: tests/run-group.sh ${{ matrix.group }}
 
-      # The legacy tooling's own solution (LG1 R5). No Fineract is started, so its live checks are skipped.
-      - name: Build and run the legacy tooling's tests
-        working-directory: legacy
-        run: dotnet test
+  # The one check that the ruleset on master requires (SK1 R12). It always runs: a skipped job would count as passed.
+  build-and-test:
+    name: build-and-test
+    needs: tests
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every group passed
+        run: test "${{ needs.tests.result }}" = success
