@@ -80,7 +80,8 @@ The terms every document, commit and identifier in this repository uses. One row
 | Module transaction | One connection to the database and one transaction on it, which `Platform` opens for a use case of a module, and in which each project of that module makes its `DbContext`. It is how one transaction spans the core projects. | A transaction across two modules: it has one module login and reaches one module schema. Not a distributed transaction. |
 | Reset | Dropping the bank's database on the local machine and building it again from the schema scripts. | A rollback. The database on the VPS is never reset. |
 | Test server | The SQL Server that one run of a test project uses, holding nothing but test databases: the one named by `MYBANK_TEST_SQLSERVER`, or a container the run starts for itself. | The SQL Server of the local run, which the AppHost starts. Not the instance on the VPS. |
-| Test database | A database on a test server, made for one test project's run or for one test, provisioned and built by the schema applicator, and dropped afterwards. Its name begins with `MyBankTest_`. | `MyBank`. It is never cleaned and used again. |
+| Test database | A database on a test server, made for one test project's run or for one test, and dropped afterwards. It is a copy of the run's template database, unless a test asks for an empty one, which is only provisioned. Its name begins with `MyBankTest_`. | `MyBank`. It is never cleaned and used again. |
+| Template database | The database that the schema applicator provisions and builds once for a run of a test project. It is backed up and dropped, and the run's test databases are restored from the backup. | A test database: no test ever connects to it. Not SQL Server's own `model` database. |
 
 ## Customers and accounts
 
