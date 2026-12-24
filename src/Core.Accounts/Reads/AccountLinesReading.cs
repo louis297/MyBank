@@ -1,4 +1,6 @@
+using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Accounts.Store;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Postings;
 using MyBank.Platform;
@@ -15,13 +17,37 @@ namespace MyBank.Core.Accounts.Reads;
 /// </param>
 public sealed record AccountWithLines(AccountNumber Number, Currency Currency, AccountBalance Balance, IReadOnlyList<AccountLine> Lines);
 
-/// <summary>The read of the lines of an account (CL7 R19).</summary>
+/// <summary>
+/// The read of the lines of an account with its balance (CL7 R19). It reads in one picture, so that the balance is what the lines leave. It
+/// takes no lock and waits for none, changes nothing, and is answered whatever the state of the business date.
+/// </summary>
 public sealed class AccountLinesReading(ModuleTransactions transactions, AccountLines lines)
 {
-    /// <summary>The lines of the account after a line number, or null when no account has the number.</summary>
-    public Task<AccountWithLines?> Read(AccountNumber number, long after, CancellationToken cancellationToken)
+    /// <summary>How many lines are given at most.</summary>
+    private const int AtMost = 100;
+
+    /// <summary>The account with its lines after a line number, or null when none has the number.</summary>
+    /// <param name="number">An account number that the account number rule has read.</param>
+    /// <param name="after">The line number to read after, 0 or above.</param>
+    /// <param name="cancellationToken">Ends the read.</param>
+    public async Task<AccountWithLines?> Read(AccountNumber number, long after, CancellationToken cancellationToken)
     {
-        _ = (transactions, lines);
-        return Task.FromResult<AccountWithLines?>(new AccountWithLines(number, Currency.FromCode("KWD"), AccountBalance.OfANewAccount(Currency.FromCode("KWD")), []));
+        ArgumentNullException.ThrowIfNull(number);
+        ArgumentOutOfRangeException.ThrowIfNegative(after);
+        return await transactions.Picture(
+            async (transaction, token) =>
+            {
+                await using var context = transaction.AccountsContext();
+                if (await context.Accounts.AsNoTracking().SingleOrDefaultAsync(row => row.AccountNumber == number.Value, token) is not { } account)
+                {
+                    return null;
+                }
+
+                var balance = await context.AccountBalances.AsNoTracking().SingleOrDefaultAsync(row => row.AccountId == account.AccountId, token)
+                    ?? throw new InvalidOperationException($"The account {number} has no balance row.");
+                return new AccountWithLines(
+                    number, account.Content().Currency, balance.Balance(), await lines.Read(transaction, AccountId.Of(account.AccountId), after, AtMost, token));
+            },
+            cancellationToken);
     }
 }

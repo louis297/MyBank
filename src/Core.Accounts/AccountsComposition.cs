@@ -17,13 +17,14 @@ public static class AccountsComposition
 {
     /// <summary>
     /// Adds the store of Core.Accounts, over the module connection string of the new core; the account number rule of the new core; and
-    /// the reads of a customer and of an account. The host has checked its settings.
+    /// the reads of a customer, of an account, and of the lines of an account. The host has checked its settings.
     /// </summary>
     public static IServiceCollection AddAccounts(this IServiceCollection services, IConfiguration configuration) => services
         .AddSingleton(_ => AccountsStore.Contexts(configuration.GetConnectionString(LedgerStore.ConnectionStringName) ?? string.Empty))
         .AddSingleton<IAccountNumberRule>(NewZealandAccountNumberRule.OfTheNewCore)
         .AddSingleton<CustomerReading>()
-        .AddSingleton<AccountReading>();
+        .AddSingleton<AccountReading>()
+        .AddSingleton<AccountLinesReading>();
 
     /// <summary>
     /// Adds what an operator asks of Core.Accounts and no other work does (R7 and R12; CL7 R16), beside <see cref="AddAccounts"/>: what the
