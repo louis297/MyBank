@@ -1,6 +1,6 @@
 ---
 title: "CL1: Business date and clock"
-status: draft
+status: accepted
 language: en
 created: 2026-12-24
 updated: 2026-12-24
@@ -31,7 +31,7 @@ related:
 
 The first item of the [CL roadmap](../roadmaps/cl-core-ledger.md). It relies on [ADR 0003](../adr/0003-clock-and-business-date.md) for the new core's business date, its two states, the business date lock, the calendar modes and what the new core accepts while its date moves; on [ADR 0001](../adr/0001-modules-and-hosts.md) points 16 to 21 for the new core and for a transaction that spans core projects; on [ADR 0002](../adr/0002-database-and-schema-management.md) for schema scripts, append-only tables, locks and how tests get a database; on [ADR 0007](../adr/0007-operator-routes.md) for how an operator route is written and how work reaches `bank-worker`; on [CH2](ch2-the-channel-store-the-backend-port-and-intake.md) for `Platform` and the operator frame; and on [CH5](ch5-simulated-clearing.md) as the pattern of a request that an operator records and `bank-worker` takes up.
 
-CL is not open. This spec is a `draft`, and it is not accepted before CH has closed (CL roadmap, section 7, row 1).
+The user accepted this spec on 2026-12-24, when CH had closed and CL had opened (CL roadmap, section 7, row 1).
 
 ## Summary
 
@@ -40,7 +40,7 @@ CL1 gives the new core a day. After it the new core has a business date that onl
 It adds:
 
 - in `Primitives`: `BankTimeZone`, the bank's time zone as a type;
-- in `Platform`: an application lock that a transaction owns, in shared mode as well as exclusive; and the module transaction, one connection and one transaction that the `DbContext`s of several projects of one module join;
+- in `Platform`: an application lock that a transaction owns, in shared mode as well as exclusive; the module transaction, one connection and one transaction that the `DbContext`s of several projects of one module join; and how scheduled work waits for its host to start and ends when the host is asked to stop, moved there unchanged from `Payments` and `Channels`, since `Core.Ledger` may reference neither;
 - the first schema script of the new core, with three tables of `Core.Ledger`: the first business date with the calendar mode, the history of the business date, and the requests to close a business date;
 - the first code of `Core.Ledger`: its `DbContext`; the step that sets the first business date; the business date lock; taking the business date, which is what every later use case of the new core calls first; the rule for when a business date is due; a close with no steps between its start and its finish; the request to close a business date; EOD in `bank-worker`, which closes a business date that is due, or that an operator asked to close in fast-forward; and the health check `core:business-date`;
 - the first four operator routes under `/operator/core/`;
@@ -731,7 +731,7 @@ Steps marked "wiring" have no logic and are exempt from test-first. The tree bui
 7. **Due, taking business, taking the business date, and the picture** (R9, R11 to R14). Red, then green.
 8. **A close** (R15 to R17 and R32, and R23 for it). The fixture moves a business date on (R30). Red, then green.
 9. **Close requests** (R18, R19, R22). Red, then green.
-10. **EOD** (R20, R21, and R23 for it). Red, then green.
+10. **EOD** (R20, R21, and R23 for it). Red, then green. Before it, as a refactor of its own: what clearing and intake use to wait for the host's start and to end their work moves to `Platform`, unchanged.
 11. **The health check** (R24). Red, then green.
 12. **The operator routes of `Core.Ledger`** (R25, R26). The table, and `docs/operator-routes.md`. Red, then green.
 13. **The hosts compose the new core** (R27 to R29, R33). Both hosts reference `Core.Ledger`, read the three settings, and are given the time zone by `Hosts.Tests`, by the bank under test and by the AppHost (R34). SK3 R7 changes here. The red commit has the tests of `Hosts.Tests`, which fail because a host starts with no time zone and has no check `core:business-date`.
