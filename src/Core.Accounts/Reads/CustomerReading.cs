@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Store;
 using MyBank.Platform;
@@ -25,6 +26,27 @@ public sealed record AccountOfCustomer(AccountNumber Number, Currency Currency, 
 public sealed class CustomerReading(ModuleContexts<AccountsDbContext> contexts)
 {
     /// <summary>The customer, or null when none has the number.</summary>
-    public Task<Customer?> Read(CustomerNumber number, CancellationToken cancellationToken) =>
-        throw new NotImplementedException($"{contexts}");
+    public async Task<Customer?> Read(CustomerNumber number, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(number);
+        await using var context = contexts.Create();
+        if (await context.Customers.AsNoTracking().SingleOrDefaultAsync(row => row.CustomerNumber == number.Value, cancellationToken) is not { } customer)
+        {
+            return null;
+        }
+
+        // Nothing of the customer has changed since, so the two statements give one picture.
+        var accounts = await context.Accounts.AsNoTracking()
+            .Where(row => row.CustomerNumber == number.Value)
+            .OrderBy(row => row.AccountId)
+            .Select(row => new { row.AccountNumber, row.Currency, row.OpenedOn })
+            .ToListAsync(cancellationToken);
+        return new Customer(
+            number,
+            customer.Content(),
+            customer.OpenedOn,
+            customer.OpenedBy,
+            customer.OpenedAt,
+            accounts.ConvertAll(row => new AccountOfCustomer(AccountNumber.Of(row.AccountNumber), row.Currency, row.OpenedOn)));
+    }
 }

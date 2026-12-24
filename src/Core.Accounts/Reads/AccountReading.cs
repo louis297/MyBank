@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Store;
 using MyBank.Core.Ledger.Domain;
@@ -21,6 +22,12 @@ public sealed class AccountReading(ModuleContexts<AccountsDbContext> contexts)
     /// <summary>The account, or null when none has the number.</summary>
     /// <param name="number">An account number that the account number rule has read.</param>
     /// <param name="cancellationToken">Ends the read.</param>
-    public Task<Account?> Read(AccountNumber number, CancellationToken cancellationToken) =>
-        throw new NotImplementedException($"{contexts}");
+    public async Task<Account?> Read(AccountNumber number, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(number);
+        await using var context = contexts.Create();
+        return await context.Accounts.AsNoTracking().SingleOrDefaultAsync(row => row.AccountNumber == number.Value, cancellationToken) is { } row
+            ? new Account(AccountId.Of(row.AccountId), number, row.Content(), row.OpenedOn, row.OpenedBy, row.OpenedAt)
+            : null;
+    }
 }
