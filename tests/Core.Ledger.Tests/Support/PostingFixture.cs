@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Postings;
 using MyBank.Core.Ledger.Store;
@@ -55,6 +56,16 @@ public abstract class PostingFixture : LedgerFixture
 
     /// <summary>What other content under the reference of the posting is told.</summary>
     protected static PostingOutcome Used(PostingOutcome.Posted posted) => new PostingOutcome.Refused(new RefusalReason.ReferenceUsed(posted.PostingId));
+
+    protected PostingReading Postings => new(LedgerStore.Contexts(Database.Core));
+
+    private GlAccountBalances Balances => new(LedgerStore.Contexts(Database.Core), Chart, Reading);
+
+    /// <summary>The balance of a GL account as the books stand.</summary>
+    protected Task<GlAccountBalanceAnswer> Stands(GlAccountNumber account) => Balances.AsTheBooksStand(account, CancellationToken.None);
+
+    /// <summary>The balance of a GL account as the books stood at the close of a date.</summary>
+    protected Task<GlAccountBalanceAnswer> Stood(BusinessDate date, GlAccountNumber account) => Balances.AtTheCloseOf(date, account, CancellationToken.None);
 
     protected static T Done<T>(UseCaseOutcome<T> run)
     {
