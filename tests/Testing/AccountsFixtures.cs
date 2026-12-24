@@ -2,17 +2,19 @@ using System.Security.Cryptography;
 using Microsoft.Extensions.Logging.Abstractions;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Openings;
+using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Postings;
 using MyBank.Core.Ledger.Store;
 using MyBank.Primitives;
 
 namespace MyBank.Testing;
 
 /// <summary>
-/// What Testing gives a test of customers and accounts (CL2 R18): request ids that no other test has, and customers and accounts of the
-/// test's own. Everything is done by the use cases of Core.Accounts, as the module login: no fixture writes a row itself. On the shared
+/// What Testing gives a test of customers and accounts (CL2 R18, CL7 R23): request ids that no other test has, and customers and accounts
+/// of the test's own, with money or with none. Everything is done by the use cases of Core.Accounts, as the module login: no fixture writes a row itself. On the shared
 /// test database the numbers depend on what other tests opened, so a test there asserts none.
 /// </summary>
 public static class AccountsFixtures
@@ -63,8 +65,27 @@ public static class AccountsFixtures
         return outcome is OpenAccountOutcome.Opened opened ? opened.Number : throw new InvalidOperationException($"The account was not opened: {outcome}.");
     }
 
-    /// <summary>Opens an account of the test's own that holds money, and gives its number.</summary>
-    public static Task<AccountNumber> OpenAccountWith(
-        this TestDatabase database, Money money, CustomerNumber? customer = null, GlAccountNumber? under = null, GlAccountNumber? from = null, TimeProvider? clock = null) =>
-        database.OpenAccount(money?.Currency!, customer, under, clock);
+    /// <summary>
+    /// Opens an account of the test's own that holds money, and gives its number (CL7 R23). The money is credited to it by the use case,
+    /// so it has one line.
+    /// </summary>
+    /// <param name="database">The test database, which takes business.</param>
+    /// <param name="money">What it holds, above zero, in a ledger currency of the test database. The account is in that currency.</param>
+    /// <param name="customer">Its customer. None is a customer that the fixture opens.</param>
+    /// <param name="under">The GL account that it stands under. None is a liability with a subledger that the fixture opens in the currency.</param>
+    /// <param name="from">The other side of the credit, a GL account with no subledger. None is an asset that the fixture opens in the currency.</param>
+    /// <param name="clock">The system time. None is the real one.</param>
+    public static async Task<AccountNumber> OpenAccountWith(
+        this TestDatabase database, Money money, CustomerNumber? customer = null, GlAccountNumber? under = null, GlAccountNumber? from = null, TimeProvider? clock = null)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        ArgumentNullException.ThrowIfNull(money);
+        var time = clock ?? TimeProvider.System;
+        var taking = new BusinessDateTaking(Calendar, time);
+        var postings = new AccountPostings(LedgerStore.Transactions(database.Core), taking, new PostingEngine(taking, time), NullLogger<AccountPostings>.Instance);
+        var number = await database.OpenAccount(money.Currency, customer, under, clock);
+        var otherSide = from ?? await database.OpenGlAccount(GlAccountType.Asset, money.Currency, clock: clock);
+        var outcome = await postings.Credit(LedgerFixtures.PostingReference(), number, money, otherSide, narrative: null, Fixture, CancellationToken.None);
+        return outcome is AccountPostingOutcome.Posted ? number : throw new InvalidOperationException($"The account {number} was not credited: {outcome}.");
+    }
 }
