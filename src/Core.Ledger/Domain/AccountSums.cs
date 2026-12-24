@@ -17,5 +17,18 @@ public sealed record AccountSums
     public Money Credits { get; }
 
     /// <summary>Throws when a sum is below zero, and when the two are in two currencies.</summary>
-    public static AccountSums Of(Money debits, Money credits) => throw new NotImplementedException();
+    public static AccountSums Of(Money debits, Money credits)
+    {
+        ArgumentNullException.ThrowIfNull(debits);
+        ArgumentNullException.ThrowIfNull(credits);
+        if (debits.Currency != credits.Currency)
+        {
+            throw new ArgumentException("The two sums of an account are in one currency.", nameof(credits));
+        }
+
+        return new AccountSums(NotBelowZero(debits, nameof(debits)), NotBelowZero(credits, nameof(credits)));
+    }
+
+    private static Money NotBelowZero(Money sum, string name) =>
+        sum >= Money.Zero(sum.Currency) ? sum : throw new ArgumentException("A sum of lines is not below zero.", name);
 }
