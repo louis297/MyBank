@@ -106,6 +106,28 @@ public abstract class AccountPostingFixture : AccountsFixture
 
     protected static AccountPostingOutcome RefusedByTheLedger(RefusalReason reason) => new AccountPostingOutcome.RefusedByTheLedger(reason);
 
+    /// <summary>What a repeat of the posting is told.</summary>
+    protected static AccountPostingOutcome Again(Posting posting) => new AccountPostingOutcome.AlreadyPosted(posting.Id, posting.BookingDate, posting.ValueDate);
+
+    /// <summary>What other content under the reference of the posting is told.</summary>
+    protected static AccountPostingOutcome Used(Posting posting) => RefusedByTheLedger(new RefusalReason.ReferenceUsed(posting.Id));
+
+    /// <summary>
+    /// Begins two postings to an account, and lets them go on once both wait for its balance row: neither has looked for a posting under
+    /// its reference.
+    /// </summary>
+    protected async Task<AccountPostingOutcome[]> AtOnce(AccountNumber account, Func<Task<AccountPostingOutcome>> one, Func<Task<AccountPostingOutcome>> other)
+    {
+        Task<AccountPostingOutcome>[] both;
+        await using (var held = await HeldBalance.AsAPosting(Database, account))
+        {
+            both = [one(), other()];
+            await held.UntilWaiting(2, both);
+        }
+
+        return await Task.WhenAll(both);
+    }
+
     /// <summary>The balance of a GL account as the books stand.</summary>
     protected async Task<Money> BalanceOf(GlAccountNumber account)
     {
