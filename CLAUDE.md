@@ -93,6 +93,7 @@ For production code, work test-first.
   | `legacy/` | `dotnet test` in `legacy/` |
 
 - For a run of more than one test project, set `MYBANK_TEST_SQLSERVER` in the same command, as `docs/guides/build-and-test.md` says. Without it each project starts a SQL Server container of its own.
+- Keep what the tests write off the disk. Except for a very small run, such as a few tests of one project, use a test server whose files are on tmpfs: the one that `tests/test-server/start.sh` makes with `MYBANK_TEST_SQLSERVER_TMPFS=1`. The variable counts only when the container is made. A test server that you make yourself, in place of that one, is on tmpfs in the same way. CI never uses tmpfs.
 - Automated tests do not need a running Fineract. The Fineract adapter is tested against canned responses in the wire shape Fineract documents. Runs against a real Fineract are manual or opt-in.
 - The channel layer's contract tests must pass against every backend that exists.
 
