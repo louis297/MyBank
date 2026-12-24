@@ -10,7 +10,7 @@ using static MyBank.Core.Ledger.Tests.Support.TrialBalanceText;
 namespace MyBank.Core.Ledger.Tests;
 
 /// <summary>
-/// CL6 R4: the trial balance, added up from the posting lines. It is of a whole database, so each test has one of its own, with a chart that
+/// CL6 R4 and R5: the trial balance, as the books stand and as they stood at a close, added up from the posting lines. It is of a whole database, so each test has one of its own, with a chart that
 /// has numbers in an order. The accounts are of the test's own making.
 /// </summary>
 public sealed class TrialBalanceTests : PostingFixture
@@ -255,5 +255,87 @@ public sealed class TrialBalanceTests : PostingFixture
         Assert.That(await Closing().Start(First, CancellationToken.None), Is.Not.Null);
 
         Assert.That(Text(await Stands()), Is.EqualTo(before));
+    }
+
+    private Task<TrialBalanceAnswer> Stood(int day) => TrialBalances().AtTheCloseOf(Day(day), CancellationToken.None);
+
+    /// <summary>The trial balance at the close of a day, which has closed.</summary>
+    private async Task<IReadOnlyList<string>> TextAt(int day)
+    {
+        var answer = await Stood(day);
+        Assert.That(answer, Is.InstanceOf<TrialBalanceAnswer.Found>());
+        return Text(((TrialBalanceAnswer.Found)answer).TrialBalance);
+    }
+
+    [Test]
+    public async Task At_a_close_it_is_as_the_books_stood_then_whatever_comes_later()
+    {
+        await AChart();
+        await Posted(Asked(Debit(Cash1, 1000m), Credit(Capital1, 1000m)));
+        var first = await Posted(Asked(Debit(Cash1, 300m), CreditOf(Deposits1, 300m, 7001, 1)));
+        await OnDay(2);
+        string[] atTheFirstClose =
+        [
+            "NZD: 1300.00 = 1300.00, 1300.00 = 1300.00", "1010-NZD: 1300.00 - 0.00 = 1300.00 debit", "2010-NZD: 0.00 - 300.00 = 300.00 credit",
+            "3010-NZD: 0.00 - 1000.00 = 1000.00 credit",
+        ];
+        Assert.That(await TextAt(1), Is.EqualTo(atTheFirstClose));
+
+        await Posted(Asked(Debit(Cash1, 50m), CreditOf(Deposits1, 50m, 7001, 2)) with { ValueDate = Day(1) });
+        await Posted(Asked(PostingLine.Of(Deposits1, Side.Debit, Money.Of(20m, Nzd), AccountId.Of(7001), LineNumber.Of(3)), Credit(Cash1, 20m)));
+        await Open(GlAccountNumber.Of("3020-NZD"), GlAccountType.Equity);
+        Assert.That(await Keeping().Keep(Usd, AskedBy.Of("local"), CancellationToken.None), Is.InstanceOf<KeepCurrencyOutcome.Kept>());
+        await Open(GlAccountNumber.Of("1010-USD"), GlAccountType.Asset, Usd);
+
+        Assert.That(await TextAt(1), Is.EqualTo(atTheFirstClose), "a credit with a value date of the first day is booked on the second");
+        string[] onTheSecondDay =
+        [
+            "NZD: 1370.00 = 1370.00, 1330.00 = 1330.00", "1010-NZD: 1350.00 - 20.00 = 1330.00 debit", "2010-NZD: 20.00 - 350.00 = 330.00 credit",
+            "3010-NZD: 0.00 - 1000.00 = 1000.00 credit", "3020-NZD: 0.00 - 0.00 = 0.00 credit", "USD: 0.00 = 0.00, 0.00 = 0.00", "1010-USD: 0.00 - 0.00 = 0.00 debit",
+        ];
+        Assert.That(Text(await Stands()), Is.EqualTo(onTheSecondDay));
+
+        await OnDay(3);
+        await Reversed(Reversal(first.PostingId, (2, 4)));
+
+        Assert.That(await TextAt(1), Is.EqualTo(atTheFirstClose));
+        Assert.That(await TextAt(2), Is.EqualTo(onTheSecondDay));
+        Assert.That(Text(await Stands()).Take(3), Is.EqualTo(new[]
+        {
+            "NZD: 1670.00 = 1670.00, 1030.00 = 1030.00", "1010-NZD: 1350.00 - 320.00 = 1030.00 debit", "2010-NZD: 320.00 - 350.00 = 30.00 credit",
+        }));
+    }
+
+    [Test]
+    public async Task There_is_none_at_a_close_that_has_not_been()
+    {
+        await AChart();
+        await OnDay(3);
+
+        Assert.That(await Stood(3), Is.EqualTo(new TrialBalanceAnswer.NotClosed(Day(3))));
+        Assert.That(await Stood(0), Is.EqualTo(new TrialBalanceAnswer.UnknownBusinessDate()));
+        Assert.That(await Stood(9), Is.EqualTo(new TrialBalanceAnswer.UnknownBusinessDate()));
+
+        await Closing().Start(Day(3), CancellationToken.None);
+        Assert.That(await Stood(3), Is.EqualTo(new TrialBalanceAnswer.NotClosed(Day(3))), "a date that is closing has not closed");
+    }
+
+    [Test]
+    public async Task A_core_with_no_business_date_has_had_no_close()
+    {
+        await Empty();
+
+        Assert.That(await Stood(1), Is.EqualTo(new TrialBalanceAnswer.UnknownBusinessDate()));
+    }
+
+    [Test]
+    public async Task At_a_close_it_shows_that_a_posting_does_not_balance()
+    {
+        await AChart();
+        WroteWrongRows = true;
+        await Database.WritePosting(First, Debit(Cash1, 25m));
+        await OnDay(2);
+
+        Assert.That(((await Stood(1)) as TrialBalanceAnswer.Found)?.TrialBalance.Unbalanced, Is.EqualTo(new[] { Nzd }));
     }
 }

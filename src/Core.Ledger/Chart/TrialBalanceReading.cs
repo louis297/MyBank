@@ -6,8 +6,25 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Ledger.Chart;
 
+/// <summary>What the read of the trial balance at the close of a business date answers (CL6 R5).</summary>
+public abstract record TrialBalanceAnswer
+{
+    private TrialBalanceAnswer()
+    {
+    }
+
+    /// <summary>The trial balance as the books stood.</summary>
+    public sealed record Found(TrialBalance TrialBalance) : TrialBalanceAnswer;
+
+    /// <summary>The core neither has the date nor has had it.</summary>
+    public sealed record UnknownBusinessDate : TrialBalanceAnswer;
+
+    /// <summary>The date is the business date: it has not closed, so its postings may not all be there.</summary>
+    public sealed record NotClosed(BusinessDate BusinessDate) : TrialBalanceAnswer;
+}
+
 /// <summary>
-/// The trial balance (CL6 R4, ADR 0008 points 38 and 39). The ledger keeps no figure for it: each answer is added up from the posting lines.
+/// The trial balance (CL6 R4 and R5, ADR 0008 points 35, 38 and 39). The ledger keeps no figure for it: each answer is added up from the posting lines.
 /// It takes no lock and changes nothing, and all that it gives is of one moment.
 /// </summary>
 public sealed class TrialBalanceReading(ModuleTransactions transactions)
@@ -22,12 +39,26 @@ public sealed class TrialBalanceReading(ModuleTransactions transactions)
     {
         ArgumentNullException.ThrowIfNull(picture);
         await using var context = picture.LedgerContext();
-        var currencies = await context.LedgerCurrencies.AsNoTracking().Select(row => row.Currency).ToListAsync(cancellationToken);
-        var accounts = await context.GlAccounts.AsNoTracking().ToListAsync(cancellationToken);
-        var sums = await context.PostingLines
+        return await Read(context.LedgerCurrencies, context.GlAccounts, context.PostingLines, cancellationToken);
+    }
+
+    /// <summary>
+    /// The trial balance as the books stood at the close of a business date: of the ledger currencies that were kept and the GL accounts
+    /// that were opened by then, over the lines of the postings that were booked by then. It is the same whenever it is asked for: nothing
+    /// that comes later is dated on a date that has closed.
+    /// </summary>
+    public Task<TrialBalanceAnswer> AtTheCloseOf(BusinessDate date, CancellationToken cancellationToken) => throw new NotImplementedException();
+
+    /// <summary>The trial balance of these currencies and these GL accounts, over these lines.</summary>
+    private static async Task<TrialBalance> Read(
+        IQueryable<LedgerCurrencyRecord> kept, IQueryable<GlAccountRecord> opened, IQueryable<PostingLineRecord> lines, CancellationToken cancellationToken)
+    {
+        var currencies = await kept.Select(row => row.Currency).ToListAsync(cancellationToken);
+        var accounts = await opened.AsNoTracking().ToListAsync(cancellationToken);
+        var sums = await lines
             .GroupBy(line => new { line.GlAccountId, line.Side })
-            .Select(lines => new { lines.Key.GlAccountId, lines.Key.Side, Sum = lines.Sum(line => EF.Property<decimal>(line, "_amount")) })
-            .ToDictionaryAsync(lines => (lines.GlAccountId, lines.Side), lines => lines.Sum, cancellationToken);
+            .Select(side => new { side.Key.GlAccountId, side.Key.Side, Sum = side.Sum(line => EF.Property<decimal>(line, "_amount")) })
+            .ToDictionaryAsync(side => (side.GlAccountId, side.Side), side => side.Sum, cancellationToken);
         return TrialBalance.Of(currencies.Select(currency => CurrencyTrialBalance.Of(currency, accounts.Where(row => row.Currency == currency).Select(Row))));
 
         TrialBalanceRow Row(GlAccountRecord row) => new(GlAccountNumber.Of(row.GlAccountNumber), row.Content(), Sum(row, Side.Debit), Sum(row, Side.Credit));
