@@ -3,7 +3,7 @@ title: Modules and hosts
 status: accepted
 language: en
 created: 2026-12-16
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - docs/README.md
   - docs/glossary.md
@@ -21,6 +21,7 @@ related:
   - docs/features/cl3-the-gl-and-the-posting-engine.md
   - docs/features/cl2-customers-and-accounts.md
   - docs/features/cl7-postings-to-an-account.md
+  - docs/features/cl4-back-dated-postings-and-the-balance-on-any-date.md
 ---
 
 # Modules and hosts
@@ -229,3 +230,6 @@ What is left open or is weaker than it looks:
 - **2026-12-24, point 19, as first used** ([CL7](../features/cl7-postings-to-an-account.md) R13 to R15). A posting to an account is a use case of `Core.Accounts`. It takes the business date, takes the lock on each account, asks whether a posting holds the reference, looks for a reason of the bank's business, and gives the engine the posting. A refusal of the ledger is given to the caller unchanged, as an answer of another type than a refusal of `Core.Accounts`.
 - **2026-12-24, point 20** ([CL7](../features/cl7-postings-to-an-account.md) R7 and R19). `Core.Accounts` reads the lines of an account through a public read of the ledger, which reads in the transaction that it is given, so that the lines and the kept balance are one picture.
 - **2026-12-24, point 21** ([CL7](../features/cl7-postings-to-an-account.md) R10 and R13). The first transaction in which both core projects write: the ledger writes the posting, and `Core.Accounts` moves the kept balance of each account that it names. Neither stays without the other.
+- **2026-12-25, point 18** ([CL4](../features/cl4-back-dated-postings-and-the-balance-on-any-date.md) R3). The two reasons of bookkeeping that CL4 adds are `valueDateAfterBusinessDate` and `valueDateBeforeFirstBusinessDate`. They are looked for after `unbalanced`, and before the lines are held against the chart.
+- **2026-12-25, point 19** ([CL4](../features/cl4-back-dated-postings-and-the-balance-on-any-date.md) R9). The date on which an account was opened is `Core.Accounts`' to hold a value date against: the ledger does not know it. `Core.Accounts` looks at it before it looks at the money, and at nothing else of a value date.
+- **2026-12-25, point 20** ([CL4](../features/cl4-back-dated-postings-and-the-balance-on-any-date.md) R7 and R12). The ledger has a public read of the sums of one account's lines up to a value date, in the two forms, which `Core.Accounts` asks for the balance of an account on a value date. Two reads over many accounts at once are named for PE2, which builds them: the sums of many accounts up to one value date, and the back-dated lines of a business date.

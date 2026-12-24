@@ -3,7 +3,7 @@ title: Postings, value dates and balances
 status: accepted
 language: en
 created: 2026-12-24
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - docs/README.md
   - docs/glossary.md
@@ -25,6 +25,7 @@ related:
   - docs/features/cl3-the-gl-and-the-posting-engine.md
   - docs/features/cl2-customers-and-accounts.md
   - docs/features/cl7-postings-to-an-account.md
+  - docs/features/cl4-back-dated-postings-and-the-balance-on-any-date.md
 ---
 
 # Postings, value dates and balances
@@ -226,3 +227,10 @@ What is left open or is weaker than it looks:
 - **2026-12-24, point 46** ([CL7](../features/cl7-postings-to-an-account.md) R15). The other side of a credit or a debit is any GL account of the chart that has no subledger and is in the currency of the money. The caller names it, and the ledger refuses another. The core keeps no record that says which GL account is a settlement account.
 - **2026-12-24, point 48** ([CL7](../features/cl7-postings-to-an-account.md) R14). The reasons of the bank's business as built, in the order in which they are looked for: `unknownAccount`, `sameAccount`, `wrongCurrency` and `insufficientFunds`, each with what it found. `sameAccount` is new: a transfer from an account to itself. CL4 adds a value date before the account was opened, and CL5 the reasons of a state and of an account freeze.
 - **2026-12-24, point 50** ([CL7](../features/cl7-postings-to-an-account.md) R24). The part of the check that needs accounts is a check of its own beside the check of the ledger: the balance rows, the line numbers, the kept balances, and the sum of the kept balances against each GL account. Every test that posts runs both. A test that gives the engine a line for an account that it made up runs the first alone.
+- **2026-12-25, point 16** ([CL4](../features/cl4-back-dated-postings-and-the-balance-on-any-date.md) R4). The value date is content. A request that gives a value date has the content of a posting only when that posting has this value date. A request that gives none has the content of a posting only when the value date of that posting is its booking date. A posting holds no record of whether its caller gave a value date, so a request with none and a request with the booking date of the posting are one content. A request under the reference of a posting is answered before its value date is held against anything.
+- **2026-12-25, points 28 to 30 and 47** ([CL4](../features/cl4-back-dated-postings-and-the-balance-on-any-date.md) R2 and R3). A GL posting, a credit, a debit and a transfer are each given a value date or none, and a reversal none. The ledger's two reasons about a value date are `valueDateAfterBusinessDate`, with the business date, and `valueDateBeforeFirstBusinessDate`, with the first business date. They are looked for after `tooFewLines` and `unbalanced`, and before the lines are held against the chart. The engine has the first business date from taking the business date, which gives it with the business date.
+- **2026-12-25, points 30 and 48** ([CL4](../features/cl4-back-dated-postings-and-the-balance-on-any-date.md) R9). The reason of `Core.Accounts` is `valueDateBeforeOpening`, with the account number and the opening date of that account. It is looked for after `wrongCurrency` and before `insufficientFunds`. A posting to an account never gets the ledger's reason about the first business date: no account was opened before that date, so `Core.Accounts` answers first.
+- **2026-12-25, point 33, as built** ([CL4](../features/cl4-back-dated-postings-and-the-balance-on-any-date.md) R10). A back-dated debit is checked once, against the available balance as it is now, under the lock on the account. Nothing looks at what the account held on the value date.
+- **2026-12-25, points 34 and 35** ([CL4](../features/cl4-back-dated-postings-and-the-balance-on-any-date.md) R7 and R12). The ledger gives the sums of one account up to a value date, of its debit lines and of its credit lines, in the two forms, and says which business dates it answers for: one that the core has had and that has closed. `Core.Accounts` gives the balance, which is the credits less the debits, for a value date from the opening date of the account to the business date, or to the closed business date that is named. Nothing is kept for a past date: each answer is added up from the posting lines. The balance of a GL account is still read by booking date alone.
+- **2026-12-25, point 50** ([CL4](../features/cl4-back-dated-postings-and-the-balance-on-any-date.md) R16). The check of the ledger also fails for a posting whose value date is before the first business date, and the check of the subledger for a line that names an account whose opening date is after the value date of the line's posting.
+- **2026-12-25, point 52** ([CL4](../features/cl4-back-dated-postings-and-the-balance-on-any-date.md) R1 and "The reads that PE2 will need"). CL4 opens the past with no schema script: a posting has had its two dates as columns since CL3. The reads over many accounts at once that PE2 will need are named in the spec, and PE2 builds them.

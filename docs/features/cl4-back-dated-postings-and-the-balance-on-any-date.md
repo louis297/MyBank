@@ -1,6 +1,6 @@
 ---
 title: "CL4: Back-dated postings, and the balance on any date"
-status: draft
+status: accepted
 language: en
 created: 2026-12-25
 updated: 2026-12-25
@@ -30,7 +30,7 @@ related:
 
 The fifth item of the [CL roadmap](../roadmaps/cl-core-ledger.md) in its order, after CL1, CL3, CL2 and CL7. It relies on [ADR 0008](../adr/0008-postings-value-dates-and-balances.md) points 16, 24 and 28 to 35 for the rules of a value date, a back-dated posting, the value date of a reversal, and the balance on a value date in its two forms; on [ADR 0003](../adr/0003-clock-and-business-date.md) points 14, 22 and 23 for the booking date, which no caller gives, and for a date that comes from no clock; on [ADR 0001](../adr/0001-modules-and-hosts.md) points 18 to 20 for the wall between the ledger and `Core.Accounts`; on [ADR 0002](../adr/0002-database-and-schema-management.md) point 40 for a read that is one statement; on [ADR 0007](../adr/0007-operator-routes.md) for how an operator route is written; on [CL1](cl1-business-date-and-clock.md) for the business date, its history and the first business date; on [CL3](cl3-the-gl-and-the-posting-engine.md) for the posting engine, a repeat and the reasons of bookkeeping; on [CL2](cl2-customers-and-accounts.md) for the date on which an account was opened; and on [CL7](cl7-postings-to-an-account.md) for account postings, the kept balance and the reasons of the bank's business.
 
-This spec is a `draft`. It is no build contract until the user accepts it.
+The user accepted this spec on 2026-12-25, when CL7 had landed.
 
 ## Summary
 
