@@ -5,7 +5,7 @@ using MyBank.Platform;
 
 namespace MyBank.Core.Ledger.Postings;
 
-/// <summary>What a use case of a GL posting gives (CL3 R20).</summary>
+/// <summary>What the use case of a GL posting gives (CL3 R20).</summary>
 public abstract record GlPostingOutcome
 {
     private GlPostingOutcome()
@@ -20,8 +20,8 @@ public abstract record GlPostingOutcome
 }
 
 /// <summary>
-/// The two use cases of a posting that touches only GL accounts, which may go to the ledger directly (CL3 R20, ADR 0001 point 19). Each
-/// runs the posting engine in a module transaction of its own. Neither can name an account.
+/// The use case of a posting that touches only GL accounts, which may go to the ledger directly (CL3 R20, ADR 0001 point 19). It runs the
+/// posting engine in a module transaction of its own, and cannot name an account. A reversal is asked for at Core.Accounts (CL7 R6).
 /// </summary>
 public sealed class GlPostings(ModuleTransactions transactions, PostingEngine engine, ILogger<GlPostings> logger)
 {
@@ -45,32 +45,6 @@ public sealed class GlPostings(ModuleTransactions transactions, PostingEngine en
                 "Posted {PostingId}, {PostingReference}: a {PostingKind} of {LineCount} lines, booked on {BookingDate}, which {AskedBy} asked for.",
                 posted.PostingId.Value,
                 reference.Value,
-                StoreWords.Of(posted.Kind),
-                posted.LineCount,
-                posted.BookingDate,
-                askedBy.Name);
-        }
-
-        LogRefusal(outcome, reference);
-        return outcome;
-    }
-
-    /// <summary>Makes the reversal of a posting, none of whose lines names an account.</summary>
-    public async Task<GlPostingOutcome> Reverse(
-        PostingReference reference, PostingId reverses, Narrative? narrative, AskedBy askedBy, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(reference);
-        ArgumentNullException.ThrowIfNull(reverses);
-        ArgumentNullException.ThrowIfNull(askedBy);
-        var asked = new ReversalAsked(reference, reverses, askedBy, narrative);
-        var outcome = Of(await transactions.RecordOnce((transaction, token) => engine.Reverse(transaction, asked, token), cancellationToken));
-        if (outcome is GlPostingOutcome.Answered { Outcome: PostingOutcome.Posted posted })
-        {
-            logger.LogInformation(
-                "Posted {PostingId}, {PostingReference}, the reversal of {ReversesPostingId}: a {PostingKind} of {LineCount} lines, booked on {BookingDate}, which {AskedBy} asked for.",
-                posted.PostingId.Value,
-                reference.Value,
-                reverses.Value,
                 StoreWords.Of(posted.Kind),
                 posted.LineCount,
                 posted.BookingDate,

@@ -36,6 +36,11 @@ internal sealed class LockedBalances
     /// <summary>The balance of one of the accounts.</summary>
     public AccountBalance Of(AccountId account) => _rows[account].Balance();
 
+    /// <summary>The line numbers that the lines of a posting take which name one of the accounts (R10), each by the place of its line.</summary>
+    /// <param name="named">The account that each line names, or none, in the order of their places.</param>
+    public IReadOnlyDictionary<int, LineNumber> NextLineNumbers(IReadOnlyList<AccountId?> named) =>
+        _rows.SelectMany(its => its.Value.Balance().NextLineNumbers(its.Key, named)).ToDictionary();
+
     /// <summary>Moves the balance of each of the accounts by the lines of a posting that was just written.</summary>
     public Task Move(IReadOnlyList<PostingLine> lines, CancellationToken cancellationToken)
     {

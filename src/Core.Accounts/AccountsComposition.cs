@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Openings;
+using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Accounts.Store;
 using MyBank.Core.Ledger.Store;
@@ -25,10 +26,11 @@ public static class AccountsComposition
         .AddSingleton<AccountReading>();
 
     /// <summary>
-    /// Adds what an operator asks of Core.Accounts and no other work does (R7 and R12), beside <see cref="AddAccounts"/>: what the routes
-    /// of <see cref="OperatorRoutes"/> call in bank-api.
+    /// Adds what an operator asks of Core.Accounts and no other work does (R7 and R12; CL7 R16), beside <see cref="AddAccounts"/>: what the
+    /// routes of <see cref="OperatorRoutes"/> call in bank-api.
     /// </summary>
     public static IServiceCollection AddAccountsOperatorUseCases(this IServiceCollection services) => services
         .AddSingleton<CustomerOpening>()
-        .AddSingleton<AccountOpening>();
+        .AddSingleton<AccountOpening>()
+        .AddSingleton<PostingReversing>();
 }

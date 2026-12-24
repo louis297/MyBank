@@ -52,7 +52,8 @@ public sealed class PostingEngine(BusinessDateTaking taking, TimeProvider time)
 
     /// <summary>
     /// Records the reversal of one posting: a posting of its kind and its value date, with its lines and the sides exchanged. The
-    /// posting that is reversed stays as it is.
+    /// posting that is reversed stays as it is. The caller gives a line number for each line that names an account (CL7 R5). Numbers for
+    /// other places are its mistake, and throw. The engine cannot tell whether a number is the next one of its account.
     /// </summary>
     public async Task<PostingOutcome> Reverse(ModuleTransaction transaction, ReversalAsked asked, CancellationToken cancellationToken)
     {
@@ -76,15 +77,11 @@ public sealed class PostingEngine(BusinessDateTaking taking, TimeProvider time)
             return new PostingOutcome.Refused(reason);
         }
 
-        var lines = await context.LinesOf(reversed!.PostingId, cancellationToken);
-        if (lines.Any(line => line.Account is not null))
-        {
-            return new PostingOutcome.NamesAnAccount();
-        }
-
+        var lines = Bookkeeping.LinesOfAReversal(await context.LinesOf(reversed!.PostingId, cancellationToken), asked.LineNumbers)
+            ?? throw new ArgumentException($"The line numbers are not for the lines of the posting {asked.Reverses} that name an account.", nameof(asked));
         var posting = Row(asked.Reference, reversed.PostingKind, businessDate, reversed.ValueDate, asked.AskedBy, asked.Narrative);
         posting.ReversesPostingId = reversed.PostingId;
-        return await Write(posting, Bookkeeping.LinesOfAReversal(lines, asked.LineNumbers)!, await ChartOf(lines, context, cancellationToken), context, cancellationToken);
+        return await Write(posting, lines, await ChartOf(lines, context, cancellationToken), context, cancellationToken);
     }
 
     /// <summary>The posting that holds the reference, or null.</summary>

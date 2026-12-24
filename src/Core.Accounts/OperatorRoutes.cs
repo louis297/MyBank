@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Openings;
+using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Platform;
@@ -11,7 +12,8 @@ namespace MyBank.Core.Accounts;
 
 /// <summary>
 /// The operator routes of customers and accounts (CL2 R16, ADR 0007 point 43): one public table, which bank-api hands to the operator frame
-/// beside that of the ledger. Core.Accounts maps none of them itself. Each POST has a request id, and is harmless to repeat by it.
+/// beside that of the ledger. Core.Accounts maps none of them itself. A POST that opens something has a request id, and is harmless to
+/// repeat by it. One that posts is harmless to repeat by its posting reference.
 /// </summary>
 public static class OperatorRoutes
 {
@@ -41,6 +43,7 @@ public static class OperatorRoutes
             ],
             OpenAccount),
         new("GET", "/operator/core/accounts/{accountNumber}", [], ReadAccount),
+        .. PostingRoutes.Table,
     ];
 
     private static async Task<OperatorAnswer> OpenCustomer(OperatorRequest request, CancellationToken cancellationToken)

@@ -10,7 +10,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Postings;
 
-/// <summary>What an account posting gives (CL7 R13). None of the answers holds a balance.</summary>
+/// <summary>What an account posting (CL7 R13) and a reversal (R16) give. None of the answers holds a balance.</summary>
 public abstract record AccountPostingOutcome
 {
     private AccountPostingOutcome()
@@ -83,27 +83,14 @@ public sealed class AccountPostings(
             return new AccountPostingOutcome.TryAgainLater();
         }
 
-        switch (outcome)
+        if (outcome is AccountPostingOutcome.Posted posted)
         {
-            case AccountPostingOutcome.Posted posted:
-                logger.LogInformation(
-                    "Posted {PostingId}, {PostingReference}: a {AccountPosting} on {AccountNumbers}, booked on {BookingDate}, which {AskedBy} asked for.",
-                    posted.PostingId.Value, reference.Value, posting.Word, string.Join(" and ", posting.Accounts), posted.BookingDate, askedBy.Name);
-                break;
-            case AccountPostingOutcome.Refused refused:
-                logger.LogInformation("Refused the {AccountPosting} {PostingReference}: {Reason}.", posting.Word, reference.Value, refused.Reason.Word);
-                break;
-            case AccountPostingOutcome.RefusedByTheLedger refused:
-                // A reference that is used with other content may be a mistake of a caller that makes references, so it is a warning.
-                logger.Log(
-                    refused.Reason is RefusalReason.ReferenceUsed ? LogLevel.Warning : LogLevel.Information,
-                    "Refused the {AccountPosting} {PostingReference}: {Reason}.",
-                    posting.Word,
-                    reference.Value,
-                    refused.Reason.Word);
-                break;
+            logger.LogInformation(
+                "Posted {PostingId}, {PostingReference}: a {AccountPosting} on {AccountNumbers}, booked on {BookingDate}, which {AskedBy} asked for.",
+                posted.PostingId.Value, reference.Value, posting.Word, string.Join(" and ", posting.Accounts), posted.BookingDate, askedBy.Name);
         }
 
+        AccountPostingLog.Refusal(logger, posting.Word, reference, outcome);
         return outcome;
     }
 

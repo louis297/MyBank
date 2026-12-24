@@ -29,10 +29,4 @@ public abstract record PostingOutcome
 
     /// <summary>A reason of bookkeeping. Nothing is written, and the posting reference is not used up.</summary>
     public sealed record Refused(RefusalReason Reason) : PostingOutcome;
-
-    /// <summary>
-    /// A line of the posting to reverse names an account. Nothing is written. Such a posting is reversed through Core.Accounts, from CL7
-    /// on, which gives the lines their line numbers.
-    /// </summary>
-    public sealed record NamesAnAccount : PostingOutcome;
 }
