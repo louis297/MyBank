@@ -20,6 +20,7 @@ related:
   - docs/features/cl2-customers-and-accounts.md
   - docs/features/cl7-postings-to-an-account.md
   - docs/features/cl5-holds-account-freezes-and-account-states.md
+  - docs/features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md
 ---
 
 # Database and schema management
@@ -229,3 +230,6 @@ What is left open or is weaker than it looks:
 - **2026-12-25, point 13** ([CL5](../features/cl5-holds-account-freezes-and-account-states.md) R2 and R3). Five more tables of `core` are written once: `core.Hold`, `core.HoldRelease`, `core.AccountFreeze`, `core.AccountFreezeLift` and `core.AccountStateChange`. A hold is released, an account freeze is lifted and a state is changed by a new row. `core.AccountBalance` is still updated in place, and a check of the database keeps a row that says `closed` to a kept balance of zero, nothing on hold and no account freeze.
 - **2026-12-25, point 17** ([CL5](../features/cl5-holds-account-freezes-and-account-states.md) R1). A script that adds a column which is never empty to a table that holds rows gives the column its value by a named default, and drops the default again. No column has a default when the script has ended.
 - **2026-12-25, points 39 and 41** ([CL5](../features/cl5-holds-account-freezes-and-account-states.md) R6). A use case that posts nothing and decides by what an account is takes the lock on that account, after the business date lock. One that names a record by its id reads that record first, which never changes, to learn its account, and then takes the lock.
+- **2026-12-25, point 13** ([CL6](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R2). One more table of `core` is written once: `core.ProofRun`. A check of the database keeps its word, that the books agree or differ, to its three counts.
+- **2026-12-25, point 40, as first used by the bank itself** ([CL6](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R4 and R7). The trial balance and the comparison of the subledger with the GL each run in a picture, a `SNAPSHOT` transaction that is rolled back. A read that is given the transaction of a picture is part of that picture.
+- **2026-12-25, point 38** ([CL6](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R10). A proof run is two transactions: a picture that reads the books, and then the write of its row. The second takes the business date lock, and the first takes no lock.

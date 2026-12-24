@@ -23,6 +23,7 @@ related:
   - docs/features/cl2-customers-and-accounts.md
   - docs/features/cl7-postings-to-an-account.md
   - docs/features/cl5-holds-account-freezes-and-account-states.md
+  - docs/features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md
 ---
 
 # Money, currency and rounding
@@ -207,3 +208,4 @@ What is left open or is weaker than it looks:
 - **2026-12-24, point 5** ([CL2](../features/cl2-customers-and-accounts.md) R3). In the new core a foreign key keeps an account to the currency of the GL account that it stands under, and nothing of an account ever changes.
 - **2026-12-24, point 13** ([CL7](../features/cl7-postings-to-an-account.md) R3). The currency of a kept balance is a column of its own row, and a foreign key keeps it the currency of the account.
 - **2026-12-25, point 13** ([CL5](../features/cl5-holds-account-freezes-and-account-states.md) R3 and R4). The currency of a hold is a column of its own row, and a foreign key keeps it the currency of the account. The amount on hold has no column for its currency: it is in the currency of its balance row.
+- **2026-12-25, point 5, as built** ([CL6](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R4). The trial balance has its totals once for each ledger currency, and no figure over the currencies. Whether it is balanced as a whole is a word, and no figure.
