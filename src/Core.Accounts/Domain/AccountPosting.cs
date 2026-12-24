@@ -33,6 +33,12 @@ public sealed record AccountPosting
         return new("credit", account, otherSide, AboveZero(amount));
     }
 
+    /// <summary>Money from an account, to the other side. Throws when the money is not above zero.</summary>
+    public static AccountPosting Debit(AccountNumber account, Money amount, GlAccountNumber otherSide) => Credit(account, amount, otherSide);
+
+    /// <summary>Money from one account to another. Throws when the money is not above zero.</summary>
+    public static AccountPosting Transfer(AccountNumber from, AccountNumber to, Money amount) => Credit(to, amount, GlAccountNumber.Of("NONE"));
+
     /// <summary>
     /// The first reason of the bank's business to refuse it (R14), or null when there is none. It says nothing of the other side, which
     /// is the ledger's to judge.

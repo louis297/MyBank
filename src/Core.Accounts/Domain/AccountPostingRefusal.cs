@@ -18,4 +18,10 @@ public abstract record AccountPostingRefusal
 
     /// <summary>The money is in another currency than the account, whose currency is given.</summary>
     public sealed record WrongCurrency(AccountNumber Account, Currency Currency) : AccountPostingRefusal("wrongCurrency");
+
+    /// <summary>The two accounts of a transfer are one.</summary>
+    public sealed record SameAccount() : AccountPostingRefusal("sameAccount");
+
+    /// <summary>The money is more than the account that it leaves has available, which is given.</summary>
+    public sealed record InsufficientFunds(Money Available) : AccountPostingRefusal("insufficientFunds");
 }

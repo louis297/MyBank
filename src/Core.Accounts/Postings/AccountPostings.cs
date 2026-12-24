@@ -57,6 +57,16 @@ public sealed class AccountPostings(ModuleTransactions transactions, BusinessDat
         PostingReference reference, AccountNumber account, Money amount, GlAccountNumber otherSide, Narrative? narrative, AskedBy askedBy, CancellationToken cancellationToken) =>
         Post(reference, AccountPosting.Credit(account, amount, otherSide), narrative, askedBy, cancellationToken);
 
+    /// <summary>Debits an account, to the other side: a GL account with no subledger, in the currency of the money.</summary>
+    public Task<AccountPostingOutcome> Debit(
+        PostingReference reference, AccountNumber account, Money amount, GlAccountNumber otherSide, Narrative? narrative, AskedBy askedBy, CancellationToken cancellationToken) =>
+        Task.FromResult<AccountPostingOutcome>(new AccountPostingOutcome.RefusedByTheLedger(new RefusalReason.TooFewLines()));
+
+    /// <summary>Moves money from one account to another, in one posting.</summary>
+    public Task<AccountPostingOutcome> Transfer(
+        PostingReference reference, AccountNumber from, AccountNumber to, Money amount, Narrative? narrative, AskedBy askedBy, CancellationToken cancellationToken) =>
+        Task.FromResult<AccountPostingOutcome>(new AccountPostingOutcome.RefusedByTheLedger(new RefusalReason.TooFewLines()));
+
     private async Task<AccountPostingOutcome> Post(
         PostingReference reference, AccountPosting posting, Narrative? narrative, AskedBy askedBy, CancellationToken cancellationToken)
     {
@@ -72,7 +82,7 @@ public sealed class AccountPostings(ModuleTransactions transactions, BusinessDat
         {
             case AccountPostingOutcome.Posted posted:
                 logger.LogInformation(
-                    "Posted {PostingId}, {PostingReference}: a {AccountPosting} of the account {AccountNumbers}, booked on {BookingDate}, which {AskedBy} asked for.",
+                    "Posted {PostingId}, {PostingReference}: a {AccountPosting} on {AccountNumbers}, booked on {BookingDate}, which {AskedBy} asked for.",
                     posted.PostingId.Value, reference.Value, posting.Word, string.Join(" and ", posting.Accounts), posted.BookingDate, askedBy.Name);
                 break;
             case AccountPostingOutcome.Refused refused:

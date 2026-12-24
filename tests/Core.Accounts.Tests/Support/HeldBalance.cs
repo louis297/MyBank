@@ -47,12 +47,26 @@ public sealed class HeldBalance : IAsyncDisposable
         return new HeldBalance(connection, database, (string)row!);
     }
 
+    /// <summary>Whether any transaction holds a lock on the balance row of the account.</summary>
+    public static async Task<bool> IsHeld(TestDatabase database, AccountNumber account)
+    {
+        await using var connection = new SqlConnection(database.Core);
+        await connection.OpenAsync();
+        await using var find = new SqlCommand(
+            "SELECT %%lockres%% FROM core.AccountBalance WHERE AccountId = (SELECT AccountId FROM core.Account WHERE AccountNumber = @number)", connection);
+        find.Parameters.AddWithValue("@number", account.Value);
+        return await Count(database, (string)(await find.ExecuteScalarAsync())!, "GRANT") > 0;
+    }
+
     /// <summary>Waits until so many requests for the row wait. It asks SQL Server, and lets no fixed time pass.</summary>
-    public async Task UntilWaiting(int count)
+    /// <param name="count">How many are to wait.</param>
+    /// <param name="asked">What was begun, and is to wait: none of it may end meanwhile.</param>
+    public async Task UntilWaiting(int count, params Task[] asked)
     {
         var until = DateTime.UtcNow + Limit;
         while (await WaitingOrNotTold() != count)
         {
+            Assert.That(asked.Count(task => task.IsCompleted), Is.Zero, "what was to wait for the balance row has ended");
             Assert.That(DateTime.UtcNow, Is.LessThan(until), $"{count} requests for the balance row never waited at once");
             await Task.Delay(20);
         }
@@ -71,18 +85,20 @@ public sealed class HeldBalance : IAsyncDisposable
     }
 
     /// <summary>How many requests for the row wait now: for a lock, or for a stronger one than they hold.</summary>
-    private async Task<int> Waiting()
+    private Task<int> Waiting() => Count(_database, _row, "WAIT", "CONVERT");
+
+    private static async Task<int> Count(TestDatabase database, string row, params string[] statuses)
     {
         // Read as the administrator of the test server, in the database, whose own row it is: a key of another table may have the same hash.
-        var server = new SqlConnectionStringBuilder((await TestRun.Server()).AdministratorConnectionString) { InitialCatalog = _database.Name };
+        var server = new SqlConnectionStringBuilder((await TestRun.Server()).AdministratorConnectionString) { InitialCatalog = database.Name };
         await using var connection = new SqlConnection(server.ConnectionString);
         await connection.OpenAsync();
         await using var command = new SqlCommand(
             "SELECT COUNT(*) FROM sys.dm_tran_locks AS its INNER JOIN sys.partitions AS part ON part.hobt_id = its.resource_associated_entity_id " +
             "WHERE its.resource_type = 'KEY' AND its.resource_database_id = DB_ID() AND part.object_id = OBJECT_ID('core.AccountBalance') " +
-            "AND its.resource_description = @row AND its.request_status IN ('WAIT', 'CONVERT')",
+            $"AND its.resource_description = @row AND its.request_status IN ({string.Join(", ", statuses.Select(status => $"'{status}'"))})",
             connection);
-        command.Parameters.AddWithValue("@row", _row);
+        command.Parameters.AddWithValue("@row", row);
         return (int)(await command.ExecuteScalarAsync())!;
     }
 

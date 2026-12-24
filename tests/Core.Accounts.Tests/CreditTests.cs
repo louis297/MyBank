@@ -111,7 +111,7 @@ public sealed class CreditTests : AccountPostingFixture
 
         Assert.That(PostingLog.Entries.Select(entry => (entry.Level, entry.Message)), Is.EqualTo(new[]
         {
-            (LogLevel.Information, $"Posted {posting.Id}, {reference}: a credit of the account {account}, booked on 2030-01-01, which local asked for."),
+            (LogLevel.Information, $"Posted {posting.Id}, {reference}: a credit on {account}, booked on 2030-01-01, which local asked for."),
         }));
     }
 
@@ -163,7 +163,7 @@ public sealed class CreditTests : AccountPostingFixture
         await using (var held = await HeldBalance.AsAPosting(Database, account))
         {
             waits = Credit(account, NzdOf(1m), cash, lockTimeout: Patient);
-            await held.UntilWaiting(1);
+            await held.UntilWaiting(1, waits);
 
             await Posted(Credit(another, NzdOf(2m), cash, lockTimeout: Short));
             Assert.That(waits.IsCompleted, Is.False);
@@ -197,7 +197,7 @@ public sealed class CreditTests : AccountPostingFixture
         await using (var held = await HeldBalance.AfterThePosting(Database, account))
         {
             credit = Credit(account, NzdOf(1m), cash, lockTimeout: Patient);
-            await held.UntilWaiting(1);
+            await held.UntilWaiting(1, credit);
             start = Closing(Patient).Start(First, CancellationToken.None);
             await Locks.UntilWaiting(Database, BusinessDateLock.Name, 1);
             Assert.That((credit.IsCompleted, start.IsCompleted), Is.EqualTo((false, false)));
@@ -217,7 +217,7 @@ public sealed class CreditTests : AccountPostingFixture
         await using (var held = await HeldBalance.AfterThePosting(Database, account))
         {
             credit = Credit(account, NzdOf(1m), cash, lockTimeout: Patient);
-            await held.UntilWaiting(1);
+            await held.UntilWaiting(1, credit);
 
             Assert.That((await ReadAccount(account, Short))?.Balance, Is.EqualTo(Holds(NzdOf(100m), 1)));
         }

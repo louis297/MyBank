@@ -45,14 +45,51 @@ public abstract class AccountPostingFixture : AccountsFixture
     /// <summary>The use cases that post to accounts.</summary>
     /// <param name="lockTimeout">The lock time-out, when it is not the usual one.</param>
     /// <param name="engineTime">The clock of the posting engine, when it is not the clock of the test.</param>
-    protected AccountPostings AccountPostings(TimeSpan? lockTimeout = null, TimeProvider? engineTime = null) =>
-        new(Transactions(lockTimeout), Taking, new PostingEngine(Taking, engineTime ?? Clock), PostingLog);
+    /// <param name="taking">What takes the business date, when it is not that of the test.</param>
+    protected AccountPostings AccountPostings(TimeSpan? lockTimeout = null, TimeProvider? engineTime = null, BusinessDateTaking? taking = null) =>
+        new(Transactions(lockTimeout), taking ?? Taking, new PostingEngine(Taking, engineTime ?? Clock), PostingLog);
 
     /// <summary>Credits an account, as <c>local</c>, under a new reference unless one is given.</summary>
     protected Task<AccountPostingOutcome> Credit(
         AccountNumber account, Money amount, GlAccountNumber from, PostingReference? reference = null, string? narrative = null, TimeSpan? lockTimeout = null) =>
         AccountPostings(lockTimeout).Credit(
             reference ?? NewReference(), account, amount, from, narrative is null ? null : Narrative.Of(narrative), AskedBy.Of("local"), CancellationToken.None);
+
+    /// <summary>Debits an account, as <c>local</c>, under a new reference unless one is given.</summary>
+    protected Task<AccountPostingOutcome> Debit(
+        AccountNumber account, Money amount, GlAccountNumber to, PostingReference? reference = null, string? narrative = null, TimeSpan? lockTimeout = null) =>
+        AccountPostings(lockTimeout).Debit(
+            reference ?? NewReference(), account, amount, to, narrative is null ? null : Narrative.Of(narrative), AskedBy.Of("local"), CancellationToken.None);
+
+    /// <summary>Moves money between two accounts, as <c>local</c>, under a new reference unless one is given.</summary>
+    protected Task<AccountPostingOutcome> Transfer(
+        AccountNumber from, AccountNumber to, Money amount, PostingReference? reference = null, string? narrative = null, TimeSpan? lockTimeout = null) =>
+        AccountPostings(lockTimeout).Transfer(
+            reference ?? NewReference(), from, to, amount, narrative is null ? null : Narrative.Of(narrative), AskedBy.Of("local"), CancellationToken.None);
+
+    /// <summary>Holds that an account posting is refused for this reason, and leaves no posting and each of the balances as it was.</summary>
+    protected async Task Refuses(AccountPostingOutcome refusal, Func<PostingReference, Task<AccountPostingOutcome>> asked, params AccountNumber[] accounts)
+    {
+        var (reference, before) = (NewReference(), await Balances());
+        Assert.That(await asked(reference), Is.EqualTo(refusal));
+        Assert.That(await Postings.Read(reference, CancellationToken.None), Is.Null);
+        Assert.That(await Balances(), Is.EqualTo(before));
+
+        async Task<List<AccountBalance?>> Balances()
+        {
+            var balances = new List<AccountBalance?>();
+            foreach (var account in accounts)
+            {
+                balances.Add(await BalanceRow(account));
+            }
+
+            return balances;
+        }
+    }
+
+    /// <summary>Opens an account of the test's own that was credited with this (R23).</summary>
+    protected Task<AccountNumber> AccountWith(Money money, GlAccountNumber? under = null, GlAccountNumber? from = null) =>
+        Database.OpenAccountWith(money, under: under, from: from, clock: Clock);
 
     /// <summary>Holds that an account posting was posted, and gives the posting as the ledger reads it.</summary>
     protected async Task<Posting> Posted(Task<AccountPostingOutcome> asked)
