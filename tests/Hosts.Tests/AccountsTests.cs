@@ -98,6 +98,7 @@ public sealed class AccountsTests
             {
                 ("POST", Customers), ("GET", $"{Customers}/C100001"), ("POST", Accounts), ("GET", $"{Accounts}/99-0001-0500007-000"),
                 ("POST", "/operator/core/credits"), ("POST", "/operator/core/debits"), ("POST", "/operator/core/transfers"), ("GET", $"{Accounts}/99-0001-0500007-000/lines/0"),
+                ("GET", $"{Accounts}/99-0001-0500007-000/balances/2027-03-01"), ("GET", $"{Accounts}/99-0001-0500007-000/balances/2027-03-01/closed-business-dates/2027-03-01"),
             })
             {
                 using var request = new HttpRequestMessage(new HttpMethod(method), path);
