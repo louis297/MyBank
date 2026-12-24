@@ -75,12 +75,14 @@ public sealed class AccountRecord
 }
 
 /// <summary>
-/// One row of <c>core.AccountBalance</c> (CL7 R8): the balance row of an account. The opening of the account writes it, every posting that
-/// names the account updates it, and it is never removed.
+/// One row of <c>core.AccountBalance</c> (CL7 R8, CL5 R5): the balance row of an account, which says what the account is now. The opening of
+/// the account writes it. Every posting that names the account updates it, and so does whatever holds, freezes or closes the account. It is
+/// never removed.
 /// </summary>
 public sealed class AccountBalanceRecord
 {
     private decimal _keptBalance;
+    private decimal _amountOnHold;
 
     /// <summary>The account. There is one row for it.</summary>
     public required long AccountId { get; set; }
@@ -98,10 +100,150 @@ public sealed class AccountBalanceRecord
     /// <summary>The line number of the last line that names the account, and 0 when none does.</summary>
     public required long LastLineNumber { get; set; }
 
+    /// <summary>The sum of the money of the holds of the account that are in place. Never below zero.</summary>
+    public required Money AmountOnHold
+    {
+        get => Money.Of(_amountOnHold, Currency);
+        set => _amountOnHold = Columns.AmountOf(value, Currency);
+    }
+
+    public required AccountState AccountState { get; set; }
+
+    /// <summary>The account freeze in place, which a foreign key keeps one of the account, or null.</summary>
+    public long? AccountFreezeId { get; set; }
+
+    /// <summary>What that account freeze blocks. Null exactly when there is none.</summary>
+    public FreezeBlocks? FreezeBlocks { get; set; }
+
     /// <summary>The balance row that the opening of an account writes.</summary>
     public static AccountBalanceRecord Of(AccountRecord account, AccountBalance balance) =>
-        new() { AccountId = account.AccountId, Currency = account.Currency, KeptBalance = balance.Kept, LastLineNumber = balance.LastLineNumber };
+        new()
+        {
+            AccountId = account.AccountId,
+            Currency = account.Currency,
+            KeptBalance = balance.Kept,
+            LastLineNumber = balance.LastLineNumber,
+            AmountOnHold = Money.Zero(account.Currency),
+            AccountState = AccountState.Open,
+        };
 
     /// <summary>The balance that the row holds.</summary>
     public AccountBalance Balance() => AccountBalance.Of(KeptBalance, LastLineNumber);
+}
+
+/// <summary>One row of <c>core.Hold</c> (CL5 R10): a hold that was placed. Never changed: its release is a row of its own.</summary>
+public sealed class HoldRecord
+{
+    private decimal _amount;
+
+    /// <summary>The hold id, which the database gives. It may have gaps.</summary>
+    public long HoldId { get; set; }
+
+    public required long AccountId { get; set; }
+
+    /// <summary>The currency of the money, which a foreign key keeps the currency of the account.</summary>
+    public required Currency Currency { get; set; }
+
+    /// <summary>The money that is set aside, above zero.</summary>
+    public required Money Amount
+    {
+        get => Money.Of(_amount, Currency);
+        set => _amount = Columns.AmountOf(value, Currency);
+    }
+
+    /// <summary>The stated reason, in the words of who asked.</summary>
+    public required string Reason { get; set; }
+
+    /// <summary>The business date on which it was placed.</summary>
+    public required BusinessDate PlacedOn { get; set; }
+
+    public required string PlacedBy { get; set; }
+
+    public required DateTimeOffset PlacedAt { get; set; }
+
+    /// <summary>The request id of its placing.</summary>
+    public required string RequestId { get; set; }
+}
+
+/// <summary>One row of <c>core.HoldRelease</c> (CL5 R10): the release of a hold, once. A hold with none is in place.</summary>
+public sealed class HoldReleaseRecord
+{
+    public required long HoldId { get; set; }
+
+    /// <summary>The stated reason, in the words of who asked.</summary>
+    public required string Reason { get; set; }
+
+    /// <summary>The business date on which it was released.</summary>
+    public required BusinessDate ReleasedOn { get; set; }
+
+    public required string ReleasedBy { get; set; }
+
+    public required DateTimeOffset ReleasedAt { get; set; }
+}
+
+/// <summary>One row of <c>core.AccountFreeze</c> (CL5 R13): an account freeze that was placed. Never changed: its lifting is a row of its own.</summary>
+public sealed class AccountFreezeRecord
+{
+    /// <summary>The account freeze id, which the database gives. It may have gaps.</summary>
+    public long AccountFreezeId { get; set; }
+
+    public required long AccountId { get; set; }
+
+    public required FreezeBlocks Blocks { get; set; }
+
+    /// <summary>The stated reason, in the words of who asked.</summary>
+    public required string Reason { get; set; }
+
+    /// <summary>The business date on which it was placed.</summary>
+    public required BusinessDate PlacedOn { get; set; }
+
+    public required string PlacedBy { get; set; }
+
+    public required DateTimeOffset PlacedAt { get; set; }
+
+    /// <summary>The request id of its placing.</summary>
+    public required string RequestId { get; set; }
+}
+
+/// <summary>One row of <c>core.AccountFreezeLift</c> (CL5 R13): the lifting of an account freeze, once. A freeze with none is in place.</summary>
+public sealed class AccountFreezeLiftRecord
+{
+    public required long AccountFreezeId { get; set; }
+
+    /// <summary>The stated reason, in the words of who asked.</summary>
+    public required string Reason { get; set; }
+
+    /// <summary>The business date on which it was lifted.</summary>
+    public required BusinessDate LiftedOn { get; set; }
+
+    public required string LiftedBy { get; set; }
+
+    public required DateTimeOffset LiftedAt { get; set; }
+}
+
+/// <summary>One row of <c>core.AccountStateChange</c> (CL5 R16): a change of the state of an account. Never changed. An account has gone through its changes in the order of their ids.</summary>
+public sealed class AccountStateChangeRecord
+{
+    public long AccountStateChangeId { get; set; }
+
+    public required long AccountId { get; set; }
+
+    /// <summary>The state that the account left.</summary>
+    public required AccountState FromState { get; set; }
+
+    /// <summary>The state that it went to.</summary>
+    public required AccountState ToState { get; set; }
+
+    /// <summary>The stated reason, in the words of who asked.</summary>
+    public required string Reason { get; set; }
+
+    /// <summary>The business date of the change.</summary>
+    public required BusinessDate ChangedOn { get; set; }
+
+    public required string ChangedBy { get; set; }
+
+    public required DateTimeOffset ChangedAt { get; set; }
+
+    /// <summary>The request id of the change.</summary>
+    public required string RequestId { get; set; }
 }

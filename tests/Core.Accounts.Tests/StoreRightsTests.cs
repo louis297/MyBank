@@ -9,8 +9,9 @@ using static MyBank.Core.Ledger.Tests.Support.Statements;
 namespace MyBank.Core.Accounts.Tests;
 
 /// <summary>
-/// CL2 R1 to R4 and CL7 R2 to R4: what the database keeps of customers, accounts and balance rows, whatever the code does. Each test is
-/// connected as the module login and writes its rows itself, in a database of its own.
+/// CL2 R1 to R4, CL7 R2 to R4 and CL5 R1 to R4: what the database keeps of customers, accounts and balance rows, and of holds, account
+/// freezes and changes of state, whatever the code does. Each test is connected as the module login and writes its rows itself, in a
+/// database of its own.
 /// </summary>
 public sealed class StoreRightsTests
 {
@@ -173,7 +174,10 @@ public sealed class StoreRightsTests
         var account = await IdOf("A-1");
         await using (var context = AccountsStore.Contexts(Database.Core).Create())
         {
-            context.Add(new AccountBalanceRecord { AccountId = account, Currency = Nzd, KeptBalance = Money.Zero(Nzd), LastLineNumber = 0 });
+            context.Add(new AccountBalanceRecord
+            {
+                AccountId = account, Currency = Nzd, KeptBalance = Money.Zero(Nzd), LastLineNumber = 0, AmountOnHold = Money.Zero(Nzd), AccountState = AccountState.Open,
+            });
             await context.SaveChangesAsync();
         }
 
@@ -237,9 +241,153 @@ public sealed class StoreRightsTests
         await IsRefused(BalanceOf(second, last: -1), ConstraintBroken, "a last line number below zero");
     }
 
+    /// <summary>CL5 R2: what is placed, released, lifted and changed is written once.</summary>
+    [Test]
+    public async Task Holds_freezes_and_changes_of_state_are_written_and_never_changed_or_removed()
+    {
+        _made = await TestRun.FreshDatabase();
+        var account = await AnAccount("A-1");
+        var date = BusinessDate.Of(2027, 3, 1);
+        var at = new DateTimeOffset(2027, 3, 1, 2, 0, 0, TimeSpan.Zero);
+        long hold, freeze;
+        await using (var context = AccountsStore.Contexts(Database.Core).Create())
+        {
+            var placed = new HoldRecord
+            {
+                AccountId = account, Currency = Nzd, Amount = Money.Of(30m, Nzd), Reason = "Test hold", PlacedOn = date, PlacedBy = "local", PlacedAt = at, RequestId = "hold-1",
+            };
+            var frozen = new AccountFreezeRecord
+            {
+                AccountId = account, Blocks = FreezeBlocks.AllActivity, Reason = "Test freeze", PlacedOn = date, PlacedBy = "local", PlacedAt = at, RequestId = "freeze-1",
+            };
+            context.AddRange(placed, frozen);
+            await context.SaveChangesAsync();
+            (hold, freeze) = (placed.HoldId, frozen.AccountFreezeId);
+            context.Add(new HoldReleaseRecord { HoldId = hold, Reason = "Test release", ReleasedOn = date, ReleasedBy = "local", ReleasedAt = at });
+            context.Add(new AccountFreezeLiftRecord { AccountFreezeId = freeze, Reason = "Test lifting", LiftedOn = date, LiftedBy = "local", LiftedAt = at });
+            context.Add(new AccountStateChangeRecord
+            {
+                AccountId = account, FromState = AccountState.Open, ToState = AccountState.Dormant, Reason = "Test change", ChangedOn = date, ChangedBy = "local", ChangedAt = at,
+                RequestId = "change-1",
+            });
+            await context.SaveChangesAsync();
+        }
+
+        Assert.That(
+            await Scalar(Database.Core, "SELECT CONCAT(AccountId, ' ', Currency, ' ', Amount, ' ', PlacedOn, ' ', PlacedBy, ' ', RequestId) FROM core.Hold"),
+            Is.EqualTo($"{account} NZD 30.0000 2027-03-01 local hold-1"));
+        Assert.That(
+            await Scalar(Database.Core, "SELECT CONCAT(AccountId, ' ', Blocks, ' ', PlacedOn, ' ', PlacedBy, ' ', RequestId) FROM core.AccountFreeze"),
+            Is.EqualTo($"{account} allActivity 2027-03-01 local freeze-1"));
+        Assert.That(
+            await Scalar(Database.Core, "SELECT CONCAT(AccountId, ' ', FromState, ' ', ToState, ' ', ChangedOn, ' ', ChangedBy, ' ', RequestId) FROM core.AccountStateChange"),
+            Is.EqualTo($"{account} open dormant 2027-03-01 local change-1"));
+        await using (var again = AccountsStore.Contexts(Database.Core).Create())
+        {
+            var (read, its, change) = (await again.Holds.SingleAsync(), await again.AccountFreezes.SingleAsync(), await again.AccountStateChanges.SingleAsync());
+            Assert.That((read.HoldId, read.Amount, read.Reason, read.PlacedAt), Is.EqualTo((hold, Money.Of(30m, Nzd), "Test hold", at)));
+            Assert.That((its.AccountFreezeId, its.Blocks, its.Reason), Is.EqualTo((freeze, FreezeBlocks.AllActivity, "Test freeze")));
+            Assert.That((change.FromState, change.ToState, change.Reason), Is.EqualTo((AccountState.Open, AccountState.Dormant, "Test change")));
+            Assert.That(((await again.HoldReleases.SingleAsync()).ReleasedOn, (await again.AccountFreezeLifts.SingleAsync()).LiftedOn), Is.EqualTo((date, date)));
+        }
+
+        foreach (var table in new[] { "HoldRelease", "Hold", "AccountFreezeLift", "AccountFreeze", "AccountStateChange" })
+        {
+            Assert.That(await ErrorOf(Database.Core, $"UPDATE core.{table} SET Reason = Reason"), Is.EqualTo(PermissionDenied), $"update {table}");
+            Assert.That(await ErrorOf(Database.Core, $"DELETE FROM core.{table}"), Is.EqualTo(PermissionDenied), $"delete {table}");
+        }
+
+        Assert.That(await ErrorOf(Database.Core, "DELETE FROM core.AccountBalance"), Is.EqualTo(PermissionDenied));
+    }
+
+    [Test]
+    public async Task What_a_hold_and_its_release_do_not_take()
+    {
+        _made = await TestRun.FreshDatabase();
+        var account = await AnAccount("A-1");
+        await Succeeds(Hold(account));
+        var hold = (long)(await Scalar(Database.Core, "SELECT HoldId FROM core.Hold"))!;
+        await Succeeds(Release(hold));
+
+        await IsRefused(Hold(account), KeyBroken, "a second hold under one request id");
+        await IsRefused(Hold(account, requestId: "hold-2", currency: "USD"), ConstraintBroken, "a hold in USD on an account in NZD");
+        await IsRefused(Hold(account, requestId: "hold-2", amount: "0.00"), ConstraintBroken, "a hold of nothing");
+        await IsRefused(Hold(account + 1, requestId: "hold-2"), ConstraintBroken, "a hold of an account id that no account has");
+        await IsRefused(Hold(account, requestId: "hold-2", reason: string.Empty), ConstraintBroken, "a hold with no stated reason");
+        await IsRefused(Release(hold), KeyBroken, "a second release of one hold");
+        await IsRefused(Release(hold + 100), ConstraintBroken, "a release of a hold id that no hold has");
+    }
+
+    [Test]
+    public async Task What_a_freeze_its_lifting_and_a_change_of_state_do_not_take()
+    {
+        _made = await TestRun.FreshDatabase();
+        var account = await AnAccount("A-1");
+        await Succeeds(Freeze(account));
+        var freeze = (long)(await Scalar(Database.Core, "SELECT AccountFreezeId FROM core.AccountFreeze"))!;
+        await Succeeds(Lift(freeze));
+        await Succeeds(Change(account, "open", "dormant"));
+
+        await IsRefused(Freeze(account), KeyBroken, "a second account freeze under one request id");
+        await IsRefused(Freeze(account, blocks: "credits", requestId: "freeze-2"), ConstraintBroken, "an account freeze that blocks credits");
+        await IsRefused(Lift(freeze), KeyBroken, "a second lifting of one account freeze");
+        await IsRefused(Change(account, "open", "closed"), KeyBroken, "a second change under one request id");
+        await IsRefused(Change(account, "closed", "open", "change-2"), ConstraintBroken, "a change from closed");
+        await IsRefused(Change(account, "open", "open", "change-2"), ConstraintBroken, "a change to the same state");
+        await IsRefused(Change(account, "open", "frozen", "change-2"), ConstraintBroken, "a change to a word that is no state");
+    }
+
+    [Test]
+    public async Task A_balance_row_takes_an_amount_on_hold_a_freeze_of_its_account_and_a_state()
+    {
+        _made = await TestRun.FreshDatabase();
+        var account = await AnAccount("A-1");
+        await Succeeds(Freeze(account));
+        var freeze = (long)(await Scalar(Database.Core, "SELECT AccountFreezeId FROM core.AccountFreeze"))!;
+
+        await Succeeds(Now(account, "KeptBalance = 75, LastLineNumber = 1, AmountOnHold = 30"));
+        await Succeeds(Now(account, $"AccountFreezeId = {freeze}, FreezeBlocks = N'debits'"));
+        await Succeeds(Now(account, "AccountState = N'dormant'"));
+        await using (var context = AccountsStore.Contexts(Database.Core).Create())
+        {
+            var row = await context.AccountBalances.SingleAsync();
+            Assert.That((row.KeptBalance, row.AmountOnHold, row.AccountState, row.AccountFreezeId, row.FreezeBlocks), Is.EqualTo((Money.Of(75m, Nzd), Money.Of(30m, Nzd), AccountState.Dormant, (long?)freeze, (FreezeBlocks?)FreezeBlocks.Debits)));
+        }
+
+        await Succeeds(Now(account, "AmountOnHold = 500"), "a reversal may leave less than what is on hold");
+        await Succeeds(Now(account, "KeptBalance = 0, AmountOnHold = 0, AccountFreezeId = NULL, FreezeBlocks = NULL, AccountState = N'closed'"));
+        await IsRefused(Now(account, "KeptBalance = 10"), ConstraintBroken, "money on a closed account");
+        await Succeeds(Now(account, "AccountState = N'open'"), "that closed is for good is kept by code");
+    }
+
+    [Test]
+    public async Task What_a_balance_row_does_not_take_of_a_hold_a_freeze_and_a_state()
+    {
+        _made = await TestRun.FreshDatabase();
+        var (account, other) = (await AnAccount("A-1"), await AnotherAccount("A-2"));
+        await Succeeds(Freeze(account));
+        await Succeeds(Freeze(other, requestId: "freeze-2"));
+        var freeze = (long)(await Scalar(Database.Core, $"SELECT AccountFreezeId FROM core.AccountFreeze WHERE AccountId = {account}"))!;
+        var anothers = (long)(await Scalar(Database.Core, $"SELECT AccountFreezeId FROM core.AccountFreeze WHERE AccountId = {other}"))!;
+
+        await IsRefused(Now(account, "AmountOnHold = -0.01"), ConstraintBroken, "an amount on hold below zero");
+        await IsRefused(Now(account, "AccountState = N'gone'"), ConstraintBroken, "a word that is no state");
+        await IsRefused(Now(account, $"AccountFreezeId = {anothers}, FreezeBlocks = N'debits'"), ConstraintBroken, "an account freeze of another account");
+        await IsRefused(Now(account, $"AccountFreezeId = {freeze}, FreezeBlocks = N'allActivity'"), ConstraintBroken, "a freeze that is said to block more than it does");
+        await IsRefused(Now(account, $"AccountFreezeId = {freeze}"), ConstraintBroken, "an account freeze and not what it blocks");
+        await IsRefused(Now(account, "AccountState = N'closed', KeptBalance = 75"), ConstraintBroken, "a closed account that holds money");
+        await IsRefused(Now(account, "AccountState = N'closed', AmountOnHold = 1"), ConstraintBroken, "a closed account with a hold");
+        await IsRefused(Now(account, $"AccountState = N'closed', AccountFreezeId = {freeze}, FreezeBlocks = N'debits'"), ConstraintBroken, "a closed account that is frozen");
+    }
+
     [TestCase("Customer")]
     [TestCase("AccountBalance")]
-    public async Task Another_module_does_not_read_a_customer_or_a_balance(string table) =>
+    [TestCase("Hold")]
+    [TestCase("HoldRelease")]
+    [TestCase("AccountFreeze")]
+    [TestCase("AccountFreezeLift")]
+    [TestCase("AccountStateChange")]
+    public async Task Another_module_does_not_read_a_table_of_the_accounts(string table) =>
         Assert.That(await ErrorOf((await TestRun.SharedDatabase()).Channels, $"SELECT * FROM core.{table}"), Is.EqualTo(PermissionDenied));
 
     /// <summary>The ledger currencies NZD and USD, with deposits in each, and cash in NZD.</summary>
@@ -263,9 +411,45 @@ public sealed class StoreRightsTests
         Scalar(Database.Core, $"SELECT CONCAT(Currency, ' ', KeptBalance, ' ', LastLineNumber) FROM core.AccountBalance WHERE AccountId = {account}");
 
     private static string BalanceOf(long account, string currency = "NZD", int last = 0) =>
-        $"INSERT INTO core.AccountBalance (AccountId, Currency, KeptBalance, LastLineNumber) VALUES ({account}, '{currency}', 0, {last})";
+        $"INSERT INTO core.AccountBalance (AccountId, Currency, KeptBalance, LastLineNumber, AmountOnHold, AccountState) VALUES ({account}, '{currency}', 0, {last}, 0, N'open')";
 
-    private async Task Succeeds(string statement) => Assert.That(await ErrorOf(Database.Core, statement), Is.Null, statement);
+    /// <summary>The chart, a customer and an account with its balance row, which holds nothing. Gives its account id.</summary>
+    private async Task<long> AnAccount(string number)
+    {
+        await AChart();
+        await Succeeds(Customer("C100001"));
+        return await AnotherAccount(number);
+    }
+
+    private async Task<long> AnotherAccount(string number)
+    {
+        await Succeeds(Account(number));
+        var account = await IdOf(number);
+        await Succeeds(BalanceOf(account));
+        return account;
+    }
+
+    private static string Now(long account, string set) => $"UPDATE core.AccountBalance SET {set} WHERE AccountId = {account}";
+
+    private static string Hold(long account, string currency = "NZD", string amount = "30.00", string reason = "Test hold", string requestId = "hold-1") =>
+        "INSERT INTO core.Hold (AccountId, Currency, Amount, Reason, PlacedOn, PlacedBy, PlacedAt, RequestId) " +
+        $"VALUES ({account}, '{currency}', {amount}, N'{reason}', '2027-03-01', N'local', {At}, N'{requestId}')";
+
+    private static string Release(long hold) =>
+        $"INSERT INTO core.HoldRelease (HoldId, Reason, ReleasedOn, ReleasedBy, ReleasedAt) VALUES ({hold}, N'Test release', '2027-03-01', N'local', {At})";
+
+    private static string Freeze(long account, string blocks = "debits", string requestId = "freeze-1") =>
+        "INSERT INTO core.AccountFreeze (AccountId, Blocks, Reason, PlacedOn, PlacedBy, PlacedAt, RequestId) " +
+        $"VALUES ({account}, N'{blocks}', N'Test freeze', '2027-03-01', N'local', {At}, N'{requestId}')";
+
+    private static string Lift(long freeze) =>
+        $"INSERT INTO core.AccountFreezeLift (AccountFreezeId, Reason, LiftedOn, LiftedBy, LiftedAt) VALUES ({freeze}, N'Test lifting', '2027-03-01', N'local', {At})";
+
+    private static string Change(long account, string from, string to, string requestId = "change-1") =>
+        "INSERT INTO core.AccountStateChange (AccountId, FromState, ToState, Reason, ChangedOn, ChangedBy, ChangedAt, RequestId) " +
+        $"VALUES ({account}, N'{from}', N'{to}', N'Test change', '2027-03-01', N'local', {At}, N'{requestId}')";
+
+    private async Task Succeeds(string statement, string? why = null) => Assert.That(await ErrorOf(Database.Core, statement), Is.Null, why ?? statement);
 
     private async Task IsRefused(string statement, int error, string what) => Assert.That(await ErrorOf(Database.Core, statement), Is.EqualTo(error), what);
 
