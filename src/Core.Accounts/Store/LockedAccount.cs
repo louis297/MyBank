@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Ledger.Domain;
 
 namespace MyBank.Core.Accounts.Store;
 
@@ -21,6 +22,10 @@ internal sealed class LockedAccount
         await context.Accounts.AsNoTracking().SingleOrDefaultAsync(row => row.AccountNumber == number.Value, cancellationToken) is { } row
             ? await Take(context, row, cancellationToken)
             : null;
+
+    /// <summary>Takes the lock on the account of a record that was read, which is there.</summary>
+    public static async Task<LockedAccount> Take(AccountsDbContext context, AccountId account, CancellationToken cancellationToken) =>
+        await Take(context, await context.Accounts.AsNoTracking().SingleAsync(row => row.AccountId == account.Value, cancellationToken), cancellationToken);
 
     private static async Task<LockedAccount> Take(AccountsDbContext context, AccountRecord row, CancellationToken cancellationToken)
     {
