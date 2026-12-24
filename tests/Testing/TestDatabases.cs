@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Microsoft.Data.SqlClient;
+using MyBank.Primitives;
 using MyBank.SchemaApplicator;
 
 namespace MyBank.Testing;
@@ -37,10 +38,11 @@ public sealed class TestDatabases(TestServer server) : IAsyncDisposable
     /// <summary>A database of the test's own, dropped when the test lets it go.</summary>
     /// <param name="empty">Whether no script is applied to it.</param>
     /// <param name="first">The first business date that the ledger is to have, or none (CL1 R30).</param>
-    public Task<TestDatabase> Fresh(bool empty = false, FirstBusinessDate? first = null) =>
+    /// <param name="currencies">The currencies that the ledger is to keep its books in, or none (CL3 R27).</param>
+    public Task<TestDatabase> Fresh(bool empty = false, FirstBusinessDate? first = null, IReadOnlyList<Currency>? currencies = null) =>
         empty && first is not null
             ? throw new ArgumentException("A database with no table has no first business date.", nameof(first))
-            : Make(empty, first, isShared: false, release: Drop);
+            : currencies is null ? Make(empty, first, isShared: false, release: Drop) : throw new NotImplementedException();
 
     /// <summary>Drops every database this run made that still exists.</summary>
     public async ValueTask DisposeAsync()
