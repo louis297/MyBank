@@ -79,13 +79,14 @@ For production code, work test-first.
 - Exempt from test-first: docs, config, CI, wiring with no logic, generated files, pure renames. Still build and run the affected tests before you commit.
 - Which tests to run, and when:
   - **While iterating**: only the tests of the behaviour, with a filter.
-  - **Before each green or refactor commit**: the whole of `Architecture.Tests`, of each test project the change touches, and of the test project of each part it changes, as the table below says. When in doubt, run every test project.
-  - **Before a push**: every test project, with `dotnet test` at the root, and `dotnet test` in `legacy/` too if the branch changes anything there.
+  - **Before each green or refactor commit**: the whole of `Architecture.Tests`, of each test project the change touches, and of the test project of each part it changes, as the table below says. When in doubt, add the test projects of what references the changed part. This is not a full run.
+  - **Once, before the pull request is opened**: every test project, with `dotnet test` at the root, and `dotnet test` in `legacy/` too if the branch changes anything there. A later push to the same pull request needs no full run of its own: CI runs every test on each push, and nothing is merged before it has passed.
 
   | Changed | Test projects |
   | --- | --- |
   | A project under `src/` or `tests/` that has a test project of its own | `<Project>.Tests` |
-  | `Primitives`, `Platform`, `Backends.Port`, `Testing`, or a build file at the root | Every test project: the others build on these |
+  | `Primitives`, `Platform`, `Backends.Port` or `Testing`, which the others build on | `<Project>.Tests`, and the test project of the module that the change is for. The others wait for the full run |
+  | A build file at the root | Every test project |
   | `BankApi`, `BankWorker`, or how a host is composed or configured | `Hosts.Tests` |
   | A route, a wire shape, or `docs/contracts/` | `Contract.Tests` |
   | `database/schema/` | `SchemaApplicator.Tests`, and the test project of the module that owns the table |
