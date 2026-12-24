@@ -40,8 +40,6 @@ public abstract class AccountsFixture
     /// <summary>The lock time-out of an opening that the test lets wait.</summary>
     protected static readonly TimeSpan Patient = TimeSpan.FromSeconds(30);
 
-    private static int _requests;
-
     private TestDatabase? _database;
 
     protected TestDatabase Database => _database ?? throw new InvalidOperationException("The test made no database.");
@@ -91,7 +89,7 @@ public abstract class AccountsFixture
     protected ModuleTransactions Transactions(TimeSpan? lockTimeout = null) => LedgerStore.Transactions(Database.Core, lockTimeout);
 
     /// <summary>A request id that no other test has.</summary>
-    protected static RequestId NewRequest() => RequestId.Of($"T-{Environment.ProcessId}-{Interlocked.Increment(ref _requests)}-{Guid.NewGuid().ToString("N")[..8]}");
+    protected static RequestId NewRequest() => AccountsFixtures.RequestId();
 
     protected Task<OpenCustomerOutcome> OpenCustomer(RequestId request, CustomerContent content, string askedBy = "local", TimeSpan? lockTimeout = null) =>
         new CustomerOpening(Transactions(lockTimeout), Taking, Clock, CustomerLog).Open(request, content, AskedBy.Of(askedBy), CancellationToken.None);

@@ -1,5 +1,11 @@
+using System.Security.Cryptography;
+using Microsoft.Extensions.Logging.Abstractions;
 using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Accounts.Openings;
+using MyBank.Core.Ledger.BusinessDates;
+using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Store;
 using MyBank.Primitives;
 
 namespace MyBank.Testing;
@@ -11,15 +17,25 @@ namespace MyBank.Testing;
 /// </summary>
 public static class AccountsFixtures
 {
+    private static readonly BankCalendar Calendar = new(FirstBusinessDate.Zone, EodStartTime.Midnight);
+    private static readonly AskedBy Fixture = AskedBy.Of(FirstBusinessDate.SetBy);
+    private static readonly CustomerContent Someone = new(CustomerKind.Person, CustomerName.Of("Customer of a test"));
+
     /// <summary>A request id that no other test has.</summary>
-    public static RequestId RequestId() => throw new NotImplementedException();
+    public static RequestId RequestId() => Core.Accounts.Domain.RequestId.Of($"T-{Convert.ToHexString(RandomNumberGenerator.GetBytes(8))}");
 
     /// <summary>Opens a customer of the test's own, and gives its number.</summary>
     /// <param name="database">The test database, which takes business.</param>
     /// <param name="content">Its kind and its name. None is a person of the fixture's.</param>
     /// <param name="clock">The system time. None is the real one.</param>
-    public static Task<CustomerNumber> OpenCustomer(this TestDatabase database, CustomerContent? content = null, TimeProvider? clock = null) =>
-        throw new NotImplementedException();
+    public static async Task<CustomerNumber> OpenCustomer(this TestDatabase database, CustomerContent? content = null, TimeProvider? clock = null)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        var time = clock ?? TimeProvider.System;
+        var opening = new CustomerOpening(LedgerStore.Transactions(database.Core), new BusinessDateTaking(Calendar, time), time, NullLogger<CustomerOpening>.Instance);
+        var outcome = await opening.Open(RequestId(), content ?? Someone, Fixture, CancellationToken.None);
+        return outcome is OpenCustomerOutcome.Opened opened ? opened.Number : throw new InvalidOperationException($"The customer was not opened: {outcome}.");
+    }
 
     /// <summary>Opens an account of the test's own, with the account number rule as the hosts compose it, and gives its number.</summary>
     /// <param name="database">The test database, which takes business.</param>
@@ -27,7 +43,23 @@ public static class AccountsFixtures
     /// <param name="customer">Its customer. None is a customer that the fixture opens.</param>
     /// <param name="under">The GL account that it stands under. None is a liability with a subledger that the fixture opens in the currency.</param>
     /// <param name="clock">The system time. None is the real one.</param>
-    public static Task<AccountNumber> OpenAccount(
-        this TestDatabase database, Currency currency, CustomerNumber? customer = null, GlAccountNumber? under = null, TimeProvider? clock = null) =>
-        throw new NotImplementedException();
+    public static async Task<AccountNumber> OpenAccount(
+        this TestDatabase database, Currency currency, CustomerNumber? customer = null, GlAccountNumber? under = null, TimeProvider? clock = null)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        var time = clock ?? TimeProvider.System;
+        var content = new AccountContent(
+            customer ?? await database.OpenCustomer(clock: clock),
+            currency,
+            under ?? await database.OpenGlAccount(GlAccountType.Liability, currency, hasSubledger: true, clock));
+        var opening = new AccountOpening(
+            LedgerStore.Transactions(database.Core),
+            new BusinessDateTaking(Calendar, time),
+            new ChartReading(LedgerStore.Contexts(database.Core)),
+            NewZealandAccountNumberRule.OfTheNewCore,
+            time,
+            NullLogger<AccountOpening>.Instance);
+        var outcome = await opening.Open(RequestId(), content, Fixture, CancellationToken.None);
+        return outcome is OpenAccountOutcome.Opened opened ? opened.Number : throw new InvalidOperationException($"The account was not opened: {outcome}.");
+    }
 }
