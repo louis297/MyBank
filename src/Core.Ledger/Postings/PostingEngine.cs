@@ -54,8 +54,38 @@ public sealed class PostingEngine(BusinessDateTaking taking, TimeProvider time)
     /// Records the reversal of one posting: a posting of its kind and its value date, with its lines and the sides exchanged. The
     /// posting that is reversed stays as it is.
     /// </summary>
-    public Task<PostingOutcome> Reverse(ModuleTransaction transaction, ReversalAsked asked, CancellationToken cancellationToken) =>
-        throw new NotImplementedException($"{taking} {time}");
+    public async Task<PostingOutcome> Reverse(ModuleTransaction transaction, ReversalAsked asked, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        ArgumentNullException.ThrowIfNull(asked);
+        var taken = await taking.Take(transaction, cancellationToken);
+        await using var context = transaction.LedgerContext();
+        if (await PostingUnder(asked.Reference, context, cancellationToken) is { } holder)
+        {
+            return Repeat(holder, isRepeat: holder.ReversesPostingId == asked.Reverses.Value);
+        }
+
+        if (taken is not TakeBusinessDateOutcome.Taken { Date: var businessDate })
+        {
+            return NotTakingBusiness(taken);
+        }
+
+        var reversed = await context.Postings.AsNoTracking().SingleOrDefaultAsync(row => row.PostingId == asked.Reverses.Value, cancellationToken);
+        if (await ReasonNotToReverse(reversed, context, cancellationToken) is { } reason)
+        {
+            return new PostingOutcome.Refused(reason);
+        }
+
+        var lines = await context.LinesOf(reversed!.PostingId, cancellationToken);
+        if (lines.Any(line => line.Account is not null))
+        {
+            return new PostingOutcome.NamesAnAccount();
+        }
+
+        var posting = Row(asked.Reference, reversed.PostingKind, businessDate, reversed.ValueDate, asked.AskedBy, asked.Narrative);
+        posting.ReversesPostingId = reversed.PostingId;
+        return await Write(posting, Bookkeeping.LinesOfAReversal(lines), await ChartOf(lines, context, cancellationToken), context, cancellationToken);
+    }
 
     /// <summary>The posting that holds the reference, or null.</summary>
     private static Task<PostingRecord?> PostingUnder(PostingReference reference, LedgerDbContext context, CancellationToken cancellationToken) =>
@@ -74,6 +104,22 @@ public sealed class PostingEngine(BusinessDateTaking taking, TimeProvider time)
         taken is TakeBusinessDateOutcome.NotTakingBusiness { Reason: var reason }
             ? new PostingOutcome.NotTakingBusiness(reason)
             : throw new InvalidOperationException($"Taking the business date gave {taken}.");
+
+    private static async Task<RefusalReason?> ReasonNotToReverse(PostingRecord? posting, LedgerDbContext context, CancellationToken cancellationToken)
+    {
+        if (posting is null)
+        {
+            return new RefusalReason.UnknownPosting();
+        }
+
+        if (posting.ReversesPostingId is not null)
+        {
+            return new RefusalReason.IsAReversal();
+        }
+
+        var reversal = await context.Postings.AsNoTracking().SingleOrDefaultAsync(row => row.ReversesPostingId == posting.PostingId, cancellationToken);
+        return reversal is null ? null : new RefusalReason.AlreadyReversed(PostingId.Of(reversal.PostingId));
+    }
 
     /// <summary>The GL accounts of the chart that the lines name.</summary>
     private static async Task<Dictionary<GlAccountNumber, GlAccountRecord>> ChartOf(
