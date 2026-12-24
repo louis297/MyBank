@@ -157,6 +157,30 @@ public sealed class BooksProvingTests : ProofFixture
     }
 
     [Test]
+    public async Task Every_proof_run_during_business_finds_that_the_books_agree()
+    {
+        await ACore();
+        var (first, second) = (await AccountWith(200m), await AccountWith(200m));
+        var business = Task.Run(async () =>
+        {
+            for (var n = 0; n < 100; n++)
+            {
+                await Posted(Credit(first, NzdOf(1m), Cash1));
+                await Posted(Transfer(first, second, NzdOf(1m)));
+            }
+        });
+
+        var runs = new List<ProofRun>();
+        while (!business.IsCompleted || runs.Count == 0)
+        {
+            runs.Add(await Recorded(Prove()));
+        }
+
+        await business;
+        Assert.That(runs.Select(run => (run.Found.Books, CountsOf(run))), Is.All.EqualTo((ProvedBooks.Agree, (0, 0, 0))), "the two proofs of a run are of one moment");
+    }
+
+    [Test]
     public async Task A_posting_does_not_wait_for_a_proof_run_that_is_held_open_in_its_picture()
     {
         var account = await Books();
