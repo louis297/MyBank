@@ -10,6 +10,20 @@ namespace MyBank.Core.Ledger.Domain;
 internal static class LedgerText
 {
     /// <summary>Whether it is 1 to so many characters, none of them a control character, and none half of one.</summary>
-    public static bool IsText(string? text, int longest) =>
-        throw new NotImplementedException();
+    public static bool IsText(string? text, int longest)
+    {
+        var rest = text.AsSpan();
+        var length = 0;
+        while (!rest.IsEmpty)
+        {
+            if (Rune.DecodeFromUtf16(rest, out var rune, out var units) != OperationStatus.Done || Rune.IsControl(rune) || ++length > longest)
+            {
+                return false;
+            }
+
+            rest = rest[units..];
+        }
+
+        return length > 0;
+    }
 }

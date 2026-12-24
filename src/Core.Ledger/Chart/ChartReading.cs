@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Store;
@@ -29,18 +30,24 @@ public sealed record GlAccount(GlAccountNumber Number, GlAccountContent Content,
 /// <summary>The reads of the chart (CL3 R10). They take no lock and change nothing.</summary>
 public sealed class ChartReading(ModuleContexts<LedgerDbContext> contexts)
 {
-    /// <summary>The whole chart.</summary>
+    /// <summary>The whole chart. Its two statements run in one SNAPSHOT transaction, so that they give one picture (ADR 0002 point 40).</summary>
     public async Task<ChartOfAccounts> Read(CancellationToken cancellationToken)
     {
         await using var context = contexts.Create();
+        await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Snapshot, cancellationToken);
         var currencies = await context.LedgerCurrencies.AsNoTracking()
             .OrderBy(row => row.Currency)
             .Select(row => new LedgerCurrency(row.Currency, row.KeptOn, row.KeptBy, row.KeptAt))
             .ToListAsync(cancellationToken);
-        return new ChartOfAccounts(currencies, []);
+        var accounts = await context.GlAccounts.AsNoTracking().OrderBy(row => row.GlAccountNumber).ToListAsync(cancellationToken);
+        return new ChartOfAccounts(currencies, accounts.ConvertAll(row => row.GlAccount()));
     }
 
     /// <summary>One GL account, or null when the chart has none with the number.</summary>
-    public Task<GlAccount?> Read(GlAccountNumber number, CancellationToken cancellationToken) =>
-        throw new NotImplementedException($"{number}");
+    public async Task<GlAccount?> Read(GlAccountNumber number, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(number);
+        await using var context = contexts.Create();
+        return (await context.GlAccounts.AsNoTracking().SingleOrDefaultAsync(row => row.GlAccountNumber == number.Value, cancellationToken))?.GlAccount();
+    }
 }

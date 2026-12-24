@@ -12,8 +12,11 @@ public sealed record GlAccountName
     public string Value { get; }
 
     /// <summary>The name, of 1 to 70 characters and none a control character, or false when the text is none.</summary>
-    public static bool TryOf(string? text, [NotNullWhen(true)] out GlAccountName? name) =>
-        throw new NotImplementedException();
+    public static bool TryOf(string? text, [NotNullWhen(true)] out GlAccountName? name)
+    {
+        name = LedgerText.IsText(text, Longest) ? new GlAccountName(text!) : null;
+        return name is not null;
+    }
 
     /// <summary>The name. Throws when the text is none.</summary>
     public static GlAccountName Of(string text) =>

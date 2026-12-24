@@ -15,8 +15,13 @@ public sealed record GlAccountNumber
     public string Value { get; }
 
     /// <summary>The number of the text: 1 to 20 characters, each a capital letter of ASCII, a digit or a hyphen. False when it is none.</summary>
-    public static bool TryOf(string? text, [NotNullWhen(true)] out GlAccountNumber? number) =>
-        throw new NotImplementedException();
+    public static bool TryOf(string? text, [NotNullWhen(true)] out GlAccountNumber? number)
+    {
+        number = text is { Length: >= 1 and <= Longest } && text.All(letter => char.IsAsciiLetterUpper(letter) || char.IsAsciiDigit(letter) || letter == '-')
+            ? new GlAccountNumber(text)
+            : null;
+        return number is not null;
+    }
 
     /// <summary>The number of the text. Throws when it is none.</summary>
     public static GlAccountNumber Of(string text) =>

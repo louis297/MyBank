@@ -4,10 +4,13 @@ namespace MyBank.Core.Ledger.Domain;
 public static class GlAccountTypes
 {
     /// <summary>The side that raises the balance: a debit for an asset and an expense, a credit for the other three.</summary>
-    public static Side RaisedBy(this GlAccountType type) =>
-        throw new NotImplementedException();
+    public static Side RaisedBy(this GlAccountType type) => type switch
+    {
+        GlAccountType.Asset or GlAccountType.Expense => Side.Debit,
+        GlAccountType.Liability or GlAccountType.Equity or GlAccountType.Income => Side.Credit,
+        _ => throw new ArgumentOutOfRangeException(nameof(type), type, "No type of a GL account."),
+    };
 
     /// <summary>Whether accounts may stand under it. An account is money that the bank owes, so only under a liability.</summary>
-    public static bool MayHaveSubledger(this GlAccountType type) =>
-        throw new NotImplementedException();
+    public static bool MayHaveSubledger(this GlAccountType type) => type == GlAccountType.Liability;
 }

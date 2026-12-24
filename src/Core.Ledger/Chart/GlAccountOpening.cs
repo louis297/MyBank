@@ -39,6 +39,66 @@ public abstract record OpenGlAccountOutcome
 /// </summary>
 public sealed class GlAccountOpening(ModuleTransactions transactions, BusinessDateTaking taking, TimeProvider time, ILogger<GlAccountOpening> logger)
 {
-    public Task<OpenGlAccountOutcome> Open(GlAccountNumber number, GlAccountContent content, AskedBy askedBy, CancellationToken cancellationToken) =>
-        throw new NotImplementedException($"{transactions} {taking} {time} {logger}");
+    public async Task<OpenGlAccountOutcome> Open(GlAccountNumber number, GlAccountContent content, AskedBy askedBy, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(number);
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(askedBy);
+        var run = await transactions.RecordOnce((transaction, token) => Record(transaction, number, content, askedBy, token), cancellationToken);
+        if (run is not UseCaseOutcome<OpenGlAccountOutcome>.Done { Value: var outcome })
+        {
+            return new OpenGlAccountOutcome.TryAgainLater();
+        }
+
+        if (outcome is OpenGlAccountOutcome.Opened)
+        {
+            logger.LogInformation(
+                "Opened the GL account {GlAccountNumber}, {GlAccountType}, in {Currency}, which {AskedBy} asked for.",
+                number.Value,
+                StoreWords.Of(content.Type),
+                content.Currency.Code,
+                askedBy.Name);
+        }
+
+        return outcome;
+    }
+
+    private async Task<OpenGlAccountOutcome> Record(ModuleTransaction transaction, GlAccountNumber number, GlAccountContent content, AskedBy askedBy, CancellationToken cancellationToken)
+    {
+        if (await taking.Take(transaction, cancellationToken) is not TakeBusinessDateOutcome.Taken { Date: var businessDate })
+        {
+            return new OpenGlAccountOutcome.TryAgainLater();
+        }
+
+        await using var context = transaction.LedgerContext();
+        if (await context.GlAccounts.AsNoTracking().SingleOrDefaultAsync(row => row.GlAccountNumber == number.Value, cancellationToken) is { } open)
+        {
+            var its = open.Content();
+            return its == content ? new OpenGlAccountOutcome.AlreadyOpen() : new OpenGlAccountOutcome.OpenOtherwise(its);
+        }
+
+        if (!await context.LedgerCurrencies.AnyAsync(row => row.Currency == content.Currency, cancellationToken))
+        {
+            return new OpenGlAccountOutcome.NotALedgerCurrency();
+        }
+
+        if (content.HasSubledger && !content.Type.MayHaveSubledger())
+        {
+            return new OpenGlAccountOutcome.NoSubledgerForType();
+        }
+
+        context.GlAccounts.Add(new GlAccountRecord
+        {
+            GlAccountNumber = number.Value,
+            Name = content.Name.Value,
+            GlAccountType = content.Type,
+            Currency = content.Currency,
+            HasSubledger = content.HasSubledger,
+            OpenedOn = businessDate,
+            OpenedBy = askedBy.Name,
+            OpenedAt = time.GetUtcNow(),
+        });
+        await context.SaveChangesAsync(cancellationToken);
+        return new OpenGlAccountOutcome.Opened();
+    }
 }
