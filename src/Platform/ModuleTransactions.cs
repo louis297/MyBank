@@ -67,4 +67,12 @@ public sealed class ModuleTransactions(string connectionString, TimeSpan? lockTi
                 await transaction.CommitAsync(cancellationToken);
                 return value;
             });
+
+    /// <summary>
+    /// Runs a use case that reads the record it is about to write, and then writes it (CL3 R1). When a unique key refuses what it
+    /// wrote, another request wrote first, and has committed: nothing of the run stays, and the use case is run once more, from
+    /// its start, in a fresh module transaction, where it finds that record. A key that is lost again reaches the caller as it is.
+    /// </summary>
+    public Task<UseCaseOutcome<T>> RecordOnce<T>(Func<ModuleTransaction, CancellationToken, Task<T>> useCase, CancellationToken cancellationToken) =>
+        throw new NotImplementedException();
 }
