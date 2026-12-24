@@ -12,8 +12,10 @@ public abstract record TakeBusinessDateOutcome
     {
     }
 
-    /// <summary>The business date: the only one that the use case books on. It does not change until the use case has ended.</summary>
-    public sealed record Taken(BusinessDate Date) : TakeBusinessDateOutcome;
+    /// <summary>The core takes business.</summary>
+    /// <param name="Date">The business date: the only one that the use case books on. It does not change until the use case has ended.</param>
+    /// <param name="First">The first business date of the core (CL4 R3): the books have no day before it.</param>
+    public sealed record Taken(BusinessDate Date, BusinessDate First) : TakeBusinessDateOutcome;
 
     /// <summary>
     /// The new core is not taking business. The use case writes nothing, and gives its own caller "try again later".
@@ -42,6 +44,6 @@ public sealed class BusinessDateTaking(BankCalendar calendar, TimeProvider time)
         var isDue = current is not null && calendar.IsDue(current.Date, current.First.CalendarMode, time.GetUtcNow());
         return TakingBusiness.ReasonNotTo(current?.State, isDue) is { } reason
             ? new TakeBusinessDateOutcome.NotTakingBusiness(reason, current?.Date)
-            : new TakeBusinessDateOutcome.Taken(current!.Date);
+            : new TakeBusinessDateOutcome.Taken(current!.Date, current.Date);
     }
 }

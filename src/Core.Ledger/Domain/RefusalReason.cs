@@ -24,6 +24,12 @@ public abstract record RefusalReason
         public override int GetHashCode() => Currencies.Count;
     }
 
+    /// <summary>The value date as asked is after the business date, which is given (CL4 R3).</summary>
+    public sealed record ValueDateAfterBusinessDate(BusinessDate BusinessDate) : RefusalReason("valueDateAfterBusinessDate");
+
+    /// <summary>The value date as asked is before the first business date, which is given (CL4 R3): the books have no such day.</summary>
+    public sealed record ValueDateBeforeFirstBusinessDate(BusinessDate FirstBusinessDate) : RefusalReason("valueDateBeforeFirstBusinessDate");
+
     /// <summary>The chart has no GL account with the number that the line at the place gives.</summary>
     public sealed record UnknownGlAccount(int Place, GlAccountNumber GlAccount) : RefusalReason("unknownGlAccount");
 

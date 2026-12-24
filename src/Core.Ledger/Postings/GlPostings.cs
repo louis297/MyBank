@@ -37,7 +37,7 @@ public sealed class GlPostings(ModuleTransactions transactions, PostingEngine en
             throw new ArgumentException("A GL posting names no account.", nameof(lines));
         }
 
-        var asked = new PostingAsked(reference, PostingKind.Movement, askedBy, narrative, lines);
+        var asked = new PostingAsked(reference, PostingKind.Movement, ValueDate: null, askedBy, narrative, lines);
         var outcome = Of(await transactions.RecordOnce((transaction, token) => engine.Post(transaction, asked, token), cancellationToken));
         if (outcome is GlPostingOutcome.Answered { Outcome: PostingOutcome.Posted posted })
         {

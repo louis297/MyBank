@@ -125,7 +125,7 @@ public sealed class AccountPostings(
         }
 
         var lines = posting.Lines(found);
-        var answer = await engine.Post(transaction, new PostingAsked(reference, PostingKind.Movement, askedBy, narrative, lines), cancellationToken);
+        var answer = await engine.Post(transaction, new PostingAsked(reference, PostingKind.Movement, ValueDate: null, askedBy, narrative, lines), cancellationToken);
         if (answer is PostingOutcome.Posted)
         {
             await balances.Move(lines, cancellationToken);

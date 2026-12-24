@@ -16,7 +16,7 @@ namespace MyBank.Core.Ledger.Postings;
 /// </summary>
 /// <remarks>
 /// Both operations take the business date themselves, whatever their caller took before, and book on no other date: a caller gives
-/// none. A repeat is answered from the posting that exists, also when the core is not taking business (R15).
+/// no booking date. A repeat is answered from the posting that exists, also when the core is not taking business (R15).
 /// </remarks>
 public sealed class PostingEngine(BusinessDateTaking taking, TimeProvider time)
 {
@@ -35,18 +35,18 @@ public sealed class PostingEngine(BusinessDateTaking taking, TimeProvider time)
             return Repeat(holder, isRepeat);
         }
 
-        if (taken is not TakeBusinessDateOutcome.Taken { Date: var businessDate })
+        if (taken is not TakeBusinessDateOutcome.Taken { Date: var businessDate, First: var first })
         {
             return NotTakingBusiness(taken);
         }
 
         var chart = await ChartOf(asked.Lines, context, cancellationToken);
-        if (Bookkeeping.ReasonToRefuse(asked.Lines, chart.ToDictionary(pair => pair.Key, pair => pair.Value.Content())) is { } reason)
+        if (Bookkeeping.ReasonToRefuse(asked.Lines, asked.ValueDate, businessDate, first, chart.ToDictionary(pair => pair.Key, pair => pair.Value.Content())) is { } reason)
         {
             return new PostingOutcome.Refused(reason);
         }
 
-        var posting = Row(asked.Reference, asked.Kind, businessDate, valueDate: businessDate, asked.AskedBy, asked.Narrative);
+        var posting = Row(asked.Reference, asked.Kind, businessDate, Bookkeeping.ValueDate(asked.ValueDate, businessDate), asked.AskedBy, asked.Narrative);
         return await Write(posting, asked.Lines, chart, context, cancellationToken);
     }
 

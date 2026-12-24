@@ -146,7 +146,7 @@ public sealed class SubledgerBooksTests
             PostingLine.Of(cash, Side.Debit, Money.Of(1m, Nzd)), PostingLine.Of(deposits, Side.Credit, Money.Of(1m, Nzd), AccountId.Of(7001), LineNumber.Of(1)),
         ];
         await LedgerStore.Transactions(database.Core).RecordOnce(
-            (transaction, token) => engine.Post(transaction, new PostingAsked(LedgerFixtures.PostingReference(), PostingKind.Movement, AskedBy.Of("local"), null, lines), token),
+            (transaction, token) => engine.Post(transaction, new PostingAsked(LedgerFixtures.PostingReference(), PostingKind.Movement, ValueDate: null, AskedBy.Of("local"), null, lines), token),
             CancellationToken.None);
 
         Assert.That(await LedgerBooks.Problems(database), Is.Empty);

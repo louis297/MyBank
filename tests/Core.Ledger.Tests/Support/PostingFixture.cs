@@ -35,7 +35,7 @@ public abstract class PostingFixture : LedgerFixture
         PostingLine.Of(deposits, Side.Credit, Money.Of(amount, Nzd), AccountId.Of(account), LineNumber.Of(lineNumber));
 
     /// <summary>A movement of these lines, under a new reference, that <c>local</c> asks for.</summary>
-    protected static PostingAsked Asked(params PostingLine[] lines) => new(LedgerFixtures.PostingReference(), PostingKind.Movement, AskedBy.Of("local"), null, lines);
+    protected static PostingAsked Asked(params PostingLine[] lines) => new(LedgerFixtures.PostingReference(), PostingKind.Movement, ValueDate: null, AskedBy.Of("local"), null, lines);
 
     protected PostingEngine Engine(TimeProvider? time = null) => new(Taking, time ?? Clock);
 

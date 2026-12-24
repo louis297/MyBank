@@ -151,7 +151,7 @@ public sealed class ClosingTests : LedgerFixture
     {
         await InFastForward();
         await using var inFlight = HeldChange();
-        Assert.That(await inFlight.Gave(), Is.EqualTo(new TakeBusinessDateOutcome.Taken(First)));
+        Assert.That(await inFlight.Gave(), Is.EqualTo(new TakeBusinessDateOutcome.Taken(First, First)));
 
         var start = Closing(Patient).Start(First, CancellationToken.None);
         await Locks.UntilWaiting(Database, BusinessDateLock.Name, 1);

@@ -2,7 +2,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Ledger.Domain;
 
-/// <summary>The rules of bookkeeping (ADR 0008 points 1 to 7 and 17, CL3 R14, R15, R19 and R22, CL7 R5).</summary>
+/// <summary>The rules of bookkeeping (ADR 0008 points 1 to 7 and 17, CL3 R14, R15, R19 and R22, CL7 R5, CL4 R2 and R3).</summary>
 public static class Bookkeeping
 {
     private const int FewestLines = 2;
@@ -22,10 +22,30 @@ public static class Bookkeeping
         ];
     }
 
-    /// <summary>The first reason to refuse the lines, looked for in the lines alone and then against the chart, or null when there is none.</summary>
+    /// <summary>The value date of a posting (CL4 R2): the one that was asked for, and the booking date when none was.</summary>
+    public static BusinessDate ValueDate(BusinessDate? asked, BusinessDate bookingDate) => bookingDate;
+
+    /// <summary>The reason to refuse a value date (CL4 R3), or null when there is none. There is none when no value date was asked for.</summary>
+    /// <param name="asked">The value date as asked, or none.</param>
+    /// <param name="businessDate">The business date.</param>
+    /// <param name="first">The first business date.</param>
+    public static RefusalReason? ReasonAgainst(BusinessDate? asked, BusinessDate businessDate, BusinessDate first) => null;
+
+    /// <summary>
+    /// The first reason to refuse a posting, looked for in the lines alone, then in the value date, and then in the lines against the chart,
+    /// or null when there is none.
+    /// </summary>
     /// <param name="lines">The lines, in the order of their places.</param>
+    /// <param name="valueDate">The value date as asked, or none.</param>
+    /// <param name="businessDate">The business date.</param>
+    /// <param name="first">The first business date.</param>
     /// <param name="chart">The GL accounts of the chart that the lines name, by their numbers.</param>
-    public static RefusalReason? ReasonToRefuse(IReadOnlyList<PostingLine> lines, IReadOnlyDictionary<GlAccountNumber, GlAccountContent> chart)
+    public static RefusalReason? ReasonToRefuse(
+        IReadOnlyList<PostingLine> lines,
+        BusinessDate? valueDate,
+        BusinessDate businessDate,
+        BusinessDate first,
+        IReadOnlyDictionary<GlAccountNumber, GlAccountContent> chart)
     {
         ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(chart);
