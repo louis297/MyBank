@@ -3,11 +3,12 @@ title: Architecture decision records
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-22
+updated: 2026-12-24
 related:
   - docs/README.md
   - docs/overview.md
   - docs/roadmaps/ch-channel-layer.md
+  - docs/roadmaps/cl-core-ledger.md
 ---
 
 # Architecture decision records
@@ -32,12 +33,13 @@ The index of ADRs, and the list of those still to be written. What an ADR is and
 | 0005 | The channel layer owns its store | `accepted` | [0005-the-channel-layer-owns-its-store.md](0005-the-channel-layer-owns-its-store.md) |
 | 0006 | Form of the outward contract | `accepted` | [0006-form-of-the-outward-contract.md](0006-form-of-the-outward-contract.md) |
 | 0007 | Operator routes | `accepted` | [0007-operator-routes.md](0007-operator-routes.md) |
+| 0008 | Postings, value dates and balances | `review` | [0008-postings-value-dates-and-balances.md](0008-postings-value-dates-and-balances.md) |
 
 A row gets its file link and its status when the ADR is first committed.
 
 ## Still to be written
 
-None. [ADR 0007](0007-operator-routes.md), on operator routes, was the one the CH roadmap asked for ([../roadmaps/ch-channel-layer.md](../roadmaps/ch-channel-layer.md), section 7, row 2). It was accepted on 2026-12-22, before the first spec that adds an operator route.
+None. [ADR 0008](0008-postings-value-dates-and-balances.md), on postings, value dates and balances, is written and waits for the user to read it. The CL roadmap asked for it ([../roadmaps/cl-core-ledger.md](../roadmaps/cl-core-ledger.md), section 7, row 2), and it is accepted before the CL3 spec is. Before it, [ADR 0007](0007-operator-routes.md), on operator routes, was the one the CH roadmap asked for ([../roadmaps/ch-channel-layer.md](../roadmaps/ch-channel-layer.md), section 7, row 2). It was accepted on 2026-12-22, before the first spec that adds an operator route.
 
 An ADR is written when a roadmap meets a direction or a rule that more than one roadmap relies on.
 
