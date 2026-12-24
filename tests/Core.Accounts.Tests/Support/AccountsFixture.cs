@@ -78,11 +78,9 @@ public abstract class AccountsFixture
     protected async Task OnTheSharedDatabase() => _database = await TestRun.SharedDatabase();
 
     /// <summary>Starts the close of the business date, and does not finish it: the core takes no business.</summary>
-    protected async Task StartAlone()
-    {
-        var closing = new BusinessDateClosing(Transactions(), Calendar, Clock, NullLogger<BusinessDateClosing>.Instance);
-        Assert.That(await closing.Start(First, CancellationToken.None), Is.InstanceOf<StartCloseOutcome.Started>());
-    }
+    protected async Task StartAlone() => Assert.That(await Closing().Start(First, CancellationToken.None), Is.InstanceOf<StartCloseOutcome.Started>());
+
+    protected BusinessDateClosing Closing(TimeSpan? lockTimeout = null) => new(Transactions(lockTimeout), Calendar, Clock, NullLogger<BusinessDateClosing>.Instance);
 
     protected static BankCalendar Calendar { get; } = new(FirstBusinessDate.Zone, EodStartTime.Midnight);
 
@@ -110,7 +108,7 @@ public abstract class AccountsFixture
     protected Task<GlAccountNumber> Deposits(Currency? currency = null) => Database.OpenGlAccount(GlAccountType.Liability, currency ?? Nzd, hasSubledger: true, clock: Clock);
 
     /// <summary>An asset, of the test's own. No account stands under it.</summary>
-    protected Task<GlAccountNumber> Cash() => Database.OpenGlAccount(GlAccountType.Asset, Nzd, clock: Clock);
+    protected Task<GlAccountNumber> Cash(Currency? currency = null) => Database.OpenGlAccount(GlAccountType.Asset, currency ?? Nzd, clock: Clock);
 
     protected Task<OpenAccountOutcome> OpenAccount(RequestId request, AccountContent content, string askedBy = "local", TimeSpan? lockTimeout = null) =>
         new AccountOpening(Transactions(lockTimeout), Taking, Chart, Rule, Clock, AccountLog).Open(request, content, AskedBy.Of(askedBy), CancellationToken.None);

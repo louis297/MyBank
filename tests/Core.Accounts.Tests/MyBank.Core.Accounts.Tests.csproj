@@ -30,4 +30,9 @@
     <Compile Include="../Core.Ledger.Tests/Support/Statements.cs" Link="Support/Core.Ledger/Statements.cs" />
   </ItemGroup>
 
+  <!-- What SQL Server says of an application lock. -->
+  <ItemGroup>
+    <Compile Include="../Platform.Tests/Support/Locks.cs" Link="Support/Platform/Locks.cs" />
+  </ItemGroup>
+
 </Project>

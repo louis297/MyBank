@@ -1,3 +1,4 @@
+using MyBank.Core.Ledger.Domain;
 using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Domain;
@@ -25,4 +26,10 @@ public sealed record AccountBalance
 
     /// <summary>The balance of an account that was just opened: no money, and no line.</summary>
     public static AccountBalance OfANewAccount(Currency currency) => Of(Money.Zero(currency), 0);
+
+    /// <summary>The line numbers that the lines of a posting take which name the account (R10), each by the place of its line.</summary>
+    public IReadOnlyDictionary<int, LineNumber> NextLineNumbers(AccountId account, IReadOnlyList<AccountId?> named) => new Dictionary<int, LineNumber>();
+
+    /// <summary>The balance after a posting (R10).</summary>
+    public AccountBalance After(AccountId account, IReadOnlyList<PostingLine> lines) => this;
 }
