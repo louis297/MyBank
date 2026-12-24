@@ -36,4 +36,10 @@ public static class LedgerComposition
             timeout: BusinessDateHealthCheck.Timeout));
         return services;
     }
+
+    /// <summary>
+    /// Adds what an operator asks of the ledger and no other work does (R19), beside <see cref="AddLedger"/>: what the routes of
+    /// <see cref="OperatorRoutes"/> call in bank-api.
+    /// </summary>
+    public static IServiceCollection AddLedgerOperatorUseCases(this IServiceCollection services) => services.AddSingleton<CloseRequesting>();
 }
