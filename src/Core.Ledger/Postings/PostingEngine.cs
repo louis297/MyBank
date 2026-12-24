@@ -11,10 +11,12 @@ namespace MyBank.Core.Ledger.Postings;
 /// <summary>
 /// The posting engine (CL3 R13): the only code of the bank that writes a posting. It works in the module transaction of the
 /// use case that calls it, commits nothing and rolls nothing back, and logs nothing: that is for the use case, once its transaction
-/// has committed.
+/// has committed. Every use case that calls it is run by <see cref="ModuleTransactions.RecordOnce{T}"/>, so that of two at once under
+/// one posting reference the second is run again, and finds the posting of the first (R16).
 /// </summary>
 /// <remarks>
-/// It takes the business date itself, whatever its caller took before, and books on no other date: a caller gives none.
+/// It takes the business date itself, whatever its caller took before, and books on no other date: a caller gives none. A repeat is
+/// answered from the posting that exists, also when the core is not taking business (R15).
 /// </remarks>
 public sealed class PostingEngine(BusinessDateTaking taking, TimeProvider time)
 {
@@ -25,9 +27,12 @@ public sealed class PostingEngine(BusinessDateTaking taking, TimeProvider time)
         ArgumentNullException.ThrowIfNull(asked);
         var taken = await taking.Take(transaction, cancellationToken);
         await using var context = transaction.LedgerContext();
-        if (await context.Postings.AnyAsync(row => row.PostingReference == asked.Reference.Value, cancellationToken))
+        if (await PostingUnder(asked.Reference, context, cancellationToken) is { } holder)
         {
-            throw new NotImplementedException("A posting holds the reference.");
+            // A posting that is a reversal never has the content of a request to post.
+            var isRepeat = holder.ReversesPostingId is null && holder.PostingKind == asked.Kind
+                && Bookkeeping.IsSameContent(asked.Lines, await context.LinesOf(holder.PostingId, cancellationToken));
+            return Repeat(holder, isRepeat);
         }
 
         if (taken is not TakeBusinessDateOutcome.Taken { Date: var businessDate })
@@ -43,6 +48,19 @@ public sealed class PostingEngine(BusinessDateTaking taking, TimeProvider time)
 
         var posting = Row(asked.Reference, asked.Kind, businessDate, valueDate: businessDate, asked.AskedBy, asked.Narrative);
         return await Write(posting, asked.Lines, chart, context, cancellationToken);
+    }
+
+    /// <summary>The posting that holds the reference, or null.</summary>
+    private static Task<PostingRecord?> PostingUnder(PostingReference reference, LedgerDbContext context, CancellationToken cancellationToken) =>
+        context.Postings.AsNoTracking().SingleOrDefaultAsync(row => row.PostingReference == reference.Value, cancellationToken);
+
+    /// <summary>What a request is told whose reference a posting holds (R15).</summary>
+    private static PostingOutcome Repeat(PostingRecord holder, bool isRepeat)
+    {
+        var id = PostingId.Of(holder.PostingId);
+        return isRepeat
+            ? new PostingOutcome.AlreadyPosted(id, holder.BookingDate, holder.ValueDate)
+            : new PostingOutcome.Refused(new RefusalReason.ReferenceUsed(id));
     }
 
     private static PostingOutcome NotTakingBusiness(TakeBusinessDateOutcome taken) =>

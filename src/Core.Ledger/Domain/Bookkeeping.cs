@@ -43,8 +43,12 @@ public static class Bookkeeping
     /// Whether what is asked for has the lines of a posting (R15): at each place the same GL account, side, money, and account or none. A
     /// line number is no content.
     /// </summary>
-    public static bool IsSameContent(IReadOnlyList<PostingLine> asked, IReadOnlyList<PostingLine> posted) =>
-        throw new NotImplementedException();
+    public static bool IsSameContent(IReadOnlyList<PostingLine> asked, IReadOnlyList<PostingLine> posted)
+    {
+        ArgumentNullException.ThrowIfNull(asked);
+        ArgumentNullException.ThrowIfNull(posted);
+        return asked.Select(Content).SequenceEqual(posted.Select(Content));
+    }
 
     private static RefusalReason? Against(GlAccountContent? account, PostingLine line, int place) => account switch
     {
@@ -54,6 +58,9 @@ public static class Bookkeeping
         { HasSubledger: true } when line.Account is null => new RefusalReason.MissingAccount(place),
         _ => null,
     };
+
+    private static (GlAccountNumber GlAccount, Side Side, Money Amount, AccountId? Account) Content(PostingLine line) =>
+        (line.GlAccount, line.Side, line.Amount, line.Account);
 
     private static decimal Sum(IEnumerable<PostingLine> lines, Side side) => lines.Where(line => line.Side == side).Sum(line => line.Amount.Amount);
 }
