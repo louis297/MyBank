@@ -1,0 +1,85 @@
+using Microsoft.EntityFrameworkCore;
+using MyBank.Channels.Tests.Support;
+using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Accounts.Reads;
+using MyBank.Core.Accounts.Restraints;
+using MyBank.Core.Accounts.Store;
+using MyBank.Core.Ledger.Domain;
+using MyBank.Primitives;
+
+namespace MyBank.Core.Accounts.Tests.Support;
+
+/// <summary>What the tests that restrain an account share (CL5): the use cases, and what they left on the account.</summary>
+public abstract class RestraintFixture : AccountPostingFixture
+{
+    /// <summary>The lock time-out of a use case that is to give up while the test holds the lock.</summary>
+    protected static readonly TimeSpan Brief = TimeSpan.FromMilliseconds(200);
+
+    protected ListLogger<HoldPlacing> PlacingLog { get; } = new();
+
+    /// <summary>Places a hold, as <c>local</c>, under a new request id unless one is given.</summary>
+    protected Task<PlaceHoldOutcome> PlaceHold(
+        AccountNumber account, Money money, RequestId? request = null, string reason = "Test hold", string askedBy = "local", TimeSpan? lockTimeout = null, TimeProvider? time = null) =>
+        new HoldPlacing(Transactions(lockTimeout), Taking, time ?? Clock, PlacingLog).Place(
+            request ?? NewRequest(), account, money, StatedReason.Of(reason), AskedBy.Of(askedBy), CancellationToken.None);
+
+    /// <summary>Holds that a hold was placed, and gives its hold id.</summary>
+    protected static async Task<HoldId> Placed(Task<PlaceHoldOutcome> asked)
+    {
+        var outcome = await asked;
+        Assert.That(outcome, Is.InstanceOf<PlaceHoldOutcome.Placed>());
+        return ((PlaceHoldOutcome.Placed)outcome).Id;
+    }
+
+    protected static PlaceHoldOutcome NoHold(RestraintRefusal reason) => new PlaceHoldOutcome.Refused(reason);
+
+    /// <summary>The account id of an account, as its rows have it.</summary>
+    protected async Task<long> Key(AccountNumber account) => (await IdOf(account)).Value;
+
+    /// <summary>The rows of the holds of an account, in the order of their hold ids.</summary>
+    protected async Task<IReadOnlyList<HoldRecord>> Holds(AccountNumber account)
+    {
+        var id = await Key(account);
+        await using var context = Context();
+        return await context.Holds.AsNoTracking().Where(row => row.AccountId == id).OrderBy(row => row.HoldId).ToListAsync();
+    }
+
+    /// <summary>What the read of an account gives of its money: its balance, its amount on hold and its available balance.</summary>
+    protected async Task<(decimal Kept, decimal OnHold, decimal Available)> MoneyOf(AccountNumber account)
+    {
+        var balance = (await ReadAccount(account))!.Balance;
+        return (balance.Kept.Amount, balance.OnHold.Amount, balance.Available.Amount);
+    }
+
+    /// <summary>Opens an account in NZD that has so much on hold, by one hold.</summary>
+    protected async Task<AccountNumber> AccountWithHold(decimal kept, decimal onHold)
+    {
+        var account = await AccountWith(NzdOf(kept));
+        await Placed(PlaceHold(account, NzdOf(onHold)));
+        return account;
+    }
+
+    /// <summary>Opens an account in NZD that the reversal of a credit left below zero by so much.</summary>
+    protected async Task<AccountNumber> AccountBelowZero(decimal by)
+    {
+        var (cash, account) = (await Cash(), await NewAccount());
+        var credit = await Posted(Credit(account, NzdOf(by), cash));
+        await Posted(Debit(account, NzdOf(by), cash));
+        await Posted(Reverse(credit.Id));
+        return account;
+    }
+
+    /// <summary>Begins two use cases on an account, and lets them go on once both wait for its balance row.</summary>
+    protected async Task<(TOne One, TOther Other)> BothAtOnce<TOne, TOther>(AccountNumber account, Func<Task<TOne>> one, Func<Task<TOther>> other)
+    {
+        Task<TOne> first;
+        Task<TOther> second;
+        await using (var held = await HeldBalance.AsAPosting(Database, account))
+        {
+            (first, second) = (one(), other());
+            await held.UntilWaiting(2, first, second);
+        }
+
+        return (await first, await second);
+    }
+}
