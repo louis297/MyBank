@@ -53,3 +53,7 @@ CREATE TABLE core.Account
 );
 
 CREATE INDEX IX_Account_CustomerNumber ON core.Account (CustomerNumber, AccountId);
+
+DENY UPDATE, DELETE ON core.Customer TO core_module;
+DENY UPDATE, DELETE ON core.Account TO core_module;
+DENY INSERT, DELETE ON core.NumberSeries TO core_module;
