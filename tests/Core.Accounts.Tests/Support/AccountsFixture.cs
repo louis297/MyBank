@@ -30,6 +30,7 @@ public abstract class AccountsFixture
 
     protected static readonly Currency Nzd = Currency.FromCode("NZD");
     protected static readonly Currency Usd = Currency.FromCode("USD");
+    protected static readonly Currency Jpy = Currency.FromCode("JPY");
 
     /// <summary>The business date of the shared test database.</summary>
     protected static BusinessDate Today => FirstBusinessDate.Shared.Date;
@@ -152,6 +153,22 @@ public abstract class AccountsFixture
         await using var context = Context();
         var ids = requests.Select(request => request.Value).ToList();
         return await context.Accounts.AsNoTracking().Where(row => ids.Contains(row.RequestId)).OrderBy(row => row.AccountId).ToListAsync();
+    }
+
+    /// <summary>The balance that the balance row of an account holds, or null when it has no such row.</summary>
+    protected async Task<AccountBalance?> BalanceRow(AccountNumber number)
+    {
+        await using var context = Context();
+        var row = await context.AccountBalances.AsNoTracking()
+            .SingleOrDefaultAsync(its => context.Accounts.Any(account => account.AccountId == its.AccountId && account.AccountNumber == number.Value));
+        return row is null ? null : AccountBalance.Of(row.KeptBalance, row.LastLineNumber);
+    }
+
+    /// <summary>How many balance rows there are.</summary>
+    protected async Task<int> BalanceRows()
+    {
+        await using var context = Context();
+        return await context.AccountBalances.CountAsync();
     }
 
     /// <summary>The count of a series.</summary>

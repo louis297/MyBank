@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Accounts.Store;
 using MyBank.Primitives;
 using MyBank.Testing;
@@ -203,6 +204,20 @@ public sealed class StoreRightsTests
         Assert.That(await ErrorOf(Database.Core, "DELETE FROM core.AccountBalance"), Is.EqualTo(PermissionDenied));
         Assert.That(await ErrorOf(Database.Core, "UPDATE core.Account SET OpenedBy = OpenedBy"), Is.EqualTo(PermissionDenied));
         Assert.That(await ErrorOf(Database.Core, "DELETE FROM core.Account"), Is.EqualTo(PermissionDenied));
+    }
+
+    /// <summary>No code of the bank leaves an account without one (R8). The read says so, and not that there is no such account.</summary>
+    [Test]
+    public async Task An_account_with_no_balance_row_is_a_fault_for_who_reads_it()
+    {
+        _made = await TestRun.FreshDatabase();
+        await AChart();
+        await Succeeds(Customer("C100001"));
+        await Succeeds(Account("A-1"));
+
+        Assert.That(
+            () => new AccountReading(AccountsStore.Contexts(Database.Core)).Read(AccountNumber.Of("A-1"), CancellationToken.None),
+            Throws.InvalidOperationException.With.Message.Contains("A-1"));
     }
 
     [Test]

@@ -7,14 +7,16 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Reads;
 
-/// <summary>An account (CL2 R11 and R13). It has no balance here, and the request id of its opening is told to nobody.</summary>
+/// <summary>An account with its balance (CL2 R11 and R13, CL7 R18). The request id of its opening is told to nobody.</summary>
 /// <param name="Id">The id by which the ledger knows it.</param>
 /// <param name="Number">Its account number.</param>
 /// <param name="Content">Its customer, its currency and the GL account that it stands under.</param>
 /// <param name="OpenedOn">The business date on which it was opened.</param>
 /// <param name="OpenedBy">The name of who opened it.</param>
 /// <param name="OpenedAt">The system time at which it was opened.</param>
-public sealed record Account(AccountId Id, AccountNumber Number, AccountContent Content, BusinessDate OpenedOn, string OpenedBy, DateTimeOffset OpenedAt);
+/// <param name="Balance">Its balance, as the last posting that has committed left it.</param>
+public sealed record Account(
+    AccountId Id, AccountNumber Number, AccountContent Content, BusinessDate OpenedOn, string OpenedBy, DateTimeOffset OpenedAt, AccountBalance Balance);
 
 /// <summary>The read of an account (CL2 R13). It takes no lock and changes nothing, and is answered whatever the state of the business date.</summary>
 public sealed class AccountReading(ModuleContexts<AccountsDbContext> contexts)
@@ -27,7 +29,7 @@ public sealed class AccountReading(ModuleContexts<AccountsDbContext> contexts)
         ArgumentNullException.ThrowIfNull(number);
         await using var context = contexts.Create();
         return await context.Accounts.AsNoTracking().SingleOrDefaultAsync(row => row.AccountNumber == number.Value, cancellationToken) is { } row
-            ? new Account(AccountId.Of(row.AccountId), number, row.Content(), row.OpenedOn, row.OpenedBy, row.OpenedAt)
+            ? new Account(AccountId.Of(row.AccountId), number, row.Content(), row.OpenedOn, row.OpenedBy, row.OpenedAt, null!)
             : null;
     }
 }

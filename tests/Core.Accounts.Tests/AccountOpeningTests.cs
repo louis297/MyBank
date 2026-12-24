@@ -12,7 +12,7 @@ using static MyBank.Core.Ledger.Tests.Support.Statements;
 
 namespace MyBank.Core.Accounts.Tests;
 
-/// <summary>CL2 R9, R11, R12, R14 and R15: opening an account.</summary>
+/// <summary>CL2 R9, R11, R12, R14 and R15, and CL7 R8: opening an account.</summary>
 public sealed class AccountOpeningTests : AccountsFixture
 {
     [Test]
@@ -50,6 +50,36 @@ public sealed class AccountOpeningTests : AccountsFixture
         Assert.That(AccountLog.Entries, Has.Count.EqualTo(3));
         Assert.That((AccountLog.Entries[0].Level, AccountLog.Entries[0].Message), Is.EqualTo((
             LogLevel.Information, $"Opened the account {numbers[0]} of the customer {customer}, in NZD, under the GL account {deposits}, for the request {first}, which local sent.")));
+    }
+
+    [Test]
+    public async Task An_account_that_is_opened_has_a_balance_row_with_no_money_and_no_line()
+    {
+        await OnTheSharedDatabase();
+
+        foreach (var (currency, text) in new[] { (Nzd, "0.00"), (Usd, "0.00"), (Jpy, "0") })
+        {
+            var number = Number(await OpenAccount(NewRequest(), new AccountContent(await Customer(), currency, await Deposits(currency))));
+
+            var balance = await BalanceRow(number);
+
+            Assert.That(balance, Is.EqualTo(AccountBalance.Of(Money.Zero(currency), 0)));
+            Assert.That(balance!.Kept.ToString(), Is.EqualTo(text));
+        }
+    }
+
+    [Test]
+    public async Task Only_an_opening_that_opened_an_account_writes_a_balance_row()
+    {
+        await InFastForward();
+        var (request, content) = (NewRequest(), new AccountContent(await Customer(), Nzd, await Deposits()));
+        await OpenAccount(request, content);
+        Assert.That(await BalanceRows(), Is.EqualTo(1));
+
+        await OpenAccount(request, content);
+        await OpenAccount(NewRequest(), content with { GlAccount = await Cash() });
+
+        Assert.That(await BalanceRows(), Is.EqualTo(1));
     }
 
     [Test]
@@ -160,6 +190,7 @@ public sealed class AccountOpeningTests : AccountsFixture
 
         Assert.That(outcomes, Is.EquivalentTo(new[] { Opened("99-0001-0500007-000"), new OpenAccountOutcome.AlreadyOpened(AccountNumber.Of("99-0001-0500007-000")) }));
         Assert.That(await AccountRows(request), Has.Count.EqualTo(1));
+        Assert.That(await BalanceRows(), Is.EqualTo(1));
         Assert.That(await Count(NumberSeries.Account), Is.EqualTo(1));
         Assert.That(AccountLog.Entries, Has.Count.EqualTo(1), "the one that was run once more logged nothing");
     }

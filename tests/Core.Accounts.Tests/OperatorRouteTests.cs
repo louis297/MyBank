@@ -45,7 +45,7 @@ public sealed class OperatorRouteTests : AccountsFixture
         var id = (await AccountRows(inNzd)).Single().AccountId;
         await Answers(
             _program.Get($"{Accounts}/99-0001-0500007-000"),
-            $$"""{"outcome":"found","accountNumber":"99-0001-0500007-000","accountId":"{{id}}","customerNumber":"C100001","currency":"NZD","glAccountNumber":"{{deposits}}","openedDate":"2027-03-01","openedBy":"ana","openedDateTime":"2027-03-01T02:00:00Z"}""");
+            $$$"""{"outcome":"found","accountNumber":"99-0001-0500007-000","accountId":"{{{id}}}","customerNumber":"C100001","currency":"NZD","glAccountNumber":"{{{deposits}}}","openedDate":"2027-03-01","openedBy":"ana","openedDateTime":"2027-03-01T02:00:00Z","balance":{"amount":"0.00","currency":"NZD"},"availableBalance":{"amount":"0.00","currency":"NZD"},"lastLineNumber":0}""");
     }
 
     [Test]
