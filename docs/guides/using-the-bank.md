@@ -266,4 +266,34 @@ core $books/accounts/99-0001-0500007-000
 
 Each opening is answered `opened`, with the number. The same request again is answered `alreadyOpened` with the same number, on any later day, and opens nothing: so a request whose answer was lost is sent again as it was. The same request id with anything else in the request is answered `409`, `requestIdReused`. An account that cannot be opened is `refused`, and the answer says why: `unknownCustomer`, `unknownGlAccount`, `noSubledger` or `wrongCurrency`. A refusal uses up neither the request id nor a number.
 
-Nothing of a customer or of an account changes, and neither is ever removed: one that was opened wrongly goes with a reset. The numbers of two accounts that were opened one after the other may leave a gap, since not every serial gives an account number. An account has no balance yet, and no posting names one. While the business date is closing, a new opening is answered `503`, and the repeat of an earlier one is answered as before.
+Nothing of a customer or of an account changes, and neither is ever removed: one that was opened wrongly goes with a reset. The numbers of two accounts that were opened one after the other may leave a gap, since not every serial gives an account number. While the business date is closing, a new opening is answered `503`, and the repeat of an earlier one is answered as before.
+
+## Money on the accounts of the new core
+
+A new account holds nothing. Money comes to it by a credit from a GL account, which in the local bank is the settlement account of its currency, and leaves it by a debit against the same. A transfer moves money from one account to another in the same currency. With `core` and `books` as above, and a second account in NZD that was opened like the first:
+
+```sh
+# 1. Credit an account from the settlement account. The posting reference begins with OP-, and is new for each posting.
+core $books/credits -d '{"postingReference": "OP-credit-1", "accountNumber": "99-0001-0500007-000", "amount": {"amount": "500.00", "currency": "NZD"}, "glAccountNumber": "1010-NZD", "narrative": "Paid in at the counter"}'
+
+# 2. Debit it, against the settlement account.
+core $books/debits -d '{"postingReference": "OP-debit-1", "accountNumber": "99-0001-0500007-000", "amount": {"amount": "20.00", "currency": "NZD"}, "glAccountNumber": "1010-NZD", "narrative": "Paid out at the counter"}'
+
+# 3. Move money to another account.
+core $books/transfers -d '{"postingReference": "OP-transfer-1", "fromAccountNumber": "99-0001-0500007-000", "toAccountNumber": "99-0001-0500015-000", "amount": {"amount": "200.00", "currency": "NZD"}, "narrative": "Rent"}'
+
+# 4. Reverse the transfer, by the postingId in its answer.
+core $books/reversals -d '{"postingReference": "OP-transfer-1-undo", "reversesPostingId": "3", "narrative": "Sent to the wrong account"}'
+
+# 5. Read the account, with its balance.
+core $books/accounts/99-0001-0500007-000
+
+# 6. Read its lines after a line number: 0 reads from the first. The balance is that of the same moment.
+core $books/accounts/99-0001-0500007-000/lines/0
+```
+
+A credit, a debit and a transfer are answered as a GL posting is: `posted`, then `alreadyPosted` for the same request again, and `referenceUsed` for the same reference with other content. One that cannot be is `refused`, and moves nothing. Its `reasonKind` says who refuses. `business` is the bank: `unknownAccount`, `sameAccount`, `wrongCurrency`, or `insufficientFunds` with the `availableBalance`. `bookkeeping` is the ledger, as with a GL posting.
+
+Each posting that names an account gives it one line, with the next line number. A line never changes. The read gives 100 lines at most: when the last of them is below `lastLineNumber`, ask again after that line number.
+
+A reversal corrects the books, so it is not checked against the balance, and may leave an account below zero. Such an account takes credits, and no debit until its balance is above zero again.
