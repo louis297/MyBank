@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 
 namespace MyBank.Core.Ledger.Domain;
 
@@ -16,5 +17,9 @@ public sealed record EodStartTime
     public TimeOnly TimeOfDay { get; }
 
     /// <summary>The start time of the text, from <c>00:00</c> to <c>23:59</c>, or false when it is not of that form.</summary>
-    public static bool TryOf(string? text, [NotNullWhen(true)] out EodStartTime? startTime) => throw new NotImplementedException();
+    public static bool TryOf(string? text, [NotNullWhen(true)] out EodStartTime? startTime)
+    {
+        startTime = TimeOnly.TryParseExact(text, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var timeOfDay) ? new EodStartTime(timeOfDay) : null;
+        return startTime is not null;
+    }
 }

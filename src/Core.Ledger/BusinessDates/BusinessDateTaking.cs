@@ -1,4 +1,5 @@
 using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Store;
 using MyBank.Platform;
 using MyBank.Primitives;
 
@@ -32,6 +33,15 @@ public sealed class BusinessDateTaking(BankCalendar calendar, TimeProvider time)
     /// Takes the business date lock in shared mode in the use case's transaction, and reads the business date in it. When the lock
     /// is not granted, the use case is run again (R4).
     /// </summary>
-    public Task<TakeBusinessDateOutcome> Take(ModuleTransaction transaction, CancellationToken cancellationToken) =>
-        throw new NotImplementedException($"{calendar} {time}");
+    public async Task<TakeBusinessDateOutcome> Take(ModuleTransaction transaction, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        await BusinessDateLock.Take(transaction, TransactionLockMode.Shared, cancellationToken);
+        await using var context = transaction.LedgerContext();
+        var current = await CurrentRows.Read(context, cancellationToken);
+        var isDue = current is not null && calendar.IsDue(current.Date, current.First.CalendarMode, time.GetUtcNow());
+        return TakingBusiness.ReasonNotTo(current?.State, isDue) is { } reason
+            ? new TakeBusinessDateOutcome.NotTakingBusiness(reason, current?.Date)
+            : new TakeBusinessDateOutcome.Taken(current!.Date);
+    }
 }

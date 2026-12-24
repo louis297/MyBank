@@ -18,5 +18,11 @@ public static class TakingBusiness
     /// <summary>Why it takes none, or null when it takes business. A date that is closing and due is closing.</summary>
     /// <param name="state">The state of the business date, or null when the core has none.</param>
     /// <param name="isDue">Whether the business date is due.</param>
-    public static NotTakingBusinessReason? ReasonNotTo(BusinessDateState? state, bool isDue) => throw new NotImplementedException();
+    public static NotTakingBusinessReason? ReasonNotTo(BusinessDateState? state, bool isDue) => (state, isDue) switch
+    {
+        (null, _) => NotTakingBusinessReason.NoBusinessDate,
+        (BusinessDateState.Open, false) => null,
+        (BusinessDateState.Open, true) => NotTakingBusinessReason.Due,
+        _ => NotTakingBusinessReason.Closing,
+    };
 }
