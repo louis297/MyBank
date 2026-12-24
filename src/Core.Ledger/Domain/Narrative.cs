@@ -12,8 +12,11 @@ public sealed record Narrative
     public string Value { get; }
 
     /// <summary>The narrative, of 1 to 140 characters and none a control character, or false when the text is none.</summary>
-    public static bool TryOf(string? text, [NotNullWhen(true)] out Narrative? narrative) =>
-        throw new NotImplementedException();
+    public static bool TryOf(string? text, [NotNullWhen(true)] out Narrative? narrative)
+    {
+        narrative = LedgerText.IsText(text, Longest) ? new Narrative(text!) : null;
+        return narrative is not null;
+    }
 
     /// <summary>The narrative. Throws when the text is none.</summary>
     public static Narrative Of(string text) =>

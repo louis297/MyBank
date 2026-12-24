@@ -26,8 +26,13 @@ public sealed record PostingLine
     public LineNumber? LineNumber { get; }
 
     /// <summary>The line, or false when the amount is not above zero, or when there is an account and no line number, or the other way round.</summary>
-    public static bool TryOf(GlAccountNumber glAccount, Side side, Money amount, AccountId? account, LineNumber? lineNumber, [NotNullWhen(true)] out PostingLine? line) =>
-        throw new NotImplementedException();
+    public static bool TryOf(GlAccountNumber glAccount, Side side, Money amount, AccountId? account, LineNumber? lineNumber, [NotNullWhen(true)] out PostingLine? line)
+    {
+        ArgumentNullException.ThrowIfNull(glAccount);
+        ArgumentNullException.ThrowIfNull(amount);
+        line = amount > Money.Zero(amount.Currency) && account is null == lineNumber is null ? new PostingLine(glAccount, side, amount, account, lineNumber) : null;
+        return line is not null;
+    }
 
     /// <summary>The line. Throws when it is none.</summary>
     public static PostingLine Of(GlAccountNumber glAccount, Side side, Money amount, AccountId? account = null, LineNumber? lineNumber = null) =>

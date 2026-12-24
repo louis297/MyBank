@@ -13,8 +13,11 @@ public sealed record AccountId
     public long Value { get; }
 
     /// <summary>The id, a whole number from 1. False when the number is none.</summary>
-    public static bool TryOf(long value, [NotNullWhen(true)] out AccountId? accountId) =>
-        throw new NotImplementedException();
+    public static bool TryOf(long value, [NotNullWhen(true)] out AccountId? accountId)
+    {
+        accountId = value >= 1 ? new AccountId(value) : null;
+        return accountId is not null;
+    }
 
     /// <summary>The id. Throws when the number is none.</summary>
     public static AccountId Of(long value) =>

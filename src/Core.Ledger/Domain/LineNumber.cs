@@ -14,8 +14,11 @@ public sealed record LineNumber
     public long Value { get; }
 
     /// <summary>The line number, a whole number from 1. False when the number is none.</summary>
-    public static bool TryOf(long value, [NotNullWhen(true)] out LineNumber? lineNumber) =>
-        throw new NotImplementedException();
+    public static bool TryOf(long value, [NotNullWhen(true)] out LineNumber? lineNumber)
+    {
+        lineNumber = value >= 1 ? new LineNumber(value) : null;
+        return lineNumber is not null;
+    }
 
     /// <summary>The line number. Throws when the number is none.</summary>
     public static LineNumber Of(long value) =>

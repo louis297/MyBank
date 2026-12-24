@@ -8,12 +8,45 @@ public static class Bookkeeping
     private const int FewestLines = 2;
 
     /// <summary>The currencies in which the debits do not add up to the credits, in the order of their codes. None when the lines balance.</summary>
-    public static IReadOnlyList<Currency> Unbalanced(IReadOnlyList<PostingLine> lines) =>
-        throw new NotImplementedException();
+    public static IReadOnlyList<Currency> Unbalanced(IReadOnlyList<PostingLine> lines)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        // The sums are plain numbers: each line is money, and many lines may add up to more than money holds.
+        return
+        [
+            .. lines
+                .GroupBy(line => line.Amount.Currency)
+                .Where(group => Sum(group, Side.Debit) != Sum(group, Side.Credit))
+                .Select(group => group.Key)
+                .OrderBy(currency => currency.Code, StringComparer.Ordinal),
+        ];
+    }
 
     /// <summary>The first reason to refuse the lines, looked for in the lines alone and then against the chart, or null when there is none.</summary>
     /// <param name="lines">The lines, in the order of their places.</param>
     /// <param name="chart">The GL accounts of the chart that the lines name, by their numbers.</param>
-    public static RefusalReason? ReasonToRefuse(IReadOnlyList<PostingLine> lines, IReadOnlyDictionary<GlAccountNumber, GlAccountContent> chart) =>
-        throw new NotImplementedException();
+    public static RefusalReason? ReasonToRefuse(IReadOnlyList<PostingLine> lines, IReadOnlyDictionary<GlAccountNumber, GlAccountContent> chart)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        ArgumentNullException.ThrowIfNull(chart);
+        if (lines.Count < FewestLines)
+        {
+            return new RefusalReason.TooFewLines();
+        }
+
+        return Unbalanced(lines) is { Count: > 0 } currencies
+            ? new RefusalReason.Unbalanced(currencies)
+            : lines.Select((line, at) => Against(chart.GetValueOrDefault(line.GlAccount), line, at + 1)).FirstOrDefault(reason => reason is not null);
+    }
+
+    private static RefusalReason? Against(GlAccountContent? account, PostingLine line, int place) => account switch
+    {
+        null => new RefusalReason.UnknownGlAccount(place, line.GlAccount),
+        _ when line.Amount.Currency != account.Currency => new RefusalReason.WrongCurrency(place, account.Currency),
+        { HasSubledger: false } when line.Account is not null => new RefusalReason.UnexpectedAccount(place),
+        { HasSubledger: true } when line.Account is null => new RefusalReason.MissingAccount(place),
+        _ => null,
+    };
+
+    private static decimal Sum(IEnumerable<PostingLine> lines, Side side) => lines.Where(line => line.Side == side).Sum(line => line.Amount.Amount);
 }

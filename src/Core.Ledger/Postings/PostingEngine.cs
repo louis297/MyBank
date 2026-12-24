@@ -19,6 +19,71 @@ namespace MyBank.Core.Ledger.Postings;
 public sealed class PostingEngine(BusinessDateTaking taking, TimeProvider time)
 {
     /// <summary>Records a posting whole or not at all.</summary>
-    public Task<PostingOutcome> Post(ModuleTransaction transaction, PostingAsked asked, CancellationToken cancellationToken) =>
-        throw new NotImplementedException($"{taking} {time}");
+    public async Task<PostingOutcome> Post(ModuleTransaction transaction, PostingAsked asked, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        ArgumentNullException.ThrowIfNull(asked);
+        var taken = await taking.Take(transaction, cancellationToken);
+        if (taken is not TakeBusinessDateOutcome.Taken { Date: var businessDate })
+        {
+            return NotTakingBusiness(taken);
+        }
+
+        await using var context = transaction.LedgerContext();
+        var chart = await ChartOf(asked.Lines, context, cancellationToken);
+        if (Bookkeeping.ReasonToRefuse(asked.Lines, chart.ToDictionary(pair => pair.Key, pair => pair.Value.Content())) is { } reason)
+        {
+            return new PostingOutcome.Refused(reason);
+        }
+
+        var posting = Row(asked.Reference, asked.Kind, businessDate, valueDate: businessDate, asked.AskedBy, asked.Narrative);
+        return await Write(posting, asked.Lines, chart, context, cancellationToken);
+    }
+
+    private static PostingOutcome NotTakingBusiness(TakeBusinessDateOutcome taken) =>
+        taken is TakeBusinessDateOutcome.NotTakingBusiness { Reason: var reason }
+            ? new PostingOutcome.NotTakingBusiness(reason)
+            : throw new InvalidOperationException($"Taking the business date gave {taken}.");
+
+    /// <summary>The GL accounts of the chart that the lines name.</summary>
+    private static async Task<Dictionary<GlAccountNumber, GlAccountRecord>> ChartOf(
+        IEnumerable<PostingLine> lines, LedgerDbContext context, CancellationToken cancellationToken)
+    {
+        var numbers = lines.Select(line => line.GlAccount.Value).Distinct().ToList();
+        var accounts = await context.GlAccounts.AsNoTracking().Where(row => numbers.Contains(row.GlAccountNumber)).ToListAsync(cancellationToken);
+        return accounts.ToDictionary(row => GlAccountNumber.Of(row.GlAccountNumber));
+    }
+
+    private PostingRecord Row(PostingReference reference, PostingKind kind, BusinessDate bookingDate, BusinessDate valueDate, AskedBy askedBy, Narrative? narrative) => new()
+    {
+        PostingReference = reference.Value,
+        PostingKind = kind,
+        BookingDate = bookingDate,
+        ValueDate = valueDate,
+        RecordedAt = time.GetUtcNow(),
+        AskedBy = askedBy.Name,
+        Narrative = narrative?.Value,
+    };
+
+    /// <summary>Writes the posting, whose id the database gives, and then its lines at the places from 1.</summary>
+    private static async Task<PostingOutcome> Write(
+        PostingRecord posting, IReadOnlyList<PostingLine> lines, Dictionary<GlAccountNumber, GlAccountRecord> chart, LedgerDbContext context, CancellationToken cancellationToken)
+    {
+        context.Postings.Add(posting);
+        await context.SaveChangesAsync(cancellationToken);
+        context.PostingLines.AddRange(lines.Select((line, at) => new PostingLineRecord
+        {
+            PostingId = posting.PostingId,
+            Place = at + 1,
+            GlAccountId = chart[line.GlAccount].GlAccountId,
+            Side = line.Side,
+            Currency = line.Amount.Currency,
+            Amount = line.Amount,
+            HasSubledger = chart[line.GlAccount].HasSubledger,
+            AccountId = line.Account?.Value,
+            LineNumber = line.LineNumber?.Value,
+        }));
+        await context.SaveChangesAsync(cancellationToken);
+        return new PostingOutcome.Posted(PostingId.Of(posting.PostingId), posting.BookingDate, posting.ValueDate, posting.PostingKind, lines.Count);
+    }
 }

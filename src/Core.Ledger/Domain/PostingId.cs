@@ -11,8 +11,11 @@ public sealed record PostingId
     public long Value { get; }
 
     /// <summary>The id, a whole number from 1. False when the number is none.</summary>
-    public static bool TryOf(long value, [NotNullWhen(true)] out PostingId? postingId) =>
-        throw new NotImplementedException();
+    public static bool TryOf(long value, [NotNullWhen(true)] out PostingId? postingId)
+    {
+        postingId = value >= 1 ? new PostingId(value) : null;
+        return postingId is not null;
+    }
 
     /// <summary>The id. Throws when the number is none.</summary>
     public static PostingId Of(long value) =>
