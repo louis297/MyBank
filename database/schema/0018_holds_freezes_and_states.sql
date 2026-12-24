@@ -103,3 +103,9 @@ ALTER TABLE core.AccountBalance ADD
         AccountState <> N'closed' OR (KeptBalance = 0 AND AmountOnHold = 0 AND AccountFreezeId IS NULL));
 
 ALTER TABLE core.AccountBalance DROP CONSTRAINT DF_AccountBalance_AmountOnHold, DF_AccountBalance_AccountState;
+
+DENY UPDATE, DELETE ON core.Hold TO core_module;
+DENY UPDATE, DELETE ON core.HoldRelease TO core_module;
+DENY UPDATE, DELETE ON core.AccountFreeze TO core_module;
+DENY UPDATE, DELETE ON core.AccountFreezeLift TO core_module;
+DENY UPDATE, DELETE ON core.AccountStateChange TO core_module;
