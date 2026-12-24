@@ -1,4 +1,11 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using MyBank.Core.Accounts.Postings;
+using MyBank.Core.Accounts.Reads;
+using MyBank.Core.Accounts.Store;
+using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Postings;
+using MyBank.Core.Ledger.Store;
 using MyBank.Primitives;
 using MyBank.Testing.Tests.Support;
 
@@ -64,7 +71,7 @@ public sealed class SubledgerBooksTests
     [TestCaseSource(nameof(Books))]
     public async Task The_check_names_the_account_or_the_GL_account_that_is_wrong(string[] postings, string[] balances, string[] expected)
     {
-        await using var database = await TestRun.FreshDatabase(first: new FirstBusinessDate(BusinessDate.Of(2027, 3, 1), CalendarMode.FastForward), currencies: [Nzd, Usd]);
+        await using var database = await OfTwoCurrencies();
         var names = new Dictionary<string, string>
         {
             ["cash"] = (await database.OpenGlAccount(GlAccountType.Asset, Nzd)).Value,
@@ -97,6 +104,57 @@ public sealed class SubledgerBooksTests
         Assert.That(problems, Is.EquivalentTo(expected.Select(line => names.Aggregate(line, (text, name) => text.Replace($"{{{name.Key}}}", name.Value, StringComparison.Ordinal)))));
         Assert.That(await LedgerBooks.Problems(database), Is.Empty, "the check of the ledger sees nothing of it");
     }
+
+    [Test]
+    public async Task What_the_use_cases_leave_is_whole()
+    {
+        await using var database = await OfTwoCurrencies();
+        var (transactions, taking) = (LedgerStore.Transactions(database.Core), new BusinessDateTaking(new BankCalendar(FirstBusinessDate.Zone, EodStartTime.Midnight), TimeProvider.System));
+        var (engine, reading, by) = (new PostingEngine(taking, TimeProvider.System), new PostingReading(LedgerStore.Contexts(database.Core)), AskedBy.Of("local"));
+        var postings = new AccountPostings(transactions, taking, engine, reading, NullLogger<AccountPostings>.Instance);
+        var reversing = new PostingReversing(transactions, taking, engine, reading, NullLogger<PostingReversing>.Instance);
+        var (cash, savings) = (await database.OpenGlAccount(GlAccountType.Asset, Nzd), await database.OpenGlAccount(GlAccountType.Liability, Nzd, hasSubledger: true));
+        await database.OpenAccount(Nzd);
+        await database.OpenAccountWith(Money.Of(5m, Usd));
+        var (first, second) = (await database.OpenAccountWith(Money.Of(100m, Nzd)), await database.OpenAccount(Nzd, under: savings));
+
+        await Posted(postings.Transfer(LedgerFixtures.PostingReference(), first, second, Money.Of(40m, Nzd), null, by, CancellationToken.None));
+        var credit = await Posted(postings.Credit(LedgerFixtures.PostingReference(), second, Money.Of(100m, Nzd), cash, null, by, CancellationToken.None));
+        await Posted(postings.Debit(LedgerFixtures.PostingReference(), second, Money.Of(140m, Nzd), cash, null, by, CancellationToken.None));
+        await Posted(reversing.Reverse(LedgerFixtures.PostingReference(), credit.PostingId, null, by, CancellationToken.None));
+
+        Assert.That((await new AccountReading(AccountsStore.Contexts(database.Core)).Read(second, CancellationToken.None))?.Balance.Kept, Is.EqualTo(Money.Of(-100m, Nzd)));
+        Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
+        Assert.That(await LedgerBooks.Problems(database), Is.Empty);
+
+        static async Task<AccountPostingOutcome.Posted> Posted(Task<AccountPostingOutcome> asked)
+        {
+            var outcome = await asked;
+            Assert.That(outcome, Is.InstanceOf<AccountPostingOutcome.Posted>());
+            return (AccountPostingOutcome.Posted)outcome;
+        }
+    }
+
+    [Test]
+    public async Task A_line_that_the_engine_was_given_for_an_account_of_the_tests_own_making_is_found()
+    {
+        await using var database = await OfTwoCurrencies();
+        var (cash, deposits) = (await database.OpenGlAccount(GlAccountType.Asset, Nzd), await database.OpenGlAccount(GlAccountType.Liability, Nzd, hasSubledger: true));
+        var engine = new PostingEngine(new BusinessDateTaking(new BankCalendar(FirstBusinessDate.Zone, EodStartTime.Midnight), TimeProvider.System), TimeProvider.System);
+        PostingLine[] lines =
+        [
+            PostingLine.Of(cash, Side.Debit, Money.Of(1m, Nzd)), PostingLine.Of(deposits, Side.Credit, Money.Of(1m, Nzd), AccountId.Of(7001), LineNumber.Of(1)),
+        ];
+        await LedgerStore.Transactions(database.Core).RecordOnce(
+            (transaction, token) => engine.Post(transaction, new PostingAsked(LedgerFixtures.PostingReference(), PostingKind.Movement, AskedBy.Of("local"), null, lines), token),
+            CancellationToken.None);
+
+        Assert.That(await LedgerBooks.Problems(database), Is.Empty);
+        Assert.That(await SubledgerBooks.Problems(database), Has.Some.Contains("7001"));
+    }
+
+    private static Task<TestDatabase> OfTwoCurrencies() =>
+        TestRun.FreshDatabase(first: new FirstBusinessDate(BusinessDate.Of(2027, 3, 1), CalendarMode.FastForward), currencies: [Nzd, Usd]);
 
     private static async Task Write(TestDatabase database, Dictionary<string, string> names, string reference, string posting)
     {

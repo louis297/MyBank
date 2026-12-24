@@ -68,6 +68,26 @@ public sealed class AccountLinesTests : PostingFixture
     }
 
     [Test]
+    public async Task The_line_of_a_reversal_names_the_posting_that_it_reverses_and_leaves_the_line_of_that_one_as_it_was()
+    {
+        await InFastForwardWithMadeUpAccounts();
+        var second = (await ThreePostings())[1];
+        var before = await Read(Account, 0);
+        await Close(First);
+        var asked = Reversal(second.Posted.PostingId, (1, 4));
+
+        var reversed = await Reversed(asked);
+
+        var after = await Read(Account, 0);
+        Assert.That(after.Take(3), Is.EqualTo(before));
+        Assert.That(after.Skip(3), Is.EqualTo(new[]
+        {
+            new AccountLine(
+                LineNumber.Of(4), Side.Credit, Money.Of(30m, Nzd), reversed.PostingId, asked.Reference, PostingKind.Movement, First.AddDays(1), First, Clock.GetUtcNow(), null, second.Posted.PostingId),
+        }));
+    }
+
+    [Test]
     public async Task The_lines_that_a_picture_reads_are_of_its_moment()
     {
         await InFastForwardWithMadeUpAccounts();

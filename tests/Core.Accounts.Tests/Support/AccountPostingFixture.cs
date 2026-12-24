@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using MyBank.Channels.Tests.Support;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Postings;
@@ -66,6 +67,21 @@ public abstract class AccountPostingFixture : AccountsFixture
         AccountNumber from, AccountNumber to, Money amount, PostingReference? reference = null, string? narrative = null, TimeSpan? lockTimeout = null) =>
         AccountPostings(lockTimeout).Transfer(
             reference ?? NewReference(), from, to, amount, narrative is null ? null : Narrative.Of(narrative), AskedBy.Of("local"), CancellationToken.None);
+
+    protected ListLogger<PostingReversing> ReversingLog { get; } = new();
+
+    /// <summary>Reverses a posting, as <c>local</c>, under a new reference unless one is given.</summary>
+    protected Task<AccountPostingOutcome> Reverse(PostingId posting, PostingReference? reference = null, string? narrative = null, TimeSpan? lockTimeout = null) =>
+        new PostingReversing(Transactions(lockTimeout), Taking, new PostingEngine(Taking, Clock), Postings, ReversingLog).Reverse(
+            reference ?? NewReference(), posting, narrative is null ? null : Narrative.Of(narrative), AskedBy.Of("local"), CancellationToken.None);
+
+    /// <summary>Makes a GL posting of the test's own, from one GL account to another.</summary>
+    protected async Task<Posting> GlPosting(GlAccountNumber from, GlAccountNumber to, Money amount)
+    {
+        var outcome = await new GlPostings(Transactions(), new PostingEngine(Taking, Clock), NullLogger<GlPostings>.Instance).Post(
+            NewReference(), [PostingLine.Of(to, Side.Debit, amount), PostingLine.Of(from, Side.Credit, amount)], null, AskedBy.Of("local"), CancellationToken.None);
+        return (await Postings.Read(((PostingOutcome.Posted)((GlPostingOutcome.Answered)outcome).Outcome).PostingId, CancellationToken.None))!;
+    }
 
     /// <summary>Holds that an account posting is refused for this reason, and leaves no posting and each of the balances as it was.</summary>
     protected async Task Refuses(AccountPostingOutcome refusal, Func<PostingReference, Task<AccountPostingOutcome>> asked, params AccountNumber[] accounts)

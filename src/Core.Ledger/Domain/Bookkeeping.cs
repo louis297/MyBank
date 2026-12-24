@@ -60,14 +60,11 @@ public static class Bookkeeping
 
     /// <summary>
     /// The lines of the reversal of a posting (R19): each at its place, of the same money against the same GL account, on the other side.
-    /// None names an account: a line number is given, and not taken over.
     /// </summary>
-    public static IReadOnlyList<PostingLine> LinesOfAReversal(IReadOnlyList<PostingLine> lines)
+    public static IReadOnlyList<PostingLine>? LinesOfAReversal(IReadOnlyList<PostingLine> lines, IReadOnlyDictionary<int, LineNumber> numbers)
     {
         ArgumentNullException.ThrowIfNull(lines);
-        return [.. lines.Select(line => line.Account is null
-            ? PostingLine.Of(line.GlAccount, line.Side.Other(), line.Amount)
-            : throw new ArgumentException("A line of the posting names an account.", nameof(lines)))];
+        return lines.Any(line => line.Account is not null) ? null : [.. lines.Select(line => PostingLine.Of(line.GlAccount, line.Side.Other(), line.Amount))];
     }
 
     private static RefusalReason? Against(GlAccountContent? account, PostingLine line, int place) => account switch

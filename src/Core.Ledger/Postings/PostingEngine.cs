@@ -84,7 +84,7 @@ public sealed class PostingEngine(BusinessDateTaking taking, TimeProvider time)
 
         var posting = Row(asked.Reference, reversed.PostingKind, businessDate, reversed.ValueDate, asked.AskedBy, asked.Narrative);
         posting.ReversesPostingId = reversed.PostingId;
-        return await Write(posting, Bookkeeping.LinesOfAReversal(lines), await ChartOf(lines, context, cancellationToken), context, cancellationToken);
+        return await Write(posting, Bookkeeping.LinesOfAReversal(lines, asked.LineNumbers)!, await ChartOf(lines, context, cancellationToken), context, cancellationToken);
     }
 
     /// <summary>The posting that holds the reference, or null.</summary>
