@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
 using MyBank.Channels.Tests.Support;
 using MyBank.Core.Ledger.BusinessDates;
+using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Eod;
 using MyBank.Core.Ledger.Store;
@@ -95,6 +96,15 @@ public abstract class LedgerFixture
 
     protected EodTick Eod(TimeSpan? lockTimeout = null) =>
         new(LedgerStore.Contexts(Database.Core), Reading, Closing(lockTimeout), Clock, Meter.Factory, EodLog);
+
+    protected ListLogger<CurrencyKeeping> KeepingLog { get; } = new();
+
+    /// <summary>The use case that keeps a currency.</summary>
+    /// <param name="time">The clock that it reads itself, when it is not the clock of the test.</param>
+    /// <param name="lockTimeout">The lock time-out, when it is not the usual one.</param>
+    protected CurrencyKeeping Keeping(TimeProvider? time = null, TimeSpan? lockTimeout = null) => new(Transactions(lockTimeout), Taking, time ?? Clock, KeepingLog);
+
+    protected ChartReading Chart => new(LedgerStore.Contexts(Database.Core));
 
     protected BusinessDateReading Reading => new(LedgerStore.Contexts(Database.Core), Calendar, Clock);
 
