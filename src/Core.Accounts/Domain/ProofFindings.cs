@@ -16,11 +16,14 @@ public sealed record ProofFindings
     public int DifferingAccounts { get; }
 
     /// <summary>What the proof run says of the books: they agree exactly when the three counts are zero.</summary>
-    public ProvedBooks Books => throw new NotImplementedException();
+    public ProvedBooks Books => (UnbalancedCurrencies, DifferingGlAccounts, DifferingAccounts) == (0, 0, 0) ? ProvedBooks.Agree : ProvedBooks.Differ;
 
     /// <summary>The three counts. Throws when one is below zero.</summary>
     public static ProofFindings Of(int unbalancedCurrencies, int differingGlAccounts, int differingAccounts)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(unbalancedCurrencies);
+        ArgumentOutOfRangeException.ThrowIfNegative(differingGlAccounts);
+        ArgumentOutOfRangeException.ThrowIfNegative(differingAccounts);
         return new ProofFindings(unbalancedCurrencies, differingGlAccounts, differingAccounts);
     }
 }
