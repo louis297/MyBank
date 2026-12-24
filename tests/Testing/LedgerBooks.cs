@@ -5,17 +5,18 @@ using Microsoft.Data.SqlClient;
 namespace MyBank.Testing;
 
 /// <summary>
-/// The check of the ledger (CL3 R28, CL4 R16, ADR 0008 point 50), written once. A test that posts runs it on its database after its own
+/// The check of the ledger (CL3 R28, CL4 R16, CL6 R18, ADR 0008 point 50), written once. A test that posts runs it on its database after its own
 /// assertions, and with it the check of the history (<see cref="BusinessDateHistory"/>) and that of the subledger
 /// (<see cref="SubledgerBooks"/>).
 /// </summary>
 public static class LedgerBooks
 {
     /// <summary>
-    /// What is wrong with the postings, each as one line that names a posting, or nothing. Each posting has two lines or more, at the
-    /// places from 1 with no gap, and balances for each currency; each line is as its GL account is; each posting was booked on a
-    /// business date of the core, and counts from no later date and from none before the first business date; and each reversal has the kind, the value date and the lines of the
-    /// posting it names, with the sides exchanged, and names no reversal.
+    /// What is wrong with the postings and with the dates of the chart, each as one line that names a posting or a GL account, or nothing.
+    /// Each posting has two lines or more, at the places from 1 with no gap, and balances for each currency; each line is as its GL account
+    /// is; each posting was booked on a business date of the core, and counts from no later date and from none before the first business
+    /// date; each reversal has the kind, the value date and the lines of the posting it names, with the sides exchanged, and names no
+    /// reversal; and no posting was booked before a GL account of its lines was opened, nor a GL account opened before its currency was kept.
     /// </summary>
     /// <remarks>It reads the tables itself, in one SNAPSHOT transaction, and not through the ledger, whose code it checks.</remarks>
     public static async Task<IReadOnlyList<string>> Problems(TestDatabase database)
@@ -31,7 +32,7 @@ public static class LedgerBooks
             postings[line.PostingId].Lines.Add(line);
         }
 
-        var problems = new List<string>();
+        var problems = await OfTheChart(connection, transaction);
         foreach (var posting in postings.Values)
         {
             problems.AddRange(OfItsLines(posting).Concat(OfItsDates(posting, dates)).Concat(OfAReversal(posting, postings)).Select(problem => $"{posting}: {problem}"));
@@ -96,6 +97,11 @@ public static class LedgerBooks
         {
             yield return $"its booking date {Text(posting.BookingDate)} is no date of the history of the business date.";
         }
+
+        foreach (var (number, openedOn) in posting.Lines.Where(line => posting.BookingDate < line.GlAccountOpenedOn).Select(line => (line.GlAccountNumber, line.GlAccountOpenedOn)).Distinct())
+        {
+            yield return $"its booking date {Text(posting.BookingDate)} is before {Text(openedOn)}, on which the GL account {number} was opened.";
+        }
     }
 
     private static IEnumerable<string> OfAReversal(Posting posting, Dictionary<long, Posting> postings)
@@ -125,6 +131,25 @@ public static class LedgerBooks
         {
             yield return $"its lines are not those of {reversed}, which it reverses, with the sides exchanged.";
         }
+    }
+
+    /// <summary>The GL accounts that were opened before their currency was kept.</summary>
+    private static async Task<List<string>> OfTheChart(SqlConnection connection, SqlTransaction transaction)
+    {
+        await using var command = new SqlCommand(
+            "SELECT account.GlAccountNumber, account.OpenedOn, kept.Currency, kept.KeptOn FROM core.GlAccount AS account " +
+            "INNER JOIN core.LedgerCurrency AS kept ON kept.Currency = account.Currency WHERE account.OpenedOn < kept.KeptOn ORDER BY account.GlAccountId",
+            connection,
+            transaction);
+        await using var reader = await command.ExecuteReaderAsync();
+        var problems = new List<string>();
+        while (await reader.ReadAsync())
+        {
+            var (openedOn, keptOn) = (await reader.GetFieldValueAsync<DateOnly>(1), await reader.GetFieldValueAsync<DateOnly>(3));
+            problems.Add($"the GL account {reader.GetString(0)}: it was opened on {Text(openedOn)}, and {reader.GetString(2)} is kept since {Text(keptOn)}.");
+        }
+
+        return problems;
     }
 
     private static decimal Sum(IEnumerable<Line> lines, string side) => lines.Where(line => line.Side == side).Sum(line => line.Amount);
@@ -167,7 +192,7 @@ public static class LedgerBooks
     private static async Task<List<Line>> Lines(SqlConnection connection, SqlTransaction transaction)
     {
         await using var command = new SqlCommand(
-            "SELECT line.PostingId, line.Place, line.GlAccountId, line.Side, line.Amount, line.Currency, line.AccountId, account.Currency, account.HasSubledger " +
+            "SELECT line.PostingId, line.Place, line.GlAccountId, line.Side, line.Amount, line.Currency, line.AccountId, account.Currency, account.HasSubledger, account.GlAccountNumber, account.OpenedOn " +
             "FROM core.PostingLine AS line INNER JOIN core.GlAccount AS account ON account.GlAccountId = line.GlAccountId ORDER BY line.PostingId, line.Place",
             connection,
             transaction);
@@ -184,7 +209,9 @@ public static class LedgerBooks
                 reader.GetString(5),
                 await reader.IsDBNullAsync(6) ? null : reader.GetInt64(6),
                 reader.GetString(7),
-                reader.GetBoolean(8)));
+                reader.GetBoolean(8),
+                reader.GetString(9),
+                await reader.GetFieldValueAsync<DateOnly>(10)));
         }
 
         return lines;
@@ -200,7 +227,17 @@ public static class LedgerBooks
     }
 
     private sealed record Line(
-        long PostingId, int Place, int GlAccountId, string Side, decimal Amount, string Currency, long? AccountId, string GlAccountCurrency, bool GlAccountHasSubledger)
+        long PostingId,
+        int Place,
+        int GlAccountId,
+        string Side,
+        decimal Amount,
+        string Currency,
+        long? AccountId,
+        string GlAccountCurrency,
+        bool GlAccountHasSubledger,
+        string GlAccountNumber,
+        DateOnly GlAccountOpenedOn)
     {
         /// <summary>What a reversal takes over, with the sides exchanged. A line number is the line's own.</summary>
         public (int Place, int GlAccountId, string Side, decimal Amount, string Currency, long? AccountId) Content => (Place, GlAccountId, Side, Amount, Currency, AccountId);

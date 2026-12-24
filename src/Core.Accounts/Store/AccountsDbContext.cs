@@ -6,9 +6,9 @@ using MyBank.Platform;
 namespace MyBank.Core.Accounts.Store;
 
 /// <summary>
-/// The context of the store of Core.Accounts (CL2 R4, CL7 R4, CL5 R4): the three tables of <c>0016_customers_and_accounts.sql</c>, the one
-/// of <c>0017_kept_balances.sql</c> and the five of <c>0018_holds_freezes_and_states.sql</c> in the module schema <c>core</c>, and no
-/// other: none of the ledger. It is made through Platform, from <c>ConnectionStrings:Core</c>.
+/// The context of the store of Core.Accounts (CL2 R4, CL7 R4, CL5 R4, CL6 R3): the three tables of <c>0016_customers_and_accounts.sql</c>, the one
+/// of <c>0017_kept_balances.sql</c>, the five of <c>0018_holds_freezes_and_states.sql</c> and the one of <c>0019_proof_runs.sql</c> in the
+/// module schema <c>core</c>, and no other: none of the ledger. It is made through Platform, from <c>ConnectionStrings:Core</c>.
 /// </summary>
 public sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> options) : DbContext(options)
 {
@@ -35,6 +35,8 @@ public sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> option
 
     public DbSet<AccountStateChangeRecord> AccountStateChanges => Set<AccountStateChangeRecord>();
 
+    public DbSet<ProofRunRecord> ProofRuns => Set<ProofRunRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<NumberSeriesRecord>(Series);
@@ -46,6 +48,7 @@ public sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> option
         modelBuilder.Entity<AccountFreezeRecord>(AccountFreeze);
         modelBuilder.Entity<AccountFreezeLiftRecord>(AccountFreezeLift);
         modelBuilder.Entity<AccountStateChangeRecord>(AccountStateChange);
+        modelBuilder.Entity<ProofRunRecord>(ProofRun);
     }
 
     private static void Series(EntityTypeBuilder<NumberSeriesRecord> series)
@@ -156,6 +159,18 @@ public sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> option
         Text(change.Property(row => row.ChangedBy), 35);
         change.Property(row => row.ChangedAt).AsInstant();
         Text(change.Property(row => row.RequestId), 35);
+    }
+
+    private static void ProofRun(EntityTypeBuilder<ProofRunRecord> run)
+    {
+        run.ToTable("ProofRun", Schema);
+        run.HasKey(row => row.ProofRunId);
+        run.Property(row => row.ProofRunId).UseIdentityColumn();
+        Text(run.Property(row => row.RequestId), 35);
+        run.Property(row => row.RunOn).AsBusinessDate();
+        Text(run.Property(row => row.Books).HasConversion(books => StoreWords.Of(books), word => StoreWords.ProvedBooksOf(word)), 6);
+        Text(run.Property(row => row.RunBy), 35);
+        run.Property(row => row.RunAt).AsInstant();
     }
 
     private static void State(PropertyBuilder<AccountState> state) =>

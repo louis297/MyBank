@@ -13,9 +13,9 @@ using MyBank.Primitives;
 namespace MyBank.Core.Ledger;
 
 /// <summary>
-/// The operator routes of the ledger (CL1 R25 and R26, CL3 R25, ADR 0007 point 43): one public table, which bank-api hands to the
+/// The operator routes of the ledger (CL1 R25 and R26, CL3 R25, CL6 R16, ADR 0007 point 43): one public table, which bank-api hands to the
 /// operator frame beside those of Channels and Payments. The ledger maps none of them itself. Those of the business date are here, and
-/// those of the chart and of postings beside their use cases. Neither POST here has a request id: each is harmless to repeat by what it
+/// those of the chart, of the trial balance and of postings beside what they call. Neither POST here has a request id: each is harmless to repeat by what it
 /// asks for.
 /// </summary>
 public static class OperatorRoutes
@@ -43,6 +43,7 @@ public static class OperatorRoutes
         new("GET", "/operator/core/closed-business-dates/{businessDate}", [], ReadBusinessDate),
 
         .. ChartRoutes.Table,
+        .. TrialBalanceRoutes.Table,
         .. PostingRoutes.Table,
     ];
 

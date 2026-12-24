@@ -7,12 +7,13 @@ using MyBank.Testing;
 
 namespace MyBank.Core.Ledger.Tests;
 
-/// <summary>CL3 R24 and R25, and CL4 R14: the seven operator routes of the chart and of postings, in the operator frame. Ana is the operator.</summary>
+/// <summary>CL3 R24 and R25, CL4 R14 and CL6 R16: the nine operator routes of the chart, of the trial balance and of postings, in the operator frame. Ana is the operator.</summary>
 public sealed class BooksRouteTests : PostingFixture
 {
     private const string LedgerCurrencies = "/operator/core/ledger-currencies";
     private const string GlAccounts = "/operator/core/gl-accounts";
     private const string PostingsPath = "/operator/core/postings";
+    private const string TrialBalancePath = "/operator/core/trial-balance";
 
     private OperatorRouteProgram _program = null!;
 
@@ -265,9 +266,9 @@ public sealed class BooksRouteTests : PostingFixture
 
     /// <summary>CL7 R6: a reversal is asked for at the route of Core.Accounts.</summary>
     [Test]
-    public void The_table_of_the_ledger_holds_eleven_routes_and_none_reverses()
+    public void The_table_of_the_ledger_holds_thirteen_routes_and_none_reverses()
     {
-        Assert.That(OperatorRoutes.Table, Has.Count.EqualTo(11));
+        Assert.That(OperatorRoutes.Table, Has.Count.EqualTo(13));
         Assert.That(OperatorRoutes.Table.Select(route => route.Path), Has.None.EqualTo("/operator/core/reversals"));
     }
 
@@ -298,6 +299,82 @@ public sealed class BooksRouteTests : PostingFixture
         await Answers(_program.Get($"{GlAccounts}/1010-NZD"), """{"outcome":"unknownGlAccount"}""");
         await Answers(_program.Get($"{GlAccounts}/1010-NZD/balances/2027-03-01"), """{"outcome":"unknownGlAccount"}""");
         await Answers(_program.Get($"{PostingsPath}/17"), """{"outcome":"unknownPosting"}""");
+        await Answers(_program.Get(TrialBalancePath), """{"outcome":"found","balanced":true,"currencies":[]}""");
+        await Answers(_program.Get($"{TrialBalancePath}/closed-business-dates/2027-03-01"), """{"outcome":"unknownBusinessDate"}""");
+    }
+
+    /// <summary>What the trial balance gives of a GL account in NZD.</summary>
+    private static string Row(string number, string name, string type, bool hasSubledger, string debits, string credits, string balance, string side) =>
+        $$$"""{"glAccountNumber":"{{{number}}}","name":"{{{name}}}","glAccountType":"{{{type}}}","hasSubledger":{{{(hasSubledger ? "true" : "false")}}},"debits":{"amount":"{{{debits}}}","currency":"NZD"},"credits":{"amount":"{{{credits}}}","currency":"NZD"},"balance":{"amount":"{{{balance}}}","currency":"NZD"},"balanceSide":"{{{side}}}"}""";
+
+    /// <summary>What the trial balance gives of NZD, before its GL accounts.</summary>
+    private static string OfNzd(string total, string balances) =>
+        $$$"""{"currency":"NZD","balanced":true,"debits":{"amount":"{{{total}}}","currency":"NZD"},"credits":{"amount":"{{{total}}}","currency":"NZD"},"debitBalances":{"amount":"{{{balances}}}","currency":"NZD"},"creditBalances":{"amount":"{{{balances}}}","currency":"NZD"},"glAccounts":[""";
+
+    [Test]
+    public async Task The_trial_balance_is_given_as_the_books_stand_and_of_a_closed_business_date()
+    {
+        await InFastForward("JPY", "NZD");
+        await Start();
+        await _program.Post(GlAccounts, Account("1010-NZD", "Settlement (NZD)", "asset", "NZD", "false"));
+        await _program.Post(GlAccounts, Account("2020-NZD", "Capital (NZD)", "equity", "NZD", "false"));
+        var (settlement, capital) = (GlAccountNumber.Of("1010-NZD"), GlAccountNumber.Of("2020-NZD"));
+        await Posted(Asked(Debit(settlement, 1550m), Credit(capital, 1550m)));
+        const string Yen = """{"currency":"JPY","balanced":true,"debits":{"amount":"0","currency":"JPY"},"credits":{"amount":"0","currency":"JPY"},"debitBalances":{"amount":"0","currency":"JPY"},"creditBalances":{"amount":"0","currency":"JPY"},"glAccounts":[]}""";
+        var first =
+            $"\"balanced\":true,\"currencies\":[{Yen},{OfNzd("1550.00", "1550.00")}" +
+            $"{Row("1010-NZD", "Settlement (NZD)", "asset", false, "1550.00", "0.00", "1550.00", "debit")},{Row("2020-NZD", "Capital (NZD)", "equity", false, "0.00", "1550.00", "1550.00", "credit")}]}}]}}";
+
+        await Answers(_program.Get(TrialBalancePath), $"{{\"outcome\":\"found\",{first}");
+        await Answers(_program.Get($"{TrialBalancePath}/closed-business-dates/2027-03-01"), """{"outcome":"notClosed","businessDate":"2027-03-01"}""");
+
+        await OnDay(2);
+        await _program.Post(GlAccounts, Account("2010-NZD", "Customer deposits (NZD)", "liability", "NZD", "true"));
+        await Posted(Asked(Debit(capital, 50m), Credit(settlement, 50m)));
+
+        await Answers(_program.Get($"{TrialBalancePath}/closed-business-dates/2027-03-01"), $"{{\"outcome\":\"found\",\"businessDate\":\"2027-03-01\",{first}");
+        await Answers(
+            _program.Get(TrialBalancePath),
+            $"{{\"outcome\":\"found\",\"balanced\":true,\"currencies\":[{Yen},{OfNzd("1600.00", "1500.00")}" +
+            $"{Row("1010-NZD", "Settlement (NZD)", "asset", false, "1550.00", "50.00", "1500.00", "debit")},{Row("2010-NZD", "Customer deposits (NZD)", "liability", true, "0.00", "0.00", "0.00", "credit")}," +
+            $"{Row("2020-NZD", "Capital (NZD)", "equity", false, "50.00", "1550.00", "1500.00", "credit")}]}}]}}");
+        await Answers(_program.Get($"{TrialBalancePath}/closed-business-dates/2027-03-09"), """{"outcome":"unknownBusinessDate"}""");
+    }
+
+    [Test]
+    public async Task A_trial_balance_that_is_not_balanced_is_a_result()
+    {
+        await InFastForward("NZD");
+        await Start();
+        await _program.Post(GlAccounts, Account("1010-NZD", "Settlement (NZD)", "asset", "NZD", "false"));
+        WroteWrongRows = true;
+        await Database.WritePosting(First, Debit(GlAccountNumber.Of("1010-NZD"), 25m));
+
+        var answer = await _program.Get(TrialBalancePath);
+
+        Assert.That(answer.Status, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(answer.Body, Does.StartWith("""{"outcome":"found","balanced":false,"currencies":[{"currency":"NZD","balanced":false,"debits":{"amount":"25.00","currency":"NZD"},"credits":{"amount":"0.00","currency":"NZD"}"""));
+    }
+
+    [Test]
+    public async Task A_trial_balance_takes_no_date_but_a_date_and_no_query_parameter()
+    {
+        await OnTheSharedDatabase();
+        await Start();
+
+        foreach (var date in new[] { "2027-02-31", "yesterday", "2027-3-1" })
+        {
+            AssertInvalid(await _program.Get($"{TrialBalancePath}/closed-business-dates/{date}"), "businessDate");
+        }
+
+        AssertError(await _program.Get($"{TrialBalancePath}?currency=NZD"));
+        AssertError(await _program.Get($"{TrialBalancePath}/closed-business-dates/2027-03-01?currency=NZD"));
+
+        static void AssertError((HttpStatusCode Status, string Body) answer)
+        {
+            using var error = JsonDocument.Parse(answer.Body);
+            Assert.That((answer.Status, error.RootElement.GetProperty("kind").GetString()), Is.EqualTo((HttpStatusCode.BadRequest, "invalidRequest")));
+        }
     }
 
     [Test]
@@ -313,12 +390,12 @@ public sealed class BooksRouteTests : PostingFixture
             answers.Add(await _program.Post(path, body));
         }
 
-        foreach (var path in new[] { GlAccounts, $"{GlAccounts}/1010-NZD", $"{GlAccounts}/1010-NZD/balances/2027-03-01", $"{PostingsPath}/17" })
+        foreach (var path in new[] { GlAccounts, $"{GlAccounts}/1010-NZD", $"{GlAccounts}/1010-NZD/balances/2027-03-01", $"{PostingsPath}/17", TrialBalancePath, $"{TrialBalancePath}/closed-business-dates/2027-03-01" })
         {
             answers.Add(await _program.Get(path));
         }
 
-        Assert.That(answers.Select(answer => answer.Status).ToList(), Has.Count.EqualTo(7).And.All.EqualTo(HttpStatusCode.Unauthorized));
+        Assert.That(answers.Select(answer => answer.Status).ToList(), Has.Count.EqualTo(9).And.All.EqualTo(HttpStatusCode.Unauthorized));
         Assert.That((await Chart.Read(CancellationToken.None)).Currencies, Is.Empty);
     }
 

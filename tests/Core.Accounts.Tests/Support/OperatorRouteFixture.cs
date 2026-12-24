@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace MyBank.Core.Accounts.Tests.Support;
 
 /// <summary>What the tests of the operator routes share: the program that answers them, and what an answer is. Ana is the operator.</summary>
-public abstract class OperatorRouteFixture : RestraintFixture
+public abstract class OperatorRouteFixture : ProofFixture
 {
     private OperatorRouteProgram? _program;
 

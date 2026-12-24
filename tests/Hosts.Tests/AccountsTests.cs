@@ -82,7 +82,7 @@ public sealed class AccountsTests
     }
 
     [Test]
-    public async Task The_routes_of_customers_and_accounts_are_served_at_the_operator_listener_alone()
+    public async Task The_routes_of_the_new_cores_books_and_accounts_are_served_at_the_operator_listener_alone()
     {
         await using var database = await TestRun.FreshDatabase();
         var operatorPort = HostProcess.FreeLoopbackPort();
@@ -101,6 +101,8 @@ public sealed class AccountsTests
                 ("GET", $"{Accounts}/99-0001-0500007-000/balances/2027-03-01"), ("GET", $"{Accounts}/99-0001-0500007-000/balances/2027-03-01/closed-business-dates/2027-03-01"),
                 ("POST", "/operator/core/holds"), ("POST", "/operator/core/released-holds"), ("GET", $"{Accounts}/99-0001-0500007-000/holds"),
                 ("POST", "/operator/core/account-freezes"), ("POST", "/operator/core/lifted-account-freezes"), ("POST", "/operator/core/account-state-changes"),
+                ("GET", "/operator/core/trial-balance"), ("GET", "/operator/core/trial-balance/closed-business-dates/2027-03-01"),
+                ("GET", "/operator/core/subledger-comparison"), ("POST", "/operator/core/proof-runs"),
             })
             {
                 using var request = new HttpRequestMessage(new HttpMethod(method), path);

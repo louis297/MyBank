@@ -13,6 +13,7 @@ related:
   - docs/features/cl3-the-gl-and-the-posting-engine.md
   - docs/features/cl4-back-dated-postings-and-the-balance-on-any-date.md
   - docs/features/cl5-holds-account-freezes-and-account-states.md
+  - docs/features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md
   - docs/features/cl7-postings-to-an-account.md
 ---
 
@@ -360,3 +361,27 @@ The read of an account shows what it is: its `accountState`, its `balance`, its 
 A posting that is refused for one of these can be sent again under the same reference once the account is free, and is then posted. A reversal goes through on an account that is frozen, dormant or has money on hold, and may take its balance below what is on hold. It does not on a closed account.
 
 A hold, an account freeze and a change of state are harmless to repeat by the `requestId`, as an opening is: `alreadyPlaced` or `alreadyChanged`. A release and a lifting are harmless by what they ask for: `alreadyReleased` and `alreadyLifted`. While the business date is closing, a new request is answered `503`.
+
+## The proof of the new core's books
+
+Two reads show that the books of the new core agree, and one request proves them and keeps the result. With `core` and `books` as above:
+
+```sh
+# 1. Read the trial balance, as the books stand.
+core $books/trial-balance
+
+# 2. Read it as the books stood at the close of a business date.
+core $books/trial-balance/closed-business-dates/2026-11-01
+
+# 3. Compare the balances that are kept for the accounts with the GL accounts that they stand under.
+core $books/subledger-comparison
+
+# 4. Prove the books: both of these at one moment, with what was found on record.
+core $books/proof-runs -d '{"requestId": "proof-1"}'
+```
+
+The trial balance has each currency by itself, with every GL account: its debits, its credits, and its balance on the side that `balanceSide` names. A currency is `balanced` when its debits and its credits are the same, and so are the balances on the two sides. No figure adds two currencies. The trial balance of a closed business date never changes: a posting that is booked later is not in it, also when its value date is earlier. A business date that is still open is answered `notClosed`, and one that the new core never had `unknownBusinessDate`.
+
+The comparison has one row for each GL account that accounts stand under: the sum of the kept balances of its accounts, its balance from the posting lines, and the difference. It `agrees` when every difference is zero and no account differs. `accounts` holds the accounts whose own row is not what their records say, 100 at most, and `differingAccounts` says how many there are.
+
+A proof run is answered `recorded`, with `books`, which is `agree` or `differ`. The same request id again is answered `alreadyRecorded` with the first result, and proves nothing again, so each new proof run needs a new one. The answer to books that differ is a result, and not an error. `core:books` in `/health` gives the last proof run, as [local-run.md](local-run.md) says.

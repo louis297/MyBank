@@ -9,8 +9,8 @@ using static MyBank.Core.Ledger.Tests.Support.Statements;
 namespace MyBank.Core.Accounts.Tests;
 
 /// <summary>
-/// CL2 R1 to R4, CL7 R2 to R4 and CL5 R1 to R4: what the database keeps of customers, accounts and balance rows, and of holds, account
-/// freezes and changes of state, whatever the code does. Each test is connected as the module login and writes its rows itself, in a
+/// CL2 R1 to R4, CL7 R2 to R4, CL5 R1 to R4 and CL6 R1 to R3: what the database keeps of customers, accounts and balance rows, of holds,
+/// account freezes and changes of state, and of proof runs, whatever the code does. Each test is connected as the module login and writes its rows itself, in a
 /// database of its own.
 /// </summary>
 public sealed class StoreRightsTests
@@ -380,6 +380,51 @@ public sealed class StoreRightsTests
         await IsRefused(Now(account, $"AccountState = N'closed', AccountFreezeId = {freeze}, FreezeBlocks = N'debits'"), ConstraintBroken, "a closed account that is frozen");
     }
 
+    [Test]
+    public async Task A_proof_run_is_written_and_never_changed_or_removed()
+    {
+        _made = await TestRun.FreshDatabase();
+        var (date, at) = (BusinessDate.Of(2027, 3, 1), new DateTimeOffset(2027, 3, 1, 2, 0, 0, TimeSpan.Zero));
+        await using (var context = AccountsStore.Contexts(Database.Core).Create())
+        {
+            context.ProofRuns.Add(new ProofRunRecord
+            {
+                RequestId = "proof-1", RunOn = date, Books = ProvedBooks.Agree, UnbalancedCurrencies = 0, DifferingGlAccounts = 0, DifferingAccounts = 0, RunBy = "local", RunAt = at,
+            });
+            await context.SaveChangesAsync();
+        }
+
+        await Succeeds(ProofRun("proof-2", "differ", 0, 1, 1));
+
+        Assert.That(
+            await Scalar(Database.Core, "SELECT CONCAT(ProofRunId, ' ', RunOn, ' ', Books, ' ', RunBy) FROM core.ProofRun WHERE RequestId = N'proof-1'"),
+            Is.EqualTo("1 2027-03-01 agree local"));
+        await using (var again = AccountsStore.Contexts(Database.Core).Create())
+        {
+            var last = await again.ProofRuns.OrderByDescending(row => row.ProofRunId).FirstAsync();
+            Assert.That((last.RequestId, last.RunOn, last.Books, last.RunBy, last.RunAt), Is.EqualTo(("proof-2", date, ProvedBooks.Differ, "local", at)));
+            Assert.That((last.UnbalancedCurrencies, last.DifferingGlAccounts, last.DifferingAccounts), Is.EqualTo((0, 1, 1)));
+        }
+
+        Assert.That(await ErrorOf(Database.Core, "UPDATE core.ProofRun SET RunBy = RunBy"), Is.EqualTo(PermissionDenied), "update");
+        Assert.That(await ErrorOf(Database.Core, "DELETE FROM core.ProofRun"), Is.EqualTo(PermissionDenied), "delete");
+    }
+
+    [Test]
+    public async Task What_a_proof_run_does_not_take()
+    {
+        _made = await TestRun.FreshDatabase();
+        await Succeeds(ProofRun("proof-1"));
+
+        await IsRefused(ProofRun("proof-1"), KeyBroken, "a second proof run under one request id");
+        await IsRefused(ProofRun("proof-2", "agree", 1), ConstraintBroken, "books that agree with a currency that is not balanced");
+        await IsRefused(ProofRun("proof-2", "agree", differingAccounts: 1), ConstraintBroken, "books that agree with an account that differs");
+        await IsRefused(ProofRun("proof-2", "differ"), ConstraintBroken, "books that differ in nothing");
+        await IsRefused(ProofRun("proof-2", "proved"), ConstraintBroken, "a word that is none of the two");
+        await IsRefused(ProofRun("proof-2", "differ", -1, 1), ConstraintBroken, "a count below zero");
+        await IsRefused(ProofRun("proof-2", runBy: string.Empty), ConstraintBroken, "a proof run that nobody asked for");
+    }
+
     [TestCase("Customer")]
     [TestCase("AccountBalance")]
     [TestCase("Hold")]
@@ -387,6 +432,7 @@ public sealed class StoreRightsTests
     [TestCase("AccountFreeze")]
     [TestCase("AccountFreezeLift")]
     [TestCase("AccountStateChange")]
+    [TestCase("ProofRun")]
     public async Task Another_module_does_not_read_a_table_of_the_accounts(string table) =>
         Assert.That(await ErrorOf((await TestRun.SharedDatabase()).Channels, $"SELECT * FROM core.{table}"), Is.EqualTo(PermissionDenied));
 
@@ -448,6 +494,11 @@ public sealed class StoreRightsTests
     private static string Change(long account, string from, string to, string requestId = "change-1") =>
         "INSERT INTO core.AccountStateChange (AccountId, FromState, ToState, Reason, ChangedOn, ChangedBy, ChangedAt, RequestId) " +
         $"VALUES ({account}, N'{from}', N'{to}', N'Test change', '2027-03-01', N'local', {At}, N'{requestId}')";
+
+    private static string ProofRun(
+        string requestId, string books = "agree", int unbalancedCurrencies = 0, int differingGlAccounts = 0, int differingAccounts = 0, string runBy = "local") =>
+        "INSERT INTO core.ProofRun (RequestId, RunOn, Books, UnbalancedCurrencies, DifferingGlAccounts, DifferingAccounts, RunBy, RunAt) " +
+        $"VALUES (N'{requestId}', '2027-03-01', N'{books}', {unbalancedCurrencies}, {differingGlAccounts}, {differingAccounts}, N'{runBy}', {At})";
 
     private async Task Succeeds(string statement, string? why = null) => Assert.That(await ErrorOf(Database.Core, statement), Is.Null, why ?? statement);
 

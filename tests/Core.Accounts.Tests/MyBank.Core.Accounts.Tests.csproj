@@ -25,9 +25,11 @@
     <Compile Include="../Channels.Tests/Support/ListLogger.cs" Link="Support/Channels/ListLogger.cs" />
   </ItemGroup>
 
-  <!-- Statements that a test sends itself, as the tests of the ledger send them, and the clock of two use cases that are begun at once. -->
+  <!-- Statements that a test sends itself and postings that it writes itself, as the tests of the ledger do; the clock of two use cases that are begun at once; and a lock that a test holds. -->
   <ItemGroup>
     <Compile Include="../Core.Ledger.Tests/Support/Statements.cs" Link="Support/Core.Ledger/Statements.cs" />
+    <Compile Include="../Core.Ledger.Tests/Support/WrittenRows.cs" Link="Support/Core.Ledger/WrittenRows.cs" />
+    <Compile Include="../Core.Ledger.Tests/Support/HeldLock.cs" Link="Support/Core.Ledger/HeldLock.cs" />
     <Compile Include="../Core.Ledger.Tests/Support/MeetingClock.cs" Link="Support/Core.Ledger/MeetingClock.cs" />
   </ItemGroup>
 

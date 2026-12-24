@@ -1,8 +1,11 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Accounts.Health;
 using MyBank.Core.Accounts.Openings;
 using MyBank.Core.Accounts.Postings;
+using MyBank.Core.Accounts.Proofs;
 using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Accounts.Restraints;
 using MyBank.Core.Accounts.Store;
@@ -18,8 +21,8 @@ public static class AccountsComposition
 {
     /// <summary>
     /// Adds the store of Core.Accounts, over the module connection string of the new core; the account number rule of the new core; and
-    /// the reads of a customer, of an account, of the lines of an account, of its balance on a value date, and of its holds. The host has
-    /// checked its settings.
+    /// the reads of a customer, of an account, of the lines of an account, of its balance on a value date, and of its holds, the comparison of the
+    /// subledger with the GL, and the read of the last proof run. The host has checked its settings.
     /// </summary>
     public static IServiceCollection AddAccounts(this IServiceCollection services, IConfiguration configuration) => services
         .AddSingleton(_ => AccountsStore.Contexts(configuration.GetConnectionString(LedgerStore.ConnectionStringName) ?? string.Empty))
@@ -28,7 +31,24 @@ public static class AccountsComposition
         .AddSingleton<AccountReading>()
         .AddSingleton<AccountLinesReading>()
         .AddSingleton<ValueDateBalanceReading>()
-        .AddSingleton<AccountHoldsReading>();
+        .AddSingleton<AccountHoldsReading>()
+        .AddSingleton<SubledgerComparing>()
+        .AddSingleton<LastProofRunReading>();
+
+    /// <summary>
+    /// Adds the health check core:books (CL6 R14), beside <see cref="AddAccounts"/> and after the checks that the host added before: that of the
+    /// ledger is one of them.
+    /// </summary>
+    public static IServiceCollection AddBooksHealthCheck(this IServiceCollection services)
+    {
+        services.AddHealthChecks().Add(new HealthCheckRegistration(
+            BooksHealthCheck.Name,
+            provider => ActivatorUtilities.CreateInstance<BooksHealthCheck>(provider),
+            HealthStatus.Unhealthy,
+            tags: null,
+            timeout: BooksHealthCheck.Timeout));
+        return services;
+    }
 
     /// <summary>
     /// Adds what an operator asks of Core.Accounts and no other work does (R7 and R12; CL7 R16), beside <see cref="AddAccounts"/>: what the
@@ -55,4 +75,10 @@ public static class AccountsComposition
         .AddSingleton<AccountFreezePlacing>()
         .AddSingleton<AccountFreezeLifting>()
         .AddSingleton<AccountStateChanging>();
+
+    /// <summary>
+    /// Adds the use case that proves the books (CL6 R17), beside <see cref="AddAccounts"/>: what a route of <see cref="OperatorRoutes"/> calls in
+    /// bank-api. No scheduled work calls it.
+    /// </summary>
+    public static IServiceCollection AddBooksProving(this IServiceCollection services) => services.AddSingleton<BooksProving>();
 }

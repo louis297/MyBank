@@ -5,9 +5,10 @@ using MyBank.Testing.Tests.Support;
 namespace MyBank.Testing.Tests;
 
 /// <summary>
-/// CL3 R28 and CL4 R16: the check finds each way in which the books are not whole. The tests write the postings themselves, as the owner login,
+/// CL3 R28, CL4 R16 and CL6 R18: the check finds each way in which the books are not whole. The tests write the postings themselves, as the owner login,
 /// into a database of their own: the engine would write none of the wrong ones.
 /// </summary>
+[Parallelizable(ParallelScope.Children)]
 public sealed class LedgerBooksTests
 {
     private static readonly Currency Nzd = Currency.FromCode("NZD");
@@ -25,7 +26,7 @@ public sealed class LedgerBooksTests
     }
 
     /// <summary>
-    /// The business date of the database is 2027-03-02. Each posting is its reference, the posting that it reverses, its booking date
+    /// The chart was made on 2027-03-01, and the business date is 2027-03-02. Each posting is its reference, the posting that it reverses, its booking date
     /// and its value date, and its lines, each as its place, its GL account, its side, its amount, and its account if it names one.
     /// </summary>
     private static IEnumerable<TestCaseData> Books()
@@ -58,7 +59,6 @@ public sealed class LedgerBooksTests
     public async Task The_check_names_the_posting_that_is_wrong(string[] postings, string? wrong, string? found)
     {
         await using var database = await TestRun.FreshDatabase(first: new FirstBusinessDate(BusinessDate.Of(2027, 3, 1), CalendarMode.FastForward), currencies: [Nzd, Usd]);
-        await database.MoveTheBusinessDateOn(1);
         var chart = new Dictionary<string, GlAccountNumber>
         {
             ["cash"] = await database.OpenGlAccount(GlAccountType.Asset, Nzd),
@@ -67,6 +67,7 @@ public sealed class LedgerBooksTests
             ["cash-usd"] = await database.OpenGlAccount(GlAccountType.Asset, Usd),
             ["capital-usd"] = await database.OpenGlAccount(GlAccountType.Equity, Usd),
         };
+        await database.MoveTheBusinessDateOn(1);
         foreach (var posting in postings)
         {
             await Write(database, chart, posting);
@@ -76,6 +77,53 @@ public sealed class LedgerBooksTests
 
         Assert.That(problems, wrong is null ? Is.Empty : Is.Not.Empty.And.All.Contains($"({wrong}):").And.Some.Contains(found!));
     }
+
+    [Test]
+    public async Task A_GL_account_that_was_opened_later_than_its_currency_was_kept_is_posted_to_from_then_on()
+    {
+        await using var database = await InFastForward();
+        var cash = await database.OpenGlAccount(GlAccountType.Asset, Nzd);
+        await database.MoveTheBusinessDateOn(1);
+        var chart = new Dictionary<string, GlAccountNumber> { ["cash"] = cash, ["capital"] = await database.OpenGlAccount(GlAccountType.Equity, Nzd) };
+
+        await Write(database, chart, $"A 02 02: {Two}");
+        await Write(database, chart, $"B 02 01: {Two}");
+
+        Assert.That(await LedgerBooks.Problems(database), Is.Empty, "a posting may count from before the opening of its GL accounts");
+    }
+
+    [Test]
+    public async Task A_GL_account_that_was_opened_before_its_currency_was_kept_is_named()
+    {
+        await using var database = await InFastForward();
+        var cash = await database.OpenGlAccount(GlAccountType.Asset, Nzd);
+        await Sql.Scalar(database.Owner, "UPDATE core.LedgerCurrency SET KeptOn = '2027-03-02' WHERE Currency = 'NZD'");
+
+        Assert.That(await LedgerBooks.Problems(database), Is.EqualTo(new[] { $"the GL account {cash}: it was opened on 2027-03-01, and NZD is kept since 2027-03-02." }));
+
+        await Sql.Scalar(database.Owner, "UPDATE core.LedgerCurrency SET KeptOn = '2027-03-01' WHERE Currency = 'NZD'");
+        Assert.That(await LedgerBooks.Problems(database), Is.Empty);
+    }
+
+    [Test]
+    public async Task A_posting_that_was_booked_before_its_GL_account_was_opened_is_named_with_the_GL_account()
+    {
+        await using var database = await InFastForward();
+        var cash = await database.OpenGlAccount(GlAccountType.Asset, Nzd);
+        await database.MoveTheBusinessDateOn(1);
+        var capital = await database.OpenGlAccount(GlAccountType.Equity, Nzd);
+        await Write(database, new Dictionary<string, GlAccountNumber> { ["cash"] = cash, ["capital"] = capital }, "A 01 01: 1 cash debit 100, 2 capital credit 60, 3 capital credit 40");
+
+        Assert.That(
+            await LedgerBooks.Problems(database),
+            Has.One.Items.And.All.EndsWith($"(A): its booking date 2027-03-01 is before 2027-03-02, on which the GL account {capital} was opened."));
+
+        await Sql.Scalar(database.Owner, "UPDATE core.GlAccount SET OpenedOn = '2027-03-01'");
+        Assert.That(await LedgerBooks.Problems(database), Is.Empty);
+    }
+
+    private static Task<TestDatabase> InFastForward() =>
+        TestRun.FreshDatabase(first: new FirstBusinessDate(BusinessDate.Of(2027, 3, 1), CalendarMode.FastForward), currencies: [Nzd]);
 
     private static async Task Write(TestDatabase database, Dictionary<string, GlAccountNumber> chart, string posting)
     {
