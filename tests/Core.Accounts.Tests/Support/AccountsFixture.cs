@@ -6,6 +6,7 @@ using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Openings;
 using MyBank.Core.Accounts.Store;
 using MyBank.Core.Ledger.BusinessDates;
+using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Store;
 using MyBank.Platform;
@@ -28,6 +29,10 @@ public abstract class AccountsFixture
     protected static readonly DateTimeOffset Afternoon = new(2027, 3, 1, 2, 0, 0, TimeSpan.Zero);
 
     protected static readonly Currency Nzd = Currency.FromCode("NZD");
+    protected static readonly Currency Usd = Currency.FromCode("USD");
+
+    /// <summary>The business date of the shared test database.</summary>
+    protected static BusinessDate Today => FirstBusinessDate.Shared.Date;
 
     protected static readonly CustomerContent Aroha = new(CustomerKind.Person, CustomerName.Of("Aroha Ngata"));
     protected static readonly CustomerContent Kauri = new(CustomerKind.Organisation, CustomerName.Of("Kauri Timber Limited"));
@@ -44,6 +49,11 @@ public abstract class AccountsFixture
     protected FakeTimeProvider Clock { get; } = new(Afternoon);
 
     protected ListLogger<CustomerOpening> CustomerLog { get; } = new();
+
+    protected ListLogger<AccountOpening> AccountLog { get; } = new();
+
+    /// <summary>The account number rule of the test: New Zealand's as the hosts compose it, unless the test has another.</summary>
+    protected IAccountNumberRule Rule { get; set; } = NewZealandAccountNumberRule.OfTheNewCore;
 
     /// <summary>After each test the history is whole (CL1 R31), and so are the books (CL3 R28).</summary>
     [TearDown]
@@ -86,6 +96,48 @@ public abstract class AccountsFixture
     protected Task<OpenCustomerOutcome> OpenCustomer(RequestId request, CustomerContent content, string askedBy = "local", TimeSpan? lockTimeout = null) =>
         new CustomerOpening(Transactions(lockTimeout), Taking, Clock, CustomerLog).Open(request, content, AskedBy.Of(askedBy), CancellationToken.None);
 
+    /// <summary>Opens a customer of the test's own, and gives its number.</summary>
+    protected async Task<CustomerNumber> Customer(CustomerContent? content = null)
+    {
+        var outcome = await OpenCustomer(NewRequest(), content ?? Aroha);
+        Assert.That(outcome, Is.InstanceOf<OpenCustomerOutcome.Opened>());
+        return ((OpenCustomerOutcome.Opened)outcome).Number;
+    }
+
+    protected ChartReading Chart => new(LedgerStore.Contexts(Database.Core));
+
+    /// <summary>A liability that accounts stand under, of the test's own.</summary>
+    protected Task<GlAccountNumber> Deposits(Currency? currency = null) => Database.OpenGlAccount(GlAccountType.Liability, currency ?? Nzd, hasSubledger: true, clock: Clock);
+
+    /// <summary>An asset, of the test's own. No account stands under it.</summary>
+    protected Task<GlAccountNumber> Cash() => Database.OpenGlAccount(GlAccountType.Asset, Nzd, clock: Clock);
+
+    protected Task<OpenAccountOutcome> OpenAccount(RequestId request, AccountContent content, string askedBy = "local", TimeSpan? lockTimeout = null) =>
+        new AccountOpening(Transactions(lockTimeout), Taking, Chart, Rule, Clock, AccountLog).Open(request, content, AskedBy.Of(askedBy), CancellationToken.None);
+
+    /// <summary>Opens an account of the test's own, and gives its number.</summary>
+    protected async Task<AccountNumber> Account(AccountContent content)
+    {
+        var outcome = await OpenAccount(NewRequest(), content);
+        Assert.That(outcome, Is.InstanceOf<OpenAccountOutcome.Opened>());
+        return ((OpenAccountOutcome.Opened)outcome).Number;
+    }
+
+    /// <summary>
+    /// Begins two openings of a series, and lets them go on once both have looked for a repeat and wait for the row of the series.
+    /// </summary>
+    protected async Task<T[]> AtOnce<T>(NumberSeries series, Func<Task<T>> one, Func<Task<T>> other)
+    {
+        Task<T>[] both;
+        await using (var held = await HeldSeries.Take(Database, StoreWords.Of(series)))
+        {
+            both = [one(), other()];
+            await held.UntilWaiting(2);
+        }
+
+        return await Task.WhenAll(both);
+    }
+
     protected AccountsDbContext Context() => AccountsStore.Contexts(Database.Core).Create();
 
     /// <summary>The rows of the customers that the requests opened.</summary>
@@ -94,6 +146,14 @@ public abstract class AccountsFixture
         await using var context = Context();
         var ids = requests.Select(request => request.Value).ToList();
         return await context.Customers.AsNoTracking().Where(row => ids.Contains(row.RequestId)).OrderBy(row => row.CustomerNumber).ToListAsync();
+    }
+
+    /// <summary>The rows of the accounts that the requests opened, in the order of their account ids.</summary>
+    protected async Task<IReadOnlyList<AccountRecord>> AccountRows(params RequestId[] requests)
+    {
+        await using var context = Context();
+        var ids = requests.Select(request => request.Value).ToList();
+        return await context.Accounts.AsNoTracking().Where(row => ids.Contains(row.RequestId)).OrderBy(row => row.AccountId).ToListAsync();
     }
 
     /// <summary>The count of a series.</summary>

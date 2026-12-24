@@ -64,4 +64,7 @@ public sealed class AccountRecord
 
     /// <summary>The request id of its opening.</summary>
     public required string RequestId { get; set; }
+
+    /// <summary>What was said of it when it was opened.</summary>
+    public AccountContent Content() => new(Domain.CustomerNumber.Of(CustomerNumber), Currency, Ledger.Domain.GlAccountNumber.Of(GlAccountNumber));
 }

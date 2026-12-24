@@ -79,7 +79,7 @@ public sealed class CustomerOpeningTests : AccountsFixture
         await InFastForward();
         var request = NewRequest();
 
-        var outcomes = await AtOnce(() => OpenCustomer(request, Aroha, lockTimeout: Patient), () => OpenCustomer(request, Aroha, "another", Patient));
+        var outcomes = await AtOnce(NumberSeries.Customer, () => OpenCustomer(request, Aroha, lockTimeout: Patient), () => OpenCustomer(request, Aroha, "another", Patient));
 
         Assert.That(outcomes, Is.EquivalentTo(new[] { Opened("C100001"), AlreadyOpened("C100001") }));
         Assert.That(await CustomerRows(request), Has.Count.EqualTo(1));
@@ -93,7 +93,7 @@ public sealed class CustomerOpeningTests : AccountsFixture
         await InFastForward();
         var (one, other) = (NewRequest(), NewRequest());
 
-        var outcomes = await AtOnce(() => OpenCustomer(one, Aroha, lockTimeout: Patient), () => OpenCustomer(other, Aroha, lockTimeout: Patient));
+        var outcomes = await AtOnce(NumberSeries.Customer, () => OpenCustomer(one, Aroha, lockTimeout: Patient), () => OpenCustomer(other, Aroha, lockTimeout: Patient));
 
         Assert.That(outcomes, Is.EquivalentTo(new[] { Opened("C100001"), Opened("C100002") }));
         Assert.That(await CustomerRows(one, other), Has.Count.EqualTo(2));
@@ -177,19 +177,6 @@ public sealed class CustomerOpeningTests : AccountsFixture
 
         Assert.That(CustomerLog.Entries, Has.Count.EqualTo(3));
         Assert.That(CustomerLog.Entries.Select(entry => entry.Message), Has.None.Contains("Aroha").And.None.Contains("Kauri"));
-    }
-
-    /// <summary>Begins two openings, and lets them go on once both have looked for a repeat and wait for the row of the series.</summary>
-    private async Task<OpenCustomerOutcome[]> AtOnce(Func<Task<OpenCustomerOutcome>> one, Func<Task<OpenCustomerOutcome>> other)
-    {
-        Task<OpenCustomerOutcome>[] both;
-        await using (var held = await HeldSeries.Take(Database, "customer"))
-        {
-            both = [one(), other()];
-            await held.UntilWaiting(2);
-        }
-
-        return await Task.WhenAll(both);
     }
 
     private static OpenCustomerOutcome Opened(string number) => new OpenCustomerOutcome.Opened(CustomerNumber.Of(number));
