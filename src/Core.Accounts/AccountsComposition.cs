@@ -34,4 +34,10 @@ public static class AccountsComposition
         .AddSingleton<CustomerOpening>()
         .AddSingleton<AccountOpening>()
         .AddSingleton<PostingReversing>();
+
+    /// <summary>
+    /// Adds the use cases of a credit, a debit and a transfer (CL7 R13), beside <see cref="AddAccounts"/>: what the routes of account
+    /// postings call in bank-api.
+    /// </summary>
+    public static IServiceCollection AddAccountPostings(this IServiceCollection services) => services.AddSingleton<AccountPostings>();
 }
