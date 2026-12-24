@@ -17,6 +17,8 @@ public abstract class RestraintFixture : AccountPostingFixture
 
     protected ListLogger<HoldPlacing> PlacingLog { get; } = new();
 
+    protected ListLogger<HoldReleasing> ReleasingLog { get; } = new();
+
     /// <summary>Places a hold, as <c>local</c>, under a new request id unless one is given.</summary>
     protected Task<PlaceHoldOutcome> PlaceHold(
         AccountNumber account, Money money, RequestId? request = null, string reason = "Test hold", string askedBy = "local", TimeSpan? lockTimeout = null, TimeProvider? time = null) =>
@@ -31,6 +33,13 @@ public abstract class RestraintFixture : AccountPostingFixture
         return ((PlaceHoldOutcome.Placed)outcome).Id;
     }
 
+    /// <summary>Releases a hold, as <c>local</c>.</summary>
+    protected Task<ReleaseHoldOutcome> ReleaseHold(HoldId hold, string reason = "Test release", string askedBy = "local", TimeSpan? lockTimeout = null) =>
+        new HoldReleasing(Transactions(lockTimeout), Taking, Clock, ReleasingLog).Release(hold, StatedReason.Of(reason), AskedBy.Of(askedBy), CancellationToken.None);
+
+    /// <summary>Holds that a hold was released.</summary>
+    protected static async Task Released(Task<ReleaseHoldOutcome> asked) => Assert.That(await asked, Is.EqualTo(new ReleaseHoldOutcome.Released()));
+
     protected static PlaceHoldOutcome NoHold(RestraintRefusal reason) => new PlaceHoldOutcome.Refused(reason);
 
     /// <summary>The account id of an account, as its rows have it.</summary>
@@ -42,6 +51,13 @@ public abstract class RestraintFixture : AccountPostingFixture
         var id = await Key(account);
         await using var context = Context();
         return await context.Holds.AsNoTracking().Where(row => row.AccountId == id).OrderBy(row => row.HoldId).ToListAsync();
+    }
+
+    /// <summary>The row of the release of a hold, or null when it has none.</summary>
+    protected async Task<HoldReleaseRecord?> ReleaseOf(HoldId hold)
+    {
+        await using var context = Context();
+        return await context.HoldReleases.AsNoTracking().SingleOrDefaultAsync(row => row.HoldId == hold.Value);
     }
 
     /// <summary>What the read of an account gives of its money: its balance, its amount on hold and its available balance.</summary>
