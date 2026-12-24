@@ -60,12 +60,12 @@ public sealed class AccountPostings(ModuleTransactions transactions, BusinessDat
     /// <summary>Debits an account, to the other side: a GL account with no subledger, in the currency of the money.</summary>
     public Task<AccountPostingOutcome> Debit(
         PostingReference reference, AccountNumber account, Money amount, GlAccountNumber otherSide, Narrative? narrative, AskedBy askedBy, CancellationToken cancellationToken) =>
-        Task.FromResult<AccountPostingOutcome>(new AccountPostingOutcome.RefusedByTheLedger(new RefusalReason.TooFewLines()));
+        Post(reference, AccountPosting.Debit(account, amount, otherSide), narrative, askedBy, cancellationToken);
 
     /// <summary>Moves money from one account to another, in one posting.</summary>
     public Task<AccountPostingOutcome> Transfer(
         PostingReference reference, AccountNumber from, AccountNumber to, Money amount, Narrative? narrative, AskedBy askedBy, CancellationToken cancellationToken) =>
-        Task.FromResult<AccountPostingOutcome>(new AccountPostingOutcome.RefusedByTheLedger(new RefusalReason.TooFewLines()));
+        Post(reference, AccountPosting.Transfer(from, to, amount), narrative, askedBy, cancellationToken);
 
     private async Task<AccountPostingOutcome> Post(
         PostingReference reference, AccountPosting posting, Narrative? narrative, AskedBy askedBy, CancellationToken cancellationToken)

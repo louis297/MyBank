@@ -27,8 +27,12 @@ public sealed record AccountBalance
     /// <summary>The balance of an account that was just opened: no money, and no line.</summary>
     public static AccountBalance OfANewAccount(Currency currency) => Of(Money.Zero(currency), 0);
 
-    /// <summary>Whether a debit of this money is covered (R14).</summary>
-    public bool Covers(Money debit) => false;
+    /// <summary>Whether the account covers a debit of this money (R14): it is no more than what is available. The money is in the currency of the account.</summary>
+    public bool Covers(Money debit)
+    {
+        ArgumentNullException.ThrowIfNull(debit);
+        return debit <= Available;
+    }
 
     /// <summary>
     /// The line numbers that the lines of a posting take which name the account (R10): the numbers after the last, one by one, in the
