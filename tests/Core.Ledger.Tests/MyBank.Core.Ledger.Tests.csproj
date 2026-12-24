@@ -24,4 +24,9 @@
     <Compile Include="../Channels.Tests/Support/ListLogger.cs" Link="Support/Channels/ListLogger.cs" />
   </ItemGroup>
 
+  <!-- What SQL Server says of a lock (CL1 R32). -->
+  <ItemGroup>
+    <Compile Include="../Platform.Tests/Support/Locks.cs" Link="Support/Platform/Locks.cs" />
+  </ItemGroup>
+
 </Project>

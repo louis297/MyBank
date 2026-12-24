@@ -48,9 +48,27 @@ public abstract class LedgerFixture
     /// <summary>Makes the test's database, with no first business date.</summary>
     protected async Task Empty() => _database = await TestRun.FreshDatabase();
 
+    /// <summary>Makes the test's database, a core in fast-forward.</summary>
+    protected async Task InFastForward() => _database = await TestRun.FreshDatabase(first: new FirstBusinessDate(First, CalendarMode.FastForward, Clock));
+
+    /// <summary>Makes the test's database, a core on the real calendar.</summary>
+    protected async Task OnTheRealCalendar() => _database = await TestRun.FreshDatabase(first: new FirstBusinessDate(First, CalendarMode.RealCalendar, Clock));
+
     protected ModuleTransactions Transactions(TimeSpan? lockTimeout = null) => LedgerStore.Transactions(Database.Core, lockTimeout);
 
     protected FirstBusinessDateSetting Step(TimeSpan? lockTimeout = null) => new(Transactions(lockTimeout), Zone, Clock, StepLog);
+
+    protected BankCalendar Calendar { get; set; } = new(Zone, EodStartTime.Midnight);
+
+    protected BusinessDateTaking Taking => new(Calendar, Clock);
+
+    /// <summary>Takes the business date in a use case that does nothing else.</summary>
+    protected Task<UseCaseOutcome<TakeBusinessDateOutcome>> Take(TimeSpan? lockTimeout = null) => Transactions(lockTimeout).Run(Taking.Take, CancellationToken.None);
+
+    /// <summary>A use case that has taken the business date and is held open by the test (R32).</summary>
+    protected HeldUseCase<TakeBusinessDateOutcome> HeldChange() => new(Transactions(TimeSpan.FromSeconds(30)), Taking.Take);
+
+    protected Task<BusinessDatePicture> Picture() => new BusinessDateReading(LedgerStore.Contexts(Database.Core), Calendar, Clock).Picture(CancellationToken.None);
 
     protected LedgerDbContext Context() => LedgerStore.Contexts(Database.Core).Create();
 
