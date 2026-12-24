@@ -56,7 +56,20 @@ internal sealed class OwnFigures
     /// <summary>What an answer said of a request to post these lines.</summary>
     public void Posting(Told told, IReadOnlyList<OwnLine> lines)
     {
-        throw new NotImplementedException();
+        if (told != Told.Done)
+        {
+            return;
+        }
+
+        foreach (var line in lines)
+        {
+            var (debits, credits) = _glAccounts[line.GlAccount];
+            _glAccounts[line.GlAccount] = line.Side == Side.Debit ? (debits + line.Money, credits) : (debits, credits + line.Money);
+            if (line.Account is { } account)
+            {
+                _accounts[account].Balance += line.Side == Side.Credit ? line.Money : -line.Money;
+            }
+        }
     }
 
     /// <summary>What an answer said of a request to place a hold, which got this id when it was done.</summary>
@@ -71,5 +84,11 @@ internal sealed class OwnFigures
 
     public void State(Told told, AccountNumber account, AccountState state) => When(told, () => _accounts[account].State = state);
 
-    private static void When(Told told, Action move) => throw new NotImplementedException();
+    private static void When(Told told, Action move)
+    {
+        if (told == Told.Done)
+        {
+            move();
+        }
+    }
 }
