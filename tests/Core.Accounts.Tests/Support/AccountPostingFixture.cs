@@ -170,6 +170,33 @@ public abstract class AccountPostingFixture : AccountsFixture
         return ((GlAccountBalanceAnswer.Found)answer).Balance;
     }
 
+    /// <summary>The read of the balance of an account on a value date (CL4 R12).</summary>
+    protected ValueDateBalanceReading ValueDateBalances(TimeSpan? lockTimeout = null)
+    {
+        var ledger = LedgerStore.Contexts(Database.Core, lockTimeout);
+        return new(AccountsStore.Contexts(Database.Core, lockTimeout), new AccountSumsReading(ledger, new BusinessDateReading(ledger, Calendar, Clock)));
+    }
+
+    /// <summary>What the read answers of an account on a value date, as the books stand, or as they stood at the close of a business date.</summary>
+    protected Task<ValueDateBalanceAnswer> AnswerOn(BusinessDate valueDate, AccountNumber account, BusinessDate? closed = null) =>
+        closed is { } date
+            ? ValueDateBalances().AtTheCloseOf(date, account, valueDate, CancellationToken.None)
+            : ValueDateBalances().AsTheBooksStand(account, valueDate, CancellationToken.None);
+
+    /// <summary>The balances of an account in NZD on each of these value dates.</summary>
+    protected async Task<decimal[]> BalancesOn(AccountNumber account, IEnumerable<int> days, int? closed = null)
+    {
+        var balances = new List<decimal>();
+        foreach (var day in days)
+        {
+            var answer = await AnswerOn(First.AddDays(day - 1), account, closed is { } close ? First.AddDays(close - 1) : null);
+            Assert.That(answer, Is.InstanceOf<ValueDateBalanceAnswer.Found>());
+            balances.Add(((ValueDateBalanceAnswer.Found)answer).Balance.Amount);
+        }
+
+        return [.. balances];
+    }
+
     /// <summary>A balance row that holds this.</summary>
     protected static AccountBalance Holds(Money kept, long lastLineNumber) => AccountBalance.Of(kept, lastLineNumber);
 }

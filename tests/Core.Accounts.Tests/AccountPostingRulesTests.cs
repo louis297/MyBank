@@ -4,7 +4,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Tests;
 
-/// <summary>CL7 R10, R12 and R14, and CL4 R9: the domain code of an account posting, with no database.</summary>
+/// <summary>CL7 R10, R12 and R14, and CL4 R9 and R12: the domain code of an account posting, with no database.</summary>
 public sealed class AccountPostingRulesTests
 {
     private static readonly Currency Nzd = Currency.FromCode("NZD");
@@ -183,6 +183,16 @@ public sealed class AccountPostingRulesTests
         Assert.That(
             (credit with { ValueDate = First.OpenedOn.AddDays(-1) }).ReasonToRefuse(found),
             Is.EqualTo(new AccountPostingRefusal.ValueDateBeforeOpening(First.Number, First.OpenedOn)));
+    }
+
+    [TestCase("150.00", "30.00", "120.00")]
+    [TestCase("0.00", "80.00", "-80.00")]
+    [TestCase("0.00", "0.00", "0.00")]
+    public void The_balance_on_a_value_date_is_the_credits_less_the_debits(string credits, string debits, string balance)
+    {
+        Assert.That(AccountBalance.OnAValueDate(AccountSums.Of(debits: Read(debits), credits: Read(credits))), Is.EqualTo(Read(balance)));
+
+        static Money Read(string text) => Money.TryRead(text, Nzd, out var money) ? money : throw new ArgumentException(text);
     }
 
     private static IEnumerable<TestCaseData> Words()

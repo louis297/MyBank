@@ -192,11 +192,13 @@ public sealed class BackDatedPostingTests : AccountPostingFixture
         await Posted(Credit(late, NzdOf(100m), cash));
         await Refuses(
             Refused(new AccountPostingRefusal.InsufficientFunds(NzdOf(0m))), reference => Debit(spent, NzdOf(50m), cash, reference, valueDate: Day(1)), spent);
+        Assert.That(await BalancesOn(spent, [1]), Is.EqualTo(new[] { 100m }), "it held the money on that day");
         await OnDay(4);
 
         Assert.That(Dates(await Posted(Debit(late, NzdOf(80m), cash, valueDate: Day(2)))), Is.EqualTo((Day(4), Day(2))));
 
         Assert.That(await BalanceRow(late), Is.EqualTo(Holds(NzdOf(20m), 2)));
+        Assert.That(await BalancesOn(late, [2, 3]), Is.EqualTo(new[] { -80m, 20m }));
     }
 
     [Test]
@@ -225,6 +227,7 @@ public sealed class BackDatedPostingTests : AccountPostingFixture
             Refused(new AccountPostingRefusal.InsufficientFunds(NzdOf(100m))), reference => Transfer(first, second, NzdOf(120m), reference, valueDate: Day(2)), first, second);
 
         Assert.That(Dates(await Posted(Transfer(first, second, NzdOf(80m), valueDate: Day(2)))), Is.EqualTo((Day(4), Day(2))));
+        Assert.That((await BalancesOn(first, [2]), await BalancesOn(second, [2])), Is.EqualTo((new[] { -80m }, new[] { 80m })));
     }
 
     [Test]
@@ -241,12 +244,46 @@ public sealed class BackDatedPostingTests : AccountPostingFixture
         Assert.That(Dates(reversal), Is.EqualTo((Day(5), Day(2))));
         Assert.That(reversal.Lines[1].LineNumber, Is.EqualTo(LineNumber.Of(3)));
         Assert.That(await BalanceRow(account), Is.EqualTo(Holds(NzdOf(100m), 3)));
+        Assert.That(await BalancesOn(account, [1, 2, 3, 4, 5]), Is.All.EqualTo(100m));
+        Assert.That((await BalancesOn(account, [2], closed: 4), await BalancesOn(account, [2], closed: 3)), Is.EqualTo((new[] { 150m }, new[] { 100m })));
         Assert.That(ReversingLog.Entries.Select(entry => (entry.Level, entry.Message)), Is.EqualTo(new[]
         {
             (
                 LogLevel.Information,
                 $"Posted {reversal.Id}, {reversal.Reference}: a reversal of the posting {credit.Id} on {account}, booked on 2027-03-05 with the value date 2027-03-02, which local asked for."),
         }));
+    }
+
+    [Test]
+    public async Task A_back_dated_credit_that_is_reversed_on_the_day_it_was_booked_leaves_every_balance_as_it_was()
+    {
+        await InFastForward();
+        var (cash, account) = (await Cash(), await AccountWith(NzdOf(100m)));
+        await OnDay(4);
+        var before = await BalancesOn(account, [1, 2, 3, 4]);
+        var credit = await Posted(Credit(account, NzdOf(50m), cash, valueDate: Day(2)));
+        Assert.That(await BalancesOn(account, [1, 2, 3, 4]), Is.EqualTo(new[] { 100m, 150m, 150m, 150m }));
+
+        var reversal = await Posted(Reverse(credit.Id));
+
+        Assert.That((Dates(credit), Dates(reversal)), Is.EqualTo(((Day(4), Day(2)), (Day(4), Day(2)))));
+        Assert.That(await BalancesOn(account, [1, 2, 3, 4]), Is.EqualTo(before));
+    }
+
+    [Test]
+    public async Task An_ordinary_credit_that_is_reversed_later_is_gone_from_the_past_but_not_from_what_the_books_said_then()
+    {
+        await InFastForward();
+        var (cash, account) = (await Cash(), await NewAccount());
+        var credit = await Posted(Credit(account, NzdOf(100m), cash));
+        await OnDay(2);
+        await Posted(Debit(account, NzdOf(80m), cash));
+        await OnDay(3);
+
+        await Posted(Reverse(credit.Id));
+
+        Assert.That(await BalancesOn(account, [1, 2, 3]), Is.EqualTo(new[] { 0m, -80m, -80m }), "a past balance may be below zero");
+        Assert.That(await BalancesOn(account, [1, 2], closed: 2), Is.EqualTo(new[] { 100m, 20m }));
     }
 
     [Test]
