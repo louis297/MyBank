@@ -10,6 +10,9 @@ public static class AccountDifferenceWords
         AccountDifference.GlAccount => "glAccount",
         AccountDifference.LineNumbers => "lineNumbers",
         AccountDifference.KeptBalance => "keptBalance",
+        AccountDifference.AmountOnHold => "amountOnHold",
+        AccountDifference.AccountState => "accountState",
+        AccountDifference.AccountFreeze => "accountFreeze",
         _ => throw new ArgumentOutOfRangeException(nameof(difference), difference, "There is no such difference."),
     };
 }

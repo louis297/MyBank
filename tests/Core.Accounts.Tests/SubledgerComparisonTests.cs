@@ -13,9 +13,9 @@ public sealed class SubledgerComparisonTests : ProofFixture
 {
     private static readonly GlAccountNumber Savings1 = GlAccountNumber.Of("2020-NZD");
 
-    /// <summary>An account that differs by these, with its kept balance and the balance of its lines.</summary>
-    private async Task<string> Differs(AccountNumber account, string words, decimal kept, decimal lines, GlAccountNumber? under = null) =>
-        Text(await IdOf(account), account, under ?? Deposits1, words, $"{NzdOf(kept)}/{NzdOf(lines)}");
+    /// <summary>An account that differs by these, with its kept balance and the balance of its lines, and its amount on hold and its holds in place.</summary>
+    private async Task<string> Differs(AccountNumber account, string words, decimal kept, decimal lines, decimal onHold = 0m, decimal holds = 0m) =>
+        Text(await IdOf(account), account, Deposits1, words, $"{NzdOf(kept)}/{NzdOf(lines)} {NzdOf(onHold)}/{NzdOf(holds)}");
 
     private static string Text(AccountId id, AccountNumber? number, GlAccountNumber glAccount, string words, string figures) => $"{id} {number?.Value ?? "none"} {glAccount} {words} {figures}";
 
@@ -26,7 +26,7 @@ public sealed class SubledgerComparisonTests : ProofFixture
         return
         [
             .. comparison.Accounts.Select(its => Text(
-                its.Id, its.Number, its.GlAccount, string.Join('+', its.Differences.Select(difference => difference.Word())), its.Figures is { } figures ? $"{figures.KeptBalance}/{figures.LinesBalance}" : "-")),
+                its.Id, its.Number, its.GlAccount, string.Join('+', its.Differences.Select(difference => difference.Word())), its.Figures is { } figures ? $"{figures.KeptBalance}/{figures.LinesBalance} {figures.AmountOnHold}/{figures.HoldsInPlace}" : "-")),
         ];
     }
 
@@ -205,6 +205,72 @@ public sealed class SubledgerComparisonTests : ProofFixture
         await WriteBalance(last, "LastLineNumber = 2");
         await Database.RemovePosting(posting);
         await WriteBalance(gap, "KeptBalance = 100, LastLineNumber = 1");
+        await TheBooksAgree();
+    }
+
+    /// <summary>Holds that these accounts differ, and that their GL account agrees all the same: none of this is of money that was posted.</summary>
+    private async Task DifferWithAGlAccountThatAgrees(params string[] expected)
+    {
+        var comparison = await Compare();
+        Assert.That(AccountText(comparison), Is.EqualTo(expected));
+        Assert.That((comparison.GlAccounts.All(its => its.Agrees), comparison.Agrees), Is.EqualTo((true, false)));
+    }
+
+    [Test]
+    public async Task An_amount_on_hold_that_is_not_the_holds_in_place_is_found()
+    {
+        await ACore();
+        var (more, released) = (await AccountWith(100m), await AccountWith(100m));
+        await Placed(PlaceHold(more, NzdOf(5m)));
+        await Placed(PlaceHold(more, NzdOf(15m)));
+        await WriteBalance(more, "AmountOnHold = 30");
+        await Released(ReleaseHold(await Placed(PlaceHold(released, NzdOf(40m)))));
+        await WriteBalance(released, "AmountOnHold = 40");
+
+        await DifferWithAGlAccountThatAgrees(await Differs(more, "amountOnHold", 100m, 100m, 30m, 20m), await Differs(released, "amountOnHold", 100m, 100m, 40m, 0m));
+
+        await WriteBalance(more, "AmountOnHold = 20");
+        await WriteBalance(released, "AmountOnHold = 0");
+        await TheBooksAgree();
+    }
+
+    [Test]
+    public async Task A_state_that_the_last_change_did_not_go_to_is_found()
+    {
+        await ACore();
+        var (never, dormant) = (await AccountWith(100m), await AccountWith(100m));
+        await WriteBalance(never, "AccountState = N'dormant'");
+        await Changed(AccountState.Open, AccountState.Dormant, ChangeState(dormant, AccountState.Dormant));
+        await Changed(AccountState.Dormant, AccountState.Open, ChangeState(dormant, AccountState.Open));
+        await Changed(AccountState.Open, AccountState.Dormant, ChangeState(dormant, AccountState.Dormant));
+        await WriteBalance(dormant, "AccountState = N'open'");
+
+        await DifferWithAGlAccountThatAgrees(await Differs(never, "accountState", 100m, 100m), await Differs(dormant, "accountState", 100m, 100m));
+
+        await WriteBalance(never, "AccountState = N'open'");
+        await WriteBalance(dormant, "AccountState = N'dormant'");
+        await TheBooksAgree();
+    }
+
+    [Test]
+    public async Task An_account_freeze_that_is_not_the_one_in_place_is_found()
+    {
+        await ACore();
+        var (notNamed, lifted, two) = (await AccountWith(100m), await AccountWith(100m), await AccountWith(100m));
+        var (first, second, third) = (await Placed(PlaceFreeze(notNamed)), await Placed(PlaceFreeze(lifted)), await Placed(PlaceFreeze(two)));
+        await WriteBalance(notNamed, "AccountFreezeId = NULL, FreezeBlocks = NULL");
+        await Lifted(LiftFreeze(second));
+        await WriteBalance(lifted, $"AccountFreezeId = {second}, FreezeBlocks = N'debits'");
+        await Write(
+            "INSERT INTO core.AccountFreeze (AccountId, Blocks, Reason, PlacedOn, PlacedBy, PlacedAt, RequestId) " +
+            $"SELECT AccountId, Blocks, Reason, PlacedOn, PlacedBy, PlacedAt, N'{NewRequest()}' FROM core.AccountFreeze WHERE AccountFreezeId = {third}");
+
+        await DifferWithAGlAccountThatAgrees(
+            await Differs(notNamed, "accountFreeze", 100m, 100m), await Differs(lifted, "accountFreeze", 100m, 100m), await Differs(two, "accountFreeze", 100m, 100m));
+
+        await WriteBalance(notNamed, $"AccountFreezeId = {first}, FreezeBlocks = N'debits'");
+        await WriteBalance(lifted, "AccountFreezeId = NULL, FreezeBlocks = NULL");
+        await Write($"DELETE FROM core.AccountFreeze WHERE AccountFreezeId > {third}");
         await TheBooksAgree();
     }
 

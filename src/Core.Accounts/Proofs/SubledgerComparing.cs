@@ -32,9 +32,19 @@ public sealed class SubledgerComparing(ModuleTransactions transactions, TrialBal
                 .LeftJoin(context.AccountBalances.AsNoTracking(), account => account.AccountId, balance => balance.AccountId, (account, balance) => new { Account = account, Balance = balance })
                 .ToListAsync(cancellationToken))
             .ConvertAll(row => (Account: row.Account.ToAPosting(), Balance: row.Balance?.Balance()));
+        var holds = (await context.Holds.AsNoTracking().Where(row => !context.HoldReleases.Any(release => release.HoldId == row.HoldId)).ToListAsync(cancellationToken))
+            .ToLookup(row => row.AccountId, row => row.Amount);
+        var changes = await context.AccountStateChanges
+            .Where(row => !context.AccountStateChanges.Any(later => later.AccountId == row.AccountId && later.AccountStateChangeId > row.AccountStateChangeId))
+            .ToDictionaryAsync(row => row.AccountId, row => row.ToState, cancellationToken);
+        var freezes = (await context.AccountFreezes
+                .Where(row => !context.AccountFreezeLifts.Any(lift => lift.AccountFreezeId == row.AccountFreezeId))
+                .Select(row => new { row.AccountId, row.AccountFreezeId })
+                .ToListAsync(cancellationToken))
+            .ToLookup(row => row.AccountId, row => AccountFreezeId.Of(row.AccountFreezeId));
 
         var differing = accounts
-            .Select(its => Compared(its.Account, its.Balance, new AccountRecords(its.Account.GlAccount, its.Account.Currency, [.. lines[its.Account.Id]])))
+            .Select(its => Compared(its.Account, its.Balance, RecordsOf(its.Account)))
             .Concat(lines.Select(its => its.Key).Except(accounts.Select(its => its.Account.Id)).Select(id => OfNoAccount(id, [.. lines[id]])))
             .Where(its => its.Differences.Count > 0)
             .OrderBy(its => its.Id.Value)
@@ -54,6 +64,14 @@ public sealed class SubledgerComparing(ModuleTransactions transactions, TrialBal
             ],
             [.. differing.Take(SubledgerComparison.AtMost)],
             differing.Count);
+
+        AccountRecords RecordsOf(PostingAccount account) => new(
+            account.GlAccount,
+            account.Currency,
+            [.. lines[account.Id]],
+            holds[account.Id.Value].Aggregate(Money.Zero(account.Currency), (sum, money) => sum + money),
+            changes.TryGetValue(account.Id.Value, out var state) ? state : null,
+            [.. freezes[account.Id.Value]]);
     }
 
     private static DifferingAccount Compared(PostingAccount account, AccountBalance? balance, AccountRecords records) => new(
@@ -61,7 +79,7 @@ public sealed class SubledgerComparing(ModuleTransactions transactions, TrialBal
         account.Number,
         account.GlAccount,
         AccountRecords.Differences(balance, records),
-        balance is null ? null : new ComparedFigures(balance.Kept, records.LinesBalance));
+        balance is null ? null : new ComparedFigures(balance.Kept, records.LinesBalance, balance.OnHold, records.HoldsInPlace));
 
     /// <summary>An account id that lines name and no account has.</summary>
     private static DifferingAccount OfNoAccount(AccountId id, IReadOnlyList<AccountTotal> lines) =>

@@ -16,11 +16,19 @@ public sealed class AccountDifferenceTests
     private static AccountTotal Lines(decimal credits, decimal debits, long lines, long last, GlAccountNumber? against = null, string currency = "NZD") =>
         new(AccountId.Of(7), against ?? Deposits, Money.Of(debits, Currency.FromCode(currency)), Money.Of(credits, Currency.FromCode(currency)), lines, LineNumber.Of(last));
 
-    private static AccountRecords Records(params AccountTotal[] lines) => new(Deposits, Nzd, lines);
+    private static AccountRecords Records(params AccountTotal[] lines) => new(Deposits, Nzd, lines, NzdOf(0m), LastChangeTo: null, FreezesInPlace: []);
+
+    /// <summary>The records of an account that holds 100.00 by one line, and what its holds, its account freezes and its changes of state say.</summary>
+    private static AccountRecords Restrained(decimal holds = 0m, AccountState? lastChangeTo = null, params long[] freezes) =>
+        Records(Lines(100m, 0m, 1, 1)) with { HoldsInPlace = NzdOf(holds), LastChangeTo = lastChangeTo, FreezesInPlace = [.. freezes.Select(AccountFreezeId.Of)] };
 
     private static IReadOnlyList<string> Words(AccountBalance? row, AccountRecords? records) => [.. AccountRecords.Differences(row, records).Select(its => its.Word())];
 
     private static AccountBalance Row(decimal kept, long lastLineNumber) => AccountBalance.Of(NzdOf(kept), lastLineNumber);
+
+    /// <summary>The balance row of an account that holds 100.00 by one line.</summary>
+    private static AccountBalance Row(decimal kept = 100m, decimal onHold = 0m, AccountState state = AccountState.Open, long? freeze = null) =>
+        AccountBalance.Of(NzdOf(kept), 1, NzdOf(onHold), state, freeze is { } id ? new AccountFreezeInPlace(AccountFreezeId.Of(id), FreezeBlocks.Debits) : null);
 
     [Test]
     public void A_balance_row_that_says_what_the_records_say_differs_by_nothing()
@@ -28,6 +36,8 @@ public sealed class AccountDifferenceTests
         Assert.That(Words(Row(100m, 3), Records(Lines(130m, 30m, 3, 3))), Is.Empty);
         Assert.That(Words(Row(-30m, 1), Records(Lines(0m, 30m, 1, 1))), Is.Empty);
         Assert.That(Words(Row(0m, 0), Records()), Is.Empty, "no line names it");
+        Assert.That(Words(Row(onHold: 30m, state: AccountState.Dormant, freeze: 4), Restrained(30m, AccountState.Dormant, 4)), Is.Empty);
+        Assert.That(Words(Row(), Restrained(lastChangeTo: AccountState.Open)), Is.Empty, "it was dormant, and is open again");
     }
 
     [Test]
@@ -75,6 +85,30 @@ public sealed class AccountDifferenceTests
     [Test]
     public void All_that_hold_are_given_in_their_order() =>
         Assert.That(Words(Row(5m, 9), Records(Lines(100m, 0m, 1, 1, Savings))), Is.EqualTo(new[] { "glAccount", "lineNumbers", "keptBalance" }));
+
+    [TestCase(30, 20)]
+    [TestCase(0, 20)]
+    [TestCase(20, 0)]
+    public void An_amount_on_hold_that_is_not_the_holds_in_place_differs(decimal onHold, decimal inPlace) =>
+        Assert.That(Words(Row(onHold: onHold), Restrained(inPlace)), Is.EqualTo(new[] { "amountOnHold" }));
+
+    [TestCase(AccountState.Dormant, null)]
+    [TestCase(AccountState.Open, AccountState.Dormant)]
+    [TestCase(AccountState.Closed, AccountState.Open)]
+    public void A_state_that_the_last_change_did_not_go_to_differs(AccountState state, AccountState? lastChangeTo) =>
+        Assert.That(Words(Row(state: state), Restrained(lastChangeTo: lastChangeTo)), Is.EqualTo(new[] { "accountState" }));
+
+    [TestCase(null, new long[] { 4 })]
+    [TestCase(4L, new long[] { })]
+    [TestCase(4L, new long[] { 5 })]
+    [TestCase(4L, new long[] { 4, 5 })]
+    [TestCase(null, new long[] { 4, 5 })]
+    public void An_account_freeze_that_is_not_the_one_in_place_differs(long? named, long[] inPlace) =>
+        Assert.That(Words(Row(freeze: named), Restrained(freezes: inPlace)), Is.EqualTo(new[] { "accountFreeze" }));
+
+    [Test]
+    public void What_the_row_says_of_the_account_comes_after_the_kept_balance() =>
+        Assert.That(Words(Row(100.01m, 30m, AccountState.Dormant, 4), Restrained(20m)), Is.EqualTo(new[] { "keptBalance", "amountOnHold", "accountState", "accountFreeze" }));
 
     [TestCase(400, 400, 0, true)]
     [TestCase(400.01, 400, 0.01, false)]

@@ -7,7 +7,11 @@ namespace MyBank.Core.Accounts.Domain;
 /// <param name="StandsUnder">The GL account that the account stands under.</param>
 /// <param name="Currency">The currency of the account.</param>
 /// <param name="Lines">The lines that name it, added up for each GL account against which they are.</param>
-public sealed record AccountRecords(GlAccountNumber StandsUnder, Currency Currency, IReadOnlyList<AccountTotal> Lines)
+/// <param name="HoldsInPlace">The sum of the money of its holds that have no release, in its currency.</param>
+/// <param name="LastChangeTo">The state to which its last change of state went, or null when it has none.</param>
+/// <param name="FreezesInPlace">Its account freezes that have no lifting. By code it has one at most.</param>
+public sealed record AccountRecords(
+    GlAccountNumber StandsUnder, Currency Currency, IReadOnlyList<AccountTotal> Lines, Money HoldsInPlace, AccountState? LastChangeTo, IReadOnlyList<AccountFreezeId> FreezesInPlace)
 {
     /// <summary>
     /// The credits less the debits of the lines that name the account, and zero when none does. A line in another currency is against another

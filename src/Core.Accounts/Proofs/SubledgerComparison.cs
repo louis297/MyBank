@@ -7,7 +7,9 @@ namespace MyBank.Core.Accounts.Proofs;
 /// <summary>What the balance row of an account says, and what its records say (CL6 R8). Each is in the currency of the account.</summary>
 /// <param name="KeptBalance">The kept balance, by the balance row.</param>
 /// <param name="LinesBalance">The credits less the debits of its lines.</param>
-public sealed record ComparedFigures(Money KeptBalance, Money LinesBalance);
+/// <param name="AmountOnHold">The amount on hold, by the balance row.</param>
+/// <param name="HoldsInPlace">The sum of the money of its holds in place.</param>
+public sealed record ComparedFigures(Money KeptBalance, Money LinesBalance, Money AmountOnHold, Money HoldsInPlace);
 
 /// <summary>An account that differs from its records, or an account id that lines name and no account has (CL6 R8).</summary>
 /// <param name="Id">The account id.</param>

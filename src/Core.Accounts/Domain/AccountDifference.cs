@@ -17,4 +17,13 @@ public enum AccountDifference
 
     /// <summary>The kept balance is not the balance of its lines.</summary>
     KeptBalance,
+
+    /// <summary>The amount on hold is not the sum of the money of the account's holds in place.</summary>
+    AmountOnHold,
+
+    /// <summary>The state is not the one to which the account's last change of state went, or is not open when it has none.</summary>
+    AccountState,
+
+    /// <summary>The balance row names no account freeze while one is in place, or names one that is not in place, or more than one is in place.</summary>
+    AccountFreeze,
 }
