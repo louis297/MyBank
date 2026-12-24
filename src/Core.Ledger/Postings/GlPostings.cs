@@ -49,17 +49,18 @@ public sealed class GlPostings(ModuleTransactions transactions, PostingEngine en
             throw new ArgumentException("A GL posting names no account.", nameof(lines));
         }
 
-        var asked = new PostingAsked(reference, PostingKind.Movement, ValueDate: null, askedBy, narrative, lines);
+        var asked = new PostingAsked(reference, PostingKind.Movement, valueDate, askedBy, narrative, lines);
         var outcome = Of(await transactions.RecordOnce((transaction, token) => engine.Post(transaction, asked, token), cancellationToken));
         if (outcome is GlPostingOutcome.Answered { Outcome: PostingOutcome.Posted posted })
         {
             logger.LogInformation(
-                "Posted {PostingId}, {PostingReference}: a {PostingKind} of {LineCount} lines, booked on {BookingDate}, which {AskedBy} asked for.",
+                "Posted {PostingId}, {PostingReference}: a {PostingKind} of {LineCount} lines, booked on {BookingDate} with the value date {ValueDate}, which {AskedBy} asked for.",
                 posted.PostingId.Value,
                 reference.Value,
                 StoreWords.Of(posted.Kind),
                 posted.LineCount,
                 posted.BookingDate,
+                posted.ValueDate,
                 askedBy.Name);
         }
 
