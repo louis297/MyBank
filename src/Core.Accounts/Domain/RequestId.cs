@@ -15,8 +15,11 @@ public sealed record RequestId
     public string Value { get; }
 
     /// <summary>The id, or false when the text is none.</summary>
-    public static bool TryOf(string? text, [NotNullWhen(true)] out RequestId? id) =>
-        throw new NotImplementedException();
+    public static bool TryOf(string? text, [NotNullWhen(true)] out RequestId? id)
+    {
+        id = text is { Length: >= 1 and <= Longest } && text.All(letter => char.IsAsciiLetterOrDigit(letter) || letter == '-') ? new RequestId(text) : null;
+        return id is not null;
+    }
 
     /// <summary>The id. Throws when the text is none.</summary>
     public static RequestId Of(string text) =>

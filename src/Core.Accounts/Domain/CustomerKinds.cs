@@ -8,6 +8,18 @@ public static class CustomerKinds
     public static string Word(this CustomerKind kind) => Words.Single(pair => pair.Kind == kind).Word;
 
     /// <summary>The kind whose word this is, matched exactly, or false when there is none.</summary>
-    public static bool TryOf(string? word, out CustomerKind kind) =>
-        throw new NotImplementedException();
+    public static bool TryOf(string? word, out CustomerKind kind)
+    {
+        foreach (var (its, text) in Words)
+        {
+            if (string.Equals(text, word, StringComparison.Ordinal))
+            {
+                kind = its;
+                return true;
+            }
+        }
+
+        kind = default;
+        return false;
+    }
 }
