@@ -304,7 +304,7 @@ A spec is written when the item before it is close to landed. The CL1 spec was w
 |---|---|---|
 | CL1 Business date and clock | [cl1-business-date-and-clock.md](../features/cl1-business-date-and-clock.md), `accepted` | Landed |
 | CL3 The GL and the posting engine | [cl3-the-gl-and-the-posting-engine.md](../features/cl3-the-gl-and-the-posting-engine.md), `accepted` | Landed |
-| CL2 Customers and accounts | [cl2-customers-and-accounts.md](../features/cl2-customers-and-accounts.md), `accepted` | Spec accepted |
+| CL2 Customers and accounts | [cl2-customers-and-accounts.md](../features/cl2-customers-and-accounts.md), `accepted` | Landed |
 | CL7 Postings to an account | None yet | Not started |
 | CL4 Back-dated postings, and the balance on any date | None yet | Not started |
 | CL5 Holds, account freezes and account states | None yet | Not started |
