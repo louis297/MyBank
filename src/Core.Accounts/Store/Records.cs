@@ -30,6 +30,9 @@ public sealed class CustomerRecord
 
     /// <summary>The request id of its opening.</summary>
     public required string RequestId { get; set; }
+
+    /// <summary>What was said of it when it was opened.</summary>
+    public CustomerContent Content() => new(CustomerKind, CustomerName.Of(Name));
 }
 
 /// <summary>One row of <c>core.Account</c> (CL2 R11). Never changed: what changes of an account is kept beside it.</summary>

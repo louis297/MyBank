@@ -20,6 +20,11 @@
     <Using Include="NUnit.Framework" />
   </ItemGroup>
 
+  <!-- The one logger of the tests that keeps what was logged. -->
+  <ItemGroup>
+    <Compile Include="../Channels.Tests/Support/ListLogger.cs" Link="Support/Channels/ListLogger.cs" />
+  </ItemGroup>
+
   <!-- Statements that a test sends itself, as the tests of the ledger send them. -->
   <ItemGroup>
     <Compile Include="../Core.Ledger.Tests/Support/Statements.cs" Link="Support/Core.Ledger/Statements.cs" />

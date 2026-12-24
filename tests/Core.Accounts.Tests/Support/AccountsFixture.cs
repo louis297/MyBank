@@ -1,0 +1,109 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
+using MyBank.Channels.Tests.Support;
+using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Accounts.Openings;
+using MyBank.Core.Accounts.Store;
+using MyBank.Core.Ledger.BusinessDates;
+using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Store;
+using MyBank.Platform;
+using MyBank.Primitives;
+using MyBank.Testing;
+using static MyBank.Core.Ledger.Tests.Support.Statements;
+using StoreWords = MyBank.Core.Accounts.Store.StoreWords;
+
+namespace MyBank.Core.Accounts.Tests.Support;
+
+/// <summary>
+/// What the tests of Core.Accounts share: a test database; a clock that the test controls, which stands at 15:00 on 2027-03-01 in the
+/// bank's time zone; and the use cases and the reads over both.
+/// </summary>
+public abstract class AccountsFixture
+{
+    /// <summary>The first business date of a core in fast-forward.</summary>
+    protected static readonly BusinessDate First = BusinessDate.Of(2027, 3, 1);
+
+    protected static readonly DateTimeOffset Afternoon = new(2027, 3, 1, 2, 0, 0, TimeSpan.Zero);
+
+    protected static readonly Currency Nzd = Currency.FromCode("NZD");
+
+    protected static readonly CustomerContent Aroha = new(CustomerKind.Person, CustomerName.Of("Aroha Ngata"));
+    protected static readonly CustomerContent Kauri = new(CustomerKind.Organisation, CustomerName.Of("Kauri Timber Limited"));
+
+    /// <summary>The lock time-out of an opening that the test lets wait.</summary>
+    protected static readonly TimeSpan Patient = TimeSpan.FromSeconds(30);
+
+    private static int _requests;
+
+    private TestDatabase? _database;
+
+    protected TestDatabase Database => _database ?? throw new InvalidOperationException("The test made no database.");
+
+    protected FakeTimeProvider Clock { get; } = new(Afternoon);
+
+    protected ListLogger<CustomerOpening> CustomerLog { get; } = new();
+
+    /// <summary>After each test the history is whole (CL1 R31), and so are the books (CL3 R28).</summary>
+    [TearDown]
+    public async Task TheHistoryAndTheBooksAreWhole()
+    {
+        if (_database is not null)
+        {
+            await using var database = _database;
+            Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
+            Assert.That(await LedgerBooks.Problems(database), Is.Empty);
+        }
+    }
+
+    /// <summary>Makes the test's database, with no first business date.</summary>
+    protected async Task Empty() => _database = await TestRun.FreshDatabase();
+
+    /// <summary>Makes the test's database, a core in fast-forward that keeps its books in NZD.</summary>
+    protected async Task InFastForward() =>
+        _database = await TestRun.FreshDatabase(first: new FirstBusinessDate(First, CalendarMode.FastForward, Clock), currencies: [Nzd]);
+
+    /// <summary>Takes the shared test database, for a test that closes no date and asserts no number that the core issued.</summary>
+    protected async Task OnTheSharedDatabase() => _database = await TestRun.SharedDatabase();
+
+    /// <summary>Starts the close of the business date, and does not finish it: the core takes no business.</summary>
+    protected async Task StartAlone()
+    {
+        var closing = new BusinessDateClosing(Transactions(), Calendar, Clock, NullLogger<BusinessDateClosing>.Instance);
+        Assert.That(await closing.Start(First, CancellationToken.None), Is.InstanceOf<StartCloseOutcome.Started>());
+    }
+
+    protected static BankCalendar Calendar { get; } = new(FirstBusinessDate.Zone, EodStartTime.Midnight);
+
+    protected BusinessDateTaking Taking => new(Calendar, Clock);
+
+    protected ModuleTransactions Transactions(TimeSpan? lockTimeout = null) => LedgerStore.Transactions(Database.Core, lockTimeout);
+
+    /// <summary>A request id that no other test has.</summary>
+    protected static RequestId NewRequest() => RequestId.Of($"T-{Environment.ProcessId}-{Interlocked.Increment(ref _requests)}-{Guid.NewGuid().ToString("N")[..8]}");
+
+    protected Task<OpenCustomerOutcome> OpenCustomer(RequestId request, CustomerContent content, string askedBy = "local", TimeSpan? lockTimeout = null) =>
+        new CustomerOpening(Transactions(lockTimeout), Taking, Clock, CustomerLog).Open(request, content, AskedBy.Of(askedBy), CancellationToken.None);
+
+    protected AccountsDbContext Context() => AccountsStore.Contexts(Database.Core).Create();
+
+    /// <summary>The rows of the customers that the requests opened.</summary>
+    protected async Task<IReadOnlyList<CustomerRecord>> CustomerRows(params RequestId[] requests)
+    {
+        await using var context = Context();
+        var ids = requests.Select(request => request.Value).ToList();
+        return await context.Customers.AsNoTracking().Where(row => ids.Contains(row.RequestId)).OrderBy(row => row.CustomerNumber).ToListAsync();
+    }
+
+    /// <summary>The count of a series.</summary>
+    protected async Task<int> Count(NumberSeries series)
+    {
+        await using var context = Context();
+        return (await context.NumberSeries.AsNoTracking().SingleAsync(row => row.Series == series)).Taken;
+    }
+
+    /// <summary>Sets the count of a series past the use cases, as the owner login, to reach the end of it (R18).</summary>
+    protected async Task SetCount(NumberSeries series, int taken) =>
+        Assert.That(await ErrorOf(Database.Owner, $"UPDATE core.NumberSeries SET Taken = {taken} WHERE Series = N'{StoreWords.Of(series)}'"), Is.Null);
+}

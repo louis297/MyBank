@@ -2,18 +2,16 @@ using MyBank.Core.Accounts.Domain;
 
 namespace MyBank.Core.Accounts.Store;
 
-/// <summary>The words of the tables of Core.Accounts, and their values (CL2 R4, "Tables"). The operator routes and the log write the same words.</summary>
+/// <summary>The words of the tables of Core.Accounts, and their values (CL2 R4, "Tables"). The log and the operator routes write the same words.</summary>
 public static class StoreWords
 {
-    private static readonly (CustomerKind Value, string Word)[] CustomerKinds = [(CustomerKind.Person, "person"), (CustomerKind.Organisation, "organisation")];
-
     private static readonly (NumberSeries Value, string Word)[] AllSeries = [(NumberSeries.Customer, "customer"), (NumberSeries.Account, "account")];
 
-    public static string Of(CustomerKind kind) => Word(CustomerKinds, kind);
+    public static string Of(CustomerKind kind) => kind.Word();
 
     public static string Of(NumberSeries series) => Word(AllSeries, series);
 
-    public static CustomerKind CustomerKindOf(string word) => Value(CustomerKinds, word);
+    public static CustomerKind CustomerKindOf(string word) => CustomerKinds.TryOf(word, out var kind) ? kind : throw IsNone(word, nameof(CustomerKind));
 
     public static NumberSeries NumberSeriesOf(string word) => Value(AllSeries, word);
 
@@ -32,6 +30,8 @@ public static class StoreWords
             }
         }
 
-        throw new InvalidOperationException($"'{word}' is no {typeof(T).Name} of the tables of Core.Accounts.");
+        throw IsNone(word, typeof(T).Name);
     }
+
+    private static InvalidOperationException IsNone(string word, string what) => new($"'{word}' is no {what} of the tables of Core.Accounts.");
 }
