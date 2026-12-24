@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Store;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
@@ -9,9 +10,9 @@ using MyBank.Platform;
 namespace MyBank.Core.Accounts.Postings;
 
 /// <summary>
-/// The use case that reverses a posting, whether or not it names an account (CL7 R16): the one use case of the new core that does. A
-/// reversal corrects the books of the bank, so it is not checked against what an account holds, and may leave one below zero. It is not
-/// how money goes back to someone.
+/// The use case that reverses a posting, whether or not it names an account (CL7 R16, CL5 R8): the one use case of the new core that does. A
+/// reversal corrects the books of the bank, so it is not checked against what an account has available, and may leave one below zero; and
+/// neither an account freeze nor a dormant account stands in its way. A closed account does, for good. It is not how money goes back to someone.
 /// </summary>
 public sealed class PostingReversing(
     ModuleTransactions transactions, BusinessDateTaking taking, PostingEngine engine, PostingReading postings, ILogger<PostingReversing> logger)
@@ -20,7 +21,7 @@ public sealed class PostingReversing(
 
     /// <summary>
     /// Reverses a posting by a new posting with its lines and the sides exchanged, and moves the balance of each account that it names.
-    /// Every refusal is one of bookkeeping.
+    /// The one refusal that is not of bookkeeping is that an account which the posting names is closed.
     /// </summary>
     public async Task<AccountPostingOutcome> Reverse(
         PostingReference reference, PostingId reverses, Narrative? narrative, AskedBy askedBy, CancellationToken cancellationToken)
@@ -64,15 +65,30 @@ public sealed class PostingReversing(
 
     private async Task<Recorded> Record(ModuleTransaction transaction, ReversalAsked asked, CancellationToken cancellationToken)
     {
-        // The engine says what a date that takes no business means for the request: a repeat is answered all the same.
-        await taking.Take(transaction, cancellationToken);
+        var took = await taking.Take(transaction, cancellationToken);
         await using var context = transaction.AccountsContext();
 
         // Nothing of a posting ever changes, so it is read before the locks on the accounts that its lines name.
         var lines = await postings.Read(asked.Reverses, cancellationToken) is { } posting ? posting.Lines : [];
         var named = lines.Select(line => line.Account).ToList();
-        var accounts = named.OfType<AccountId>().Distinct().ToList();
-        var balances = await LockedBalances.Take(context, accounts, cancellationToken);
+        var ids = named.OfType<AccountId>().Distinct().ToList();
+        var balances = await LockedBalances.Take(context, ids, cancellationToken);
+        var accounts = await Found(ids, balances, context, cancellationToken);
+
+        // Read after the locks. A reversal that was made before its account was closed is told so again, which is the engine's to say.
+        if (await postings.Read(asked.Reference, cancellationToken) is null)
+        {
+            if (took is not TakeBusinessDateOutcome.Taken)
+            {
+                return new Recorded(new AccountPostingOutcome.TryAgainLater(), []);
+            }
+
+            if (AccountPosting.ReasonToRefuseAReversal(accounts) is { } reason)
+            {
+                return new Recorded(new AccountPostingOutcome.Refused(reason), []);
+            }
+        }
+
         var numbers = balances.NextLineNumbers(named);
         var answer = await engine.Reverse(transaction, asked with { LineNumbers = numbers }, cancellationToken);
         if (answer is not PostingOutcome.Posted)
@@ -81,18 +97,15 @@ public sealed class PostingReversing(
         }
 
         await balances.Move(Bookkeeping.LinesOfAReversal(lines, numbers)!, cancellationToken);
-        return new Recorded(AccountPostingOutcome.Of(answer), await NumbersOf(accounts, context, cancellationToken));
+        return new Recorded(AccountPostingOutcome.Of(answer), accounts.ConvertAll(its => its.Account.Number.Value));
     }
 
-    /// <summary>The account numbers of the accounts, in their order.</summary>
-    private static async Task<IReadOnlyList<string>> NumbersOf(List<AccountId> accounts, AccountsDbContext context, CancellationToken cancellationToken)
+    /// <summary>The accounts that have the ids, in their order, each with its balance as it was locked.</summary>
+    private static async Task<List<FoundAccount>> Found(List<AccountId> ids, LockedBalances balances, AccountsDbContext context, CancellationToken cancellationToken)
     {
-        var ids = accounts.ConvertAll(account => account.Value);
-        var numbers = await context.Accounts.AsNoTracking()
-            .Where(row => ids.Contains(row.AccountId))
-            .Select(row => new { row.AccountId, row.AccountNumber })
-            .ToDictionaryAsync(row => row.AccountId, row => row.AccountNumber, cancellationToken);
-        return ids.ConvertAll(id => numbers[id]);
+        var values = ids.ConvertAll(id => id.Value);
+        var rows = await context.Accounts.AsNoTracking().Where(row => values.Contains(row.AccountId)).ToDictionaryAsync(row => row.AccountId, cancellationToken);
+        return ids.ConvertAll(id => new FoundAccount(rows[id.Value].ToAPosting(), balances.Of(id)));
     }
 
     /// <param name="Outcome">What the use case gives.</param>

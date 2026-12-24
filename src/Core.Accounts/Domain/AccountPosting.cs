@@ -121,7 +121,8 @@ public sealed record AccountPosting
     /// <param name="named">The accounts that the lines of the posting to reverse name, in the order of the places.</param>
     public static AccountPostingRefusal? ReasonToRefuseAReversal(IEnumerable<FoundAccount> named)
     {
-        throw new NotImplementedException();
+        ArgumentNullException.ThrowIfNull(named);
+        return named.FirstOrDefault(its => its.Balance.State == AccountState.Closed) is { } closed ? new AccountPostingRefusal.AccountClosed(closed.Account.Number) : null;
     }
 
     /// <summary>Whether an account freeze on one of its accounts stands in its way: the money leaves that account, or comes into it.</summary>
