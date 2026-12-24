@@ -68,6 +68,12 @@ public abstract class LedgerFixture
     /// <summary>A use case that has taken the business date and is held open by the test (R32).</summary>
     protected HeldUseCase<TakeBusinessDateOutcome> HeldChange() => new(Transactions(TimeSpan.FromSeconds(30)), Taking.Take);
 
+    protected ListLogger<BusinessDateClosing> ClosingLog { get; } = new();
+
+    protected BusinessDateClosing Closing(TimeSpan? lockTimeout = null) => new(Transactions(lockTimeout), Calendar, Clock, ClosingLog);
+
+    protected Task<CloseOutcome> Close(BusinessDate date) => Closing().Close(date, CancellationToken.None);
+
     protected Task<BusinessDatePicture> Picture() => new BusinessDateReading(LedgerStore.Contexts(Database.Core), Calendar, Clock).Picture(CancellationToken.None);
 
     protected LedgerDbContext Context() => LedgerStore.Contexts(Database.Core).Create();

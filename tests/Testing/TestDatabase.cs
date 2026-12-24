@@ -33,5 +33,13 @@ public sealed class TestDatabase : IAsyncDisposable
     /// <summary>The connection string of the module login of the payments module.</summary>
     public string Payments { get; }
 
+    /// <summary>
+    /// Moves the business date on by a number of days, each by a close of the ledger (CL1 R30). The shared test database keeps its
+    /// business date: other tests read it.
+    /// </summary>
+    /// <param name="days">The number of days.</param>
+    /// <param name="clock">The system time of the closes. None is the real one.</param>
+    public Task MoveTheBusinessDateOn(int days, TimeProvider? clock = null) => throw new NotImplementedException($"{days} {clock}");
+
     public ValueTask DisposeAsync() => _release(this);
 }
