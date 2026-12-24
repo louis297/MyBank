@@ -19,6 +19,13 @@ public sealed record LedgerCurrency(Currency Currency, BusinessDate KeptOn, stri
 /// <summary>The reads of the chart (CL3 R10). They take no lock and change nothing.</summary>
 public sealed class ChartReading(ModuleContexts<LedgerDbContext> contexts)
 {
-    public Task<ChartOfAccounts> Read(CancellationToken cancellationToken) =>
-        throw new NotImplementedException($"{contexts}");
+    public async Task<ChartOfAccounts> Read(CancellationToken cancellationToken)
+    {
+        await using var context = contexts.Create();
+        var currencies = await context.LedgerCurrencies.AsNoTracking()
+            .OrderBy(row => row.Currency)
+            .Select(row => new LedgerCurrency(row.Currency, row.KeptOn, row.KeptBy, row.KeptAt))
+            .ToListAsync(cancellationToken);
+        return new ChartOfAccounts(currencies);
+    }
 }

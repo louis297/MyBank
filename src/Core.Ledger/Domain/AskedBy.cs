@@ -18,8 +18,11 @@ public sealed record AskedBy
     /// The name, of 1 to 35 characters, or false when the text is none. A character outside the basic plane takes two of the 35
     /// places of a column, so a name has none.
     /// </summary>
-    public static bool TryOf(string? text, [NotNullWhen(true)] out AskedBy? askedBy) =>
-        throw new NotImplementedException();
+    public static bool TryOf(string? text, [NotNullWhen(true)] out AskedBy? askedBy)
+    {
+        askedBy = text is { Length: >= 1 and <= Longest } && !text.Any(char.IsSurrogate) ? new AskedBy(text) : null;
+        return askedBy is not null;
+    }
 
     /// <summary>The name. Throws when the text is none: a mistake of the caller.</summary>
     public static AskedBy Of(string text) =>

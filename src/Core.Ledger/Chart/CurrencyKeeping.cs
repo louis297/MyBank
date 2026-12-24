@@ -31,6 +31,39 @@ public abstract record KeepCurrencyOutcome
 /// </summary>
 public sealed class CurrencyKeeping(ModuleTransactions transactions, BusinessDateTaking taking, TimeProvider time, ILogger<CurrencyKeeping> logger)
 {
-    public Task<KeepCurrencyOutcome> Keep(Currency currency, AskedBy askedBy, CancellationToken cancellationToken) =>
-        throw new NotImplementedException($"{transactions} {taking} {time} {logger}");
+    public async Task<KeepCurrencyOutcome> Keep(Currency currency, AskedBy askedBy, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(currency);
+        ArgumentNullException.ThrowIfNull(askedBy);
+        var run = await transactions.RecordOnce((transaction, token) => Record(transaction, currency, askedBy, token), cancellationToken);
+        if (run is not UseCaseOutcome<KeepCurrencyOutcome>.Done { Value: var outcome })
+        {
+            return new KeepCurrencyOutcome.TryAgainLater();
+        }
+
+        if (outcome is KeepCurrencyOutcome.Kept)
+        {
+            logger.LogInformation("Added the ledger currency {Currency}, which {AskedBy} asked for.", currency.Code, askedBy.Name);
+        }
+
+        return outcome;
+    }
+
+    private async Task<KeepCurrencyOutcome> Record(ModuleTransaction transaction, Currency currency, AskedBy askedBy, CancellationToken cancellationToken)
+    {
+        if (await taking.Take(transaction, cancellationToken) is not TakeBusinessDateOutcome.Taken { Date: var businessDate })
+        {
+            return new KeepCurrencyOutcome.TryAgainLater();
+        }
+
+        await using var context = transaction.LedgerContext();
+        if (await context.LedgerCurrencies.AnyAsync(row => row.Currency == currency, cancellationToken))
+        {
+            return new KeepCurrencyOutcome.AlreadyKept();
+        }
+
+        context.LedgerCurrencies.Add(new LedgerCurrencyRecord { Currency = currency, KeptOn = businessDate, KeptBy = askedBy.Name, KeptAt = time.GetUtcNow() });
+        await context.SaveChangesAsync(cancellationToken);
+        return new KeepCurrencyOutcome.Kept();
+    }
 }
