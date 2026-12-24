@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
 using MyBank.Channels.Tests.Support;
 using MyBank.Core.Ledger.BusinessDates;
+using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Eod;
 using MyBank.Core.Ledger.Store;
@@ -12,8 +13,8 @@ using MyBank.Testing;
 namespace MyBank.Core.Ledger.Tests.Support;
 
 /// <summary>
-/// What the tests of the ledger share: a fresh test database, a clock that the test controls, which stands at 15:00 on 2027-03-01
-/// in the bank's time zone, and the ledger's operations over both.
+/// What the tests of the ledger share: a test database, fresh unless the test needs no core of its own; a clock that the test
+/// controls, which stands at 15:00 on 2027-03-01 in the bank's time zone; and the ledger's operations over both.
 /// </summary>
 public abstract class LedgerFixture
 {
@@ -35,15 +36,16 @@ public abstract class LedgerFixture
 
     protected ListLogger<FirstBusinessDateSetting> StepLog { get; } = new();
 
-    /// <summary>After each test the history is whole (CL1 R31).</summary>
+    /// <summary>After each test the history is whole (CL1 R31), and so are the books (CL3 R28).</summary>
     [TearDown]
-    public async Task TheHistoryIsWhole()
+    public async Task TheHistoryAndTheBooksAreWhole()
     {
         Meter.Dispose();
         if (_database is not null)
         {
             await using var database = _database;
             Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
+            Assert.That(await LedgerBooks.Problems(database), Is.Empty);
         }
     }
 
@@ -51,10 +53,24 @@ public abstract class LedgerFixture
     protected async Task Empty() => _database = await TestRun.FreshDatabase();
 
     /// <summary>Makes the test's database, a core in fast-forward.</summary>
-    protected async Task InFastForward() => _database = await TestRun.FreshDatabase(first: new FirstBusinessDate(First, CalendarMode.FastForward, Clock));
+    /// <param name="currencies">The codes of its ledger currencies.</param>
+    protected async Task InFastForward(params string[] currencies) => _database = await Started(CalendarMode.FastForward, currencies);
 
     /// <summary>Makes the test's database, a core on the real calendar.</summary>
-    protected async Task OnTheRealCalendar() => _database = await TestRun.FreshDatabase(first: new FirstBusinessDate(First, CalendarMode.RealCalendar, Clock));
+    /// <param name="currencies">The codes of its ledger currencies.</param>
+    protected async Task OnTheRealCalendar(params string[] currencies) => _database = await Started(CalendarMode.RealCalendar, currencies);
+
+    private Task<TestDatabase> Started(CalendarMode mode, string[] currencies) =>
+        TestRun.FreshDatabase(first: new FirstBusinessDate(First, mode, Clock), currencies: [.. currencies.Select(Currency.FromCode)]);
+
+    /// <summary>
+    /// Takes the shared test database, a core in fast-forward that keeps every currency, for a test that closes no date and gives no
+    /// line an account.
+    /// </summary>
+    protected async Task OnTheSharedDatabase() => _database = await TestRun.SharedDatabase();
+
+    /// <summary>The business date of the shared test database.</summary>
+    protected static BusinessDate Today => FirstBusinessDate.Shared.Date;
 
     protected ModuleTransactions Transactions(TimeSpan? lockTimeout = null) => LedgerStore.Transactions(Database.Core, lockTimeout);
 
@@ -95,6 +111,21 @@ public abstract class LedgerFixture
 
     protected EodTick Eod(TimeSpan? lockTimeout = null) =>
         new(LedgerStore.Contexts(Database.Core), Reading, Closing(lockTimeout), Clock, Meter.Factory, EodLog);
+
+    protected ListLogger<CurrencyKeeping> KeepingLog { get; } = new();
+
+    /// <summary>The use case that keeps a currency.</summary>
+    /// <param name="time">The clock that it reads itself, when it is not the clock of the test.</param>
+    /// <param name="lockTimeout">The lock time-out, when it is not the usual one.</param>
+    protected CurrencyKeeping Keeping(TimeProvider? time = null, TimeSpan? lockTimeout = null) => new(Transactions(lockTimeout), Taking, time ?? Clock, KeepingLog);
+
+    protected ListLogger<GlAccountOpening> OpeningLog { get; } = new();
+
+    /// <summary>The use case that opens a GL account.</summary>
+    /// <param name="time">The clock that it reads itself, when it is not the clock of the test.</param>
+    protected GlAccountOpening Opening(TimeProvider? time = null) => new(Transactions(), Taking, time ?? Clock, OpeningLog);
+
+    protected ChartReading Chart => new(LedgerStore.Contexts(Database.Core));
 
     protected BusinessDateReading Reading => new(LedgerStore.Contexts(Database.Core), Calendar, Clock);
 

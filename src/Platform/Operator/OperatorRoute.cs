@@ -10,6 +10,9 @@ public enum OperatorFieldType
     WholeNumber,
     TrueOrFalse,
     Object,
+
+    /// <summary>A JSON array (CL3 R2). The frame looks at nothing that is in it: the route reads each item.</summary>
+    List,
 }
 
 /// <summary>A field of an operator route's body (CH2 R58): its name, a word in lowerCamelCase, whether it must be there, and its JSON type.</summary>

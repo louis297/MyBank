@@ -2,7 +2,9 @@ using System.Globalization;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using MyBank.Core.Ledger.BusinessDates;
+using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Postings;
 using MyBank.Core.Ledger.Store;
 using MyBank.Platform;
 using MyBank.Platform.Operator;
@@ -11,17 +13,15 @@ using MyBank.Primitives;
 namespace MyBank.Core.Ledger;
 
 /// <summary>
-/// The operator routes of the ledger (CL1 R25 and R26, ADR 0007 point 43): one public table, which bank-api hands to the operator
-/// frame beside those of Channels and Payments. The ledger maps none of them itself. Neither POST has a request id: each is
-/// harmless to repeat by what it asks for.
+/// The operator routes of the ledger (CL1 R25 and R26, CL3 R25, ADR 0007 point 43): one public table, which bank-api hands to the
+/// operator frame beside those of Channels and Payments. The ledger maps none of them itself. Those of the business date are here, and
+/// those of the chart and of postings beside their use cases. Neither POST here has a request id: each is harmless to repeat by what it
+/// asks for.
 /// </summary>
 public static class OperatorRoutes
 {
     private const string FirstBusinessDateField = "firstBusinessDate";
     private const string CalendarModeField = "calendarMode";
-    private const string BusinessDateField = "businessDate";
-    private const string DateForm = "yyyy-MM-dd";
-    private const string FormOfADate = "it is a date of the calendar, written YYYY-MM-DD, in digits.";
 
     public static IReadOnlyList<OperatorRoute> Table { get; } =
     [
@@ -39,25 +39,28 @@ public static class OperatorRoutes
         new("GET", "/operator/core/business-date", [], ReadPicture),
 
         // R19 and R22: asks for the close of the business date, and reads one and what became of the request.
-        new("POST", "/operator/core/closed-business-dates", [new(BusinessDateField, required: true, OperatorFieldType.String)], RequestClose),
+        new("POST", "/operator/core/closed-business-dates", [new(RouteValues.BusinessDateField, required: true, OperatorFieldType.String)], RequestClose),
         new("GET", "/operator/core/closed-business-dates/{businessDate}", [], ReadBusinessDate),
+
+        .. ChartRoutes.Table,
+        .. PostingRoutes.Table,
     ];
 
     private static async Task<OperatorAnswer> SetFirstBusinessDate(OperatorRequest request, CancellationToken cancellationToken)
     {
-        if (!TryDate(TextOf(request, FirstBusinessDateField), out var date))
+        if (!RouteValues.TryDate(RouteValues.TextOf(request, FirstBusinessDateField), out var date))
         {
-            return NoDate($"The field '{FirstBusinessDateField}'");
+            return RouteValues.NoDate(RouteValues.Field(FirstBusinessDateField));
         }
 
         CalendarMode? mode = null;
         if (request.Fields.ContainsKey(CalendarModeField))
         {
-            mode = ModeOf(TextOf(request, CalendarModeField));
+            mode = RouteValues.ValueOf<CalendarMode>(RouteValues.TextOf(request, CalendarModeField), StoreWords.Of);
             if (mode is null)
             {
                 return new OperatorAnswer.Invalid(
-                    $"The field '{CalendarModeField}' is no calendar mode: it is one of {string.Join(", ", Enum.GetValues<CalendarMode>().Select(StoreWords.Of))}.");
+                    $"{RouteValues.Field(CalendarModeField)} is no calendar mode: it is one of {string.Join(", ", Enum.GetValues<CalendarMode>().Select(StoreWords.Of))}.");
             }
         }
 
@@ -67,7 +70,7 @@ public static class OperatorRoutes
             SetFirstBusinessDateOutcome.AlreadySet already => Held("alreadySet", already.Date, already.Mode),
             SetFirstBusinessDateOutcome.SetOtherwise otherwise => Held("setOtherwise", otherwise.Date, otherwise.Mode),
             SetFirstBusinessDateOutcome.LaterThanCalendar later =>
-                new OperatorAnswer.Result(new { outcome = "laterThanCalendar", calendarDate = later.CalendarDate.ToString(DateForm, CultureInfo.InvariantCulture) }),
+                new OperatorAnswer.Result(new { outcome = "laterThanCalendar", calendarDate = later.CalendarDate.ToString(RouteValues.DateForm, CultureInfo.InvariantCulture) }),
             _ => new OperatorAnswer.TryAgainLater(),
         };
 
@@ -80,9 +83,9 @@ public static class OperatorRoutes
 
     private static async Task<OperatorAnswer> RequestClose(OperatorRequest request, CancellationToken cancellationToken)
     {
-        if (!TryDate(TextOf(request, BusinessDateField), out var date))
+        if (!RouteValues.TryDate(RouteValues.TextOf(request, RouteValues.BusinessDateField), out var date))
         {
-            return NoDate($"The field '{BusinessDateField}'");
+            return RouteValues.NoDate(RouteValues.Field(RouteValues.BusinessDateField));
         }
 
         return await request.Services.GetRequiredService<CloseRequesting>().Request(date, request.OperatorName, cancellationToken) switch
@@ -98,39 +101,14 @@ public static class OperatorRoutes
 
     private static async Task<OperatorAnswer> ReadBusinessDate(OperatorRequest request, CancellationToken cancellationToken)
     {
-        if (!TryDate(request.Values[BusinessDateField], out var date))
+        if (!RouteValues.TryDate(request.Values[RouteValues.BusinessDateField], out var date))
         {
-            return NoDate($"The value '{BusinessDateField}' of the path");
+            return RouteValues.NoDate(RouteValues.InPath(RouteValues.BusinessDateField));
         }
 
         return await request.Services.GetRequiredService<BusinessDateReading>().Read(date, cancellationToken) is { } report
             ? new OperatorAnswer.Result(ReportBody.Of(report))
             : new OperatorAnswer.Result(new { outcome = "unknownBusinessDate" });
-    }
-
-    private static OperatorAnswer.Invalid NoDate(string what) => new($"{what} is no business date: {FormOfADate}");
-
-    private static bool TryDate(string? text, out BusinessDate date)
-    {
-        var isDate = DateOnly.TryParseExact(text, DateForm, CultureInfo.InvariantCulture, DateTimeStyles.None, out var calendarDate);
-        date = BusinessDate.FromDateOnly(calendarDate);
-        return isDate;
-    }
-
-    private static CalendarMode? ModeOf(string? text) =>
-        Enum.GetValues<CalendarMode>().Cast<CalendarMode?>().SingleOrDefault(mode => string.Equals(StoreWords.Of(mode!.Value), text, StringComparison.Ordinal));
-
-    /// <summary>The text of a field, or null when it holds half a character.</summary>
-    private static string? TextOf(OperatorRequest request, string field)
-    {
-        try
-        {
-            return request.Fields[field].GetString();
-        }
-        catch (InvalidOperationException)
-        {
-            return null;
-        }
     }
 
     /// <summary>The picture on the wire. A field that says nothing is left out.</summary>

@@ -19,6 +19,7 @@ related:
   - docs/features/lg2-reference-data.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
+  - docs/features/cl3-the-gl-and-the-posting-engine.md
 ---
 
 # Money, currency and rounding
@@ -198,3 +199,4 @@ What is left open or is weaker than it looks:
 - **2026-12-22, points 11 and 36** ([CH4](../features/ch4-payment-instructions.md) R8). `Primitives` reads an amount of the outward contract from text, built by CH4. Fewer decimal places than the currency has are taken, more only when the extra digits are zeros, and nothing is rounded. The Fineract adapter reads a backend's number as a decimal itself (CH9 R10).
 - **2026-12-24, point 36** ([CH11](../features/ch11-work-that-holds-up-other-work-and-small-corrections.md) R11). The text of an amount that the bank reads has at most 21 characters: a minus sign, 15 digits, a point and four decimal places, which is the `maxLength` of the contract description. A longer text is refused, whatever its characters are, so the zeros at the end that point 36 allows are no longer without a limit. Nothing that the bank writes is that long.
 - **2026-12-24, Context and "What is left open"** ([ADR 0008](0008-postings-value-dates-and-balances.md) points 1 to 13). The two things that this ADR leaves to CL3 are settled as directions by ADR 0008, and the specs of CL fix the tables. A GL account holds one currency, from the moment it is opened and for good: what the bank keeps in two currencies it keeps in two GL accounts, and the amount of a posting line is in the currency of the line's GL account. A posting is a set of at least two posting lines, recorded whole or not at all, and each line is one debit or one credit of a `Money` greater than zero, with the side written beside the amount, as point 7 says of a movement. A posting may hold lines in more than one currency when each currency balances alone, and nothing converts, as point 5 says. Which currencies the new core keeps accounts and GL balances in is still CL2's and CL3's (point 4).
+- **2026-12-24, points 4 and 13, and "What is left open"** ([CL3](../features/cl3-the-gl-and-the-posting-engine.md) R5 and R7). The currencies that the new core keeps its books in are the ledger currencies: a record that an operator adds to, and that nothing is removed from. A GL account is opened only in one of them. No schema script inserts one. The currency of a posting line is a column of its own row, and a foreign key keeps it the currency of the line's GL account.

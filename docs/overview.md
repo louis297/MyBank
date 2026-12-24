@@ -129,8 +129,8 @@ About four fifths of the kernel does not depend on a country: ledger, GL, produc
 
 | Direction | Fixed by |
 |---|---|
-| The ledger only appends. A correction is a reversal, a new posting. A posting may have a value date in the past. | ADR 0008. The CL roadmap builds it. |
-| Every posting balances for each currency. | ADR 0004, ADR 0008. The CL roadmap builds it. |
+| The ledger only appends. A correction is a reversal, a new posting. A posting may have a value date in the past. | ADR 0008, [CL3](features/cl3-the-gl-and-the-posting-engine.md). The value date in the past is CL4's to build. |
+| Every posting balances for each currency. | ADR 0004, ADR 0008, [CL3](features/cl3-the-gl-and-the-posting-engine.md) |
 | The payments module is outside the core. The core keeps accounts and records postings; instructions, idempotency, clearing and returns belong to the payments module. When the core is replaced, the payments module and the channel layer stay. | ADR 0001 |
 | The business date is separate from system time and is read through the clock, from the first day. | ADR 0003 |
 | Two ways to run: fast-forward in tests and local runs (interest needs hundreds of EODs in a row); the real calendar on the VPS. | ADR 0003 |

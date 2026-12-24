@@ -18,6 +18,7 @@ related:
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
   - docs/features/ch8-the-end-of-day-statement-as-camt-053.md
   - docs/features/cl1-business-date-and-clock.md
+  - docs/features/cl3-the-gl-and-the-posting-engine.md
 ---
 
 # Modules and hosts
@@ -220,3 +221,4 @@ What is left open or is weaker than it looks:
 - **2026-12-24, point 5** ([CL1](../features/cl1-business-date-and-clock.md) R20, R24 and R27). `Core.Ledger` uses the ASP.NET Core framework, as `Payments` does, for its hosted work, its health check and its logging. It maps no route: its operator routes are a table that `bank-api` hands to the operator frame.
 - **2026-12-24, point 21** ([CL1](../features/cl1-business-date-and-clock.md) R3). The plumbing is the module transaction in `Platform`. The run of a use case opens one connection and one transaction, and each core project makes its `DbContext` in it. A context commits nothing and rolls nothing back: only the run does. `Core.Ledger` gives the one runner of the new core, and every core project uses it.
 - **2026-12-24, point 46** ([CL1](../features/cl1-business-date-and-clock.md) R30 and R31). `Testing` references `Core.Ledger`. It gives a test database its first business date, by the ledger's own step, and holds the check that the history of the business date is whole.
+- **2026-12-24, point 18** ([CL3](../features/cl3-the-gl-and-the-posting-engine.md) R13 to R15 and R18). The reasons of bookkeeping as built, in the order in which the ledger looks for them: `tooFewLines`; `unbalanced`, with the currencies that do not balance; and then for each line, in the order of the lines, `unknownGlAccount`, `wrongCurrency`, `unexpectedAccount` and `missingAccount`. `referenceUsed` is said of a posting reference that another posting holds, and `unknownPosting`, `isAReversal` and `alreadyReversed` of a reversal. CL4 adds the two about a value date. A business date that is not taking business is no reason of bookkeeping, but "try again later", and a repeat is answered before it is looked at. The id by which the ledger knows an account is the type `AccountId` of its public interface.

@@ -1,0 +1,86 @@
+using MyBank.Primitives;
+
+namespace MyBank.Core.Ledger.Domain;
+
+/// <summary>The rules of bookkeeping (ADR 0008 points 1 to 7 and 17, CL3 R14, R15, R19 and R22).</summary>
+public static class Bookkeeping
+{
+    private const int FewestLines = 2;
+
+    /// <summary>The currencies in which the debits do not add up to the credits, in the order of their codes. None when the lines balance.</summary>
+    public static IReadOnlyList<Currency> Unbalanced(IReadOnlyList<PostingLine> lines)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        // The sums are plain numbers: each line is money, and many lines may add up to more than money holds.
+        return
+        [
+            .. lines
+                .GroupBy(line => line.Amount.Currency)
+                .Where(group => Sum(group, Side.Debit) != Sum(group, Side.Credit))
+                .Select(group => group.Key)
+                .OrderBy(currency => currency.Code, StringComparer.Ordinal),
+        ];
+    }
+
+    /// <summary>The first reason to refuse the lines, looked for in the lines alone and then against the chart, or null when there is none.</summary>
+    /// <param name="lines">The lines, in the order of their places.</param>
+    /// <param name="chart">The GL accounts of the chart that the lines name, by their numbers.</param>
+    public static RefusalReason? ReasonToRefuse(IReadOnlyList<PostingLine> lines, IReadOnlyDictionary<GlAccountNumber, GlAccountContent> chart)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        ArgumentNullException.ThrowIfNull(chart);
+        if (lines.Count < FewestLines)
+        {
+            return new RefusalReason.TooFewLines();
+        }
+
+        return Unbalanced(lines) is { Count: > 0 } currencies
+            ? new RefusalReason.Unbalanced(currencies)
+            : lines.Select((line, at) => Against(chart.GetValueOrDefault(line.GlAccount), line, at + 1)).FirstOrDefault(reason => reason is not null);
+    }
+
+    /// <summary>
+    /// Whether what is asked for has the lines of a posting (R15): at each place the same GL account, side, money, and account or none. A
+    /// line number is no content.
+    /// </summary>
+    public static bool IsSameContent(IReadOnlyList<PostingLine> asked, IReadOnlyList<PostingLine> posted)
+    {
+        ArgumentNullException.ThrowIfNull(asked);
+        ArgumentNullException.ThrowIfNull(posted);
+        return asked.Select(Content).SequenceEqual(posted.Select(Content));
+    }
+
+    /// <summary>The balance of a GL account (R22): its lines on the side that raises it, less those on the other. It may be below zero.</summary>
+    public static Money Balance(GlAccountType type, Money debits, Money credits)
+    {
+        ArgumentNullException.ThrowIfNull(debits);
+        ArgumentNullException.ThrowIfNull(credits);
+        return type.RaisedBy() == Side.Debit ? debits - credits : credits - debits;
+    }
+
+    /// <summary>
+    /// The lines of the reversal of a posting (R19): each at its place, of the same money against the same GL account, on the other side.
+    /// None names an account: a line number is given, and not taken over.
+    /// </summary>
+    public static IReadOnlyList<PostingLine> LinesOfAReversal(IReadOnlyList<PostingLine> lines)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        return [.. lines.Select(line => line.Account is null
+            ? PostingLine.Of(line.GlAccount, line.Side.Other(), line.Amount)
+            : throw new ArgumentException("A line of the posting names an account.", nameof(lines)))];
+    }
+
+    private static RefusalReason? Against(GlAccountContent? account, PostingLine line, int place) => account switch
+    {
+        null => new RefusalReason.UnknownGlAccount(place, line.GlAccount),
+        _ when line.Amount.Currency != account.Currency => new RefusalReason.WrongCurrency(place, account.Currency),
+        { HasSubledger: false } when line.Account is not null => new RefusalReason.UnexpectedAccount(place),
+        { HasSubledger: true } when line.Account is null => new RefusalReason.MissingAccount(place),
+        _ => null,
+    };
+
+    private static (GlAccountNumber GlAccount, Side Side, Money Amount, AccountId? Account) Content(PostingLine line) =>
+        (line.GlAccount, line.Side, line.Amount, line.Account);
+
+    private static decimal Sum(IEnumerable<PostingLine> lines, Side side) => lines.Where(line => line.Side == side).Sum(line => line.Amount.Amount);
+}

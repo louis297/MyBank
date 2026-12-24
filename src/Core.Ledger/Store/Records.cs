@@ -1,4 +1,5 @@
 using MyBank.Core.Ledger.Domain;
+using MyBank.Platform;
 using MyBank.Primitives;
 
 namespace MyBank.Core.Ledger.Store;
@@ -45,4 +46,98 @@ public sealed class CloseRequestRecord
 
     /// <summary>Absent exactly while the request is requested.</summary>
     public DateTimeOffset? EndedAt { get; set; }
+}
+
+/// <summary>One row of <c>core.LedgerCurrency</c> (CL3 R7): a currency that the new core keeps its books in. Never changed.</summary>
+public sealed class LedgerCurrencyRecord
+{
+    public required Currency Currency { get; set; }
+
+    /// <summary>The business date on which it was added.</summary>
+    public required BusinessDate KeptOn { get; set; }
+
+    public required string KeptBy { get; set; }
+
+    public required DateTimeOffset KeptAt { get; set; }
+}
+
+/// <summary>One row of <c>core.GlAccount</c> (CL3 R8). Never changed, its name included.</summary>
+public sealed class GlAccountRecord
+{
+    /// <summary>The id that the database gives, and that posting lines hold. It is in no answer of the ledger.</summary>
+    public int GlAccountId { get; set; }
+
+    public required string GlAccountNumber { get; set; }
+
+    public required string Name { get; set; }
+
+    public required GlAccountType GlAccountType { get; set; }
+
+    public required Currency Currency { get; set; }
+
+    /// <summary>Whether accounts stand under it.</summary>
+    public required bool HasSubledger { get; set; }
+
+    /// <summary>The business date on which it was opened.</summary>
+    public required BusinessDate OpenedOn { get; set; }
+
+    public required string OpenedBy { get; set; }
+
+    public required DateTimeOffset OpenedAt { get; set; }
+}
+
+/// <summary>One row of <c>core.Posting</c> (CL3 R17). Only the posting engine writes one, and it is never changed.</summary>
+public sealed class PostingRecord
+{
+    /// <summary>The id that the database gives. It only grows, may have gaps, and orders nothing.</summary>
+    public long PostingId { get; set; }
+
+    public required string PostingReference { get; set; }
+
+    public required PostingKind PostingKind { get; set; }
+
+    public required BusinessDate BookingDate { get; set; }
+
+    public required BusinessDate ValueDate { get; set; }
+
+    public required DateTimeOffset RecordedAt { get; set; }
+
+    public required string AskedBy { get; set; }
+
+    public string? Narrative { get; set; }
+
+    /// <summary>The posting that this one reverses, when it is a reversal.</summary>
+    public long? ReversesPostingId { get; set; }
+}
+
+/// <summary>One row of <c>core.PostingLine</c> (CL3 R17). It is written with its posting, and never changed.</summary>
+public sealed class PostingLineRecord
+{
+    private decimal _amount;
+
+    public required long PostingId { get; set; }
+
+    /// <summary>The place of the line in its posting, from 1.</summary>
+    public required int Place { get; set; }
+
+    public required int GlAccountId { get; set; }
+
+    public required Side Side { get; set; }
+
+    public required Currency Currency { get; set; }
+
+    public required Money Amount
+    {
+        get => Money.Of(_amount, Currency);
+        set => _amount = Columns.AmountOf(value, Currency);
+    }
+
+    /// <summary>What the GL account of the line says of a subledger. A foreign key holds it to that.</summary>
+    public required bool HasSubledger { get; set; }
+
+    /// <summary>The account that the line names, exactly when there is a subledger.</summary>
+    public long? AccountId { get; set; }
+
+    /// <summary>The line number among the lines of that account.</summary>
+    public long? LineNumber { get; set; }
 }

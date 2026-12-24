@@ -1,13 +1,14 @@
 using System.Security.Cryptography;
 using Microsoft.Data.SqlClient;
+using MyBank.Primitives;
 using MyBank.SchemaApplicator;
 
 namespace MyBank.Testing;
 
 /// <summary>
 /// The test databases of one run on one test server (SK2 R26 and R27): one shared database, made when it is
-/// first asked for, with the first business date of CL1 R30, and fresh ones that a test asks for. Disposing drops every database it made that still
-/// exists.
+/// first asked for, with the first business date of CL1 R30 and the ledger currencies of CL3 R27, and fresh ones that a
+/// test asks for. Disposing drops every database it made that still exists.
 /// </summary>
 public sealed class TestDatabases(TestServer server) : IAsyncDisposable
 {
@@ -26,7 +27,7 @@ public sealed class TestDatabases(TestServer server) : IAsyncDisposable
         await _sharedGate.WaitAsync();
         try
         {
-            return _shared ??= await Make(empty: false, FirstBusinessDate.Shared, isShared: true, release: _ => ValueTask.CompletedTask);
+            return _shared ??= await Make(empty: false, FirstBusinessDate.Shared, LedgerFixtures.SharedCurrencies, isShared: true, release: _ => ValueTask.CompletedTask);
         }
         finally
         {
@@ -37,10 +38,13 @@ public sealed class TestDatabases(TestServer server) : IAsyncDisposable
     /// <summary>A database of the test's own, dropped when the test lets it go.</summary>
     /// <param name="empty">Whether no script is applied to it.</param>
     /// <param name="first">The first business date that the ledger is to have, or none (CL1 R30).</param>
-    public Task<TestDatabase> Fresh(bool empty = false, FirstBusinessDate? first = null) =>
+    /// <param name="currencies">The currencies that the ledger is to keep its books in, or none (CL3 R27).</param>
+    public Task<TestDatabase> Fresh(bool empty = false, FirstBusinessDate? first = null, IReadOnlyList<Currency>? currencies = null) =>
         empty && first is not null
             ? throw new ArgumentException("A database with no table has no first business date.", nameof(first))
-            : Make(empty, first, isShared: false, release: Drop);
+            : first is null && currencies is { Count: > 0 }
+                ? throw new ArgumentException("A core with no first business date keeps no currency.", nameof(currencies))
+                : Make(empty, first, currencies ?? [], isShared: false, release: Drop);
 
     /// <summary>Drops every database this run made that still exists.</summary>
     public async ValueTask DisposeAsync()
@@ -60,7 +64,7 @@ public sealed class TestDatabases(TestServer server) : IAsyncDisposable
         _shared = null;
     }
 
-    private async Task<TestDatabase> Make(bool empty, FirstBusinessDate? first, bool isShared, Func<TestDatabase, ValueTask> release)
+    private async Task<TestDatabase> Make(bool empty, FirstBusinessDate? first, IReadOnlyList<Currency> currencies, bool isShared, Func<TestDatabase, ValueTask> release)
     {
         var name = NamePrefix + Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
         var logins = Logins.Real;
@@ -88,6 +92,10 @@ public sealed class TestDatabases(TestServer server) : IAsyncDisposable
         if (first is not null)
         {
             await first.SetOn(database);
+            foreach (var currency in currencies)
+            {
+                await database.KeepCurrency(currency, first.Clock);
+            }
         }
 
         return database;

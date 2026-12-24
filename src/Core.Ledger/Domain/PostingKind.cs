@@ -1,0 +1,11 @@
+namespace MyBank.Core.Ledger.Domain;
+
+/// <summary>
+/// What a posting says it is (ADR 0008 point 10, CL3 R12). It is a closed list: a spec that books a new kind of thing adds a value.
+/// No rule of bookkeeping reads it.
+/// </summary>
+public enum PostingKind
+{
+    /// <summary>An ordinary movement of money: whatever is neither interest nor tax.</summary>
+    Movement,
+}

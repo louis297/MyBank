@@ -1,0 +1,103 @@
+using MyBank.Core.Ledger.Domain;
+using MyBank.Primitives;
+using MyBank.Testing.Tests.Support;
+
+namespace MyBank.Testing.Tests;
+
+/// <summary>
+/// CL3 R28: the check finds each way in which the books are not whole. The tests write the postings themselves, as the owner login,
+/// into a database of their own: the engine would write none of the wrong ones.
+/// </summary>
+public sealed class LedgerBooksTests
+{
+    private static readonly Currency Nzd = Currency.FromCode("NZD");
+    private static readonly Currency Usd = Currency.FromCode("USD");
+
+    private const string Two = "1 cash debit 100, 2 capital credit 100";
+    private const string TwoBack = "1 cash credit 100, 2 capital debit 100";
+
+    [Test]
+    public async Task A_ledger_with_no_posting_has_nothing_wrong()
+    {
+        await using var database = await TestRun.FreshDatabase();
+
+        Assert.That(await LedgerBooks.Problems(database), Is.Empty);
+    }
+
+    /// <summary>
+    /// The business date of the database is 2027-03-02. Each posting is its reference, the posting that it reverses, its booking date
+    /// and its value date, and its lines, each as its place, its GL account, its side, its amount, and its account if it names one.
+    /// </summary>
+    private static IEnumerable<TestCaseData> Books()
+    {
+        yield return Case("Whole books", null, null,
+            $"A 01 01: {Two}",
+            "B 01 01: 1 cash debit 100, 2 capital credit 100, 3 cash-usd debit 5, 4 capital-usd credit 5",
+            "C 01 01: 1 cash debit 100, 2 deposits credit 100 7001",
+            $"D>A 02 01: {TwoBack}",
+            "E 02 01: 1 cash debit 100, 2 capital credit 60, 3 capital credit 40");
+        yield return Case("A posting with one line", "A", "1 lines", "A 01 01: 1 cash debit 100");
+        yield return Case("A posting that does not balance in one currency", "A", "USD", "A 01 01: 1 cash debit 100, 2 capital credit 100, 3 cash-usd debit 5, 4 capital-usd credit 6");
+        yield return Case("A posting with a place left out", "A", "1, 3", "A 01 01: 1 cash debit 100, 3 capital credit 100");
+        yield return Case("A posting that was booked before the first business date", "A", "2027-02-28", $"A 28 28: {Two}");
+        yield return Case("A posting that was booked after the business date", "A", "2027-03-03", $"A 03 03: {Two}");
+        yield return Case("A reversal of a reversal", "C", "is a reversal", $"A 01 01: {Two}", $"B>A 01 01: {TwoBack}", $"C>B 01 01: {Two}");
+        yield return Case("A reversal with a side that is not exchanged", "B", "sides exchanged",
+            "A 01 01: 1 cash debit 100, 2 capital credit 100, 3 cash debit 7, 4 cash credit 7", "B>A 01 01: 1 cash credit 100, 2 capital debit 100, 3 cash debit 7, 4 cash credit 7");
+        yield return Case("A reversal with another amount", "B", "sides exchanged", $"A 01 01: {Two}", "B>A 01 01: 1 cash credit 99, 2 capital debit 99");
+        yield return Case("A reversal with one line fewer", "B", "sides exchanged",
+            "A 01 01: 1 cash debit 100, 2 capital credit 60, 3 capital credit 40", "B>A 01 01: 1 cash credit 100, 2 capital debit 100");
+        yield return Case("A reversal with another value date", "B", "2027-03-02", $"A 01 01: {Two}", $"B>A 02 02: {TwoBack}");
+        yield return Case("A reversal of another kind", "B", "interest", $"A 01 01: {Two}", $"B>A 01 01 interest: {TwoBack}");
+    }
+
+    private static TestCaseData Case(string name, string? wrong, string? found, params string[] postings) => new TestCaseData(postings, wrong, found).SetName(name);
+
+    [TestCaseSource(nameof(Books))]
+    public async Task The_check_names_the_posting_that_is_wrong(string[] postings, string? wrong, string? found)
+    {
+        await using var database = await TestRun.FreshDatabase(first: new FirstBusinessDate(BusinessDate.Of(2027, 3, 1), CalendarMode.FastForward), currencies: [Nzd, Usd]);
+        await database.MoveTheBusinessDateOn(1);
+        var chart = new Dictionary<string, GlAccountNumber>
+        {
+            ["cash"] = await database.OpenGlAccount(GlAccountType.Asset, Nzd),
+            ["capital"] = await database.OpenGlAccount(GlAccountType.Equity, Nzd),
+            ["deposits"] = await database.OpenGlAccount(GlAccountType.Liability, Nzd, hasSubledger: true),
+            ["cash-usd"] = await database.OpenGlAccount(GlAccountType.Asset, Usd),
+            ["capital-usd"] = await database.OpenGlAccount(GlAccountType.Equity, Usd),
+        };
+        foreach (var posting in postings)
+        {
+            await Write(database, chart, posting);
+        }
+
+        var problems = await LedgerBooks.Problems(database);
+
+        Assert.That(problems, wrong is null ? Is.Empty : Is.Not.Empty.And.All.Contains($"({wrong}):").And.Some.Contains(found!));
+    }
+
+    private static async Task Write(TestDatabase database, Dictionary<string, GlAccountNumber> chart, string posting)
+    {
+        var (head, lines) = (posting.Split(": ")[0].Split(' '), posting.Split(": ")[1].Split(", "));
+        var names = head[0].Split('>');
+        await Sql.Scalar(
+            database.Owner,
+            "INSERT INTO core.Posting (PostingReference, PostingKind, BookingDate, ValueDate, RecordedAt, AskedBy, Narrative, ReversesPostingId) " +
+            $"VALUES (N'{names[0]}', N'{(head.Length > 3 ? head[3] : "movement")}', '{Date(head[1])}', '{Date(head[2])}', '2027-03-01T02:00:00+00:00', N'test', NULL, " +
+            $"{(names.Length > 1 ? Id(names[1]) : "NULL")})");
+        foreach (var line in lines.Select(line => line.Split(' ')))
+        {
+            var account = line.Length > 4 ? line[4] : null;
+            await Sql.Scalar(
+                database.Owner,
+                "INSERT INTO core.PostingLine (PostingId, Place, GlAccountId, Side, Amount, Currency, HasSubledger, AccountId, LineNumber) " +
+                $"SELECT {Id(names[0])}, {line[0]}, GlAccountId, N'{line[2]}', {line[3]}, Currency, HasSubledger, {account ?? "NULL"}, {(account is null ? "NULL" : "1")} " +
+                $"FROM core.GlAccount WHERE GlAccountNumber = N'{chart[line[1]]}'");
+        }
+    }
+
+    /// <summary>A day of March 2027, but for the 28th, which is of February.</summary>
+    private static string Date(string day) => day == "28" ? "2027-02-28" : $"2027-03-{day}";
+
+    private static string Id(string reference) => $"(SELECT PostingId FROM core.Posting WHERE PostingReference = N'{reference}')";
+}

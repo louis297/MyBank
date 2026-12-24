@@ -16,6 +16,7 @@ related:
   - docs/adr/0006-form-of-the-outward-contract.md
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
   - docs/features/cl1-business-date-and-clock.md
+  - docs/features/cl3-the-gl-and-the-posting-engine.md
 ---
 
 # Database and schema management
@@ -211,3 +212,5 @@ What is left open or is weaker than it looks:
 - **2026-12-24, point 13** ([CL1](../features/cl1-business-date-and-clock.md) R6). The first tables of `core` that are written once are `core.FirstBusinessDate` and `core.BusinessDateChange`: `core_module` is denied `UPDATE` and `DELETE` on both. It is denied `DELETE` on `core.BusinessDateCloseRequest`, whose rows come to an outcome.
 - **2026-12-24, point 24** ([CL1](../features/cl1-business-date-and-clock.md) R3). Beside the run of a use case with one context, `Platform` has the module transaction, which the contexts of several projects of one module join.
 - **2026-12-24, point 42** ([CL1](../features/cl1-business-date-and-clock.md) R4). An application lock that is not granted within the lock time-out, or whose transaction lost a deadlock while it waited, runs the use case again, as errors 1222 and 1205 do. `sp_getapplock` tells both by its answer. A lock that is asked for with a wait of the caller's own is not run again: the caller is told that it was not granted.
+- **2026-12-24, point 13** ([CL3](../features/cl3-the-gl-and-the-posting-engine.md) R4). Four more tables of `core` are written once: `core.LedgerCurrency`, `core.GlAccount`, `core.Posting` and `core.PostingLine`. `core_module` is denied `UPDATE` and `DELETE` on each.
+- **2026-12-24, points 24 and 42** ([CL3](../features/cl3-the-gl-and-the-posting-engine.md) R1). A module transaction can be run in a second way, for a use case that reads the record it is about to write. When a unique key refuses what it wrote, SQL Server's errors 2627 and 2601, nothing of the run stays, and the use case is run once more, from its start, in a fresh module transaction. The run of point 42 is as it was, and runs nothing again for a lost key.

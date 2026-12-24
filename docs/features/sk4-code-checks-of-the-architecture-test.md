@@ -253,7 +253,7 @@ Each of these, added to the clean set, is a failure that names the type, the nam
 - The literal as the value of a `const` field that nothing uses.
 - The literal as an argument of an attribute.
 - The literal as an argument of an attribute of the assembly, and of an attribute of the module. The failure names the assembly in place of a type.
-- `$"SELECT Id FROM core.Posting WHERE AccountId = {accountId} AND At < GETDATE()"`: the name is in the fixed text of an interpolated string.
+- `$"SELECT Id FROM core.Person WHERE AccountId = {accountId} AND At < GETDATE()"`: the name is in the fixed text of an interpolated string.
 - `"SELECT GET" + "DATE()"`: two constants that the compiler joins.
 - The literal in `SchemaApplicator`, in `BankApi` and in `Primitives`: every project is checked.
 - A literal with two of the names gives two failures.

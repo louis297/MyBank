@@ -128,6 +128,7 @@ internal static class OperatorBody
         OperatorFieldType.String => value.ValueKind == JsonValueKind.String,
         OperatorFieldType.WholeNumber => value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out _),
         OperatorFieldType.TrueOrFalse => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
+        OperatorFieldType.List => value.ValueKind == JsonValueKind.Array,
         _ => value.ValueKind == JsonValueKind.Object,
     };
 
@@ -136,6 +137,7 @@ internal static class OperatorBody
         OperatorFieldType.String => "a string",
         OperatorFieldType.WholeNumber => "a whole number",
         OperatorFieldType.TrueOrFalse => "true or false",
+        OperatorFieldType.List => "a list",
         _ => "an object",
     };
 

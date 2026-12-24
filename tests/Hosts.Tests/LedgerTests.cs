@@ -6,13 +6,20 @@ using MyBank.Testing;
 
 namespace MyBank.Hosts.Tests;
 
-/// <summary>CL1 R27 to R29: both hosts compose the new core, bank-api asks for a close, and bank-worker carries it out.</summary>
+/// <summary>
+/// CL1 R27 to R29: both hosts compose the new core, bank-api asks for a close, and bank-worker carries it out. CL3 R26: bank-api serves
+/// the chart, the postings and the balances.
+/// </summary>
 public sealed class LedgerTests
 {
     private const string OperatorSecret = "ana0123456789abcdefghijklmnopqrstuvw";
     private const string FirstBusinessDates = "/operator/core/first-business-date";
     private const string Current = "/operator/core/business-date";
     private const string Closed = "/operator/core/closed-business-dates";
+    private const string LedgerCurrencies = "/operator/core/ledger-currencies";
+    private const string GlAccounts = "/operator/core/gl-accounts";
+    private const string Postings = "/operator/core/postings";
+    private const string Reversals = "/operator/core/reversals";
     private const string FastForward = """{ "firstBusinessDate": "2027-03-01", "calendarMode": "fastForward" }""";
 
     [Test]
@@ -100,6 +107,114 @@ public sealed class LedgerTests
             using var answer = await api.Client.SendAsync(request);
             Assert.That((answer.StatusCode, await answer.Content.ReadAsStringAsync()), Is.EqualTo((HttpStatusCode.NotFound, "")), path);
         }
+    }
+
+    [Test]
+    public async Task The_books_are_kept_through_bank_api_and_are_as_they_were_when_the_hosts_start_again()
+    {
+        await using var database = await TestRun.FreshDatabase();
+        var operatorPort = HostProcess.FreeLoopbackPort();
+        string[] reads = [GlAccounts, $"{GlAccounts}/1010-NZD", $"{GlAccounts}/1010-NZD/balances/2027-03-01", $"{GlAccounts}/3010-NZD"];
+        List<string> before = [];
+        await using (var api = StartApi(database, operatorPort))
+        await using (var worker = StartWorker(database))
+        {
+            Assert.That(await Task.WhenAll(api.WaitUntilAlive(), worker.WaitUntilAlive()), Has.All.True, api.Output + worker.Output);
+            using var listener = OperatorListenerTests.Client(operatorPort, OperatorSecret);
+            await Ask(listener, FirstBusinessDates, FastForward);
+
+            Assert.That(await Ask(listener, LedgerCurrencies, """{ "currency": "NZD" }"""), Is.EqualTo("""{"outcome":"kept"}"""), api.Output);
+            foreach (var (number, name, type, hasSubledger) in new[]
+            {
+                ("1010-NZD", "Settlement (NZD)", "asset", "false"), ("2010-NZD", "Customer deposits (NZD)", "liability", "true"), ("3010-NZD", "Capital (NZD)", "equity", "false"),
+            })
+            {
+                var opened = await Ask(
+                    listener, GlAccounts, $$"""{ "glAccountNumber": "{{number}}", "name": "{{name}}", "glAccountType": "{{type}}", "currency": "NZD", "hasSubledger": {{hasSubledger}} }""");
+                Assert.That(opened, Is.EqualTo("""{"outcome":"opened"}"""), number);
+            }
+
+            var first = await Ask(listener, Postings, Posting("OP-1", "100.00"));
+            Assert.That((Text(first, "outcome"), Text(first, "bookingDate")), Is.EqualTo(("posted", "2027-03-01")), first);
+            Assert.That(Text(await Read(listener, $"{Postings}/{Text(first, "postingId")}"), "postingReference"), Is.EqualTo("OP-1"));
+            Assert.That(await Balance(listener, $"{GlAccounts}/1010-NZD"), Is.EqualTo("100.00"));
+
+            await Ask(listener, Closed, """{ "businessDate": "2027-03-01" }""");
+            await Once(listener, Current, body => Text(body, "businessDate") == "2027-03-02");
+            var second = await Ask(listener, Postings, Posting("OP-2", "40.00"));
+            Assert.That((Text(second, "outcome"), Text(second, "bookingDate")), Is.EqualTo(("posted", "2027-03-02")), second);
+
+            var reversal = await Ask(listener, Reversals, $$"""{ "postingReference": "OP-1-undo", "reversesPostingId": "{{Text(first, "postingId")}}" }""");
+            Assert.That((Text(reversal, "outcome"), Text(reversal, "bookingDate"), Text(reversal, "valueDate")), Is.EqualTo(("posted", "2027-03-02", "2027-03-01")), reversal);
+            Assert.That(await Balance(listener, $"{GlAccounts}/1010-NZD/balances/2027-03-01"), Is.EqualTo("100.00"));
+            Assert.That(await Balance(listener, $"{GlAccounts}/1010-NZD"), Is.EqualTo("40.00"));
+
+            reads = [.. reads, .. new[] { first, second, reversal }.Select(posting => $"{Postings}/{Text(posting, "postingId")}")];
+            foreach (var path in reads)
+            {
+                before.Add(await Read(listener, path));
+            }
+
+            foreach (var host in new[] { api, worker })
+            {
+                Assert.That(await Core(host, "open"), Is.EqualTo(Open("2027-03-02")), host.Output);
+                host.Terminate();
+                Assert.That(await host.WaitForExit(), Is.Zero, host.Output);
+            }
+        }
+
+        operatorPort = HostProcess.FreeLoopbackPort();
+        await using var apiAgain = StartApi(database, operatorPort);
+        await using var workerAgain = StartWorker(database);
+        Assert.That(await Task.WhenAll(apiAgain.WaitUntilAlive(), workerAgain.WaitUntilAlive()), Has.All.True, apiAgain.Output + workerAgain.Output);
+        using var again = OperatorListenerTests.Client(operatorPort, OperatorSecret);
+        List<string> after = [];
+        foreach (var path in reads)
+        {
+            after.Add(await Read(again, path));
+        }
+
+        Assert.That(after, Is.EqualTo(before));
+        Assert.That(await LedgerBooks.Problems(database), Is.Empty);
+    }
+
+    [Test]
+    public async Task The_routes_of_the_books_are_served_at_the_operator_listener_alone()
+    {
+        await using var database = await TestRun.FreshDatabase();
+        var operatorPort = HostProcess.FreeLoopbackPort();
+        await using var api = StartApi(database, operatorPort);
+        await using var worker = StartWorker(database);
+        Assert.That(await Task.WhenAll(api.WaitUntilAlive(), worker.WaitUntilAlive()), Has.All.True, api.Output + worker.Output);
+        using var listener = OperatorListenerTests.Client(operatorPort, OperatorSecret);
+        Assert.That(await Read(listener, GlAccounts), Is.EqualTo("""{"ledgerCurrencies":[],"glAccounts":[]}"""));
+
+        foreach (var host in new[] { api, worker })
+        {
+            foreach (var (method, path) in new[]
+            {
+                ("POST", LedgerCurrencies), ("POST", GlAccounts), ("GET", GlAccounts), ("GET", $"{GlAccounts}/1010-NZD"), ("GET", $"{GlAccounts}/1010-NZD/balances/2027-03-01"),
+                ("POST", Postings), ("POST", Reversals), ("GET", $"{Postings}/17"),
+            })
+            {
+                using var request = new HttpRequestMessage(new HttpMethod(method), path);
+                using var answer = await host.Client.SendAsync(request);
+                Assert.That((answer.StatusCode, await answer.Content.ReadAsStringAsync()), Is.EqualTo((HttpStatusCode.NotFound, "")), $"{method} {path}");
+            }
+        }
+    }
+
+    /// <summary>A GL posting that debits the settlement account and credits capital.</summary>
+    private static string Posting(string reference, string amount) => $$$"""
+        { "postingReference": "{{{reference}}}", "lines": [
+          { "glAccountNumber": "1010-NZD", "side": "debit", "amount": { "amount": "{{{amount}}}", "currency": "NZD" } },
+          { "glAccountNumber": "3010-NZD", "side": "credit", "amount": { "amount": "{{{amount}}}", "currency": "NZD" } }] }
+        """;
+
+    private static async Task<string?> Balance(HttpClient listener, string path)
+    {
+        using var document = JsonDocument.Parse(await Read(listener, path));
+        return document.RootElement.GetProperty("balance").GetProperty("amount").GetString();
     }
 
     private static HostProcess StartApi(TestDatabase database, int operatorPort)

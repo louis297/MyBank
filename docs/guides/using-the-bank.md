@@ -9,6 +9,7 @@ related:
   - docs/operator-routes.md
   - docs/contracts/README.md
   - docs/features/cl1-business-date-and-clock.md
+  - docs/features/cl3-the-gl-and-the-posting-engine.md
 ---
 
 # Using the bank
@@ -190,3 +191,56 @@ curl -i http://127.0.0.1:14412/operator/core/closed-business-dates/2026-11-01 -H
 ```
 
 A close is answered `recorded`, and `bank-worker` carries it out within about ten seconds. The next business date is then open. A request closes the date that it names and no other, so sending it twice closes one date: the second is answered `alreadyRequested`, or `alreadyClosed` once the date has closed. A date that is neither the business date nor closed is answered `notTheBusinessDate`, with the business date. On the real calendar a request for a date that is not due is recorded, and ends as `refused`, with the reason `notDue`.
+
+## The books of the new core
+
+The new core keeps its books in GL accounts, which an operator opens, each in a currency that an operator added. A new core has neither, and it takes neither before its first business date is set. The chart of the local bank is two currencies and, for each of them, three GL accounts:
+
+| GL account number | Name | Type | Accounts stand under it |
+|---|---|---|---|
+| `1010-NZD`, `1010-USD` | `Settlement (NZD)`, `Settlement (USD)` | `asset` | no |
+| `2010-NZD`, `2010-USD` | `Customer deposits (NZD)`, `Customer deposits (USD)` | `liability` | yes |
+| `3010-NZD`, `3010-USD` | `Capital (NZD)`, `Capital (USD)` | `equity` | no |
+
+The first two have the numbers and the names of the legacy bank's. The third is what the bank's owner paid in. This makes the chart:
+
+```sh
+core() { curl -sS -H "Authorization: Bearer $operator_secret" -H "Content-Type: application/json" "$@"; echo; }
+books=http://127.0.0.1:14412/operator/core
+
+for currency in NZD USD; do
+  core $books/ledger-currencies -d "{\"currency\": \"$currency\"}"
+  core $books/gl-accounts -d "{\"glAccountNumber\": \"1010-$currency\", \"name\": \"Settlement ($currency)\", \"glAccountType\": \"asset\", \"currency\": \"$currency\", \"hasSubledger\": false}"
+  core $books/gl-accounts -d "{\"glAccountNumber\": \"2010-$currency\", \"name\": \"Customer deposits ($currency)\", \"glAccountType\": \"liability\", \"currency\": \"$currency\", \"hasSubledger\": true}"
+  core $books/gl-accounts -d "{\"glAccountNumber\": \"3010-$currency\", \"name\": \"Capital ($currency)\", \"glAccountType\": \"equity\", \"currency\": \"$currency\", \"hasSubledger\": false}"
+done
+
+core $books/gl-accounts   # read the chart
+```
+
+Each is harmless to send again by what it asks for. Nothing of a GL account ever changes, and no GL account and no currency is ever removed: one that was made wrongly goes with a reset.
+
+A GL posting then moves money between two GL accounts or more. For each currency its debits add up to its credits:
+
+```sh
+# 1. The owner pays in the capital. The posting reference begins with OP-, and is new for each posting.
+core $books/postings -d '{"postingReference": "OP-capital-1", "narrative": "Capital paid in", "lines": [
+  {"glAccountNumber": "1010-NZD", "side": "debit", "amount": {"amount": "1000000.00", "currency": "NZD"}},
+  {"glAccountNumber": "3010-NZD", "side": "credit", "amount": {"amount": "1000000.00", "currency": "NZD"}}]}'
+
+# 2. Read it, by the postingId in the answer.
+core $books/postings/1
+
+# 3. Read the balance of a GL account, as the books stand.
+core $books/gl-accounts/1010-NZD
+
+# 4. Reverse it, by the same postingId. The reversal is a posting of its own.
+core $books/reversals -d '{"postingReference": "OP-capital-1-undo", "reversesPostingId": "1", "narrative": "Paid in twice"}'
+
+# 5. Read the balance as the books stood at the close of a business date.
+core $books/gl-accounts/1010-NZD/balances/2026-11-01
+```
+
+A posting is answered `posted`, with its `postingId`, its booking date and its value date. The same request again is answered `alreadyPosted` with the same three, on any later day, and posts nothing: so a request whose answer was lost is sent again as it was. The same reference with other lines is `refused`, with the reason `referenceUsed`. A posting that breaks a rule of bookkeeping is `refused` too, and its answer says which: `tooFewLines`, `unbalanced`, `unknownGlAccount`, `wrongCurrency` or `missingAccount`. The last is what a line against `2010-NZD` gets: accounts stand under it, and no account of the new core exists yet.
+
+A posting is never changed. A reversal is booked on the business date, with the value date of the posting that it reverses, so the balance at the close of an earlier date stays as it was. While the business date is closing, a new posting is answered `503`, and the repeat of an earlier one is answered as before.

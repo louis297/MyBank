@@ -55,7 +55,8 @@ public sealed class ModuleTransactions(string connectionString, TimeSpan? lockTi
 {
     /// <summary>
     /// Runs the use case in a fresh module transaction, which commits when the use case has ended. Any failure but a lost lock
-    /// reaches the caller as it is, with nothing written, and nothing is run again.
+    /// reaches the caller as it is, with nothing written, and nothing is run again. That goes for a lost key too, which
+    /// <see cref="RecordOnce{T}"/> is for.
     /// </summary>
     public Task<UseCaseOutcome<T>> Run<T>(Func<ModuleTransaction, CancellationToken, Task<T>> useCase, CancellationToken cancellationToken) =>
         LostLocks.RunAgain(
@@ -67,4 +68,21 @@ public sealed class ModuleTransactions(string connectionString, TimeSpan? lockTi
                 await transaction.CommitAsync(cancellationToken);
                 return value;
             });
+
+    /// <summary>
+    /// Runs a use case that reads the record it is about to write, and then writes it (CL3 R1). When a unique key refuses what it
+    /// wrote, another request wrote first, and has committed: nothing of the run stays, and the use case is run once more, from
+    /// its start, in a fresh module transaction, where it finds that record. A key that is lost again reaches the caller as it is.
+    /// </summary>
+    public async Task<UseCaseOutcome<T>> RecordOnce<T>(Func<ModuleTransaction, CancellationToken, Task<T>> useCase, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await Run(useCase, cancellationToken);
+        }
+        catch (Exception error) when (LostKeys.Is(error))
+        {
+            return await Run(useCase, cancellationToken);
+        }
+    }
 }

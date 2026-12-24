@@ -30,9 +30,6 @@ public sealed class ModuleContexts<TContext>
         _connection = connection;
     }
 
-    private const int UniqueConstraintBroken = 2627;
-    private const int UniqueIndexBroken = 2601;
-
     /// <summary>A fresh context, for a read that needs no transaction of its own.</summary>
     public TContext Create() => _make(_connection is null
         ? ModuleDatabase.Options<TContext>(_connectionString, _lockTimeout)
@@ -64,6 +61,5 @@ public sealed class ModuleContexts<TContext>
     /// Whether a unique constraint or a unique index refused what a use case wrote: another request wrote first, and has
     /// committed. <see cref="Run{T}"/> does not run a use case again for it.
     /// </summary>
-    public static bool LostAKey(DbUpdateException error) =>
-        error?.InnerException is SqlException { Number: UniqueConstraintBroken or UniqueIndexBroken };
+    public static bool LostAKey(DbUpdateException error) => LostKeys.Is(error);
 }
