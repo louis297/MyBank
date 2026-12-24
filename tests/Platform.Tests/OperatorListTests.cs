@@ -12,19 +12,18 @@ namespace MyBank.Platform.Tests;
 /// </summary>
 public class OperatorListTests
 {
-    private readonly ConcurrentQueue<string> _lists = new();
-
     [TestCase("[]")]
     [TestCase("[1]")]
     [TestCase("[{\"a\": 1}, \"b\"]")]
     public async Task A_list_reaches_the_route_with_its_items(string list)
     {
-        await using var program = await Program();
+        var lists = new ConcurrentQueue<string>();
+        await using var program = await Program(lists);
 
         using var response = await program.Client.PostAsync("/operator/test/lists", Json($"{{\"items\": {list}}}"));
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(_lists, Is.EqualTo(new[] { list }));
+        Assert.That(lists, Is.EqualTo(new[] { list }));
     }
 
     [TestCase("{\"items\": \"a\"}")]
@@ -41,7 +40,7 @@ public class OperatorListTests
     [Test]
     public async Task The_detail_says_that_the_field_is_a_list()
     {
-        await using var program = await Program();
+        await using var program = await Program([]);
 
         using var response = await program.Client.PostAsync("/operator/test/lists", Json("{\"items\": {}}"));
 
@@ -49,9 +48,9 @@ public class OperatorListTests
         Assert.That(error.GetProperty("detail").GetString(), Is.EqualTo("The field 'items' is a list."));
     }
 
-    private async Task IsRefused(string body, string named)
+    private static async Task IsRefused(string body, string named)
     {
-        await using var program = await Program();
+        await using var program = await Program([]);
 
         using var response = await program.Client.PostAsync("/operator/test/lists", Json(body));
 
@@ -60,13 +59,16 @@ public class OperatorListTests
         Assert.That(program.RoutesCalled, Is.Zero);
     }
 
-    /// <summary>A program with one route, whose body has a list that must be there and a string that may be left out.</summary>
-    private Task<OperatorProgram> Program() => OperatorProgram.Start(made: called =>
+    /// <summary>
+    /// A program with one route, whose body has a list that must be there and a string that may be left out. It keeps each list that
+    /// it is given.
+    /// </summary>
+    private static Task<OperatorProgram> Program(ConcurrentQueue<string> lists) => OperatorProgram.Start(made: called =>
     [
         new("POST", "/operator/test/lists", [new("items", true, OperatorFieldType.List), new("name", false, OperatorFieldType.String)], (request, _) =>
         {
             called();
-            _lists.Enqueue($"[{string.Join(", ", request.Fields["items"].EnumerateArray().Select(item => item.GetRawText()))}]");
+            lists.Enqueue($"[{string.Join(", ", request.Fields["items"].EnumerateArray().Select(item => item.GetRawText()))}]");
             return Task.FromResult<OperatorAnswer>(new OperatorAnswer.Result(new { read = true }));
         }),
     ]);
