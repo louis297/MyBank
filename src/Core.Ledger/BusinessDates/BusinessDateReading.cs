@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Store;
 using MyBank.Platform;
@@ -65,7 +66,22 @@ public sealed class BusinessDateReading(ModuleContexts<LedgerDbContext> contexts
     }
 
     /// <summary>One business date and its close request, or null when the core neither has the date nor has had it.</summary>
-    public Task<BusinessDateReport?> Read(BusinessDate date, CancellationToken cancellationToken) => throw new NotImplementedException();
+    public async Task<BusinessDateReport?> Read(BusinessDate date, CancellationToken cancellationToken)
+    {
+        await using var context = contexts.Create();
+        var changes = await context.BusinessDateChanges.AsNoTracking().Where(row => row.BusinessDate == date).ToListAsync(cancellationToken);
+        DateTimeOffset? At(BusinessDateState state) => changes.SingleOrDefault(row => row.State == state)?.ChangedAt;
+        if (At(BusinessDateState.Open) is not { } openedAt)
+        {
+            return null;
+        }
+
+        var request = await context.CloseRequests.AsNoTracking()
+            .Where(row => row.BusinessDate == date)
+            .Select(row => new CloseRequestReport(row.RequestedBy, row.RequestedAt, row.State, row.RefusalReason, row.EndedAt))
+            .SingleOrDefaultAsync(cancellationToken);
+        return new BusinessDateReport(date, changes.Max(row => row.State), openedAt, At(BusinessDateState.Closing), At(BusinessDateState.Closed), request);
+    }
 
     private CalendarPosition Position(BusinessDate date, DateTimeOffset at) =>
         new(calendar.IsDue(date, CalendarMode.RealCalendar, at), calendar.DueAt(date), calendar.DaysBehind(date, at));

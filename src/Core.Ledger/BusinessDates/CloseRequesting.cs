@@ -1,4 +1,7 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Store;
 using MyBank.Platform;
 using MyBank.Primitives;
 
@@ -35,6 +38,73 @@ public abstract record RequestCloseOutcome
 /// </summary>
 public sealed class CloseRequesting(ModuleTransactions transactions, BusinessDateTaking taking, TimeProvider time, ILogger<CloseRequesting> logger)
 {
-    public Task<RequestCloseOutcome> Request(BusinessDate date, string operatorName, CancellationToken cancellationToken) =>
-        throw new NotImplementedException($"{transactions} {taking} {time} {logger}");
+    public async Task<RequestCloseOutcome> Request(BusinessDate date, string operatorName, CancellationToken cancellationToken)
+    {
+        UseCaseOutcome<RequestCloseOutcome> run;
+        try
+        {
+            run = await transactions.Run((transaction, token) => Record(transaction, date, operatorName, token), cancellationToken);
+        }
+        catch (DbUpdateException error) when (ModuleContexts<LedgerDbContext>.LostAKey(error))
+        {
+            // Another request for the date wrote first, and has committed.
+            return new RequestCloseOutcome.AlreadyRequested();
+        }
+
+        if (run is not UseCaseOutcome<RequestCloseOutcome>.Done { Value: var outcome })
+        {
+            return new RequestCloseOutcome.TryAgainLater();
+        }
+
+        if (outcome is RequestCloseOutcome.Recorded)
+        {
+            logger.LogInformation("Recorded the request of {Operator} to close the business date {BusinessDate}.", operatorName, date);
+        }
+
+        return outcome;
+    }
+
+    /// <summary>
+    /// It takes the business date, so the date does not move under it. It goes on when the date is closing or due: a request to
+    /// close is not business.
+    /// </summary>
+    private async Task<RequestCloseOutcome> Record(ModuleTransaction transaction, BusinessDate date, string operatorName, CancellationToken cancellationToken)
+    {
+        var businessDate = await taking.Take(transaction, cancellationToken) switch
+        {
+            TakeBusinessDateOutcome.Taken taken => taken.Date,
+            TakeBusinessDateOutcome.NotTakingBusiness not => not.Date,
+            var other => throw new InvalidOperationException($"Taking the business date gave {other}."),
+        };
+        if (businessDate is not { } current)
+        {
+            return new RequestCloseOutcome.NoBusinessDate();
+        }
+
+        if (date < current)
+        {
+            return new RequestCloseOutcome.AlreadyClosed();
+        }
+
+        if (date > current)
+        {
+            return new RequestCloseOutcome.NotTheBusinessDate(current);
+        }
+
+        await using var context = transaction.LedgerContext();
+        if (await context.CloseRequests.AsNoTracking().AnyAsync(row => row.BusinessDate == date, cancellationToken))
+        {
+            return new RequestCloseOutcome.AlreadyRequested();
+        }
+
+        context.CloseRequests.Add(new CloseRequestRecord
+        {
+            BusinessDate = date,
+            RequestedBy = operatorName,
+            RequestedAt = time.GetUtcNow(),
+            State = CloseRequestState.Requested,
+        });
+        await context.SaveChangesAsync(cancellationToken);
+        return new RequestCloseOutcome.Recorded();
+    }
 }
