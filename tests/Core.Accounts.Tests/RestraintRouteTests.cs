@@ -268,6 +268,24 @@ public sealed class RestraintRouteTests : OperatorRouteFixture
     }
 
     [Test]
+    public async Task While_the_core_takes_no_business_a_release_and_a_lifting_are_to_be_tried_again_later()
+    {
+        await InFastForward();
+        await Start();
+        var account = await AccountWith(NzdOf(500m));
+        var hold = await Placed(PlaceHold(account, NzdOf(120m)));
+        var freeze = await Placed(PlaceFreeze(account));
+        await StartAlone();
+
+        AssertError(await Program.Post(ReleasedHolds, Ended("holdId", hold.ToString())), HttpStatusCode.ServiceUnavailable, "unavailable");
+        AssertError(await Program.Post(LiftedFreezes, Ended("accountFreezeId", freeze.ToString())), HttpStatusCode.ServiceUnavailable, "unavailable");
+
+        Assert.That(await ReleaseOf(hold), Is.Null);
+        Assert.That(await LiftingOf(freeze), Is.Null);
+        Assert.That(await MoneyOf(account), Is.EqualTo((500m, 120m, 380m)));
+    }
+
+    [Test]
     public async Task With_no_business_date_each_change_is_to_be_tried_again_later_and_a_read_is_answered()
     {
         await Empty();
