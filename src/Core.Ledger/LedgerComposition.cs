@@ -1,0 +1,39 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using MyBank.Core.Ledger.BusinessDates;
+using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Health;
+using MyBank.Core.Ledger.Store;
+
+namespace MyBank.Core.Ledger;
+
+/// <summary>What a host adds of the ledger (CL1 R27). The host registers the clock.</summary>
+public static class LedgerComposition
+{
+    /// <summary>
+    /// Adds the ledger's store and the runner of the new core's module transactions, both over the module connection string of the
+    /// new core; the operations of the business date; and the health check core:business-date, after the checks that the host added
+    /// before. The host has checked its settings.
+    /// </summary>
+    public static IServiceCollection AddLedger(this IServiceCollection services, IConfiguration configuration)
+    {
+        string ConnectionString() => configuration.GetConnectionString(LedgerStore.ConnectionStringName) ?? string.Empty;
+        services
+            .AddSingleton(_ => LedgerStore.Contexts(ConnectionString()))
+            .AddSingleton(_ => LedgerStore.Transactions(ConnectionString()))
+            .AddSingleton(_ => LedgerSettings.CalendarFrom(configuration))
+            .AddSingleton(provider => provider.GetRequiredService<BankCalendar>().Zone)
+            .AddSingleton<FirstBusinessDateSetting>()
+            .AddSingleton<BusinessDateTaking>()
+            .AddSingleton<BusinessDateReading>()
+            .AddSingleton<BusinessDateClosing>();
+        services.AddHealthChecks().Add(new HealthCheckRegistration(
+            BusinessDateHealthCheck.Name,
+            provider => ActivatorUtilities.CreateInstance<BusinessDateHealthCheck>(provider),
+            HealthStatus.Unhealthy,
+            tags: null,
+            timeout: BusinessDateHealthCheck.Timeout));
+        return services;
+    }
+}
