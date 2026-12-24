@@ -3,6 +3,7 @@ using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Openings;
 using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Accounts.Reads;
+using MyBank.Core.Accounts.Restraints;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Platform;
 using MyBank.Platform.Operator;
@@ -45,6 +46,7 @@ public static class OperatorRoutes
         new("GET", "/operator/core/accounts/{accountNumber}", [], ReadAccount),
         .. PostingRoutes.Table,
         .. ValueDateBalanceRoutes.Table,
+        .. RestraintRoutes.Table,
     ];
 
     private static async Task<OperatorAnswer> OpenCustomer(OperatorRequest request, CancellationToken cancellationToken)

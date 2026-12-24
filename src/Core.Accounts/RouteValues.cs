@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Platform.Operator;
 using MyBank.Primitives;
@@ -55,6 +56,13 @@ internal static class RouteValues
         var isDate = DateOnly.TryParseExact(text, DateForm, CultureInfo.InvariantCulture, DateTimeStyles.None, out var calendarDate);
         date = BusinessDate.FromDateOnly(calendarDate);
         return isDate;
+    }
+
+    /// <summary>What is wrong with an account number of the body, or null and the number, as the rule of the bank reads it.</summary>
+    public static OperatorAnswer.Invalid? AccountProblem(OperatorRequest request, string field, out AccountNumber? number)
+    {
+        number = request.Services.GetRequiredService<IAccountNumberRule>().Read(TextOf(request, field));
+        return number is null ? NoAccountNumber(Field(field)) : null;
     }
 
     /// <summary>What is wrong with the value date of the body, or null and the date, or none when the body has none (CL4 R14).</summary>

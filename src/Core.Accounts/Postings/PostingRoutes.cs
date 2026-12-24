@@ -89,7 +89,7 @@ internal static class PostingRoutes
             return problem;
         }
 
-        if (AccountProblem(request, RouteValues.AccountNumberField, out var account) is { } ofTheAccount)
+        if (RouteValues.AccountProblem(request, RouteValues.AccountNumberField, out var account) is { } ofTheAccount)
         {
             return ofTheAccount;
         }
@@ -120,12 +120,12 @@ internal static class PostingRoutes
             return problem;
         }
 
-        if (AccountProblem(request, FromAccountNumberField, out var from) is { } ofTheFirst)
+        if (RouteValues.AccountProblem(request, FromAccountNumberField, out var from) is { } ofTheFirst)
         {
             return ofTheFirst;
         }
 
-        if (AccountProblem(request, ToAccountNumberField, out var to) is { } ofTheSecond)
+        if (RouteValues.AccountProblem(request, ToAccountNumberField, out var to) is { } ofTheSecond)
         {
             return ofTheSecond;
         }
@@ -185,13 +185,6 @@ internal static class PostingRoutes
             : new OperatorAnswer.Result(new { outcome = "unknownAccount" });
     }
 
-    /// <summary>What is wrong with an account number of the body, or null and the number, as the rule of the bank reads it.</summary>
-    private static OperatorAnswer.Invalid? AccountProblem(OperatorRequest request, string field, out AccountNumber? number)
-    {
-        number = request.Services.GetRequiredService<IAccountNumberRule>().Read(RouteValues.TextOf(request, field));
-        return number is null ? RouteValues.NoAccountNumber(RouteValues.Field(field)) : null;
-    }
-
     /// <summary>What is wrong with the two fields that every request to post has, or null and their values.</summary>
     private static OperatorAnswer.Invalid? Problem(OperatorRequest request, out PostingReference? reference, out Narrative? narrative)
     {
@@ -231,6 +224,13 @@ internal static class PostingRoutes
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? AccountNumber { get; init; }
 
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? AccountFreezeId { get; init; }
+
+        /// <summary>What the account freeze blocks.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Blocks { get; init; }
+
         /// <summary>The place of a line.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public int? Line { get; init; }
@@ -265,6 +265,9 @@ internal static class PostingRoutes
                 AccountPostingRefusal.UnknownAccount its => body with { AccountNumber = its.Account.Value },
                 AccountPostingRefusal.WrongCurrency its => body with { AccountNumber = its.Account.Value, Currency = its.Currency.Code },
                 AccountPostingRefusal.ValueDateBeforeOpening its => body with { AccountNumber = its.Account.Value, OpenedDate = its.OpenedOn.ToString() },
+                AccountPostingRefusal.AccountClosed its => body with { AccountNumber = its.Account.Value },
+                AccountPostingRefusal.AccountFrozen its => body with { AccountNumber = its.Account.Value, AccountFreezeId = its.Freeze.ToString(), Blocks = its.Blocks.Word() },
+                AccountPostingRefusal.AccountDormant its => body with { AccountNumber = its.Account.Value },
                 AccountPostingRefusal.InsufficientFunds its => body with { AvailableBalance = AmountBody.Of(its.Available) },
                 _ => body,
             };
