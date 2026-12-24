@@ -1,6 +1,6 @@
 ---
 title: "CL3: The GL and the posting engine"
-status: draft
+status: accepted
 language: en
 created: 2026-12-24
 updated: 2026-12-24
@@ -30,7 +30,7 @@ related:
 
 The second item of the [CL roadmap](../roadmaps/cl-core-ledger.md) in its order, after CL1. It relies on [ADR 0008](../adr/0008-postings-value-dates-and-balances.md) for what a GL account holds, the shape of a posting and of a posting line, the posting reference, a reversal, the balance of a GL account and the reasons of a refusal; on [ADR 0001](../adr/0001-modules-and-hosts.md) points 16 to 21 for the wall around the ledger; on [ADR 0002](../adr/0002-database-and-schema-management.md) for schema scripts, append-only tables, keys and locks; on [ADR 0004](../adr/0004-money-currency-and-rounding.md) for `Currency`, `Money` and an amount's columns; on [ADR 0007](../adr/0007-operator-routes.md) for how an operator route is written; and on [CL1](cl1-business-date-and-clock.md) for the business date, taking it, the module transaction and the operator routes of `Core.Ledger`.
 
-This spec is a `draft`. It is no build contract until the user accepts it.
+The user accepted this spec on 2026-12-24, when CL1 had landed.
 
 ## Summary
 

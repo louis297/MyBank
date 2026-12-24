@@ -22,6 +22,7 @@ related:
   - docs/features/ch4-payment-instructions.md
   - docs/features/ch5-simulated-clearing.md
   - docs/features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md
+  - docs/features/cl3-the-gl-and-the-posting-engine.md
 ---
 
 # Postings, value dates and balances
@@ -203,4 +204,11 @@ What is left open or is weaker than it looks:
 
 ## Amendments
 
-None.
+- **2026-12-24, points 3 to 5** ([CL3](../features/cl3-the-gl-and-the-posting-engine.md) R5 and R8). A GL account also holds a GL account number, which the operator who opens it gives and which no code reads anything from, a name, the business date on which it was opened, who opened it, and the system time. Nothing of it ever changes, its name included. Only a liability has accounts under it, and a check of the database keeps that. By one foreign key over the GL account, its currency and whether accounts stand under it, the database also keeps that a line's amount is in the currency of its GL account, and that a line names an account exactly when accounts stand under its GL account.
+- **2026-12-24, point 10** ([CL3](../features/cl3-the-gl-and-the-posting-engine.md) R12). The first posting kind is `movement`: an ordinary movement of money, which is whatever is neither interest nor tax. It is the only one until PE2. The database holds the word and not the list: the list is in the ledger's code.
+- **2026-12-24, point 15** ([CL3](../features/cl3-the-gl-and-the-posting-engine.md) R11 and R25). A posting reference is 1 to 35 characters, each a letter, a digit or a hyphen, matched exactly. A reference that an operator gives begins with `OP-`, and the operator routes refuse any other.
+- **2026-12-24, points 16 to 18** ([CL3](../features/cl3-the-gl-and-the-posting-engine.md) R15). The content that is compared is the kind and the lines, place by place: the GL account, the side, the money, and the account or none. The order of the lines counts. Who asks, the narrative and a line number are not content. For a reversal the content is the posting that it reverses. CL4 adds the value date. A repeat is told "already posted" in place of "posted", with the same id and the same dates, so that a caller which keeps a figure of its own can tell the two apart.
+- **2026-12-24, point 20** ([CL3](../features/cl3-the-gl-and-the-posting-engine.md) R1 and R16). The use case of the request that lost the key is run once more, from its start, in a fresh transaction. It then finds the posting that won, and is answered by point 16 or point 18.
+- **2026-12-24, points 25 and 26** ([CL3](../features/cl3-the-gl-and-the-posting-engine.md) R19). Until CL7, `Core.Ledger` answers the reversal of a posting with a line that names an account with "names an account", and writes nothing. That is no reason of bookkeeping. CL7 builds such a reversal in `Core.Accounts`, and the answer then goes.
+- **2026-12-24, point 50** ([CL3](../features/cl3-the-gl-and-the-posting-engine.md) R28). CL3 builds the part of the check that needs no account: the lines of a posting and their places, that each posting balances for each currency, each line against its GL account, the two dates, and each reversal against the posting it reverses. It reads the tables itself, in one `SNAPSHOT` transaction. CL7 adds the line numbers, the kept balances and the subledger.
+- **2026-12-24, "What is left open"** ([CL3](../features/cl3-the-gl-and-the-posting-engine.md) R13 and R15). A repeat that arrives while the business date is not taking business is answered as point 17 says, from the posting that exists. The ledger looks up the posting reference before it looks at the state of the business date.
