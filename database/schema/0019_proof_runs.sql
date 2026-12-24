@@ -22,3 +22,5 @@ CREATE TABLE core.ProofRun
         OR (Books = N'differ' AND (UnbalancedCurrencies > 0 OR DifferingGlAccounts > 0 OR DifferingAccounts > 0))),
     CONSTRAINT CK_ProofRun_Texts CHECK (DATALENGTH(RequestId) > 0 AND DATALENGTH(RunBy) > 0)
 );
+
+DENY UPDATE, DELETE ON core.ProofRun TO core_module;
