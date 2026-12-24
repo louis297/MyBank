@@ -326,7 +326,7 @@ curl -sS http://127.0.0.1:14412/operator/core/closed-business-dates/2026-11-01 \
 
 ### The new core's books
 
-The new core keeps its books in the currencies that an operator adds, in GL accounts that an operator opens. A new core has neither. Each of these requests that changes something needs a business date, and is answered `503`, `unavailable`, while the core has none or is closing it.
+The new core keeps its books in the currencies that an operator adds, in GL accounts that an operator opens. A new core has neither. Each of these requests that changes something needs a business date, and is answered `503`, `unavailable`, while the core has none or is closing it, and on the real calendar while the date is due. The repeat of a posting is answered from the posting that exists also then.
 
 #### Keep a currency
 
@@ -437,7 +437,7 @@ curl -sS -X POST http://127.0.0.1:14412/operator/core/customers \
   -d '{"requestId": "2026-12-24-customer-1", "customerKind": "person", "name": "Aroha Ngata"}'
 ```
 
-It is answered `opened`, with the `customerNumber`. The first customer of a new core is `C100001`. The kind is `person` or `organisation`. A customer never changes and is never removed, so a name that was typed wrongly stays.
+It is answered `opened`, with the `customerNumber`. The first customer of a new core is `C100001`. The kind is `person` or `organisation`. A customer never changes and is never removed, so a name that was typed wrongly stays. It is answered `refused`, with `noCustomerNumberLeft`, when the core has issued every customer number that it has.
 
 #### Read a customer
 
@@ -455,7 +455,7 @@ curl -sS -X POST http://127.0.0.1:14412/operator/core/accounts \
   -d '{"requestId": "2026-12-24-account-1", "customerNumber": "C100001", "currency": "NZD", "glAccountNumber": "2010-NZD"}'
 ```
 
-It is answered `opened`, with the `accountNumber`. The first account of a new core is `99-0001-0500007-000`. The account stands under the GL account for good, and is in its currency. It is answered `refused` when there is no such customer (`unknownCustomer`) or no such GL account (`unknownGlAccount`), when no accounts stand under the GL account (`noSubledger`), and when that is in another currency, which is given (`wrongCurrency`).
+It is answered `opened`, with the `accountNumber`. The first account of a new core is `99-0001-0500007-000`. The account stands under the GL account for good, and is in its currency. It is answered `refused` when there is no such customer (`unknownCustomer`) or no such GL account (`unknownGlAccount`), when no accounts stand under the GL account (`noSubledger`), when that is in another currency, which is given (`wrongCurrency`), and when the core has issued every account number that it has (`noAccountNumberLeft`).
 
 #### Read an account
 
