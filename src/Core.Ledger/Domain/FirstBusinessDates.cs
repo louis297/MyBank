@@ -14,6 +14,10 @@ public static class FirstBusinessDates
     /// <param name="zone">The bank's time zone.</param>
     /// <param name="at">The system time.</param>
     /// <param name="calendarDate">The calendar date in the zone at the instant.</param>
-    public static bool IsLaterThanTheCalendar(BusinessDate date, CalendarMode mode, BankTimeZone zone, DateTimeOffset at, out DateOnly calendarDate) =>
-        throw new NotImplementedException();
+    public static bool IsLaterThanTheCalendar(BusinessDate date, CalendarMode mode, BankTimeZone zone, DateTimeOffset at, out DateOnly calendarDate)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        calendarDate = zone.DateAt(at);
+        return mode == CalendarMode.RealCalendar && date.ToDateOnly() > calendarDate;
+    }
 }

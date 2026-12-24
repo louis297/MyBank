@@ -1,5 +1,7 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Store;
 using MyBank.Platform;
 using MyBank.Primitives;
 
@@ -38,6 +40,43 @@ public sealed class FirstBusinessDateSetting(ModuleTransactions transactions, Ba
     /// <param name="mode">The calendar mode. None is the real calendar.</param>
     /// <param name="setBy">The name of who asks.</param>
     /// <param name="cancellationToken">Ends the use case.</param>
-    public Task<SetFirstBusinessDateOutcome> Set(BusinessDate date, CalendarMode? mode, string setBy, CancellationToken cancellationToken) =>
-        throw new NotImplementedException($"{transactions} {zone} {time} {logger}");
+    public async Task<SetFirstBusinessDateOutcome> Set(BusinessDate date, CalendarMode? mode, string setBy, CancellationToken cancellationToken)
+    {
+        var asked = mode ?? CalendarMode.RealCalendar;
+        var run = await transactions.Run((transaction, token) => Set(transaction, date, asked, setBy, token), cancellationToken);
+        if (run is not UseCaseOutcome<SetFirstBusinessDateOutcome>.Done { Value: var outcome })
+        {
+            return new SetFirstBusinessDateOutcome.TryAgainLater();
+        }
+
+        if (outcome is SetFirstBusinessDateOutcome.Set)
+        {
+            logger.LogInformation("Set the first business date {BusinessDate}, with the calendar mode {CalendarMode}, asked for by {SetBy}.", date, StoreWords.Of(asked), setBy);
+        }
+
+        return outcome;
+    }
+
+    private async Task<SetFirstBusinessDateOutcome> Set(ModuleTransaction transaction, BusinessDate date, CalendarMode mode, string setBy, CancellationToken cancellationToken)
+    {
+        await BusinessDateLock.Take(transaction, TransactionLockMode.Exclusive, cancellationToken);
+        await using var context = transaction.LedgerContext();
+        if (await context.FirstBusinessDates.AsNoTracking().SingleOrDefaultAsync(cancellationToken) is { } there)
+        {
+            return there.BusinessDate == date && there.CalendarMode == mode
+                ? new SetFirstBusinessDateOutcome.AlreadySet(date, mode)
+                : new SetFirstBusinessDateOutcome.SetOtherwise(there.BusinessDate, there.CalendarMode);
+        }
+
+        var now = time.GetUtcNow();
+        if (FirstBusinessDates.IsLaterThanTheCalendar(date, mode, zone, now, out var calendarDate))
+        {
+            return new SetFirstBusinessDateOutcome.LaterThanCalendar(calendarDate);
+        }
+
+        context.FirstBusinessDates.Add(new FirstBusinessDateRecord { BusinessDate = date, CalendarMode = mode, SetBy = setBy, SetAt = now });
+        context.BusinessDateChanges.Add(new BusinessDateChangeRecord { BusinessDate = date, State = BusinessDateState.Open, ChangedAt = now });
+        await context.SaveChangesAsync(cancellationToken);
+        return new SetFirstBusinessDateOutcome.Set(date, mode);
+    }
 }
