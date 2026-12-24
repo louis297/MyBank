@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Platform.Operator;
@@ -19,6 +20,10 @@ internal static class RouteValues
     public const string GlAccountNumberField = "glAccountNumber";
     public const string AccountNumberField = "accountNumber";
     public const string AmountField = "amount";
+    public const string ValueDateField = "valueDate";
+    public const string BusinessDateField = "businessDate";
+
+    private const string DateForm = "yyyy-MM-dd";
 
     /// <summary>A field of the body, as a detail names it.</summary>
     public static string Field(string name) => $"The field '{name}'";
@@ -40,6 +45,35 @@ internal static class RouteValues
     public static OperatorAnswer.Invalid NoGlAccountNumber() => new($"{Field(GlAccountNumberField)} is no GL account number: it is 1 to 20 capital letters, digits and hyphens.");
 
     public static OperatorAnswer.Invalid NoAccountNumber(string what) => new($"{what} is no account number of the bank.");
+
+    /// <param name="what">What holds it.</param>
+    /// <param name="kind">Which date it was to be.</param>
+    public static OperatorAnswer.Invalid NoDate(string what, string kind) => new($"{what} is no {kind}: it is a date of the calendar, written YYYY-MM-DD, in digits.");
+
+    public static bool TryDate(string? text, out BusinessDate date)
+    {
+        var isDate = DateOnly.TryParseExact(text, DateForm, CultureInfo.InvariantCulture, DateTimeStyles.None, out var calendarDate);
+        date = BusinessDate.FromDateOnly(calendarDate);
+        return isDate;
+    }
+
+    /// <summary>What is wrong with the value date of the body, or null and the date, or none when the body has none (CL4 R14).</summary>
+    public static OperatorAnswer.Invalid? ValueDateProblem(OperatorRequest request, out BusinessDate? valueDate)
+    {
+        valueDate = null;
+        if (!request.Fields.ContainsKey(ValueDateField))
+        {
+            return null;
+        }
+
+        if (!TryDate(TextOf(request, ValueDateField), out var date))
+        {
+            return NoDate(Field(ValueDateField), "value date");
+        }
+
+        valueDate = date;
+        return null;
+    }
 
     /// <summary>
     /// What is wrong with the amount of the body, or null and the money: an object with an amount and a currency and nothing else (ADR 0006

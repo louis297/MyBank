@@ -80,6 +80,19 @@ public abstract class AccountsFixture
     /// <summary>Starts the close of the business date, and does not finish it: the core takes no business.</summary>
     protected async Task StartAlone() => Assert.That(await Closing().Start(First, CancellationToken.None), Is.InstanceOf<StartCloseOutcome.Started>());
 
+    /// <summary>A day of a core in fast-forward, of which the first business date is day 1.</summary>
+    protected static BusinessDate Day(int day) => First.AddDays(day - 1);
+
+    /// <summary>Moves the business date on to a day of a core in fast-forward, by closes (CL1 R30).</summary>
+    protected async Task OnDay(int day)
+    {
+        var picture = await new BusinessDateReading(LedgerStore.Contexts(Database.Core), Calendar, Clock).Picture(CancellationToken.None);
+        for (var date = picture.Current!.Date; date != Day(day); date = date.AddDays(1))
+        {
+            Assert.That(await Closing().Close(date, CancellationToken.None), Is.EqualTo(new CloseOutcome.Closed(date.AddDays(1))));
+        }
+    }
+
     protected BusinessDateClosing Closing(TimeSpan? lockTimeout = null) => new(Transactions(lockTimeout), Calendar, Clock, NullLogger<BusinessDateClosing>.Instance);
 
     protected static BankCalendar Calendar { get; } = new(FirstBusinessDate.Zone, EodStartTime.Midnight);

@@ -35,7 +35,7 @@ public sealed class PostingReversingTests : AccountPostingFixture
         Assert.That(after with { Lines = credit.Lines }, Is.EqualTo(credit with { ReversedBy = reversal.Id }));
         Assert.That(ReversingLog.Entries.Select(entry => (entry.Level, entry.Message)), Is.EqualTo(new[]
         {
-            (LogLevel.Information, $"Posted {reversal.Id}, {reversal.Reference}: a reversal of the posting {credit.Id} on {account}, booked on 2030-01-01, which local asked for."),
+            (LogLevel.Information, $"Posted {reversal.Id}, {reversal.Reference}: a reversal of the posting {credit.Id} on {account}, booked on 2030-01-01 with the value date 2030-01-01, which local asked for."),
         }));
     }
 
@@ -95,7 +95,7 @@ public sealed class PostingReversingTests : AccountPostingFixture
         Assert.That(reversal.Lines, Is.EqualTo(new[] { PostingLine.Of(cash, Side.Credit, NzdOf(100m)), PostingLine.Of(capital, Side.Debit, NzdOf(100m)) }));
         Assert.That(await BalanceOf(cash), Is.EqualTo(NzdOf(0m)));
         Assert.That(ReversingLog.Entries.Single().Message, Is.EqualTo(
-            $"Posted {reversal.Id}, {reversal.Reference}: a reversal of the posting {posting.Id}, booked on 2030-01-01, which local asked for."));
+            $"Posted {reversal.Id}, {reversal.Reference}: a reversal of the posting {posting.Id}, booked on 2030-01-01 with the value date 2030-01-01, which local asked for."));
     }
 
     [Test]

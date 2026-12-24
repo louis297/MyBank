@@ -65,7 +65,7 @@ public sealed class TakingTests : LedgerFixture
         await using var one = HeldChange();
         await using var other = HeldChange();
 
-        Assert.That(new[] { await one.Gave(), await other.Gave() }, Is.All.EqualTo(new TakeBusinessDateOutcome.Taken(First)));
+        Assert.That(new[] { await one.Gave(), await other.Gave() }, Is.All.EqualTo(new TakeBusinessDateOutcome.Taken(First, First)));
 
         Assert.That(await Locks.Waiting(Database, BusinessDateLock.Name), Is.Zero);
     }
@@ -102,7 +102,7 @@ public sealed class TakingTests : LedgerFixture
     }
 
     private static UseCaseOutcome<TakeBusinessDateOutcome> Taken(BusinessDate date) =>
-        new UseCaseOutcome<TakeBusinessDateOutcome>.Done(new TakeBusinessDateOutcome.Taken(date));
+        new UseCaseOutcome<TakeBusinessDateOutcome>.Done(new TakeBusinessDateOutcome.Taken(date, First));
 
     private static UseCaseOutcome<TakeBusinessDateOutcome> NotTaking(NotTakingBusinessReason reason, BusinessDate? date) =>
         new UseCaseOutcome<TakeBusinessDateOutcome>.Done(new TakeBusinessDateOutcome.NotTakingBusiness(reason, date));

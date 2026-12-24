@@ -22,7 +22,7 @@ public sealed class AccountPostingRepeatTests : AccountPostingFixture
         Assert.That(await Credit(account, NzdOf(500m), cash, reference, "Paid in"), Is.EqualTo(Again(posting)));
         Assert.That(await Credit(account, NzdOf(500m), cash, reference, "Another text"), Is.EqualTo(Again(posting)));
         Assert.That(
-            await AccountPostings().Credit(reference, account, NzdOf(500m), cash, null, AskedBy.Of("another"), CancellationToken.None),
+            await AccountPostings().Credit(reference, account, NzdOf(500m), cash, null, null, AskedBy.Of("another"), CancellationToken.None),
             Is.EqualTo(Again(posting)));
 
         Assert.That(await BalanceRow(account), Is.EqualTo(Holds(NzdOf(500m), 1)));
@@ -140,7 +140,7 @@ public sealed class AccountPostingRepeatTests : AccountPostingFixture
         Assert.That(PostingLog.Entries.Select(entry => entry.Level), Is.EquivalentTo(new[] { LogLevel.Information, LogLevel.Warning }), "the one that was run once more logged once");
 
         Task<AccountPostingOutcome> Ask(AccountNumber account) =>
-            AccountPostings(Patient, engineTime: clock).Credit(reference, account, NzdOf(500m), cash, null, AskedBy.Of("local"), CancellationToken.None);
+            AccountPostings(Patient, engineTime: clock).Credit(reference, account, NzdOf(500m), cash, null, null, AskedBy.Of("local"), CancellationToken.None);
     }
 
     [Test]

@@ -28,7 +28,7 @@ public sealed class DebitTests : AccountPostingFixture
         Assert.That((await BalanceOf(cash), await BalanceOf(deposits)), Is.EqualTo((NzdOf(70m), NzdOf(70m))));
         Assert.That(PostingLog.Entries.Select(entry => (entry.Level, entry.Message)), Is.EqualTo(new[]
         {
-            (LogLevel.Information, $"Posted {posting.Id}, {posting.Reference}: a debit on {account}, booked on 2030-01-01, which local asked for."),
+            (LogLevel.Information, $"Posted {posting.Id}, {posting.Reference}: a debit on {account}, booked on 2030-01-01 with the value date 2030-01-01, which local asked for."),
         }));
 
         await Posted(Debit(account, NzdOf(70m), cash));

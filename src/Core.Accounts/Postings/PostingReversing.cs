@@ -40,14 +40,21 @@ public sealed class PostingReversing(
             if (accounts.Count > 0)
             {
                 logger.LogInformation(
-                    "Posted {PostingId}, {PostingReference}: a {AccountPosting} of the posting {ReversesPostingId} on {AccountNumbers}, booked on {BookingDate}, which {AskedBy} asked for.",
-                    posted.PostingId.Value, reference.Value, Word, reverses.Value, string.Join(" and ", accounts), posted.BookingDate, askedBy.Name);
+                    "Posted {PostingId}, {PostingReference}: a {AccountPosting} of the posting {ReversesPostingId} on {AccountNumbers}, booked on {BookingDate} with the value date {ValueDate}, which {AskedBy} asked for.",
+                    posted.PostingId.Value,
+                    reference.Value,
+                    Word,
+                    reverses.Value,
+                    string.Join(" and ", accounts),
+                    posted.BookingDate,
+                    posted.ValueDate,
+                    askedBy.Name);
             }
             else
             {
                 logger.LogInformation(
-                    "Posted {PostingId}, {PostingReference}: a {AccountPosting} of the posting {ReversesPostingId}, booked on {BookingDate}, which {AskedBy} asked for.",
-                    posted.PostingId.Value, reference.Value, Word, reverses.Value, posted.BookingDate, askedBy.Name);
+                    "Posted {PostingId}, {PostingReference}: a {AccountPosting} of the posting {ReversesPostingId}, booked on {BookingDate} with the value date {ValueDate}, which {AskedBy} asked for.",
+                    posted.PostingId.Value, reference.Value, Word, reverses.Value, posted.BookingDate, posted.ValueDate, askedBy.Name);
             }
         }
 

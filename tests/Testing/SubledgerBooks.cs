@@ -4,7 +4,7 @@ using Microsoft.Data.SqlClient;
 namespace MyBank.Testing;
 
 /// <summary>
-/// The check of the subledger (CL7 R24, ADR 0008 points 40 and 50), written once. A test that posts runs it on its database after its own
+/// The check of the subledger (CL7 R24, CL4 R16, ADR 0008 points 40 and 50), written once. A test that posts runs it on its database after its own
 /// assertions, beside the check of the ledger (<see cref="LedgerBooks"/>) and that of the history (<see cref="BusinessDateHistory"/>). Only a
 /// test of the engine that gives a line an account of its own making leaves it out.
 /// </summary>
@@ -13,7 +13,7 @@ public static class SubledgerBooks
     /// <summary>
     /// What is wrong with the balance rows and with the lines that name an account, each as one line that names the account or the GL
     /// account, or nothing. Each account has a balance row; each line that names an account names one that is there, against the GL
-    /// account that it stands under; the line numbers of an account run from 1 with no gap, and its last line number is their number; its
+    /// account that it stands under, and counts from no day before it was opened; the line numbers of an account run from 1 with no gap, and its last line number is their number; its
     /// kept balance is the credits less the debits of its lines; and the kept balances of the accounts under a GL account add up to its
     /// balance.
     /// </summary>
@@ -26,15 +26,21 @@ public static class SubledgerBooks
         await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(IsolationLevel.Snapshot);
 
         var accounts = await Rows(
-            "SELECT account.AccountId, account.AccountNumber, account.GlAccountNumber, balance.KeptBalance, balance.LastLineNumber " +
+            "SELECT account.AccountId, account.AccountNumber, account.GlAccountNumber, account.OpenedOn, balance.KeptBalance, balance.LastLineNumber " +
             "FROM core.Account AS account LEFT JOIN core.AccountBalance AS balance ON balance.AccountId = account.AccountId ORDER BY account.AccountId",
-            row => new Account(row.GetInt64(0), row.GetString(1), row.GetString(2), row.IsDBNull(3) ? null : new Balance(row.GetDecimal(3), row.GetInt64(4))),
+            row => new Account(
+                row.GetInt64(0),
+                row.GetString(1),
+                row.GetString(2),
+                row.GetFieldValue<DateOnly>(3),
+                row.IsDBNull(4) ? null : new Balance(row.GetDecimal(4), row.GetInt64(5))),
             connection,
             transaction);
         var lines = (await Rows(
-            "SELECT line.AccountId, line.LineNumber, its.GlAccountNumber, IIF(line.Side = N'credit', line.Amount, -line.Amount) " +
-            "FROM core.PostingLine AS line INNER JOIN core.GlAccount AS its ON its.GlAccountId = line.GlAccountId WHERE line.AccountId IS NOT NULL ORDER BY line.LineNumber",
-            row => new Line(row.GetInt64(0), row.GetInt64(1), row.GetString(2), row.GetDecimal(3)),
+            "SELECT line.AccountId, line.LineNumber, its.GlAccountNumber, IIF(line.Side = N'credit', line.Amount, -line.Amount), posting.ValueDate " +
+            "FROM core.PostingLine AS line INNER JOIN core.GlAccount AS its ON its.GlAccountId = line.GlAccountId " +
+            "INNER JOIN core.Posting AS posting ON posting.PostingId = line.PostingId WHERE line.AccountId IS NOT NULL ORDER BY line.LineNumber",
+            row => new Line(row.GetInt64(0), row.GetInt64(1), row.GetString(2), row.GetDecimal(3), row.GetFieldValue<DateOnly>(4)),
             connection,
             transaction)).ToLookup(line => line.AccountId);
 
@@ -66,6 +72,11 @@ public static class SubledgerBooks
         foreach (var line in lines.Where(line => line.GlAccountNumber != account.GlAccountNumber))
         {
             yield return Invariant($"its line {line.Number} is against the GL account {line.GlAccountNumber}, and it stands under {account.GlAccountNumber}.");
+        }
+
+        foreach (var line in lines.Where(line => line.ValueDate < account.OpenedOn))
+        {
+            yield return Invariant($"its line {line.Number} counts from {line.ValueDate:yyyy-MM-dd}, and it was opened on {account.OpenedOn:yyyy-MM-dd}.");
         }
 
         if (!lines.Select(line => line.Number).SequenceEqual(Enumerable.Range(1, lines.Count).Select(number => (long)number)))
@@ -106,7 +117,7 @@ public static class SubledgerBooks
 
     private static string Invariant(FormattableString text) => FormattableString.Invariant(text);
 
-    private sealed record Account(long Id, string Number, string GlAccountNumber, Balance? Balance);
+    private sealed record Account(long Id, string Number, string GlAccountNumber, DateOnly OpenedOn, Balance? Balance);
 
     private sealed record Balance(decimal Kept, long LastLineNumber);
 
@@ -114,5 +125,6 @@ public static class SubledgerBooks
     /// <param name="Number">Its line number.</param>
     /// <param name="GlAccountNumber">The GL account that it is against.</param>
     /// <param name="Raises">What it raises the balance of the account by: its amount, and below zero for a debit.</param>
-    private sealed record Line(long AccountId, long Number, string GlAccountNumber, decimal Raises);
+    /// <param name="ValueDate">The value date of its posting.</param>
+    private sealed record Line(long AccountId, long Number, string GlAccountNumber, decimal Raises, DateOnly ValueDate);
 }

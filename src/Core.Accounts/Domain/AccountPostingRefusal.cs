@@ -3,7 +3,7 @@ using MyBank.Primitives;
 namespace MyBank.Core.Accounts.Domain;
 
 /// <summary>
-/// Why an account posting is refused by the bank's business (CL7 R14), with what was found. A refusal writes nothing, so it uses up no
+/// Why an account posting is refused by the bank's business (CL7 R14, CL4 R9), with what was found. A refusal writes nothing, so it uses up no
 /// posting reference and no line number. The reasons of bookkeeping are the ledger's.
 /// </summary>
 public abstract record AccountPostingRefusal
@@ -21,6 +21,9 @@ public abstract record AccountPostingRefusal
 
     /// <summary>The two accounts of a transfer are one.</summary>
     public sealed record SameAccount() : AccountPostingRefusal("sameAccount");
+
+    /// <summary>The value date is before the opening date of the account, which is given.</summary>
+    public sealed record ValueDateBeforeOpening(AccountNumber Account, BusinessDate OpenedOn) : AccountPostingRefusal("valueDateBeforeOpening");
 
     /// <summary>The money is more than the account that it leaves has available, which is given.</summary>
     public sealed record InsufficientFunds(Money Available) : AccountPostingRefusal("insufficientFunds");

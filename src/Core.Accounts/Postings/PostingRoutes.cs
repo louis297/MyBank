@@ -41,6 +41,7 @@ internal static class PostingRoutes
                 new(FromAccountNumberField, required: true, OperatorFieldType.String),
                 new(ToAccountNumberField, required: true, OperatorFieldType.String),
                 new(RouteValues.AmountField, required: true, OperatorFieldType.Object),
+                new(RouteValues.ValueDateField, required: false, OperatorFieldType.String),
                 new(NarrativeField, required: false, OperatorFieldType.String),
             ],
             Transfer),
@@ -67,12 +68,20 @@ internal static class PostingRoutes
         new(RouteValues.AccountNumberField, required: true, OperatorFieldType.String),
         new(RouteValues.AmountField, required: true, OperatorFieldType.Object),
         new(RouteValues.GlAccountNumberField, required: true, OperatorFieldType.String),
+        new(RouteValues.ValueDateField, required: false, OperatorFieldType.String),
         new(NarrativeField, required: false, OperatorFieldType.String),
     ];
 
     /// <summary>A credit or a debit, as the use case is asked for it.</summary>
     private delegate Task<AccountPostingOutcome> PostToAnAccount(
-        PostingReference reference, AccountNumber account, Money amount, GlAccountNumber otherSide, Narrative? narrative, AskedBy askedBy, CancellationToken cancellationToken);
+        PostingReference reference,
+        AccountNumber account,
+        Money amount,
+        GlAccountNumber otherSide,
+        BusinessDate? valueDate,
+        Narrative? narrative,
+        AskedBy askedBy,
+        CancellationToken cancellationToken);
 
     private static async Task<OperatorAnswer> Post(OperatorRequest request, Func<AccountPostings, PostToAnAccount> useCase, CancellationToken cancellationToken)
     {
@@ -96,8 +105,13 @@ internal static class PostingRoutes
             return RouteValues.NoGlAccountNumber();
         }
 
+        if (RouteValues.ValueDateProblem(request, out var valueDate) is { } ofTheValueDate)
+        {
+            return ofTheValueDate;
+        }
+
         var post = useCase(request.Services.GetRequiredService<AccountPostings>());
-        return Answer(await post(reference!, account!, amount!, otherSide, narrative, AskedBy.Of(request.OperatorName), cancellationToken));
+        return Answer(await post(reference!, account!, amount!, otherSide, valueDate, narrative, AskedBy.Of(request.OperatorName), cancellationToken));
     }
 
     private static async Task<OperatorAnswer> Transfer(OperatorRequest request, CancellationToken cancellationToken)
@@ -122,8 +136,13 @@ internal static class PostingRoutes
             return ofTheAmount;
         }
 
+        if (RouteValues.ValueDateProblem(request, out var valueDate) is { } ofTheValueDate)
+        {
+            return ofTheValueDate;
+        }
+
         return Answer(await request.Services.GetRequiredService<AccountPostings>().Transfer(
-            reference!, from!, to!, amount!, narrative, AskedBy.Of(request.OperatorName), cancellationToken));
+            reference!, from!, to!, amount!, valueDate, narrative, AskedBy.Of(request.OperatorName), cancellationToken));
     }
 
     private static async Task<OperatorAnswer> Reverse(OperatorRequest request, CancellationToken cancellationToken)
@@ -231,7 +250,13 @@ internal static class PostingRoutes
         public string? Currency { get; init; }
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? OpenedDate { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public AmountBody? AvailableBalance { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? BusinessDate { get; init; }
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? PostingId { get; init; }
@@ -247,6 +272,7 @@ internal static class PostingRoutes
             {
                 AccountPostingRefusal.UnknownAccount its => body with { AccountNumber = its.Account.Value },
                 AccountPostingRefusal.WrongCurrency its => body with { AccountNumber = its.Account.Value, Currency = its.Currency.Code },
+                AccountPostingRefusal.ValueDateBeforeOpening its => body with { AccountNumber = its.Account.Value, OpenedDate = its.OpenedOn.ToString() },
                 AccountPostingRefusal.InsufficientFunds its => body with { AvailableBalance = AmountBody.Of(its.Available) },
                 _ => body,
             };
@@ -258,6 +284,7 @@ internal static class PostingRoutes
             var body = new RefusalBody("refused", "bookkeeping", reason.Word);
             return reason switch
             {
+                RefusalReason.ValueDateAfterBusinessDate its => body with { BusinessDate = its.BusinessDate.ToString() },
                 RefusalReason.UnknownGlAccount its => body with { Line = its.Place, GlAccountNumber = its.GlAccount.Value },
                 RefusalReason.WrongCurrency its => body with { Line = its.Place, Currency = its.Currency.Code },
                 RefusalReason.MissingAccount its => body with { Line = its.Place },

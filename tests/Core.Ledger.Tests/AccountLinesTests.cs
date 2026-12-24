@@ -6,7 +6,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Ledger.Tests;
 
-/// <summary>CL7 R7: the lines of an account, by the account id alone. The accounts are of the test's own making.</summary>
+/// <summary>CL7 R7, and CL4 R5: the lines of an account, by the account id alone. The accounts are of the test's own making.</summary>
 public sealed class AccountLinesTests : PostingFixture
 {
     private static readonly AccountId Account = AccountId.Of(7001);
@@ -51,6 +51,20 @@ public sealed class AccountLinesTests : PostingFixture
             Line(1, 2, Side.Debit, 30m, Afternoon.AddMinutes(1)),
             Line(2, 3, Side.Credit, 5m, Afternoon.AddMinutes(1)),
         }));
+    }
+
+    [Test]
+    public async Task A_back_dated_line_is_the_last_of_its_account_and_says_both_of_its_dates()
+    {
+        await InFastForwardWithMadeUpAccounts();
+        var (cash, deposits) = (await Cash(), await Deposits());
+        await Posted(Asked(Debit(cash, 1m), CreditOf(deposits, 1m, 7001, 1)));
+        await OnDay(3);
+        await Posted(Asked(Debit(cash, 2m), CreditOf(deposits, 2m, 7001, 2)) with { ValueDate = Day(1) });
+
+        Assert.That(
+            (await Read(Account, 0)).Select(line => (line.LineNumber.Value, line.BookingDate, line.ValueDate)),
+            Is.EqualTo(new[] { (1L, Day(1), Day(1)), (2L, Day(3), Day(1)) }));
     }
 
     [Test]

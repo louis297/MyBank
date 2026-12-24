@@ -7,7 +7,7 @@ using MyBank.Testing;
 
 namespace MyBank.Core.Ledger.Tests;
 
-/// <summary>CL3 R24 and R25: the seven operator routes of the chart and of postings, in the operator frame. Ana is the operator.</summary>
+/// <summary>CL3 R24 and R25, and CL4 R14: the seven operator routes of the chart and of postings, in the operator frame. Ana is the operator.</summary>
 public sealed class BooksRouteTests : PostingFixture
 {
     private const string LedgerCurrencies = "/operator/core/ledger-currencies";
@@ -141,6 +141,41 @@ public sealed class BooksRouteTests : PostingFixture
     }
 
     [Test]
+    public async Task A_GL_posting_may_be_given_a_value_date_within_the_books()
+    {
+        await OnTheSharedDatabase();
+        await Start();
+        var (reference, refused) = (AReference(), AReference());
+        string[] lines = [Line(await Cash(), "debit", "1.00"), Line(await Capital(), "credit", "1.00")];
+
+        var answer = await _program.Post(PostingsPath, Dated(reference, "2030-01-01", lines));
+
+        Assert.That(answer.Status, Is.EqualTo(HttpStatusCode.OK), answer.Body);
+        var id = (await Row(PostingReference.Of(reference)))!.PostingId;
+        Assert.That(answer, Is.EqualTo((HttpStatusCode.OK, $$"""{"outcome":"posted","postingId":"{{id}}","bookingDate":"2030-01-01","valueDate":"2030-01-01"}""")));
+        await Answers(
+            _program.Post(PostingsPath, Posting(reference, lines)), $$"""{"outcome":"alreadyPosted","postingId":"{{id}}","bookingDate":"2030-01-01","valueDate":"2030-01-01"}""");
+        await Answers(
+            _program.Post(PostingsPath, Dated(refused, "2030-01-02", lines)), """{"outcome":"refused","reason":"valueDateAfterBusinessDate","businessDate":"2030-01-01"}""");
+        await Answers(
+            _program.Post(PostingsPath, Dated(refused, "2029-12-31", lines)),
+            """{"outcome":"refused","reason":"valueDateBeforeFirstBusinessDate","firstBusinessDate":"2030-01-01"}""");
+        Assert.That(await Row(PostingReference.Of(refused)), Is.Null);
+    }
+
+    [Test]
+    public async Task A_back_dated_GL_posting_is_another_one_with_another_value_date()
+    {
+        await InFastForward("NZD");
+        await Start();
+        string[] lines = [Line(await Cash(), "debit", "1.00"), Line(await Capital(), "credit", "1.00")];
+        await OnDay(3);
+
+        await Answers(_program.Post(PostingsPath, Dated("OP-1", "2027-03-01", lines)), """{"outcome":"posted","postingId":"1","bookingDate":"2027-03-03","valueDate":"2027-03-01"}""");
+        await Answers(_program.Post(PostingsPath, Dated("OP-1", "2027-03-02", lines)), """{"outcome":"refused","reason":"referenceUsed","postingId":"1"}""");
+    }
+
+    [Test]
     public async Task A_GL_posting_that_breaks_a_rule_of_bookkeeping_is_a_result_with_its_reason()
     {
         await OnTheSharedDatabase();
@@ -172,6 +207,11 @@ public sealed class BooksRouteTests : PostingFixture
         yield return Case("no lines", """{ "postingReference": "OP-1" }""", "'lines'");
         yield return Case("lines as an object", """{ "postingReference": "OP-1", "lines": {} }""", "'lines'");
         yield return Case("a narrative of 141 characters", $$"""{ "postingReference": "OP-1", "narrative": "{{new string('a', 141)}}", "lines": [] }""", "'narrative'");
+        foreach (var date in new[] { "\"2030-1-1\"", "\"2030-02-30\"", "\"01/01/2030\"", "\"\"", "20300101" })
+        {
+            yield return Case($"the value date {date}", $$"""{ "postingReference": "OP-1", "valueDate": {{date}}, "lines": [{{GoodLine}}, {{GoodLine}}] }""", "'valueDate'");
+        }
+
         yield return Second("a line that is a string", "\"debit\"", "Line 2");
         yield return Second("a line that is null", "null", "Line 2");
         yield return Second("a line that names an account", """{ "glAccountNumber": "1010", "side": "debit", "amount": { "amount": "1.00", "currency": "NZD" }, "account": "7001" }""", "'account' of line 2");
@@ -302,6 +342,9 @@ public sealed class BooksRouteTests : PostingFixture
         $$$"""{ "glAccountNumber": "{{{account}}}", "side": "{{{side}}}", "amount": { "amount": "{{{amount}}}", "currency": "{{{currency}}}" } }""";
 
     private static string Posting(string reference, params string[] lines) => $$"""{ "postingReference": "{{reference}}", "lines": [{{string.Join(", ", lines)}}] }""";
+
+    private static string Dated(string reference, string valueDate, params string[] lines) =>
+        $$"""{ "postingReference": "{{reference}}", "valueDate": "{{valueDate}}", "lines": [{{string.Join(", ", lines)}}] }""";
 
     private async Task Refuses(string answer, params string[] lines)
     {

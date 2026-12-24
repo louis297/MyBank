@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Store;
 using MyBank.Platform;
+using MyBank.Primitives;
 
 namespace MyBank.Core.Ledger.Postings;
 
@@ -26,8 +27,19 @@ public abstract record GlPostingOutcome
 public sealed class GlPostings(ModuleTransactions transactions, PostingEngine engine, ILogger<GlPostings> logger)
 {
     /// <summary>Makes a GL posting, whose kind is a movement.</summary>
+    /// <param name="reference">The posting reference.</param>
+    /// <param name="lines">Its lines, none of which names an account.</param>
+    /// <param name="valueDate">The date from which it counts, or none: the business date (CL4 R6).</param>
+    /// <param name="narrative">A text for a person, or none.</param>
+    /// <param name="askedBy">Who asks.</param>
+    /// <param name="cancellationToken">Ends the use case.</param>
     public async Task<GlPostingOutcome> Post(
-        PostingReference reference, IReadOnlyList<PostingLine> lines, Narrative? narrative, AskedBy askedBy, CancellationToken cancellationToken)
+        PostingReference reference,
+        IReadOnlyList<PostingLine> lines,
+        BusinessDate? valueDate,
+        Narrative? narrative,
+        AskedBy askedBy,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(reference);
         ArgumentNullException.ThrowIfNull(lines);
@@ -37,17 +49,18 @@ public sealed class GlPostings(ModuleTransactions transactions, PostingEngine en
             throw new ArgumentException("A GL posting names no account.", nameof(lines));
         }
 
-        var asked = new PostingAsked(reference, PostingKind.Movement, askedBy, narrative, lines);
+        var asked = new PostingAsked(reference, PostingKind.Movement, valueDate, askedBy, narrative, lines);
         var outcome = Of(await transactions.RecordOnce((transaction, token) => engine.Post(transaction, asked, token), cancellationToken));
         if (outcome is GlPostingOutcome.Answered { Outcome: PostingOutcome.Posted posted })
         {
             logger.LogInformation(
-                "Posted {PostingId}, {PostingReference}: a {PostingKind} of {LineCount} lines, booked on {BookingDate}, which {AskedBy} asked for.",
+                "Posted {PostingId}, {PostingReference}: a {PostingKind} of {LineCount} lines, booked on {BookingDate} with the value date {ValueDate}, which {AskedBy} asked for.",
                 posted.PostingId.Value,
                 reference.Value,
                 StoreWords.Of(posted.Kind),
                 posted.LineCount,
                 posted.BookingDate,
+                posted.ValueDate,
                 askedBy.Name);
         }
 

@@ -3,7 +3,7 @@ title: Modules and hosts
 status: accepted
 language: en
 created: 2026-12-16
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - docs/README.md
   - docs/glossary.md
@@ -21,6 +21,9 @@ related:
   - docs/features/cl3-the-gl-and-the-posting-engine.md
   - docs/features/cl2-customers-and-accounts.md
   - docs/features/cl7-postings-to-an-account.md
+  - docs/features/cl4-back-dated-postings-and-the-balance-on-any-date.md
+  - docs/features/cl5-holds-account-freezes-and-account-states.md
+  - docs/features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md
 ---
 
 # Modules and hosts
@@ -229,3 +232,10 @@ What is left open or is weaker than it looks:
 - **2026-12-24, point 19, as first used** ([CL7](../features/cl7-postings-to-an-account.md) R13 to R15). A posting to an account is a use case of `Core.Accounts`. It takes the business date, takes the lock on each account, asks whether a posting holds the reference, looks for a reason of the bank's business, and gives the engine the posting. A refusal of the ledger is given to the caller unchanged, as an answer of another type than a refusal of `Core.Accounts`.
 - **2026-12-24, point 20** ([CL7](../features/cl7-postings-to-an-account.md) R7 and R19). `Core.Accounts` reads the lines of an account through a public read of the ledger, which reads in the transaction that it is given, so that the lines and the kept balance are one picture.
 - **2026-12-24, point 21** ([CL7](../features/cl7-postings-to-an-account.md) R10 and R13). The first transaction in which both core projects write: the ledger writes the posting, and `Core.Accounts` moves the kept balance of each account that it names. Neither stays without the other.
+- **2026-12-25, point 18** ([CL4](../features/cl4-back-dated-postings-and-the-balance-on-any-date.md) R3). The two reasons of bookkeeping that CL4 adds are `valueDateAfterBusinessDate` and `valueDateBeforeFirstBusinessDate`. They are looked for after `unbalanced`, and before the lines are held against the chart.
+- **2026-12-25, point 19** ([CL4](../features/cl4-back-dated-postings-and-the-balance-on-any-date.md) R9). The date on which an account was opened is `Core.Accounts`' to hold a value date against: the ledger does not know it. `Core.Accounts` looks at it before it looks at the money, and at nothing else of a value date.
+- **2026-12-25, point 20** ([CL4](../features/cl4-back-dated-postings-and-the-balance-on-any-date.md) R7 and R12). The ledger has a public read of the sums of one account's lines up to a value date, in the two forms, which `Core.Accounts` asks for the balance of an account on a value date. Two reads over many accounts at once are named for PE2, which builds them: the sums of many accounts up to one value date, and the back-dated lines of a business date.
+- **2026-12-25, point 19, as built** ([CL5](../features/cl5-holds-account-freezes-and-account-states.md) R5 to R7). What `Core.Accounts` decides by is on the balance row that it reads under the lock on the account: the account state, the account freeze in place, and the kept balance with the amount on hold, which give the available balance. No decision adds up a history. The five use cases that post nothing, which place and release a hold, place and lift an account freeze and change the state of an account, take the same lock.
+- **2026-12-25, point 18, as kept** ([CL5](../features/cl5-holds-account-freezes-and-account-states.md) R10). The ledger does not change with CL5. It learns nothing of an account state, a hold or an account freeze, and none of them is a posting.
+- **2026-12-25, point 20** ([CL6](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R6 and R7). The ledger has its first read over every account at once: for each account id and GL account that posting lines name together, the sums of the debit and the credit lines, the number of the lines and the highest line number. The comparison of the subledger with the GL is `Core.Accounts`'. It reads the ledger's figures through the ledger's public reads, in one picture with its own tables, and its code names no table of the ledger.
+- **2026-12-25, point 18, as kept** ([CL6](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R4). The trial balance is the ledger's, over its own tables alone. The ledger learns nothing of a kept balance or of a proof run.

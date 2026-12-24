@@ -11,6 +11,8 @@ related:
   - docs/features/cl1-business-date-and-clock.md
   - docs/features/cl2-customers-and-accounts.md
   - docs/features/cl3-the-gl-and-the-posting-engine.md
+  - docs/features/cl4-back-dated-postings-and-the-balance-on-any-date.md
+  - docs/features/cl7-postings-to-an-account.md
 ---
 
 # Using the bank
@@ -297,3 +299,24 @@ A credit, a debit and a transfer are answered as a GL posting is: `posted`, then
 Each posting that names an account gives it one line, with the next line number. A line never changes. The read gives 100 lines at most: when the last of them is below `lastLineNumber`, ask again after that line number.
 
 A reversal corrects the books, so it is not checked against the balance, and may leave an account below zero. Such an account takes credits, and no debit until its balance is above zero again.
+
+## A posting that counts from an earlier day
+
+A posting is booked on the business date, always. It may count from an earlier day, its value date, which a credit, a debit, a transfer and a GL posting take in the field `valueDate`. The local bank has earlier days once some business dates are closed ([local-run.md](local-run.md)). With the business date at `2026-11-04`:
+
+```sh
+# 1. Credit an account with a value date in the past.
+core $books/credits -d '{"postingReference": "OP-credit-2", "accountNumber": "99-0001-0500007-000", "amount": {"amount": "50.00", "currency": "NZD"}, "glAccountNumber": "1010-NZD", "valueDate": "2026-11-02", "narrative": "Paid in on the second, booked late"}'
+
+# 2. Read what the account held on a day, as the books stand now.
+core $books/accounts/99-0001-0500007-000/balances/2026-11-02
+
+# 3. Read the same as the books stood at the close of a business date.
+core $books/accounts/99-0001-0500007-000/balances/2026-11-02/closed-business-dates/2026-11-03
+```
+
+The second request has the credit in it, and the third has not: it was booked after that close. The answer to the third never changes, and the difference between the two is what was back-dated since.
+
+The balance of the account moves at once. A back-dated debit is checked against what is available now, and not against what the account held on that day, so a balance on a past day may be below zero. The value date is not after the business date (`valueDateAfterBusinessDate`), and not before the day on which the account was opened (`valueDateBeforeOpening`). A GL posting goes back to the first business date (`valueDateBeforeFirstBusinessDate`). The same reference with another value date, or with none, is `referenceUsed`. A reversal takes no value date: it counts from the day of the posting that it reverses.
+
+The balance of a GL account is by booking date alone, so a back-dated posting changes none at an earlier close.

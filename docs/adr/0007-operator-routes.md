@@ -3,7 +3,7 @@ title: Operator routes
 status: accepted
 language: en
 created: 2026-12-21
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - docs/README.md
   - docs/glossary.md
@@ -23,6 +23,9 @@ related:
   - docs/features/cl3-the-gl-and-the-posting-engine.md
   - docs/features/cl2-customers-and-accounts.md
   - docs/features/cl7-postings-to-an-account.md
+  - docs/features/cl4-back-dated-postings-and-the-balance-on-any-date.md
+  - docs/features/cl5-holds-account-freezes-and-account-states.md
+  - docs/features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md
 ---
 
 # Operator routes
@@ -204,3 +207,8 @@ What is left open or is weaker than it looks:
 - **2026-12-24, point 23** ([CL7](../features/cl7-postings-to-an-account.md) R21). A refusal of an account posting or of a reversal says which kind its reason is of, in the field `reasonKind`: `business` for a reason of `Core.Accounts`, and `bookkeeping` for a reason of the ledger.
 - **2026-12-24, point 31** ([CL7](../features/cl7-postings-to-an-account.md) R21). A credit, a debit and a transfer of an account, and a reversal, are harmless to repeat by the posting reference, as a GL posting is.
 - **2026-12-24, point 41** ([CL7](../features/cl7-postings-to-an-account.md) R6 and R21). The route of a reversal is in the table of `Core.Accounts`, where its use case is, though a posting is the ledger's. Its path is the one that the ledger's table had.
+- **2026-12-25, point 31** ([CL4](../features/cl4-back-dated-postings-and-the-balance-on-any-date.md) R14). The value date is part of the content by which a route that posts tells a repeat. The same posting reference with another value date is the result `refused`, with `referenceUsed`.
+- **2026-12-25, point 31** ([CL5](../features/cl5-holds-account-freezes-and-account-states.md) R22). Placing a hold, placing an account freeze and changing the state of an account are harmless to repeat by a request id, which is a column of the row that the request wrote. Releasing a hold and lifting an account freeze are harmless by what they ask for: each names a state that is reached once and for good.
+- **2026-12-25, point 38** ([CL5](../features/cl5-holds-account-freezes-and-account-states.md) R22). Each of the five leaves the operator's name and the system time on the row that it writes.
+- **2026-12-25, point 31** ([CL6](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R16). A proof run is harmless to repeat by a request id, which is a column of its row. Its request has no other content, so it never gets `requestIdReused`.
+- **2026-12-25, point 30** ([CL6](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R9 and R14). The trial balance and the comparison are read by `GET`, and change nothing. What a health check reports of them is recorded by a `POST`, the proof run: a health check does not add up every posting line each time it is asked.

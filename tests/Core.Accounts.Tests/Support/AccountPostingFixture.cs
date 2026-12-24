@@ -52,21 +52,39 @@ public abstract class AccountPostingFixture : AccountsFixture
 
     /// <summary>Credits an account, as <c>local</c>, under a new reference unless one is given.</summary>
     protected Task<AccountPostingOutcome> Credit(
-        AccountNumber account, Money amount, GlAccountNumber from, PostingReference? reference = null, string? narrative = null, TimeSpan? lockTimeout = null) =>
+        AccountNumber account,
+        Money amount,
+        GlAccountNumber from,
+        PostingReference? reference = null,
+        string? narrative = null,
+        TimeSpan? lockTimeout = null,
+        BusinessDate? valueDate = null) =>
         AccountPostings(lockTimeout).Credit(
-            reference ?? NewReference(), account, amount, from, narrative is null ? null : Narrative.Of(narrative), AskedBy.Of("local"), CancellationToken.None);
+            reference ?? NewReference(), account, amount, from, valueDate, narrative is null ? null : Narrative.Of(narrative), AskedBy.Of("local"), CancellationToken.None);
 
     /// <summary>Debits an account, as <c>local</c>, under a new reference unless one is given.</summary>
     protected Task<AccountPostingOutcome> Debit(
-        AccountNumber account, Money amount, GlAccountNumber to, PostingReference? reference = null, string? narrative = null, TimeSpan? lockTimeout = null) =>
+        AccountNumber account,
+        Money amount,
+        GlAccountNumber to,
+        PostingReference? reference = null,
+        string? narrative = null,
+        TimeSpan? lockTimeout = null,
+        BusinessDate? valueDate = null) =>
         AccountPostings(lockTimeout).Debit(
-            reference ?? NewReference(), account, amount, to, narrative is null ? null : Narrative.Of(narrative), AskedBy.Of("local"), CancellationToken.None);
+            reference ?? NewReference(), account, amount, to, valueDate, narrative is null ? null : Narrative.Of(narrative), AskedBy.Of("local"), CancellationToken.None);
 
     /// <summary>Moves money between two accounts, as <c>local</c>, under a new reference unless one is given.</summary>
     protected Task<AccountPostingOutcome> Transfer(
-        AccountNumber from, AccountNumber to, Money amount, PostingReference? reference = null, string? narrative = null, TimeSpan? lockTimeout = null) =>
+        AccountNumber from,
+        AccountNumber to,
+        Money amount,
+        PostingReference? reference = null,
+        string? narrative = null,
+        TimeSpan? lockTimeout = null,
+        BusinessDate? valueDate = null) =>
         AccountPostings(lockTimeout).Transfer(
-            reference ?? NewReference(), from, to, amount, narrative is null ? null : Narrative.Of(narrative), AskedBy.Of("local"), CancellationToken.None);
+            reference ?? NewReference(), from, to, amount, valueDate, narrative is null ? null : Narrative.Of(narrative), AskedBy.Of("local"), CancellationToken.None);
 
     protected ListLogger<PostingReversing> ReversingLog { get; } = new();
 
@@ -76,10 +94,10 @@ public abstract class AccountPostingFixture : AccountsFixture
             reference ?? NewReference(), posting, narrative is null ? null : Narrative.Of(narrative), AskedBy.Of("local"), CancellationToken.None);
 
     /// <summary>Makes a GL posting of the test's own, from one GL account to another.</summary>
-    protected async Task<Posting> GlPosting(GlAccountNumber from, GlAccountNumber to, Money amount)
+    protected async Task<Posting> GlPosting(GlAccountNumber from, GlAccountNumber to, Money amount, BusinessDate? valueDate = null)
     {
         var outcome = await new GlPostings(Transactions(), new PostingEngine(Taking, Clock), NullLogger<GlPostings>.Instance).Post(
-            NewReference(), [PostingLine.Of(to, Side.Debit, amount), PostingLine.Of(from, Side.Credit, amount)], null, AskedBy.Of("local"), CancellationToken.None);
+            NewReference(), [PostingLine.Of(to, Side.Debit, amount), PostingLine.Of(from, Side.Credit, amount)], valueDate, null, AskedBy.Of("local"), CancellationToken.None);
         return (await Postings.Read(((PostingOutcome.Posted)((GlPostingOutcome.Answered)outcome).Outcome).PostingId, CancellationToken.None))!;
     }
 
@@ -150,6 +168,33 @@ public abstract class AccountPostingFixture : AccountsFixture
         var ledger = LedgerStore.Contexts(Database.Core);
         var answer = await new GlAccountBalances(ledger, Chart, new BusinessDateReading(ledger, Calendar, Clock)).AsTheBooksStand(account, CancellationToken.None);
         return ((GlAccountBalanceAnswer.Found)answer).Balance;
+    }
+
+    /// <summary>The read of the balance of an account on a value date (CL4 R12).</summary>
+    protected ValueDateBalanceReading ValueDateBalances(TimeSpan? lockTimeout = null)
+    {
+        var ledger = LedgerStore.Contexts(Database.Core, lockTimeout);
+        return new(AccountsStore.Contexts(Database.Core, lockTimeout), new AccountSumsReading(ledger, new BusinessDateReading(ledger, Calendar, Clock)));
+    }
+
+    /// <summary>What the read answers of an account on a value date, as the books stand, or as they stood at the close of a business date.</summary>
+    protected Task<ValueDateBalanceAnswer> AnswerOn(BusinessDate valueDate, AccountNumber account, BusinessDate? closed = null) =>
+        closed is { } date
+            ? ValueDateBalances().AtTheCloseOf(date, account, valueDate, CancellationToken.None)
+            : ValueDateBalances().AsTheBooksStand(account, valueDate, CancellationToken.None);
+
+    /// <summary>The balances of an account in NZD on each of these value dates.</summary>
+    protected async Task<decimal[]> BalancesOn(AccountNumber account, IEnumerable<int> days, int? closed = null)
+    {
+        var balances = new List<decimal>();
+        foreach (var day in days)
+        {
+            var answer = await AnswerOn(First.AddDays(day - 1), account, closed is { } close ? First.AddDays(close - 1) : null);
+            Assert.That(answer, Is.InstanceOf<ValueDateBalanceAnswer.Found>());
+            balances.Add(((ValueDateBalanceAnswer.Found)answer).Balance.Amount);
+        }
+
+        return [.. balances];
     }
 
     /// <summary>A balance row that holds this.</summary>

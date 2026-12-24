@@ -17,7 +17,7 @@ const string name = "bank-worker";
 
 // CH2 R48 and R49: bank-worker composes the work of Channels: the store, intake and the check channels:feeds. It
 // maps no route of Channels. CH4 R47 and CH5 R33: it also composes the store of Payments, completion and clearing. With no
-// backend none of the three runs a tick, and there is no backend watch. CL1 R27 and CL2 R17: before them it composes the new
+// backend none of the three runs a tick, and there is no backend watch. CL1 R27, CL2 R17 and CL4 R15: before them it composes the new
 // core and EOD, which needs no backend.
 var channels = new HostComposition(
     builder =>

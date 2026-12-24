@@ -236,7 +236,7 @@ public sealed class PostingTests : PostingFixture
         var outcome = await Transactions().RecordOnce(
             async (transaction, token) =>
             {
-                Assert.That(await Taking.Take(transaction, token), Is.EqualTo(new TakeBusinessDateOutcome.Taken(First)));
+                Assert.That(await Taking.Take(transaction, token), Is.EqualTo(new TakeBusinessDateOutcome.Taken(First, First)));
                 start = Closing(TimeSpan.FromSeconds(30)).Start(First, CancellationToken.None);
                 await Locks.UntilWaiting(Database, BusinessDateLock.Name, 1);
                 return await Engine().Post(transaction, asked, token);
@@ -265,17 +265,23 @@ public sealed class PostingTests : PostingFixture
         await Posted(again with { Lines = [Debit(cash, 50m), CreditOf(deposits, 50m, 7001, 2)] });
     }
 
+    /// <summary>ADR 0003 point 22 and CL4 R2: a caller says from which day a posting counts, and never on which it is booked.</summary>
     [Test]
-    public void No_operation_of_the_engine_is_given_a_date()
+    public void The_engine_is_given_one_date_with_a_posting_its_value_date_and_none_with_a_reversal()
     {
         var given = typeof(PostingEngine).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
             .SelectMany(method => method.GetParameters())
             .Select(parameter => parameter.ParameterType)
             .ToList();
-        var asked = given.Where(type => type.Namespace == typeof(PostingAsked).Namespace).SelectMany(type => type.GetProperties()).Select(property => property.PropertyType);
 
-        Assert.That(given, Does.Contain(typeof(PostingAsked)));
-        Assert.That(given.Concat(asked).Select(type => Nullable.GetUnderlyingType(type) ?? type), Has.None.AnyOf(typeof(BusinessDate), typeof(DateOnly), typeof(DateTime), typeof(DateTimeOffset)));
+        Assert.That(given, Does.Contain(typeof(PostingAsked)).And.Contain(typeof(ReversalAsked)));
+        Assert.That(given.Where(IsADate), Is.Empty);
+        Assert.That(DatesOf(typeof(PostingAsked)), Is.EqualTo(new[] { nameof(PostingAsked.ValueDate) }));
+        Assert.That(DatesOf(typeof(ReversalAsked)), Is.Empty);
+
+        static IEnumerable<string> DatesOf(Type asked) => asked.GetProperties().Where(property => IsADate(property.PropertyType)).Select(property => property.Name);
+        static bool IsADate(Type type) =>
+            new[] { typeof(BusinessDate), typeof(DateOnly), typeof(DateTime), typeof(DateTimeOffset) }.Contains(Nullable.GetUnderlyingType(type) ?? type);
     }
 
     private HeldUseCase<PostingOutcome> Held(PostingAsked asked) =>
