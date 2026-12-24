@@ -396,6 +396,7 @@ public sealed class BankUnderTest : IAsyncDisposable
         ["ConnectionStrings__Core"] = _database.Core,
         ["ConnectionStrings__Channels"] = _database.Channels,
         ["ConnectionStrings__Payments"] = _database.Payments,
+        ["Bank__TimeZone"] = "Pacific/Auckland",
         ["Channels__BackendWatch__Interval"] = EverySecond,
     };
 

@@ -4,10 +4,13 @@ using MyBank.Testing;
 
 namespace MyBank.Hosts.Tests.Support;
 
-/// <summary>The environment of a host under test, for the tests of its backend (CH9).</summary>
+/// <summary>The environment of a host under test.</summary>
 internal static class Variables
 {
     public const string FineractPassword = "HostTestFineract1";
+
+    /// <summary>The bank's time zone, which no host starts without (CL1 R33).</summary>
+    public const string TimeZone = "Pacific/Auckland";
 
     private const string DatabasePassword = "NotARealPassword1";
 
@@ -16,6 +19,7 @@ internal static class Variables
         ["ConnectionStrings__Core"] = database.Core,
         ["ConnectionStrings__Channels"] = database.Channels,
         ["ConnectionStrings__Payments"] = database.Payments,
+        ["Bank__TimeZone"] = TimeZone,
     };
 
     /// <summary>Connection strings of a server that does not exist.</summary>
@@ -24,6 +28,7 @@ internal static class Variables
         ["ConnectionStrings__Core"] = At("mybank_core"),
         ["ConnectionStrings__Channels"] = At("mybank_channels"),
         ["ConnectionStrings__Payments"] = At("mybank_payments"),
+        ["Bank__TimeZone"] = TimeZone,
     };
 
     /// <summary>The same with the backend Fineract at an address.</summary>

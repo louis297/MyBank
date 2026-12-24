@@ -25,6 +25,7 @@ public sealed class BankWorkerTests
             ["ConnectionStrings__Core"] = Nowhere("mybank_core"),
             ["ConnectionStrings__Channels"] = Nowhere("mybank_channels"),
             ["ConnectionStrings__Payments"] = Nowhere("mybank_payments"),
+            ["Bank__TimeZone"] = Variables.TimeZone,
             [variable] = text,
         };
         await using var process = HostProcess.Start("bank-worker", HostProcess.FreeLoopbackPort(), variables);
@@ -44,6 +45,7 @@ public sealed class BankWorkerTests
             ["ConnectionStrings__Core"] = database.Core,
             ["ConnectionStrings__Channels"] = database.Channels,
             ["ConnectionStrings__Payments"] = database.Payments,
+            ["Bank__TimeZone"] = Variables.TimeZone,
         };
         await using var process = HostProcess.Start("bank-worker", HostProcess.FreeLoopbackPort(), variables);
         Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
@@ -52,8 +54,8 @@ public sealed class BankWorkerTests
 
         Assert.That(health.StatusCode, Is.EqualTo(HttpStatusCode.OK), process.Output);
         using var body = JsonDocument.Parse(await health.Content.ReadAsStringAsync());
-        var fourth = body.RootElement.GetProperty("checks")[3];
-        Assert.That((fourth.GetProperty("name").GetString(), fourth.GetProperty("status").GetString()), Is.EqualTo(("channels:feeds", "healthy")));
+        var fifth = body.RootElement.GetProperty("checks")[4];
+        Assert.That((fifth.GetProperty("name").GetString(), fifth.GetProperty("status").GetString()), Is.EqualTo(("channels:feeds", "healthy")));
         var warnings = process.Output.Split('\n').Where(line => line.Contains("warn:", StringComparison.Ordinal)).ToList();
         Assert.That(warnings, Has.Exactly(1).Contains("no backend"), process.Output);
         Assert.That(warnings, Has.Exactly(1).Contains("completed"), "the one entry says that no payment instruction is completed");

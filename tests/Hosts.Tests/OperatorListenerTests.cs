@@ -186,6 +186,7 @@ public sealed class OperatorListenerTests
             ["ConnectionStrings__Core"] = database.Core,
             ["ConnectionStrings__Channels"] = database.Channels,
             ["ConnectionStrings__Payments"] = database.Payments,
+            ["Bank__TimeZone"] = Support.Variables.TimeZone,
             ["Operator__Credentials__ana"] = OperatorSecret,
         };
         if (operatorPort is not null)
@@ -211,6 +212,7 @@ public sealed class OperatorListenerTests
         ["ConnectionStrings__Core"] = Nowhere("mybank_core"),
         ["ConnectionStrings__Channels"] = Nowhere("mybank_channels"),
         ["ConnectionStrings__Payments"] = Nowhere("mybank_payments"),
+        ["Bank__TimeZone"] = Support.Variables.TimeZone,
         ["Operator__Credentials__ana"] = OperatorSecret,
         ["Operator__Url"] = $"http://127.0.0.1:{operatorPort}",
     };
