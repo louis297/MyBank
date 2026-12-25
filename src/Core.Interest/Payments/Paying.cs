@@ -1,8 +1,11 @@
 using System.Diagnostics.Metrics;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Accounts.Reads;
+using MyBank.Core.Interest.Domain;
 using MyBank.Core.Interest.Store;
+using MyBank.Core.Ledger;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Products.Reads;
 using MyBank.Platform;
@@ -37,23 +40,129 @@ public abstract record PayOutcome
 /// interest rows are written. Only the pay step of EOD calls it, before the accruals of the date are made.
 /// </summary>
 /// <remarks>It can be run again for the date any number of times: an account that was paid is found paid.</remarks>
-public sealed class Paying(
-    ModuleTransactions transactions,
-    ModuleContexts<InterestDbContext> contexts,
-    RatesReading rates,
-    AccountsWithProductsReading accounts,
-    BankPostings postings,
-    TimeProvider time,
-    IMeterFactory meters,
-    ILogger<Paying> logger)
+public sealed class Paying
 {
+    private static readonly AskedBy Eod = AskedBy.Of("eod");
+
+    private readonly ModuleContexts<InterestDbContext> _contexts;
+    private readonly EarningPages _pages;
+    private readonly BankPostings _postings;
+    private readonly TimeProvider _time;
+    private readonly Counter<long> _payments;
+    private readonly ILogger<Paying> _logger;
+
+    public Paying(
+        ModuleTransactions transactions,
+        ModuleContexts<InterestDbContext> contexts,
+        RatesReading rates,
+        AccountsWithProductsReading accounts,
+        BankPostings postings,
+        TimeProvider time,
+        IMeterFactory meters,
+        ILogger<Paying> logger)
+    {
+        ArgumentNullException.ThrowIfNull(meters);
+        (_contexts, _pages, _postings, _time, _logger) = (contexts, new EarningPages(transactions, rates, accounts), postings, time, logger);
+        _payments = meters.Create(LedgerMeter.Name).CreateCounter<long>(InterestMeter.Payments, description: "Interest payments that were made.");
+    }
+
     /// <summary>How many accounts a page has at most.</summary>
-    public int AccountsInAPage { get; init; } = 500;
+    public int AccountsInAPage { get; init; } = EarningPages.UsualSize;
 
     /// <summary>Makes the interest payments of the business date, which is closing.</summary>
     /// <param name="date">The business date.</param>
     /// <param name="stopAsked">Is cancelled when the host is asked to stop: no further page is begun.</param>
     /// <param name="cancellationToken">Cuts off the page that is under way.</param>
-    public Task<PayOutcome> Pay(BusinessDate date, CancellationToken stopAsked, CancellationToken cancellationToken) =>
-        throw new NotImplementedException($"{transactions} {contexts} {rates} {accounts} {postings} {time} {meters} {logger}");
+    public async Task<PayOutcome> Pay(BusinessDate date, CancellationToken stopAsked, CancellationToken cancellationToken)
+    {
+        if (!InterestDue.On(date))
+        {
+            return new PayOutcome.Paid(0);
+        }
+
+        var pages = await _pages.GoThrough(date, AccountsInAPage, (transaction, earning, token) => Write(transaction, date, earning, token), PageDone, stopAsked, cancellationToken);
+        return pages switch
+        {
+            PagesOutcome.Done => await Paid(date, cancellationToken),
+            PagesOutcome.NotClosing not => new PayOutcome.NotClosing(not.Reason),
+            PagesOutcome.Stopped => new PayOutcome.Stopped(),
+            _ => new PayOutcome.TryAgainLater(),
+        };
+
+        void PageDone(int written)
+        {
+            _payments.Add(written, new KeyValuePair<string, object?>(InterestMeter.Occasion, InterestMeter.Cycle));
+            _logger.LogDebug("A page of the interest payments of the business date {BusinessDate} is done: {Count} were made.", date, written);
+        }
+    }
+
+    private async Task<PayOutcome> Paid(BusinessDate date, CancellationToken cancellationToken)
+    {
+        await using var context = _contexts.Create();
+        var count = await context.InterestPayments.LongCountAsync(row => row.BusinessDate == date && !row.OffCycle, cancellationToken);
+        _logger.LogInformation("The interest that was due on the business date {BusinessDate} is paid: it has {Count} interest payments.", date, count);
+        return new PayOutcome.Paid(count);
+    }
+
+    /// <summary>The work of a page: one bank posting for each of its accounts that has something to be paid, with its interest payment and its interest row.</summary>
+    private async Task<int> Write(ModuleTransaction transaction, BusinessDate date, IReadOnlyList<EarningAccount> earning, CancellationToken cancellationToken)
+    {
+        await using var context = transaction.InterestContext();
+        var toPay = await ToPay(context, date, earning, cancellationToken);
+        if (toPay.Count == 0)
+        {
+            return 0;
+        }
+
+        var asked = toPay.ConvertAll(its => PaymentWriting.PostingOf(date, its.Account.Id, its.Money, its.Account.GlAccounts));
+        if (await _postings.Post(transaction, asked, closing: date, Eod, cancellationToken) is not BankPostingsOutcome.Answered { Answers: var answers })
+        {
+            throw new InvalidOperationException($"The interest payments of the business date {date} were not booked, while it was closing.");
+        }
+
+        var written = 0;
+        foreach (var ((_, row, money), answer) in toPay.Zip(answers))
+        {
+            switch (answer)
+            {
+                case BankPostingAnswer.Posted posted:
+                    context.Pay(row, money, posted, offCycle: false, Eod, _time.GetUtcNow());
+                    written++;
+                    break;
+                case BankPostingAnswer.AlreadyPosted:
+                    // Another run has paid the account since its interest row was read here.
+                    break;
+                default:
+                    throw new InvalidOperationException($"An interest payment of the business date {date} could not be booked: {answer}.");
+            }
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+        return written;
+    }
+
+    /// <summary>
+    /// The accounts of the page that are to be paid, each with its interest row and the money. Left out are those with nothing to pay, those that were paid on
+    /// the date, and those that have their accrual of the date: their payment step is over.
+    /// </summary>
+    private static async Task<List<(EarningAccount Account, AccruedInterestRecord Row, Money Money)>> ToPay(
+        InterestDbContext context, BusinessDate date, IReadOnlyList<EarningAccount> earning, CancellationToken cancellationToken)
+    {
+        var ids = earning.Select(its => its.Id.Value).ToList();
+        var rows = await context.AccruedInterest
+            .Where(row => ids.Contains(row.AccountId)
+                && !context.InterestPayments.Any(payment => payment.AccountId == row.AccountId && payment.BusinessDate == date)
+                && !context.Accruals.Any(accrual => accrual.AccountId == row.AccountId && accrual.BusinessDate == date))
+            .ToDictionaryAsync(row => row.AccountId, cancellationToken);
+        var toPay = new List<(EarningAccount, AccruedInterestRecord, Money)>();
+        foreach (var account in earning)
+        {
+            if (rows.GetValueOrDefault(account.Id.Value) is { } row && AccruedMoney.ToPay(row.Amount) is { } money)
+            {
+                toPay.Add((account, row, money));
+            }
+        }
+
+        return toPay;
+    }
 }
