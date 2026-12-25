@@ -19,6 +19,8 @@ internal static class RouteValues
     public const string CurrencyField = "currency";
     public const string GlAccountNumberField = "glAccountNumber";
     public const string PaysInterestField = "paysInterest";
+    public const string InterestExpenseGlAccountNumberField = "interestExpenseGlAccountNumber";
+    public const string InterestPayableGlAccountNumberField = "interestPayableGlAccountNumber";
     public const string DayCountField = "dayCount";
     public const string TiersField = "tiers";
     public const string HoldsFromDateField = "holdsFromDate";
@@ -44,7 +46,7 @@ internal static class RouteValues
 
     public static OperatorAnswer.Invalid NoCurrency() => new($"{Field(CurrencyField)} is no currency that the bank has.");
 
-    public static OperatorAnswer.Invalid NoGlAccountNumber() => new($"{Field(GlAccountNumberField)} is no GL account number: it is 1 to 20 capital letters, digits and hyphens.");
+    public static OperatorAnswer.Invalid NoGlAccountNumber(string field = GlAccountNumberField) => new($"{Field(field)} is no GL account number: it is 1 to 20 capital letters, digits and hyphens.");
 
     public static OperatorAnswer.Invalid NoDayCount() => new($"{Field(DayCountField)} is no word of a day count: it is 1 to 20 small letters and digits.");
 

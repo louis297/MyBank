@@ -25,6 +25,8 @@ internal sealed record ProductBody(
     string Currency,
     string GlAccountNumber,
     bool PaysInterest,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InterestExpenseGlAccountNumber,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InterestPayableGlAccountNumber,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DayCount,
     string OpenedDate,
     string OpenedBy,
@@ -39,6 +41,8 @@ internal sealed record ProductBody(
         product.Currency.Code,
         product.GlAccount.Value,
         product.PaysInterest,
+        product.InterestGlAccounts?.Expense.Value,
+        product.InterestGlAccounts?.Payable.Value,
         product.DayCount?.Value,
         product.OpenedOn.ToString(),
         product.OpenedBy,
@@ -78,6 +82,8 @@ internal sealed record OpenOtherwiseBody(
     string Currency,
     string GlAccountNumber,
     bool PaysInterest,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InterestExpenseGlAccountNumber,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InterestPayableGlAccountNumber,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DayCount,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TierBody>? Tiers)
 {
@@ -87,6 +93,8 @@ internal sealed record OpenOtherwiseBody(
         content.Currency.Code,
         content.GlAccount.Value,
         content.PaysInterest,
+        content.InterestGlAccounts?.Expense.Value,
+        content.InterestGlAccounts?.Payable.Value,
         content.DayCount?.Value,
         content.Tiers is { } tiers ? TierBody.Of(tiers) : null);
 }
@@ -98,6 +106,8 @@ internal sealed record RatesBody(
     string BusinessDate,
     string Currency,
     bool PaysInterest,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InterestExpenseGlAccountNumber,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InterestPayableGlAccountNumber,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DayCount,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Days,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DaysInYear,
@@ -111,6 +121,8 @@ internal sealed record RatesBody(
         date.ToString(),
         rates.Currency.Code,
         rates.PaysInterest,
+        rates.Interest?.GlAccounts?.Expense.Value,
+        rates.Interest?.GlAccounts?.Payable.Value,
         rates.Interest?.DayCount.Value,
         rates.Interest?.YearPart.Days,
         rates.Interest?.YearPart.DaysInYear,

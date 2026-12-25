@@ -6,6 +6,7 @@ using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Products.Domain;
 using MyBank.Core.Products.Store;
 using MyBank.Platform;
+using MyBank.Primitives;
 
 namespace MyBank.Core.Products.Openings;
 
@@ -33,7 +34,7 @@ public abstract record OpenProductOutcome
 }
 
 /// <summary>
-/// The use case that opens a product (PE1 R7), with its first rate set when it pays interest. It is harmless to repeat by what it asks for:
+/// The use case that opens a product (PE1 R7, PE2 R8), with its first rate set when it pays interest. It is harmless to repeat by what it asks for:
 /// that the bank has this product. A product never changes and is never removed, so one that was opened wrongly stays, and the right one gets
 /// another code.
 /// </summary>
@@ -97,6 +98,9 @@ public sealed class ProductOpening(
             GlAccountNumber = content.GlAccount.Value,
             PaysInterest = content.PaysInterest,
             DayCount = content.DayCount?.Value,
+            InterestExpenseGlAccountNumber = content.InterestGlAccounts?.Expense.Value,
+            InterestPayableGlAccountNumber = content.InterestGlAccounts?.Payable.Value,
+            InterestHasSubledger = content.InterestGlAccounts is null ? null : false,
             OpenedOn = businessDate,
             OpenedBy = askedBy.Name,
             OpenedAt = now,
@@ -129,6 +133,28 @@ public sealed class ProductOpening(
             return new ProductRefusal.NoSubledger();
         }
 
-        return glAccount.Currency == content.Currency ? null : new ProductRefusal.WrongCurrency(glAccount.Currency);
+        if (glAccount.Currency != content.Currency)
+        {
+            return new ProductRefusal.WrongCurrency(glAccount.Currency);
+        }
+
+        return content.InterestGlAccounts is { } interest
+            ? await Refusal(interest.Expense, GlAccountType.Expense, content.Currency, cancellationToken)
+                ?? await Refusal(interest.Payable, GlAccountType.Liability, content.Currency, cancellationToken)
+            : null;
+    }
+
+    /// <summary>Why the interest of a product in the currency cannot be booked to the GL account as one of this type, or null when it can (PE2 R8).</summary>
+    private async Task<ProductRefusal?> Refusal(GlAccountNumber number, GlAccountType type, Currency currency, CancellationToken cancellationToken)
+    {
+        InterestGlAccountFault? fault = await chart.Read(number, cancellationToken) switch
+        {
+            null => InterestGlAccountFault.Unknown,
+            { Content: var its } when its.Currency != currency => InterestGlAccountFault.WrongCurrency,
+            { Content.HasSubledger: true } => InterestGlAccountFault.HasSubledger,
+            { Content: var its } when its.Type != type => InterestGlAccountFault.WrongType,
+            _ => null,
+        };
+        return fault is { } found ? new ProductRefusal.InterestGlAccount(number, found) : null;
     }
 }

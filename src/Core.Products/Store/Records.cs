@@ -24,6 +24,15 @@ public sealed class ProductRecord
     /// <summary>The word of the day count. There exactly when the product pays interest.</summary>
     public string? DayCount { get; set; }
 
+    /// <summary>The GL account of its interest expense (PE2 R8). It and the next two are there together, and only when the product pays interest.</summary>
+    public string? InterestExpenseGlAccountNumber { get; set; }
+
+    /// <summary>The GL account of its interest payable.</summary>
+    public string? InterestPayableGlAccountNumber { get; set; }
+
+    /// <summary>Always false when it is there. It is there for the two foreign keys: no account stands under a GL account of interest.</summary>
+    public bool? InterestHasSubledger { get; set; }
+
     /// <summary>The business date on which it was opened.</summary>
     public required BusinessDate OpenedOn { get; set; }
 

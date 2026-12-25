@@ -11,13 +11,18 @@ internal static class ProductRows
     /// <param name="row">Its row.</param>
     /// <param name="firstTiers">The rows of the tiers of its first rate set: none for a product that pays none.</param>
     public static ProductContent Content(this ProductRecord row, IReadOnlyCollection<RateTierRecord> firstTiers) =>
-        ProductContent.Of(
+        ProductContent.OfTheBank(
             ProductName.Of(row.Name),
             row.Currency,
             GlAccountNumber.Of(row.GlAccountNumber),
             row.PaysInterest,
             row.DayCount is null ? null : DayCountWord.Of(row.DayCount),
-            firstTiers.Count == 0 ? null : firstTiers.Tiers());
+            firstTiers.Count == 0 ? null : firstTiers.Tiers(),
+            row.InterestGlAccounts());
+
+    /// <summary>The GL accounts of the interest of the product, or null when it names none: it pays no interest, or was opened before there was any (PE2 R8).</summary>
+    public static InterestGlAccounts? InterestGlAccounts(this ProductRecord row) =>
+        row is { InterestExpenseGlAccountNumber: { } expense, InterestPayableGlAccountNumber: { } payable } ? new(GlAccountNumber.Of(expense), GlAccountNumber.Of(payable)) : null;
 
     /// <summary>The rows of the tiers of one rate set, as its tiers.</summary>
     public static Tiers Tiers(this IEnumerable<RateTierRecord> rows) =>

@@ -11,7 +11,7 @@ using MyBank.Primitives;
 namespace MyBank.Core.Products;
 
 /// <summary>
-/// The operator routes of products and their rates (PE1 R21, ADR 0007 point 43): one public table, which bank-api hands to the operator frame
+/// The operator routes of products and their rates (PE1 R21, PE2 R33, ADR 0007 point 43): one public table, which bank-api hands to the operator frame
 /// beside those of the ledger and the accounts. Core.Products maps none of them itself. The opening of a product is harmless to repeat by what
 /// it asks for, and a change of rates by its request id.
 /// </summary>
@@ -29,6 +29,8 @@ public static class OperatorRoutes
                 new(RouteValues.CurrencyField, required: true, OperatorFieldType.String),
                 new(RouteValues.GlAccountNumberField, required: true, OperatorFieldType.String),
                 new(RouteValues.PaysInterestField, required: true, OperatorFieldType.TrueOrFalse),
+                new(RouteValues.InterestExpenseGlAccountNumberField, required: false, OperatorFieldType.String),
+                new(RouteValues.InterestPayableGlAccountNumberField, required: false, OperatorFieldType.String),
                 new(RouteValues.DayCountField, required: false, OperatorFieldType.String),
                 new(RouteValues.TiersField, required: false, OperatorFieldType.List),
             ],
@@ -164,7 +166,7 @@ public static class OperatorRoutes
         }
 
         var paysInterest = request.Fields[RouteValues.PaysInterestField].GetBoolean();
-        foreach (var field in new[] { RouteValues.DayCountField, RouteValues.TiersField })
+        foreach (var field in new[] { RouteValues.InterestExpenseGlAccountNumberField, RouteValues.InterestPayableGlAccountNumberField, RouteValues.DayCountField, RouteValues.TiersField })
         {
             if (request.Fields.ContainsKey(field) != paysInterest)
             {
@@ -178,6 +180,16 @@ public static class OperatorRoutes
             return null;
         }
 
+        if (!GlAccountNumber.TryOf(RouteValues.TextOf(request, RouteValues.InterestExpenseGlAccountNumberField), out var interestExpense))
+        {
+            return RouteValues.NoGlAccountNumber(RouteValues.InterestExpenseGlAccountNumberField);
+        }
+
+        if (!GlAccountNumber.TryOf(RouteValues.TextOf(request, RouteValues.InterestPayableGlAccountNumberField), out var interestPayable))
+        {
+            return RouteValues.NoGlAccountNumber(RouteValues.InterestPayableGlAccountNumberField);
+        }
+
         if (!DayCountWord.TryOf(RouteValues.TextOf(request, RouteValues.DayCountField), out var dayCount))
         {
             return RouteValues.NoDayCount();
@@ -188,7 +200,7 @@ public static class OperatorRoutes
             return problem;
         }
 
-        return ProductContent.TryOf(name, currency, glAccount, paysInterest: true, dayCount, tiers, interestGlAccounts: null, out content)
+        return ProductContent.TryOf(name, currency, glAccount, paysInterest: true, dayCount, tiers, new(interestExpense, interestPayable), out content)
             ? null
             : new($"{RouteValues.Field(RouteValues.TiersField)} is in {tiers!.Currency.Code}: the tiers of a product are in its currency.");
     }
@@ -205,6 +217,7 @@ public static class OperatorRoutes
     private static OperatorAnswer.Result Refused(ProductRefusal reason) => new(reason switch
     {
         ProductRefusal.WrongCurrency its => new { outcome = "refused", reason = its.Word, currency = its.Currency.Code },
+        ProductRefusal.InterestGlAccount its => new { outcome = "refused", reason = its.Word, glAccountNumber = its.GlAccount.Value, found = its.Found.Word() },
         ProductRefusal.NotAfterBusinessDate its => new { outcome = "refused", reason = its.Word, businessDate = its.BusinessDate.ToString() },
         _ => (object)new { outcome = "refused", reason = reason.Word },
     });

@@ -82,7 +82,7 @@ public sealed class ProductReading(ModuleContexts<ProductsDbContext> contexts)
         GlAccountNumber.Of(row.GlAccountNumber),
         row.PaysInterest,
         row.DayCount is null ? null : DayCountWord.Of(row.DayCount),
-        null,
+        row.InterestGlAccounts(),
         row.OpenedOn,
         row.OpenedBy,
         row.OpenedAt);

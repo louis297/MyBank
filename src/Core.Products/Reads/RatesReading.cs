@@ -91,6 +91,6 @@ public sealed class RatesReading(ModuleContexts<ProductsDbContext> contexts, Day
         var dayCount = dayCounts.Find(word) ?? throw new InvalidOperationException($"The core knows no day count {word}, by which the product {product.ProductCode} pays interest.");
         var starts = rateSets.Select(row => new RateSetStart(RateSetNumber.Of(row.RateSetNumber), row.HoldsFrom)).ToList();
         var holding = RateSetCalendar.HoldingOn(starts, date) ?? throw new InvalidOperationException($"No rate set of the product {product.ProductCode} holds on {date}.");
-        return new InterestOnDate(word, dayCount.On(date), holding, starts.Single(start => start.Number == holding).HoldsFrom, tiersOf(holding), null);
+        return new InterestOnDate(word, dayCount.On(date), holding, starts.Single(start => start.Number == holding).HoldsFrom, tiersOf(holding), product.InterestGlAccounts());
     }
 }
