@@ -91,6 +91,7 @@ public abstract class InterestFixture
             Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
             Assert.That(await ProductBooks.Problems(database), Is.Empty);
             Assert.That(await EodRuns.Problems(database), Is.Empty);
+            Assert.That(await InterestBooks.Problems(database), Is.Empty);
         }
     }
 

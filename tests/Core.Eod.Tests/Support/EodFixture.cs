@@ -47,6 +47,7 @@ public abstract class EodFixture : PostingFixture
         if (HasADatabase && !WroteWrongRows)
         {
             Assert.That(await EodRuns.Problems(Database), Is.EqualTo(WrongWithTheRuns));
+            Assert.That(await InterestBooks.Problems(Database), Is.Empty);
         }
     }
 

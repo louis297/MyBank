@@ -65,6 +65,7 @@ public sealed class RunsOfEodTests
         Assert.That(await Read(again, $"{Runs}/2027-03-06"), Is.EqualTo("""{"outcome":"found","businessDate":"2027-03-06","run":"notBegun","steps":[]}"""));
         Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
         Assert.That(await EodRuns.Problems(database), Is.Empty);
+        Assert.That(await InterestBooks.Problems(database), Is.Empty);
         Assert.That(await LedgerBooks.Problems(database), Is.Empty);
         Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
     }

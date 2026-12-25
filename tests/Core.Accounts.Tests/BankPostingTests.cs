@@ -13,6 +13,8 @@ namespace MyBank.Core.Accounts.Tests;
 /// <summary>PE2 R11: the bank's own postings to accounts, in the transaction of their caller.</summary>
 public sealed class BankPostingTests : RestraintFixture
 {
+    public BankPostingTests() => PostsInterestAlone = true;
+
     private static readonly AskedBy Eod = AskedBy.Of("eod");
 
     /// <summary>An account id that no account has, on the shared test database either.</summary>
@@ -34,9 +36,9 @@ public sealed class BankPostingTests : RestraintFixture
 
         Assert.That(answer, Is.InstanceOf<BankPostingAnswer.Posted>());
         var posted = (BankPostingAnswer.Posted)answer;
-        Assert.That(posted.BookingDate, Is.EqualTo(Today));
+        Assert.That(posted.BookingDate, Is.EqualTo(First));
         var posting = (await Postings.Read(posted.PostingId, CancellationToken.None))!;
-        Assert.That((posting.Kind, posting.BookingDate, posting.ValueDate, posting.AskedBy, posting.Narrative), Is.EqualTo((PostingKind.Interest, Today, Today, "eod", (Narrative?)null)));
+        Assert.That((posting.Kind, posting.BookingDate, posting.ValueDate, posting.AskedBy, posting.Narrative), Is.EqualTo((PostingKind.Interest, First, First, "eod", (Narrative?)null)));
         Assert.That(posting.Lines, Is.EqualTo(new[]
         {
             PostingLine.Of(Payable, Side.Debit, NzdOf(5.29m)),
@@ -61,7 +63,7 @@ public sealed class BankPostingTests : RestraintFixture
     [Test]
     public async Task It_is_booked_on_the_date_whose_close_it_is_for_and_only_while_that_date_is_closing()
     {
-        await Start(ofItsOwn: true);
+        await Start();
         var account = await AccountWith(NzdOf(100m));
         var id = await IdOf(account);
 
@@ -98,7 +100,7 @@ public sealed class BankPostingTests : RestraintFixture
     [Test]
     public async Task What_the_bank_cannot_post_is_refused_and_what_comes_after_it_is_still_posted()
     {
-        await Start();
+        await Start(Usd);
         var payableInUsd = await Database.OpenGlAccount(GlAccountType.Liability, Usd, clock: Clock);
         var (closed, _) = await ClosedAccount(await Cash());
         var (account, last) = (await AccountWith(NzdOf(10m)), await AccountWith(NzdOf(10m)));
@@ -141,7 +143,7 @@ public sealed class BankPostingTests : RestraintFixture
         var its = Interest(id, 5.29m);
         var posted = (BankPostingAnswer.Posted)await Only(its);
 
-        Assert.That(await Only(its), Is.EqualTo(new BankPostingAnswer.AlreadyPosted(posted.PostingId, Today)));
+        Assert.That(await Only(its), Is.EqualTo(new BankPostingAnswer.AlreadyPosted(posted.PostingId, First)));
 
         BankPostingAnswer used = new BankPostingAnswer.RefusedByTheLedger(new RefusalReason.ReferenceUsed(posted.PostingId));
         Assert.That(await Only(BankPosting.Of(its.Reference, its.Kind, id, Side.Credit, NzdOf(5.30m), Payable)), Is.EqualTo(used), "another amount");
@@ -152,7 +154,7 @@ public sealed class BankPostingTests : RestraintFixture
         // The answer comes from the posting, also once the account takes nothing any more.
         await Posted(Debit(account, NzdOf(105.29m), await Cash()));
         await Changed(AccountState.Open, AccountState.Closed, ChangeState(account, AccountState.Closed));
-        Assert.That(await Only(its), Is.EqualTo(new BankPostingAnswer.AlreadyPosted(posted.PostingId, Today)));
+        Assert.That(await Only(its), Is.EqualTo(new BankPostingAnswer.AlreadyPosted(posted.PostingId, First)));
     }
 
     [Test]
@@ -220,10 +222,10 @@ public sealed class BankPostingTests : RestraintFixture
 
     private BankPostings BankPostings => new(Taking, new PostingEngine(Taking, Clock), Postings);
 
-    /// <summary>Takes the shared test database, or for a test that closes a date one of its own.</summary>
-    private async Task Start(bool ofItsOwn = false)
+    /// <summary>Makes a database of the test's own: postings of interest that no interest payment stands beside are not for one that tests share.</summary>
+    private async Task Start(params Currency[] others)
     {
-        await (ofItsOwn ? InFastForward() : OnTheSharedDatabase());
+        await InFastForward(others);
         _payable = await Database.OpenGlAccount(GlAccountType.Liability, Nzd, clock: Clock);
     }
 

@@ -72,6 +72,7 @@ public abstract class ProductsFixture
             await using var database = _database;
             Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
             Assert.That(await EodRuns.Problems(database), Is.Empty);
+            Assert.That(await InterestBooks.Problems(database), Is.Empty);
             Assert.That(await LedgerBooks.Problems(database), Is.Empty);
             Assert.That(await ProductBooks.Problems(database), Is.Empty);
         }

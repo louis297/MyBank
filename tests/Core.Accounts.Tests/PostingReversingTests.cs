@@ -44,7 +44,7 @@ public sealed class PostingReversingTests : AccountPostingFixture
     [TestCase(PostingKind.Accrual)]
     public async Task A_posting_of_the_banks_own_is_not_reversed(PostingKind kind)
     {
-        await OnTheSharedDatabase();
+        await InFastForward();
         var account = await AccountWith(NzdOf(100m));
         var its = await OfTheBanksOwn(kind, account);
 

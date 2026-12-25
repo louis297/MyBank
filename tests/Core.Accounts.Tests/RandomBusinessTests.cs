@@ -27,6 +27,7 @@ public sealed class RandomBusinessTests : RandomBusinessFixture
         Assert.That(await SubledgerBooks.Problems(Database), Is.Empty, its.At);
         Assert.That(await BusinessDateHistory.Problems(Database), Is.Empty, its.At);
         Assert.That(await EodRuns.Problems(Database), Is.Empty, its.At);
+        Assert.That(await InterestBooks.Problems(Database), Is.Empty, its.At);
         await TheTwoProofsHold(its);
         TheBusinessHeldEnough(its);
     }

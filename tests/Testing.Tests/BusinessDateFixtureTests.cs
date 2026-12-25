@@ -66,6 +66,7 @@ public sealed class BusinessDateFixtureTests
             Is.EqualTo("EOD-PROOF-2027-03-01 2027-03-01 eod, EOD-PROOF-2027-03-02 2027-03-02 eod, EOD-PROOF-2027-03-03 2027-03-03 eod"));
         Assert.That(await BusinessDateHistory.Problems(fresh), Is.Empty);
         Assert.That(await EodRuns.Problems(fresh), Is.Empty);
+        Assert.That(await InterestBooks.Problems(fresh), Is.Empty);
     }
 
     [Test]

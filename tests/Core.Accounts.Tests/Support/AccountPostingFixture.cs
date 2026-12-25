@@ -113,6 +113,7 @@ public abstract class AccountPostingFixture : AccountsFixture
     /// <summary>Makes a posting of the bank's own of the test's own (PE2 R14): an interest payment of 1.00 into an account, or an accrual of 1.00, which names none.</summary>
     protected async Task<Posting> OfTheBanksOwn(PostingKind kind, AccountNumber account)
     {
+        PostsInterestAlone = true;
         var (payable, engine) = (await Database.OpenGlAccount(GlAccountType.Liability, Nzd, clock: Clock), new PostingEngine(Taking, Clock));
         if (kind == PostingKind.Interest)
         {
