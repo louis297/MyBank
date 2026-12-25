@@ -2,6 +2,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using MyBank.Channels.Tests.Support;
+using MyBank.Core.Eod.Runs;
+using MyBank.Core.Eod.Steps;
+using MyBank.Core.Eod.Store;
 using MyBank.Core.Eod.Tests.Support;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
@@ -143,6 +146,10 @@ public sealed class EodWorkerTests : EodFixture
             .AddSingleton(_ => LedgerStore.Contexts(Database.Core))
             .AddSingleton(_ => Transactions(TimeSpan.FromSeconds(30)))
             .AddSingleton<BusinessDateReading>()
+            .AddSingleton(_ => EodStore.Contexts(Database.Core))
+            .AddSingleton(new EodSteps([]))
+            .AddSingleton<RunRecord>()
+            .AddSingleton<EodRunning>()
             .AddSingleton<CloseRequestsForEod>()
             .AddSingleton<BusinessDateClosing>()
             .AddSingleton(EodSettings.Default)

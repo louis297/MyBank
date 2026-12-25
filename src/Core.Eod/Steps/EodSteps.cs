@@ -8,6 +8,10 @@ public sealed class EodSteps
     public EodSteps(IEnumerable<IEodStep> steps)
     {
         List = [.. steps];
+        if (List.GroupBy(step => step.Name).FirstOrDefault(group => group.Count() > 1) is { Key: var name })
+        {
+            throw new ArgumentException($"Two steps of EOD have the name {name}.", nameof(steps));
+        }
     }
 
     public IReadOnlyList<IEodStep> List { get; }

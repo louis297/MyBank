@@ -11,7 +11,11 @@ public readonly record struct StepCount
     public long Value { get; }
 
     /// <summary>The count. Throws when the number is below zero.</summary>
-    public static StepCount Of(long value) => throw new NotImplementedException();
+    public static StepCount Of(long value)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(value);
+        return new StepCount(value);
+    }
 
     public override string ToString() => Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }

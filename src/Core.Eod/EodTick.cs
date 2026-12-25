@@ -1,5 +1,6 @@
 using System.Diagnostics.Metrics;
 using Microsoft.Extensions.Logging;
+using MyBank.Core.Eod.Runs;
 using MyBank.Core.Ledger;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
@@ -11,7 +12,7 @@ namespace MyBank.Core.Eod;
 /// <summary>
 /// One tick of EOD (CL1 R20). It closes the business date when that is closing already, when it is due, or, in fast-forward, when an
 /// operator asked; then it looks again, until there is nothing to close. So after an outage one tick closes each date that was
-/// missed, in order, each by a close of its own: catch-up is this loop. It also brings the close requests to their outcome (R21).
+/// missed, in order, each by a run of its own (PE3 R13): catch-up is this loop. It also brings the close requests to their outcome (R21).
 /// </summary>
 public sealed class EodTick
 {
@@ -29,7 +30,7 @@ public sealed class EodTick
 
     private readonly BusinessDateReading _reading;
     private readonly CloseRequestsForEod _requests;
-    private readonly BusinessDateClosing _closing;
+    private readonly EodRunning _running;
     private readonly ILogger<EodTick> _logger;
     private readonly Counter<long> _closed;
     private readonly Gauge<int> _businessDate;
@@ -37,12 +38,12 @@ public sealed class EodTick
     private readonly Gauge<int> _daysBehind;
 
     public EodTick(
-        BusinessDateReading reading, CloseRequestsForEod requests, BusinessDateClosing closing, IMeterFactory meters, ILogger<EodTick> logger)
+        BusinessDateReading reading, CloseRequestsForEod requests, EodRunning running, IMeterFactory meters, ILogger<EodTick> logger)
     {
         ArgumentNullException.ThrowIfNull(meters);
         _reading = reading;
         _requests = requests;
-        _closing = closing;
+        _running = running;
         _logger = logger;
         var meter = meters.Create(LedgerMeter.Name);
         _closed = meter.CreateCounter<long>(ClosedCounter, description: "Business dates of the new core that EOD closed.");
@@ -69,7 +70,7 @@ public sealed class EodTick
             await _requests.EndThoseOfClosedDates(current.Date, stepToken);
 
             cancellationToken.ThrowIfCancellationRequested();
-            var closed = await IsToClose(current, stepToken) && await Close(current.Date, stepToken);
+            var closed = await IsToClose(current, stepToken) && await Close(current.Date, cancellationToken, stepToken);
             picture = await _reading.Picture(stepToken);
             if (!closed)
             {
@@ -108,10 +109,10 @@ public sealed class EodTick
         return await _reading.Read(current.Date, cancellationToken) is { CloseRequest.State: CloseRequestState.Requested };
     }
 
-    /// <summary>Closes the business date, and says whether this close did.</summary>
-    private async Task<bool> Close(BusinessDate date, CancellationToken cancellationToken)
+    /// <summary>Makes the run of the business date, and says whether it closed the date.</summary>
+    private async Task<bool> Close(BusinessDate date, CancellationToken cancellationToken, CancellationToken stepToken)
     {
-        if (await _closing.Close(date, cancellationToken) is not CloseOutcome.Closed)
+        if (await _running.Run(date, cancellationToken, stepToken) is not EodRunOutcome.Closed)
         {
             return false;
         }

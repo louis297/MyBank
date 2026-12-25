@@ -168,7 +168,7 @@ public sealed class EodTickTests : EodFixture
 
         Assert.That(await Stands(), Is.EqualTo((First, BusinessDateState.Open)));
         Assert.That((await Requests()).Single().State, Is.EqualTo(CloseRequestState.Requested));
-        Assert.That(ClosingLog.At(LogLevel.Warning).Concat<object>(EodLog.At(LogLevel.Warning)), Has.Exactly(1).Items);
+        Assert.That(RunLog.At(LogLevel.Warning).Concat<object>(EodLog.At(LogLevel.Warning)), Has.Exactly(1).Items);
 
         await Tick();
         Assert.That(await Stands(), Is.EqualTo((Second, BusinessDateState.Open)));

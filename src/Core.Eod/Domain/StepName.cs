@@ -15,7 +15,11 @@ public sealed record StepName
     public string Value { get; }
 
     /// <summary>The name, or false when the text is none.</summary>
-    public static bool TryOf(string? text, [NotNullWhen(true)] out StepName? name) => throw new NotImplementedException();
+    public static bool TryOf(string? text, [NotNullWhen(true)] out StepName? name)
+    {
+        name = text is { Length: >= 1 and <= Longest } && char.IsAsciiLetterLower(text[0]) && text.All(char.IsAsciiLetter) ? new StepName(text) : null;
+        return name is not null;
+    }
 
     /// <summary>The name. Throws when the text is none.</summary>
     public static StepName Of(string text) =>
