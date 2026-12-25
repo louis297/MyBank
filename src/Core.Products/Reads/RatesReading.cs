@@ -41,13 +41,27 @@ public abstract record ReadRatesOutcome
     public sealed record UnknownProduct : ReadRatesOutcome;
 }
 
+/// <summary>By what a product pays interest on one date of a run (PE6 R6).</summary>
+/// <param name="RateSet">The number of the rate set that holds on the date.</param>
+/// <param name="YearPart">The part of a year that the date counts as.</param>
+public sealed record RateOnADate(RateSetNumber RateSet, YearPart YearPart);
+
+/// <summary>By what a product pays interest on each date of a run (PE6 R6).</summary>
+/// <param name="Product">Its product code.</param>
+/// <param name="Dates">One entry for each date of the run on which the product was open.</param>
+/// <param name="RateSets">The tiers of each rate set that holds on one of those dates, and of no other.</param>
+public sealed record RatesOfARun(ProductCode Product, IReadOnlyDictionary<BusinessDate, RateOnADate> Dates, IReadOnlyDictionary<RateSetNumber, Tiers> RateSets);
+
 /// <summary>
-/// The reads of the rates on a calendar date (PE1 R13). They take no lock and change nothing, and are answered whatever the state of the
+/// The reads of the rates on a calendar date, and on each date of a run (PE1 R13, PE6 R6). They take no lock and change nothing, and are answered whatever the state of the
 /// business date. For a date that is not after the business date the answer never changes. A product whose day count the core does not know is a
 /// fault: the core was composed without one that an earlier build knew.
 /// </summary>
 public sealed class RatesReading(ModuleContexts<ProductsDbContext> contexts, DayCounts dayCounts)
 {
+    /// <summary>The largest number of products whose rates of a run of dates are read at once.</summary>
+    public const int MostProducts = 100;
+
     /// <summary>What one product pays on the date.</summary>
     public async Task<ReadRatesOutcome> Read(ProductCode code, BusinessDate date, CancellationToken cancellationToken)
     {
@@ -70,6 +84,17 @@ public sealed class RatesReading(ModuleContexts<ProductsDbContext> contexts, Day
         var products = await context.Products.AsNoTracking().Where(row => row.OpenedOn <= date).OrderBy(row => row.ProductCode).ToListAsync(cancellationToken);
         return await On(context, products, date, cancellationToken);
     }
+
+    /// <summary>
+    /// By what each of these products pays interest on each date of a run, in the order of the product codes. A product that pays none, one that was opened
+    /// after the run, and a code that no product has give nothing.
+    /// </summary>
+    /// <param name="products">From 1 to <see cref="MostProducts"/> product codes.</param>
+    /// <param name="first">The first date of the run.</param>
+    /// <param name="last">The last date of it, which is not before the first.</param>
+    /// <param name="cancellationToken">Ends the read.</param>
+    public Task<IReadOnlyList<RatesOfARun>> Read(IReadOnlyCollection<ProductCode> products, BusinessDate first, BusinessDate last, CancellationToken cancellationToken) =>
+        throw new NotImplementedException();
 
     /// <summary>What each of these products pays on the date. All were open on it.</summary>
     private async Task<IReadOnlyList<ProductRates>> On(ProductsDbContext context, List<ProductRecord> products, BusinessDate date, CancellationToken cancellationToken)
