@@ -17,17 +17,21 @@ public sealed record ProofRunPage(IReadOnlyList<RequestedProofRun> Runs, bool Mo
 /// The read of the proof runs, in pages (PE3 R21). It is one statement, takes no lock and changes nothing, and is answered whatever the state of
 /// the business date.
 /// </summary>
-public sealed class ProofRunsReading
+public sealed class ProofRunsReading(ModuleContexts<AccountsDbContext> contexts)
 {
     /// <summary>How many proof runs are given at most.</summary>
     private const int AtMost = 100;
 
-    private readonly ModuleContexts<AccountsDbContext> _contexts;
-
-    public ProofRunsReading(ModuleContexts<AccountsDbContext> contexts) => _contexts = contexts;
-
     /// <summary>The proof runs with a higher id than the one given.</summary>
     /// <param name="after">The proof run id to read after, or 0 to read from the first.</param>
     /// <param name="cancellationToken">Ends the read.</param>
-    public Task<ProofRunPage> Read(long after, CancellationToken cancellationToken) => throw new NotImplementedException();
+    public async Task<ProofRunPage> Read(long after, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(after);
+        await using var context = contexts.Create();
+
+        // One more than a page holds says whether there are more.
+        var rows = await context.ProofRuns.AsNoTracking().Where(row => row.ProofRunId > after).OrderBy(row => row.ProofRunId).Take(AtMost + 1).ToListAsync(cancellationToken);
+        return new ProofRunPage([.. rows.Take(AtMost).Select(row => new RequestedProofRun(RequestId.Of(row.RequestId), row.ProofRun()))], rows.Count > AtMost);
+    }
 }
