@@ -69,7 +69,7 @@ public sealed class PostingReversing(
         await using var context = transaction.AccountsContext();
 
         // Nothing of a posting ever changes, so it is read before the locks on the accounts that its lines name.
-        var posting = await postings.Read(asked.Reverses, cancellationToken);
+        var posting = await postings.Read(transaction, asked.Reverses, cancellationToken);
         var lines = posting?.Lines ?? [];
         var named = lines.Select(line => line.Account).ToList();
         var ids = named.OfType<AccountId>().Distinct().ToList();
@@ -77,7 +77,7 @@ public sealed class PostingReversing(
         var accounts = await Found(ids, balances, context, cancellationToken);
 
         // Read after the locks. A reversal that was made before its account was closed is told so again, which is the engine's to say.
-        if (await postings.Read(asked.Reference, cancellationToken) is null)
+        if (await postings.Read(transaction, asked.Reference, cancellationToken) is null)
         {
             if (took is not TakeBusinessDateOutcome.Taken)
             {
