@@ -4,7 +4,7 @@ using MyBank.Testing;
 namespace MyBank.Core.Accounts.Tests.Support;
 
 /// <summary>
-/// The clock of a use case that is to lose a lock once and no more (CL6 R13), with a table that a transaction of the test's own holds as
+/// The clock of a use case that is to lose a lock once and no more (CL2 R15, CL6 R13), with a table that a transaction of the test's own holds as
 /// the module login: others read the table, and none writes to it. A use case reads the clock once in each of its runs, after it has read
 /// what is there and before it writes. So the write of the first run waits for the table until it loses the lock, and the second run, which
 /// reads the clock before its write, finds the table let go.

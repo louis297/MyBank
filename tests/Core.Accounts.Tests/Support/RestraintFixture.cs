@@ -13,9 +13,6 @@ namespace MyBank.Core.Accounts.Tests.Support;
 /// <summary>What the tests that restrain an account share (CL5): the use cases, and what they left on the account.</summary>
 public abstract class RestraintFixture : AccountPostingFixture
 {
-    /// <summary>The lock time-out of a use case that is to give up while the test holds the lock.</summary>
-    protected static readonly TimeSpan Brief = TimeSpan.FromMilliseconds(200);
-
     protected ListLogger<HoldPlacing> PlacingLog { get; } = new();
 
     protected ListLogger<HoldReleasing> ReleasingLog { get; } = new();
