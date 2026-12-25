@@ -8,7 +8,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Reads;
 
-/// <summary>An account, as the work that goes over every account reads it (PE1 R18, PE2 R10).</summary>
+/// <summary>An account, as the work that goes over many accounts reads it (PE1 R18, PE2 R10, PE6 R7).</summary>
 /// <param name="Id">The id by which the ledger knows it.</param>
 /// <param name="Number">Its account number.</param>
 /// <param name="Product">The product that it runs under, or null for one that was opened before there were products. What the code means is for Core.Products to say.</param>
@@ -19,12 +19,12 @@ namespace MyBank.Core.Accounts.Reads;
 public sealed record AccountWithProduct(AccountId Id, AccountNumber Number, ProductCode? Product, Currency Currency, BusinessDate OpenedOn, AccountState State, Money Kept);
 
 /// <summary>
-/// The read of the accounts with their products, their states and their kept balances, in pages (PE1 R18, PE2 R10). It takes no lock and changes
-/// nothing, and is answered whatever the state of the business date.
+/// The reads of the accounts with their products, their states and their kept balances: of every account, in pages (PE1 R18, PE2 R10), and of a list (PE6 R7).
+/// They take no lock and change nothing, and are answered whatever the state of the business date.
 /// </summary>
 public sealed class AccountsWithProductsReading(ModuleContexts<AccountsDbContext> contexts)
 {
-    /// <summary>The largest size of a page.</summary>
+    /// <summary>The largest size of a page, and of a list.</summary>
     public const int LargestPage = 1_000;
 
     /// <summary>The accounts after an account id, in the ascending order of their ids. Fewer than the size means that there are no more.</summary>
@@ -48,6 +48,29 @@ public sealed class AccountsWithProductsReading(ModuleContexts<AccountsDbContext
         await using var context = transaction.AccountsContext();
         return await Read(context, after, size, cancellationToken);
     }
+
+    /// <summary>The accounts that have one of these ids, in the ascending order of the ids. An id that no account has gives nothing.</summary>
+    /// <param name="accounts">From 1 to <see cref="LargestPage"/> account ids.</param>
+    /// <param name="cancellationToken">Ends the read.</param>
+    public async Task<IReadOnlyList<AccountWithProduct>> Read(IReadOnlyCollection<AccountId> accounts, CancellationToken cancellationToken)
+    {
+        await using var context = contexts.Create();
+        return await Read(context, accounts, cancellationToken);
+    }
+
+    /// <summary>The same, read in the module transaction of the caller.</summary>
+    /// <param name="transaction">The transaction, whose own writes it sees.</param>
+    /// <param name="accounts">From 1 to <see cref="LargestPage"/> account ids.</param>
+    /// <param name="cancellationToken">Ends the read.</param>
+    public async Task<IReadOnlyList<AccountWithProduct>> Read(ModuleTransaction transaction, IReadOnlyCollection<AccountId> accounts, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        await using var context = transaction.AccountsContext();
+        return await Read(context, accounts, cancellationToken);
+    }
+
+    private static Task<IReadOnlyList<AccountWithProduct>> Read(AccountsDbContext context, IReadOnlyCollection<AccountId> accounts, CancellationToken cancellationToken) =>
+        throw new NotImplementedException();
 
     private static async Task<IReadOnlyList<AccountWithProduct>> Read(AccountsDbContext context, AccountId? after, int size, CancellationToken cancellationToken)
     {
