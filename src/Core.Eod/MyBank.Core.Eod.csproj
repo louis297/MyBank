@@ -2,6 +2,7 @@
 
   <!-- Core.Eod declares no package: EF Core reaches it through Platform (CH2 R5; PE3, "Summary"). It may reference Core.Products too, and does not need it yet (PE3 R1). -->
   <ItemGroup>
+    <ProjectReference Include="../Core.Interest/MyBank.Core.Interest.csproj" />
     <ProjectReference Include="../Core.Accounts/MyBank.Core.Accounts.csproj" />
     <ProjectReference Include="../Core.Ledger/MyBank.Core.Ledger.csproj" />
     <ProjectReference Include="../Platform/MyBank.Platform.csproj" />

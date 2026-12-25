@@ -1,0 +1,24 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using MyBank.Core.Interest.Accruals;
+using MyBank.Core.Interest.Payments;
+using MyBank.Core.Interest.Store;
+using MyBank.Core.Ledger.Store;
+
+namespace MyBank.Core.Interest;
+
+/// <summary>
+/// What a host adds of interest (PE2 R34), after Core.Accounts and before Core.Eod: the runner of module transactions and the posting engine are the ledger's,
+/// the rates are those of Core.Products, and the way by which a payment reaches an account is that of Core.Accounts. The host registers the clock.
+/// </summary>
+public static class InterestComposition
+{
+    /// <summary>
+    /// Adds the store of Core.Interest, over the module connection string of the new core, and the two operations that the steps of EOD call: paying the interest
+    /// of a business date, and accruing it. The host has checked its settings.
+    /// </summary>
+    public static IServiceCollection AddInterest(this IServiceCollection services, IConfiguration configuration) => services
+        .AddSingleton(_ => InterestStore.Contexts(configuration.GetConnectionString(LedgerStore.ConnectionStringName) ?? string.Empty))
+        .AddSingleton<Paying>()
+        .AddSingleton<Accruing>();
+}

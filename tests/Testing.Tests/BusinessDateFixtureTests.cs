@@ -60,7 +60,7 @@ public sealed class BusinessDateFixtureTests
                 fresh.Core,
                 "SELECT STRING_AGG(CONCAT(begun.BusinessDate, ' ', begun.Step, ' ', ended.Counted), ', ') WITHIN GROUP (ORDER BY begun.EodStepId) " +
                 "FROM core.EodStepBegun AS begun LEFT JOIN core.EodStepEnded AS ended ON ended.EodStepId = begun.EodStepId"),
-            Is.EqualTo("2027-03-01 proveBooks 0, 2027-03-02 proveBooks 0, 2027-03-03 proveBooks 0"));
+            Is.EqualTo(string.Join(", ", new[] { "2027-03-01", "2027-03-02", "2027-03-03" }.Select(date => $"{date} payInterest 0, {date} accrueInterest 0, {date} proveBooks 0"))));
         Assert.That(
             await Sql.Scalar(fresh.Core, "SELECT STRING_AGG(CONCAT(RequestId, ' ', RunOn, ' ', RunBy), ', ') WITHIN GROUP (ORDER BY ProofRunId) FROM core.ProofRun"),
             Is.EqualTo("EOD-PROOF-2027-03-01 2027-03-01 eod, EOD-PROOF-2027-03-02 2027-03-02 eod, EOD-PROOF-2027-03-03 2027-03-03 eod"));

@@ -119,7 +119,9 @@ public sealed class ManyDatesTests : EodFixture
         Assert.That(await Stands(), Is.EqualTo((BusinessDate.Of(2028, 3, 1), BusinessDateState.Open)));
         Assert.That(Meter.Closed, Is.EqualTo(366));
         var dates = Enumerable.Range(1, 366).Select(Day).ToList();
-        Assert.That((await Recorded()).Select(row => (row.Date, row.Step, row.Counted)), Is.EqualTo(dates.Select(date => (date, "proveBooks", (long?)0))));
+        Assert.That(
+            (await Recorded()).Select(row => (row.Date, row.Step, row.Counted)),
+            Is.EqualTo(dates.SelectMany(_ => ThreeSteps(), (date, step) => (date, step.Step, step.Counted))));
         Assert.That((await ProofRuns()).Select(proof => (proof.RunOn, proof.RunBy, proof.Books)), Is.EqualTo(dates.Select(date => (date, "eod", ProvedBooks.Agree))));
     }
 

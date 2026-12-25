@@ -90,6 +90,7 @@ public abstract class InterestFixture
             Assert.That(await LedgerBooks.Problems(database), Is.Empty);
             Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
             Assert.That(await ProductBooks.Problems(database), Is.Empty);
+            Assert.That(await EodRuns.Problems(database), Is.Empty);
         }
     }
 
@@ -219,17 +220,9 @@ public abstract class InterestFixture
     /// <summary>Starts the close of the business date: from here on it is closing.</summary>
     protected async Task StartTheClose(BusinessDate date) => Assert.That(await Closing.Start(date, CancellationToken.None), Is.InstanceOf<StartCloseOutcome.Started>());
 
-    /// <summary>Closes the business dates from the one on which the core stands to the day before this one, each with its interest.</summary>
-    protected async Task CloseUpTo(BusinessDate next)
-    {
-        for (var date = await Today(); date != next; date = date.AddDays(1))
-        {
-            await StartTheClose(date);
-            Assert.That(await Pay(date), Is.InstanceOf<PayOutcome.Paid>());
-            Assert.That(await Accrue(date), Is.InstanceOf<AccrueOutcome.Accrued>());
-            Assert.That(await Closing.Finish(date, CancellationToken.None), Is.InstanceOf<FinishCloseOutcome.Closed>());
-        }
-    }
+    /// <summary>Closes the business dates from the one on which the core stands to the day before this one, each by a run of EOD.</summary>
+    protected async Task CloseUpTo(BusinessDate next) =>
+        await Database.MoveTheBusinessDateOn(next.ToDateOnly().DayNumber - (await Today()).ToDateOnly().DayNumber, Clock);
 
     /// <summary>The business date.</summary>
     protected async Task<BusinessDate> Today() =>
