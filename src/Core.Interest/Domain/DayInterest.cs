@@ -23,4 +23,15 @@ public static class DayInterest
         var sum = tiers.PartsOf(balance).Sum(its => its.Part.Amount * its.Rate.Value);
         return UnroundedAmount.FromCalculation(sum * part.Days / (100m * part.DaysInYear), balance.Currency);
     }
+
+    /// <summary>
+    /// What the interest of one date changes by when the balance of the date is another than it was (PE6 R10): the day's interest of the one, less that of the
+    /// other. Each is rounded by itself, as an accrual is, so an accrual and every later change of its day add up to the day's interest by the last balance. It is
+    /// not the day's interest of the difference. It may be below zero.
+    /// </summary>
+    /// <param name="before">The balance as it was.</param>
+    /// <param name="after">The balance as it is.</param>
+    /// <param name="tiers">The tiers of the rate set that held on the date, in the currency of both balances.</param>
+    /// <param name="part">The part of a year that the date counts as.</param>
+    public static UnroundedAmount Change(Money before, Money after, Tiers tiers, YearPart part) => throw new NotImplementedException();
 }
