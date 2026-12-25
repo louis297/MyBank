@@ -739,7 +739,7 @@ No automated test of their own. Shown by hand, once, on a developer's machine, w
 3. On `2026-12-04` the second account is asked to close, and is refused: `accruedInterest`. `POST /operator/core/interest-write-offs` answers `writtenOff`, with 3.00. The account is debited 3.00 and closed. A close of `2026-12-04` is asked for.
 4. On `2026-12-05` the first account is credited 1,000.00 with the value date `2026-11-10`. Its interest still reads what it read. A close of `2026-12-05` is asked for. The interest adjustments of the account read one, of `2.50000000`, from `2026-11-10`, and its days read 25, each of `0.10000000`. The accrued interest reads `3.76810500`. The interest payment of `2026-12-01` reads 5.29, as before, and its posting has not changed.
 5. A close of `2027-01-01` is asked for. The interest payments of the first account read a second, of 12.44.
-6. A third account is credited with an earlier value date, debited the same amount, and asked to close on that business date: refused, `backDatedToday`. After a close it is closed.
+6. A third account is credited with an earlier value date, debited the same amount, and asked to close on that business date: refused, `backDatedToday`. After a close it is paid off the cycle what the days between earned it, if that rounds to an amount, is emptied, and is closed.
 7. The comparison of interest reads `agree`, and so does the last proof run. The log of `bank-worker` has no entry of level `Error`.
 8. What R32 asks for is measured, and the figures are written into the roadmap.
 9. `git status` shows no new file, and no file of the repository holds a secret.

@@ -141,7 +141,7 @@ The words of CL1, CL3, CL2, CL7, CL5, PE1 and PE3 hold here: the business date, 
 - **The GL accounts of interest** of a product are its **interest expense** and its **interest payable** (R8). **A product of PE1** pays interest and names neither.
 - An account **earns interest** when its product pays interest and names its GL accounts of interest, and the account is not closed.
 - **A day's interest** is the unrounded amount of R15. **An accrual** is its record, for one account and one business date (R18).
-- **The accrued interest** of an account is the sum of its accruals since its last interest payment, and **the interest row** is where it is kept (R19).
+- **The accrued interest** of an account is the sum of its accruals since its last interest payment, with its interest adjustments since [PE6](pe6-interest-after-a-back-dated-posting.md), and **the interest row** is where it is kept (R19).
 - **An interest payment** is the record of R22, with its posting. It is **on the cycle** when EOD made it, and **off the cycle** when an operator asked for it (R25). Interest is **due** on the dates of R16.
 - **A bank posting** is the bank's own posting to an account, by the way in of R11.
 - **The pay step** and **the accrual step** are the steps of R24 and R21.
@@ -794,7 +794,7 @@ Domain code, with no database:
 - **An account that had nothing to pay is looked at again.** After a stop, the second run still pays it nothing.
 - **An overtaken run pays nothing late.** The test runs the pay step for a date after the accrual step has made the accruals of that date: it makes no interest payment, also for an account whose accrued interest now rounds to an amount above zero.
 - **Two at once.** Two runs of the operation for one date, begun together: each account has one interest payment, and its balance rose once.
-- **The step list** of the hosts is `payInterest`, `accrueInterest`, `proveBooks`, and the record of a run has the three in that order by their step ids.
+- **The step list** of the hosts is `payInterest`, `accrueInterest`, `proveBooks`, and the record of a run has the three in that order by their step ids. Since [PE6](pe6-interest-after-a-back-dated-posting.md) `adjustInterest` stands before the last.
 - **Interest earns interest.** The accrual of 2026-12-01 is by the balance with the interest of that date in it.
 
 ### R25, R26 Off the cycle, and an account that closes
@@ -836,14 +836,14 @@ In `Core.Interest.Tests`, with the table of `Core.Interest` in the operator fram
 - `POST /operator/core/account-state-changes` answers what it answered from `Core.Accounts`, and `refused` with `accruedInterest` and both figures.
 - `400`: an account number outside its form; `2026-11-9` as a date; `x`, `-1` and a number of 19 digits as an interest payment id; and a body of `POST /operator/core/interest-payments` with a field `amount`.
 - With no good credential each answers `401`.
-- The test of the tables (CH2 R61) passes: each route is under `/operator/core/` and has its row in `docs/operator-routes.md`. The table of `Core.Interest` has six routes, and that of `Core.Accounts` nineteen.
+- The test of the tables (CH2 R61) passes: each route is under `/operator/core/` and has its row in `docs/operator-routes.md`. The table of `Core.Interest` has six routes (since [PE6](pe6-interest-after-a-back-dated-posting.md) ten), and that of `Core.Accounts` nineteen.
 - No route of any table of the new core has a path that names an accrual to make: read from the tables.
 
 ### R34, R35 The hosts
 
 In `Hosts.Tests`:
 
-- **End to end, in fast-forward.** With `Core__Eod__Interval` of `00:00:01`: the first business date 2026-11-01 is set, the chart and `SNZD` are made, a customer and an account are opened, and the account is credited 1,940.71. A close of 2026-12-01 is asked for. Within a few ticks the business date reads 2026-12-02. The run of 2026-12-01 has the three steps, each `ended`, with the counts 1, 1 and 0. The account's interest payments read one, of 5.82, for `5.82213000`; its accruals of 2026-11-01 and of 2026-12-01 are `0.19407100` and `0.19465300`; and the comparison of interest reads `agree`.
+- **End to end, in fast-forward.** With `Core__Eod__Interval` of `00:00:01`: the first business date 2026-11-01 is set, the chart and `SNZD` are made, a customer and an account are opened, and the account is credited 1,940.71. A close of 2026-12-01 is asked for. Within a few ticks the business date reads 2026-12-02. The run of 2026-12-01 has the three steps, each `ended`, with the counts 1, 1 and 0 (since [PE6](pe6-interest-after-a-back-dated-posting.md) four, with the counts 1, 1, 0 and 0). The account's interest payments read one, of 5.82, for `5.82213000`; its accruals of 2026-11-01 and of 2026-12-01 are `0.19407100` and `0.19465300`; and the comparison of interest reads `agree`.
 - `bank-api` serves the six routes of `Core.Interest` and the five changed ones, and at the contract's address each of the new paths answers `404` with no body.
 - `/health` of each host has the checks that it had, in their order.
 
