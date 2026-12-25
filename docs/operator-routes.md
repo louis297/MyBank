@@ -84,6 +84,7 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `GET` | `/operator/core/subledger-comparison` | Compares the subledger with the GL: for each GL account that has a subledger, the sum of the kept balances of its accounts against its balance from the posting lines. It gives the accounts whose balance row is not what their records say, 100 at most, with the number of all. | [CL6](features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R7 and R8 |
 | `POST` | `/operator/core/proof-runs` | Proves the books: it makes the trial balance and the comparison at one moment, and records whether they agree. `core:books` in `/health` says what the last proof run found. Books that differ are a result, and stop nothing. A repeat with the same request id is harmless: it answers `alreadyRecorded`, and proves nothing again. A request id that begins with `EOD-` is refused: EOD proves the books under those, at the end of the close of each business date. | [CL6](features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R10, [PE3](features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R20 |
 | `GET` | `/operator/core/proof-runs/{afterProofRunId}` | Reads the proof runs with a higher proof run id than the one of the path, 100 at most, and says whether there are more. `0` reads from the first. | [PE3](features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R21 |
+| `GET` | `/operator/core/eod-runs/{businessDate}` | Reads the run of EOD for a business date: whether it has begun, is under way or has ended, and each of its steps with when it began, when it ended and what it counted. | [PE3](features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R22 |
 
 ## Requests
 
@@ -715,3 +716,12 @@ curl -sS http://127.0.0.1:14412/operator/core/proof-runs/0 \
 ```
 
 It is answered with the first 100 proof runs, each with its request id, the business date on which it was made, and what it found. When `more` is `true`, the next request names the `proofRunId` of the last. EOD makes one for each business date that it closes, under the request id `EOD-PROOF-` and the date, so a year of closes is four requests.
+
+### The run of a business date
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/eod-runs/2026-11-03 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+It is answered with the `run`: `notBegun` while the date is open, `underWay` while it is closing, and `ended` once it is closed. A date that is closing for long stands at the first step whose `state` is not `ended`: the log of `bank-worker` says why, and the next tick of EOD takes that step up again. No route passes over a step. A date that closed before the bank had steps has none.

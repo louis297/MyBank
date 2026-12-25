@@ -1,6 +1,9 @@
+using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Eod.Domain;
 using MyBank.Core.Eod.Steps;
+using MyBank.Core.Eod.Store;
 using MyBank.Core.Ledger.BusinessDates;
+using MyBank.Core.Ledger.Domain;
 using MyBank.Platform;
 using MyBank.Primitives;
 
@@ -47,14 +50,40 @@ public sealed record RunReport(BusinessDate Date, RunState State, DateTimeOffset
 /// The read of a run (PE3 R22). It reads the state of the date and the record of its steps in one picture, takes no lock, waits for no run and
 /// changes nothing.
 /// </summary>
-public sealed class RunReading
+public sealed class RunReading(ModuleTransactions transactions, BusinessDateReading dates, EodSteps steps)
 {
-    private readonly ModuleTransactions _transactions;
-    private readonly BusinessDateReading _dates;
-    private readonly EodSteps _steps;
-
-    public RunReading(ModuleTransactions transactions, BusinessDateReading dates, EodSteps steps) => (_transactions, _dates, _steps) = (transactions, dates, steps);
-
     /// <summary>The run of a business date, or null when the core neither has the date nor has had it.</summary>
-    public Task<RunReport?> Read(BusinessDate date, CancellationToken cancellationToken) => throw new NotImplementedException();
+    public Task<RunReport?> Read(BusinessDate date, CancellationToken cancellationToken) =>
+        transactions.Picture((picture, token) => Read(picture, date, token), cancellationToken);
+
+    private async Task<RunReport?> Read(ModuleTransaction picture, BusinessDate date, CancellationToken cancellationToken)
+    {
+        if (await dates.Read(picture, date, cancellationToken) is not { } its)
+        {
+            return null;
+        }
+
+        await using var context = picture.EodContext();
+        var rows = await context.StepsBegun.AsNoTracking()
+            .Where(begun => begun.BusinessDate == date)
+            .OrderBy(begun => begun.EodStepId)
+            .Select(begun => new { Begun = begun, Ended = context.StepsEnded.SingleOrDefault(ended => ended.EodStepId == begun.EodStepId) })
+            .ToListAsync(cancellationToken);
+        var recorded = rows.Select(row => row.Ended is { } ended
+            ? new StepReport(StepName.Of(row.Begun.Step), StepState.Ended, row.Begun.BegunAt, ended.EndedAt, StepCount.Of(ended.Counted))
+            : new StepReport(StepName.Of(row.Begun.Step), StepState.Begun, row.Begun.BegunAt, null, null)).ToList();
+
+        // The list of today says nothing of a date that has closed: its run took the steps of the list as it was then.
+        var toCome = its.State == BusinessDateState.Closing ? steps.Names.Except(recorded.Select(step => step.Step)) : [];
+        return new RunReport(
+            date, StateOf(its.State), its.ClosingSince, its.ClosedAt, [.. recorded, .. toCome.Select(name => new StepReport(name, StepState.NotBegun, null, null, null))]);
+    }
+
+    private static RunState StateOf(BusinessDateState state) => state switch
+    {
+        BusinessDateState.Open => RunState.NotBegun,
+        BusinessDateState.Closing => RunState.UnderWay,
+        BusinessDateState.Closed => RunState.Ended,
+        _ => throw new ArgumentOutOfRangeException(nameof(state), state, "No such state of a business date."),
+    };
 }

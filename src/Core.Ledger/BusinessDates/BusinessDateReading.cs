@@ -69,6 +69,22 @@ public sealed class BusinessDateReading(ModuleContexts<LedgerDbContext> contexts
     public async Task<BusinessDateReport?> Read(BusinessDate date, CancellationToken cancellationToken)
     {
         await using var context = contexts.Create();
+        return await Read(context, date, cancellationToken);
+    }
+
+    /// <summary>One business date and its close request, as part of a picture.</summary>
+    /// <param name="picture">The module transaction of the picture (CL7 R1).</param>
+    /// <param name="date">The business date.</param>
+    /// <param name="cancellationToken">Ends the read.</param>
+    public async Task<BusinessDateReport?> Read(ModuleTransaction picture, BusinessDate date, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(picture);
+        await using var context = picture.LedgerContext();
+        return await Read(context, date, cancellationToken);
+    }
+
+    private static async Task<BusinessDateReport?> Read(LedgerDbContext context, BusinessDate date, CancellationToken cancellationToken)
+    {
         var changes = await context.BusinessDateChanges.AsNoTracking().Where(row => row.BusinessDate == date).ToListAsync(cancellationToken);
         DateTimeOffset? At(BusinessDateState state) => changes.SingleOrDefault(row => row.State == state)?.ChangedAt;
         if (At(BusinessDateState.Open) is not { } openedAt)
