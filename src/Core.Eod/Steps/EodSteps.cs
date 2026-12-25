@@ -24,7 +24,7 @@ public sealed class EodSteps
     /// proof step is the last.
     /// </summary>
     public static EodSteps OfTheBank(Paying paying, Accruing accruing, Adjusting adjusting, BooksProving proving) =>
-        new([new PayInterestStep(paying), new AccrueInterestStep(accruing), new ProofStep(proving)]);
+        new([new PayInterestStep(paying), new AccrueInterestStep(accruing), new AdjustInterestStep(adjusting), new ProofStep(proving)]);
 
     public IReadOnlyList<IEodStep> List { get; }
 

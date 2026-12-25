@@ -106,12 +106,19 @@ public sealed class InterestBooksTests
             "UPDATE core.InterestPayment SET AccruedInterest = 0.105");
         foreach (var (what, change) in new[]
         {
-            ("another kind", "PostingKind = N'movement'"), ("another value date", "ValueDate = '2027-03-31'"), ("another who asked", "AskedBy = N'local'"),
+            ("another kind", "PostingKind = N'movement'"), ("another who asked", "AskedBy = N'local'"),
         })
         {
             yield return Case($"An interest payment whose posting has {what}", [PostingIsNotIts], $"UPDATE core.Posting SET {change} WHERE PostingKind = N'interest'");
         }
 
+        yield return Case(
+            "An interest payment whose posting has another value date",
+            [
+                PostingIsNotIts,
+                "the account {1}: it has no interest adjustment of 2027-04-01, whose adjustment step ended, and on which a line with an earlier value date was booked to it.",
+            ],
+            "UPDATE core.Posting SET ValueDate = '2027-03-31' WHERE PostingKind = N'interest'");
         yield return Case(
             "An interest payment whose posting debits another GL account",
             [PostingIsNotIts, "the GL account {payable}: it holds 0.2, and the accrued interest under it, rounded, adds up to 0.1."],
