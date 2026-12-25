@@ -104,7 +104,7 @@ public sealed class Money : IEquatable<Money>, IComparable<Money>
     public static Money operator -(Money money) => Of(-money.Amount, money.Currency);
 
     /// <summary>The money times a factor, as from a calculation: an amount that only rounding makes money again.</summary>
-    public static UnroundedAmount operator *(Money money, decimal factor) => throw new NotImplementedException();
+    public static UnroundedAmount operator *(Money money, decimal factor) => UnroundedAmount.FromCalculation(money.Amount * factor, money.Currency);
 
     public static bool operator <(Money left, Money right) => left.CompareTo(right) < 0;
 
