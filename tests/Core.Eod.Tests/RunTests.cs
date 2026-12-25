@@ -216,6 +216,7 @@ public sealed class RunTests : EodFixture
         Assert.That(await record.Begin(First, StepName.Of("two"), CancellationToken.None), Is.EqualTo(new RecordStepOutcome.NotClosing(NotClosingReason.Closed)));
         Assert.That(await record.End(First, one, StepCount.Of(1), CancellationToken.None), Is.EqualTo(new RecordStepOutcome.NotClosing(NotClosingReason.Closed)));
         Assert.That(await RecordedOf(First), Is.EqualTo(new[] { ("one", (long?)null) }));
+        WrongWithTheRuns = ["the step one of 2027-03-01: it began and did not end, and the date is closed."];
     }
 
     [Test]
@@ -229,6 +230,7 @@ public sealed class RunTests : EodFixture
 
         Assert.That(after.Runs, Is.Empty);
         Assert.That(await RecordedOf(First), Is.EqualTo(new[] { ("finish", (long?)null) }));
+        WrongWithTheRuns = ["the step finish of 2027-03-01: it began and did not end, and the date is closed."];
     }
 
     [Test]

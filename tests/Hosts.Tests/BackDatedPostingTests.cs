@@ -60,6 +60,7 @@ public sealed class BackDatedPostingTests
         using var again = Listener(operatorPort);
         await IsAsItWasPosted(again);
         Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
+        Assert.That(await EodRuns.Problems(database), Is.Empty);
         Assert.That(await LedgerBooks.Problems(database), Is.Empty);
         Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
     }

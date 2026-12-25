@@ -31,6 +31,9 @@ public abstract class LedgerFixture
 
     protected TestDatabase Database => _database ?? throw new InvalidOperationException("The test made no database.");
 
+    /// <summary>Whether the test has made a database, or has taken the shared one.</summary>
+    protected bool HasADatabase => _database is not null;
+
     protected FakeTimeProvider Clock { get; } = new(Afternoon);
 
     protected ListLogger<FirstBusinessDateSetting> StepLog { get; } = new();

@@ -6,8 +6,10 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using MyBank.Core.Accounts;
 using MyBank.Core.Eod.Domain;
+using MyBank.Core.Eod.Steps;
 using MyBank.Core.Eod.Tests.Support;
 using MyBank.Core.Ledger;
+using MyBank.Core.Ledger.Domain;
 
 namespace MyBank.Core.Eod.Tests;
 
@@ -53,6 +55,7 @@ public sealed class HealthCheckTests : EodFixture
         await RunRecord().Begin(First, ProveBooks, CancellationToken.None);
         Assert.That(await Check(), Is.EqualTo($"{UnderWay} step=proveBooks stepBegun=true"));
 
+        await Proving().Prove(ProofStep.RequestFor(First), AskedBy.Of("eod"), CancellationToken.None);
         await RunRecord().End(First, ProveBooks, StepCount.Of(0), CancellationToken.None);
         Assert.That(await Check(), Is.EqualTo(UnderWay), "only the finish is left");
 

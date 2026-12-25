@@ -14,6 +14,7 @@ using MyBank.Core.Ledger.Postings;
 using MyBank.Core.Ledger.Tests.Support;
 using MyBank.Platform;
 using MyBank.Primitives;
+using MyBank.Testing;
 
 namespace MyBank.Core.Eod.Tests.Support;
 
@@ -25,6 +26,19 @@ public abstract class EodFixture : PostingFixture
 {
     [TearDown]
     public void LetTheMeterGo() => Meter.Dispose();
+
+    /// <summary>What the check of the runs finds after a test that finishes a date past its run. The code of a host finishes none so.</summary>
+    protected IReadOnlyList<string> WrongWithTheRuns { get; set; } = [];
+
+    /// <summary>After each test the runs are whole (PE3 R30), beside what the tests of the ledger check. It is run before the database goes.</summary>
+    [TearDown]
+    public async Task TheRunsAreWhole()
+    {
+        if (HasADatabase && !WroteWrongRows)
+        {
+            Assert.That(await EodRuns.Problems(Database), Is.EqualTo(WrongWithTheRuns));
+        }
+    }
 
     protected EodMeter Meter { get; } = new();
 
