@@ -91,17 +91,17 @@ public sealed class InterestBooksTests
             "UPDATE core.AccruedInterest SET AccruedThrough = '2027-03-31' WHERE AccountId = 2");
         yield return Case(
             "Accrued interest that is not the sum of the accruals",
-            ["the account {1}: its accrued interest is 0.10002, and its accruals since its last interest payment add up to 0.10001."],
+            ["the account {1}: its accrued interest is 0.10002, and its accruals and interest adjustments since it last started again add up to 0.10001."],
             "UPDATE core.AccruedInterest SET Amount = 0.10002 WHERE AccountId = 1");
         yield return Case(
             "An interest payment of what no accruals say",
-            ["the account {1}: its interest payment of 2027-04-01 paid the accrued interest 0.104, and the accruals before it add up to 0.1."],
+            ["the account {1}: its interest payment of 2027-04-01 paid the accrued interest 0.104, and the accruals and interest adjustments before it add up to 0.1."],
             "UPDATE core.InterestPayment SET AccruedInterest = 0.104");
         yield return Case(
             "An interest payment that was not rounded so",
             [
                 "the account {1}: its interest payment of 2027-04-01 is of 0.1, and the accrued interest 0.105 that it paid rounds to 0.11.",
-                "the account {1}: its interest payment of 2027-04-01 paid the accrued interest 0.105, and the accruals before it add up to 0.1.",
+                "the account {1}: its interest payment of 2027-04-01 paid the accrued interest 0.105, and the accruals and interest adjustments before it add up to 0.1.",
             ],
             "UPDATE core.InterestPayment SET AccruedInterest = 0.105");
         foreach (var (what, change) in new[]
