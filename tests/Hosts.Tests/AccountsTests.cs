@@ -106,6 +106,9 @@ public sealed class AccountsTests
                 ("GET", "/operator/core/eod-runs/2027-03-01"), ("GET", $"{Accounts}/99-0001-0500007-000/interest"),
                 ("GET", $"{Accounts}/99-0001-0500007-000/accruals/2027-03-01"), ("GET", $"{Accounts}/99-0001-0500007-000/interest-payments/0"),
                 ("POST", "/operator/core/interest-payments"), ("GET", "/operator/core/interest-comparison"),
+                ("GET", $"{Accounts}/99-0001-0500007-000/interest-adjustments/2027-03-01"),
+                ("GET", $"{Accounts}/99-0001-0500007-000/interest-adjustments/2027-03-02/days/2027-03-01"),
+                ("GET", $"{Accounts}/99-0001-0500007-000/interest-write-offs/0"), ("POST", "/operator/core/interest-write-offs"),
             })
             {
                 using var request = new HttpRequestMessage(new HttpMethod(method), path);

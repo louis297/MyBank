@@ -5,11 +5,12 @@ using static MyBank.Hosts.Tests.Support.NewCoreHosts;
 
 namespace MyBank.Hosts.Tests;
 
-/// <summary>PE2 R34 and R35: bank-worker accrues and pays interest when it closes a business date, and bank-api serves the reads of it and pays off the cycle.</summary>
+/// <summary>PE2 R34 and R35, and PE6 R28: bank-worker accrues, pays and adjusts interest when it closes a business date, and bank-api serves the reads of it, pays off the cycle and writes off.</summary>
 public sealed class InterestTests
 {
     private const string Runs = "/operator/core/eod-runs";
     private const string Payments = "/operator/core/interest-payments";
+    private const string WriteOffs = "/operator/core/interest-write-offs";
     private const string Comparison = "/operator/core/interest-comparison";
     private const string Account1 = "99-0001-0500007-000";
 
@@ -52,6 +53,52 @@ public sealed class InterestTests
         Assert.That(await InterestBooks.Problems(database), Is.Empty);
         Assert.That(await LedgerBooks.Problems(database), Is.Empty);
         Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
+    }
+
+    /// <summary>The first example of PE6: a credit on the 20th that counts from the 15th. The close of the 20th adjusts the interest of five days.</summary>
+    [Test]
+    public async Task A_credit_with_an_earlier_value_date_adjusts_the_interest_of_the_days_before_it()
+    {
+        await using var database = await TestRun.FreshDatabase();
+        var operatorPort = HostProcess.FreeLoopbackPort();
+        await using var api = StartApi(database, operatorPort);
+        await using var worker = StartWorker(database);
+        Assert.That(await Task.WhenAll(api.WaitUntilAlive(), worker.WaitUntilAlive()), Has.All.True, api.Output + worker.Output);
+        using var listener = Listener(operatorPort);
+        await OpenAnAccountThatHolds(listener, "1940.71");
+        await CloseTo("2026-11-19", "2026-11-20");
+
+        await Post(listener, "credits", "OP-credit-2", "1000.00", valueDate: "2026-11-15");
+        await CloseTo("2026-11-20", "2026-11-21");
+
+        using var run = JsonDocument.Parse(await Read(listener, $"{Runs}/2026-11-20"));
+        Assert.That(
+            run.RootElement.GetProperty("steps").EnumerateArray().Select(step => (Field(step, "step"), Field(step, "state"), step.GetProperty("counted").GetInt64())),
+            Is.EqualTo(new[] { ("payInterest", "ended", 0L), ("accrueInterest", "ended", 1L), ("adjustInterest", "ended", 1L), ("proveBooks", "ended", 0L) }));
+        Assert.That(
+            await Read(listener, $"{Accounts}/{Account1}/interest-adjustments/2026-11-01"),
+            Is.EqualTo($$$"""{"outcome":"found","accountNumber":"{{{Account1}}}","interestAdjustments":[{"businessDate":"2026-11-20","amount":{"amount":"0.50000000","currency":"NZD"},"firstValueDate":"2026-11-15"}],"more":false}"""));
+        using var page = JsonDocument.Parse(await Read(listener, $"{Accounts}/{Account1}/interest-adjustments/2026-11-20/days/2026-11-01"));
+        Assert.That(
+            page.RootElement.GetProperty("days").EnumerateArray().Select(day => (Field(day, "date"), Amount(day, "balanceBefore"), Amount(day, "balanceAfter"), Amount(day, "amount"))),
+            Is.EqualTo(Enumerable.Range(15, 5).Select(day => ($"2026-11-{day}", "1940.71", "2940.71", "0.10000000"))));
+        Assert.That(
+            await Read(listener, $"{Accounts}/{Account1}/interest-write-offs/0"),
+            Is.EqualTo($$"""{"outcome":"found","accountNumber":"{{Account1}}","interestWriteOffs":[],"more":false}"""));
+        Assert.That(await Ask(listener, WriteOffs, $$"""{ "accountNumber": "{{Account1}}", "reason": "Nothing" }"""), Is.EqualTo("""{"outcome":"nothingToWriteOff"}"""));
+        Assert.That(Text(await Read(listener, Comparison), "interest"), Is.EqualTo("agree"));
+
+        Assert.That(await EodRuns.Problems(database), Is.Empty);
+        Assert.That(await InterestBooks.Problems(database), Is.Empty);
+        Assert.That(await LedgerBooks.Problems(database), Is.Empty);
+        Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
+
+        async Task CloseTo(string last, string next)
+        {
+            await Ask(listener, "/operator/core/closed-business-dates", $$"""{ "businessDate": "{{last}}" }""");
+            var stands = await Once(listener, "/operator/core/business-date", body => Text(body, "businessDate") == next, seconds: 180);
+            Assert.That(Text(stands, "businessDate"), Is.EqualTo(next), worker.Output);
+        }
     }
 
     [Test]
@@ -102,12 +149,12 @@ public sealed class InterestTests
         await Post(listener, "credits", "OP-credit-1", amount);
     }
 
-    private static async Task Post(HttpClient listener, string route, string reference, string amount)
+    private static async Task Post(HttpClient listener, string route, string reference, string amount, string? valueDate = null)
     {
         var posted = await Ask(
             listener,
             $"/operator/core/{route}",
-            $$"""{ "postingReference": "{{reference}}", "accountNumber": "{{Account1}}", "amount": { "amount": "{{amount}}", "currency": "NZD" }, "glAccountNumber": "1010-NZD" }""");
+            $$"""{ "postingReference": "{{reference}}", "accountNumber": "{{Account1}}", "amount": { "amount": "{{amount}}", "currency": "NZD" }, "glAccountNumber": "1010-NZD"{{(valueDate is null ? string.Empty : $", \"valueDate\": \"{valueDate}\"")}} }""");
         Assert.That(Text(posted, "outcome"), Is.EqualTo("posted"), posted);
     }
 
