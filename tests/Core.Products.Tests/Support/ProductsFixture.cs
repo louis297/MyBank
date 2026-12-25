@@ -9,6 +9,7 @@ using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Store;
 using MyBank.Core.Products.Domain;
 using MyBank.Core.Products.Openings;
+using MyBank.Core.Products.Rates;
 using MyBank.Core.Products.Reads;
 using MyBank.Core.Products.Store;
 using MyBank.Platform;
@@ -58,6 +59,8 @@ public abstract class ProductsFixture
     protected DayCounts DayCounts { get; set; } = new(new Actual365());
 
     protected ListLogger<ProductOpening> OpeningLog { get; } = new();
+
+    protected ListLogger<RateChanging> ChangeLog { get; } = new();
 
     /// <summary>After each test the history is whole (CL1 R31), and so are the books (CL3 R28).</summary>
     [TearDown]
@@ -134,6 +137,22 @@ public abstract class ProductsFixture
         var code = NewCode();
         Assert.That(await OpenProduct(code, content), Is.EqualTo(new OpenProductOutcome.Opened()));
         return code;
+    }
+
+    /// <summary>A request id that no other test has.</summary>
+    protected static RequestId NewRequest() => RequestId.Of(Guid.NewGuid().ToString("N"));
+
+    protected Task<ChangeRatesOutcome> ChangeRates(
+        RequestId request, ProductCode code, BusinessDate holdsFrom, Tiers tiers, string askedBy = "local", TimeSpan? lockTimeout = null, TimeProvider? time = null) =>
+        new RateChanging(Transactions(lockTimeout), Taking, time ?? Clock, ChangeLog)
+            .Change(request, new RateChange(code, holdsFrom, tiers), AskedBy.Of(askedBy), CancellationToken.None);
+
+    /// <summary>Changes the rates of a product, and holds that the rate set got this number. Gives the request id.</summary>
+    protected async Task<RequestId> Changed(int number, ProductCode code, BusinessDate holdsFrom, Tiers tiers)
+    {
+        var request = NewRequest();
+        Assert.That(await ChangeRates(request, code, holdsFrom, tiers), Is.EqualTo(new ChangeRatesOutcome.Changed(RateSetNumber.Of(number))));
+        return request;
     }
 
     protected ProductReading Products => new(ProductsStore.Contexts(Database.Core));

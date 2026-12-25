@@ -23,9 +23,10 @@ internal static class ProductRows
     public static Tiers Tiers(this IEnumerable<RateTierRecord> rows) =>
         Domain.Tiers.Of(rows.OrderBy(row => row.Place).Select(row => Tier.Of(row.FromAmount, AnnualRate.Of(row.AnnualRate))));
 
-    /// <summary>Adds the rows of a rate set and of its tiers.</summary>
+    /// <summary>Adds the rows of a rate set and of its tiers. The first rate set of a product has no request id, and every other has one.</summary>
     public static void AddRateSet(
-        this ProductsDbContext context, ProductCode product, RateSetNumber number, BusinessDate holdsFrom, Tiers tiers, BusinessDate setOn, AskedBy setBy, DateTimeOffset setAt)
+        this ProductsDbContext context, ProductCode product, RateSetNumber number, BusinessDate holdsFrom, Tiers tiers, BusinessDate setOn, AskedBy setBy, DateTimeOffset setAt,
+        RequestId? request = null)
     {
         context.RateSets.Add(new RateSetRecord
         {
@@ -36,6 +37,7 @@ internal static class ProductRows
             SetOn = setOn,
             SetBy = setBy.Name,
             SetAt = setAt,
+            RequestId = request?.Value,
         });
         context.RateTiers.AddRange(tiers.InOrder.Select((tier, at) => new RateTierRecord
         {
