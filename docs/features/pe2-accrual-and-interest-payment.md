@@ -671,7 +671,7 @@ GET /operator/core/interest-comparison
 
 `refused` has one reason more: `{ "outcome": "refused", "reason": "interestGlAccount", "glAccountNumber": "5010-USD", "found": "wrongCurrency" }`, where `found` is `unknown`, `wrongCurrency`, `hasSubledger` or `wrongType`. `openOtherwise`, the two reads of a product and the read of the rates on a date write the two fields for a product that names them, and leave them out for one that names none.
 
-**Reversing a posting**, changed. The request is CL7's. `refused` has one reason more: `{ "outcome": "refused", "reason": "notAMovement", "postingKind": "interest" }`.
+**Reversing a posting**, changed. The request is CL7's. `refused` has one reason more: `{ "outcome": "refused", "reasonKind": "business", "reason": "notAMovement", "postingKind": "interest" }`.
 
 ## Test list
 
