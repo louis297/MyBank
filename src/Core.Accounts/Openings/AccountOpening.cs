@@ -71,7 +71,60 @@ public sealed class AccountOpening(
         return answer.Outcome;
     }
 
-    private Task<Answer> Record(ModuleTransaction transaction, RequestId request, AccountContent content, AskedBy askedBy, CancellationToken cancellationToken) => throw new NotImplementedException($"{taking}{products}{rule}{time}");
+    private async Task<Answer> Record(ModuleTransaction transaction, RequestId request, AccountContent content, AskedBy askedBy, CancellationToken cancellationToken)
+    {
+        var took = await taking.Take(transaction, cancellationToken);
+        await using var context = transaction.AccountsContext();
+
+        // What the request opened is told whatever the state of the business date.
+        if (await context.Accounts.AsNoTracking().SingleOrDefaultAsync(row => row.RequestId == request.Value, cancellationToken) is { } before)
+        {
+            return new(before.Content() == content ? new OpenAccountOutcome.AlreadyOpened(AccountNumber.Of(before.AccountNumber)) : new OpenAccountOutcome.RequestIdReused());
+        }
+
+        if (took is not TakeBusinessDateOutcome.Taken { Date: var businessDate })
+        {
+            return new(new OpenAccountOutcome.TryAgainLater());
+        }
+
+        // A customer and a product never change and are never removed, so neither is locked, and the product is read outside the transaction.
+        if (!await context.Customers.AnyAsync(row => row.CustomerNumber == content.Customer.Value, cancellationToken))
+        {
+            return Refused(new OpeningRefusal.UnknownCustomer());
+        }
+
+        if (await products.Read(content.Product, cancellationToken) is not { Product: var product })
+        {
+            return Refused(new OpeningRefusal.UnknownProduct());
+        }
+
+        var series = await context.Lock(NumberSeries.Account, cancellationToken);
+        if (NextAccountNumber.From(rule, series.Taken) is not { } next)
+        {
+            return Refused(new OpeningRefusal.NoAccountNumberLeft());
+        }
+
+        series.Taken = next.Taken;
+        var account = new AccountRecord
+        {
+            AccountNumber = next.Number.Value,
+            CustomerNumber = content.Customer.Value,
+            Currency = product.Currency,
+            GlAccountNumber = product.GlAccount.Value,
+            ProductCode = product.Code.Value,
+            OpenedOn = businessDate,
+            OpenedBy = askedBy.Name,
+            OpenedAt = time.GetUtcNow(),
+            RequestId = request.Value,
+        };
+        context.Accounts.Add(account);
+        await context.SaveChangesAsync(cancellationToken);
+
+        // The database has given the account its id.
+        context.AccountBalances.Add(AccountBalanceRecord.Of(account, AccountBalance.OfANewAccount(account.Currency)));
+        await context.SaveChangesAsync(cancellationToken);
+        return new(new OpenAccountOutcome.Opened(next.Number), product.Currency);
+    }
 
     private static Answer Refused(OpeningRefusal reason) => new(new OpenAccountOutcome.Refused(reason));
 

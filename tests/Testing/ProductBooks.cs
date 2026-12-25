@@ -62,7 +62,7 @@ public static partial class ProductBooks
                 .Concat(OfItsRateSets(product, [.. rateSets[product.Code]], businessDate))
                 .Concat(rateSets[product.Code].SelectMany(rateSet => OfItsTiers(rateSet.Number, [.. tiers[(product.Code, rateSet.Number)]])))
                 .Select(problem => $"the product {product.Code}: {problem}")),
-            .. accounts.Take(0),
+            .. accounts,
         ];
     }
 

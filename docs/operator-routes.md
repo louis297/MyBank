@@ -17,6 +17,7 @@ related:
   - docs/features/cl3-the-gl-and-the-posting-engine.md
   - docs/features/cl4-back-dated-postings-and-the-balance-on-any-date.md
   - docs/features/cl5-holds-account-freezes-and-account-states.md
+  - docs/features/pe1-products.md
 ---
 
 # Operator routes
@@ -59,9 +60,9 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `POST` | `/operator/core/reversals` | Reverses a posting, once, by a new posting with the sides exchanged, whether or not it names an account. The balance of each account that it names moves back, also below zero. Both postings stay in the books. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R16 |
 | `GET` | `/operator/core/postings/{postingId}` | Reads one posting with its lines, and the posting that reverses it when one does. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R21 |
 | `POST` | `/operator/core/customers` | Opens a customer of the new core, which gives it a customer number. Nothing of it ever changes. A repeat with the same request id is harmless: it answers `alreadyOpened`, with the same number. | [CL2](features/cl2-customers-and-accounts.md) R7 |
-| `GET` | `/operator/core/customers/{customerNumber}` | Reads one customer, with its accounts in the order in which they were opened. | [CL2](features/cl2-customers-and-accounts.md) R8 |
-| `POST` | `/operator/core/accounts` | Opens an account for a customer of the new core, in the currency of a GL account that has a subledger, under which it stands. The core gives it an account number. An account that cannot be is `refused`, with the reason. A repeat with the same request id is harmless: it answers `alreadyOpened`, with the same number. | [CL2](features/cl2-customers-and-accounts.md) R12 |
-| `GET` | `/operator/core/accounts/{accountNumber}` | Reads one account of the new core, with its state, its balance, its amount on hold, its available balance, the line number of its last line, and its account freeze when it has one. | [CL2](features/cl2-customers-and-accounts.md) R13, [CL7](features/cl7-postings-to-an-account.md) R18, [CL5](features/cl5-holds-account-freezes-and-account-states.md) R18 |
+| `GET` | `/operator/core/customers/{customerNumber}` | Reads one customer, with its accounts and the product of each, in the order in which they were opened. | [CL2](features/cl2-customers-and-accounts.md) R8 |
+| `POST` | `/operator/core/accounts` | Opens an account for a customer of the new core under a product, which gives it its currency and the GL account that it stands under. The core gives it an account number. An account that cannot be is `refused`, with the reason. A repeat with the same request id is harmless: it answers `alreadyOpened`, with the same number. | [CL2](features/cl2-customers-and-accounts.md) R12, [PE1](features/pe1-products.md) R17 |
+| `GET` | `/operator/core/accounts/{accountNumber}` | Reads one account of the new core, with its product, its state, its balance, its amount on hold, its available balance, the line number of its last line, and its account freeze when it has one. | [CL2](features/cl2-customers-and-accounts.md) R13, [CL7](features/cl7-postings-to-an-account.md) R18, [CL5](features/cl5-holds-account-freezes-and-account-states.md) R18 |
 | `POST` | `/operator/core/credits` | Credits an account from a GL account that the operator names. It may be given a value date, which is not after the business date and not before the account was opened. A credit that cannot be is `refused`, with the reason and which kind it is of. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R13 |
 | `POST` | `/operator/core/debits` | Debits an account, to a GL account that the operator names. It may be given a value date, as a credit may. A debit of more than the available balance is `refused`. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R13 |
 | `POST` | `/operator/core/transfers` | Moves money from one account to another in the same currency, by one posting. It may be given a value date, one for both accounts. A transfer of more than the available balance is `refused`. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R13 |
@@ -452,10 +453,10 @@ curl -sS http://127.0.0.1:14412/operator/core/customers/C100001 \
 curl -sS -X POST http://127.0.0.1:14412/operator/core/accounts \
   -H "Authorization: Bearer $OPERATOR_SECRET" \
   -H "Content-Type: application/json" \
-  -d '{"requestId": "2026-12-24-account-1", "customerNumber": "C100001", "currency": "NZD", "glAccountNumber": "2010-NZD"}'
+  -d '{"requestId": "2026-12-24-account-1", "customerNumber": "C100001", "productCode": "SNZD"}'
 ```
 
-It is answered `opened`, with the `accountNumber`. The first account of a new core is `99-0001-0500007-000`. The account stands under the GL account for good, and is in its currency. It is answered `refused` when there is no such customer (`unknownCustomer`) or no such GL account (`unknownGlAccount`), when no accounts stand under the GL account (`noSubledger`), when that is in another currency, which is given (`wrongCurrency`), and when the core has issued every account number that it has (`noAccountNumberLeft`).
+It is answered `opened`, with the `accountNumber`. The first account of a new core is `99-0001-0500007-000`. The account runs under the product for good, in the currency of the product and under its GL account. It is answered `refused` when there is no such customer (`unknownCustomer`) or no such product (`unknownProduct`), and when the core has issued every account number that it has (`noAccountNumberLeft`).
 
 #### Read an account
 
@@ -464,7 +465,7 @@ curl -sS http://127.0.0.1:14412/operator/core/accounts/99-0001-0500007-000 \
   -H "Authorization: Bearer $OPERATOR_SECRET"
 ```
 
-It is answered with the `accountState`, which is `open`, `dormant` or `closed`; the `balance`; the `amountOnHold`; the `availableBalance`, which is the balance less the amount on hold and is what a debit is checked against; and the `lastLineNumber`, which is `0` until a posting names the account. An account that is frozen has an `accountFreeze` too. An account number whose digits do not pass the check is answered `400`, and not `unknownAccount`.
+It is answered with the `productCode`, which an account that was opened before there were products does not have; the `accountState`, which is `open`, `dormant` or `closed`; the `balance`; the `amountOnHold`; the `availableBalance`, which is the balance less the amount on hold and is what a debit is checked against; and the `lastLineNumber`, which is `0` until a posting names the account. An account that is frozen has an `accountFreeze` too. An account number whose digits do not pass the check is answered `400`, and not `unknownAccount`.
 
 ### The new core's account postings
 

@@ -100,7 +100,33 @@ public static class OperatorRoutes
             : new OperatorAnswer.Result(new { outcome = "unknownCustomer" });
     }
 
-    private static Task<OperatorAnswer> OpenAccount(OperatorRequest request, CancellationToken cancellationToken) => throw new NotImplementedException();
+    private static async Task<OperatorAnswer> OpenAccount(OperatorRequest request, CancellationToken cancellationToken)
+    {
+        if (!RequestId.TryOf(RouteValues.TextOf(request, RouteValues.RequestIdField), out var id))
+        {
+            return RouteValues.NoRequestId();
+        }
+
+        if (!CustomerNumber.TryOf(RouteValues.TextOf(request, RouteValues.CustomerNumberField), out var customer))
+        {
+            return RouteValues.NoCustomerNumber(RouteValues.Field(RouteValues.CustomerNumberField));
+        }
+
+        if (!ProductCode.TryOf(RouteValues.TextOf(request, RouteValues.ProductCodeField), out var product))
+        {
+            return RouteValues.NoProductCode();
+        }
+
+        var opening = request.Services.GetRequiredService<AccountOpening>();
+        return await opening.Open(id, new AccountContent(customer, product), AskedBy.Of(request.OperatorName), cancellationToken) switch
+        {
+            OpenAccountOutcome.Opened opened => new OperatorAnswer.Result(new { outcome = "opened", accountNumber = opened.Number.Value }),
+            OpenAccountOutcome.AlreadyOpened opened => new OperatorAnswer.Result(new { outcome = "alreadyOpened", accountNumber = opened.Number.Value }),
+            OpenAccountOutcome.Refused refused => Refused(refused.Reason),
+            OpenAccountOutcome.RequestIdReused => new OperatorAnswer.RequestIdReused(),
+            _ => new OperatorAnswer.TryAgainLater(),
+        };
+    }
 
     private static async Task<OperatorAnswer> ReadAccount(OperatorRequest request, CancellationToken cancellationToken)
     {

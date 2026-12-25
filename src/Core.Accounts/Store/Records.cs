@@ -78,7 +78,7 @@ public sealed class AccountRecord
         new(Ledger.Domain.AccountId.Of(AccountId), Domain.AccountNumber.Of(AccountNumber), Currency, Ledger.Domain.GlAccountNumber.Of(GlAccountNumber), OpenedOn);
 
     /// <summary>The product that it runs under, or null.</summary>
-    public ProductCode? Product() => throw new NotImplementedException();
+    public ProductCode? Product() => ProductCode is null ? null : Products.Domain.ProductCode.Of(ProductCode);
 
     /// <summary>
     /// What was said of it when it was opened, or null for one that was opened before there were products: something else was said of it, which no
