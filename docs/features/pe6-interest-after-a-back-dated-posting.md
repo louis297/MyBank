@@ -1,6 +1,6 @@
 ---
 title: "PE6: Interest after a back-dated posting"
-status: draft
+status: accepted
 language: en
 created: 2026-12-26
 updated: 2026-12-26
@@ -35,7 +35,7 @@ related:
 
 The fourth item of the [PE roadmap](../roadmaps/pe-products-and-eod.md). It builds points 31 to 35 of [ADR 0009](../adr/0009-accrual-interest-payment-and-withholding-tax.md), which say that nothing of interest is made anew and what a back-dated posting does to interest. It relies on [ADR 0008](../adr/0008-postings-value-dates-and-balances.md) points 28 to 35 for value dates and for the two forms of a balance on a past date; on [ADR 0001](../adr/0001-modules-and-hosts.md) points 16 to 22 for the core projects and for reads over many accounts; on [ADR 0002](../adr/0002-database-and-schema-management.md) points 13, 23 and 38 to 43 for tables that are written once, locks, and work in pages; on [ADR 0004](../adr/0004-money-currency-and-rounding.md) points 19 to 33 for unrounded amounts and rounding; on [PE2](pe2-accrual-and-interest-payment.md) for a day's interest, the accruals, the interest row, the interest payment and the posting of a page; on [PE3](pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) for a step, taking the closing date and a posting for a close; on [PE1](pe1-products.md) for rate sets, tiers and the day count; and on [CL4](cl4-back-dated-postings-and-the-balance-on-any-date.md) for back-dated postings and the two reads that it named.
 
-This spec is a `draft`. It was written on 2026-12-26, when PE2 had landed. It is not a build contract.
+This spec is `accepted` since 2026-12-26. It was written on the same day, when PE2 had landed.
 
 ## Summary
 

@@ -31,6 +31,7 @@ related:
   - docs/features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md
   - docs/features/pe1-products.md
   - docs/features/pe2-accrual-and-interest-payment.md
+  - docs/features/pe6-interest-after-a-back-dated-posting.md
 ---
 
 # Postings, value dates and balances
@@ -259,3 +260,7 @@ What is left open or is weaker than it looks:
 - **2026-12-26, point 15** ([PE2](../features/pe2-accrual-and-interest-payment.md) R17). The posting references of interest begin with `INT-`: `INT-PAY-`, the business date and the account id for an interest payment, and `INT-ACC-`, the business date and the lowest account id for the posting of a page's accruals.
 - **2026-12-26, point 37** ([PE2](../features/pe2-accrual-and-interest-payment.md) R11 and R12). A bank posting, which is the bank's own posting to an account, takes the lock on the account, a line number and the kept balance like every other. Many are made in one transaction, which takes their locks in ascending order of the account ids. An operator's reversal reverses a posting of the kind `movement` and no other.
 - **2026-12-26, point 46** ([PE2](../features/pe2-accrual-and-interest-payment.md) R8). A product names its GL accounts of interest when it is opened. The ledger is asked for both then, and a product is refused when one is unknown, in another currency, has accounts under it, or is of the wrong type.
+- **2026-12-26, point 15** ([PE6](../features/pe6-interest-after-a-back-dated-posting.md) R13). Two more forms of a posting reference of interest: `INT-ADJ-`, the business date and the lowest account id for the posting of a page's interest adjustments, and `INT-WOF-`, the business date and the account id for that of an interest write-off.
+- **2026-12-26, point 31** ([PE6](../features/pe6-interest-after-a-back-dated-posting.md) R17). Interest sets no limit on how far back a value date may lie. What a posting that is dated a year back costs is measured when PE6 lands (PE roadmap, section 7, row 24).
+- **2026-12-26, point 33** ([PE6](../features/pe6-interest-after-a-back-dated-posting.md) R9 and R10). A past day that a back-dated posting takes below zero earns nothing by the balance as it is. So what the day had earned by the balance as it was is taken off, and nothing more.
+- **2026-12-26, point 35** ([PE6](../features/pe6-interest-after-a-back-dated-posting.md) R4, R5 and R9). Interest reads both balances of a past day from the ledger. The balance as it is comes from the sums of many accounts by value date, as the books stand. The balance as it was is that one, less the back-dated lines of the business date whose value date is on or before the day. Neither is read from an earlier record of interest.
