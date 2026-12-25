@@ -41,6 +41,12 @@ public sealed class AccountNowTests
     }
 
     [Test]
+    public void An_amount_on_hold_in_another_currency_than_the_kept_balance_is_no_balance() =>
+        Assert.That(
+            () => AccountBalance.Of(Money.Of(100m, Nzd), 1, Money.Of(30m, Currency.FromCode("USD")), AccountState.Open, freeze: null),
+            Throws.InstanceOf<ArgumentException>());
+
+    [Test]
     public void A_posting_moves_the_kept_balance_and_nothing_else_of_what_the_account_is()
     {
         var (id, deposits, freeze) = (AccountId.Of(1), GlAccountNumber.Of("2010-NZD"), new AccountFreezeInPlace(AccountFreezeId.Of(7), FreezeBlocks.Debits));
