@@ -121,7 +121,7 @@ public sealed class ManyDatesTests : EodFixture
         var dates = Enumerable.Range(1, 366).Select(Day).ToList();
         Assert.That(
             (await Recorded()).Select(row => (row.Date, row.Step, row.Counted)),
-            Is.EqualTo(dates.SelectMany(_ => ThreeSteps(), (date, step) => (date, step.Step, step.Counted))));
+            Is.EqualTo(dates.SelectMany(_ => FourSteps(), (date, step) => (date, step.Step, step.Counted))));
         Assert.That((await ProofRuns()).Select(proof => (proof.RunOn, proof.RunBy, proof.Books)), Is.EqualTo(dates.Select(date => (date, "eod", ProvedBooks.Agree))));
     }
 

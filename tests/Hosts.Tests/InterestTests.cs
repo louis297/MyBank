@@ -34,7 +34,7 @@ public sealed class InterestTests
         using var run = JsonDocument.Parse(await Read(listener, $"{Runs}/2026-12-01"));
         Assert.That(
             run.RootElement.GetProperty("steps").EnumerateArray().Select(step => (Field(step, "step"), Field(step, "state"), step.GetProperty("counted").GetInt64())),
-            Is.EqualTo(new[] { ("payInterest", "ended", 1L), ("accrueInterest", "ended", 1L), ("proveBooks", "ended", 0L) }));
+            Is.EqualTo(new[] { ("payInterest", "ended", 1L), ("accrueInterest", "ended", 1L), ("adjustInterest", "ended", 0L), ("proveBooks", "ended", 0L) }));
 
         using var payments = JsonDocument.Parse(await Read(listener, $"{Accounts}/{Account1}/interest-payments/0"));
         var payment = payments.RootElement.GetProperty("interestPayments").EnumerateArray().Single();

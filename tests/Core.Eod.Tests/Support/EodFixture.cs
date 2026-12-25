@@ -11,6 +11,7 @@ using MyBank.Core.Eod.Runs;
 using MyBank.Core.Eod.Steps;
 using MyBank.Core.Eod.Store;
 using MyBank.Core.Interest.Accruals;
+using MyBank.Core.Interest.Adjustments;
 using MyBank.Core.Interest.Payments;
 using MyBank.Core.Interest.Store;
 using MyBank.Core.Ledger.BusinessDates;
@@ -91,21 +92,27 @@ public abstract class EodFixture : PostingFixture
     protected Accruing Accruing(TimeSpan? lockTimeout = null) =>
         new(Transactions(lockTimeout), InterestStore.Contexts(Database.Core), Rates, Accounts, Engine(), Meter.Factory, NullLogger<Accruing>.Instance);
 
+    /// <summary>What makes the interest adjustments of a date.</summary>
+    protected Adjusting Adjusting(TimeSpan? lockTimeout = null) => new(
+        Transactions(lockTimeout), InterestStore.Contexts(Database.Core), Rates, Accounts, new BackDatedLinesReading(LedgerStore.Contexts(Database.Core)),
+        new ManyAccountSumsReading(LedgerStore.Contexts(Database.Core)), Engine(), Meter.Factory, NullLogger<Adjusting>.Instance);
+
     private RatesReading Rates => new(ProductsStore.Contexts(Database.Core), DayCounts.OfTheNewCore);
 
     private AccountsWithProductsReading Accounts => new(AccountsStore.Contexts(Database.Core));
 
     /// <summary>The steps of the list that the hosts compose.</summary>
-    protected IEodStep[] OfTheHosts(TimeSpan? lockTimeout = null) => [.. EodSteps.OfTheBank(Paying(lockTimeout), Accruing(lockTimeout), Proving(lockTimeout)).List];
+    protected IEodStep[] OfTheHosts(TimeSpan? lockTimeout = null) =>
+        [.. EodSteps.OfTheBank(Paying(lockTimeout), Accruing(lockTimeout), Adjusting(lockTimeout), Proving(lockTimeout)).List];
 
     /// <summary>What the record has for a date that a run closed with the list of the hosts, by the counts of its steps.</summary>
-    protected static IReadOnlyList<(string Step, long? Counted)> ThreeSteps(long? paid = 0, long? accrued = 0, long? proved = 0) =>
-        [("payInterest", paid), ("accrueInterest", accrued), ("proveBooks", proved)];
+    protected static IReadOnlyList<(string Step, long? Counted)> FourSteps(long? paid = 0, long? accrued = 0, long? adjusted = 0, long? proved = 0) =>
+        [("payInterest", paid), ("accrueInterest", accrued), ("adjustInterest", adjusted), ("proveBooks", proved)];
 
-    /// <summary>Records that the two steps of interest of the hosts' list have ended for the date, so that its run stands at the proof step.</summary>
+    /// <summary>Records that the three steps of interest of the hosts' list have ended for the date, so that its run stands at the proof step.</summary>
     protected async Task EndTheStepsOfInterest(BusinessDate date)
     {
-        foreach (var name in new[] { "payInterest", "accrueInterest" }.Select(StepName.Of))
+        foreach (var name in new[] { "payInterest", "accrueInterest", "adjustInterest" }.Select(StepName.Of))
         {
             await RunRecord().Begin(date, name, CancellationToken.None);
             await RunRecord().End(date, name, StepCount.Of(0), CancellationToken.None);

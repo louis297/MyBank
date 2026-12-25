@@ -4,6 +4,7 @@ using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Tests.Support;
 using MyBank.Core.Interest.Adjustments;
 using MyBank.Core.Interest.Domain;
+using MyBank.Core.Interest.Payments;
 using MyBank.Core.Interest.Tests.Support;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
@@ -307,6 +308,41 @@ public sealed class AdjustingTests : InterestFixture
         Assert.That(await AdjustmentsOf(account), Is.Empty);
         Assert.That(await AccruedOf(account), Is.EqualTo("0.30000000"));
         Assert.That(await ReferencesOfAdjustments(), Is.Empty);
+    }
+
+    /// <summary>What had accrued up to the last close is paid, off the cycle, on the day of the credit. The close of that day adjusts two days by 0.10 each.</summary>
+    [Test]
+    public async Task An_interest_payment_off_the_cycle_holds_no_adjustment_of_its_date()
+    {
+        await Start();
+        var account = await AccountThatHolds(1000m);
+        await CloseUpTo(Day(5));
+        await Credit(account, 1000m, valueDate: Day(3));
+        Assert.That(await PayOffCycle(account), Is.InstanceOf<PayOffCycleOutcome.Paid>());
+
+        await CloseUpTo(Day(6));
+
+        Assert.That(await PaidTo(account), Is.EqualTo(new[] { (Day(5), "0.40000000", 0.40m) }));
+        await HasAnAdjustment(account, Day(5), "0.20000000", from: Day(3), Days(Day(3), 2, 1000m, 2000m, "0.10000000"));
+        Assert.That(await AccruedOf(account), Is.EqualTo("0.40004000"));
+    }
+
+    [Test]
+    public async Task An_interest_payment_on_the_cycle_holds_no_adjustment_of_its_date_and_the_next_one_does()
+    {
+        await Start(Day(28));
+        var account = await AccountThatHolds(1000m);
+        await CloseUpTo(Due);
+        await Credit(account, 1000m, valueDate: Day(29));
+
+        await CloseUpTo(Due.AddDays(1));
+
+        Assert.That(await PaidTo(account), Is.EqualTo(new[] { (Due, "0.30000000", 0.30m) }));
+        await HasAnAdjustment(account, Due, "0.20000000", from: Day(29), Days(Day(29), 2, 1000m, 2000m, "0.10000000"));
+
+        await CloseUpTo(Day(63));
+
+        Assert.That((await PaidTo(account))[^1], Is.EqualTo((Day(62), "6.40093000", 6.40m)));
     }
 
     [Test]
