@@ -28,7 +28,8 @@ public abstract class EodFixture : PostingFixture
     protected ListLogger<EodRunning> RunLog { get; } = new();
 
     /// <summary>A tick with these steps.</summary>
-    protected EodTick Eod(TimeSpan? lockTimeout = null, params IEodStep[] steps) => new(Reading, RequestsForEod(), Running(lockTimeout, steps), Meter.Factory, EodLog);
+    protected EodTick Eod(TimeSpan? lockTimeout = null, params IEodStep[] steps) =>
+        new(EodStore.Contexts(Database.Core), Reading, RequestsForEod(), Running(lockTimeout, steps), Meter.Factory, EodLog);
 
     protected RunRecord RunRecord(TimeSpan? lockTimeout = null) => new(Transactions(lockTimeout), EodStore.Contexts(Database.Core, lockTimeout), Clock);
 

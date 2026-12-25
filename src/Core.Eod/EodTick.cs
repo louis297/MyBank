@@ -1,10 +1,12 @@
 using System.Diagnostics.Metrics;
 using Microsoft.Extensions.Logging;
 using MyBank.Core.Eod.Runs;
+using MyBank.Core.Eod.Store;
 using MyBank.Core.Ledger;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Store;
+using MyBank.Platform;
 using MyBank.Primitives;
 
 namespace MyBank.Core.Eod;
@@ -31,6 +33,7 @@ public sealed class EodTick
     /// <summary>The gauge of the days by which the business date is behind the calendar date. Recorded on the real calendar only.</summary>
     public const string DaysBehindGauge = "mybank.core.business_date.days_behind";
 
+    private readonly ModuleContexts<EodDbContext> _contexts;
     private readonly BusinessDateReading _reading;
     private readonly CloseRequestsForEod _requests;
     private readonly EodRunning _running;
@@ -41,9 +44,10 @@ public sealed class EodTick
     private readonly Gauge<int> _daysBehind;
 
     public EodTick(
-        BusinessDateReading reading, CloseRequestsForEod requests, EodRunning running, IMeterFactory meters, ILogger<EodTick> logger)
+        ModuleContexts<EodDbContext> contexts, BusinessDateReading reading, CloseRequestsForEod requests, EodRunning running, IMeterFactory meters, ILogger<EodTick> logger)
     {
         ArgumentNullException.ThrowIfNull(meters);
+        _contexts = contexts;
         _reading = reading;
         _requests = requests;
         _running = running;
@@ -55,12 +59,22 @@ public sealed class EodTick
         _daysBehind = meter.CreateGauge<int>(DaysBehindGauge, unit: "d", description: "The days by which the new core's business date is behind the calendar date.");
     }
 
-    /// <summary>Does the work of one tick.</summary>
+    /// <summary>Does the work of one tick, or nothing when another has the EOD lock (PE3 R16).</summary>
     /// <param name="cancellationToken">Ends the tick after the step that is under way.</param>
     /// <param name="stepToken">Cuts off the step that is under way.</param>
     public async Task Run(CancellationToken cancellationToken, CancellationToken stepToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+
+        // The transactions of the tick are made on other connections. This one holds the lock, and SQL Server lets the lock go with it.
+        await using var connection = await _contexts.OpenConnection(stepToken);
+        await using var held = await SessionLock.TryTake(connection, LockName, stepToken);
+        if (held is null)
+        {
+            _logger.LogDebug("Another EOD is at work. This tick does nothing.");
+            return;
+        }
+
         var picture = await _reading.Picture(stepToken);
         if (picture.Current?.Calendar is { DaysBehind: > 1 and var days })
         {
