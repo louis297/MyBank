@@ -3,7 +3,7 @@ title: Using the bank
 status: note
 language: en
 created: 2026-12-24
-updated: 2026-12-25
+updated: 2026-12-26
 related:
   - docs/guides/local-run.md
   - docs/operator-routes.md
@@ -16,6 +16,7 @@ related:
   - docs/features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md
   - docs/features/cl7-postings-to-an-account.md
   - docs/features/pe1-products.md
+  - docs/features/pe2-accrual-and-interest-payment.md
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
 ---
 
@@ -216,15 +217,17 @@ On the real calendar a request names the business date itself, and any later dat
 
 ## The books of the new core
 
-The new core keeps its books in GL accounts, which an operator opens, each in a currency that an operator added. A new core has neither, and it takes neither before its first business date is set. The chart of the local bank is two currencies and, for each of them, three GL accounts:
+The new core keeps its books in GL accounts, which an operator opens, each in a currency that an operator added. A new core has neither, and it takes neither before its first business date is set. The chart of the local bank is two currencies and, for each of them, five GL accounts:
 
 | GL account number | Name | Type | Accounts stand under it |
 |---|---|---|---|
 | `1010-NZD`, `1010-USD` | `Settlement (NZD)`, `Settlement (USD)` | `asset` | no |
 | `2010-NZD`, `2010-USD` | `Customer deposits (NZD)`, `Customer deposits (USD)` | `liability` | yes |
 | `3010-NZD`, `3010-USD` | `Capital (NZD)`, `Capital (USD)` | `equity` | no |
+| `5010-NZD`, `5010-USD` | `Interest expense (NZD)`, `Interest expense (USD)` | `expense` | no |
+| `2020-NZD`, `2020-USD` | `Interest payable (NZD)`, `Interest payable (USD)` | `liability` | no |
 
-The first two have the numbers and the names of the legacy bank's. The third is what the bank's owner paid in. This makes the chart:
+The first two and `5010` have the numbers and the names of the legacy bank's. `3010` is what the bank's owner paid in. `2020` is the interest that the bank owes its customers and has not paid yet. The legacy bank has no GL account for that. This makes the chart:
 
 ```sh
 core() { curl -sS -H "Authorization: Bearer $operator_secret" -H "Content-Type: application/json" "$@"; echo; }
@@ -235,6 +238,8 @@ for currency in NZD USD; do
   core $books/gl-accounts -d "{\"glAccountNumber\": \"1010-$currency\", \"name\": \"Settlement ($currency)\", \"glAccountType\": \"asset\", \"currency\": \"$currency\", \"hasSubledger\": false}"
   core $books/gl-accounts -d "{\"glAccountNumber\": \"2010-$currency\", \"name\": \"Customer deposits ($currency)\", \"glAccountType\": \"liability\", \"currency\": \"$currency\", \"hasSubledger\": true}"
   core $books/gl-accounts -d "{\"glAccountNumber\": \"3010-$currency\", \"name\": \"Capital ($currency)\", \"glAccountType\": \"equity\", \"currency\": \"$currency\", \"hasSubledger\": false}"
+  core $books/gl-accounts -d "{\"glAccountNumber\": \"5010-$currency\", \"name\": \"Interest expense ($currency)\", \"glAccountType\": \"expense\", \"currency\": \"$currency\", \"hasSubledger\": false}"
+  core $books/gl-accounts -d "{\"glAccountNumber\": \"2020-$currency\", \"name\": \"Interest payable ($currency)\", \"glAccountType\": \"liability\", \"currency\": \"$currency\", \"hasSubledger\": false}"
 done
 
 core $books/gl-accounts   # read the chart
@@ -269,7 +274,7 @@ A posting is never changed. A reversal is booked on the business date, with the 
 
 ## The products of the new core, and their rates
 
-An account of the new core runs under a product, which says its currency, the GL account that it stands under, and whether it pays interest, by which day count and at which rates. A new core has no product. The local bank has five:
+An account of the new core runs under a product, which says its currency, the GL account that it stands under, and whether it pays interest, by which day count, at which rates and to which GL accounts it is booked. A new core has no product. The local bank has five:
 
 | Product code | Name | GL account | Pays interest |
 |---|---|---|---|
@@ -279,16 +284,16 @@ An account of the new core runs under a product, which says its currency, the GL
 | `CUSD` | `Corporate account (USD)` | `2010-USD` | none |
 | `TNZD` | `Tiered savings account (NZD)` | `2010-NZD` | 1.825% a year on the part up to 10,000.00, 3.65% on the part from there to 50,000.00, and 5.475% on what is above |
 
-The first four have the codes, the names and the rates of the legacy bank's. With `core` and `books` as above, and the chart made, this makes the five:
+The first four have the codes, the names and the rates of the legacy bank's. A product that pays interest names two GL accounts of it, `5010` and `2020` in its own currency. With `core` and `books` as above, and the chart made, this makes the five:
 
 ```sh
-core $books/products -d '{"productCode": "SNZD", "name": "Savings account (NZD)", "currency": "NZD", "glAccountNumber": "2010-NZD", "paysInterest": true, "dayCount": "actual365",
+core $books/products -d '{"productCode": "SNZD", "name": "Savings account (NZD)", "currency": "NZD", "glAccountNumber": "2010-NZD", "paysInterest": true, "interestExpenseGlAccountNumber": "5010-NZD", "interestPayableGlAccountNumber": "2020-NZD", "dayCount": "actual365",
   "tiers": [{"fromAmount": {"amount": "0.00", "currency": "NZD"}, "annualRate": "3.65"}]}'
-core $books/products -d '{"productCode": "SUSD", "name": "Savings account (USD)", "currency": "USD", "glAccountNumber": "2010-USD", "paysInterest": true, "dayCount": "actual365",
+core $books/products -d '{"productCode": "SUSD", "name": "Savings account (USD)", "currency": "USD", "glAccountNumber": "2010-USD", "paysInterest": true, "interestExpenseGlAccountNumber": "5010-USD", "interestPayableGlAccountNumber": "2020-USD", "dayCount": "actual365",
   "tiers": [{"fromAmount": {"amount": "0.00", "currency": "USD"}, "annualRate": "1.825"}]}'
 core $books/products -d '{"productCode": "CNZD", "name": "Corporate account (NZD)", "currency": "NZD", "glAccountNumber": "2010-NZD", "paysInterest": false}'
 core $books/products -d '{"productCode": "CUSD", "name": "Corporate account (USD)", "currency": "USD", "glAccountNumber": "2010-USD", "paysInterest": false}'
-core $books/products -d '{"productCode": "TNZD", "name": "Tiered savings account (NZD)", "currency": "NZD", "glAccountNumber": "2010-NZD", "paysInterest": true, "dayCount": "actual365",
+core $books/products -d '{"productCode": "TNZD", "name": "Tiered savings account (NZD)", "currency": "NZD", "glAccountNumber": "2010-NZD", "paysInterest": true, "interestExpenseGlAccountNumber": "5010-NZD", "interestPayableGlAccountNumber": "2020-NZD", "dayCount": "actual365",
   "tiers": [{"fromAmount": {"amount": "0.00", "currency": "NZD"}, "annualRate": "1.825"},
             {"fromAmount": {"amount": "10000.00", "currency": "NZD"}, "annualRate": "3.65"},
             {"fromAmount": {"amount": "50000.00", "currency": "NZD"}, "annualRate": "5.475"}]}'
@@ -297,7 +302,7 @@ core $books/products        # read every product
 core $books/products/TNZD   # read one, with its rate sets
 ```
 
-Each is answered `opened`, and `alreadyOpen` when it is sent again. Nothing of a product changes but its rates, and no product is ever removed: one that was opened wrongly stays, and the right one gets another code. A code that another product has is answered `openOtherwise`, with what that one was opened with. A product that cannot be is `refused`, and the answer says why: `unknownDayCount`, `unknownGlAccount`, `noSubledger` or `wrongCurrency`.
+Each is answered `opened`, and `alreadyOpen` when it is sent again. Nothing of a product changes but its rates, and no product is ever removed: one that was opened wrongly stays, and the right one gets another code. A code that another product has is answered `openOtherwise`, with what that one was opened with. A product that cannot be is `refused`, and the answer says why: `unknownDayCount`, `unknownGlAccount`, `noSubledger` or `wrongCurrency`, or `interestGlAccount` when one of its two GL accounts of interest cannot be that, with what was `found`.
 
 Rates are changed from a business date that has not come. With the business date at `2026-11-01`:
 
@@ -313,7 +318,7 @@ core $books/products/SNZD/rates/2026-11-03
 
 A change is answered `changed`, with the `rateSetNumber`, and `alreadyChanged` with the same number when it is sent again. It is `refused` when there is no such product (`unknownProduct`), when the product pays none (`paysNoInterest`), when its tiers are in another currency (`wrongCurrency`), and when its date is the business date or before it (`notAfterBusinessDate`). The rates of a date that has come never change. A change that was wrong is put right before its date by another from the same date, which replaces it: the read of the product then shows the wrong one with `replacedBy`. To take a change back, send one from its date with the rates from before it.
 
-No interest is computed yet, whatever the rates.
+Each day earns by the rates that hold on it. What an account earns, and when it is paid, is under "The interest of the new core's accounts" below.
 
 ## The customers and accounts of the new core
 
@@ -421,11 +426,72 @@ The read of an account shows what it is: its `accountState`, its `balance`, its 
 - **A hold** is not of more than the available balance (`insufficientFunds`). It has no end date, and is released in whole.
 - **An account freeze** for `debits` stops what takes money from the account, and one for `allActivity` stops credits too: `accountFrozen`. An account has one at most (`alreadyFrozen`).
 - **A dormant account** takes credits, and no debit and no hold (`accountDormant`). Nothing makes an account dormant by itself, and no credit makes it open again.
-- **A closed account** takes nothing more (`accountClosed`), and is still read, with its lines. An account is closed when its balance is zero (`balanceNotZero`), nothing is on hold (`holdsInPlace`) and it is not frozen (`accountFrozen`).
+- **A closed account** takes nothing more (`accountClosed`), and is still read, with its lines. An account is closed when its balance is zero (`balanceNotZero`), nothing is on hold (`holdsInPlace`), it is not frozen (`accountFrozen`), and it has accrued no interest that would be paid (`accruedInterest`). How to close one that has earned interest is below.
 
 A posting that is refused for one of these can be sent again under the same reference once the account is free, and is then posted. A reversal goes through on an account that is frozen, dormant or has money on hold, and may take its balance below what is on hold. It does not on a closed account.
 
 A hold, an account freeze and a change of state are harmless to repeat by the `requestId`, as an opening is: `alreadyPlaced` or `alreadyChanged`. A release and a lifting are harmless by what they ask for: `alreadyReleased` and `alreadyLifted`. While the business date is closing, a new request is answered `503`.
+
+## The interest of the new core's accounts
+
+An account under a product that pays interest earns it by the day, and no request starts it. When a business date closes, EOD works out the interest of that day from the balance that the account has then, and writes it down as an accrual, with eight decimal places. The accruals since the last interest payment add up to the accrued interest of the account. The close of the first day of a month first pays each account what it had accrued, rounded once to the cent, and the balance goes up by it. With `core` and `books` as above, and some business dates closed:
+
+```sh
+# 1. Read what an account has accrued and was not paid yet.
+core $books/accounts/99-0001-0500007-000/interest
+
+# 2. Read its accruals from a business date on, 100 at most.
+core $books/accounts/99-0001-0500007-000/accruals/2026-11-01
+
+# 3. Read its interest payments, 100 at a time, from the first.
+core $books/accounts/99-0001-0500007-000/interest-payments/0
+
+# 4. Compare the interest that the bank owes by its GL with what the accounts have accrued.
+core $books/interest-comparison
+```
+
+The first gives `accruedInterest`, with its eight decimal places, and `roundedAccruedInterest`, which is what a payment would pay now. An accrual has the `balance` that it was worked out from and the `rateSetNumber` of the rates that held. An interest payment has the `accruedInterest` that it paid, and the `amount`. An accrual and an interest payment never change.
+
+At each close the bank also books what it owes: a debit of `5010` and a credit of `2020`, for all accounts together. An interest payment is a debit of `2020` and a credit of the account. So `2020` always holds what the accounts have accrued, each rounded by itself, and the fourth request reads `agree`. It reads `differ` when something else posted to `2020`, for example a GL posting of an operator. A difference stops nothing.
+
+An account of a product that pays no interest has no accrual, and neither has a closed one. An account that is dormant, is frozen or has money on hold earns and is paid like any other. A credit with a value date in the past changes no interest of the days before it: the days that closed keep what they earned.
+
+### The interest of one account, by hand
+
+An account is opened under `SNZD` on 2026-11-01. It is credited 1,940.71 on that day, debited 808.55 on the 10th, credited 1,504.60 on the 22nd, and debited 305.84 on the 25th. A year has 365 days by the day count of the product, so a day earns the balance times 3.65, divided by 36,500:
+
+| Business dates | Balance | A day's interest | Days | Accrued interest after the last of them |
+|---|---|---|---|---|
+| 2026-11-01 to 2026-11-09 | 1,940.71 | 0.19407100 | 9 | 1.74663900 |
+| 2026-11-10 to 2026-11-21 | 1,132.16 | 0.11321600 | 12 | 3.10523100 |
+| 2026-11-22 to 2026-11-24 | 2,636.76 | 0.26367600 | 3 | 3.89625900 |
+| 2026-11-25 to 2026-11-30 | 2,330.92 | 0.23309200 | 6 | 5.29481100 |
+
+The close of 2026-12-01 pays 5.29. The 0.00481100 that rounding leaves is dropped, and the account starts again from zero. Its balance is then 2,336.21, so the same close accrues 0.23362100 for 2026-12-01: interest earns interest. To see it, move the date on to each of the days with a request to close the day before it, and make the movement.
+
+An account that has accrued less than half a cent is paid nothing on the first of a month, and keeps what it has accrued until it comes to half a cent.
+
+### Close an account that has earned interest
+
+An account is not closed while it has accrued interest that would be paid. It is paid off the cycle first, then emptied, and then closed, all on one business date, since each close of a date accrues another day. With an account that holds 2,336.21 and has accrued 0.23362100:
+
+```sh
+# 1. Ask for the close of the account. It is refused, with accruedInterest: 0.23362100, which rounds to 0.23.
+core $books/account-state-changes -d '{"requestId": "close-1", "accountNumber": "99-0001-0500007-000", "accountState": "closed", "reason": "Closed at the request of the customer"}'
+
+# 2. Pay what it has accrued. The request has no amount and no date.
+core $books/interest-payments -d '{"accountNumber": "99-0001-0500007-000"}'
+
+# 3. Pay out all that it holds, with the interest in it.
+core $books/debits -d '{"postingReference": "OP-close-1", "accountNumber": "99-0001-0500007-000", "amount": {"amount": "2336.44", "currency": "NZD"}, "glAccountNumber": "1010-NZD", "narrative": "Paid out at the close"}'
+
+# 4. Close it, by the first request again: a refusal uses up no request id.
+core $books/account-state-changes -d '{"requestId": "close-1", "accountNumber": "99-0001-0500007-000", "accountState": "closed", "reason": "Closed at the request of the customer"}'
+```
+
+The second is answered `paid`, with the interest payment. Sent again on the same business date it is answered `alreadyPaid`, and pays nothing more. It is answered `nothingToPay` when the accrued interest rounds to zero, and `refused` when there is no such account (`unknownAccount`) or it is closed (`accountClosed`). While the business date is closing it is answered `503`.
+
+An interest payment is not reversed: a reversal of its posting is `refused`, with `notAMovement`. What was paid wrongly is put right by a debit of the account.
 
 ## The proof of the new core's books
 

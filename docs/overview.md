@@ -3,7 +3,7 @@ title: Overview
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-25
+updated: 2026-12-26
 related:
   - docs/README.md
   - docs/glossary.md
@@ -134,7 +134,7 @@ About four fifths of the kernel does not depend on a country: ledger, GL, produc
 | The payments module is outside the core. The core keeps accounts and records postings; instructions, idempotency, clearing and returns belong to the payments module. When the core is replaced, the payments module and the channel layer stay. | ADR 0001 |
 | The business date is separate from system time and is read through the clock, from the first day. | ADR 0003 |
 | Two ways to run: fast-forward in tests and local runs (interest needs hundreds of EODs in a row); the real calendar on the VPS. | ADR 0003 |
-| EOD can catch up. After three days down, three EODs run in order, one per business date. They are never merged and never skipped. | ADR 0003, PE roadmap |
+| EOD can catch up. After three days down, three EODs run in order, one per business date, each with the interest of its own day. They are never merged and never skipped. | ADR 0003, [PE3](features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md), and [PE2](features/pe2-accrual-and-interest-payment.md) for the interest of a day. |
 
 ### 4.5 The channel layer owns its store
 
