@@ -67,6 +67,13 @@ public sealed class TrialBalanceReading(ModuleTransactions transactions)
         },
         cancellationToken);
 
+    /// <summary>The trial balance as the books stood at the close of a business date, as part of a picture.</summary>
+    /// <param name="picture">The module transaction of the picture (CL7 R1).</param>
+    /// <param name="date">The business date.</param>
+    /// <param name="cancellationToken">Ends the read.</param>
+    public Task<TrialBalanceAnswer> AtTheCloseOf(ModuleTransaction picture, BusinessDate date, CancellationToken cancellationToken) =>
+        throw new NotImplementedException();
+
     /// <summary>The trial balance of these currencies and these GL accounts, over these lines.</summary>
     private static async Task<TrialBalance> Read(
         IQueryable<LedgerCurrencyRecord> kept, IQueryable<GlAccountRecord> opened, IQueryable<PostingLineRecord> lines, CancellationToken cancellationToken)

@@ -307,6 +307,25 @@ public sealed class TrialBalanceTests : PostingFixture
     }
 
     [Test]
+    public async Task At_a_close_in_a_picture_of_its_caller_it_is_of_the_moment_of_the_first_read()
+    {
+        await AChart();
+        await Posted(Asked(Debit(Cash1, 1m), Credit(Capital1, 1m)));
+
+        var inThePicture = await Transactions().Picture(
+            async (picture, token) =>
+            {
+                await TrialBalances().AsTheBooksStand(picture, token);
+                await OnDay(2);
+                return await TrialBalances().AtTheCloseOf(picture, Day(1), token);
+            },
+            CancellationToken.None);
+
+        Assert.That(inThePicture, Is.EqualTo(new TrialBalanceAnswer.NotClosed(Day(1))), "the first day had not closed when the picture first read");
+        Assert.That((await TextAt(1))[0], Is.EqualTo("NZD: 1.00 = 1.00, 1.00 = 1.00"));
+    }
+
+    [Test]
     public async Task There_is_none_at_a_close_that_has_not_been()
     {
         await AChart();
