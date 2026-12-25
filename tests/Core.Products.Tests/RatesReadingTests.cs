@@ -5,7 +5,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Products.Tests;
 
-/// <summary>PE1 R13: the rates of a product, and of every product, on a date.</summary>
+/// <summary>PE1 R13 and PE2 R9: the rates of a product, and of every product, on a date.</summary>
 public sealed class RatesReadingTests : ProductsFixture
 {
     private static readonly YearPart OneDay = YearPart.Of(1, 365);
@@ -117,8 +117,8 @@ public sealed class RatesReadingTests : ProductsFixture
         Assert.That(await RatesOn(Day(3)), Is.EqualTo(new[] { plain, tiered, Rates("SNZD", 2, Day(3), ProductsFixture.Rates(4.38m)) }));
         Assert.That(await RatesOn(BusinessDate.Of(2027, 2, 28)), Is.Empty);
 
-        static ProductRates Rates(string code, int number, BusinessDate holdsFrom, Tiers tiers) =>
-            new(ProductCode.Of(code), Nzd, new InterestOnDate(Actual365, OneDay, RateSetNumber.Of(number), holdsFrom, tiers));
+        ProductRates Rates(string code, int number, BusinessDate holdsFrom, Tiers tiers) =>
+            new(ProductCode.Of(code), Nzd, new InterestOnDate(Actual365, OneDay, RateSetNumber.Of(number), holdsFrom, tiers, Interest()));
     }
 
     [Test]
@@ -134,6 +134,6 @@ public sealed class RatesReadingTests : ProductsFixture
         Assert.That(all, Has.Count.EqualTo(1));
     }
 
-    private static ReadRatesOutcome Paying(ProductCode code, YearPart part, int number, BusinessDate holdsFrom, Tiers tiers, DayCountWord? dayCount = null) =>
-        new ReadRatesOutcome.Found(new ProductRates(code, Nzd, new InterestOnDate(dayCount ?? Actual365, part, RateSetNumber.Of(number), holdsFrom, tiers)));
+    private ReadRatesOutcome Paying(ProductCode code, YearPart part, int number, BusinessDate holdsFrom, Tiers tiers, DayCountWord? dayCount = null) =>
+        new ReadRatesOutcome.Found(new ProductRates(code, Nzd, new InterestOnDate(dayCount ?? Actual365, part, RateSetNumber.Of(number), holdsFrom, tiers, Interest())));
 }

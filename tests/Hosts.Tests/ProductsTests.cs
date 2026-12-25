@@ -37,6 +37,8 @@ public sealed class ProductsTests
         {
             var product = await Read(listener, $"{Products}/{code}");
             Assert.That((Text(product, "outcome"), Text(product, "productCode"), Text(product, "openedDate"), Text(product, "openedBy")), Is.EqualTo(("found", code, "2027-03-01", "ana")));
+            var (expense, payable) = code[0] == 'C' ? (null, null) : ($"5010-{code[1..]}", $"2020-{code[1..]}");
+            Assert.That((Text(product, "interestExpenseGlAccountNumber"), Text(product, "interestPayableGlAccountNumber")), Is.EqualTo((expense, payable)), code);
         }
 
         foreach (var (account, code, currency) in new[] { ("99-0001-0500007-000", "SNZD", "NZD"), ("99-0001-0500015-000", "CUSD", "USD") })
@@ -167,7 +169,7 @@ public sealed class ProductsTests
     {
         var written = tiers.Select(tier => $$"""{ "fromAmount": { "amount": "{{tier.From}}", "currency": "{{currency}}" }, "annualRate": "{{tier.Rate}}" }""");
         return $$"""
-            { "productCode": "{{code}}", "name": "{{name}}", "currency": "{{currency}}", "glAccountNumber": "2010-{{currency}}", "paysInterest": true, "dayCount": "actual365", "tiers": [{{string.Join(", ", written)}}] }
+            { "productCode": "{{code}}", "name": "{{name}}", "currency": "{{currency}}", "glAccountNumber": "2010-{{currency}}", "paysInterest": true, "interestExpenseGlAccountNumber": "5010-{{currency}}", "interestPayableGlAccountNumber": "2020-{{currency}}", "dayCount": "actual365", "tiers": [{{string.Join(", ", written)}}] }
             """;
     }
 }

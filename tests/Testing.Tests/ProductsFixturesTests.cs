@@ -35,8 +35,8 @@ public sealed class ProductsFixturesTests
 
         Assert.That((read?.Product.Currency, read?.Product.PaysInterest, read?.Product.DayCount, read?.Product.OpenedBy), Is.EqualTo((Usd, false, (DayCountWord?)null, "test-fixture")));
         Assert.That(read?.RateSets, Is.Empty);
-        var under = (await new ChartReading(LedgerStore.Contexts(shared.Core)).Read(read!.Product.GlAccount, CancellationToken.None))?.Content;
-        Assert.That((under?.Type, under?.Currency, under?.HasSubledger), Is.EqualTo((GlAccountType.Liability, Usd, true)));
+        Assert.That(read?.Product.InterestGlAccounts, Is.Null);
+        Assert.That(await Content(shared, read!.Product.GlAccount), Is.EqualTo((GlAccountType.Liability, Usd, true)));
     }
 
     [Test]
@@ -50,6 +50,21 @@ public sealed class ProductsFixturesTests
 
         Assert.That((read?.Product.GlAccount, read?.Product.PaysInterest, read?.Product.DayCount), Is.EqualTo((deposits, true, Actual365)));
         Assert.That(read?.RateSets.Single().Tiers, Is.EqualTo(tiers));
+        var interest = read?.Product.InterestGlAccounts;
+        Assert.That(interest, Is.Not.Null, "it names two GL accounts of interest");
+        Assert.That(await Content(shared, interest!.Expense), Is.EqualTo((GlAccountType.Expense, Nzd, false)));
+        Assert.That(await Content(shared, interest.Payable), Is.EqualTo((GlAccountType.Liability, Nzd, false)));
+    }
+
+    [Test]
+    public async Task A_product_that_it_opens_names_the_GL_accounts_of_interest_that_the_test_gives()
+    {
+        var shared = await TestRun.SharedDatabase();
+        var interest = await shared.OpenInterestGlAccounts(Nzd);
+
+        var read = await Read(shared, await shared.OpenProduct(Nzd, null, Actual365, Tiers.Of(Tier.Of(Money.Zero(Nzd), AnnualRate.Of(3.65m))), interestGlAccounts: interest));
+
+        Assert.That(read?.Product.InterestGlAccounts, Is.EqualTo(interest));
     }
 
     [Test]
@@ -60,6 +75,9 @@ public sealed class ProductsFixturesTests
         Assert.That(() => fresh.OpenProduct(Nzd), Throws.InvalidOperationException);
         Assert.That(() => fresh.OpenProduct(Nzd, GlAccountNumber.Of("2010-NZD")), Throws.InvalidOperationException);
     }
+
+    private static async Task<(GlAccountType Type, Currency Currency, bool HasSubledger)?> Content(TestDatabase database, GlAccountNumber number) =>
+        (await new ChartReading(LedgerStore.Contexts(database.Core)).Read(number, CancellationToken.None))?.Content is { } its ? (its.Type, its.Currency, its.HasSubledger) : null;
 
     private static Task<ProductWithRates?> Read(TestDatabase database, ProductCode code) => new ProductReading(ProductsStore.Contexts(database.Core)).Read(code, CancellationToken.None);
 }

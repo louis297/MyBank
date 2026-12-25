@@ -33,6 +33,7 @@ public static class ProductsFixtures
     /// <param name="under">The GL account that its accounts stand under. None is a liability with a subledger that the fixture opens in the currency.</param>
     /// <param name="dayCount">The word of its day count, when it is to pay interest.</param>
     /// <param name="tiers">The tiers of its first rate set, when it is to pay interest.</param>
+    /// <param name="interestGlAccounts">The GL accounts of its interest, when it is to pay interest. None are two that the fixture opens in the currency (PE2 R36).</param>
     /// <param name="clock">The system time. None is the real one.</param>
     public static async Task<ProductCode> OpenProduct(
         this TestDatabase database,
@@ -40,18 +41,21 @@ public static class ProductsFixtures
         GlAccountNumber? under = null,
         DayCountWord? dayCount = null,
         Tiers? tiers = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        InterestGlAccounts? interestGlAccounts = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         var time = clock ?? TimeProvider.System;
         var code = ProductCode();
+        var paysInterest = dayCount is not null || tiers is not null;
         var content = ProductContent.Of(
             Something,
             currency,
             under ?? await database.OpenGlAccount(GlAccountType.Liability, currency, hasSubledger: true, clock),
-            paysInterest: dayCount is not null || tiers is not null,
+            paysInterest,
             dayCount,
-            tiers);
+            tiers,
+            paysInterest ? interestGlAccounts ?? await database.OpenInterestGlAccounts(currency, clock) : null);
         var opening = new ProductOpening(
             LedgerStore.Transactions(database.Core),
             new BusinessDateTaking(Calendar, time),
@@ -63,4 +67,9 @@ public static class ProductsFixtures
             ? throw new InvalidOperationException($"The product {code} was not opened: {outcome}.")
             : code;
     }
+
+    /// <summary>Opens two GL accounts of the test's own for the interest of a product: an expense and a liability, both with no subledger (PE2 R36).</summary>
+    public static async Task<InterestGlAccounts> OpenInterestGlAccounts(this TestDatabase database, Currency currency, TimeProvider? clock = null) => new(
+        await database.OpenGlAccount(GlAccountType.Expense, currency, clock: clock),
+        await database.OpenGlAccount(GlAccountType.Liability, currency, clock: clock));
 }

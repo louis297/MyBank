@@ -8,7 +8,7 @@ using MyBank.Testing;
 
 namespace MyBank.Core.Products.Tests;
 
-/// <summary>PE1 R21: the five operator routes of products and their rates, in the operator frame. Ana is the operator.</summary>
+/// <summary>PE1 R21 and PE2 R33: the five operator routes of products and their rates, in the operator frame. Ana is the operator.</summary>
 public sealed class OperatorRouteTests : ProductsFixture
 {
     private const string Path = "/operator/core/products";
@@ -16,10 +16,11 @@ public sealed class OperatorRouteTests : ProductsFixture
     /// <summary>One tier from zero at 3.65, on the wire.</summary>
     private const string OneOnTheWire = """[{"fromAmount":{"amount":"0.00","currency":"NZD"},"annualRate":"3.65"}]""";
 
+    /// <summary>The GL accounts of interest that the test opened, as the fields of a product.</summary>
+    private string TheTwo => $"\"interestExpenseGlAccountNumber\":\"{Interest().Expense}\",\"interestPayableGlAccountNumber\":\"{Interest().Payable}\"";
+
     /// <summary>What the opening of a product that pays interest says of it, beside its product code.</summary>
-    private const string Interest = """
-        "paysInterest": true, "dayCount": "actual365", "tiers":
-        """ + " " + OneOnTheWire;
+    private string Paying => $""" "paysInterest": true, {TheTwo}, "dayCount": "actual365", "tiers": {OneOnTheWire} """;
 
     private OperatorRouteProgram? _program;
 
@@ -59,7 +60,7 @@ public sealed class OperatorRouteTests : ProductsFixture
 
         await Answers(
             Program.Post(Path, Opening(savings, deposits, "Another name")),
-            $$"""{"outcome":"openOtherwise","name":"Savings account","currency":"NZD","glAccountNumber":"{{deposits}}","paysInterest":true,"dayCount":"actual365","tiers":{{OneOnTheWire}}}""");
+            $$"""{"outcome":"openOtherwise","name":"Savings account","currency":"NZD","glAccountNumber":"{{deposits}}","paysInterest":true,{{TheTwo}},"dayCount":"actual365","tiers":{{OneOnTheWire}}}""");
         await Answers(
             Program.Post(Path, Opening(plain, deposits)),
             $$"""{"outcome":"openOtherwise","name":"Corporate account","currency":"NZD","glAccountNumber":"{{deposits}}","paysInterest":false}""");
@@ -74,10 +75,16 @@ public sealed class OperatorRouteTests : ProductsFixture
         var cash = await Database.OpenGlAccount(GlAccountType.Asset, Nzd, hasSubledger: false, clock: Clock);
 
         await Answers(
-            Program.Post(Path, Opening(code, deposits, more: Interest.Replace("actual365", "actual366", StringComparison.Ordinal))), """{"outcome":"refused","reason":"unknownDayCount"}""");
+            Program.Post(Path, Opening(code, deposits, more: Paying.Replace("actual365", "actual366", StringComparison.Ordinal))), """{"outcome":"refused","reason":"unknownDayCount"}""");
         await Answers(Program.Post(Path, Opening(code, GlAccountNumber.Of("NO-SUCH"))), """{"outcome":"refused","reason":"unknownGlAccount"}""");
         await Answers(Program.Post(Path, Opening(code, cash)), """{"outcome":"refused","reason":"noSubledger"}""");
         await Answers(Program.Post(Path, Opening(code, await Deposits(Usd))), """{"outcome":"refused","reason":"wrongCurrency","currency":"USD"}""");
+        await Answers(
+            Program.Post(Path, Opening(code, deposits, more: Paying.Replace($"{Interest().Expense}", $"{Interest(Usd).Expense}", StringComparison.Ordinal))),
+            $$"""{"outcome":"refused","reason":"interestGlAccount","glAccountNumber":"{{Interest(Usd).Expense}}","found":"wrongCurrency"}""");
+        await Answers(
+            Program.Post(Path, Opening(code, deposits, more: Paying.Replace($"{Interest().Payable}", $"{deposits}", StringComparison.Ordinal))),
+            $$"""{"outcome":"refused","reason":"interestGlAccount","glAccountNumber":"{{deposits}}","found":"hasSubledger"}""");
         Assert.That(await ProductRow(code), Is.Null);
     }
 
@@ -90,18 +97,26 @@ public sealed class OperatorRouteTests : ProductsFixture
     [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "2010-nzd", "paysInterest": false """, "glAccountNumber")]
     [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "*" """, "paysInterest")]
     [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "*", "paysInterest": "yes" """, "paysInterest")]
-    [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "*", "paysInterest": true, "tiers": [1] """, "dayCount")]
-    [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "*", "paysInterest": true, "dayCount": "actual365" """, "tiers")]
+    [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "*", "paysInterest": true, +, "tiers": [1] """, "dayCount")]
+    [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "*", "paysInterest": true, +, "dayCount": "actual365" """, "tiers")]
     [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "*", "paysInterest": false, "dayCount": "actual365" """, "dayCount")]
     [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "*", "paysInterest": false, "tiers": [1] """, "tiers")]
-    [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "*", "paysInterest": true, "dayCount": "Actual365", "tiers": [1] """, "dayCount")]
+    [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "*", "paysInterest": true, +, "dayCount": "Actual365", "tiers": [1] """, "dayCount")]
+    [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "*", "paysInterest": true, "dayCount": "actual365", "tiers": @ """, "interestExpenseGlAccountNumber")]
+    [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "*", "paysInterest": true, "interestExpenseGlAccountNumber": "5010-NZD", "dayCount": "actual365", "tiers": @ """, "interestPayableGlAccountNumber")]
+    [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "*", "paysInterest": true, "interestPayableGlAccountNumber": "2020-NZD", "dayCount": "actual365", "tiers": @ """, "interestExpenseGlAccountNumber")]
+    [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "*", "paysInterest": true, "interestExpenseGlAccountNumber": "5010-nzd", "interestPayableGlAccountNumber": "2020-NZD", "dayCount": "actual365", "tiers": @ """, "interestExpenseGlAccountNumber")]
+    [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "*", "paysInterest": true, "interestExpenseGlAccountNumber": "5010-NZD", "interestPayableGlAccountNumber": "", "dayCount": "actual365", "tiers": @ """, "interestPayableGlAccountNumber")]
+    [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "*", "paysInterest": false, "interestExpenseGlAccountNumber": "5010-NZD" """, "interestExpenseGlAccountNumber")]
+    [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "*", "paysInterest": false, "interestPayableGlAccountNumber": "2020-NZD" """, "interestPayableGlAccountNumber")]
     [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "*", "paysInterest": false, "holdsFromDate": "2030-01-01" """, "holdsFromDate")]
     public async Task A_product_outside_its_form_answers_400_and_none_is_opened(string members, string named)
     {
         await InFastForward();
         await Start();
         var deposits = await Deposits();
-        var body = members.Replace("*", $"{deposits}", StringComparison.Ordinal).Replace("70+", new string('a', 71), StringComparison.Ordinal);
+        var body = members.Replace("*", $"{deposits}", StringComparison.Ordinal).Replace("70+", new string('a', 71), StringComparison.Ordinal)
+            .Replace("+", TheTwo, StringComparison.Ordinal).Replace("@", OneOnTheWire, StringComparison.Ordinal);
 
         AssertInvalid(await Program.Post(Path, $"{{{body}}}"), named);
 
@@ -116,7 +131,7 @@ public sealed class OperatorRouteTests : ProductsFixture
         var deposits = await Deposits();
         var code = await Product(Savings(deposits));
 
-        AssertInvalid(await Program.Post(Path, Opening(ProductCode.Of("OTHER"), deposits, more: $""" "paysInterest": true, "dayCount": "actual365", "tiers": {tiers} """)), named);
+        AssertInvalid(await Program.Post(Path, Opening(ProductCode.Of("OTHER"), deposits, more: $""" "paysInterest": true, {TheTwo}, "dayCount": "actual365", "tiers": {tiers} """)), named);
         AssertInvalid(await Program.Post($"{Path}/{code}/rate-sets", Change(NewRequest(), Day(3), tiers)), named);
 
         Assert.That(await Products.Read(CancellationToken.None), Has.Count.EqualTo(1));
@@ -154,7 +169,7 @@ public sealed class OperatorRouteTests : ProductsFixture
         var code = NewCode();
 
         var tiers = $"[{TierText("0.00", currency: "USD")}]";
-        AssertInvalid(await Program.Post(Path, Opening(code, await Deposits(), more: $""" "paysInterest": true, "dayCount": "actual365", "tiers": {tiers} """)), "tiers");
+        AssertInvalid(await Program.Post(Path, Opening(code, await Deposits(), more: $""" "paysInterest": true, {TheTwo}, "dayCount": "actual365", "tiers": {tiers} """)), "tiers");
 
         Assert.That(await ProductRow(code), Is.Null);
     }
@@ -171,7 +186,7 @@ public sealed class OperatorRouteTests : ProductsFixture
 
         await Answers(
             Program.Get(Path),
-            $$"""{"products":[{"productCode":"CNZD","name":"Corporate account","currency":"NZD","glAccountNumber":"{{deposits}}","paysInterest":false,"openedDate":"2027-03-01","openedBy":"ana","openedDateTime":"2027-03-01T02:00:00Z"},{"productCode":"SNZD","name":"Savings account","currency":"NZD","glAccountNumber":"{{deposits}}","paysInterest":true,"dayCount":"actual365","openedDate":"2027-03-01","openedBy":"ana","openedDateTime":"2027-03-01T02:00:00Z"}]}""");
+            $$"""{"products":[{"productCode":"CNZD","name":"Corporate account","currency":"NZD","glAccountNumber":"{{deposits}}","paysInterest":false,"openedDate":"2027-03-01","openedBy":"ana","openedDateTime":"2027-03-01T02:00:00Z"},{"productCode":"SNZD","name":"Savings account","currency":"NZD","glAccountNumber":"{{deposits}}","paysInterest":true,{{TheTwo}},"dayCount":"actual365","openedDate":"2027-03-01","openedBy":"ana","openedDateTime":"2027-03-01T02:00:00Z"}]}""");
     }
 
     [Test]
@@ -180,7 +195,7 @@ public sealed class OperatorRouteTests : ProductsFixture
         await InFastForward();
         await Start();
         var deposits = await Deposits();
-        await Answers(Program.Post(Path, Opening(ProductCode.Of("SNZD"), deposits, more: Interest.Replace("\"3.65\"", "\"3.6500\"", StringComparison.Ordinal))), """{"outcome":"opened"}""");
+        await Answers(Program.Post(Path, Opening(ProductCode.Of("SNZD"), deposits, more: Paying.Replace("\"3.65\"", "\"3.6500\"", StringComparison.Ordinal))), """{"outcome":"opened"}""");
         await Answers(Program.Post(Path, Opening(ProductCode.Of("CNZD"), deposits, more: """ "paysInterest": false """)), """{"outcome":"opened"}""");
         foreach (var (number, date, rate) in new[] { (2, "2027-04-01", "36.5"), (3, "2027-03-20", "4.38"), (4, "2027-04-01", "3.65") })
         {
@@ -200,7 +215,7 @@ public sealed class OperatorRouteTests : ProductsFixture
         ];
         await Answers(
             Program.Get($"{Path}/SNZD"),
-            $$"""{"outcome":"found","productCode":"SNZD","name":"Savings account","currency":"NZD","glAccountNumber":"{{deposits}}","paysInterest":true,"dayCount":"actual365","openedDate":"2027-03-01","openedBy":"ana","openedDateTime":"2027-03-01T02:00:00Z","rateSets":[{{string.Join(',', rateSets)}}]}""");
+            $$"""{"outcome":"found","productCode":"SNZD","name":"Savings account","currency":"NZD","glAccountNumber":"{{deposits}}","paysInterest":true,{{TheTwo}},"dayCount":"actual365","openedDate":"2027-03-01","openedBy":"ana","openedDateTime":"2027-03-01T02:00:00Z","rateSets":[{{string.Join(',', rateSets)}}]}""");
         await Answers(
             Program.Get($"{Path}/CNZD"),
             $$"""{"outcome":"found","productCode":"CNZD","name":"Savings account","currency":"NZD","glAccountNumber":"{{deposits}}","paysInterest":false,"openedDate":"2027-03-01","openedBy":"ana","openedDateTime":"2027-03-01T02:00:00Z","rateSets":[]}""");
@@ -266,7 +281,7 @@ public sealed class OperatorRouteTests : ProductsFixture
         const string Tiers = """[{"fromAmount":{"amount":"0.00","currency":"NZD"},"annualRate":"1.825"},{"fromAmount":{"amount":"10000.00","currency":"NZD"},"annualRate":"3.65"},{"fromAmount":{"amount":"50000.00","currency":"NZD"},"annualRate":"5.475"}]""";
         await Answers(
             Program.Get($"{Path}/{tiered}/rates/2030-01-15"),
-            $$"""{"outcome":"found","productCode":"{{tiered}}","businessDate":"2030-01-15","currency":"NZD","paysInterest":true,"dayCount":"actual365","days":1,"daysInYear":365,"rateSetNumber":1,"holdsFromDate":"2030-01-01","tiers":{{Tiers}}}""");
+            $$"""{"outcome":"found","productCode":"{{tiered}}","businessDate":"2030-01-15","currency":"NZD","paysInterest":true,{{TheTwo}},"dayCount":"actual365","days":1,"daysInYear":365,"rateSetNumber":1,"holdsFromDate":"2030-01-01","tiers":{{Tiers}}}""");
         await Answers(
             Program.Get($"{Path}/{plain}/rates/2030-01-15"),
             $$"""{"outcome":"found","productCode":"{{plain}}","businessDate":"2030-01-15","currency":"NZD","paysInterest":false}""");
@@ -331,14 +346,14 @@ public sealed class OperatorRouteTests : ProductsFixture
     private async Task Start() => _program = await OperatorRouteProgram.Start(Database.Core, Clock);
 
     /// <summary>One good request for each of the two routes that change something.</summary>
-    private static (string Path, string Body)[] Posts() =>
+    private (string Path, string Body)[] Posts() =>
     [
         (Path, Opening(ProductCode.Of("SNZD"), GlAccountNumber.Of("2010-NZD"))),
         ($"{Path}/SNZD/rate-sets", Change(NewRequest(), Day(3))),
     ];
 
-    private static string Opening(ProductCode code, GlAccountNumber deposits, string name = "Savings account", string more = Interest) =>
-        $$"""{ "productCode": "{{code}}", "name": "{{name}}", "currency": "NZD", "glAccountNumber": "{{deposits}}", {{more}} }""";
+    private string Opening(ProductCode code, GlAccountNumber deposits, string name = "Savings account", string? more = null) =>
+        $$"""{ "productCode": "{{code}}", "name": "{{name}}", "currency": "NZD", "glAccountNumber": "{{deposits}}", {{more ?? Paying}} }""";
 
     private static string Change(RequestId request, BusinessDate holdsFrom, string tiers = OneOnTheWire) =>
         $$"""{ "requestId": "{{request}}", "holdsFromDate": "{{holdsFrom}}", "tiers": {{tiers}} }""";

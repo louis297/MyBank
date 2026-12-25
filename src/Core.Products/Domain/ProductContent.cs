@@ -10,8 +10,8 @@ namespace MyBank.Core.Products.Domain;
 /// </summary>
 public sealed record ProductContent
 {
-    private ProductContent(ProductName name, Currency currency, GlAccountNumber glAccount, bool paysInterest, DayCountWord? dayCount, Tiers? tiers) =>
-        (Name, Currency, GlAccount, PaysInterest, DayCount, Tiers) = (name, currency, glAccount, paysInterest, dayCount, tiers);
+    private ProductContent(ProductName name, Currency currency, GlAccountNumber glAccount, bool paysInterest, DayCountWord? dayCount, Tiers? tiers, InterestGlAccounts? interestGlAccounts) =>
+        (Name, Currency, GlAccount, PaysInterest, DayCount, Tiers, InterestGlAccounts) = (name, currency, glAccount, paysInterest, dayCount, tiers, interestGlAccounts);
 
     public ProductName Name { get; }
 
@@ -29,24 +29,29 @@ public sealed record ProductContent
     /// <summary>The tiers of the first rate set. There exactly when the product pays interest.</summary>
     public Tiers? Tiers { get; }
 
+    /// <summary>The two GL accounts of its interest (PE2 R8).</summary>
+    public InterestGlAccounts? InterestGlAccounts { get; }
+
     /// <summary>
     /// The content, or false when it is none: one that pays interest has a day count, and tiers in its own currency, and one that pays none has
     /// neither.
     /// </summary>
     public static bool TryOf(
-        ProductName name, Currency currency, GlAccountNumber glAccount, bool paysInterest, DayCountWord? dayCount, Tiers? tiers, [NotNullWhen(true)] out ProductContent? content)
+        ProductName name, Currency currency, GlAccountNumber glAccount, bool paysInterest, DayCountWord? dayCount, Tiers? tiers, InterestGlAccounts? interestGlAccounts,
+        [NotNullWhen(true)] out ProductContent? content)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(currency);
         ArgumentNullException.ThrowIfNull(glAccount);
         var isWhole = paysInterest ? dayCount is not null && tiers?.Currency == currency : dayCount is null && tiers is null;
-        content = isWhole ? new ProductContent(name, currency, glAccount, paysInterest, dayCount, tiers) : null;
+        content = isWhole ? new ProductContent(name, currency, glAccount, paysInterest, dayCount, tiers, interestGlAccounts) : null;
         return content is not null;
     }
 
     /// <summary>The content. Throws when it is none.</summary>
-    public static ProductContent Of(ProductName name, Currency currency, GlAccountNumber glAccount, bool paysInterest, DayCountWord? dayCount = null, Tiers? tiers = null) =>
-        TryOf(name, currency, glAccount, paysInterest, dayCount, tiers, out var content)
+    public static ProductContent Of(
+        ProductName name, Currency currency, GlAccountNumber glAccount, bool paysInterest, DayCountWord? dayCount = null, Tiers? tiers = null, InterestGlAccounts? interestGlAccounts = null) =>
+        TryOf(name, currency, glAccount, paysInterest, dayCount, tiers, interestGlAccounts, out var content)
             ? content
             : throw new ArgumentException("A product that pays interest has a day count and tiers in its currency, and one that pays none has neither.", nameof(paysInterest));
 }

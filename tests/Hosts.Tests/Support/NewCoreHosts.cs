@@ -68,18 +68,24 @@ internal static class NewCoreHosts
         return document.RootElement.TryGetProperty(field, out var value) ? value.GetString() : null;
     }
 
-    /// <summary>Starts the new core on 2027-03-01 in fast-forward, with NZD and USD, and with deposits in each.</summary>
+    /// <summary>Starts the new core on 2027-03-01 in fast-forward, with NZD and USD, and in each with deposits, interest expense and interest payable.</summary>
     public static async Task StartTheCore(HttpClient listener)
     {
         await Ask(listener, "/operator/core/first-business-date", """{ "firstBusinessDate": "2027-03-01", "calendarMode": "fastForward" }""");
         foreach (var currency in new[] { "NZD", "USD" })
         {
             await Ask(listener, "/operator/core/ledger-currencies", $$"""{ "currency": "{{currency}}" }""");
-            var opened = await Ask(
-                listener,
-                "/operator/core/gl-accounts",
-                $$"""{ "glAccountNumber": "2010-{{currency}}", "name": "Customer deposits ({{currency}})", "glAccountType": "liability", "currency": "{{currency}}", "hasSubledger": true }""");
-            Assert.That(opened, Is.EqualTo("""{"outcome":"opened"}"""), currency);
+            foreach (var (number, name, type, hasSubledger) in new[]
+            {
+                ("2010", "Customer deposits", "liability", "true"), ("5010", "Interest expense", "expense", "false"), ("2020", "Interest payable", "liability", "false"),
+            })
+            {
+                var opened = await Ask(
+                    listener,
+                    "/operator/core/gl-accounts",
+                    $$"""{ "glAccountNumber": "{{number}}-{{currency}}", "name": "{{name}} ({{currency}})", "glAccountType": "{{type}}", "currency": "{{currency}}", "hasSubledger": {{hasSubledger}} }""");
+                Assert.That(opened, Is.EqualTo("""{"outcome":"opened"}"""), $"{number}-{currency}");
+            }
         }
     }
 
