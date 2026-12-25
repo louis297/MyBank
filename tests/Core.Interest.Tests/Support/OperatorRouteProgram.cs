@@ -49,6 +49,7 @@ public sealed class OperatorRouteProgram : IAsyncDisposable
             builder.Services.AddLedger(builder.Configuration);
             builder.Services.AddProducts(builder.Configuration);
             builder.Services.AddAccounts(builder.Configuration);
+            builder.Services.AddAccountRestraints();
             builder.Services.AddMetrics();
             builder.Services.AddInterest(builder.Configuration);
             builder.Services.AddInterestOperatorUseCases();

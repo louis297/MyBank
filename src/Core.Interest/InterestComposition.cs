@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MyBank.Core.Interest.Accruals;
 using MyBank.Core.Interest.Payments;
+using MyBank.Core.Interest.States;
 using MyBank.Core.Interest.Store;
 using MyBank.Core.Ledger.Store;
 
@@ -23,5 +24,7 @@ public static class InterestComposition
         .AddSingleton<Accruing>();
 
     /// <summary>Adds what an operator asks of interest and no other work does, beside <see cref="AddInterest"/>: what the routes of <see cref="OperatorRoutes"/> call in bank-api.</summary>
-    public static IServiceCollection AddInterestOperatorUseCases(this IServiceCollection services) => services.AddSingleton<PayingOffCycle>();
+    public static IServiceCollection AddInterestOperatorUseCases(this IServiceCollection services) => services
+        .AddSingleton<PayingOffCycle>()
+        .AddSingleton<StateChanging>();
 }

@@ -1,7 +1,10 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Interest.Tests.Support;
+using MyBank.Testing;
+using static MyBank.Core.Ledger.Tests.Support.Statements;
 
 namespace MyBank.Core.Interest.Tests;
 
@@ -9,6 +12,9 @@ namespace MyBank.Core.Interest.Tests;
 public sealed class OperatorRouteTests : InterestFixture
 {
     private const string Payments = "/operator/core/interest-payments";
+    private const string StateChanges = "/operator/core/account-state-changes";
+
+    private static readonly AccountNumber Nobodys = AccountNumber.Of("99-0001-0989981-000");
 
     private OperatorRouteProgram? _program;
 
@@ -51,7 +57,7 @@ public sealed class OperatorRouteTests : InterestFixture
         Assert.That(await Program.Post(Payments, Asking(account)), Is.EqualTo((HttpStatusCode.OK, """{"outcome":"nothingToPay"}""")));
         Assert.That(await Program.Post(Payments, Asking(closed)), Is.EqualTo((HttpStatusCode.OK, """{"outcome":"refused","reason":"accountClosed"}""")));
         Assert.That(
-            await Program.Post(Payments, Asking(AccountNumber.Of("99-0001-0989981-000"))), Is.EqualTo((HttpStatusCode.OK, """{"outcome":"refused","reason":"unknownAccount"}""")));
+            await Program.Post(Payments, Asking(Nobodys)), Is.EqualTo((HttpStatusCode.OK, """{"outcome":"refused","reason":"unknownAccount"}""")));
 
         await StartTheClose(First);
         var (status, body) = await Program.Post(Payments, Asking(account));
@@ -68,6 +74,103 @@ public sealed class OperatorRouteTests : InterestFixture
 
         AnswersInvalid(await Program.Post(Payments, body), field);
     }
+
+    [Test]
+    public async Task The_state_of_an_account_is_changed_once_in_the_name_of_the_operator()
+    {
+        await Start();
+        var account = await AccountThatHolds(0m);
+        await StartTheProgram();
+        var body = OfAChange(account, "dormant");
+
+        await Answers(StateChanges, body, """{"outcome":"changed","fromAccountState":"open","accountState":"dormant"}""");
+
+        await Answers(StateChanges, body, """{"outcome":"alreadyChanged","fromAccountState":"open","accountState":"dormant"}""");
+        body["accountState"] = "closed";
+        var (status, error) = await Program.Post(StateChanges, body.ToJsonString());
+        Assert.That((status, Kind(error)), Is.EqualTo((HttpStatusCode.Conflict, "requestIdReused")));
+        Assert.That(await Scalar(Database.Core, "SELECT ChangedBy FROM core.AccountStateChange"), Is.EqualTo("ana"));
+        Assert.That(await Scalar(Database.Core, "SELECT Reason FROM core.AccountStateChange"), Is.EqualTo("At the customer's request"));
+
+        await Refuses(OfAChange(account, "dormant"), "\"sameState\",\"accountState\":\"dormant\"");
+        await Answers(StateChanges, OfAChange(account, "closed"), """{"outcome":"changed","fromAccountState":"dormant","accountState":"closed"}""");
+        await Refuses(OfAChange(account, "open"), $"\"accountClosed\",\"accountNumber\":\"{account}\"");
+        await Refuses(OfAChange(Nobodys, "closed"), $"\"unknownAccount\",\"accountNumber\":\"{Nobodys}\"");
+    }
+
+    [Test]
+    public async Task A_closing_that_cannot_be_is_refused_with_what_stands_in_its_way()
+    {
+        await Start();
+        var (account, held) = (await AccountThatHolds(1940.71m), await AccountThatHolds(5m));
+        await CloseUpTo(Day(10));
+        await StartTheProgram();
+
+        await Refuses(
+            OfAChange(account, "closed"),
+            "\"accruedInterest\",\"accruedInterest\":{\"amount\":\"1.74663900\",\"currency\":\"NZD\"},\"roundedAccruedInterest\":{\"amount\":\"1.75\",\"currency\":\"NZD\"}");
+        await Refuses(OfAChange(held, "closed"), "\"balanceNotZero\",\"balance\":{\"amount\":\"5.00\",\"currency\":\"NZD\"}");
+        await Hold(held, 4m);
+        await Refuses(OfAChange(held, "closed"), "\"holdsInPlace\",\"amountOnHold\":{\"amount\":\"4.00\",\"currency\":\"NZD\"}");
+        await Freeze(held);
+        var freeze = await Scalar(Database.Core, "SELECT MAX(AccountFreezeId) FROM core.AccountFreeze");
+        await Refuses(OfAChange(held, "closed"), $"\"accountFrozen\",\"accountNumber\":\"{held}\",\"accountFreezeId\":\"{freeze}\",\"blocks\":\"allActivity\"");
+
+        await StartTheClose(Day(10));
+        var (status, body) = await Program.Post(StateChanges, OfAChange(account, "closed").ToJsonString());
+        Assert.That((status, Kind(body)), Is.EqualTo((HttpStatusCode.ServiceUnavailable, "unavailable")));
+    }
+
+    [TestCase("requestId", null)]
+    [TestCase("requestId", "\"111111111111111111111111111111111111\"")]
+    [TestCase("accountNumber", "\"99-0001-0500008-000\"")]
+    [TestCase("accountState", "\"frozen\"")]
+    [TestCase("accountState", "\"Closed\"")]
+    [TestCase("reason", null)]
+    [TestCase("reason", "\"\"")]
+    [TestCase("reason", "\"two\\nlines\"")]
+    [TestCase("narrative", "\"Rent\"")]
+    public async Task A_change_of_state_outside_its_form_answers_400(string field, string? value)
+    {
+        await Start();
+        await StartTheProgram();
+        var body = OfAChange(Nobodys, "dormant");
+        body.Remove(field);
+        if (value is not null)
+        {
+            body[field] = JsonNode.Parse(value);
+        }
+
+        AnswersInvalid(await Program.Post(StateChanges, body.ToJsonString()), field);
+    }
+
+    [Test]
+    public async Task With_no_good_credential_each_answers_401()
+    {
+        await Start();
+        await StartTheProgram();
+        Program.Client.DefaultRequestHeaders.Authorization = new("Bearer", "another0123456789abcdefghijklmnopqrs");
+
+        foreach (var route in OperatorRoutes.Table)
+        {
+            var path = route.Path.Replace("{accountNumber}", Nobodys.Value, StringComparison.Ordinal);
+            var (status, _) = route.Method == "GET" ? await Program.Get(path) : await Program.Post(path, "{}");
+            Assert.That(status, Is.EqualTo(HttpStatusCode.Unauthorized), path);
+        }
+    }
+
+    [Test]
+    public void The_table_of_Core_Interest() =>
+        Assert.That(OperatorRoutes.Table.Select(route => $"{route.Method} {route.Path}"), Is.EquivalentTo(new[] { $"POST {Payments}", $"POST {StateChanges}" }));
+
+    private async Task Answers(string path, JsonObject body, string answer) => Assert.That(await Program.Post(path, body.ToJsonString()), Is.EqualTo((HttpStatusCode.OK, answer)));
+
+    private Task Refuses(JsonObject body, string reason) => Answers(StateChanges, body, $$$"""{"outcome":"refused","reason":{{{reason}}}}""");
+
+    private static JsonObject OfAChange(AccountNumber account, string state) => new()
+    {
+        ["requestId"] = AccountsFixtures.RequestId().Value, ["accountNumber"] = account.Value, ["accountState"] = state, ["reason"] = "At the customer's request",
+    };
 
     private static void AnswersInvalid((HttpStatusCode Status, string Body) answer, string field)
     {

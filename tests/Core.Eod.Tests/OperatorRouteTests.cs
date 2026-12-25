@@ -76,7 +76,11 @@ public sealed class OperatorRouteTests : EodFixture
         await Empty();
         Assert.That(OperatorRoutes.Table.Select(route => $"{route.Method} {route.Path}"), Is.EqualTo(new[] { $"GET {Runs}/{{businessDate}}" }));
 
-        IReadOnlyList<OperatorRoute> all = [.. Core.Ledger.OperatorRoutes.Table, .. Core.Products.OperatorRoutes.Table, .. Core.Accounts.OperatorRoutes.Table, .. OperatorRoutes.Table];
+        IReadOnlyList<OperatorRoute> all =
+        [
+            .. Core.Ledger.OperatorRoutes.Table, .. Core.Products.OperatorRoutes.Table, .. Core.Accounts.OperatorRoutes.Table, .. Interest.OperatorRoutes.Table,
+            .. OperatorRoutes.Table,
+        ];
         Assert.That(all, Has.Count.GreaterThan(30));
         foreach (var step in OfTheHosts().Select(step => step.Name.Value).Append("step"))
         {

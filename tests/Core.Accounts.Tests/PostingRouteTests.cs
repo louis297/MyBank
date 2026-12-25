@@ -196,9 +196,9 @@ public sealed class PostingRouteTests : OperatorRouteFixture
     }
 
     [Test]
-    public void The_table_of_Core_Accounts_holds_twenty_routes()
+    public void The_table_of_Core_Accounts_holds_nineteen_routes_and_none_that_changes_a_state()
     {
-        Assert.That(OperatorRoutes.Table, Has.Count.EqualTo(20));
+        Assert.That(OperatorRoutes.Table, Has.Count.EqualTo(19));
         Assert.That(
             OperatorRoutes.Table.Select(route => $"{route.Method} {route.Path}"),
             Is.SupersetOf(new[]
@@ -218,8 +218,8 @@ public sealed class PostingRouteTests : OperatorRouteFixture
                 $"GET {Accounts}/{{accountNumber}}/holds",
                 "POST /operator/core/account-freezes",
                 "POST /operator/core/lifted-account-freezes",
-                "POST /operator/core/account-state-changes",
             }));
+        Assert.That(OperatorRoutes.Table.Select(route => route.Path), Has.None.EqualTo("/operator/core/account-state-changes"), "the route of Core.Interest, which looks at the accrued interest first (PE2 R33)");
     }
 
     [Test]

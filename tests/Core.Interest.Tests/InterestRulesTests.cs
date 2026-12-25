@@ -55,6 +55,16 @@ public sealed class InterestRulesTests
     public void What_is_paid_is_the_accrued_interest_rounded_when_that_is_above_zero(string accrued, string? paid) =>
         Assert.That(AccruedMoney.ToPay(Unrounded(accrued)), paid is null ? Is.Null : Is.EqualTo(Read(paid!)));
 
+    [TestCase(null, true)]
+    [TestCase("0.00000000", true)]
+    [TestCase("0.00499999", true)]
+    [TestCase("0.00500000", false)]
+    [TestCase("1.74663900", false)]
+    [TestCase("-0.00499999", true)]
+    [TestCase("-0.00500000", false)]
+    public void An_account_may_be_closed_when_its_accrued_interest_rounds_to_zero(string? accrued, bool may) =>
+        Assert.That(AccruedMoney.AllowsClosing(accrued is null ? null : Unrounded(accrued)), Is.EqualTo(may));
+
     [Test]
     public void The_accruals_of_one_pair_are_booked_as_one_debit_and_one_credit()
     {

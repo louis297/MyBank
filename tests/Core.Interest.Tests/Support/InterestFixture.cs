@@ -10,6 +10,7 @@ using MyBank.Core.Accounts.Restraints;
 using MyBank.Core.Accounts.Store;
 using MyBank.Core.Interest.Accruals;
 using MyBank.Core.Interest.Payments;
+using MyBank.Core.Interest.States;
 using MyBank.Core.Interest.Store;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Chart;
@@ -23,6 +24,7 @@ using MyBank.Platform;
 using MyBank.Primitives;
 using MyBank.Testing;
 using static MyBank.Core.Ledger.Tests.Support.Statements;
+using AccountRequestId = MyBank.Core.Accounts.Domain.RequestId;
 
 namespace MyBank.Core.Interest.Tests.Support;
 
@@ -38,6 +40,9 @@ public abstract class InterestFixture
 
     /// <summary>The lock time-out of a use case that is to give up while the test holds the lock.</summary>
     protected static readonly TimeSpan Brief = TimeSpan.FromMilliseconds(200);
+
+    /// <summary>The lock time-out of one that is to wait until the test lets the lock go.</summary>
+    protected static readonly TimeSpan Patient = TimeSpan.FromSeconds(30);
 
     private static readonly DayCountWord Actual365 = DayCountWord.Of("actual365");
 
@@ -71,6 +76,11 @@ public abstract class InterestFixture
     protected ListLogger<Paying> PayingLog { get; } = new();
 
     protected ListLogger<PayingOffCycle> OffCycleLog { get; } = new();
+
+    protected ListLogger<StateChanging> StateLog { get; } = new();
+
+    /// <summary>The log of what Core.Accounts does to a state.</summary>
+    protected ListLogger<AccountStateChanging> ChangingLog { get; } = new();
 
     /// <summary>Whether the test wrote rows past the code that no check would pass.</summary>
     protected bool WroteWrongRows { get; set; }
@@ -186,10 +196,27 @@ public abstract class InterestFixture
         return accounts;
     }
 
-    protected async Task ChangeState(AccountNumber account, AccountState state) => Assert.That(
-        await new AccountStateChanging(Transactions(), Taking, Clock, NullLogger<AccountStateChanging>.Instance).Change(
-            AccountsFixtures.RequestId(), account, state, StatedReason.Of("Test change"), AskedBy.Of("local"), CancellationToken.None),
-        Is.InstanceOf<ChangeAccountStateOutcome.Changed>());
+    /// <summary>Changes the state of an account by the use case, as the operator ana, under a new request id unless one is given.</summary>
+    protected Task<StateChangeOutcome> AskFor(
+        AccountState state, AccountNumber account, AccountRequestId? request = null, string reason = "Test change", TimeSpan? lockTimeout = null) =>
+        new StateChanging(Transactions(lockTimeout), Taking, new AccountReading(AccountsStore.Contexts(Database.Core)), Changing, StateLog).Change(
+            request ?? AccountsFixtures.RequestId(), new AccountStateChangeAsked(account, state, StatedReason.Of(reason)), AskedBy.Of("ana"), CancellationToken.None);
+
+    private AccountStateChanging Changing => new(Transactions(), Taking, Clock, ChangingLog);
+
+    /// <summary>Changes the state of an account, past the use case that looks at its accrued interest.</summary>
+    protected async Task ChangeState(AccountNumber account, AccountState state)
+    {
+        var (request, asked) = (AccountsFixtures.RequestId(), new AccountStateChangeAsked(account, state, StatedReason.Of("Test change")));
+        var run = await Transactions().RecordOnce((transaction, token) => Changing.Change(transaction, request, asked, AskedBy.Of("local"), token), CancellationToken.None);
+        Assert.That(((UseCaseOutcome<ChangeAccountStateOutcome>.Done)run).Value, Is.InstanceOf<ChangeAccountStateOutcome.Changed>());
+    }
+
+    /// <summary>Places a hold on an account.</summary>
+    protected async Task Hold(AccountNumber account, decimal amount) => Assert.That(
+        await new HoldPlacing(Transactions(), Taking, Clock, NullLogger<HoldPlacing>.Instance).Place(
+            AccountsFixtures.RequestId(), account, NzdOf(amount), StatedReason.Of("Test hold"), AskedBy.Of("local"), CancellationToken.None),
+        Is.InstanceOf<PlaceHoldOutcome.Placed>());
 
     protected async Task Freeze(AccountNumber account) => Assert.That(
         await new AccountFreezePlacing(Transactions(), Taking, Clock, NullLogger<AccountFreezePlacing>.Instance).Place(
@@ -217,6 +244,9 @@ public abstract class InterestFixture
     protected async Task Debit(AccountNumber account, decimal amount) => Assert.That(
         await AccountPostings(null).Debit(LedgerFixtures.PostingReference(), account, NzdOf(amount), Cash, null, null, AskedBy.Of("local"), CancellationToken.None),
         Is.InstanceOf<AccountPostingOutcome.Posted>());
+
+    /// <summary>The use case that starts a close, which waits for the business date lock for as long as the test holds it up.</summary>
+    protected BusinessDateClosing ClosingThatWaits => new(Transactions(Patient), Calendar, Clock, NullLogger<BusinessDateClosing>.Instance);
 
     protected BusinessDateClosing Closing => new(Transactions(), Calendar, Clock, NullLogger<BusinessDateClosing>.Instance);
 
@@ -286,7 +316,11 @@ public abstract class InterestFixture
     }
 
     /// <summary>The kept balance of an account.</summary>
-    protected async Task<decimal> Kept(AccountNumber number) => (await new AccountReading(AccountsStore.Contexts(Database.Core)).Read(number, CancellationToken.None))!.Balance.Kept.Amount;
+    protected async Task<decimal> Kept(AccountNumber number) => (await BalanceOf(number)).Kept.Amount;
+
+    protected async Task<AccountState> StateOf(AccountNumber number) => (await BalanceOf(number)).State;
+
+    private async Task<AccountBalance> BalanceOf(AccountNumber number) => (await new AccountReading(AccountsStore.Contexts(Database.Core)).Read(number, CancellationToken.None))!.Balance;
 
     /// <summary>The accruals of an account, in the order of their dates.</summary>
     protected async Task<IReadOnlyList<AccrualRecord>> AccrualsOf(AccountNumber number)

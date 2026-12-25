@@ -29,6 +29,11 @@
     <Compile Include="../Core.Accounts.Tests/Support/HeldBalance.cs" Link="Support/Core.Accounts/HeldBalance.cs" />
   </ItemGroup>
 
+  <!-- What SQL Server says of an application lock. -->
+  <ItemGroup>
+    <Compile Include="../Platform.Tests/Support/Locks.cs" Link="Support/Platform/Locks.cs" />
+  </ItemGroup>
+
   <!-- The one logger of the tests that keeps what was logged. -->
   <ItemGroup>
     <Compile Include="../Channels.Tests/Support/ListLogger.cs" Link="Support/Channels/ListLogger.cs" />

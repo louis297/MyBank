@@ -374,9 +374,4 @@ public sealed class AccruingTests : InterestFixture
         var reversing = new PostingReversing(Transactions(), Taking, Engine, Postings, NullLogger<PostingReversing>.Instance);
         Assert.That(await reversing.Reverse(LedgerFixtures.PostingReference(), credit.PostingId, null, Local, CancellationToken.None), Is.InstanceOf<AccountPostingOutcome.Posted>());
     }
-
-    private async Task Hold(AccountNumber account, decimal amount) => Assert.That(
-        await new HoldPlacing(Transactions(), Taking, Clock, NullLogger<HoldPlacing>.Instance).Place(
-            AccountsFixtures.RequestId(), account, NzdOf(amount), StatedReason.Of("Test hold"), Local, CancellationToken.None),
-        Is.InstanceOf<PlaceHoldOutcome.Placed>());
 }
