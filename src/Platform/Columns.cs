@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -6,12 +7,12 @@ using MyBank.Primitives;
 namespace MyBank.Platform;
 
 /// <summary>
-/// How four types become columns, written once (ADR 0004 points 12, 13 and 15, ADR 0003 points 8 and 14, CH2 R7).
+/// How five types become columns, written once (ADR 0004 points 12, 13, 15 and 19, ADR 0003 points 8 and 14, CH2 R7, PE2 R4).
 /// Each such column is marked in the model with <see cref="Annotation"/>, so that the model test can find it.
 /// </summary>
 public static class Columns
 {
-    /// <summary>The annotation that marks a column of this mapping, with one of the four kinds below.</summary>
+    /// <summary>The annotation that marks a column of this mapping, with one of the five kinds below.</summary>
     public const string Annotation = "MyBank:Column";
 
     /// <summary>The annotation of an amount that names the property of its currency.</summary>
@@ -56,14 +57,14 @@ public static class Columns
     /// named like the column, which gives the money, is not mapped.
     /// </summary>
     public static PropertyBuilder<decimal> Amount<TEntity>(this EntityTypeBuilder<TEntity> entity, string column, string field, string currencyProperty)
-        where TEntity : class => AmountColumn<TEntity, decimal>(entity, column, field, currencyProperty);
+        where TEntity : class => AmountColumn<TEntity, decimal>(entity, column, field, currencyProperty, AmountKind, 19, 4);
 
     /// <summary>
     /// An amount that may be absent, as a <c>decimal(19,4)</c> column that may be null. The rest is as
     /// <see cref="Amount{TEntity}"/> has it: its currency is absent exactly when it is, which the table's check keeps.
     /// </summary>
     public static PropertyBuilder<decimal?> OptionalAmount<TEntity>(this EntityTypeBuilder<TEntity> entity, string column, string field, string currencyProperty)
-        where TEntity : class => AmountColumn<TEntity, decimal?>(entity, column, field, currencyProperty);
+        where TEntity : class => AmountColumn<TEntity, decimal?>(entity, column, field, currencyProperty, AmountKind, 19, 4);
 
     /// <summary>
     /// An unrounded amount as a <c>decimal(23,8)</c> column (PE2 R4). The rest is as <see cref="Amount{TEntity}"/> has it: the entity holds it in the
@@ -71,7 +72,7 @@ public static class Columns
     /// and nothing that is none.
     /// </summary>
     public static PropertyBuilder<decimal> Unrounded<TEntity>(this EntityTypeBuilder<TEntity> entity, string column, string field, string currencyProperty)
-        where TEntity : class => throw new NotImplementedException();
+        where TEntity : class => AmountColumn<TEntity, decimal>(entity, column, field, currencyProperty, UnroundedAmountKind, 23, UnroundedAmount.DecimalPlaces);
 
     /// <summary>A business date as a <c>date</c> column.</summary>
     public static PropertyBuilder<BusinessDate> AsBusinessDate(this PropertyBuilder<BusinessDate> property) =>
@@ -101,7 +102,8 @@ public static class Columns
             .HasColumnType("datetimeoffset")
             .HasAnnotation(Annotation, InstantKind);
 
-    private static PropertyBuilder<TAmount> AmountColumn<TEntity, TAmount>(EntityTypeBuilder<TEntity> entity, string column, string field, string currencyProperty)
+    private static PropertyBuilder<TAmount> AmountColumn<TEntity, TAmount>(
+        EntityTypeBuilder<TEntity> entity, string column, string field, string currencyProperty, string kind, int precision, int scale)
         where TEntity : class
     {
         if (typeof(TEntity).GetProperty(column) is not null)
@@ -112,9 +114,9 @@ public static class Columns
         return entity.Property<TAmount>(field)
             .HasField(field)
             .HasColumnName(column)
-            .HasColumnType("decimal(19,4)")
-            .HasPrecision(19, 4)
-            .HasAnnotation(Annotation, AmountKind)
+            .HasColumnType(string.Create(CultureInfo.InvariantCulture, $"decimal({precision},{scale})"))
+            .HasPrecision(precision, scale)
+            .HasAnnotation(Annotation, kind)
             .HasAnnotation(CurrencyOfAmount, currencyProperty);
     }
 
@@ -128,7 +130,13 @@ public static class Columns
     }
 
     /// <summary>The amount of an unrounded amount for a field that <see cref="Unrounded{TEntity}"/> maps, held in the currency given.</summary>
-    public static decimal AmountOf(UnroundedAmount unrounded, Currency currency) => throw new NotImplementedException();
+    public static decimal AmountOf(UnroundedAmount unrounded, Currency currency)
+    {
+        ArgumentNullException.ThrowIfNull(unrounded);
+        return unrounded.Currency.Equals(currency)
+            ? unrounded.Amount
+            : throw new InvalidOperationException($"An unrounded amount of {unrounded.Currency.Code} is not an amount of a row of {currency.Code}.");
+    }
 
     /// <summary>An instant as it is written: with the offset zero, or not at all.</summary>
     public static DateTimeOffset WithZeroOffset(DateTimeOffset instant) =>

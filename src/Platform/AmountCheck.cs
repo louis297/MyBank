@@ -6,7 +6,8 @@ namespace MyBank.Platform;
 
 /// <summary>
 /// Reads every amount of a row back into money of the row's currency (CH2 R7): a stored amount that its currency
-/// cannot hold fails when the row is read. An amount that is absent is held to nothing.
+/// cannot hold fails when the row is read. An amount that is absent is held to nothing, and neither is an unrounded amount: its column holds
+/// nothing that is none (PE2 R4).
 /// </summary>
 internal sealed class AmountCheck : IMaterializationInterceptor
 {
@@ -16,7 +17,8 @@ internal sealed class AmountCheck : IMaterializationInterceptor
     {
         foreach (var property in materializationData.EntityType.GetProperties())
         {
-            if (property.FindAnnotation(Columns.CurrencyOfAmount)?.Value is not string currencyProperty)
+            if (property.FindAnnotation(Columns.Annotation)?.Value is not Columns.AmountKind
+                || property.FindAnnotation(Columns.CurrencyOfAmount)?.Value is not string currencyProperty)
             {
                 continue;
             }
