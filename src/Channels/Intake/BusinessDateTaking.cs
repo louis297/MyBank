@@ -36,7 +36,8 @@ public sealed class BusinessDateTaking(
         {
             outcome = await contexts.Run((context, token) => Decide(context, given, token), cancellationToken);
         }
-        catch (Exception error) when (!cancellationToken.IsCancellationRequested)
+        // A failure is logged also once the tick was cancelled. Only the cancellation itself is not one.
+        catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             logger.LogError(error, "Intake could not decide about the business date {BusinessDate}. No date ends in this tick.", given);
             return null;
