@@ -29,7 +29,8 @@ public sealed class ClearingWorker(
                 {
                     await tick.Run(stop.Asked, stop.Overdue);
                 }
-                catch (Exception error) when (!stop.Asked.IsCancellationRequested)
+                // A failure is logged also once the host was asked to stop. Only the stop itself is not one: the wait below ends the work then.
+                catch (Exception error) when (error is not OperationCanceledException || !stop.Asked.IsCancellationRequested)
                 {
                     logger.LogError(error, "A tick of clearing failed. The next tick goes on from what the store holds.");
                 }
