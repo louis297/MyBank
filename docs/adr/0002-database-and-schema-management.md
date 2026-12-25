@@ -22,6 +22,7 @@ related:
   - docs/features/cl5-holds-account-freezes-and-account-states.md
   - docs/features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md
   - docs/features/pe1-products.md
+  - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
 ---
 
 # Database and schema management
@@ -239,3 +240,4 @@ What is left open or is weaker than it looks:
 - **2026-12-25, point 13** ([PE1](../features/pe1-products.md) R3). Three more tables of `core` are written once: `core.Product`, `core.RateSet` and `core.RateTier`. A change of the rates of a product is a new rate set beside those that are there, also when it replaces one.
 - **2026-12-25, point 17** ([PE1](../features/pe1-products.md) R4). The first foreign key from a table of `Core.Products` to a table of `Core.Ledger` keeps a product to its GL account, in the product's currency and with a subledger. It points to the key that CL2 added for an account.
 - **2026-12-25, point 17** ([PE1](../features/pe1-products.md) R4). The first foreign key from a table of `Core.Accounts` to a table of `Core.Products` keeps an account that has a product in the product's currency and under its GL account. The column that names the product may be empty, for the accounts that were opened before there were products, and SQL Server holds no such row to the foreign key.
+- **2026-12-25, points 16 and 17** ([PE3](../features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R2). `Core.Eod` is one more owner that a script may name. A script of it touches objects of the module schema `core` only, and grants and denies only to `core_module`. Inside `core`, a table of `Core.Eod` may have a foreign key to a table of `Core.Ledger`, of `Core.Products` and of `Core.Accounts`, and no table of theirs may have one to a table of `Core.Eod`.
