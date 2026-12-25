@@ -30,6 +30,7 @@ var channels = new HostComposition(
         builder.Services.AddAccounts(builder.Configuration);
         builder.Services.AddBooksHealthCheck();
         builder.Services.AddInterest(builder.Configuration);
+        builder.Services.AddInterestReads();
         builder.Services.AddEod(builder.Configuration);
         builder.Services.AddEodHealthCheck();
         builder.Services.AddAccountsOperatorUseCases();
