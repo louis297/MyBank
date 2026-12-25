@@ -43,7 +43,9 @@ public sealed class InterestDbContext(DbContextOptions<InterestDbContext> option
         accrued.HasKey(row => row.AccountId);
         accrued.Property(row => row.AccountId).ValueGeneratedNever();
         accrued.Property(row => row.Currency).AsCurrency();
-        accrued.Unrounded(nameof(AccruedInterestRecord.Amount), "_amount", nameof(AccruedInterestRecord.Currency));
+
+        // A write names the accrued interest that it changes from (R19).
+        accrued.Unrounded(nameof(AccruedInterestRecord.Amount), "_amount", nameof(AccruedInterestRecord.Currency)).IsConcurrencyToken();
         accrued.Property(row => row.AccruedThrough).AsBusinessDate();
     }
 
