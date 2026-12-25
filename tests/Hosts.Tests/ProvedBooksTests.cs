@@ -103,7 +103,7 @@ public sealed class ProvedBooksTests
     /// <summary>Starts the new core with a settlement account and capital, pays 1,000.00 in, and credits the first account with 500.00.</summary>
     private static async Task PaidIn(HttpClient listener, TestDatabase database)
     {
-        await OpenTheFirst(listener, database);
+        await OpenTheFirst(listener);
         foreach (var (number, name, type) in new[] { ("1010-NZD", "Settlement (NZD)", "asset"), ("3010-NZD", "Capital (NZD)", "equity") })
         {
             var opened = await Ask(

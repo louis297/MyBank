@@ -24,6 +24,7 @@ var channels = new HostComposition(
         builder.Services.AddLedger(builder.Configuration);
         builder.Services.AddLedgerOperatorUseCases();
         builder.Services.AddProducts(builder.Configuration);
+        builder.Services.AddProductsOperatorUseCases();
         builder.Services.AddAccounts(builder.Configuration);
         builder.Services.AddBooksHealthCheck();
         builder.Services.AddAccountsOperatorUseCases();
@@ -34,10 +35,11 @@ var channels = new HostComposition(
         builder.Services.AddChannelsCredentials();
         builder.AddChannels();
 
-        // CH2 R53 to R56, CH5 R24, CL1 R25, CL2 R16, CL4 R14, CL5 R22, CL6 R16 and CL7 R21: the operator frame, at the operator listener, before the frame of the outward contract.
+        // CH2 R53 to R56, CH5 R24, CL1 R25, CL2 R16, CL4 R14, CL5 R22, CL6 R16, CL7 R21 and PE1 R21: the operator frame, at the operator listener, before the frame of the outward contract.
         builder.AddOperatorFrame(
         [
             .. MyBank.Core.Ledger.OperatorRoutes.Table,
+            .. MyBank.Core.Products.OperatorRoutes.Table,
             .. MyBank.Core.Accounts.OperatorRoutes.Table,
             .. MyBank.Channels.OperatorRoutes.Table,
             .. MyBank.Payments.OperatorRoutes.Table,

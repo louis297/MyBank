@@ -34,19 +34,17 @@ public static class ProductsFixtures
     /// <param name="dayCount">The word of its day count, when it is to pay interest.</param>
     /// <param name="tiers">The tiers of its first rate set, when it is to pay interest.</param>
     /// <param name="clock">The system time. None is the real one.</param>
-    /// <param name="code">Its code, on a database of the test's own. None is one that no other test has.</param>
     public static async Task<ProductCode> OpenProduct(
         this TestDatabase database,
         Currency currency,
         GlAccountNumber? under = null,
         DayCountWord? dayCount = null,
         Tiers? tiers = null,
-        TimeProvider? clock = null,
-        ProductCode? code = null)
+        TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         var time = clock ?? TimeProvider.System;
-        code ??= ProductCode();
+        var code = ProductCode();
         var content = ProductContent.Of(
             Something,
             currency,

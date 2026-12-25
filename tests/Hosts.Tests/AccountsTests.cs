@@ -20,7 +20,7 @@ public sealed class AccountsTests
         Assert.That(await Task.WhenAll(api.WaitUntilAlive(), worker.WaitUntilAlive()), Has.All.True, api.Output + worker.Output);
         using var listener = Listener(operatorPort);
 
-        await OpenTheFirst(listener, database);
+        await OpenTheFirst(listener);
 
         foreach (var (path, date) in new[]
         {
@@ -53,7 +53,7 @@ public sealed class AccountsTests
         {
             Assert.That(await Task.WhenAll(api.WaitUntilAlive(), worker.WaitUntilAlive()), Has.All.True, api.Output + worker.Output);
             using var listener = Listener(operatorPort);
-            await OpenTheFirst(listener, database);
+            await OpenTheFirst(listener);
             foreach (var path in paths)
             {
                 before.Add(await Read(listener, path));

@@ -1,9 +1,6 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using MyBank.Core.Ledger.Domain;
-using MyBank.Core.Products.Domain;
-using MyBank.Primitives;
 using MyBank.Testing;
 
 namespace MyBank.Hosts.Tests.Support;
@@ -90,12 +87,12 @@ internal static class NewCoreHosts
     /// Starts the new core, with a product that pays no interest in each currency, and opens two customers: the first with an account in NZD and one
     /// in USD, the second with one in NZD.
     /// </summary>
-    public static async Task OpenTheFirst(HttpClient listener, TestDatabase database)
+    public static async Task OpenTheFirst(HttpClient listener)
     {
         await StartTheCore(listener);
         foreach (var currency in new[] { "NZD", "USD" })
         {
-            await database.OpenProduct(Currency.FromCode(currency), GlAccountNumber.Of($"2010-{currency}"), code: ProductCode.Of($"C{currency}"));
+            Assert.That(await Ask(listener, Products, Plain($"C{currency}", $"Corporate account ({currency})", currency)), Is.EqualTo("""{"outcome":"opened"}"""), currency);
         }
 
         foreach (var (path, body, answer) in new[]

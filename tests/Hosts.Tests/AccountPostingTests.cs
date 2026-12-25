@@ -118,7 +118,7 @@ public sealed class AccountPostingTests
     /// <summary>Opens the customers and the accounts of <see cref="NewCoreHosts.OpenTheFirst"/>, and a settlement account in each currency.</summary>
     private static async Task OpenWithSettlement(HttpClient listener, TestDatabase database)
     {
-        await OpenTheFirst(listener, database);
+        await OpenTheFirst(listener);
         foreach (var currency in new[] { "NZD", "USD" })
         {
             var opened = await Ask(
