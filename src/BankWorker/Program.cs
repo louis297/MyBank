@@ -4,6 +4,7 @@ using MyBank.Channels.Backend;
 using MyBank.Channels.Intake;
 using MyBank.Core.Accounts;
 using MyBank.Core.Eod;
+using MyBank.Core.Interest;
 using MyBank.Core.Ledger;
 using MyBank.Core.Products;
 using MyBank.Payments;
@@ -18,7 +19,7 @@ const string name = "bank-worker";
 
 // CH2 R48 and R49: bank-worker composes the work of Channels: the store, intake and the check channels:feeds. It
 // maps no route of Channels. CH4 R47 and CH5 R33: it also composes the store of Payments, completion and clearing. With no
-// backend none of the three runs a tick, and there is no backend watch. CL1 R27, CL2 R17, CL4 R15, CL5 R23, CL6 R17, PE1 R22 and PE3 R27: before them it composes the new
+// backend none of the three runs a tick, and there is no backend watch. CL1 R27, CL2 R17, CL4 R15, CL5 R23, CL6 R17, PE1 R22, PE2 R34 and PE3 R27: before them it composes the new
 // core and EOD, which needs no backend.
 var channels = new HostComposition(
     builder =>
@@ -28,6 +29,7 @@ var channels = new HostComposition(
         builder.Services.AddProducts(builder.Configuration);
         builder.Services.AddAccounts(builder.Configuration);
         builder.Services.AddBooksProving();
+        builder.Services.AddInterest(builder.Configuration);
         builder.Services.AddEod(builder.Configuration);
         builder.Services.AddEodWork(builder.Configuration);
         builder.Services.AddBooksHealthCheck();

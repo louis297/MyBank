@@ -3,6 +3,7 @@ using MyBank.Channels;
 using MyBank.Channels.Backend;
 using MyBank.Core.Accounts;
 using MyBank.Core.Eod;
+using MyBank.Core.Interest;
 using MyBank.Core.Ledger;
 using MyBank.Core.Products;
 using MyBank.Payments;
@@ -16,7 +17,7 @@ const string name = "bank-api";
 
 // CH1 R13 and CH2 R48: bank-api composes Channels: the frame of the outward contract, the store and the check
 // channels:feeds. It runs no intake. CH4 R47: it also composes the store of Payments and the taking of an instruction,
-// which the payment route hands to. CL1 R27, CL2 R17, CL4 R15, CL5 R23, CL7 R22, PE1 R22 and PE3 R27: before them it composes the new core, which stands behind no port, and
+// which the payment route hands to. CL1 R27, CL2 R17, CL4 R15, CL5 R23, CL7 R22, PE1 R22, PE2 R34 and PE3 R27: before them it composes the new core, which stands behind no port, and
 // what an operator asks of it. It has the read of a run of EOD, and makes none.
 var channels = new HostComposition(
     builder =>
@@ -28,6 +29,7 @@ var channels = new HostComposition(
         builder.Services.AddProductsOperatorUseCases();
         builder.Services.AddAccounts(builder.Configuration);
         builder.Services.AddBooksHealthCheck();
+        builder.Services.AddInterest(builder.Configuration);
         builder.Services.AddEod(builder.Configuration);
         builder.Services.AddEodHealthCheck();
         builder.Services.AddAccountsOperatorUseCases();

@@ -15,5 +15,12 @@ public sealed class AccrueInterestStep(Accruing accruing) : IEodStep
 
     public StepName Name => Called;
 
-    public Task<StepOutcome> Run(BusinessDate date, CancellationToken stopAsked, CancellationToken cancellationToken) => throw new NotImplementedException($"{accruing}");
+    public async Task<StepOutcome> Run(BusinessDate date, CancellationToken stopAsked, CancellationToken cancellationToken) =>
+        await accruing.Accrue(date, stopAsked, cancellationToken) switch
+        {
+            AccrueOutcome.Accrued accrued => new StepOutcome.Ended(StepCount.Of(accrued.Count)),
+            AccrueOutcome.Stopped => new StepOutcome.StopAsked(),
+            AccrueOutcome.TryAgainLater => new StepOutcome.TryAgainLater(),
+            var other => throw new InvalidOperationException($"The interest of {date} could not be accrued for its close: {other}."),
+        };
 }

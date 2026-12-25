@@ -15,5 +15,12 @@ public sealed class PayInterestStep(Paying paying) : IEodStep
 
     public StepName Name => Called;
 
-    public Task<StepOutcome> Run(BusinessDate date, CancellationToken stopAsked, CancellationToken cancellationToken) => throw new NotImplementedException($"{paying}");
+    public async Task<StepOutcome> Run(BusinessDate date, CancellationToken stopAsked, CancellationToken cancellationToken) =>
+        await paying.Pay(date, stopAsked, cancellationToken) switch
+        {
+            PayOutcome.Paid paid => new StepOutcome.Ended(StepCount.Of(paid.Count)),
+            PayOutcome.Stopped => new StepOutcome.StopAsked(),
+            PayOutcome.TryAgainLater => new StepOutcome.TryAgainLater(),
+            var other => throw new InvalidOperationException($"The interest of {date} could not be paid for its close: {other}."),
+        };
 }
