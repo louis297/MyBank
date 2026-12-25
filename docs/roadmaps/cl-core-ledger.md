@@ -39,7 +39,7 @@ related:
 
 # CL: Core ledger
 
-**Open since 2026-12-24.** This roadmap was written on the same day, before the closing demo of CH had been shown, and opened when CH had closed (section 7, row 1).
+**Closed on 2026-12-25.** Every item has landed, CL1 to CL7, the closing demo (section 3) has been shown, and the next roadmap is Products and EOD (PE). CL was open since 2026-12-24 (section 7, row 1).
 
 The third roadmap after bootstrap, and the first that builds the new core. It builds the books: the new core's business date, its GL and its posting engine, customers and accounts, postings to an account, back-dated postings, holds, account freezes and account states, and the two proofs that the books are whole, the trial balance and the comparison of the subledger with the GL. At its end the new core can keep accounts and record what happens on them. It pays no interest yet (PE), and it is not behind the channel layer (MG1).
 
@@ -313,7 +313,7 @@ A spec is written when the item before it is close to landed. The CL1 spec was w
 | CL5 Holds, account freezes and account states | [cl5-holds-account-freezes-and-account-states.md](../features/cl5-holds-account-freezes-and-account-states.md), `accepted` | Landed |
 | CL6 The subledger against the GL, and the trial balance | [cl6-the-subledger-against-the-gl-and-the-trial-balance.md](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md), `accepted` | Landed |
 
-Every item has landed. What is left of CL is its closing demo (section 3).
+Every item has landed. CL closed on 2026-12-25, when its closing demo (section 3) had been shown.
 
 States: not started, spec draft, spec accepted, landed.
 
