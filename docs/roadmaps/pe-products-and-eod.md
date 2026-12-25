@@ -344,7 +344,7 @@ A spec is written when the item before it is close to landed. The PE1 spec was w
 | PE1 Products | [pe1-products.md](../features/pe1-products.md), `accepted` | Landed |
 | PE3 The EOD batch: steps, a run that is taken up again, catch-up | [pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md](../features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md), `accepted` | Landed |
 | PE2 Accrual and interest payment | [pe2-accrual-and-interest-payment.md](../features/pe2-accrual-and-interest-payment.md), `accepted` | Landed |
-| PE6 Interest after a back-dated posting | [pe6-interest-after-a-back-dated-posting.md](../features/pe6-interest-after-a-back-dated-posting.md), `accepted` | Spec accepted |
+| PE6 Interest after a back-dated posting | [pe6-interest-after-a-back-dated-posting.md](../features/pe6-interest-after-a-back-dated-posting.md), `accepted` | Landed |
 | PE4 RWT, and what is reported to Inland Revenue | None yet | Not started |
 | PE5 Dormancy, and other end-of-day rules | None yet | Not started |
 | PE7 The DCS single customer view (optional) | None yet | Not started |
