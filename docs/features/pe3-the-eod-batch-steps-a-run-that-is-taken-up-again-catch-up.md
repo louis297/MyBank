@@ -1,6 +1,6 @@
 ---
 title: "PE3: The EOD batch: steps, a run that is taken up again, catch-up"
-status: draft
+status: accepted
 language: en
 created: 2026-12-25
 updated: 2026-12-25
@@ -37,7 +37,7 @@ related:
 
 The second item of the [PE roadmap](../roadmaps/pe-products-and-eod.md). It relies on [ADR 0003](../adr/0003-clock-and-business-date.md) points 21 to 23, 26, 27 and 31 to 38 for the business date, its two states, the business date lock, and what EOD is on each calendar; on [ADR 0001](../adr/0001-modules-and-hosts.md) points 16 to 26 for the core projects, their one direction, the owner of a table, and work that must not run twice at once; on [ADR 0002](../adr/0002-database-and-schema-management.md) points 13, 38 and 41 to 43 for tables that are written once, short transactions, the order of locks, and work in pages with a unique key; on [ADR 0007](../adr/0007-operator-routes.md) points 34 to 37 for a request that `bank-worker` carries out; on [CL1](cl1-business-date-and-clock.md) for the business date, the start and the finish of a close, close requests, and EOD as it is; on [CL3](cl3-the-gl-and-the-posting-engine.md) for the posting engine; on [CL6](cl6-the-subledger-against-the-gl-and-the-trial-balance.md) for the proof run; and on [CH5](ch5-simulated-clearing.md) R14 as the pattern of a lock that a tick holds.
 
-This spec is a `draft`. It is no build contract until the user accepts it.
+This spec is `accepted` since 2026-12-25. It was written on the same day, when PE1 had landed.
 
 ## Summary
 
