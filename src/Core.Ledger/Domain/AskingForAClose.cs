@@ -28,5 +28,18 @@ public static class AskingForAClose
     public static BusinessDate LatestDate(BusinessDate businessDate) => businessDate.AddDays(DaysAhead);
 
     /// <summary>Why the close of the date may not be asked for, or null when it may.</summary>
-    public static NotToAskReason? ReasonNotTo(BusinessDate date, BusinessDate businessDate, CalendarMode mode) => throw new NotImplementedException();
+    public static NotToAskReason? ReasonNotTo(BusinessDate date, BusinessDate businessDate, CalendarMode mode)
+    {
+        if (date < businessDate)
+        {
+            return NotToAskReason.AlreadyClosed;
+        }
+
+        return mode switch
+        {
+            CalendarMode.RealCalendar when date > businessDate => NotToAskReason.NotTheBusinessDate,
+            CalendarMode.FastForward when date > LatestDate(businessDate) => NotToAskReason.TooFarAhead,
+            _ => null,
+        };
+    }
 }

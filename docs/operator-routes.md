@@ -18,6 +18,7 @@ related:
   - docs/features/cl4-back-dated-postings-and-the-balance-on-any-date.md
   - docs/features/cl5-holds-account-freezes-and-account-states.md
   - docs/features/pe1-products.md
+  - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
 ---
 
 # Operator routes
@@ -47,7 +48,7 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `GET` | `/operator/payments/inward-payments/{inwardPaymentId}` | Reads one inward payment: what became of its credit, and each debit that would send it back. | [CH10](features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R22 |
 | `POST` | `/operator/core/first-business-date` | Sets the first business date of the new core, once, with its calendar mode, which never changes. With no mode named it is the real calendar. A repeat is harmless: it answers `alreadySet`. | [CL1](features/cl1-business-date-and-clock.md) R10 |
 | `GET` | `/operator/core/business-date` | Reads the new core's business date: its state, its calendar mode, whether the core is taking business, and on the real calendar when the date is due and how far it is behind. | [CL1](features/cl1-business-date-and-clock.md) R14 |
-| `POST` | `/operator/core/closed-business-dates` | Asks for the close of the new core's business date, which `bank-worker` carries out in fast-forward. On the real calendar a date closes when it is due, and a request for one that is not due is refused. A repeat is harmless: it answers `alreadyRequested`, and `alreadyClosed` once the date has closed. | [CL1](features/cl1-business-date-and-clock.md) R19 |
+| `POST` | `/operator/core/closed-business-dates` | Asks for the close of the new core's business date, which `bank-worker` carries out in fast-forward. There a request may name a later date, up to 366 days on, and asks for the close of every business date up to it. On the real calendar a date closes when it is due, and a request for one that is not due is refused. A repeat is harmless: it answers `alreadyRequested`, and `alreadyClosed` once the date has closed. | [CL1](features/cl1-business-date-and-clock.md) R19, [PE3](features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R8 |
 | `GET` | `/operator/core/closed-business-dates/{businessDate}` | Reads one business date of the new core, and what became of the request to close it. | [CL1](features/cl1-business-date-and-clock.md) R22 |
 | `POST` | `/operator/core/ledger-currencies` | Makes a currency a ledger currency: one that the new core keeps its books in. It is never removed. A repeat is harmless: it answers `alreadyKept`. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R7 |
 | `POST` | `/operator/core/gl-accounts` | Opens a GL account of the new core's chart, under the GL account number that the operator gives, in a ledger currency. Nothing of it ever changes. A repeat is harmless: it answers `alreadyOpen`. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R9 |
@@ -312,7 +313,7 @@ curl -sS http://127.0.0.1:14412/operator/core/business-date \
 
 #### Close the business date, and read what became of it
 
-In fast-forward. The request names the business date, so a repeat closes nothing twice:
+In fast-forward. The request names the business date, so a repeat closes nothing twice. It may name a later date instead, up to 366 days on, and `bank-worker` then closes every business date up to that one, in order:
 
 ```sh
 curl -sS -X POST http://127.0.0.1:14412/operator/core/closed-business-dates \
@@ -321,7 +322,7 @@ curl -sS -X POST http://127.0.0.1:14412/operator/core/closed-business-dates \
   -d '{"businessDate": "2026-11-01"}'
 ```
 
-It is answered `recorded`, and `bank-worker` closes the date at its next tick. This says whether it has:
+It is answered `recorded`, and `bank-worker` closes the date at its next tick. A date that is further on than 366 days is answered `tooFarAhead`, with the latest date that a request may name. This says whether the date has closed:
 
 ```sh
 curl -sS http://127.0.0.1:14412/operator/core/closed-business-dates/2026-11-01 \
