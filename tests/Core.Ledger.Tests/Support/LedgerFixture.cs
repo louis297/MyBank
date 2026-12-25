@@ -4,7 +4,6 @@ using MyBank.Channels.Tests.Support;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
-using MyBank.Core.Ledger.Eod;
 using MyBank.Core.Ledger.Store;
 using MyBank.Platform;
 using MyBank.Primitives;
@@ -51,7 +50,6 @@ public abstract class LedgerFixture
     [TearDown]
     public async Task TheHistoryAndTheBooksAreWhole()
     {
-        Meter.Dispose();
         if (_database is not null)
         {
             await using var database = _database;
@@ -144,16 +142,10 @@ public abstract class LedgerFixture
         return await context.CloseRequests.AsNoTracking().OrderBy(row => row.BusinessDate).ToListAsync();
     }
 
-    protected EodMeter Meter { get; } = new();
-
-    protected ListLogger<EodTick> EodLog { get; } = new();
-
     protected ListLogger<CloseRequestsForEod> EndingLog { get; } = new();
 
     /// <summary>What EOD asks of the close requests (PE3 R9).</summary>
     protected CloseRequestsForEod RequestsForEod(TimeSpan? lockTimeout = null) => new(LedgerStore.Contexts(Database.Core, lockTimeout), Clock, EndingLog);
-
-    protected EodTick Eod(TimeSpan? lockTimeout = null) => new(Reading, RequestsForEod(), Closing(lockTimeout), Meter.Factory, EodLog);
 
     protected ListLogger<CurrencyKeeping> KeepingLog { get; } = new();
 

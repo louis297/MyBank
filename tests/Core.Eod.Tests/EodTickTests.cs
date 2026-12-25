@@ -1,13 +1,14 @@
 using Microsoft.Extensions.Logging;
+using MyBank.Core.Eod.Tests.Support;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Tests.Support;
 using MyBank.Primitives;
 
-namespace MyBank.Core.Ledger.Tests;
+namespace MyBank.Core.Eod.Tests;
 
 /// <summary>CL1 R20, R21 and R23: one tick of EOD. The history is checked after each test (R31).</summary>
-public sealed class EodTickTests : LedgerFixture
+public sealed class EodTickTests : EodFixture
 {
     private const string BusinessDateGauge = "mybank.core.business_date";
     private const string TakingBusinessGauge = "mybank.core.business_date.taking_business";

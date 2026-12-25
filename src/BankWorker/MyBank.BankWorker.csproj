@@ -6,6 +6,7 @@
     <ProjectReference Include="../Core.Ledger/MyBank.Core.Ledger.csproj" />
     <ProjectReference Include="../Core.Products/MyBank.Core.Products.csproj" />
     <ProjectReference Include="../Core.Accounts/MyBank.Core.Accounts.csproj" />
+    <ProjectReference Include="../Core.Eod/MyBank.Core.Eod.csproj" />
     <ProjectReference Include="../Channels/MyBank.Channels.csproj" />
     <ProjectReference Include="../Payments/MyBank.Payments.csproj" />
     <ProjectReference Include="../Backends.Fineract/MyBank.Backends.Fineract.csproj" />

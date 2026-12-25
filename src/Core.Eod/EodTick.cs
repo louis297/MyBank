@@ -1,11 +1,12 @@
 using System.Diagnostics.Metrics;
 using Microsoft.Extensions.Logging;
+using MyBank.Core.Ledger;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Store;
 using MyBank.Primitives;
 
-namespace MyBank.Core.Ledger.Eod;
+namespace MyBank.Core.Eod;
 
 /// <summary>
 /// One tick of EOD (CL1 R20). It closes the business date when that is closing already, when it is due, or, in fast-forward, when an
@@ -14,9 +15,6 @@ namespace MyBank.Core.Ledger.Eod;
 /// </summary>
 public sealed class EodTick
 {
-    /// <summary>The meter of the new core.</summary>
-    public const string MeterName = "MyBank.Core";
-
     /// <summary>The counter of the business dates that EOD closed.</summary>
     public const string ClosedCounter = "mybank.core.business_dates.closed";
 
@@ -46,7 +44,7 @@ public sealed class EodTick
         _requests = requests;
         _closing = closing;
         _logger = logger;
-        var meter = meters.Create(MeterName);
+        var meter = meters.Create(LedgerMeter.Name);
         _closed = meter.CreateCounter<long>(ClosedCounter, description: "Business dates of the new core that EOD closed.");
         _businessDate = meter.CreateGauge<int>(BusinessDateGauge, description: "The new core's business date, as yyyyMMdd.");
         _takingBusiness = meter.CreateGauge<int>(TakingBusinessGauge, description: "Whether the new core takes business: 1 or 0.");

@@ -4,7 +4,7 @@ using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Store;
 using MyBank.Platform;
 
-namespace MyBank.Core.Ledger.Eod;
+namespace MyBank.Core.Eod;
 
 /// <summary>
 /// EOD in bank-worker (CL1 R20): the first tick is when the host has started, and the next begins one interval after the one before

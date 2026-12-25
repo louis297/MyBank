@@ -1,7 +1,7 @@
 using System.Diagnostics.Metrics;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace MyBank.Core.Ledger.Tests.Support;
+namespace MyBank.Core.Eod.Tests.Support;
 
 /// <summary>Listens to the meter of the new core (CL1 R23), of a meter factory of its own.</summary>
 public sealed class EodMeter : IDisposable

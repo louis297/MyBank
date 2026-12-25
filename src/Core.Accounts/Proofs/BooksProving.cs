@@ -3,10 +3,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Store;
+using MyBank.Core.Ledger;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
-using MyBank.Core.Ledger.Eod;
 using MyBank.Platform;
 
 namespace MyBank.Core.Accounts.Proofs;
@@ -63,7 +63,7 @@ public sealed class BooksProving
     {
         ArgumentNullException.ThrowIfNull(meters);
         (_transactions, _trialBalances, _comparing, _taking, _time, _logger) = (transactions, trialBalances, comparing, taking, time, logger);
-        _runs = meters.Create(EodTick.MeterName).CreateCounter<long>(RunsCounter, description: "Proof runs of the new core's books that were recorded.");
+        _runs = meters.Create(LedgerMeter.Name).CreateCounter<long>(RunsCounter, description: "Proof runs of the new core's books that were recorded.");
     }
 
     /// <summary>Proves the books, once for a request id.</summary>

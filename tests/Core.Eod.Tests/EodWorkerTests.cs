@@ -2,18 +2,19 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using MyBank.Channels.Tests.Support;
+using MyBank.Core.Eod.Tests.Support;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
-using MyBank.Core.Ledger.Eod;
+using MyBank.Core.Ledger.Store;
 using MyBank.Core.Ledger.Tests.Support;
 using MyBank.Platform.Tests.Support;
 using MyBank.Primitives;
 using static MyBank.Core.Ledger.Tests.Support.Statements;
 
-namespace MyBank.Core.Ledger.Tests;
+namespace MyBank.Core.Eod.Tests;
 
 /// <summary>CL1 R20, R23 and R29: EOD in a small host of the test's, whose clock the test moves.</summary>
-public sealed class EodWorkerTests : LedgerFixture
+public sealed class EodWorkerTests : EodFixture
 {
     private static readonly BusinessDate Second = First.AddDays(1);
     private static readonly DateTimeOffset DueAt = new(2027, 3, 1, 11, 0, 0, TimeSpan.Zero);
@@ -139,7 +140,7 @@ public sealed class EodWorkerTests : LedgerFixture
         builder.Services
             .AddSingleton<TimeProvider>(Clock)
             .AddSingleton(Calendar)
-            .AddSingleton(_ => Store.LedgerStore.Contexts(Database.Core))
+            .AddSingleton(_ => LedgerStore.Contexts(Database.Core))
             .AddSingleton(_ => Transactions(TimeSpan.FromSeconds(30)))
             .AddSingleton<BusinessDateReading>()
             .AddSingleton<CloseRequestsForEod>()
