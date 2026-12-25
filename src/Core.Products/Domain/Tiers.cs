@@ -14,7 +14,7 @@ public sealed record TierPart(Money Part, AnnualRate Rate);
 /// </summary>
 public sealed class Tiers : IEquatable<Tiers>
 {
-    private const int Most = 10;
+    public const int Most = 10;
 
     private Tiers(IReadOnlyList<Tier> inOrder) => InOrder = inOrder;
 
