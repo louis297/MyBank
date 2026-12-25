@@ -49,9 +49,38 @@ public sealed class PostingReading(ModuleContexts<LedgerDbContext> contexts)
         return Read(row => row.PostingReference == reference.Value, cancellationToken);
     }
 
+    /// <summary>The posting with the id, or null when no posting has it, read in the module transaction of its caller.</summary>
+    /// <param name="transaction">The module transaction, in which the read is made: it takes no connection of its own.</param>
+    /// <param name="id">The posting id.</param>
+    /// <param name="cancellationToken">Ends the read.</param>
+    public async Task<Posting?> Read(ModuleTransaction transaction, PostingId id, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        ArgumentNullException.ThrowIfNull(id);
+        await using var context = transaction.LedgerContext();
+        return await Read(context, row => row.PostingId == id.Value, cancellationToken);
+    }
+
+    /// <summary>The posting under the reference, or null when no posting holds it, read in the module transaction of its caller.</summary>
+    /// <param name="transaction">The module transaction, in which the read is made: it takes no connection of its own.</param>
+    /// <param name="reference">The posting reference.</param>
+    /// <param name="cancellationToken">Ends the read.</param>
+    public async Task<Posting?> Read(ModuleTransaction transaction, PostingReference reference, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        ArgumentNullException.ThrowIfNull(reference);
+        await using var context = transaction.LedgerContext();
+        return await Read(context, row => row.PostingReference == reference.Value, cancellationToken);
+    }
+
     private async Task<Posting?> Read(Expression<Func<PostingRecord, bool>> which, CancellationToken cancellationToken)
     {
         await using var context = contexts.Create();
+        return await Read(context, which, cancellationToken);
+    }
+
+    private static async Task<Posting?> Read(LedgerDbContext context, Expression<Func<PostingRecord, bool>> which, CancellationToken cancellationToken)
+    {
         if (await context.Postings.AsNoTracking().SingleOrDefaultAsync(which, cancellationToken) is not { } row)
         {
             return null;

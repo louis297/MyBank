@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MyBank.Channels.Intake;
 using MyBank.Channels.Tests.Support;
+using MyBank.Core.Accounts.Tests.Support;
 using MyBank.Testing;
 using static MyBank.Channels.Tests.Support.StoreFixture;
 
@@ -171,6 +172,43 @@ public class IntakeWorkerTests
 
         Assert.That(await Entries(database.Channels, feedId), Is.Empty);
         Assert.That((await FeedById(database.Channels, feedId)).IntakePosition, Is.Null);
+    }
+
+    [Test]
+    public async Task A_backend_that_fails_as_the_host_stops_is_logged_and_intake_ends_as_a_stop_ends_it()
+    {
+        await using var database = await TestRun.FreshDatabase();
+        var backend = new CannedBackend { BusinessDateBefore = CannedBackend.FailsWhenCutOff };
+        var host = await WorkerHost.Start(database.Channels, backend);
+        await host.Until(() => backend.BusinessDateCalls == 1);
+
+        var work = await host.Stopped();
+
+        Assert.That(work.Status, Is.EqualTo(TaskStatus.RanToCompletion), work.Exception?.ToString());
+        Assert.That(
+            host.Logs.Entries.Where(entry => entry.Level >= LogLevel.Error).Select(entry => entry.Message),
+            Is.EqualTo(new[] { "The backend failed while intake asked for its business date. No date ends in this tick." }));
+    }
+
+    [TestCase("channels.Feed", "Intake could not read the feeds of the store. The next tick tries again.")]
+    [TestCase("channels.AcceptedBusinessDate", "Intake could not decide about the business date 2026-12-05. No date ends in this tick.")]
+    public async Task A_read_of_the_store_that_the_stop_cuts_off_is_logged_and_intake_ends_as_a_stop_ends_it(string table, string said)
+    {
+        await using var database = await TestRun.FreshDatabase();
+        var backend = new CannedBackend { BusinessDate = CannedAccount.DefaultDate };
+        WorkerHost host;
+        Task work;
+
+        // The tick waits where it reads the table, and the stop cuts that read off.
+        await using (var held = await HeldTable.Take(database, table))
+        {
+            host = await WorkerHost.Start(database.Channels, backend);
+            await held.UntilOneWaits(host.Work);
+            work = await host.Stopped();
+        }
+
+        Assert.That(work.Status, Is.EqualTo(TaskStatus.RanToCompletion), work.Exception?.ToString());
+        Assert.That(host.Logs.Entries.Where(entry => entry.Level >= LogLevel.Error).Select(entry => entry.Message), Is.EqualTo(new[] { said }));
     }
 
     [Test]

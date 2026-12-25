@@ -97,7 +97,8 @@ public sealed class CompletionWorker(
             await using var context = contexts.Create();
             taken = await FromThePlace(waiting(context, time.GetUtcNow() - settings.Interval), place.Last, stop.Asked);
         }
-        catch (Exception error) when (!stop.Asked.IsCancellationRequested)
+        // A failure is logged also once the host was asked to stop. Only the stop itself is not one: what follows ends the work then.
+        catch (Exception error) when (error is not OperationCanceledException || !stop.Asked.IsCancellationRequested)
         {
             logger.LogError(error, "Completion could not read each {What} that waits. The next tick tries again.", what);
             return;
@@ -111,7 +112,7 @@ public sealed class CompletionWorker(
             {
                 await finish(one.PaymentId, stop.Overdue);
             }
-            catch (Exception error) when (!stop.Overdue.IsCancellationRequested)
+            catch (Exception error) when (error is not OperationCanceledException || !stop.Overdue.IsCancellationRequested)
             {
                 logger.LogError(error, "Completion failed on the {What} of the payment {PaymentId}. A later tick takes it up again.", what, one.PaymentId);
             }

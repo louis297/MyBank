@@ -108,6 +108,18 @@ internal sealed class WorkerHost : IAsyncDisposable
         }
     }
 
+    /// <summary>The work of intake, as it goes on or as it ended.</summary>
+    public Task Work => _host.Services.GetServices<IHostedService>().OfType<IntakeWorker>().Single().ExecuteTask!;
+
+    /// <summary>Stops the host, and gives the work of intake as it ended.</summary>
+    public async Task<Task> Stopped()
+    {
+        var work = Work;
+        Assert.That(async () => await _host.StopAsync().WaitAsync(TimeSpan.FromSeconds(20)), Throws.Nothing);
+        _host.Dispose();
+        return work;
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _host.StopAsync();

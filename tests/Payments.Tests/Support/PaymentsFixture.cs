@@ -54,6 +54,9 @@ public abstract class PaymentsFixture
     /// <summary>The module connection string of Payments.</summary>
     protected string Store { get; private set; } = string.Empty;
 
+    /// <summary>The database of the test.</summary>
+    protected TestDatabase Database => _database ?? throw new InvalidOperationException("The test has no database yet.");
+
     protected ModuleContexts<PaymentsDbContext> Contexts => PaymentsStore.Contexts(Store);
 
     /// <summary>The customer: a corporate customer of the test's own.</summary>

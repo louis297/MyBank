@@ -88,7 +88,8 @@ public sealed class IntakeWorker(
             await using var context = contexts.Create();
             feeds = await context.LiveFeeds.AsNoTracking().OrderBy(feed => feed.FeedId).Select(feed => new LiveFeed(feed.FeedId, feed.AccountNumber)).ToListAsync(stopping);
         }
-        catch (Exception error) when (!stopping.IsCancellationRequested)
+        // A failure is logged also once the host was asked to stop. Only the stop itself is not one: the wait after the tick ends the work then.
+        catch (Exception error) when (error is not OperationCanceledException || !stopping.IsCancellationRequested)
         {
             _logger.LogError(error, "Intake could not read the feeds of the store. The next tick tries again.");
             return 0;
@@ -155,7 +156,7 @@ public sealed class IntakeWorker(
         {
             answer = await backend.CurrentBusinessDate(stopping);
         }
-        catch (Exception error) when (!stopping.IsCancellationRequested)
+        catch (Exception error) when (error is not OperationCanceledException || !stopping.IsCancellationRequested)
         {
             _logger.LogError(error, "The backend failed while intake asked for its business date. No date ends in this tick.");
             return null;

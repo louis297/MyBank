@@ -136,7 +136,7 @@ public sealed class AccountPostings(
         var found = accounts.ToDictionary(account => account.Number, account => new FoundAccount(account, balances.Of(account.Id)));
 
         // Read after the locks: of two at once under one reference to one account, the second finds the posting of the first.
-        if (await postings.Read(reference, cancellationToken) is { } holder)
+        if (await postings.Read(transaction, reference, cancellationToken) is { } holder)
         {
             if (posting.Accounts.Any(number => !found.ContainsKey(number)))
             {

@@ -2,6 +2,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using MyBank.Backends.Port.Domain;
+using MyBank.Core.Accounts.Tests.Support;
 using MyBank.Payments.Completion;
 using MyBank.Payments.Domain;
 using MyBank.Payments.Tests.Support;
@@ -238,6 +239,51 @@ public sealed class CompletionTests : PaymentsFixture
         await end.WaitAsync(TimeSpan.FromSeconds(20));
 
         Assert.That((await TheOne()).States.Single().State, Is.EqualTo("received"));
+    }
+
+    [Test]
+    public async Task A_backend_that_fails_as_it_is_cut_off_is_logged_and_completion_ends_as_a_stop_ends_it()
+    {
+        await Unanswered();
+        var inside = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Backend.Before = CannedBookingBackend.FailsWhenCutOff(inside);
+        await using var host = await PaymentsHost.StartCompletion(Store, Backend, Time);
+        await PaymentsHost.Until(() => inside.Task.IsCompleted);
+        var work = host.WorkOf<CompletionWorker>();
+
+        var end = await host.AskToStop();
+        Time.Advance(TimeSpan.FromSeconds(20));
+        Assert.That(async () => await end.WaitAsync(TimeSpan.FromSeconds(20)), Throws.Nothing);
+
+        Assert.That(work.Status, Is.EqualTo(TaskStatus.RanToCompletion), work.Exception?.ToString());
+        var errors = host.Logs.Entries.Where(entry => entry.Level >= LogLevel.Error).Select(entry => entry.Message).ToList();
+        Assert.That(errors, Has.Count.EqualTo(1));
+        Assert.That(errors[0], Does.StartWith("Completion failed on the instruction of the payment "));
+        Assert.That((await TheOne()).States.Single().State, Is.EqualTo("received"));
+    }
+
+    [Test]
+    public async Task A_read_of_the_store_that_the_stop_cuts_off_is_logged_and_completion_ends_as_a_stop_ends_it()
+    {
+        PaymentsHost host;
+        Task work;
+        Task end;
+
+        // The tick waits where it reads the instructions that wait, and the stop cuts that read off.
+        await using (var held = await HeldTable.Take(Database, "payments.PaymentState"))
+        {
+            host = await PaymentsHost.StartCompletion(Store, Backend, Time);
+            work = host.WorkOf<CompletionWorker>();
+            await held.UntilOneWaits(work);
+            end = await host.AskToStop();
+            Assert.That(async () => await end.WaitAsync(TimeSpan.FromSeconds(20)), Throws.Nothing);
+        }
+
+        await using var stopped = host;
+        Assert.That(work.Status, Is.EqualTo(TaskStatus.RanToCompletion), work.Exception?.ToString());
+        Assert.That(
+            host.Logs.Entries.Where(entry => entry.Level >= LogLevel.Error).Select(entry => entry.Message),
+            Is.EqualTo(new[] { "Completion could not read each instruction that waits. The next tick tries again." }));
     }
 
     [Test]

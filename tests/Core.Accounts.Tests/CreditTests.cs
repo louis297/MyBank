@@ -5,6 +5,7 @@ using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Accounts.Tests.Support;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Postings;
 using MyBank.Platform.Tests.Support;
 using MyBank.Primitives;
 
@@ -39,6 +40,22 @@ public sealed class CreditTests : AccountPostingFixture
         var second = await Posted(Credit(account, NzdOf(20m), cash));
         Assert.That(second.Lines[1].LineNumber, Is.EqualTo(LineNumber.Of(2)));
         Assert.That(await BalanceRow(account), Is.EqualTo(Holds(NzdOf(520m), 2)));
+    }
+
+    [Test]
+    public async Task A_credit_reads_in_its_own_transaction_and_takes_no_second_connection()
+    {
+        await OnTheSharedDatabase();
+        var (cash, account) = (await Cash(), await NewAccount());
+        var postings = new AccountPostings(Transactions(), Taking, new PostingEngine(Taking, Clock), PostingsWithNoConnection, PostingLog);
+        AccountPostingOutcome? outcome = null;
+
+        Assert.That(
+            async () => outcome = await postings.Credit(NewReference(), account, NzdOf(5m), cash, null, null, AskedBy.Of("local"), CancellationToken.None),
+            Throws.Nothing);
+
+        Assert.That(outcome, Is.InstanceOf<AccountPostingOutcome.Posted>());
+        Assert.That(await BalanceRow(account), Is.EqualTo(Holds(NzdOf(5m), 1)));
     }
 
     [TestCase("USD", "0.50")]

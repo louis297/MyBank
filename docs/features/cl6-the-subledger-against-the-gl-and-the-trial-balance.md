@@ -598,6 +598,7 @@ On a core in fast-forward with capital:
 - **The next close.** On day 3 the first credit of 300.00 is reversed. The trial balance of 2027-03-01 is still the same. That of 2027-03-02 has NZD with four GL accounts and USD with one, cash with the balance 1,330.00 and deposits with 330.00, the totals 1,370.00, and the debit balances and the credit balances 1,330.00. As the books stand, cash has the balance 1,030.00 and deposits 30.00, and the totals are 1,670.00.
 - For 2027-03-03, the business date, the read answers not closed, with that date. For 2027-02-28 and for 2027-03-09 it answers unknown business date.
 - On a fresh database with no first business date, it answers unknown business date for any date.
+- **In a picture of its caller.** In a picture in which another read was made while day 1 was the business date, the read of 2027-03-01 answers not closed, though the date has closed since. A read outside the picture gives the trial balance of that date.
 - **Not balanced at a close.** The test writes a posting with one line and the booking date 2027-03-01, and the date is closed: the trial balance of 2027-03-01 is not balanced.
 
 ### R6 The lines of every account, added up

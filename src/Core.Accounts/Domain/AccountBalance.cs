@@ -39,7 +39,13 @@ public sealed record AccountBalance
     /// <summary>What a balance row holds.</summary>
     public static AccountBalance Of(Money kept, long lastLineNumber, Money onHold, AccountState state, AccountFreezeInPlace? freeze)
     {
+        ArgumentNullException.ThrowIfNull(kept);
         ArgumentNullException.ThrowIfNull(onHold);
+        if (onHold.Currency != kept.Currency)
+        {
+            throw new ArgumentException($"An amount on hold in {onHold.Currency} is not of a balance that is kept in {kept.Currency}.", nameof(onHold));
+        }
+
         return Of(kept, lastLineNumber) with { OnHold = NotBelowZero(onHold), State = state, Freeze = freeze };
     }
 

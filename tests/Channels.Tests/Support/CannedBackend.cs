@@ -79,6 +79,22 @@ public sealed class CannedBackend(string name = CannedBackend.DefaultName) : IBa
         }
     }
 
+    /// <summary>
+    /// Waits until it is cut off, and then fails as an adapter does that does not say that it was cut off: with an exception that is no
+    /// cancellation. It is for <see cref="BusinessDateBefore"/>.
+    /// </summary>
+    public static async Task FailsWhenCutOff(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            throw new InvalidOperationException("The canned backend fails as it is cut off.");
+        }
+    }
+
     public async Task<BusinessDateAnswer> CurrentBusinessDate(CancellationToken cancellationToken)
     {
         Interlocked.Increment(ref _businessDateCalls);

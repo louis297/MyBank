@@ -81,7 +81,8 @@ public sealed class BackendWatch : BackgroundService
         {
             answer = await _backend.CurrentBusinessDate(stoppingToken);
         }
-        catch (Exception error) when (!stoppingToken.IsCancellationRequested)
+        // A failure is logged also once the host was asked to stop. Only the stop itself is not one: the wait that follows ends the watch then.
+        catch (Exception error) when (error is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
         {
             _logger.LogError(error, "The backend failed while asked for its business date.");
             _seen = before.AfterNoAnswer(_time.GetUtcNow());
