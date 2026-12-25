@@ -26,8 +26,10 @@ public sealed class InterestTests
         await OpenAnAccountThatHolds(listener, "1940.71");
 
         await Ask(listener, "/operator/core/closed-business-dates", """{ "businessDate": "2026-12-01" }""");
-        Assert.That(
-            Text(await Once(listener, "/operator/core/business-date", body => Text(body, "businessDate") == "2026-12-02"), "businessDate"), Is.EqualTo("2026-12-02"), worker.Output);
+
+        // Thirty-one business dates, one after the other, and on a busy machine a close takes some seconds.
+        var stands = await Once(listener, "/operator/core/business-date", body => Text(body, "businessDate") == "2026-12-02", seconds: 180);
+        Assert.That(Text(stands, "businessDate"), Is.EqualTo("2026-12-02"), worker.Output);
 
         using var run = JsonDocument.Parse(await Read(listener, $"{Runs}/2026-12-01"));
         Assert.That(

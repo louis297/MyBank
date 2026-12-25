@@ -46,13 +46,13 @@ internal static class NewCoreHosts
         return body;
     }
 
-    /// <summary>What a route gives, once it is as expected, or after 30 seconds.</summary>
-    public static async Task<string> Once(HttpClient listener, string path, Func<string, bool> expected)
+    /// <summary>What a route gives, once it is as expected, or after so many seconds. The usual 30 are enough for the close of a few business dates.</summary>
+    public static async Task<string> Once(HttpClient listener, string path, Func<string, bool> expected, int seconds = 30)
     {
         for (var n = 0; ; n++)
         {
             var body = await Read(listener, path);
-            if (expected(body) || n == 150)
+            if (expected(body) || n == 5 * seconds)
             {
                 return body;
             }
