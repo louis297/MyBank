@@ -64,7 +64,7 @@ public abstract partial class RandomBusinessFixture : ProofFixture
         /// <summary>The accounts, in the order in which they were opened. A draw is from this order, and so the same on every machine.</summary>
         internal List<AccountNumber> Accounts { get; } = [];
 
-        internal List<(PostingId Id, int Number, IReadOnlyList<OwnLine> Lines)> Posted { get; } = [];
+        internal List<(PostingId Id, int Number, BusinessDate ValueDate, IReadOnlyList<OwnLine> Lines)> Posted { get; } = [];
 
         /// <summary>The trial balance of each business date that closed, as it was given then.</summary>
         internal List<(BusinessDate Date, string Text)> Closed { get; } = [];
@@ -228,7 +228,10 @@ public abstract partial class RandomBusinessFixture : ProofFixture
         }
     }
 
-    /// <summary>Takes from an account all that stands in the way of its closing, by requests of its own, and closes it.</summary>
+    /// <summary>
+    /// Takes from an account all that stands in the way of its closing, by requests of its own, and closes it. One to which a back-dated posting was booked on
+    /// the business date is refused, by the figures of the test (PE6 R8), and stays open.
+    /// </summary>
     private async Task EmptyAndClose(Business its, AccountNumber number)
     {
         var account = its.Figures.Accounts[number];
@@ -253,6 +256,13 @@ public abstract partial class RandomBusinessFixture : ProofFixture
         }
 
         await Ask(its, Changing(its, number, AccountState.Closed));
+        if (account.BackDatedOn == its.Date)
+        {
+            Assert.That(account.State, Is.EqualTo(AccountState.Open), $"{its.At}: {number} was closed on the day of a back-dated posting");
+            Assert.That(its.Told[^1], Does.Contain(nameof(RestraintRefusal.BackDatedToday)));
+            return;
+        }
+
         Assert.That(account.State, Is.EqualTo(AccountState.Closed), $"{its.At}: {number} was emptied, and is not closed");
     }
 
@@ -328,11 +338,11 @@ public abstract partial class RandomBusinessFixture : ProofFixture
     }
 
     /// <summary>The reversal of a posting, which may be reversed already or be a reversal itself.</summary>
-    private Business.Request Undoing(Business its, (PostingId Id, int Number, IReadOnlyList<OwnLine> Lines) posting)
+    private Business.Request Undoing(Business its, (PostingId Id, int Number, BusinessDate ValueDate, IReadOnlyList<OwnLine> Lines) posting)
     {
         var reference = NextReference(its);
         IReadOnlyList<OwnLine> lines = [.. posting.Lines.Select(line => line with { Side = line.Side == Side.Debit ? Side.Credit : Side.Debit })];
-        return new($"{reference} reverses the posting {posting.Number}", async () => Of(its, await Reverse(posting.Id, reference), lines, () => its.Reversals++));
+        return new($"{reference} reverses the posting {posting.Number}", async () => Of(its, await Reverse(posting.Id, reference), posting.ValueDate, lines, () => its.Reversals++));
     }
 
     /// <summary>A GL posting between capital and cash. One in eight names a liability that accounts stand under, which only a posting to an account may.</summary>
@@ -350,7 +360,7 @@ public abstract partial class RandomBusinessFixture : ProofFixture
                 var outcome = await new GlPostings(Transactions(), new PostingEngine(Taking, Clock), NullLogger<GlPostings>.Instance).Post(
                     reference, [PostingLine.Of(debited, Side.Debit, money), PostingLine.Of(credited, Side.Credit, money)], valueDate, null, AskedBy.Of("local"), CancellationToken.None);
                 return outcome is GlPostingOutcome.Answered { Outcome: var answer }
-                    ? Of(its, answer, [new(debited, Side.Debit, money), new(credited, Side.Credit, money)], () => its.BackDated += valueDate is null ? 0 : 1)
+                    ? Of(its, answer, valueDate, [new(debited, Side.Debit, money), new(credited, Side.Credit, money)], () => its.BackDated += valueDate is null ? 0 : 1)
                     : throw Unexpected(outcome);
             });
     }
@@ -461,28 +471,33 @@ public abstract partial class RandomBusinessFixture : ProofFixture
 
     private static Business.Request AccountPosting(
         Business its, string text, Func<Task<AccountPostingOutcome>> send, BusinessDate? valueDate, params OwnLine[] lines) =>
-        new(text, async () => Of(its, await send(), lines, () => its.BackDated += valueDate is null ? 0 : 1));
+        new(text, async () => Of(its, await send(), valueDate, lines, () => its.BackDated += valueDate is null ? 0 : 1));
 
-    private static Business.Answer Of(Business its, AccountPostingOutcome outcome, IReadOnlyList<OwnLine> lines, Action count) => outcome switch
+    private static Business.Answer Of(Business its, AccountPostingOutcome outcome, BusinessDate? valueDate, IReadOnlyList<OwnLine> lines, Action count) => outcome switch
     {
-        AccountPostingOutcome.Posted posted => Done(outcome, () => Posted(its, posted.PostingId, lines, count)),
+        AccountPostingOutcome.Posted posted => Done(outcome, () => Posted(its, posted.PostingId, valueDate ?? its.Date, lines, count)),
         AccountPostingOutcome.AlreadyPosted => Not(Told.AlreadyDone, outcome),
         AccountPostingOutcome.Refused or AccountPostingOutcome.RefusedByTheLedger => Not(Told.Refused, outcome),
         _ => throw Unexpected(outcome),
     };
 
-    private static Business.Answer Of(Business its, PostingOutcome outcome, IReadOnlyList<OwnLine> lines, Action count) => outcome switch
+    private static Business.Answer Of(Business its, PostingOutcome outcome, BusinessDate? valueDate, IReadOnlyList<OwnLine> lines, Action count) => outcome switch
     {
-        PostingOutcome.Posted posted => Done(outcome, () => Posted(its, posted.PostingId, lines, count)),
+        PostingOutcome.Posted posted => Done(outcome, () => Posted(its, posted.PostingId, valueDate ?? its.Date, lines, count)),
         PostingOutcome.AlreadyPosted => Not(Told.AlreadyDone, outcome),
         PostingOutcome.Refused => Not(Told.Refused, outcome),
         _ => throw Unexpected(outcome),
     };
 
-    private static void Posted(Business its, PostingId id, IReadOnlyList<OwnLine> lines, Action count)
+    private static void Posted(Business its, PostingId id, BusinessDate valueDate, IReadOnlyList<OwnLine> lines, Action count)
     {
         its.Figures.Posting(Told.Done, lines);
-        its.Posted.Add((id, its.Posted.Count + 1, lines));
+        if (valueDate < its.Date)
+        {
+            its.Figures.BackDated(Told.Done, lines, its.Date);
+        }
+
+        its.Posted.Add((id, its.Posted.Count + 1, valueDate, lines));
         count();
     }
 

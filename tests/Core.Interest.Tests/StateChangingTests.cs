@@ -11,7 +11,7 @@ using MyBank.Testing;
 
 namespace MyBank.Core.Interest.Tests;
 
-/// <summary>PE2 R13 and R26, with R31 and R32 for them: changing the state of an account, and an account with accrued interest that is asked to close.</summary>
+/// <summary>PE2 R13 and R26, with R31 and R32 for them, and PE6 R8: changing the state of an account, and an account with accrued interest that is asked to close.</summary>
 public sealed class StateChangingTests : InterestFixture
 {
     private static readonly StateChangeOutcome Closed = Changed(AccountState.Open, AccountState.Closed);
@@ -104,6 +104,18 @@ public sealed class StateChangingTests : InterestFixture
         Assert.That(
             await AskFor(AccountState.Closed, empty, request, "Another reason"), Is.EqualTo(new StateChangeOutcome.Answered(new ChangeAccountStateOutcome.RequestIdReused())));
         Assert.That(await AskFor(AccountState.Open, empty), Is.EqualTo(Refused(new RestraintRefusal.AccountClosed(empty))));
+    }
+
+    [Test]
+    public async Task On_the_day_of_a_back_dated_posting_the_refusal_of_Core_Accounts_comes_through()
+    {
+        await Start();
+        var account = await AccountThatHolds(0m);
+        await CloseUpTo(Day(3));
+        await Credit(account, 100m, valueDate: Day(1));
+        await Debit(account, 100m);
+
+        Assert.That(await AskFor(AccountState.Closed, account), Is.EqualTo(Refused(new RestraintRefusal.BackDatedToday(Day(3)))));
     }
 
     [Test]

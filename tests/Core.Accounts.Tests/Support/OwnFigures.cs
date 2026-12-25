@@ -34,6 +34,9 @@ internal sealed class OwnAccount(GlAccountNumber glAccount, Currency currency)
 
     /// <summary>The account freeze that is in place, or none.</summary>
     public AccountFreezeId? Freeze { get; set; }
+
+    /// <summary>The last business date on which a posting with an earlier value date was booked to it, or none.</summary>
+    public BusinessDate? BackDatedOn { get; set; }
 }
 
 /// <summary>
@@ -71,6 +74,15 @@ internal sealed class OwnFigures
             }
         }
     }
+
+    /// <summary>What an answer said of a request to post these lines on a business date with an earlier value date (PE6 R8).</summary>
+    public void BackDated(Told told, IReadOnlyList<OwnLine> lines, BusinessDate on) => When(told, () =>
+    {
+        foreach (var account in lines.Select(line => line.Account).OfType<AccountNumber>())
+        {
+            _accounts[account].BackDatedOn = on;
+        }
+    });
 
     /// <summary>What an answer said of a request to place a hold, which got this id when it was done.</summary>
     public void Hold(Told told, AccountNumber account, HoldId? hold, Money money) => When(told, () => _accounts[account].Holds.Add(hold!, money));

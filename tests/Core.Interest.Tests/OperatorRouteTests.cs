@@ -196,6 +196,19 @@ public sealed class OperatorRouteTests : InterestFixture
         Assert.That((status, Kind(body)), Is.EqualTo((HttpStatusCode.ServiceUnavailable, "unavailable")));
     }
 
+    [Test]
+    public async Task A_closing_on_the_day_of_a_back_dated_posting_is_refused_with_that_business_date()
+    {
+        await Start();
+        var account = await AccountThatHolds(0m);
+        await CloseUpTo(Day(3));
+        await Credit(account, 100m, valueDate: Day(1));
+        await Debit(account, 100m);
+        await StartTheProgram();
+
+        await Refuses(OfAChange(account, "closed"), "\"backDatedToday\",\"businessDate\":\"2026-11-03\"");
+    }
+
     [TestCase("requestId", null)]
     [TestCase("requestId", "\"111111111111111111111111111111111111\"")]
     [TestCase("accountNumber", "\"99-0001-0500008-000\"")]
