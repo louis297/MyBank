@@ -668,7 +668,8 @@ On a core in fast-forward with capital, after 1,000.00 is paid in and an account
 
 - A proof run that says `agree` logs one entry of level `Information`, with the proof run id, the business date, the request id and who asked, and adds 1 to `mybank.core.proof_runs` with `books` `agree`.
 - A proof run that says `differ` logs one entry of level `Error`, with the three counts, the currency that is not balanced and the GL account number that does not agree, and adds 1 with `books` `differ`.
-- A repeat logs nothing and counts nothing. A use case that is run once more logs once.
+- A repeat logs nothing and counts nothing.
+- **Run once more.** The test holds the table of the proof runs so that it is read and not written, and lets it go when the second run is about to write. With a lock time-out of 200 milliseconds the first run loses the lock, and the second records the proof run: there is one row, one entry is logged, and the counter goes up by 1.
 - No entry holds an amount, an account number or a connection string. The reads log nothing.
 
 ### R14, R15 The health check, and what goes on
