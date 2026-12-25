@@ -230,7 +230,7 @@ public sealed class PostingRouteTests : OperatorRouteFixture
         var (cash, account) = (await Cash(), await NewAccount());
         var credit = await Posted(Credit(account, NzdOf(100m), cash));
         var glPosting = await GlPosting(await Cash(), cash, NzdOf(5m));
-        Assert.That(await Closing().Close(First, CancellationToken.None), Is.InstanceOf<Core.Ledger.BusinessDates.CloseOutcome.Closed>());
+        await OnDay(2);
 
         foreach (var (posting, reference) in new[] { (credit, "OP-undo-1"), (glPosting, "OP-undo-2") })
         {

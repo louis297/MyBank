@@ -68,7 +68,8 @@ public sealed class ProofRunsReadingTests : OperatorRouteFixture
         await Start();
         await Answers(Program.Get($"{Pages}/0"), """{"outcome":"found","proofRuns":[],"more":false}""");
         await AccountWith(500m);
-        var id = (await Recorded(Prove(RequestId.Of("EOD-PROOF-2027-03-01"), askedBy: "eod"))).Id;
+        await OnDay(2);
+        var id = (await ProofRuns()).Single().ProofRunId;
 
         await Answers(
             Program.Get($"{Pages}/0"),

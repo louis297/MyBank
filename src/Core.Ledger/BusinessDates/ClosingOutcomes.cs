@@ -54,28 +54,3 @@ public abstract record FinishCloseOutcome
     /// <summary>The store did not grant its locks. The same may be asked again.</summary>
     public sealed record TryAgainLater : FinishCloseOutcome;
 }
-
-/// <summary>What a close gave (CL1 R17).</summary>
-public abstract record CloseOutcome
-{
-    private CloseOutcome()
-    {
-    }
-
-    /// <summary>This close closed the date, and the one after it is the business date.</summary>
-    public sealed record Closed(BusinessDate BusinessDate) : CloseOutcome;
-
-    /// <summary>The date is before the business date, or another close has closed it meanwhile.</summary>
-    public sealed record AlreadyClosed : CloseOutcome;
-
-    /// <summary>The date is after the business date, which is given.</summary>
-    public sealed record NotTheBusinessDate(BusinessDate BusinessDate) : CloseOutcome;
-
-    /// <summary>The core is on the real calendar, and the business date is not due.</summary>
-    public sealed record NotDue : CloseOutcome;
-
-    public sealed record NoBusinessDate : CloseOutcome;
-
-    /// <summary>The store did not grant its locks. The next close of the date goes on from what the store holds.</summary>
-    public sealed record TryAgainLater : CloseOutcome;
-}

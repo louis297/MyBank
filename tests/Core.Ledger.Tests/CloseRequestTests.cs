@@ -143,7 +143,7 @@ public sealed class CloseRequestTests : LedgerFixture
 
         Clock.Advance(TimeSpan.FromMinutes(1));
         var finished = Clock.GetUtcNow();
-        await Close(First);
+        await Closing().Finish(First, CancellationToken.None);
         Assert.That(await Read(First), Is.EqualTo(new BusinessDateReport(First, BusinessDateState.Closed, Afternoon, started, finished, request)));
         Assert.That(await Read(Second), Is.EqualTo(new BusinessDateReport(Second, BusinessDateState.Open, finished, null, null, null)));
 

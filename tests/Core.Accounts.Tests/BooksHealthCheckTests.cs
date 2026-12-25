@@ -7,7 +7,6 @@ using Microsoft.Extensions.Logging;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Tests.Support;
 using MyBank.Core.Ledger;
-using MyBank.Core.Ledger.BusinessDates;
 
 namespace MyBank.Core.Accounts.Tests;
 
@@ -63,7 +62,7 @@ public sealed class BooksHealthCheckTests : ProofFixture
 
         await Posted(Credit(other, NzdOf(50m), Cash1));
         await Placed(PlaceHold(other, NzdOf(20m)));
-        Assert.That(await Closing().Close(First, CancellationToken.None), Is.EqualTo(new CloseOutcome.Closed(Day(2))));
+        await OnDay(2);
         await Posted(Credit(other, NzdOf(1m), Cash1));
     }
 

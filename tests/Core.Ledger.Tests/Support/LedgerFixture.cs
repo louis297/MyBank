@@ -118,7 +118,12 @@ public abstract class LedgerFixture
 
     protected BusinessDateClosing Closing(TimeSpan? lockTimeout = null) => new(Transactions(lockTimeout), Calendar, Clock, ClosingLog);
 
-    protected Task<CloseOutcome> Close(BusinessDate date) => Closing().Close(date, CancellationToken.None);
+    /// <summary>Closes the business date by the two operations of the ledger, one after the other, as a run of EOD with no step does.</summary>
+    protected async Task Close(BusinessDate date)
+    {
+        Assert.That(await Closing().Start(date, CancellationToken.None), Is.EqualTo(new StartCloseOutcome.Started()));
+        Assert.That(await Closing().Finish(date, CancellationToken.None), Is.EqualTo(new FinishCloseOutcome.Closed(date.AddDays(1))));
+    }
 
     /// <summary>A day of a core in fast-forward: day 1 is its first business date, day 2 the date after it, and so on (CL4).</summary>
     protected static BusinessDate Day(int day) => First.AddDays(day - 1);
@@ -128,7 +133,7 @@ public abstract class LedgerFixture
     {
         for (var date = (await Picture()).Current!.Date; date != Day(day); date = date.AddDays(1))
         {
-            Assert.That(await Close(date), Is.EqualTo(new CloseOutcome.Closed(date.AddDays(1))));
+            await Close(date);
         }
     }
 

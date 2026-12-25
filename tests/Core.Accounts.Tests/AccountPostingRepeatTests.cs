@@ -2,7 +2,6 @@ using Microsoft.Extensions.Logging;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Accounts.Tests.Support;
-using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Tests.Support;
 using MyBank.Primitives;
@@ -35,7 +34,7 @@ public sealed class AccountPostingRepeatTests : AccountPostingFixture
         await InFastForward();
         var (cash, account, reference) = (await Cash(), await NewAccount(), NewReference());
         var posting = await Posted(Credit(account, NzdOf(1m), cash, reference));
-        Assert.That(await Closing().Close(First, CancellationToken.None), Is.InstanceOf<CloseOutcome.Closed>());
+        await OnDay(2);
 
         Assert.That(await Credit(account, NzdOf(1m), cash, reference), Is.EqualTo(new AccountPostingOutcome.AlreadyPosted(posting.Id, First, First)));
     }

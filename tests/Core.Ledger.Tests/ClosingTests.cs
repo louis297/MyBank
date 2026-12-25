@@ -8,7 +8,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Ledger.Tests;
 
-/// <summary>CL1 R15 to R17 and R32: a close of a business date, and the business date lock. The history is checked after each test (R31).</summary>
+/// <summary>CL1 R15 to R17 and R32: the start and the finish of a close of a business date, and the business date lock. The history is checked after each test (R31).</summary>
 public sealed class ClosingTests : LedgerFixture
 {
     private static readonly BusinessDate Second = First.AddDays(1);
@@ -32,7 +32,8 @@ public sealed class ClosingTests : LedgerFixture
         Clock.Advance(TimeSpan.FromMinutes(1));
         var at = Clock.GetUtcNow();
 
-        Assert.That(await Close(First), Is.EqualTo(new CloseOutcome.Closed(Second)));
+        Assert.That(await Start(First), Is.EqualTo(new StartCloseOutcome.Started()));
+        Assert.That(await Finish(First), Is.EqualTo(new FinishCloseOutcome.Closed(Second)));
 
         Assert.That(await History(), Is.EqualTo(new[]
         {
@@ -58,24 +59,27 @@ public sealed class ClosingTests : LedgerFixture
 
         for (var days = 0; days < 10; days++)
         {
-            Assert.That(await Close(First.AddDays(days)), Is.EqualTo(new CloseOutcome.Closed(First.AddDays(days + 1))));
+            await Close(First.AddDays(days));
         }
 
         Assert.That((await Picture()).Current!.Date, Is.EqualTo(BusinessDate.Of(2027, 3, 11)));
     }
 
     [Test]
-    public async Task A_date_that_is_not_the_business_date_is_not_closed()
+    public async Task A_date_that_is_not_the_business_date_is_neither_started_nor_finished()
     {
         await InFastForward();
         await Close(First);
         var before = await History();
 
-        Assert.That(await Close(First), Is.EqualTo(new CloseOutcome.AlreadyClosed()));
-        Assert.That(await Close(First.AddDays(-1)), Is.EqualTo(new CloseOutcome.AlreadyClosed()));
-        Assert.That(await Close(First.AddDays(4)), Is.EqualTo(new CloseOutcome.NotTheBusinessDate(Second)));
-        Assert.That(await Closing().Finish(First, CancellationToken.None), Is.EqualTo(new FinishCloseOutcome.AlreadyClosed()));
-        Assert.That(await Closing().Finish(First.AddDays(4), CancellationToken.None), Is.EqualTo(new FinishCloseOutcome.NotTheBusinessDate(Second)));
+        foreach (var closed in new[] { First, First.AddDays(-1) })
+        {
+            Assert.That(await Start(closed), Is.EqualTo(new StartCloseOutcome.AlreadyClosed()));
+            Assert.That(await Finish(closed), Is.EqualTo(new FinishCloseOutcome.AlreadyClosed()));
+        }
+
+        Assert.That(await Start(First.AddDays(4)), Is.EqualTo(new StartCloseOutcome.NotTheBusinessDate(Second)));
+        Assert.That(await Finish(First.AddDays(4)), Is.EqualTo(new FinishCloseOutcome.NotTheBusinessDate(Second)));
 
         Assert.That(await History(), Is.EqualTo(before));
     }
@@ -85,28 +89,28 @@ public sealed class ClosingTests : LedgerFixture
     {
         await Empty();
 
-        Assert.That(await Close(First), Is.EqualTo(new CloseOutcome.NoBusinessDate()));
-        Assert.That(await Closing().Finish(First, CancellationToken.None), Is.EqualTo(new FinishCloseOutcome.NoBusinessDate()));
+        Assert.That(await Start(First), Is.EqualTo(new StartCloseOutcome.NoBusinessDate()));
+        Assert.That(await Finish(First), Is.EqualTo(new FinishCloseOutcome.NoBusinessDate()));
 
         Assert.That(await History(), Is.Empty);
     }
 
     [Test]
-    public async Task A_close_that_stopped_after_its_start_is_ended_by_the_next()
+    public async Task A_date_whose_close_has_started_is_closing_until_it_is_finished()
     {
         await InFastForward();
         Clock.Advance(TimeSpan.FromMinutes(1));
 
-        Assert.That(await Closing().Start(First, CancellationToken.None), Is.EqualTo(new StartCloseOutcome.Started()));
+        Assert.That(await Start(First), Is.EqualTo(new StartCloseOutcome.Started()));
 
         var picture = await Picture();
         Assert.That(
             (picture.Current!.Date, picture.Current.State, picture.Current.ClosingSince, picture.NotTakingBusiness),
             Is.EqualTo((First, BusinessDateState.Closing, (DateTimeOffset?)Clock.GetUtcNow(), (NotTakingBusinessReason?)NotTakingBusinessReason.Closing)));
         Assert.That(await Take(), Is.EqualTo(NotTaking(NotTakingBusinessReason.Closing)));
-        Assert.That(await Closing().Start(First, CancellationToken.None), Is.EqualTo(new StartCloseOutcome.AlreadyClosing()));
+        Assert.That(await Start(First), Is.EqualTo(new StartCloseOutcome.AlreadyClosing()));
 
-        Assert.That(await Close(First), Is.EqualTo(new CloseOutcome.Closed(Second)));
+        Assert.That(await Finish(First), Is.EqualTo(new FinishCloseOutcome.Closed(Second)));
     }
 
     [Test]
@@ -114,7 +118,7 @@ public sealed class ClosingTests : LedgerFixture
     {
         await InFastForward();
 
-        Assert.That(await Closing().Finish(First, CancellationToken.None), Is.EqualTo(new FinishCloseOutcome.NotClosing()));
+        Assert.That(await Finish(First), Is.EqualTo(new FinishCloseOutcome.NotClosing()));
 
         Assert.That(await History(), Has.Count.EqualTo(1));
     }
@@ -124,12 +128,12 @@ public sealed class ClosingTests : LedgerFixture
     {
         await OnTheRealCalendar();
         Clock.SetUtcNow(DueAt.AddSeconds(-1));
-        Assert.That(await Close(First), Is.EqualTo(new CloseOutcome.NotDue()));
+        Assert.That(await Start(First), Is.EqualTo(new StartCloseOutcome.NotDue()));
         Assert.That(await History(), Has.Count.EqualTo(1));
 
         Clock.SetUtcNow(DueAt);
-        Assert.That(await Close(First), Is.EqualTo(new CloseOutcome.Closed(Second)));
-        Assert.That(await Close(Second), Is.EqualTo(new CloseOutcome.NotDue()));
+        await Close(First);
+        Assert.That(await Start(Second), Is.EqualTo(new StartCloseOutcome.NotDue()));
     }
 
     [Test]
@@ -137,9 +141,11 @@ public sealed class ClosingTests : LedgerFixture
     {
         await InFastForward();
 
-        var outcomes = await Task.WhenAll(Close(First), Close(First));
+        var starts = await Task.WhenAll(Start(First), Start(First));
+        var finishes = await Task.WhenAll(Finish(First), Finish(First));
 
-        Assert.That(outcomes, Is.EquivalentTo(new CloseOutcome[] { new CloseOutcome.Closed(Second), new CloseOutcome.AlreadyClosed() }));
+        Assert.That(starts, Is.EquivalentTo(new StartCloseOutcome[] { new StartCloseOutcome.Started(), new StartCloseOutcome.AlreadyClosing() }));
+        Assert.That(finishes, Is.EquivalentTo(new FinishCloseOutcome[] { new FinishCloseOutcome.Closed(Second), new FinishCloseOutcome.AlreadyClosed() }));
         Assert.That((await History()).Select(row => (row.Date, row.State)), Is.EqualTo(new[]
         {
             (First, BusinessDateState.Open), (First, BusinessDateState.Closing), (First, BusinessDateState.Closed), (Second, BusinessDateState.Open),
@@ -172,14 +178,17 @@ public sealed class ClosingTests : LedgerFixture
         await InFastForward();
         await using (await HeldLock.Take(Database, BusinessDateLock.Name, "Shared"))
         {
-            Assert.That(await Closing(Short).Close(First, CancellationToken.None), Is.EqualTo(new CloseOutcome.TryAgainLater()));
+            Assert.That(await Closing(Short).Start(First, CancellationToken.None), Is.EqualTo(new StartCloseOutcome.TryAgainLater()));
             Assert.That(await Closing(Short).Finish(First, CancellationToken.None), Is.EqualTo(new FinishCloseOutcome.TryAgainLater()));
         }
 
         Assert.That((await Picture()).Current!.State, Is.EqualTo(BusinessDateState.Open));
-        Assert.That(ClosingLog.Entries.Select(entry => entry.Level), Is.EqualTo(new[] { LogLevel.Warning }));
-        Assert.That(ClosingLog.Entries[0].Message, Does.Contain("2027-03-01"));
+        Assert.That(ClosingLog.Entries, Is.Empty, "the run says it (PE3 R13)");
     }
+
+    private Task<StartCloseOutcome> Start(BusinessDate date) => Closing().Start(date, CancellationToken.None);
+
+    private Task<FinishCloseOutcome> Finish(BusinessDate date) => Closing().Finish(date, CancellationToken.None);
 
     private static UseCaseOutcome<TakeBusinessDateOutcome> NotTaking(NotTakingBusinessReason reason) =>
         new UseCaseOutcome<TakeBusinessDateOutcome>.Done(new TakeBusinessDateOutcome.NotTakingBusiness(reason, First));

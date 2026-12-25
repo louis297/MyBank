@@ -4,7 +4,6 @@ using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Openings;
 using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Accounts.Restraints;
-using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Postings;
@@ -158,7 +157,7 @@ public abstract partial class RandomBusinessFixture : ProofFixture
 
     private async Task CloseTheDate(Business its)
     {
-        Assert.That(await Closing().Close(its.Date, CancellationToken.None), Is.EqualTo(new CloseOutcome.Closed(its.Date.AddDays(1))), its.At);
+        await Database.MoveTheBusinessDateOn(1, Clock);
 
         // Nothing was booked since the close, so the books at the close are the figures that the test holds now.
         var answer = await new TrialBalanceReading(Transactions()).AtTheCloseOf(its.Date, CancellationToken.None);
