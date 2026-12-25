@@ -25,6 +25,7 @@ related:
   - docs/features/cl5-holds-account-freezes-and-account-states.md
   - docs/features/cl7-postings-to-an-account.md
   - docs/features/pe1-products.md
+  - docs/features/pe2-accrual-and-interest-payment.md
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
 ---
 
@@ -186,4 +187,9 @@ What is left open or is weaker than it looks:
 
 ## Amendments
 
-None.
+- **2026-12-26, point 15** ([PE2](../features/pe2-accrual-and-interest-payment.md) R5 and R8). The product names the two GL accounts: its row holds both, written when it is opened and never changed. The database keeps each in the product's currency and without accounts under it, and the two apart. Code keeps the one an expense and the other a liability. A product that was opened before PE2 names neither, and the accounts under it earn no interest.
+- **2026-12-26, point 16** ([PE2](../features/pe2-accrual-and-interest-payment.md) R14 and R20). The posting kind is `accrual`. There is one posting for each page of accounts, in the transaction that writes the page's accruals, with a debit and a credit for each pair of GL accounts that the products of the page name. A page whose amounts add up to nothing makes none.
+- **2026-12-26, point 22** ([PE2](../features/pe2-accrual-and-interest-payment.md) R16 and R24). Interest is due on a business date that is the first day of a calendar month. This is one piece of domain code, and no product says when it pays. The step that pays is before the step that accrues.
+- **2026-12-26, point 26** ([PE2](../features/pe2-accrual-and-interest-payment.md) R11). The way in is the bank posting: 1 to 1,000 at once, in ascending order of the account ids, in the transaction of the caller, on the business date or for the close of one. Each is answered by itself, and the caller decides what an answer means.
+- **2026-12-26, point 27** ([PE2](../features/pe2-accrual-and-interest-payment.md) R17). The reference of an interest payment is `INT-PAY-`, the business date, a hyphen and the account id, on the cycle and off it. That of the posting of a page's accruals is `INT-ACC-`, the business date, a hyphen and the lowest account id among them.
+- **2026-12-26, point 29** ([PE2](../features/pe2-accrual-and-interest-payment.md) R13 and R26). The use case that changes the state of an account is `Core.Interest`'s, with its route, for all three states. It refuses to close an account whose accrued interest does not round to zero, whether that is above zero or below. `Core.Accounts` keeps the steps of the change, as an operation in its caller's transaction. What is left on the interest row of a closed account stays there, and nothing reads it.
