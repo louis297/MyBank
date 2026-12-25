@@ -3,6 +3,7 @@
     <Project Path="src/Primitives/MyBank.Primitives.csproj" />
     <Project Path="src/Platform/MyBank.Platform.csproj" />
     <Project Path="src/Core.Ledger/MyBank.Core.Ledger.csproj" />
+    <Project Path="src/Core.Products/MyBank.Core.Products.csproj" />
     <Project Path="src/Core.Accounts/MyBank.Core.Accounts.csproj" />
     <Project Path="src/Backends.Port/MyBank.Backends.Port.csproj" />
     <Project Path="src/Backends.Fineract/MyBank.Backends.Fineract.csproj" />
@@ -22,6 +23,7 @@
     <Project Path="tests/ServiceDefaults.Tests/MyBank.ServiceDefaults.Tests.csproj" />
     <Project Path="tests/Hosts.Tests/MyBank.Hosts.Tests.csproj" />
     <Project Path="tests/Core.Ledger.Tests/MyBank.Core.Ledger.Tests.csproj" />
+    <Project Path="tests/Core.Products.Tests/MyBank.Core.Products.Tests.csproj" />
     <Project Path="tests/Core.Accounts.Tests/MyBank.Core.Accounts.Tests.csproj" />
     <Project Path="tests/Payments.Tests/MyBank.Payments.Tests.csproj" />
     <Project Path="tests/Channels.Tests/MyBank.Channels.Tests.csproj" />

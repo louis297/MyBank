@@ -13,10 +13,31 @@ public sealed class AllowedReferenceTests
         Assert.That(tree.Failures(), Is.Empty);
     }
 
+    [Test]
+    public void The_table_has_sixteen_rows_of_which_ten_are_above_the_hosts()
+    {
+        Assert.That(ModuleTable.Rows.Select(row => row.ShortName), Is.Unique.And.Count.EqualTo(16));
+        Assert.That(ModuleTable.AboveTheHosts, Is.Unique.And.Count.EqualTo(10).And.SubsetOf(ModuleTable.Rows.Select(row => row.ShortName)));
+    }
+
+    /// <summary>PE1 R1: products stand below accounts.</summary>
+    [Test]
+    public void Core_Products_may_reference_the_ledger_and_what_is_below_it_and_Core_Accounts_may_reference_Core_Products()
+    {
+        Assert.That(ModuleTable.Find("Core.Products")?.MayReference, Is.EquivalentTo(new[] { "Core.Ledger", "Primitives", "Platform" }));
+        Assert.That(ModuleTable.Find("Core.Accounts")?.MayReference, Is.EquivalentTo(new[] { "Core.Ledger", "Core.Products", "Primitives", "Platform" }));
+    }
+
     [TestCase("Core.Ledger", "Channels")]
     [TestCase("Core.Ledger", "Core.Accounts")]
+    [TestCase("Core.Ledger", "Core.Products")]
+    [TestCase("Core.Products", "Core.Accounts")]
+    [TestCase("Core.Products", "Channels")]
+    [TestCase("Core.Products", "Payments")]
+    [TestCase("Core.Products", "Backends.Port")]
     [TestCase("Core.Accounts", "Backends.Port")]
     [TestCase("Channels", "Core.Ledger")]
+    [TestCase("Channels", "Core.Products")]
     [TestCase("Payments", "Channels")]
     [TestCase("Payments", "Backends.Fineract")]
     [TestCase("Backends.Fineract", "Core.Ledger")]
@@ -31,6 +52,7 @@ public sealed class AllowedReferenceTests
     [TestCase("AppHost", "SchemaApplicator")]
     public void A_reference_the_table_does_not_allow_is_a_failure(string from, string to)
     {
+        Assert.That(ModuleTable.Find(from), Is.Not.Null, "the table has the project");
         using var tree = Full();
         tree.AddReference(from, to);
 
