@@ -4,6 +4,7 @@ using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Store;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Postings;
 using MyBank.Platform;
 
 namespace MyBank.Core.Accounts.Restraints;
@@ -33,14 +34,14 @@ public abstract record ChangeAccountStateOutcome
 
 /// <summary>
 /// Changing the state of an account (CL5 R17): it makes an account dormant, makes it open again, or closes it, for good. Only an account that holds nothing, has
-/// nothing on hold and is not frozen is closed. It is harmless to repeat by its request id, on any later day and whatever the state of the business date.
+/// nothing on hold and is not frozen is closed, and none on a business date on which a back-dated posting was booked to it (PE6 R8). It is harmless to repeat by its request id, on any later day and whatever the state of the business date.
 /// </summary>
 /// <remarks>
 /// It works in the module transaction of its caller, and commits nothing and rolls nothing back (PE2 R13). The caller is run by
 /// <see cref="ModuleTransactions.RecordOnce{T}"/>, and calls <see cref="Log"/> once that has committed. In the bank that is the use case of Core.Interest
 /// alone, which first looks at the accrued interest of an account that is to be closed.
 /// </remarks>
-public sealed class AccountStateChanging(BusinessDateTaking taking, TimeProvider time, ILogger<AccountStateChanging> logger)
+public sealed class AccountStateChanging(BusinessDateTaking taking, BackDatedLinesReading backDated, TimeProvider time, ILogger<AccountStateChanging> logger)
 {
     /// <summary>Changes the state of an account, in the transaction of the caller.</summary>
     /// <param name="transaction">The module transaction of the caller.</param>
@@ -78,6 +79,13 @@ public sealed class AccountStateChanging(BusinessDateTaking taking, TimeProvider
         }
 
         var (its, balance) = account!.Found;
+
+        // Read after the lock: a back-dated posting that is made at the same moment has committed and is found, or waits, and finds a closed account.
+        if (asked.State == AccountState.Closed && await backDated.Any(transaction, businessDate, its.Id, cancellationToken))
+        {
+            return new ChangeAccountStateOutcome.Refused(new RestraintRefusal.BackDatedToday(businessDate));
+        }
+
         context.AccountStateChanges.Add(new AccountStateChangeRecord
         {
             AccountId = its.Id.Value,

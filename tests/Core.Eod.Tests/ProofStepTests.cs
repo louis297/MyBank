@@ -40,7 +40,7 @@ public sealed class ProofStepTests : EodFixture
 
         Assert.That(await Run(First, OfTheHosts()), Is.EqualTo(Closed(Second)));
 
-        Assert.That(await RecordedOf(First), Is.EqualTo(ThreeSteps()));
+        Assert.That(await RecordedOf(First), Is.EqualTo(FourSteps()));
         var proof = (await ProofRuns()).Single();
         Assert.That((proof.RequestId, proof.RunOn, proof.RunBy, proof.Books), Is.EqualTo((ProofRequest, First, "eod", ProvedBooks.Agree)));
     }
@@ -50,7 +50,7 @@ public sealed class ProofStepTests : EodFixture
     {
         await Empty();
 
-        Assert.That(OfTheHosts().Select(step => step.Name.Value), Is.EqualTo(new[] { "payInterest", "accrueInterest", "proveBooks" }));
+        Assert.That(OfTheHosts().Select(step => step.Name.Value), Is.EqualTo(new[] { "payInterest", "accrueInterest", "adjustInterest", "proveBooks" }));
     }
 
     [Test]
@@ -67,7 +67,7 @@ public sealed class ProofStepTests : EodFixture
         Assert.That(await Run(First, steps), Is.EqualTo(Closed(Second)));
 
         Assert.That(await ProofRuns(), Has.Count.EqualTo(1));
-        Assert.That(await RecordedOf(First), Is.EqualTo(ThreeSteps()));
+        Assert.That(await RecordedOf(First), Is.EqualTo(FourSteps()));
     }
 
     [Test]
@@ -85,7 +85,7 @@ public sealed class ProofStepTests : EodFixture
         Assert.That(await ProofRuns(), Has.Count.EqualTo(1));
         var proof = (await ProofRuns())[0];
         Assert.That((proof.Books, proof.UnbalancedCurrencies, proof.DifferingGlAccounts, proof.DifferingAccounts), Is.EqualTo((ProvedBooks.Differ, 0, 1, 1)));
-        Assert.That(await RecordedOf(First), Is.EqualTo(ThreeSteps(proved: 2)));
+        Assert.That(await RecordedOf(First), Is.EqualTo(FourSteps(proved: 2)));
         Assert.That(ProvingLog.At(LogLevel.Error), Has.Count.EqualTo(1));
         Assert.That(ProvingLog.At(LogLevel.Error)[0].Message, Does.StartWith("The books differ, by the proof run 1 on the business date 2027-03-01, for the request EOD-PROOF-2027-03-01, which eod sent."));
         Assert.That(await BooksCheck(), Is.EqualTo(HealthStatus.Degraded));
@@ -107,7 +107,7 @@ public sealed class ProofStepTests : EodFixture
         Assert.That(await Run(First, OfTheHosts()), Is.EqualTo(Stopped("proveBooks", StoppedReason.Failed)));
 
         await IsClosing(First);
-        Assert.That(await RecordedOf(First), Is.EqualTo(ThreeSteps(proved: null)));
+        Assert.That(await RecordedOf(First), Is.EqualTo(FourSteps(proved: null)));
         Assert.That(RunLog.At(LogLevel.Error)[0].Exception!.Message, Does.Contain($"on {runOn}").And.Contain(runBy));
     }
 

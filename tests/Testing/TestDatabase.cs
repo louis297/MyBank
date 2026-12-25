@@ -9,6 +9,7 @@ using MyBank.Core.Eod.Runs;
 using MyBank.Core.Eod.Steps;
 using MyBank.Core.Eod.Store;
 using MyBank.Core.Interest.Accruals;
+using MyBank.Core.Interest.Adjustments;
 using MyBank.Core.Interest.Payments;
 using MyBank.Core.Interest.Store;
 using MyBank.Core.Ledger.BusinessDates;
@@ -108,28 +109,16 @@ public sealed class TestDatabase : IAsyncDisposable
         var bankPostings = new BankPostings(taking, engine, new PostingReading(LedgerStore.Contexts(Core)));
         var paying = new Paying(transactions, interest, rates, accounts, bankPostings, time, meters, NullLogger<Paying>.Instance);
         var accruing = new Accruing(transactions, interest, rates, accounts, engine, meters, NullLogger<Accruing>.Instance);
+        var ledger = LedgerStore.Contexts(Core);
+        var adjusting = new Adjusting(
+            transactions, interest, rates, accounts, new BackDatedLinesReading(ledger), new ManyAccountSumsReading(ledger), engine, meters, NullLogger<Adjusting>.Instance);
         return new EodRunning(
             new BusinessDateClosing(transactions, calendar, time, NullLogger<BusinessDateClosing>.Instance),
             new RunRecord(transactions, EodStore.Contexts(Core), time),
-            EodSteps.OfTheBank(paying, accruing, proving),
+            EodSteps.OfTheBank(paying, accruing, adjusting, proving),
             meters,
             NullLogger<EodRunning>.Instance);
     }
 
     public ValueTask DisposeAsync() => _release(this);
-
-    /// <summary>Meters that nobody listens to.</summary>
-    private sealed class Meters : IMeterFactory
-    {
-        private readonly List<Meter> _made = [];
-
-        public Meter Create(MeterOptions options)
-        {
-            var meter = new Meter(options);
-            _made.Add(meter);
-            return meter;
-        }
-
-        public void Dispose() => _made.ForEach(meter => meter.Dispose());
-    }
 }

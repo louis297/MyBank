@@ -6,7 +6,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Interest.Tests;
 
-/// <summary>PE2 R16, R17, R18, R20 and R22, for their domain code: when interest is due, the posting references, the money of accrued interest, the lines of a page, and who earns.</summary>
+/// <summary>PE2 R16, R17, R18, R20 and R22, and PE6 R13 and R19, for their domain code: when interest is due, the posting references, the money of accrued interest, the lines of a page, and who earns.</summary>
 public sealed class InterestRulesTests
 {
     private static readonly Currency Nzd = Currency.FromCode("NZD");
@@ -26,6 +26,17 @@ public sealed class InterestRulesTests
     {
         Assert.That(InterestReferences.OfAPayment(Date("2026-12-01"), AccountId.Of(45)), Is.EqualTo(PostingReference.Of("INT-PAY-2026-12-01-45")));
         Assert.That(InterestReferences.OfAPage(Date("2026-12-01"), AccountId.Of(45)), Is.EqualTo(PostingReference.Of("INT-ACC-2026-12-01-45")));
+    }
+
+    [Test]
+    public void The_references_of_what_a_back_dated_posting_brings_and_of_a_write_off()
+    {
+        Assert.That(InterestReferences.OfAPageOfAdjustments(Date("2026-12-05"), AccountId.Of(45)), Is.EqualTo(PostingReference.Of("INT-ADJ-2026-12-05-45")));
+        Assert.That(InterestReferences.OfAWriteOff(Date("2026-12-04"), AccountId.Of(45)), Is.EqualTo(PostingReference.Of("INT-WOF-2026-12-04-45")));
+
+        var tooLong = AccountId.Of(10_000_000_000_000_000);
+        Assert.That(() => InterestReferences.OfAPageOfAdjustments(Date("2026-12-05"), tooLong), Throws.ArgumentException);
+        Assert.That(() => InterestReferences.OfAWriteOff(Date("2026-12-04"), tooLong), Throws.ArgumentException);
     }
 
     [Test]
@@ -54,6 +65,14 @@ public sealed class InterestRulesTests
     [TestCase("-0.02000000", null)]
     public void What_is_paid_is_the_accrued_interest_rounded_when_that_is_above_zero(string accrued, string? paid) =>
         Assert.That(AccruedMoney.ToPay(Unrounded(accrued)), paid is null ? Is.Null : Is.EqualTo(Read(paid!)));
+
+    [TestCase("-2.99910000", "3.00")]
+    [TestCase("-0.00500000", "0.01")]
+    [TestCase("-0.00499999", null)]
+    [TestCase("0.00000000", null)]
+    [TestCase("0.02000000", null)]
+    public void What_is_written_off_is_the_accrued_interest_rounded_and_without_its_sign_when_that_is_below_zero(string accrued, string? writtenOff) =>
+        Assert.That(AccruedMoney.ToWriteOff(Unrounded(accrued)), writtenOff is null ? Is.Null : Is.EqualTo(Read(writtenOff!)));
 
     [TestCase(null, true)]
     [TestCase("0.00000000", true)]

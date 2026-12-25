@@ -132,7 +132,7 @@ public sealed class PayingOffCycle
             return new PayOffCycleOutcome.NothingToPay();
         }
 
-        var asked = PaymentWriting.PostingOf(businessDate, account.Id, money, await InterestGlAccountsOf(account, cancellationToken));
+        var asked = PaymentWriting.PostingOf(businessDate, account.Id, money, await _products.InterestGlAccountsOf(account, cancellationToken));
         switch (await _postings.Post(transaction, [asked], closing: null, askedBy, cancellationToken))
         {
             case BankPostingsOutcome.Answered { Answers: [BankPostingAnswer.Posted posted] }:
@@ -154,20 +154,8 @@ public sealed class PayingOffCycle
     /// <summary>The interest payment of the account that is booked on the business date, whatever the state of that date, or null.</summary>
     private static async Task<InterestPaymentRecord?> PaidOn(InterestDbContext context, AccountId account, TakeBusinessDateOutcome took, CancellationToken cancellationToken)
     {
-        var date = took switch
-        {
-            TakeBusinessDateOutcome.Taken taken => taken.Date,
-            TakeBusinessDateOutcome.NotTakingBusiness not => not.Date,
-            _ => null,
-        };
-        return date is { } its
+        return OperatorReading.DateOf(took) is { } its
             ? await context.InterestPayments.AsNoTracking().SingleOrDefaultAsync(row => row.AccountId == account.Value && row.BusinessDate == its, cancellationToken)
             : null;
     }
-
-    /// <summary>The GL accounts of interest of the product of an account that has accrued interest. They never change.</summary>
-    private async Task<InterestGlAccounts> InterestGlAccountsOf(Account account, CancellationToken cancellationToken) =>
-        account.Product is { } code && await _products.Read(code, cancellationToken) is { Product.InterestGlAccounts: { } its }
-            ? its
-            : throw new InvalidOperationException($"The account {account.Number} has accrued interest, and no product that names the GL accounts of its interest.");
 }

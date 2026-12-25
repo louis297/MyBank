@@ -18,6 +18,7 @@ related:
   - docs/features/pe1-products.md
   - docs/features/pe2-accrual-and-interest-payment.md
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
+  - docs/features/pe6-interest-after-a-back-dated-posting.md
 ---
 
 # Using the bank
@@ -391,7 +392,7 @@ The second request has the credit in it, and the third has not: it was booked af
 
 The balance of the account moves at once. A back-dated debit is checked against what is available now, and not against what the account held on that day, so a balance on a past day may be below zero. The value date is not after the business date (`valueDateAfterBusinessDate`), and not before the day on which the account was opened (`valueDateBeforeOpening`). A GL posting goes back to the first business date (`valueDateBeforeFirstBusinessDate`). The same reference with another value date, or with none, is `referenceUsed`. A reversal takes no value date: it counts from the day of the posting that it reverses.
 
-The balance of a GL account is by booking date alone, so a back-dated posting changes none at an earlier close.
+The balance of a GL account is by booking date alone, so a back-dated posting changes none at an earlier close. What such a posting does to the interest of an account is under "The interest of the new core's accounts" below.
 
 ## Holds, account freezes and the state of an account
 
@@ -426,7 +427,7 @@ The read of an account shows what it is: its `accountState`, its `balance`, its 
 - **A hold** is not of more than the available balance (`insufficientFunds`). It has no end date, and is released in whole.
 - **An account freeze** for `debits` stops what takes money from the account, and one for `allActivity` stops credits too: `accountFrozen`. An account has one at most (`alreadyFrozen`).
 - **A dormant account** takes credits, and no debit and no hold (`accountDormant`). Nothing makes an account dormant by itself, and no credit makes it open again.
-- **A closed account** takes nothing more (`accountClosed`), and is still read, with its lines. An account is closed when its balance is zero (`balanceNotZero`), nothing is on hold (`holdsInPlace`), it is not frozen (`accountFrozen`), and it has accrued no interest that would be paid (`accruedInterest`). How to close one that has earned interest is below.
+- **A closed account** takes nothing more (`accountClosed`), and is still read, with its lines. An account is closed when its balance is zero (`balanceNotZero`), nothing is on hold (`holdsInPlace`), it is not frozen (`accountFrozen`), its accrued interest rounds to zero (`accruedInterest`), and no posting with an earlier value date was booked to it on the business date (`backDatedToday`). How to close one that has earned interest is below.
 
 A posting that is refused for one of these can be sent again under the same reference once the account is free, and is then posted. A reversal goes through on an account that is frozen, dormant or has money on hold, and may take its balance below what is on hold. It does not on a closed account.
 
@@ -434,7 +435,7 @@ A hold, an account freeze and a change of state are harmless to repeat by the `r
 
 ## The interest of the new core's accounts
 
-An account under a product that pays interest earns it by the day, and no request starts it. When a business date closes, EOD works out the interest of that day from the balance that the account has then, and writes it down as an accrual, with eight decimal places. The accruals since the last interest payment add up to the accrued interest of the account. The close of the first day of a month first pays each account what it had accrued, rounded once to the cent, and the balance goes up by it. With `core` and `books` as above, and some business dates closed:
+An account under a product that pays interest earns it by the day, and no request starts it. When a business date closes, EOD works out the interest of that day from the balance that the account has then, and writes it down as an accrual, with eight decimal places. The accruals since the last interest payment, with the interest adjustments below, add up to the accrued interest of the account. The close of the first day of a month first pays each account what it had accrued, rounded once to the cent, and the balance goes up by it. With `core` and `books` as above, and some business dates closed:
 
 ```sh
 # 1. Read what an account has accrued and was not paid yet.
@@ -454,7 +455,7 @@ The first gives `accruedInterest`, with its eight decimal places, and `roundedAc
 
 At each close the bank also books what it owes: a debit of `5010` and a credit of `2020`, for all accounts together. An interest payment is a debit of `2020` and a credit of the account. So `2020` always holds what the accounts have accrued, each rounded by itself, and the fourth request reads `agree`. It reads `differ` when something else posted to `2020`, for example a GL posting of an operator. A difference stops nothing.
 
-An account of a product that pays no interest has no accrual, and neither has a closed one. An account that is dormant, is frozen or has money on hold earns and is paid like any other. A credit with a value date in the past changes no interest of the days before it: the days that closed keep what they earned.
+An account of a product that pays no interest has no accrual, and neither has a closed one. An account that is dormant, is frozen or has money on hold earns and is paid like any other.
 
 ### The interest of one account, by hand
 
@@ -470,6 +471,61 @@ An account is opened under `SNZD` on 2026-11-01. It is credited 1,940.71 on that
 The close of 2026-12-01 pays 5.29. The 0.00481100 that rounding leaves is dropped, and the account starts again from zero. Its balance is then 2,336.21, so the same close accrues 0.23362100 for 2026-12-01: interest earns interest. To see it, move the date on to each of the days with a request to close the day before it, and make the movement.
 
 An account that has accrued less than half a cent is paid nothing on the first of a month, and keeps what it has accrued until it comes to half a cent.
+
+### What a posting that counts from an earlier day does to interest
+
+A posting with an earlier value date, and a reversal of an old one, change what an account held on days whose interest was worked out, and perhaps paid. No accrual and no interest payment changes. When the business date on which the posting was booked closes, EOD works out for each of those days what its interest is by the balance as it is now, less what it was by the balance as it was. The sum is one interest adjustment. It moves the accrued interest, up or down, and the next interest payment pays or takes it.
+
+The account of the table above holds 2,336.21 after its payment of 5.29. The dates to 2026-12-04 are closed, and on 2026-12-05 it is credited 1,000.00 that count from 2026-11-10:
+
+```sh
+# 1. Credit the account, with the earlier value date. Its accrued interest reads what it read, 0.93448400.
+core $books/credits -d '{"postingReference": "OP-late-1", "accountNumber": "99-0001-0500007-000", "amount": {"amount": "1000.00", "currency": "NZD"}, "glAccountNumber": "1010-NZD", "valueDate": "2026-11-10", "narrative": "Paid in on the tenth, booked late"}'
+
+# 2. Close the business date, and wait until the next one is open.
+core $books/closed-business-dates -d '{"businessDate": "2026-12-05"}'
+
+# 3. Read the interest adjustments of the account from a business date on, 100 at most: one, of 2.50000000.
+core $books/accounts/99-0001-0500007-000/interest-adjustments/2026-11-01
+
+# 4. Read the days of that one, from a date on, 100 at most: 25, each of 0.10000000.
+core $books/accounts/99-0001-0500007-000/interest-adjustments/2026-12-05/days/2026-11-10
+
+# 5. Read the accrued interest: 3.76810500.
+core $books/accounts/99-0001-0500007-000/interest
+```
+
+By hand, with a day's interest as before:
+
+| Days | Number | Balance as it was | Balance as it is | Interest as it was | Interest as it is | Each day changes by |
+|---|---|---|---|---|---|---|
+| 2026-11-10 to 2026-11-21 | 12 | 1,132.16 | 2,132.16 | 0.11321600 | 0.21321600 | 0.10000000 |
+| 2026-11-22 to 2026-11-24 | 3 | 2,636.76 | 3,636.76 | 0.26367600 | 0.36367600 | 0.10000000 |
+| 2026-11-25 to 2026-11-30 | 6 | 2,330.92 | 3,330.92 | 0.23309200 | 0.33309200 | 0.10000000 |
+| 2026-12-01 to 2026-12-04 | 4 | 2,336.21 | 3,336.21 | 0.23362100 | 0.33362100 | 0.10000000 |
+
+The four accruals to 2026-12-04 are 0.93448400, that of 2026-12-05 is by the balance with the credit in it, 0.33362100, and the interest adjustment is 2.50000000: together 3.76810500. The 5.29 of 2026-12-01 stays as it is. The close of 2027-01-01 pays 12.44, for 12.44225100. The account was then paid 17.73 in all. It would have been paid 17.74 if the credit had been booked on its value date, because the first payment would have been larger and would have earned interest itself. Nothing books that difference.
+
+An account that the posting names and that earns no interest has no interest adjustment. The day of the posting itself needs none: its accrual is made at the close, by the balance with the posting in it.
+
+### Accrued interest below zero
+
+A back-dated debit, or a reversal of an old credit, can take away more than the account has accrued since it was last paid. The accrued interest is then below zero: the account was paid more than it earned. Nothing is debited from it. The accruals of the days that follow raise the figure again, no interest payment is made until it is above zero, and a request for one is answered `nothingToPay`. An account that will not earn it back, or that is to be closed, is written off: the bank gives up what it paid too much.
+
+An account under `SNZD` was credited 1,000.00 on 2026-11-01 and was paid 3.00 of interest on 2026-12-01. On 2026-12-03 the credit is reversed, and the date is closed:
+
+```sh
+# 1. Read the accrued interest. It is -2.99910000, and rounds to -3.00.
+core $books/accounts/99-0001-0500015-000/interest
+
+# 2. Write it off, with a reason. The request has no amount and no date.
+core $books/interest-write-offs -d '{"accountNumber": "99-0001-0500015-000", "reason": "The credit of 2026-11-01 was booked in error"}'
+
+# 3. Read the write-offs of the account, 100 at a time, from the first.
+core $books/accounts/99-0001-0500015-000/interest-write-offs/0
+```
+
+The second is answered `writtenOff`, with the write-off: 3.00, for −2.99910000. It is a debit of `5010` and a credit of `2020`, and the balance of the account does not move: it keeps the 3.00. The accrued interest starts again from zero. Sent again on the same business date the request is answered `alreadyWrittenOff`. It is answered `nothingToWriteOff` when the accrued interest does not round to an amount below zero, and `refused` when there is no such account (`unknownAccount`) or it is closed (`accountClosed`). While the business date is closing it is answered `503`.
 
 ### Close an account that has earned interest
 
@@ -491,7 +547,9 @@ core $books/account-state-changes -d '{"requestId": "close-1", "accountNumber": 
 
 The second is answered `paid`, with the interest payment. Sent again on the same business date it is answered `alreadyPaid`, and pays nothing more. It is answered `nothingToPay` when the accrued interest rounds to zero, and `refused` when there is no such account (`unknownAccount`) or it is closed (`accountClosed`). While the business date is closing it is answered `503`.
 
-An interest payment is not reversed: a reversal of its posting is `refused`, with `notAMovement`. What was paid wrongly is put right by a debit of the account.
+An account is not closed on a business date on which a posting with an earlier value date was booked to it, a reversal of an old one among them. The request is `refused`, with `backDatedToday` and the `businessDate`: what the posting changes of the interest is known only after the close. Close the date, pay or write off what the account has accrued then, and close the account on the next one.
+
+An interest payment is not reversed: a reversal of its posting is `refused`, with `notAMovement`. What was paid wrongly because a posting was wrong is put right by the reversal of that posting, as above. Anything else is put right by a debit of the account.
 
 ## The proof of the new core's books
 

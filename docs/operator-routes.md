@@ -20,6 +20,7 @@ related:
   - docs/features/pe1-products.md
   - docs/features/pe2-accrual-and-interest-payment.md
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
+  - docs/features/pe6-interest-after-a-back-dated-posting.md
 ---
 
 # Operator routes
@@ -81,12 +82,16 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `GET` | `/operator/core/accounts/{accountNumber}/holds` | Reads the holds of an account that are in place, with its balance, its amount on hold and its available balance of the same moment. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R20 |
 | `POST` | `/operator/core/account-freezes` | Freezes an account, for debits or for all activity. An account has one account freeze at most. No freeze stands in the way of a reversal. A repeat with the same request id is harmless: it answers `alreadyPlaced`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R14 |
 | `POST` | `/operator/core/lifted-account-freezes` | Lifts an account freeze. A repeat is harmless: it answers `alreadyLifted`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R15 |
-| `POST` | `/operator/core/account-state-changes` | Makes an account dormant, makes it open again, or closes it. A closed account is never opened again. One that holds money, has a hold in place, is frozen or has accrued interest that does not round to zero is not closed. A repeat with the same request id is harmless: it answers `alreadyChanged`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R17, [PE2](features/pe2-accrual-and-interest-payment.md) R26 |
+| `POST` | `/operator/core/account-state-changes` | Makes an account dormant, makes it open again, or closes it. A closed account is never opened again. One that holds money, has a hold in place, is frozen or has accrued interest that does not round to zero is not closed, and neither is one to which a back-dated posting was booked on the business date. A repeat with the same request id is harmless: it answers `alreadyChanged`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R17, [PE2](features/pe2-accrual-and-interest-payment.md) R26, [PE6](features/pe6-interest-after-a-back-dated-posting.md) R8 |
 | `GET` | `/operator/core/accounts/{accountNumber}/interest` | Reads the interest that an account has accrued since its last interest payment, with eight decimal places, what it rounds to, and the business date of its last accrual. | [PE2](features/pe2-accrual-and-interest-payment.md) R27 |
 | `GET` | `/operator/core/accounts/{accountNumber}/accruals/{fromBusinessDate}` | Reads the accruals of an account from a business date on, 100 at most: the interest of each day, the balance that it was worked out from and the rate set that held. It says whether there are more. | [PE2](features/pe2-accrual-and-interest-payment.md) R28 |
 | `GET` | `/operator/core/accounts/{accountNumber}/interest-payments/{afterInterestPaymentId}` | Reads the interest payments of an account with a higher interest payment id than the one of the path, 100 at most, and says whether there are more. `0` reads from the first. | [PE2](features/pe2-accrual-and-interest-payment.md) R29 |
+| `GET` | `/operator/core/accounts/{accountNumber}/interest-adjustments/{fromBusinessDate}` | Reads the interest adjustments of an account from a business date on, 100 at most: what the close of each date changed of the interest of the days before it, because of the postings with an earlier value date that were booked on it. It says whether there are more. | [PE6](features/pe6-interest-after-a-back-dated-posting.md) R21 |
+| `GET` | `/operator/core/accounts/{accountNumber}/interest-adjustments/{businessDate}/days/{fromDate}` | Reads the days of the interest adjustment of an account for a business date, from a date on, 100 at most: the balance as it was, the balance as it is, the rate set that held and what the day's interest changed by. It says whether there are more. | [PE6](features/pe6-interest-after-a-back-dated-posting.md) R22 |
+| `GET` | `/operator/core/accounts/{accountNumber}/interest-write-offs/{afterInterestWriteOffId}` | Reads the interest write-offs of an account with a higher interest write-off id than the one of the path, 100 at most, and says whether there are more. `0` reads from the first. | [PE6](features/pe6-interest-after-a-back-dated-posting.md) R23 |
 | `POST` | `/operator/core/interest-payments` | Pays an account the interest that it has accrued, on a day on which none is due: what an operator does before an account is closed. It is given no amount and no date. An account that is closed is `refused`. A repeat on the same business date is harmless: it answers `alreadyPaid`, with the same interest payment. | [PE2](features/pe2-accrual-and-interest-payment.md) R25 |
-| `GET` | `/operator/core/interest-comparison` | Compares the interest that the GL owes with the interest that the accounts have accrued: for each interest payable that a product names, its balance from the posting lines against the sum of the rounded accrued interest of its accounts. It gives the accounts whose accrued interest is not the sum of their accruals, 100 at most, with the number of all. | [PE2](features/pe2-accrual-and-interest-payment.md) R30 |
+| `POST` | `/operator/core/interest-write-offs` | Writes off the interest that an account has accrued below zero: the bank gives up what it paid the account too much. It is given a reason, and no amount and no date. No money of the account moves. An account that is closed is `refused`. A repeat on the same business date is harmless: it answers `alreadyWrittenOff`, with the same write-off. | [PE6](features/pe6-interest-after-a-back-dated-posting.md) R20 |
+| `GET` | `/operator/core/interest-comparison` | Compares the interest that the GL owes with the interest that the accounts have accrued: for each interest payable that a product names, its balance from the posting lines against the sum of the rounded accrued interest of its accounts. It gives the accounts whose accrued interest is not the sum of their accruals and interest adjustments, 100 at most, with the number of all. | [PE2](features/pe2-accrual-and-interest-payment.md) R30 |
 | `GET` | `/operator/core/subledger-comparison` | Compares the subledger with the GL: for each GL account that has a subledger, the sum of the kept balances of its accounts against its balance from the posting lines. It gives the accounts whose balance row is not what their records say, 100 at most, with the number of all. | [CL6](features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R7 and R8 |
 | `POST` | `/operator/core/proof-runs` | Proves the books: it makes the trial balance and the comparison at one moment, and records whether they agree. `core:books` in `/health` says what the last proof run found. Books that differ are a result, and stop nothing. A repeat with the same request id is harmless: it answers `alreadyRecorded`, and proves nothing again. A request id that begins with `EOD-` is refused: EOD proves the books under those, at the end of the close of each business date. | [CL6](features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R10, [PE3](features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R20 |
 | `GET` | `/operator/core/proof-runs/{afterProofRunId}` | Reads the proof runs with a higher proof run id than the one of the path, 100 at most, and says whether there are more. `0` reads from the first. | [PE3](features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R21 |
@@ -688,11 +693,11 @@ curl -sS -X POST http://127.0.0.1:14412/operator/core/account-state-changes \
   -d '{"requestId": "2026-12-25-close-1", "accountNumber": "99-0001-0500007-000", "accountState": "closed", "reason": "Closed at the request of the customer"}'
 ```
 
-It is answered `changed`, with the `fromAccountState` and the `accountState`. **Closed is for good.** An account is closed when its balance is zero, nothing is on hold and it is not frozen, and is answered `refused` until then, with `balanceNotZero`, `holdsInPlace` or `accountFrozen`. An account that has accrued interest is answered `refused`, with `accruedInterest` and what it rounds to: pay it off the cycle, as below, empty the account, and close it, all on one business date. A closed account is still read, with its lines.
+It is answered `changed`, with the `fromAccountState` and the `accountState`. **Closed is for good.** An account is closed when its balance is zero, nothing is on hold and it is not frozen, and is answered `refused` until then, with `balanceNotZero`, `holdsInPlace` or `accountFrozen`. An account that has accrued interest is answered `refused`, with `accruedInterest` and what it rounds to: pay it off the cycle, as below, empty the account, and close it, all on one business date. One whose accrued interest is below zero has nothing to be paid: write it off, as below. An account to which a posting with an earlier value date was booked on the business date, or a reversal of an old one, is answered `refused`, with `backDatedToday` and the `businessDate`: what the posting changes of its interest is worked out when that date closes, and the account can be closed on the next one. A closed account is still read, with its lines.
 
 ### The interest of the new core's accounts
 
-EOD accrues the interest of each business date, and pays it on the first day of a month. No request makes an accrual, and none gives an amount.
+EOD accrues the interest of each business date, and pays it on the first day of a month. No request makes an accrual or an interest adjustment, and none gives an amount.
 
 #### Read the interest of an account
 
@@ -703,7 +708,7 @@ curl -sS http://127.0.0.1:14412/operator/core/accounts/99-0001-0500007-000/inter
   -H "Authorization: Bearer $OPERATOR_SECRET"
 ```
 
-The accruals that this is the sum of, from a business date on:
+The accruals that this is the sum of, with the interest adjustments below, from a business date on:
 
 ```sh
 curl -sS http://127.0.0.1:14412/operator/core/accounts/99-0001-0500007-000/accruals/2026-11-01 \
@@ -719,6 +724,24 @@ curl -sS http://127.0.0.1:14412/operator/core/accounts/99-0001-0500007-000/inter
 
 `accruedInterest` has eight decimal places, and `roundedAccruedInterest` is what an interest payment would pay now. Each accrual has the `balance` that it was worked out from, and the `rateSetNumber` of the rates that held. The two lists have 100 items at most. When `more` is `true`, the next request names the day after the last accrual, or the `interestPaymentId` of the last interest payment.
 
+#### Read what postings with an earlier value date changed
+
+A posting with an earlier value date, or a reversal of an old one, changes what an account held on past days. The close of the business date on which it was booked works out what that changes of the interest of those days, and adds it to the accrued interest as one interest adjustment. No accrual and no interest payment changes. The interest adjustments of an account, from a business date on:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/accounts/99-0001-0500007-000/interest-adjustments/2026-11-01 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+And the days of one of them, named by its `businessDate`, from a date on:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/accounts/99-0001-0500007-000/interest-adjustments/2026-12-05/days/2026-11-01 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+Each day has the balance as it was, the balance as it is, and the `amount` that its interest changed by, up or down. An account that has no interest adjustment of the business date is answered `noAdjustment`. When `more` is `true`, the next request names the day after the last one of the list.
+
 #### Pay the interest of an account off the cycle
 
 ```sh
@@ -729,6 +752,24 @@ curl -sS -X POST http://127.0.0.1:14412/operator/core/interest-payments \
 ```
 
 It is answered `paid`, with the interest payment: the accrued interest up to the close of the day before, with eight decimal places, and the `amount`, which is that figure rounded. The same request again on that business date is answered `alreadyPaid`, with the same interest payment. An account whose accrued interest rounds to zero is answered `nothingToPay`. An account that is frozen or dormant is paid like any other.
+
+#### Write off accrued interest below zero
+
+A posting with an earlier value date, or a reversal of an old one, can take back interest that was paid. The accrued interest of the account is then below zero, and what the account earns next raises it again. An account that earns too little for that, or that is to be closed, is written off:
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/core/interest-write-offs \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"accountNumber": "99-0001-0500007-000", "reason": "The credit of 2026-11-01 was booked in error"}'
+```
+
+It is answered `writtenOff`, with the write-off: the accrued interest that it gave up, below zero and with eight decimal places, and the `amount`, which is that figure rounded and without its sign. The accrued interest is zero from then on, and the balance of the account has not moved. The same request again on that business date is answered `alreadyWrittenOff`, with the same write-off. An account whose accrued interest does not round to an amount below zero is answered `nothingToWriteOff`. The interest write-offs of an account, from the first:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/accounts/99-0001-0500007-000/interest-write-offs/0 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
 
 #### Compare the interest of the GL with that of the accounts
 

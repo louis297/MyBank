@@ -1,39 +1,46 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MyBank.Core.Interest.Accruals;
+using MyBank.Core.Interest.Adjustments;
 using MyBank.Core.Interest.Comparisons;
 using MyBank.Core.Interest.Payments;
 using MyBank.Core.Interest.Reads;
 using MyBank.Core.Interest.States;
 using MyBank.Core.Interest.Store;
+using MyBank.Core.Interest.WriteOffs;
 using MyBank.Core.Ledger.Store;
 
 namespace MyBank.Core.Interest;
 
 /// <summary>
-/// What a host adds of interest (PE2 R34), after Core.Accounts and before Core.Eod: the runner of module transactions and the posting engine are the ledger's,
+/// What a host adds of interest (PE2 R34, PE6 R28), after Core.Accounts and before Core.Eod: the runner of module transactions and the posting engine are the ledger's,
 /// the rates are those of Core.Products, and the way by which a payment reaches an account is that of Core.Accounts. The host registers the clock.
 /// </summary>
 public static class InterestComposition
 {
     /// <summary>
-    /// Adds the store of Core.Interest, over the module connection string of the new core, and the two operations that the steps of EOD call: paying the interest
-    /// of a business date, and accruing it. The host has checked its settings.
+    /// Adds the store of Core.Interest, over the module connection string of the new core, and the three operations that the steps of EOD call: paying the
+    /// interest of a business date, accruing it, and adjusting that of the days before it. The host has checked its settings.
     /// </summary>
     public static IServiceCollection AddInterest(this IServiceCollection services, IConfiguration configuration) => services
         .AddSingleton(_ => InterestStore.Contexts(configuration.GetConnectionString(LedgerStore.ConnectionStringName) ?? string.Empty))
         .AddSingleton<Paying>()
-        .AddSingleton<Accruing>();
+        .AddSingleton<Accruing>()
+        .AddSingleton<Adjusting>();
 
     /// <summary>Adds what an operator asks of interest and no other work does, beside <see cref="AddInterest"/>: what the routes of <see cref="OperatorRoutes"/> call in bank-api.</summary>
     public static IServiceCollection AddInterestOperatorUseCases(this IServiceCollection services) => services
         .AddSingleton<PayingOffCycle>()
+        .AddSingleton<WritingOff>()
         .AddSingleton<StateChanging>();
 
-    /// <summary>Adds the reads of interest (PE2 R27 to R30), beside <see cref="AddInterest"/>.</summary>
+    /// <summary>Adds the reads of interest (PE2 R27 to R30, PE6 R21 to R23), beside <see cref="AddInterest"/>.</summary>
     public static IServiceCollection AddInterestReads(this IServiceCollection services) => services
         .AddSingleton<InterestReading>()
         .AddSingleton<AccrualsReading>()
         .AddSingleton<InterestPaymentsReading>()
+        .AddSingleton<InterestAdjustmentsReading>()
+        .AddSingleton<AdjustedDaysReading>()
+        .AddSingleton<InterestWriteOffsReading>()
         .AddSingleton<InterestComparing>();
 }

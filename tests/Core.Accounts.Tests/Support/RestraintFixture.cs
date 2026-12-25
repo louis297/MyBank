@@ -6,6 +6,7 @@ using MyBank.Core.Accounts.Restraints;
 using MyBank.Core.Accounts.Store;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Postings;
+using MyBank.Core.Ledger.Store;
 using MyBank.Platform;
 using MyBank.Primitives;
 
@@ -80,7 +81,7 @@ public abstract class RestraintFixture : AccountPostingFixture
         AccountNumber account, AccountState state, RequestId? request = null, string reason = "Test change", string askedBy = "local", TimeSpan? lockTimeout = null)
     {
         var (changing, id, asked, who) = (
-            new AccountStateChanging(Taking, Clock, ChangingLog), request ?? NewRequest(), new AccountStateChangeAsked(account, state, StatedReason.Of(reason)), AskedBy.Of(askedBy));
+            new AccountStateChanging(Taking, new BackDatedLinesReading(LedgerStore.Contexts(Database.Core)), Clock, ChangingLog), request ?? NewRequest(), new AccountStateChangeAsked(account, state, StatedReason.Of(reason)), AskedBy.Of(askedBy));
         var run = await Transactions(lockTimeout).RecordOnce((transaction, token) => changing.Change(transaction, id, asked, who, token), CancellationToken.None);
         if (run is not UseCaseOutcome<ChangeAccountStateOutcome>.Done { Value: var outcome })
         {

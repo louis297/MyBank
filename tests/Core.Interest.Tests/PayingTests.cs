@@ -216,6 +216,24 @@ public sealed class PayingTests : InterestFixture
         Assert.That((await AccruedOf(before), await AccruedOf(late)), Is.EqualTo(("0.10001000", "0.10000000")));
     }
 
+    /// <summary>The account has accrued nothing on the last day of the month. By then it has 0.10 of the date and 0.10 of the interest adjustment, and neither is due.</summary>
+    [Test]
+    public async Task A_run_that_was_overtaken_by_the_interest_adjustments_of_the_date_pays_nothing_late()
+    {
+        await Start(Eve);
+        var account = await AccountThatHolds(0m);
+        await CloseUpTo(Due);
+        await Credit(account, 1000m, valueDate: Eve);
+        await CloseAsFarAsTheAdjustments(Due);
+        await Adjust(Due);
+        Assert.That(await AccruedOf(account), Is.EqualTo("0.20000000"));
+
+        Assert.That(await Pay(Due), Is.EqualTo(new PayOutcome.Paid(0)));
+
+        Assert.That(await PaymentsOf(account), Is.Empty);
+        Assert.That(await AccruedOf(account), Is.EqualTo("0.20000000"));
+    }
+
     [Test]
     public async Task Two_at_once_pay_each_account_once()
     {

@@ -7,6 +7,7 @@ using MyBank.Core.Eod.Runs;
 using MyBank.Core.Eod.Steps;
 using MyBank.Core.Eod.Store;
 using MyBank.Core.Interest.Accruals;
+using MyBank.Core.Interest.Adjustments;
 using MyBank.Core.Interest.Payments;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Store;
@@ -23,7 +24,7 @@ public static class EodComposition
     public static IServiceCollection AddEod(this IServiceCollection services, IConfiguration configuration) => services
         .AddSingleton(_ => EodStore.Contexts(configuration.GetConnectionString(LedgerStore.ConnectionStringName) ?? string.Empty))
         .AddSingleton(provider => EodSteps.OfTheBank(
-            provider.GetRequiredService<Paying>(), provider.GetRequiredService<Accruing>(), provider.GetRequiredService<BooksProving>()))
+            provider.GetRequiredService<Paying>(), provider.GetRequiredService<Accruing>(), provider.GetRequiredService<Adjusting>(), provider.GetRequiredService<BooksProving>()))
         .AddSingleton<RunReading>();
 
     /// <summary>Adds the health check core:eod (R25), beside <see cref="AddEod"/> and after the checks that the host added before.</summary>

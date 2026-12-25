@@ -8,11 +8,12 @@ using static MyBank.Core.Ledger.Tests.Support.Statements;
 
 namespace MyBank.Core.Interest.Tests;
 
-/// <summary>PE2 R33: the operator routes of interest, in the operator frame. Ana is the operator.</summary>
+/// <summary>PE2 R33 and PE6 R27: the operator routes of interest, in the operator frame. Ana is the operator.</summary>
 public sealed class OperatorRouteTests : InterestFixture
 {
     private const string Accounts = "/operator/core/accounts";
     private const string Payments = "/operator/core/interest-payments";
+    private const string WriteOffs = "/operator/core/interest-write-offs";
     private const string Comparison = "/operator/core/interest-comparison";
     private const string StateChanges = "/operator/core/account-state-changes";
 
@@ -78,6 +79,60 @@ public sealed class OperatorRouteTests : InterestFixture
     }
 
     [Test]
+    public async Task Accrued_interest_below_zero_is_written_off_and_is_then_already_written_off()
+    {
+        await Start();
+        var account = await AccountThatWasPaidTooMuch();
+        await StartTheProgram();
+
+        var writtenOff = await Program.Post(WriteOffs, OfAWriteOff(account));
+
+        var row = (await WriteOffsOf(account)).Single();
+        var writeOff =
+            $$"""{"interestWriteOffId":"{{row.InterestWriteOffId}}","businessDate":"2026-12-04","accruedInterest":{"amount":"-2.99910000","currency":"NZD"},"amount":{"amount":"3.00","currency":"NZD"},"postingId":"{{row.PostingId}}","reason":"Booked in error","writtenOffBy":"ana","writtenOffDateTime":"2026-11-01T02:00:00Z"}""";
+        Assert.That(writtenOff, Is.EqualTo((HttpStatusCode.OK, $$"""{"outcome":"writtenOff","interestWriteOff":{{writeOff}}}""")));
+        Assert.That(await Program.Post(WriteOffs, OfAWriteOff(account)), Is.EqualTo((HttpStatusCode.OK, $$"""{"outcome":"alreadyWrittenOff","interestWriteOff":{{writeOff}}}""")));
+    }
+
+    [Test]
+    public async Task A_write_off_that_is_not_made_says_why()
+    {
+        await Start();
+        var (account, closed) = (await AccountThatHolds(1000m), await AccountThatHolds(0m));
+        await ChangeState(closed, AccountState.Closed);
+        await StartTheProgram();
+
+        Assert.That(await Program.Post(WriteOffs, OfAWriteOff(account)), Is.EqualTo((HttpStatusCode.OK, """{"outcome":"nothingToWriteOff"}""")));
+        Assert.That(await Program.Post(WriteOffs, OfAWriteOff(closed)), Is.EqualTo((HttpStatusCode.OK, """{"outcome":"refused","reason":"accountClosed"}""")));
+        Assert.That(await Program.Post(WriteOffs, OfAWriteOff(Nobodys)), Is.EqualTo((HttpStatusCode.OK, """{"outcome":"refused","reason":"unknownAccount"}""")));
+
+        await StartTheClose(First);
+        var (status, body) = await Program.Post(WriteOffs, OfAWriteOff(account));
+        Assert.That((status, Kind(body)), Is.EqualTo((HttpStatusCode.ServiceUnavailable, "unavailable")));
+    }
+
+    [TestCase("accountNumber", "\"99-0001-1-000\"")]
+    [TestCase("reason", null)]
+    [TestCase("reason", "\"\"")]
+    [TestCase("reason", "TooLong")]
+    [TestCase("amount", """{ "amount": "3.00", "currency": "NZD" }""")]
+    [TestCase("businessDate", "\"2026-12-04\"")]
+    [TestCase("requestId", "\"write-off-1\"")]
+    public async Task A_request_for_a_write_off_outside_its_form_answers_400(string field, string? value)
+    {
+        await Start();
+        await StartTheProgram();
+        var body = JsonNode.Parse(OfAWriteOff(Nobodys))!.AsObject();
+        body.Remove(field);
+        if (value is not null)
+        {
+            body[field] = value == "TooLong" ? new string('x', 141) : JsonNode.Parse(value);
+        }
+
+        AnswersInvalid(await Program.Post(WriteOffs, body.ToJsonString()), field);
+    }
+
+    [Test]
     public async Task The_interest_of_an_account_its_accruals_and_its_interest_payments_are_read()
     {
         await Start();
@@ -107,8 +162,44 @@ public sealed class OperatorRouteTests : InterestFixture
         {
             await Reads($"{Nobodys}/{read}", """{"outcome":"unknownAccount"}""");
         }
+    }
 
-        async Task Reads(string path, string answer) => Assert.That(await Program.Get($"{Accounts}/{path}"), Is.EqualTo((HttpStatusCode.OK, answer)), path);
+    [Test]
+    public async Task The_interest_adjustments_of_an_account_and_their_days_are_read()
+    {
+        await Start();
+        var account = await AccountThatWasCreditedLate();
+        await CloseUpTo(Day(36));
+        await StartTheProgram();
+
+        await Reads(
+            $"{account}/interest-adjustments/2026-12-01",
+            $$$"""{"outcome":"found","accountNumber":"{{{account}}}","interestAdjustments":[{"businessDate":"2026-12-05","amount":{"amount":"2.50000000","currency":"NZD"},"firstValueDate":"2026-11-10"}],"more":false}""");
+        await Reads($"{account}/interest-adjustments/2026-12-06", $$"""{"outcome":"found","accountNumber":"{{account}}","interestAdjustments":[],"more":false}""");
+        await Reads(
+            $"{account}/interest-adjustments/2026-12-05/days/2026-12-04",
+            $$$"""{"outcome":"found","accountNumber":"{{{account}}}","businessDate":"2026-12-05","days":[{"date":"2026-12-04","balanceBefore":{"amount":"2336.21","currency":"NZD"},"balanceAfter":{"amount":"3336.21","currency":"NZD"},"rateSetNumber":1,"amount":{"amount":"0.10000000","currency":"NZD"}}],"more":false}""");
+        await Reads($"{account}/interest-adjustments/2026-12-04/days/2026-11-01", """{"outcome":"noAdjustment"}""");
+        await Reads($"{Nobodys}/interest-adjustments/2026-12-01", """{"outcome":"unknownAccount"}""");
+        await Reads($"{Nobodys}/interest-adjustments/2026-12-05/days/2026-11-01", """{"outcome":"unknownAccount"}""");
+    }
+
+    [Test]
+    public async Task The_interest_write_offs_of_an_account_are_read()
+    {
+        await Start();
+        var account = await AccountThatWasPaidTooMuch();
+        await StartTheProgram();
+        await Reads($"{account}/interest-write-offs/0", $$"""{"outcome":"found","accountNumber":"{{account}}","interestWriteOffs":[],"more":false}""");
+
+        await WriteOff(account, "Booked in error");
+
+        var row = (await WriteOffsOf(account)).Single();
+        await Reads(
+            $"{account}/interest-write-offs/0",
+            $$$"""{"outcome":"found","accountNumber":"{{{account}}}","interestWriteOffs":[{"interestWriteOffId":"{{{row.InterestWriteOffId}}}","businessDate":"2026-12-04","accruedInterest":{"amount":"-2.99910000","currency":"NZD"},"amount":{"amount":"3.00","currency":"NZD"},"postingId":"{{{row.PostingId}}}","reason":"Booked in error","writtenOffBy":"ana","writtenOffDateTime":"2026-11-01T02:00:00Z"}],"more":false}""");
+        await Reads($"{account}/interest-write-offs/{row.InterestWriteOffId}", $$"""{"outcome":"found","accountNumber":"{{account}}","interestWriteOffs":[],"more":false}""");
+        await Reads($"{Nobodys}/interest-write-offs/0", """{"outcome":"unknownAccount"}""");
     }
 
     [Test]
@@ -142,6 +233,15 @@ public sealed class OperatorRouteTests : InterestFixture
     [TestCase("99-0001-0989981-000/interest-payments/-1", "afterInterestPaymentId")]
     [TestCase("99-0001-0989981-000/interest-payments/01", "afterInterestPaymentId")]
     [TestCase("99-0001-0989981-000/interest-payments/1000000000000000000", "afterInterestPaymentId")]
+    [TestCase("99-0001-0500008-000/interest-adjustments/2026-11-09", "accountNumber")]
+    [TestCase("99-0001-0989981-000/interest-adjustments/2026-11-9", "fromBusinessDate")]
+    [TestCase("99-0001-0500008-000/interest-adjustments/2026-11-09/days/2026-11-01", "accountNumber")]
+    [TestCase("99-0001-0989981-000/interest-adjustments/2026-11-9/days/2026-11-01", "businessDate")]
+    [TestCase("99-0001-0989981-000/interest-adjustments/2026-11-09/days/2026-11-1", "fromDate")]
+    [TestCase("99-0001-0500008-000/interest-write-offs/0", "accountNumber")]
+    [TestCase("99-0001-0989981-000/interest-write-offs/x", "afterInterestWriteOffId")]
+    [TestCase("99-0001-0989981-000/interest-write-offs/-1", "afterInterestWriteOffId")]
+    [TestCase("99-0001-0989981-000/interest-write-offs/1000000000000000000", "afterInterestWriteOffId")]
     public async Task A_path_outside_its_form_answers_400(string path, string named)
     {
         await Start();
@@ -196,6 +296,19 @@ public sealed class OperatorRouteTests : InterestFixture
         Assert.That((status, Kind(body)), Is.EqualTo((HttpStatusCode.ServiceUnavailable, "unavailable")));
     }
 
+    [Test]
+    public async Task A_closing_on_the_day_of_a_back_dated_posting_is_refused_with_that_business_date()
+    {
+        await Start();
+        var account = await AccountThatHolds(0m);
+        await CloseUpTo(Day(3));
+        await Credit(account, 100m, valueDate: Day(1));
+        await Debit(account, 100m);
+        await StartTheProgram();
+
+        await Refuses(OfAChange(account, "closed"), "\"backDatedToday\",\"businessDate\":\"2026-11-03\"");
+    }
+
     [TestCase("requestId", null)]
     [TestCase("requestId", "\"111111111111111111111111111111111111\"")]
     [TestCase("accountNumber", "\"99-0001-0500008-000\"")]
@@ -229,7 +342,10 @@ public sealed class OperatorRouteTests : InterestFixture
         foreach (var route in OperatorRoutes.Table)
         {
             var path = route.Path.Replace("{accountNumber}", Nobodys.Value, StringComparison.Ordinal)
-                .Replace("{fromBusinessDate}", "2026-11-01", StringComparison.Ordinal).Replace("{afterInterestPaymentId}", "0", StringComparison.Ordinal);
+                .Replace("{fromBusinessDate}", "2026-11-01", StringComparison.Ordinal).Replace("{afterInterestPaymentId}", "0", StringComparison.Ordinal)
+                .Replace("{businessDate}", "2026-11-02", StringComparison.Ordinal).Replace("{fromDate}", "2026-11-01", StringComparison.Ordinal)
+                .Replace("{afterInterestWriteOffId}", "0", StringComparison.Ordinal);
+            Assert.That(path, Does.Not.Contain("{"));
             var (status, _) = route.Method == "GET" ? await Program.Get(path) : await Program.Post(path, "{}");
             Assert.That(status, Is.EqualTo(HttpStatusCode.Unauthorized), path);
         }
@@ -242,10 +358,16 @@ public sealed class OperatorRouteTests : InterestFixture
             $"GET {Accounts}/{{accountNumber}}/interest",
             $"GET {Accounts}/{{accountNumber}}/accruals/{{fromBusinessDate}}",
             $"GET {Accounts}/{{accountNumber}}/interest-payments/{{afterInterestPaymentId}}",
+            $"GET {Accounts}/{{accountNumber}}/interest-adjustments/{{fromBusinessDate}}",
+            $"GET {Accounts}/{{accountNumber}}/interest-adjustments/{{businessDate}}/days/{{fromDate}}",
+            $"GET {Accounts}/{{accountNumber}}/interest-write-offs/{{afterInterestWriteOffId}}",
             $"POST {Payments}",
+            $"POST {WriteOffs}",
             $"GET {Comparison}",
             $"POST {StateChanges}",
         }));
+
+    private async Task Reads(string path, string answer) => Assert.That(await Program.Get($"{Accounts}/{path}"), Is.EqualTo((HttpStatusCode.OK, answer)), path);
 
     private async Task Answers(string path, JsonObject body, string answer) => Assert.That(await Program.Post(path, body.ToJsonString()), Is.EqualTo((HttpStatusCode.OK, answer)));
 
@@ -268,6 +390,8 @@ public sealed class OperatorRouteTests : InterestFixture
         using var error = JsonDocument.Parse(body);
         return error.RootElement.GetProperty("kind").GetString();
     }
+
+    private static string OfAWriteOff(AccountNumber account) => $$"""{ "accountNumber": "{{account}}", "reason": "Booked in error" }""";
 
     private static string Asking(AccountNumber account) => $$"""{ "accountNumber": "{{account}}" }""";
 

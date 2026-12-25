@@ -37,7 +37,7 @@ public sealed class RunsOfEodTests
                 (Field(run.RootElement, "outcome"), Field(run.RootElement, "businessDate"), Field(run.RootElement, "run")), Is.EqualTo(("found", "2027-03-03", "ended")));
             Assert.That(
                 run.RootElement.GetProperty("steps").EnumerateArray().Select(step => (Field(step, "step"), Field(step, "state"), step.GetProperty("counted").GetInt64())),
-                Is.EqualTo(new[] { ("payInterest", "ended", 0L), ("accrueInterest", "ended", 0L), ("proveBooks", "ended", 0L) }));
+                Is.EqualTo(new[] { ("payInterest", "ended", 0L), ("accrueInterest", "ended", 0L), ("adjustInterest", "ended", 0L), ("proveBooks", "ended", 0L) }));
 
             using var proofs = JsonDocument.Parse(await Read(listener, ProofRuns));
             Assert.That(

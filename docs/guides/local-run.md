@@ -82,7 +82,7 @@ In fast-forward an operator moves the date on in two requests, a close and a rea
 
 ## The end of a business date
 
-`bank-worker` closes each business date by a run of EOD: the date starts closing, the steps of EOD work, one after the other, and the date is closed and the next one open. While a date is closing the new core takes no business, and an operator who asks for some is answered `503`. There are three steps: `payInterest`, which pays the accounts their interest when the date is the first of a month; `accrueInterest`, which writes down the interest of the day for each account that earns some; and `proveBooks`, which proves the books. A request for many dates makes one run for each, in order.
+`bank-worker` closes each business date by a run of EOD: the date starts closing, the steps of EOD work, one after the other, and the date is closed and the next one open. While a date is closing the new core takes no business, and an operator who asks for some is answered `503`. There are four steps: `payInterest`, which pays the accounts their interest when the date is the first of a month; `accrueInterest`, which writes down the interest of the day for each account that earns some; `adjustInterest`, which works out what the postings of the day with an earlier value date change of the interest of earlier days; and `proveBooks`, which proves the books. A request for many dates makes one run for each, in order.
 
 An operator reads the run of a date with a request in [using-the-bank.md](using-the-bank.md): whether it has begun, is under way or has ended, and when each step began and ended and what it counted. A date that was closed by a build that had no steps has a run that ended, with no step.
 

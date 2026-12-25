@@ -1,9 +1,10 @@
+using MyBank.Core.Ledger.Domain;
 using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Domain;
 
 /// <summary>
-/// Why a hold, an account freeze or a change of state is refused (CL5 R11, R14, R17), with what was found. Every reason is one of the bank's business. A refusal writes nothing, so it uses
+/// Why a hold, an account freeze or a change of state is refused (CL5 R11, R14, R17, PE6 R8), with what was found. Every reason is one of the bank's business. A refusal writes nothing, so it uses
 /// up no request id.
 /// </summary>
 public abstract record RestraintRefusal
@@ -39,6 +40,9 @@ public abstract record RestraintRefusal
 
     /// <summary>The kept balance of the account is this, above zero or below it, and so the account is not closed.</summary>
     public sealed record BalanceNotZero(Money Balance) : RestraintRefusal("balanceNotZero");
+
+    /// <summary>A back-dated posting was booked to the account on the business date, which is given, and so the account is not closed on it.</summary>
+    public sealed record BackDatedToday(BusinessDate BusinessDate) : RestraintRefusal("backDatedToday");
 
     /// <summary>The money is more than the account has available, which is given.</summary>
     public sealed record InsufficientFunds(Money Available) : RestraintRefusal("insufficientFunds");

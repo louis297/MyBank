@@ -35,7 +35,7 @@ public abstract record StateChangeOutcome
 /// </summary>
 /// <remarks>
 /// It takes no lock on the account to look at its interest. The business date lock, which it holds to its end, keeps an accrual away, and the one thing that
-/// can change the accrued interest meanwhile is an interest payment off the cycle, which takes it to zero.
+/// can change the accrued interest meanwhile is an operator's request, for an interest payment or for a write-off, which takes it to zero.
 /// </remarks>
 public sealed class StateChanging(
     ModuleTransactions transactions, BusinessDateTaking taking, AccountReading accounts, AccountStateChanging changing, ILogger<StateChanging> logger)

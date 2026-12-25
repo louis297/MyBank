@@ -8,16 +8,11 @@ using MyBank.Core.Accounts.Tests.Support;
 using MyBank.Core.Interest.Accruals;
 using MyBank.Core.Interest.Tests.Support;
 using MyBank.Core.Ledger.BusinessDates;
-using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
-using MyBank.Core.Ledger.Store;
 using MyBank.Core.Ledger.Tests.Support;
 using MyBank.Core.Products.Domain;
-using MyBank.Core.Products.Openings;
-using MyBank.Core.Products.Rates;
 using MyBank.Primitives;
 using MyBank.Testing;
-using ProductRequestId = MyBank.Core.Products.Domain.RequestId;
 
 namespace MyBank.Core.Interest.Tests;
 
@@ -124,9 +119,7 @@ public sealed class AccruingTests : InterestFixture
     {
         await Start();
         var account = await AccountThatHolds(1000m);
-        var changing = new RateChanging(Transactions(), Taking, Clock, NullLogger<RateChanging>.Instance);
-        Assert.That(
-            await changing.Change(ProductRequestId.Of("change-1"), new RateChange(Snzd, Day(3), Rate(7.3m)), Local, CancellationToken.None), Is.InstanceOf<ChangeRatesOutcome.Changed>());
+        await ChangeRates(Snzd, Day(3), Rate(7.3m));
 
         await CloseUpTo(Day(4));
 
@@ -153,16 +146,12 @@ public sealed class AccruingTests : InterestFixture
     public async Task A_date_counts_as_what_the_day_count_of_the_product_says()
     {
         await Start();
-        DayCounts dayCounts = new(new Actual365(), new DayCountOfTheTests());
-        var opening = new ProductOpening(Transactions(), Taking, dayCounts, new ChartReading(LedgerStore.Contexts(Database.Core)), Clock, NullLogger<ProductOpening>.Instance);
-        var (code, content) = (ProductsFixtures.ProductCode(), ProductContent.Of(ProductName.Of("Of the tests"), Nzd, Deposits, true, DayCountOfTheTests.Called, Rate(3.65m), Pair));
-        Assert.That(await opening.Open(code, content, Local, CancellationToken.None), Is.InstanceOf<OpenProductOutcome.Opened>());
-        var account = await AccountThatHolds(1000m, code);
+        var account = await AccountThatHolds(1000m, await ProductWithTheDayCountOfTheTests());
 
         for (var day = 1; day <= 3; day++)
         {
             await StartTheClose(Day(day));
-            Assert.That(await Accruing(dayCounts: dayCounts).Accrue(Day(day), CancellationToken.None, CancellationToken.None), Is.EqualTo(new AccrueOutcome.Accrued(1)));
+            Assert.That(await Accruing(dayCounts: WithThatOfTheTests).Accrue(Day(day), CancellationToken.None, CancellationToken.None), Is.EqualTo(new AccrueOutcome.Accrued(1)));
             await Closing.Finish(Day(day), CancellationToken.None);
         }
 
