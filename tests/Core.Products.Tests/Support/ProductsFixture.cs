@@ -157,6 +157,13 @@ public abstract class ProductsFixture
 
     protected ProductReading Products => new(ProductsStore.Contexts(Database.Core));
 
+    protected Task<ReadRatesOutcome> RatesOn(ProductCode code, BusinessDate date) =>
+        new RatesReading(ProductsStore.Contexts(Database.Core), DayCounts).Read(code, date, CancellationToken.None);
+
+    /// <summary>What every product that was open on the date pays on it.</summary>
+    protected Task<IReadOnlyList<ProductRates>> RatesOn(BusinessDate date) =>
+        new RatesReading(ProductsStore.Contexts(Database.Core), DayCounts).Read(date, CancellationToken.None);
+
     protected async Task<ProductWithRates> Read(ProductCode code) =>
         await Products.Read(code, CancellationToken.None) ?? throw new InvalidOperationException($"The product {code} is not there.");
 
