@@ -51,6 +51,17 @@ public sealed class PostingEngine(BusinessDateTaking taking, TimeProvider time)
     }
 
     /// <summary>
+    /// Records a posting for the close of a business date (PE3 R6): the same, with the closing date taken in place of the business date. Only
+    /// EOD posts so, and what a step calls for it.
+    /// </summary>
+    /// <param name="transaction">The module transaction of the caller.</param>
+    /// <param name="asked">The posting.</param>
+    /// <param name="closing">The business date that the caller's run is closing, on which the posting is booked.</param>
+    /// <param name="cancellationToken">Ends the operation.</param>
+    public Task<PostingOutcome> PostForTheClose(ModuleTransaction transaction, PostingAsked asked, BusinessDate closing, CancellationToken cancellationToken) =>
+        throw new NotImplementedException();
+
+    /// <summary>
     /// Records the reversal of one posting: a posting of its kind and its value date, with its lines and the sides exchanged. The
     /// posting that is reversed stays as it is. The caller gives a line number for each line that names an account (CL7 R5). Numbers for
     /// other places are its mistake, and throw. The engine cannot tell whether a number is the next one of its account.
