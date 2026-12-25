@@ -20,9 +20,16 @@
     <Using Include="NUnit.Framework" />
   </ItemGroup>
 
-  <!-- Statements that a test sends itself, as the tests of the ledger do. -->
+  <!-- The one logger of the tests that keeps what was logged. -->
+  <ItemGroup>
+    <Compile Include="../Channels.Tests/Support/ListLogger.cs" Link="Support/Channels/ListLogger.cs" />
+  </ItemGroup>
+
+  <!-- Statements that a test sends itself, the clock of two use cases that are begun at once, and a table that is held for one run, as in the tests of the ledger and of the accounts. -->
   <ItemGroup>
     <Compile Include="../Core.Ledger.Tests/Support/Statements.cs" Link="Support/Core.Ledger/Statements.cs" />
+    <Compile Include="../Core.Ledger.Tests/Support/MeetingClock.cs" Link="Support/Core.Ledger/MeetingClock.cs" />
+    <Compile Include="../Core.Accounts.Tests/Support/HeldForOneRun.cs" Link="Support/Core.Accounts/HeldForOneRun.cs" />
   </ItemGroup>
 
 </Project>
