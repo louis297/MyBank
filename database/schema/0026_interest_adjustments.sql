@@ -56,3 +56,7 @@ CREATE TABLE core.InterestWriteOff
     CONSTRAINT CK_InterestWriteOff_Amounts CHECK (Amount > 0 AND AccruedInterest < 0),
     CONSTRAINT CK_InterestWriteOff_Texts CHECK (DATALENGTH(Reason) > 0 AND DATALENGTH(WrittenOffBy) > 0)
 );
+
+DENY UPDATE, DELETE ON core.InterestAdjustment TO core_module;
+DENY UPDATE, DELETE ON core.InterestAdjustmentDay TO core_module;
+DENY UPDATE, DELETE ON core.InterestWriteOff TO core_module;
