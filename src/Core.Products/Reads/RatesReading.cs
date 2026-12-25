@@ -93,29 +93,78 @@ public sealed class RatesReading(ModuleContexts<ProductsDbContext> contexts, Day
     /// <param name="first">The first date of the run.</param>
     /// <param name="last">The last date of it, which is not before the first.</param>
     /// <param name="cancellationToken">Ends the read.</param>
-    public Task<IReadOnlyList<RatesOfARun>> Read(IReadOnlyCollection<ProductCode> products, BusinessDate first, BusinessDate last, CancellationToken cancellationToken) =>
-        throw new NotImplementedException();
+    public async Task<IReadOnlyList<RatesOfARun>> Read(IReadOnlyCollection<ProductCode> products, BusinessDate first, BusinessDate last, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(products);
+        if (products.Count is < 1 or > MostProducts)
+        {
+            throw new ArgumentException($"The rates of 1 to {MostProducts} products are read at once, not of {products.Count}.", nameof(products));
+        }
+
+        if (first > last)
+        {
+            throw new ArgumentException($"A run of dates does not end on {last} when it begins on {first}.", nameof(last));
+        }
+
+        await using var context = contexts.Create();
+        var asked = products.Select(code => code.Value).ToList();
+        var paying = await context.Products.AsNoTracking()
+            .Where(row => asked.Contains(row.ProductCode) && row.PaysInterest && row.OpenedOn <= last)
+            .OrderBy(row => row.ProductCode)
+            .ToListAsync(cancellationToken);
+        var (setsOf, tiersOf) = await RateSets(context, paying, last, cancellationToken);
+        return paying.ConvertAll(product => Run(product, [.. setsOf[product.ProductCode]], number => tiersOf[(product.ProductCode, number.Value)].Tiers(), first, last));
+    }
 
     /// <summary>What each of these products pays on the date. All were open on it.</summary>
     private async Task<IReadOnlyList<ProductRates>> On(ProductsDbContext context, List<ProductRecord> products, BusinessDate date, CancellationToken cancellationToken)
     {
-        // Nothing of the three tables is ever changed, and a rate set is written with its tiers: those of each rate set that is found are found after it.
-        var codes = products.ConvertAll(product => product.ProductCode);
-        var rateSets = await context.RateSets.AsNoTracking().Where(row => codes.Contains(row.ProductCode) && row.HoldsFrom <= date).ToListAsync(cancellationToken);
-        var tiers = await context.RateTiers.AsNoTracking().Where(row => codes.Contains(row.ProductCode)).ToListAsync(cancellationToken);
-        var (setsOf, tiersOf) = (rateSets.ToLookup(row => row.ProductCode), tiers.ToLookup(row => (row.ProductCode, row.RateSetNumber)));
+        var (setsOf, tiersOf) = await RateSets(context, products, date, cancellationToken);
         return products.ConvertAll(product => new ProductRates(
             ProductCode.Of(product.ProductCode),
             product.Currency,
             product.PaysInterest ? Interest(product, setsOf[product.ProductCode], number => tiersOf[(product.ProductCode, number.Value)].Tiers(), date) : null));
     }
 
+    /// <summary>The rate sets of these products that hold from the date or before, and the tiers of every rate set of theirs.</summary>
+    private static async Task<(ILookup<string, RateSetRecord> SetsOf, ILookup<(string, int), RateTierRecord> TiersOf)> RateSets(
+        ProductsDbContext context, List<ProductRecord> products, BusinessDate date, CancellationToken cancellationToken)
+    {
+        // Nothing of the three tables is ever changed, and a rate set is written with its tiers: those of each rate set that is found are found after it.
+        var codes = products.ConvertAll(product => product.ProductCode);
+        var rateSets = await context.RateSets.AsNoTracking().Where(row => codes.Contains(row.ProductCode) && row.HoldsFrom <= date).ToListAsync(cancellationToken);
+        var tiers = await context.RateTiers.AsNoTracking().Where(row => codes.Contains(row.ProductCode)).ToListAsync(cancellationToken);
+        return (rateSets.ToLookup(row => row.ProductCode), tiers.ToLookup(row => (row.ProductCode, row.RateSetNumber)));
+    }
+
+    private RatesOfARun Run(ProductRecord product, List<RateSetRecord> rateSets, Func<RateSetNumber, Tiers> tiersOf, BusinessDate first, BusinessDate last)
+    {
+        var (dayCount, starts) = (DayCountOf(product), StartsOf(rateSets));
+        var dates = new Dictionary<BusinessDate, RateOnADate>();
+        for (var date = product.OpenedOn > first ? product.OpenedOn : first; date <= last; date = date.AddDays(1))
+        {
+            dates.Add(date, new RateOnADate(HoldingOn(product, starts, date), dayCount.On(date)));
+        }
+
+        return new RatesOfARun(ProductCode.Of(product.ProductCode), dates, dates.Values.Select(its => its.RateSet).Distinct().ToDictionary(number => number, tiersOf));
+    }
+
     private InterestOnDate Interest(ProductRecord product, IEnumerable<RateSetRecord> rateSets, Func<RateSetNumber, Tiers> tiersOf, BusinessDate date)
     {
-        var word = DayCountWord.Of(product.DayCount!);
-        var dayCount = dayCounts.Find(word) ?? throw new InvalidOperationException($"The core knows no day count {word}, by which the product {product.ProductCode} pays interest.");
-        var starts = rateSets.Select(row => new RateSetStart(RateSetNumber.Of(row.RateSetNumber), row.HoldsFrom)).ToList();
-        var holding = RateSetCalendar.HoldingOn(starts, date) ?? throw new InvalidOperationException($"No rate set of the product {product.ProductCode} holds on {date}.");
-        return new InterestOnDate(word, dayCount.On(date), holding, starts.Single(start => start.Number == holding).HoldsFrom, tiersOf(holding), product.InterestGlAccounts());
+        var (dayCount, starts) = (DayCountOf(product), StartsOf(rateSets));
+        var holding = HoldingOn(product, starts, date);
+        return new InterestOnDate(dayCount.Word, dayCount.On(date), holding, starts.Single(start => start.Number == holding).HoldsFrom, tiersOf(holding), product.InterestGlAccounts());
     }
+
+    private IDayCount DayCountOf(ProductRecord product)
+    {
+        var word = DayCountWord.Of(product.DayCount!);
+        return dayCounts.Find(word) ?? throw new InvalidOperationException($"The core knows no day count {word}, by which the product {product.ProductCode} pays interest.");
+    }
+
+    private static List<RateSetStart> StartsOf(IEnumerable<RateSetRecord> rateSets) =>
+        [.. rateSets.Select(row => new RateSetStart(RateSetNumber.Of(row.RateSetNumber), row.HoldsFrom))];
+
+    private static RateSetNumber HoldingOn(ProductRecord product, List<RateSetStart> starts, BusinessDate date) =>
+        RateSetCalendar.HoldingOn(starts, date) ?? throw new InvalidOperationException($"No rate set of the product {product.ProductCode} holds on {date}.");
 }
