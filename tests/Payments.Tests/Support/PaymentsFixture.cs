@@ -159,15 +159,18 @@ public abstract class PaymentsFixture
     /// <summary>Ends, as the server's administrator, the session that holds a lock on the test's database.</summary>
     protected async Task EndTheSessionThatHolds(string lockName)
     {
+        var session = await LockView.Read(async view =>
+        {
+            await using var find = new SqlCommand(
+                "SELECT request_session_id FROM sys.dm_tran_locks WHERE resource_type = 'APPLICATION' AND resource_database_id = DB_ID(@database) AND resource_description LIKE '%' + @name + '%'",
+                view);
+            find.Parameters.AddWithValue("@database", _database!.Name);
+            find.Parameters.AddWithValue("@name", lockName[..Math.Min(32, lockName.Length)]);
+            return await find.ExecuteScalarAsync();
+        });
+        Assert.That(session, Is.Not.Null, "a session holds the lock");
         await using var connection = new SqlConnection((await TestRun.Server()).AdministratorConnectionString);
         await connection.OpenAsync();
-        await using var find = new SqlCommand(
-            "SELECT request_session_id FROM sys.dm_tran_locks WHERE resource_type = 'APPLICATION' AND resource_database_id = DB_ID(@database) AND resource_description LIKE '%' + @name + '%'",
-            connection);
-        find.Parameters.AddWithValue("@database", _database!.Name);
-        find.Parameters.AddWithValue("@name", lockName[..Math.Min(32, lockName.Length)]);
-        var session = await find.ExecuteScalarAsync();
-        Assert.That(session, Is.Not.Null, "a session holds the lock");
         await using var kill = new SqlCommand($"KILL {session}", connection);
         await kill.ExecuteNonQueryAsync();
     }

@@ -87,20 +87,19 @@ public sealed class HeldBalance : IAsyncDisposable
     /// <summary>How many requests for the row wait now: for a lock, or for a stronger one than they hold.</summary>
     private Task<int> Waiting() => Count(_database, _row, "WAIT", "CONVERT");
 
-    private static async Task<int> Count(TestDatabase database, string row, params string[] statuses)
-    {
-        // Read as the administrator of the test server, in the database, whose own row it is: a key of another table may have the same hash.
-        var server = new SqlConnectionStringBuilder((await TestRun.Server()).AdministratorConnectionString) { InitialCatalog = database.Name };
-        await using var connection = new SqlConnection(server.ConnectionString);
-        await connection.OpenAsync();
-        await using var command = new SqlCommand(
-            "SELECT COUNT(*) FROM sys.dm_tran_locks AS its INNER JOIN sys.partitions AS part ON part.hobt_id = its.resource_associated_entity_id " +
-            "WHERE its.resource_type = 'KEY' AND its.resource_database_id = DB_ID() AND part.object_id = OBJECT_ID('core.AccountBalance') " +
-            $"AND its.resource_description = @row AND its.request_status IN ({string.Join(", ", statuses.Select(status => $"'{status}'"))})",
-            connection);
-        command.Parameters.AddWithValue("@row", row);
-        return (int)(await command.ExecuteScalarAsync())!;
-    }
+    private static Task<int> Count(TestDatabase database, string row, params string[] statuses) => LockView.Read(
+        async connection =>
+        {
+            // Read in the database, whose own row it is: a key of another table may have the same hash.
+            await using var command = new SqlCommand(
+                "SELECT COUNT(*) FROM sys.dm_tran_locks AS its INNER JOIN sys.partitions AS part ON part.hobt_id = its.resource_associated_entity_id " +
+                "WHERE its.resource_type = 'KEY' AND its.resource_database_id = DB_ID() AND part.object_id = OBJECT_ID('core.AccountBalance') " +
+                $"AND its.resource_description = @row AND its.request_status IN ({string.Join(", ", statuses.Select(status => $"'{status}'"))})",
+                connection);
+            command.Parameters.AddWithValue("@row", row);
+            return (int)(await command.ExecuteScalarAsync())!;
+        },
+        within: database);
 
     /// <summary>Closing the connection rolls its transaction back, which lets the row go.</summary>
     public ValueTask DisposeAsync() => _connection.DisposeAsync();

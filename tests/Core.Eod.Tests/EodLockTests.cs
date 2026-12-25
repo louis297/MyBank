@@ -101,29 +101,9 @@ public sealed class EodLockTests : EodFixture
 
     private Task Tick(params IEodStep[] steps) => Eod(null, steps).Run(CancellationToken.None, CancellationToken.None);
 
-    /// <summary>
-    /// Who holds the lock or waits for it: the owner, the status and the mode. SQL Server counts a session that reads its view of the locks as a user
-    /// of every database, so it kills the session when another test drops its database at that moment. The view is then read again.
-    /// </summary>
-    private async Task<IReadOnlyList<(string Owner, string Status, string Mode)>> Owners(string name)
+    /// <summary>Who holds the lock or waits for it: the owner, the status and the mode.</summary>
+    private Task<IReadOnlyList<(string Owner, string Status, string Mode)>> Owners(string name) => LockView.Read<IReadOnlyList<(string, string, string)>>(async connection =>
     {
-        for (var attempt = 1; ; attempt++)
-        {
-            try
-            {
-                return await OwnersNow(name);
-            }
-            catch (SqlException killed) when (killed.Class >= 20 && attempt < 10)
-            {
-                await Task.Delay(20);
-            }
-        }
-    }
-
-    private async Task<IReadOnlyList<(string Owner, string Status, string Mode)>> OwnersNow(string name)
-    {
-        await using var connection = new SqlConnection((await TestRun.Server()).AdministratorConnectionString);
-        await connection.OpenAsync();
         await using var command = new SqlCommand(
             "SELECT request_owner_type, request_status, request_mode FROM sys.dm_tran_locks WHERE resource_type = 'APPLICATION' AND resource_database_id = DB_ID(@database) " +
             "AND resource_description LIKE '%[[]' + @name + ']%'",
@@ -138,5 +118,5 @@ public sealed class EodLockTests : EodFixture
         }
 
         return owners;
-    }
+    });
 }

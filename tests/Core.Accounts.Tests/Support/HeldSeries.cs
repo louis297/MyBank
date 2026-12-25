@@ -39,15 +39,14 @@ public sealed class HeldSeries : IAsyncDisposable
     }
 
     /// <summary>How many requests for a row wait now, read as the administrator of the test server.</summary>
-    public async Task<int> Waiting()
-    {
-        await using var connection = new SqlConnection((await TestRun.Server()).AdministratorConnectionString);
-        await connection.OpenAsync();
-        await using var command = new SqlCommand(
-            "SELECT COUNT(*) FROM sys.dm_tran_locks WHERE resource_type = 'KEY' AND resource_database_id = DB_ID(@database) AND request_status = 'WAIT'", connection);
-        command.Parameters.AddWithValue("@database", _database.Name);
-        return (int)(await command.ExecuteScalarAsync())!;
-    }
+    public Task<int> Waiting() => LockView.Read(
+        async connection =>
+        {
+            await using var command = new SqlCommand(
+                "SELECT COUNT(*) FROM sys.dm_tran_locks WHERE resource_type = 'KEY' AND resource_database_id = DB_ID(@database) AND request_status = 'WAIT'", connection);
+            command.Parameters.AddWithValue("@database", _database.Name);
+            return (int)(await command.ExecuteScalarAsync())!;
+        });
 
     /// <summary>Closing the connection rolls its transaction back, which lets the row go.</summary>
     public ValueTask DisposeAsync() => _connection.DisposeAsync();
