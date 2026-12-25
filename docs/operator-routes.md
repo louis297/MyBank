@@ -86,6 +86,9 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `GET` | `/operator/core/accounts/{accountNumber}/interest` | Reads the interest that an account has accrued since its last interest payment, with eight decimal places, what it rounds to, and the business date of its last accrual. | [PE2](features/pe2-accrual-and-interest-payment.md) R27 |
 | `GET` | `/operator/core/accounts/{accountNumber}/accruals/{fromBusinessDate}` | Reads the accruals of an account from a business date on, 100 at most: the interest of each day, the balance that it was worked out from and the rate set that held. It says whether there are more. | [PE2](features/pe2-accrual-and-interest-payment.md) R28 |
 | `GET` | `/operator/core/accounts/{accountNumber}/interest-payments/{afterInterestPaymentId}` | Reads the interest payments of an account with a higher interest payment id than the one of the path, 100 at most, and says whether there are more. `0` reads from the first. | [PE2](features/pe2-accrual-and-interest-payment.md) R29 |
+| `GET` | `/operator/core/accounts/{accountNumber}/interest-adjustments/{fromBusinessDate}` | Reads the interest adjustments of an account from a business date on, 100 at most: what the close of each date changed of the interest of the days before it, because of the postings with an earlier value date that were booked on it. It says whether there are more. | [PE6](features/pe6-interest-after-a-back-dated-posting.md) R21 |
+| `GET` | `/operator/core/accounts/{accountNumber}/interest-adjustments/{businessDate}/days/{fromDate}` | Reads the days of the interest adjustment of an account for a business date, from a date on, 100 at most: the balance as it was, the balance as it is, the rate set that held and what the day's interest changed by. It says whether there are more. | [PE6](features/pe6-interest-after-a-back-dated-posting.md) R22 |
+| `GET` | `/operator/core/accounts/{accountNumber}/interest-write-offs/{afterInterestWriteOffId}` | Reads the interest write-offs of an account with a higher interest write-off id than the one of the path, 100 at most, and says whether there are more. `0` reads from the first. | [PE6](features/pe6-interest-after-a-back-dated-posting.md) R23 |
 | `POST` | `/operator/core/interest-payments` | Pays an account the interest that it has accrued, on a day on which none is due: what an operator does before an account is closed. It is given no amount and no date. An account that is closed is `refused`. A repeat on the same business date is harmless: it answers `alreadyPaid`, with the same interest payment. | [PE2](features/pe2-accrual-and-interest-payment.md) R25 |
 | `POST` | `/operator/core/interest-write-offs` | Writes off the interest that an account has accrued below zero: the bank gives up what it paid the account too much. It is given a reason, and no amount and no date. No money of the account moves. An account that is closed is `refused`. A repeat on the same business date is harmless: it answers `alreadyWrittenOff`, with the same write-off. | [PE6](features/pe6-interest-after-a-back-dated-posting.md) R20 |
 | `GET` | `/operator/core/interest-comparison` | Compares the interest that the GL owes with the interest that the accounts have accrued: for each interest payable that a product names, its balance from the posting lines against the sum of the rounded accrued interest of its accounts. It gives the accounts whose accrued interest is not the sum of their accruals and interest adjustments, 100 at most, with the number of all. | [PE2](features/pe2-accrual-and-interest-payment.md) R30 |
@@ -694,7 +697,7 @@ It is answered `changed`, with the `fromAccountState` and the `accountState`. **
 
 ### The interest of the new core's accounts
 
-EOD accrues the interest of each business date, and pays it on the first day of a month. No request makes an accrual, and none gives an amount.
+EOD accrues the interest of each business date, and pays it on the first day of a month. No request makes an accrual or an interest adjustment, and none gives an amount.
 
 #### Read the interest of an account
 
@@ -705,7 +708,7 @@ curl -sS http://127.0.0.1:14412/operator/core/accounts/99-0001-0500007-000/inter
   -H "Authorization: Bearer $OPERATOR_SECRET"
 ```
 
-The accruals that this is the sum of, from a business date on:
+The accruals that this is the sum of, with the interest adjustments below, from a business date on:
 
 ```sh
 curl -sS http://127.0.0.1:14412/operator/core/accounts/99-0001-0500007-000/accruals/2026-11-01 \
@@ -720,6 +723,24 @@ curl -sS http://127.0.0.1:14412/operator/core/accounts/99-0001-0500007-000/inter
 ```
 
 `accruedInterest` has eight decimal places, and `roundedAccruedInterest` is what an interest payment would pay now. Each accrual has the `balance` that it was worked out from, and the `rateSetNumber` of the rates that held. The two lists have 100 items at most. When `more` is `true`, the next request names the day after the last accrual, or the `interestPaymentId` of the last interest payment.
+
+#### Read what postings with an earlier value date changed
+
+A posting with an earlier value date, or a reversal of an old one, changes what an account held on past days. The close of the business date on which it was booked works out what that changes of the interest of those days, and adds it to the accrued interest as one interest adjustment. No accrual and no interest payment changes. The interest adjustments of an account, from a business date on:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/accounts/99-0001-0500007-000/interest-adjustments/2026-11-01 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+And the days of one of them, named by its `businessDate`, from a date on:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/accounts/99-0001-0500007-000/interest-adjustments/2026-12-05/days/2026-11-01 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+Each day has the balance as it was, the balance as it is, and the `amount` that its interest changed by, up or down. An account that has no interest adjustment of the business date is answered `noAdjustment`. When `more` is `true`, the next request names the day after the last one of the list.
 
 #### Pay the interest of an account off the cycle
 
@@ -743,7 +764,12 @@ curl -sS -X POST http://127.0.0.1:14412/operator/core/interest-write-offs \
   -d '{"accountNumber": "99-0001-0500007-000", "reason": "The credit of 2026-11-01 was booked in error"}'
 ```
 
-It is answered `writtenOff`, with the write-off: the accrued interest that it gave up, below zero and with eight decimal places, and the `amount`, which is that figure rounded and without its sign. The accrued interest is zero from then on, and the balance of the account has not moved. The same request again on that business date is answered `alreadyWrittenOff`, with the same write-off. An account whose accrued interest does not round to an amount below zero is answered `nothingToWriteOff`.
+It is answered `writtenOff`, with the write-off: the accrued interest that it gave up, below zero and with eight decimal places, and the `amount`, which is that figure rounded and without its sign. The accrued interest is zero from then on, and the balance of the account has not moved. The same request again on that business date is answered `alreadyWrittenOff`, with the same write-off. An account whose accrued interest does not round to an amount below zero is answered `nothingToWriteOff`. The interest write-offs of an account, from the first:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/accounts/99-0001-0500007-000/interest-write-offs/0 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
 
 #### Compare the interest of the GL with that of the accounts
 

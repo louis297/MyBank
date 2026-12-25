@@ -18,11 +18,14 @@ internal static class RouteValues
     public const string AccountStateField = "accountState";
     public const string ReasonField = "reason";
     public const string FromBusinessDateField = "fromBusinessDate";
+    public const string BusinessDateField = "businessDate";
+    public const string FromDateField = "fromDate";
     public const string AfterInterestPaymentIdField = "afterInterestPaymentId";
+    public const string AfterInterestWriteOffIdField = "afterInterestWriteOffId";
 
     private const string DateForm = "yyyy-MM-dd";
 
-    /// <summary>The digits of an interest payment id at most (PE2 R33).</summary>
+    /// <summary>The digits of an id at most (PE2 R33, PE6 R27).</summary>
     private const int LongestId = 18;
 
     /// <summary>A field of the body, as a detail names it.</summary>
@@ -54,23 +57,27 @@ internal static class RouteValues
         return number is null ? NoAccountNumber(InPath(AccountNumberField)) : null;
     }
 
-    /// <summary>What is wrong with the date of the path, or null and the date.</summary>
-    public static OperatorAnswer.Invalid? DateInPathProblem(OperatorRequest request, out BusinessDate date)
+    /// <summary>What is wrong with a date of the path, or null and the date.</summary>
+    public static OperatorAnswer.Invalid? DateInPathProblem(OperatorRequest request, string name, out BusinessDate date)
     {
-        var isDate = DateOnly.TryParseExact(request.Values[FromBusinessDateField], DateForm, CultureInfo.InvariantCulture, DateTimeStyles.None, out var calendarDate);
+        var isDate = DateOnly.TryParseExact(request.Values[name], DateForm, CultureInfo.InvariantCulture, DateTimeStyles.None, out var calendarDate);
         date = BusinessDate.FromDateOnly(calendarDate);
-        return isDate ? null : new($"{InPath(FromBusinessDateField)} is no business date: it is a date of the calendar, written YYYY-MM-DD, in digits.");
+        return isDate ? null : new($"{InPath(name)} is no business date: it is a date of the calendar, written YYYY-MM-DD, in digits.");
     }
 
-    /// <summary>What is wrong with the interest payment id of the path to read after, or null and the number. Zero reads from the first.</summary>
-    public static OperatorAnswer.Invalid? IdInPathProblem(OperatorRequest request, out long after)
+    /// <summary>What is wrong with the id of the path to read after, or null and the number. Zero reads from the first.</summary>
+    /// <param name="request">The request.</param>
+    /// <param name="name">The name of the value in the path.</param>
+    /// <param name="ofWhat">What the id is of, as a detail says it.</param>
+    /// <param name="after">The number.</param>
+    public static OperatorAnswer.Invalid? IdInPathProblem(OperatorRequest request, string name, string ofWhat, out long after)
     {
-        var text = request.Values[AfterInterestPaymentIdField];
+        var text = request.Values[name];
         after = 0;
         var isId = text.Length <= LongestId && (text == "0" || !text.StartsWith('0')) && long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out after);
         return isId
             ? null
-            : new($"{InPath(AfterInterestPaymentIdField)} is no interest payment id to read after: it is a whole number from 0, of at most {LongestId} digits, with no zero before it.");
+            : new($"{InPath(name)} is no {ofWhat} id to read after: it is a whole number from 0, of at most {LongestId} digits, with no zero before it.");
     }
 
     /// <summary>The text of a field of the body, or null when it is none: an escape such as \ud800 with no second half is JSON, and is no text.</summary>
