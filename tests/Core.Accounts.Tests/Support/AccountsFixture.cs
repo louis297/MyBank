@@ -41,6 +41,9 @@ public abstract class AccountsFixture
     /// <summary>The lock time-out of an opening that the test lets wait.</summary>
     protected static readonly TimeSpan Patient = TimeSpan.FromSeconds(30);
 
+    /// <summary>The lock time-out of a use case that is to give up while the test holds the lock.</summary>
+    protected static readonly TimeSpan Brief = TimeSpan.FromMilliseconds(200);
+
     private TestDatabase? _database;
 
     protected TestDatabase Database => _database ?? throw new InvalidOperationException("The test made no database.");
@@ -112,8 +115,9 @@ public abstract class AccountsFixture
     /// <summary>A request id that no other test has.</summary>
     protected static RequestId NewRequest() => AccountsFixtures.RequestId();
 
-    protected Task<OpenCustomerOutcome> OpenCustomer(RequestId request, CustomerContent content, string askedBy = "local", TimeSpan? lockTimeout = null) =>
-        new CustomerOpening(Transactions(lockTimeout), Taking, Clock, CustomerLog).Open(request, content, AskedBy.Of(askedBy), CancellationToken.None);
+    protected Task<OpenCustomerOutcome> OpenCustomer(
+        RequestId request, CustomerContent content, string askedBy = "local", TimeSpan? lockTimeout = null, TimeProvider? time = null) =>
+        new CustomerOpening(Transactions(lockTimeout), Taking, time ?? Clock, CustomerLog).Open(request, content, AskedBy.Of(askedBy), CancellationToken.None);
 
     /// <summary>Opens a customer of the test's own, and gives its number.</summary>
     protected async Task<CustomerNumber> Customer(CustomerContent? content = null)
@@ -131,8 +135,9 @@ public abstract class AccountsFixture
     /// <summary>An asset, of the test's own. No account stands under it.</summary>
     protected Task<GlAccountNumber> Cash(Currency? currency = null) => Database.OpenGlAccount(GlAccountType.Asset, currency ?? Nzd, clock: Clock);
 
-    protected Task<OpenAccountOutcome> OpenAccount(RequestId request, AccountContent content, string askedBy = "local", TimeSpan? lockTimeout = null) =>
-        new AccountOpening(Transactions(lockTimeout), Taking, Chart, Rule, Clock, AccountLog).Open(request, content, AskedBy.Of(askedBy), CancellationToken.None);
+    protected Task<OpenAccountOutcome> OpenAccount(
+        RequestId request, AccountContent content, string askedBy = "local", TimeSpan? lockTimeout = null, TimeProvider? time = null) =>
+        new AccountOpening(Transactions(lockTimeout), Taking, Chart, Rule, time ?? Clock, AccountLog).Open(request, content, AskedBy.Of(askedBy), CancellationToken.None);
 
     /// <summary>Opens an account of the test's own, and gives its number.</summary>
     protected async Task<AccountNumber> Account(AccountContent content)

@@ -226,6 +226,23 @@ public sealed class AccountOpeningTests : AccountsFixture
         Assert.That(await opening, Is.EqualTo(Opened("99-0001-0500007-000")));
     }
 
+    /// <summary>The table that is held is the one that an opening writes last, so the first run has written its account when it loses the lock.</summary>
+    [Test]
+    public async Task An_opening_that_lost_a_lock_once_is_run_once_more_and_opens_and_logs_once()
+    {
+        await InFastForward();
+        var (request, content) = (NewRequest(), new AccountContent(await Customer(), Nzd, await Deposits()));
+        await using var held = await HeldForOneRun.Take(Database, "core.AccountBalance", Clock);
+
+        Assert.That(await OpenAccount(request, content, lockTimeout: Brief, time: held), Is.EqualTo(Opened("99-0001-0500007-000")));
+
+        Assert.That(held.Reads, Is.EqualTo(2), "the first run lost the lock, and the second did not");
+        Assert.That(await AccountRows(request), Has.Count.EqualTo(1));
+        Assert.That(await BalanceRows(), Is.EqualTo(1));
+        Assert.That(await Count(NumberSeries.Account), Is.EqualTo(1), "the first run used up no number");
+        Assert.That(AccountLog.Entries, Has.Count.EqualTo(1));
+    }
+
     [Test]
     public async Task While_the_core_is_not_taking_business_none_is_opened_and_a_repeat_is_answered()
     {

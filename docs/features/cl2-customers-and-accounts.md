@@ -584,7 +584,7 @@ With no database, with New Zealand's rule over the serials `050000` to `098999`:
 
 - An opening of a customer logs one entry of level `Information`, with the customer number, the kind, the request id and who asked, and without the name. An opening of an account logs one, with the account number, the customer number, the currency, the GL account number, the request id and who asked.
 - A refusal logs one entry of level `Information`, with the request id and the reason. A repeat logs none.
-- An opening that is run once more logs once.
+- **Run once more.** The test holds a table so that it is read and not written, and lets it go when the second run is about to write: the table of the customers for an opening of a customer, and that of the balance rows, which is written last, for one of an account. With a lock time-out of 200 milliseconds the first run loses the lock, and the second opens the customer or the account, with the first number of the series: there is one row, the count is 1, and one entry is logged.
 
 ### R16 The operator routes
 

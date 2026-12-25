@@ -101,6 +101,21 @@ public sealed class CustomerOpeningTests : AccountsFixture
     }
 
     [Test]
+    public async Task An_opening_that_lost_a_lock_once_is_run_once_more_and_opens_and_logs_once()
+    {
+        await InFastForward();
+        var request = NewRequest();
+        await using var held = await HeldForOneRun.Take(Database, "core.Customer", Clock);
+
+        Assert.That(await OpenCustomer(request, Aroha, lockTimeout: Brief, time: held), Is.EqualTo(Opened("C100001")));
+
+        Assert.That(held.Reads, Is.EqualTo(2), "the first run lost the lock, and the second did not");
+        Assert.That(await CustomerRows(request), Has.Count.EqualTo(1));
+        Assert.That(await Count(NumberSeries.Customer), Is.EqualTo(1), "the first run used up no number");
+        Assert.That(CustomerLog.Entries, Has.Count.EqualTo(1));
+    }
+
+    [Test]
     public async Task While_the_core_is_not_taking_business_none_is_opened_and_a_repeat_is_answered()
     {
         await InFastForward();
