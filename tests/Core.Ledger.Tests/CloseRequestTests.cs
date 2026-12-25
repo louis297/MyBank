@@ -6,7 +6,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Ledger.Tests;
 
-/// <summary>CL1 R18, R19 and R22: asking for the close of a business date, and reading one.</summary>
+/// <summary>CL1 R18, R19 and R22, and PE3 R8: asking for the close of business dates, and reading one.</summary>
 public sealed class CloseRequestTests : LedgerFixture
 {
     private static readonly BusinessDate Second = First.AddDays(1);
@@ -34,14 +34,42 @@ public sealed class CloseRequestTests : LedgerFixture
     }
 
     [Test]
-    public async Task A_request_for_a_date_that_is_not_the_business_date_records_nothing()
+    public async Task On_the_real_calendar_a_request_for_a_date_that_is_not_the_business_date_records_nothing()
     {
-        await InFastForward();
+        await OnTheRealCalendar();
 
         Assert.That(await Request(First.AddDays(-1)), Is.EqualTo(new RequestCloseOutcome.AlreadyClosed()));
         Assert.That(await Request(Second), Is.EqualTo(new RequestCloseOutcome.NotTheBusinessDate(First)));
 
         Assert.That(await Requests(), Is.Empty);
+    }
+
+    [Test]
+    public async Task In_fast_forward_a_request_may_name_a_later_date_beside_one_for_the_business_date()
+    {
+        await InFastForward();
+        var later = First.AddDays(9);
+
+        Assert.That(await Request(later), Is.EqualTo(new RequestCloseOutcome.Recorded()));
+        Assert.That(await Request(First), Is.EqualTo(new RequestCloseOutcome.Recorded()));
+        Assert.That(await Request(later), Is.EqualTo(new RequestCloseOutcome.AlreadyRequested()));
+
+        Assert.That((await Requests()).Select(row => (row.BusinessDate, row.State)), Is.EqualTo(new[] { (First, CloseRequestState.Requested), (later, CloseRequestState.Requested) }));
+        Assert.That((await Picture()).Current!.State, Is.EqualTo(BusinessDateState.Open));
+    }
+
+    [Test]
+    public async Task In_fast_forward_a_request_names_a_date_of_a_year_on_at_most()
+    {
+        await InFastForward();
+        var latest = BusinessDate.Of(2028, 3, 1);
+
+        Assert.That(await Request(latest.AddDays(1)), Is.EqualTo(new RequestCloseOutcome.TooFarAhead(First, latest)));
+        Assert.That(await Request(First.AddDays(-1)), Is.EqualTo(new RequestCloseOutcome.AlreadyClosed()));
+        Assert.That(await Requests(), Is.Empty);
+
+        Assert.That(await Request(latest), Is.EqualTo(new RequestCloseOutcome.Recorded()));
+        Assert.That((await Requests()).Single().BusinessDate, Is.EqualTo(latest));
     }
 
     [Test]

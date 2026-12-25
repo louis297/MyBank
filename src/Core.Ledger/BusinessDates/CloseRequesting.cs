@@ -23,8 +23,11 @@ public abstract record RequestCloseOutcome
     /// <summary>The date is before the business date.</summary>
     public sealed record AlreadyClosed : RequestCloseOutcome;
 
-    /// <summary>The date is after the business date, which is given.</summary>
+    /// <summary>The date is after the business date, which is given, and the core is on the real calendar.</summary>
     public sealed record NotTheBusinessDate(BusinessDate BusinessDate) : RequestCloseOutcome;
+
+    /// <summary>The core is in fast-forward, and the date is after the latest one that a request may name (PE3 R8). Both are given.</summary>
+    public sealed record TooFarAhead(BusinessDate BusinessDate, BusinessDate Latest) : RequestCloseOutcome;
 
     public sealed record NoBusinessDate : RequestCloseOutcome;
 
