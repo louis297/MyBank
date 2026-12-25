@@ -228,6 +228,19 @@ public sealed class BooksProvingTests : ProofFixture
     }
 
     [Test]
+    public async Task A_proof_run_that_lost_a_lock_once_is_run_once_more_and_is_logged_and_counted_once()
+    {
+        await Books();
+        await using var held = await HeldForOneRun.Take(Database, "core.ProofRun", Clock);
+
+        var run = await Recorded(Prove(lockTimeout: Brief, time: held));
+
+        Assert.That(held.Reads, Is.EqualTo(2), "the first run lost the lock, and the second did not");
+        Assert.That((await ProofRuns()).Select(row => row.ProofRun()), Is.EqualTo(new[] { run }));
+        Assert.That((ProvingLog.Entries.Count, Meter.Recorded.Count), Is.EqualTo((1, 1)));
+    }
+
+    [Test]
     public async Task The_entry_of_books_that_agree_says_who_asked_and_when()
     {
         await Books();
