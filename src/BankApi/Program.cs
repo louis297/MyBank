@@ -2,6 +2,7 @@ using MyBank.Backends.Fineract;
 using MyBank.Channels;
 using MyBank.Channels.Backend;
 using MyBank.Core.Accounts;
+using MyBank.Core.Eod;
 using MyBank.Core.Ledger;
 using MyBank.Core.Products;
 using MyBank.Payments;
@@ -15,8 +16,8 @@ const string name = "bank-api";
 
 // CH1 R13 and CH2 R48: bank-api composes Channels: the frame of the outward contract, the store and the check
 // channels:feeds. It runs no intake. CH4 R47: it also composes the store of Payments and the taking of an instruction,
-// which the payment route hands to. CL1 R27, CL2 R17, CL4 R15, CL5 R23, CL7 R22 and PE1 R22: before them it composes the new core, which stands behind no port, and
-// what an operator asks of it.
+// which the payment route hands to. CL1 R27, CL2 R17, CL4 R15, CL5 R23, CL7 R22, PE1 R22 and PE3 R27: before them it composes the new core, which stands behind no port, and
+// what an operator asks of it. It has the read of a run of EOD, and makes none.
 var channels = new HostComposition(
     builder =>
     {
@@ -27,6 +28,8 @@ var channels = new HostComposition(
         builder.Services.AddProductsOperatorUseCases();
         builder.Services.AddAccounts(builder.Configuration);
         builder.Services.AddBooksHealthCheck();
+        builder.Services.AddEod(builder.Configuration);
+        builder.Services.AddEodHealthCheck();
         builder.Services.AddAccountsOperatorUseCases();
         builder.Services.AddAccountPostings();
         builder.Services.AddAccountRestraints();
@@ -35,12 +38,13 @@ var channels = new HostComposition(
         builder.Services.AddChannelsCredentials();
         builder.AddChannels();
 
-        // CH2 R53 to R56, CH5 R24, CL1 R25, CL2 R16, CL4 R14, CL5 R22, CL6 R16, CL7 R21 and PE1 R21: the operator frame, at the operator listener, before the frame of the outward contract.
+        // CH2 R53 to R56, CH5 R24, CL1 R25, CL2 R16, CL4 R14, CL5 R22, CL6 R16, CL7 R21, PE1 R21 and PE3 R26: the operator frame, at the operator listener, before the frame of the outward contract.
         builder.AddOperatorFrame(
         [
             .. MyBank.Core.Ledger.OperatorRoutes.Table,
             .. MyBank.Core.Products.OperatorRoutes.Table,
             .. MyBank.Core.Accounts.OperatorRoutes.Table,
+            .. MyBank.Core.Eod.OperatorRoutes.Table,
             .. MyBank.Channels.OperatorRoutes.Table,
             .. MyBank.Payments.OperatorRoutes.Table,
         ]);

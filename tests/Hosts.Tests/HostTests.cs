@@ -227,7 +227,7 @@ public sealed class HostTests(string host)
         using var body = JsonDocument.Parse(await health.Content.ReadAsStringAsync());
         Assert.That(
             body.RootElement.GetProperty("checks").EnumerateArray().Select(check => check.GetProperty("status").GetString()),
-            Is.EqualTo(Enumerable.Repeat("unhealthy", 7)));
+            Is.EqualTo(Enumerable.Repeat("unhealthy", 8)));
         Assert.That(alive.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         AssertNoSecrets(process, database);
     }
@@ -248,7 +248,8 @@ public sealed class HostTests(string host)
         Assert.That(health.StatusCode, Is.EqualTo(HttpStatusCode.OK), process.Output);
         using var body = JsonDocument.Parse(await health.Content.ReadAsStringAsync());
         Assert.That(body.RootElement.GetProperty("status").GetString(), Is.EqualTo("degraded"));
-        Assert.That(body.RootElement.GetProperty("checks")[5].GetProperty("status").GetString(), Is.EqualTo("degraded"));
+        var feeds = body.RootElement.GetProperty("checks").EnumerateArray().Single(check => check.GetProperty("name").GetString() == "channels:feeds");
+        Assert.That(feeds.GetProperty("status").GetString(), Is.EqualTo("degraded"));
     }
 
     private HostProcess Start(IReadOnlyDictionary<string, string> variables) =>

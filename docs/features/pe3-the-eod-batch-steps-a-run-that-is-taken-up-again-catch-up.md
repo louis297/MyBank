@@ -615,7 +615,7 @@ In `Core.Accounts.Tests`:
 - With every step ended and the finish not made: `degraded`, with no `step`.
 - With a connection string to a server that does not answer: `unhealthy`.
 
-In `ServiceDefaults.Tests`: the order of the checks has `core:eod` after `core:books`.
+In `Hosts.Tests`: the order of the checks of each host has `core:eod` after `core:books`, and before `channels:feeds`.
 
 ### R26 The operator routes
 

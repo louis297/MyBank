@@ -127,19 +127,23 @@ public sealed partial class BackendTests(string host)
         return variables;
     }
 
-    /// <summary>The seventh check of eight is the backend's, with this status and this date, or with no date.</summary>
-    private static Func<JsonElement, bool> IsBackend(string status, string? date) => health =>
-        health.GetProperty("checks") is var checks
-        && checks.GetArrayLength() == 8
-        && checks[6].GetProperty("status").GetString() == status
-        && (checks[6].TryGetProperty("businessDate", out var given) ? given.GetString() : null) == date;
+    /// <summary>The checks of a host that has a backend, in their order.</summary>
+    private const string InOrder =
+        "database:core, database:channels, database:payments, core:business-date, core:books, core:eod, channels:feeds, channels:backend, payments:waiting";
 
-    /// <summary>The backend's check, with every instant in it written as "at".</summary>
+    /// <summary>The backend's check has this status and this date, or no date.</summary>
+    private static Func<JsonElement, bool> IsBackend(string status, string? date) => health => health.GetProperty("checks").EnumerateArray().Any(
+        check => check.GetProperty("name").GetString() == "channels:backend"
+            && check.GetProperty("status").GetString() == status
+            && (check.TryGetProperty("businessDate", out var given) ? given.GetString() : null) == date);
+
+    /// <summary>The backend's check, with every instant in it written as "at", or the names of the checks when they are not as they should be.</summary>
     private static string Backend(string health)
     {
         using var body = JsonDocument.Parse(health);
-        var checks = body.RootElement.GetProperty("checks");
-        return checks.GetArrayLength() == 8 ? Instant().Replace(checks[6].GetRawText(), "\"at\"") : $"{checks.GetArrayLength()} checks";
+        var checks = body.RootElement.GetProperty("checks").EnumerateArray().ToDictionary(check => check.GetProperty("name").GetString()!, check => check.GetRawText());
+        var names = string.Join(", ", body.RootElement.GetProperty("checks").EnumerateArray().Select(check => check.GetProperty("name").GetString()));
+        return names == InOrder ? Instant().Replace(checks["channels:backend"], "\"at\"") : names;
     }
 
     [GeneratedRegex("\"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\"")]
