@@ -70,6 +70,8 @@ public abstract class InterestFixture
 
     protected ListLogger<Paying> PayingLog { get; } = new();
 
+    protected ListLogger<PayingOffCycle> OffCycleLog { get; } = new();
+
     /// <summary>Whether the test wrote rows past the code that no check would pass.</summary>
     protected bool WroteWrongRows { get; set; }
 
@@ -263,6 +265,18 @@ public abstract class InterestFixture
     private BankPostings BankPostings => new(Taking, Engine, Postings);
 
     protected Task<PayOutcome> Pay(BusinessDate date, int? page = null) => Paying(page).Pay(date, CancellationToken.None, CancellationToken.None);
+
+    /// <summary>Asks for an interest payment off the cycle, as the operator ana.</summary>
+    protected Task<PayOffCycleOutcome> PayOffCycle(AccountNumber account, TimeSpan? lockTimeout = null) =>
+        new PayingOffCycle(
+            Transactions(lockTimeout),
+            Taking,
+            new AccountReading(AccountsStore.Contexts(Database.Core)),
+            new ProductReading(ProductsStore.Contexts(Database.Core)),
+            BankPostings,
+            Clock,
+            Meter.Factory,
+            OffCycleLog).Pay(account, AskedBy.Of("ana"), CancellationToken.None);
 
     /// <summary>The account id of an account.</summary>
     protected async Task<AccountId> IdOf(AccountNumber number)

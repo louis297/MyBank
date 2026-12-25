@@ -77,6 +77,7 @@ public sealed class AccountsWithProductsReadingTests : RestraintFixture
         var account = await AccountWith(NzdOf(100m));
         var id = await IdOf(account);
         IReadOnlyList<AccountWithProduct> inside = [], outside = [];
+        Account? one = null;
 
         await Transactions().Run(
             async (transaction, token) =>
@@ -86,6 +87,7 @@ public sealed class AccountsWithProductsReadingTests : RestraintFixture
                 row.Hold(Holds(NzdOf(140m), 1));
                 await context.SaveChangesAsync(token);
                 inside = await Reading.Read(transaction, null, 1_000, token);
+                one = await new AccountReading(AccountsStore.Contexts(Database.Core)).Read(transaction, account, token);
                 outside = await Read(null, 1_000);
                 row.Hold(Holds(NzdOf(100m), 1));
                 await context.SaveChangesAsync(token);
@@ -94,6 +96,7 @@ public sealed class AccountsWithProductsReadingTests : RestraintFixture
             CancellationToken.None);
 
         Assert.That(inside.Single().Kept, Is.EqualTo(NzdOf(140m)));
+        Assert.That(one!.Balance.Kept, Is.EqualTo(NzdOf(140m)), "the read of one account, in the transaction");
         Assert.That(outside.Single().Kept, Is.EqualTo(NzdOf(100m)));
         Assert.That(await Read(null, 1_000), Is.EqualTo(outside));
     }

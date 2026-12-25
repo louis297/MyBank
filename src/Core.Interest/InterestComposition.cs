@@ -21,4 +21,7 @@ public static class InterestComposition
         .AddSingleton(_ => InterestStore.Contexts(configuration.GetConnectionString(LedgerStore.ConnectionStringName) ?? string.Empty))
         .AddSingleton<Paying>()
         .AddSingleton<Accruing>();
+
+    /// <summary>Adds what an operator asks of interest and no other work does, beside <see cref="AddInterest"/>: what the routes of <see cref="OperatorRoutes"/> call in bank-api.</summary>
+    public static IServiceCollection AddInterestOperatorUseCases(this IServiceCollection services) => services.AddSingleton<PayingOffCycle>();
 }
