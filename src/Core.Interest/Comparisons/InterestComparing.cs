@@ -14,7 +14,7 @@ namespace MyBank.Core.Interest.Comparisons;
 
 /// <summary>The comparison of interest (PE2 R30, PE6 R24), of the books at one moment.</summary>
 /// <param name="GlAccounts">Each GL account that a product names as its interest payable, in the order of the GL account numbers.</param>
-/// <param name="DifferingAccounts">The number of the accounts, not closed, whose accrued interest is not the sum of their accruals and interest adjustments since their last interest payment.</param>
+/// <param name="DifferingAccounts">The number of the accounts, not closed, whose accrued interest is not the sum of their accruals and interest adjustments since it last started again, at an interest payment or at a write-off.</param>
 /// <param name="DifferingAccountNumbers">Their account numbers, in the order of the account ids, <see cref="AtMost"/> at most.</param>
 public sealed record InterestComparison(IReadOnlyList<GlAccountInterest> GlAccounts, int DifferingAccounts, IReadOnlyList<AccountNumber> DifferingAccountNumbers)
 {
@@ -65,19 +65,20 @@ public sealed class InterestComparing(ModuleTransactions transactions, ProductRe
         return new InterestComparison(compared, differing.Count, [.. differing.Take(InterestComparison.AtMost)]);
     }
 
-    /// <summary>The accrued interest that is kept for each account that has an interest row, and what the accruals and the interest adjustments of each since its last interest payment add up to.</summary>
-    /// <remarks>An interest payment of a date is of the accruals and the interest adjustments before that date. Those of the date itself are made after it.</remarks>
+    /// <summary>The accrued interest that is kept for each account that has an interest row, and what the accruals and the interest adjustments of each add up to since it last started again (PE6 R12).</summary>
+    /// <remarks>An interest payment or a write-off of a date is of the accruals and the interest adjustments before that date. Those of the date itself are made after it.</remarks>
     private static async Task<(Dictionary<long, UnroundedAmount> Kept, Dictionary<long, decimal> Sums)> Accrued(ModuleTransaction picture, CancellationToken cancellationToken)
     {
         await using var context = picture.InterestContext();
         var kept = await context.AccruedInterest.AsNoTracking().ToDictionaryAsync(row => row.AccountId, row => row.Amount, cancellationToken);
+        var starts = context.InterestPayments.Select(row => new { row.AccountId, row.BusinessDate }).Concat(context.InterestWriteOffs.Select(row => new { row.AccountId, row.BusinessDate }));
         var sums = await context.Accruals
-            .Where(row => !context.InterestPayments.Any(payment => payment.AccountId == row.AccountId && payment.BusinessDate > row.BusinessDate))
+            .Where(row => !starts.Any(start => start.AccountId == row.AccountId && start.BusinessDate > row.BusinessDate))
             .GroupBy(row => row.AccountId)
             .Select(its => new { its.Key, Sum = its.Sum(row => EF.Property<decimal>(row, "_amount")) })
             .ToDictionaryAsync(its => its.Key, its => its.Sum, cancellationToken);
         var adjusted = await context.InterestAdjustments
-            .Where(row => !context.InterestPayments.Any(payment => payment.AccountId == row.AccountId && payment.BusinessDate > row.BusinessDate))
+            .Where(row => !starts.Any(start => start.AccountId == row.AccountId && start.BusinessDate > row.BusinessDate))
             .GroupBy(row => row.AccountId)
             .Select(its => new { its.Key, Sum = its.Sum(row => EF.Property<decimal>(row, "_amount")) })
             .ToListAsync(cancellationToken);

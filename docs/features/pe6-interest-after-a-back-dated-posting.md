@@ -675,7 +675,7 @@ Domain code, with no database:
 
 ### R18 to R20 Accrued interest below zero, and the write-off
 
-- **Carried.** In the fourth example the dates to 2027-01-01 are closed: no interest payment is made, the accrued interest is −2.99070000, the account still holds 3.00, and `2020-NZD` holds −2.99. A request for an interest payment off the cycle is answered nothing to pay. A closing is refused, `accruedInterest`, with both figures.
+- **Carried.** In the fourth example the dates to 2026-12-31 are closed. On 2027-01-01 the accrued interest is −2.99070000, the account still holds 3.00, and `2020-NZD` holds −2.99. A request for an interest payment off the cycle is answered nothing to pay. A closing is refused, `accruedInterest`, with both figures. The close of 2027-01-01 makes no interest payment.
 - **It comes back.** In the fourth example the account is credited 10,000.00 on 2026-12-04. It accrues 1.00030000 a day, and on 2027-01-01 it is paid 25.01, for 25.00930000: 28 accruals less the 2.99910000 below zero.
 - **Written off.** In the fourth example, on 2026-12-04: the use case answers written off, with a write-off of −2.99910000 and 3.00, by the operator's name and with the stated reason. Its posting has the kind `accrual`, the reference `INT-WOF-2026-12-04-` and the account id, the operator as who asked, a debit of `5010-NZD` and a credit of `2020-NZD` of 3.00, and names no account. The accrued interest is zero, `2020-NZD` holds zero, and the account's balance has not moved.
 - **Already written off.** The same request again on that business date answers already written off, with the same write-off, and nothing is written. It answers so while the date is closing too.
