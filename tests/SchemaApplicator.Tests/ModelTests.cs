@@ -1,6 +1,7 @@
 using MyBank.Channels.Store;
 using MyBank.Core.Accounts.Store;
 using MyBank.Core.Eod.Store;
+using MyBank.Core.Interest.Store;
 using MyBank.Core.Ledger.Store;
 using MyBank.Core.Products.Store;
 using MyBank.Payments.Store;
@@ -23,6 +24,7 @@ public sealed class ModelTests
         Assert.That(ModelCheck.Discover(), Has.Member(new ContextUnderTest(typeof(LedgerDbContext), "Core.Ledger")));
         Assert.That(ModelCheck.Discover(), Has.Member(new ContextUnderTest(typeof(AccountsDbContext), "Core.Accounts")));
         Assert.That(ModelCheck.Discover(), Has.Member(new ContextUnderTest(typeof(ProductsDbContext), "Core.Products")));
+        Assert.That(ModelCheck.Discover(), Has.Member(new ContextUnderTest(typeof(InterestDbContext), "Core.Interest")));
         Assert.That(ModelCheck.Discover(), Has.Member(new ContextUnderTest(typeof(EodDbContext), "Core.Eod")));
     }
 
