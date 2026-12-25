@@ -16,6 +16,9 @@ namespace MyBank.Core.Eod;
 /// </summary>
 public sealed class EodTick
 {
+    /// <summary>The name of the EOD lock (PE3 R16).</summary>
+    public const string LockName = "MyBank.Core.Eod";
+
     /// <summary>The counter of the business dates that EOD closed.</summary>
     public const string ClosedCounter = "mybank.core.business_dates.closed";
 
