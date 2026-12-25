@@ -1,4 +1,6 @@
+using Microsoft.Data.SqlClient;
 using MyBank.Core.Ledger.Domain;
+using MyBank.Platform;
 using MyBank.Primitives;
 using MyBank.Testing.Tests.Support;
 
@@ -44,15 +46,39 @@ public sealed class BusinessDateFixtureTests
     public void An_empty_test_database_has_no_table_for_one() =>
         Assert.That(() => TestRun.FreshDatabase(empty: true, first: FirstBusinessDate.Shared), Throws.ArgumentException);
 
+    /// <summary>PE3 R29: a date that the fixture closed has what one that a host closed has.</summary>
     [Test]
-    public async Task The_business_date_of_a_fresh_test_database_is_moved_on_by_closes()
+    public async Task The_business_date_of_a_fresh_test_database_is_moved_on_by_runs_of_EOD()
     {
         await using var fresh = await TestRun.FreshDatabase(first: new FirstBusinessDate(BusinessDate.Of(2027, 3, 1), CalendarMode.FastForward));
 
         await fresh.MoveTheBusinessDateOn(3);
 
         Assert.That(await Sql.Scalar(fresh.Core, "SELECT CONCAT(MAX(BusinessDate), ' ', COUNT(*)) FROM core.BusinessDateChange"), Is.EqualTo("2027-03-04 10"));
+        Assert.That(
+            await Sql.Scalar(
+                fresh.Core,
+                "SELECT STRING_AGG(CONCAT(begun.BusinessDate, ' ', begun.Step, ' ', ended.Counted), ', ') WITHIN GROUP (ORDER BY begun.EodStepId) " +
+                "FROM core.EodStepBegun AS begun LEFT JOIN core.EodStepEnded AS ended ON ended.EodStepId = begun.EodStepId"),
+            Is.EqualTo("2027-03-01 proveBooks 0, 2027-03-02 proveBooks 0, 2027-03-03 proveBooks 0"));
+        Assert.That(
+            await Sql.Scalar(fresh.Core, "SELECT STRING_AGG(CONCAT(RequestId, ' ', RunOn, ' ', RunBy), ', ') WITHIN GROUP (ORDER BY ProofRunId) FROM core.ProofRun"),
+            Is.EqualTo("EOD-PROOF-2027-03-01 2027-03-01 eod, EOD-PROOF-2027-03-02 2027-03-02 eod, EOD-PROOF-2027-03-03 2027-03-03 eod"));
         Assert.That(await BusinessDateHistory.Problems(fresh), Is.Empty);
+        Assert.That(await EodRuns.Problems(fresh), Is.Empty);
+    }
+
+    [Test]
+    public async Task The_business_date_is_not_moved_on_while_another_EOD_is_at_work()
+    {
+        await using var fresh = await TestRun.FreshDatabase(first: new FirstBusinessDate(BusinessDate.Of(2027, 3, 1), CalendarMode.FastForward));
+        await using var another = new SqlConnection(fresh.Core);
+        await another.OpenAsync();
+        await using var held = await SessionLock.TryTake(another, "MyBank.Core.Eod", CancellationToken.None);
+
+        await Assert.ThatAsync(() => fresh.MoveTheBusinessDateOn(1), Throws.InvalidOperationException);
+
+        Assert.That(await Sql.Scalar(fresh.Core, "SELECT COUNT(*) FROM core.BusinessDateChange"), Is.EqualTo(1));
     }
 
     [Test]
@@ -71,6 +97,8 @@ public sealed class BusinessDateFixtureTests
         Assert.That(() => shared.MoveTheBusinessDateOn(1), Throws.InvalidOperationException);
 
         Assert.That(await Sql.Scalar(shared.Core, "SELECT COUNT(*) FROM core.BusinessDateChange"), Is.EqualTo(1));
+        Assert.That(await Sql.Scalar(shared.Core, "SELECT COUNT(*) FROM core.EodStepBegun"), Is.Zero);
+        Assert.That(await Sql.Scalar(shared.Core, "SELECT COUNT(*) FROM core.ProofRun WHERE RequestId LIKE N'EOD-%'"), Is.Zero);
     }
 
     private sealed class At(DateTimeOffset instant) : TimeProvider
