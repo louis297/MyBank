@@ -1,7 +1,10 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Accounts.Restraints;
+using MyBank.Core.Interest.Domain;
+using MyBank.Core.Interest.Store;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Platform;
@@ -42,6 +45,53 @@ public sealed class StateChanging(
     /// <param name="asked">The account, the state that it is to go to, and why.</param>
     /// <param name="askedBy">Who asks.</param>
     /// <param name="cancellationToken">Ends the use case.</param>
-    public Task<StateChangeOutcome> Change(RequestId request, AccountStateChangeAsked asked, AskedBy askedBy, CancellationToken cancellationToken) =>
-        throw new NotImplementedException($"{transactions} {taking} {accounts} {changing} {logger}");
+    public async Task<StateChangeOutcome> Change(RequestId request, AccountStateChangeAsked asked, AskedBy askedBy, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(asked);
+        ArgumentNullException.ThrowIfNull(askedBy);
+        var run = await transactions.RecordOnce((transaction, token) => Record(transaction, request, asked, askedBy, token), cancellationToken);
+        if (run is not UseCaseOutcome<StateChangeOutcome>.Done { Value: var outcome })
+        {
+            return new StateChangeOutcome.Answered(new ChangeAccountStateOutcome.TryAgainLater());
+        }
+
+        switch (outcome)
+        {
+            case StateChangeOutcome.Answered { Answer: var answer }:
+                changing.Log(request, asked, askedBy, answer);
+                break;
+            case StateChangeOutcome.AccruedInterest:
+                logger.LogInformation("Refused to close the account {AccountNumber} for the request {RequestId}: accruedInterest.", asked.Account.Value, request.Value);
+                break;
+        }
+
+        return outcome;
+    }
+
+    private async Task<StateChangeOutcome> Record(
+        ModuleTransaction transaction, RequestId request, AccountStateChangeAsked asked, AskedBy askedBy, CancellationToken cancellationToken)
+    {
+        // Taken before the look at the interest: from here on no close starts, and so no accrual is made.
+        var took = await taking.Take(transaction, cancellationToken);
+        if (asked.State == AccountState.Closed && took is TakeBusinessDateOutcome.Taken
+            && await AccruedInterestOf(transaction, asked.Account, cancellationToken) is { } accrued && !AccruedMoney.AllowsClosing(accrued))
+        {
+            return new StateChangeOutcome.AccruedInterest(accrued, AccruedMoney.Rounded(accrued));
+        }
+
+        return new StateChangeOutcome.Answered(await changing.Change(transaction, request, asked, askedBy, cancellationToken));
+    }
+
+    /// <summary>The accrued interest of an account, or null when it has had no accrual, or none has the number.</summary>
+    private async Task<UnroundedAmount?> AccruedInterestOf(ModuleTransaction transaction, AccountNumber number, CancellationToken cancellationToken)
+    {
+        if (await accounts.Read(transaction, number, cancellationToken) is not { Id.Value: var id })
+        {
+            return null;
+        }
+
+        await using var context = transaction.InterestContext();
+        return (await context.AccruedInterest.AsNoTracking().SingleOrDefaultAsync(row => row.AccountId == id, cancellationToken))?.Amount;
+    }
 }

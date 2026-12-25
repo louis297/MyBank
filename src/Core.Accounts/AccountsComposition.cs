@@ -71,7 +71,8 @@ public static class AccountsComposition
 
     /// <summary>
     /// Adds the use cases that restrain an account (CL5 R23), beside <see cref="AddAccounts"/>: a hold and its release, an account freeze and
-    /// its lifting, and a change of state. The routes of <see cref="OperatorRoutes"/> call them in bank-api.
+    /// its lifting, whose routes are in <see cref="OperatorRoutes"/>; and the operation that changes a state (PE2 R13), which the use case of Core.Interest
+    /// calls in bank-api.
     /// </summary>
     public static IServiceCollection AddAccountRestraints(this IServiceCollection services) => services
         .AddSingleton<HoldPlacing>()

@@ -9,9 +9,9 @@ using MyBank.Platform.Operator;
 namespace MyBank.Core.Accounts.Restraints;
 
 /// <summary>
-/// The operator routes of holds, account freezes and account states (CL5 R22), which are part of <see cref="OperatorRoutes.Table"/>. A POST
-/// that places a hold or an account freeze, or that changes a state, has a request id and is harmless to repeat by it. One that releases a
-/// hold or lifts an account freeze is harmless by what it asks for.
+/// The operator routes of holds and account freezes (CL5 R22), which are part of <see cref="OperatorRoutes.Table"/>. A POST that places a hold or
+/// an account freeze has a request id and is harmless to repeat by it. One that releases a hold or lifts an account freeze is harmless by what it
+/// asks for. The route that changes the state of an account is in the table of Core.Interest (PE2 R33).
 /// </summary>
 internal static class RestraintRoutes
 {
@@ -19,7 +19,6 @@ internal static class RestraintRoutes
     private const string HoldIdField = "holdId";
     private const string AccountFreezeIdField = "accountFreezeId";
     private const string BlocksField = "blocks";
-    private const string AccountStateField = "accountState";
 
     public static IReadOnlyList<OperatorRoute> Table { get; } =
     [
@@ -57,18 +56,6 @@ internal static class RestraintRoutes
             "/operator/core/lifted-account-freezes",
             [new(AccountFreezeIdField, required: true, OperatorFieldType.String), new(ReasonField, required: true, OperatorFieldType.String)],
             LiftAccountFreeze),
-
-        // R17: makes an account dormant, makes it open again, or closes it.
-        new(
-            "POST",
-            "/operator/core/account-state-changes",
-            [
-                new(RouteValues.RequestIdField, required: true, OperatorFieldType.String),
-                new(RouteValues.AccountNumberField, required: true, OperatorFieldType.String),
-                new(AccountStateField, required: true, OperatorFieldType.String),
-                new(ReasonField, required: true, OperatorFieldType.String),
-            ],
-            ChangeAccountState),
     ];
 
     private static async Task<OperatorAnswer> PlaceHold(OperatorRequest request, CancellationToken cancellationToken)
@@ -200,37 +187,6 @@ internal static class RestraintRoutes
         };
     }
 
-    private static async Task<OperatorAnswer> ChangeAccountState(OperatorRequest request, CancellationToken cancellationToken)
-    {
-        if (Problem(request, out var id, out var account) is { } problem)
-        {
-            return problem;
-        }
-
-        if (!AccountStates.TryOf(RouteValues.TextOf(request, AccountStateField), out var state))
-        {
-            return new OperatorAnswer.Invalid($"{RouteValues.Field(AccountStateField)} is no account state: it is one of {Words<AccountState>(its => its.Word())}.");
-        }
-
-        if (ReasonProblem(request, out var reason) is { } ofTheReason)
-        {
-            return ofTheReason;
-        }
-
-        var changing = request.Services.GetRequiredService<AccountStateChanging>();
-        return await changing.Change(id!, account!, state, reason!, AskedBy.Of(request.OperatorName), cancellationToken) switch
-        {
-            ChangeAccountStateOutcome.Changed changed => Changed("changed", changed.From, changed.To),
-            ChangeAccountStateOutcome.AlreadyChanged changed => Changed("alreadyChanged", changed.From, changed.To),
-            ChangeAccountStateOutcome.Refused refused => new OperatorAnswer.Result(RefusalBody.Of(refused.Reason)),
-            ChangeAccountStateOutcome.RequestIdReused => new OperatorAnswer.RequestIdReused(),
-            _ => new OperatorAnswer.TryAgainLater(),
-        };
-    }
-
-    private static OperatorAnswer.Result Changed(string outcome, AccountState from, AccountState to) =>
-        new(new { outcome, fromAccountState = from.Word(), accountState = to.Word() });
-
     /// <summary>What is wrong with the two fields that every request with a request id has, or null and their values.</summary>
     private static OperatorAnswer.Invalid? Problem(OperatorRequest request, out RequestId? id, out AccountNumber? account)
     {
@@ -267,15 +223,6 @@ internal static class RestraintRoutes
         public string? Blocks { get; init; }
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public string? AccountState { get; init; }
-
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public AmountBody? Balance { get; init; }
-
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public AmountBody? AmountOnHold { get; init; }
-
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public AmountBody? AvailableBalance { get; init; }
 
         public static RefusalBody Of(RestraintRefusal reason)
@@ -289,9 +236,6 @@ internal static class RestraintRoutes
                 RestraintRefusal.AccountFrozen its => body with { AccountNumber = its.Account.Value, AccountFreezeId = its.Freeze.ToString(), Blocks = its.Blocks.Word() },
                 RestraintRefusal.AccountDormant its => body with { AccountNumber = its.Account.Value },
                 RestraintRefusal.AlreadyFrozen its => body with { AccountFreezeId = its.Freeze.ToString(), Blocks = its.Blocks.Word() },
-                RestraintRefusal.SameState its => body with { AccountState = its.State.Word() },
-                RestraintRefusal.HoldsInPlace its => body with { AmountOnHold = AmountBody.Of(its.OnHold) },
-                RestraintRefusal.BalanceNotZero its => body with { Balance = AmountBody.Of(its.Balance) },
                 RestraintRefusal.InsufficientFunds its => body with { AvailableBalance = AmountBody.Of(its.Available) },
                 _ => body,
             };

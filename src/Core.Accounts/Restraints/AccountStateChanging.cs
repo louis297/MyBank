@@ -37,56 +37,11 @@ public abstract record ChangeAccountStateOutcome
 /// </summary>
 /// <remarks>
 /// It works in the module transaction of its caller, and commits nothing and rolls nothing back (PE2 R13). The caller is run by
-/// <see cref="ModuleTransactions.RecordOnce{T}"/>, and calls <see cref="Log"/> once that has committed.
+/// <see cref="ModuleTransactions.RecordOnce{T}"/>, and calls <see cref="Log"/> once that has committed. In the bank that is the use case of Core.Interest
+/// alone, which first looks at the accrued interest of an account that is to be closed.
 /// </remarks>
-public sealed class AccountStateChanging(ModuleTransactions transactions, BusinessDateTaking taking, TimeProvider time, ILogger<AccountStateChanging> logger)
+public sealed class AccountStateChanging(BusinessDateTaking taking, TimeProvider time, ILogger<AccountStateChanging> logger)
 {
-    /// <summary>Changes the state of an account, in a module transaction of its own.</summary>
-    public async Task<ChangeAccountStateOutcome> Change(
-        RequestId request, AccountNumber account, AccountState state, StatedReason reason, AskedBy askedBy, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        ArgumentNullException.ThrowIfNull(account);
-        ArgumentNullException.ThrowIfNull(reason);
-        ArgumentNullException.ThrowIfNull(askedBy);
-        var asked = new AccountStateChangeAsked(account, state, reason);
-        var run = await transactions.RecordOnce((transaction, token) => Change(transaction, request, asked, askedBy, token), cancellationToken);
-        if (run is not UseCaseOutcome<ChangeAccountStateOutcome>.Done { Value: var outcome })
-        {
-            return new ChangeAccountStateOutcome.TryAgainLater();
-        }
-
-        Log(request, asked, askedBy, outcome);
-        return outcome;
-    }
-
-    /// <summary>Logs what a change of state was answered, when that is for the log: a repeat and "try again later" are not.</summary>
-    /// <param name="request">The request id.</param>
-    /// <param name="asked">What was asked for.</param>
-    /// <param name="askedBy">Who asked.</param>
-    /// <param name="outcome">The answer.</param>
-    public void Log(RequestId request, AccountStateChangeAsked asked, AskedBy askedBy, ChangeAccountStateOutcome outcome)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        ArgumentNullException.ThrowIfNull(asked);
-        ArgumentNullException.ThrowIfNull(askedBy);
-        switch (outcome)
-        {
-            case ChangeAccountStateOutcome.Changed changed:
-                logger.LogInformation(
-                    "Changed the state of the account {AccountNumber} from {FromAccountState} to {AccountState}, for the request {RequestId}, which {AskedBy} sent.",
-                    asked.Account.Value, changed.From.Word(), changed.To.Word(), request.Value, askedBy.Name);
-                break;
-            case ChangeAccountStateOutcome.Refused refused:
-                logger.LogInformation("Refused to change the state of an account for the request {RequestId}: {Reason}.", request.Value, refused.Reason.Word);
-                break;
-            case ChangeAccountStateOutcome.RequestIdReused:
-                logger.LogWarning(
-                    "{AskedBy} sent the request id {RequestId} again, to change the state of an account. It made a change with other content.", askedBy.Name, request.Value);
-                break;
-        }
-    }
-
     /// <summary>Changes the state of an account, in the transaction of the caller.</summary>
     /// <param name="transaction">The module transaction of the caller.</param>
     /// <param name="request">The request id.</param>
@@ -136,5 +91,32 @@ public sealed class AccountStateChanging(ModuleTransactions transactions, Busine
         });
         await account.Becomes(balance.InState(asked.State), cancellationToken);
         return new ChangeAccountStateOutcome.Changed(balance.State, asked.State);
+    }
+
+    /// <summary>Logs what a change of state was answered, when that is for the log: a repeat and "try again later" are not.</summary>
+    /// <param name="request">The request id.</param>
+    /// <param name="asked">What was asked for.</param>
+    /// <param name="askedBy">Who asked.</param>
+    /// <param name="outcome">The answer.</param>
+    public void Log(RequestId request, AccountStateChangeAsked asked, AskedBy askedBy, ChangeAccountStateOutcome outcome)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(asked);
+        ArgumentNullException.ThrowIfNull(askedBy);
+        switch (outcome)
+        {
+            case ChangeAccountStateOutcome.Changed changed:
+                logger.LogInformation(
+                    "Changed the state of the account {AccountNumber} from {FromAccountState} to {AccountState}, for the request {RequestId}, which {AskedBy} sent.",
+                    asked.Account.Value, changed.From.Word(), changed.To.Word(), request.Value, askedBy.Name);
+                break;
+            case ChangeAccountStateOutcome.Refused refused:
+                logger.LogInformation("Refused to change the state of an account for the request {RequestId}: {Reason}.", request.Value, refused.Reason.Word);
+                break;
+            case ChangeAccountStateOutcome.RequestIdReused:
+                logger.LogWarning(
+                    "{AskedBy} sent the request id {RequestId} again, to change the state of an account. It made a change with other content.", askedBy.Name, request.Value);
+                break;
+        }
     }
 }

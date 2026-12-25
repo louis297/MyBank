@@ -26,7 +26,8 @@ public static class AccruedMoney
 
     /// <summary>Whether an account with this accrued interest may be closed (PE2 R26): when it has none, or it rounds to zero.</summary>
     /// <param name="accrued">The accrued interest, or null when the account has had no accrual.</param>
-    public static bool AllowsClosing(UnroundedAmount? accrued) => throw new NotImplementedException();
+    public static bool AllowsClosing(UnroundedAmount? accrued) => accrued is null || Rounded(accrued) == Money.Zero(accrued.Currency);
 
-    private static Money Rounded(UnroundedAmount accrued) => accrued.Round(RoundingMode.HalfAwayFromZero);
+    /// <summary>What accrued interest rounds to.</summary>
+    public static Money Rounded(UnroundedAmount accrued) => accrued.Round(RoundingMode.HalfAwayFromZero);
 }

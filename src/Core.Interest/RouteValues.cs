@@ -12,10 +12,20 @@ namespace MyBank.Core.Interest;
 /// </summary>
 internal static class RouteValues
 {
+    public const string RequestIdField = "requestId";
     public const string AccountNumberField = "accountNumber";
+    public const string AccountStateField = "accountState";
+    public const string ReasonField = "reason";
 
     /// <summary>A field of the body, as a detail names it.</summary>
     public static string Field(string name) => $"The field '{name}'";
+
+    public static OperatorAnswer.Invalid NoRequestId() => new($"{Field(RequestIdField)} is no request id: it is 1 to 35 letters, digits and hyphens.");
+
+    public static OperatorAnswer.Invalid NoAccountState() => new(
+        $"{Field(AccountStateField)} is no account state: it is one of {string.Join(", ", Enum.GetValues<AccountState>().Select(state => state.Word()))}.");
+
+    public static OperatorAnswer.Invalid NoReason() => new($"{Field(ReasonField)} is no text of 1 to {StatedReason.Longest} characters on one line.");
 
     public static OperatorAnswer.Invalid NoAccountNumber(string what) => new($"{what} is no account number of the bank.");
 

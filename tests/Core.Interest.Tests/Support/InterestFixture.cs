@@ -202,7 +202,7 @@ public abstract class InterestFixture
         new StateChanging(Transactions(lockTimeout), Taking, new AccountReading(AccountsStore.Contexts(Database.Core)), Changing, StateLog).Change(
             request ?? AccountsFixtures.RequestId(), new AccountStateChangeAsked(account, state, StatedReason.Of(reason)), AskedBy.Of("ana"), CancellationToken.None);
 
-    private AccountStateChanging Changing => new(Transactions(), Taking, Clock, ChangingLog);
+    private AccountStateChanging Changing => new(Taking, Clock, ChangingLog);
 
     /// <summary>Changes the state of an account, past the use case that looks at its accrued interest.</summary>
     protected async Task ChangeState(AccountNumber account, AccountState state)
