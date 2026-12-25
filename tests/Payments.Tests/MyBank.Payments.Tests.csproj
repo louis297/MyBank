@@ -20,6 +20,11 @@
     <Using Include="NUnit.Framework" />
   </ItemGroup>
 
+  <!-- A table that a test holds where the work reads it, shared with Core.Accounts.Tests. -->
+  <ItemGroup>
+    <Compile Include="../Core.Accounts.Tests/Support/HeldTable.cs" Link="Support/Accounts/HeldTable.cs" />
+  </ItemGroup>
+
   <!-- The one logger of the tests that keeps what was logged. -->
   <ItemGroup>
     <Compile Include="../Channels.Tests/Support/ListLogger.cs" Link="Support/Channels/ListLogger.cs" />

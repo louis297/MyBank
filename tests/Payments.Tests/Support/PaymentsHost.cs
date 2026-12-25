@@ -30,6 +30,11 @@ public sealed class PaymentsHost : IAsyncDisposable
 
     public IServiceProvider Services => _host.Services;
 
+    /// <summary>The work of a worker of the host, as it goes on or as it ended.</summary>
+    public Task WorkOf<TWorker>()
+        where TWorker : BackgroundService =>
+        _host.Services.GetServices<IHostedService>().OfType<TWorker>().Single().ExecuteTask!;
+
     public static Task<PaymentsHost> StartCompletion(string payments, IBackendBooking? backend, TimeProvider time, string? interval = null) =>
         Start(payments, backend, time, CompletionSettings.IntervalKey, interval, (services, configuration) => services.AddPaymentsCompletion(configuration));
 

@@ -55,6 +55,23 @@ public sealed class CannedBookingBackend : IBackendBooking
     /// <summary>The most calls it was ever inside of at once.</summary>
     public int MostAtOnce => Volatile.Read(ref _mostAtOnce);
 
+    /// <summary>
+    /// For <see cref="Before"/>: says that it is inside, waits until it is cut off, and then fails as an adapter does that does not say
+    /// that it was cut off: with an exception that is no cancellation.
+    /// </summary>
+    public static Func<BookingRequest, CancellationToken, Task> FailsWhenCutOff(TaskCompletionSource inside) => async (_, token) =>
+    {
+        inside.TrySetResult();
+        try
+        {
+            await Task.Delay(Timeout.Infinite, token);
+        }
+        catch (OperationCanceledException)
+        {
+            throw new InvalidOperationException("The canned backend fails as it is cut off.");
+        }
+    };
+
     public async Task<BookingAnswer> Book(BookingRequest booking, CancellationToken cancellationToken)
     {
         lock (_gate)
