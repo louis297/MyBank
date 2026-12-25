@@ -35,9 +35,9 @@ public sealed class AccountsTests
         await Ask(listener, "/operator/core/closed-business-dates", """{ "businessDate": "2027-03-01" }""");
         await Once(listener, BusinessDate, body => Text(body, "businessDate") == "2027-03-02");
 
-        Assert.That(await Ask(listener, Accounts, Account("account-4", "C100002", "USD")), Is.EqualTo(Opened("99-0001-0500031-000")), api.Output);
+        Assert.That(await Ask(listener, Accounts, Account("account-4", "C100002", "CUSD")), Is.EqualTo(Opened("99-0001-0500031-000")), api.Output);
         Assert.That(Text(await Read(listener, $"{Accounts}/99-0001-0500031-000"), "openedDate"), Is.EqualTo("2027-03-02"), worker.Output);
-        Assert.That(await Ask(listener, Accounts, Account("account-1", "C100001", "NZD")), Is.EqualTo("""{"outcome":"alreadyOpened","accountNumber":"99-0001-0500007-000"}"""));
+        Assert.That(await Ask(listener, Accounts, Account("account-1", "C100001", "CNZD")), Is.EqualTo("""{"outcome":"alreadyOpened","accountNumber":"99-0001-0500007-000"}"""));
     }
 
     [Test]
@@ -78,7 +78,7 @@ public sealed class AccountsTests
         }
 
         Assert.That(after, Is.EqualTo(before));
-        Assert.That(await Ask(again, Accounts, Account("account-4", "C100001", "NZD")), Is.EqualTo(Opened("99-0001-0500031-000")), apiAgain.Output);
+        Assert.That(await Ask(again, Accounts, Account("account-4", "C100001", "CNZD")), Is.EqualTo(Opened("99-0001-0500031-000")), apiAgain.Output);
     }
 
     [Test]
