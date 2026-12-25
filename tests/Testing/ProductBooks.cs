@@ -1,0 +1,126 @@
+using System.Data;
+using System.Text.RegularExpressions;
+using Microsoft.Data.SqlClient;
+using MyBank.Primitives;
+
+namespace MyBank.Testing;
+
+/// <summary>
+/// The check of the products (PE1 R24), written once. A test that opens a product, changes rates or opens an account runs it on its database
+/// after its own assertions, beside the check of the history (<see cref="BusinessDateHistory"/>), that of the ledger (<see cref="LedgerBooks"/>)
+/// and that of the subledger (<see cref="SubledgerBooks"/>).
+/// </summary>
+public static partial class ProductBooks
+{
+    private const int MostTiers = 10;
+
+    /// <summary>
+    /// What is wrong with the products and their rates that the database does not refuse, each as one line that names the product, or nothing. A
+    /// product was opened no earlier than its GL account and no later than the business date. One that pays interest names a word of the form
+    /// as its day count, and has a first rate set, set on the date of its opening. The numbers of its rate sets run from 1 with no gap, in the
+    /// order in which they were set, and none was set after the business date. A rate set has 1 to 10 tiers, at places from 1 with no gap,
+    /// each beginning above the one before it, at an amount that its currency can hold.
+    /// </summary>
+    /// <remarks>It reads the tables itself, in one SNAPSHOT transaction, and not through the code that it checks.</remarks>
+    public static Task<IReadOnlyList<string>> Problems(TestDatabase database) => throw new NotImplementedException();
+
+    private static IEnumerable<string> OfAProduct(Product product, DateOnly businessDate)
+    {
+        if (product.OpenedOn < product.GlAccountOpenedOn)
+        {
+            yield return Invariant($"it was opened on {product.OpenedOn:yyyy-MM-dd}, and its GL account {product.GlAccountNumber} on {product.GlAccountOpenedOn:yyyy-MM-dd}.");
+        }
+
+        if (product.OpenedOn > businessDate)
+        {
+            yield return Invariant($"it was opened on {product.OpenedOn:yyyy-MM-dd}, and the business date is {businessDate:yyyy-MM-dd}.");
+        }
+
+        if (product.DayCount is { } word && !WordOfADayCount().IsMatch(word))
+        {
+            yield return $"its day count is {word}, which is no word of one.";
+        }
+    }
+
+    private static IEnumerable<string> OfItsRateSets(Product product, IReadOnlyList<RateSet> rateSets, DateOnly businessDate)
+    {
+        if (product.PaysInterest && rateSets.FirstOrDefault() is not { Number: 1 })
+        {
+            yield return "it pays interest, and has no rate set 1.";
+        }
+
+        if (rateSets.FirstOrDefault() is { Number: 1 } first && first.SetOn != product.OpenedOn)
+        {
+            yield return Invariant($"its rate set 1 was set on {first.SetOn:yyyy-MM-dd}, and it was opened on {product.OpenedOn:yyyy-MM-dd}.");
+        }
+
+        if (!rateSets.Select(rateSet => rateSet.Number).SequenceEqual(Enumerable.Range(1, rateSets.Count)))
+        {
+            yield return $"the numbers of its rate sets are {string.Join(", ", rateSets.Select(rateSet => rateSet.Number))}.";
+        }
+
+        foreach (var (before, after) in rateSets.Zip(rateSets.Skip(1)).Where(pair => pair.Second.SetOn < pair.First.SetOn))
+        {
+            yield return Invariant($"its rate set {after.Number} was set on {after.SetOn:yyyy-MM-dd}, and the rate set {before.Number} on {before.SetOn:yyyy-MM-dd}.");
+        }
+
+        foreach (var rateSet in rateSets.Where(rateSet => rateSet.SetOn > businessDate))
+        {
+            yield return Invariant($"its rate set {rateSet.Number} was set on {rateSet.SetOn:yyyy-MM-dd}, and the business date is {businessDate:yyyy-MM-dd}.");
+        }
+    }
+
+    private static IEnumerable<string> OfItsTiers(int rateSet, IReadOnlyList<Tier> tiers)
+    {
+        if (tiers.Count is 0 or > MostTiers)
+        {
+            yield return $"its rate set {rateSet} has {tiers.Count} tiers.";
+        }
+
+        if (!tiers.Select(tier => tier.Place).SequenceEqual(Enumerable.Range(1, tiers.Count)))
+        {
+            yield return $"the places of the tiers of its rate set {rateSet} are {string.Join(", ", tiers.Select(tier => tier.Place))}.";
+        }
+
+        foreach (var (before, after) in tiers.Zip(tiers.Skip(1)).Where(pair => pair.Second.From <= pair.First.From))
+        {
+            yield return Invariant($"the tier {after.Place} of its rate set {rateSet} begins at {after.From:0.####}, and the tier {before.Place} at {before.From:0.####}.");
+        }
+
+        foreach (var tier in tiers.Where(tier => !Money.TryOf(tier.From, Currency.FromCode(tier.Currency), out _)))
+        {
+            yield return Invariant($"the tier {tier.Place} of its rate set {rateSet} begins at {tier.From:0.####}, which is no amount in {tier.Currency}.");
+        }
+    }
+
+    private static async Task<List<T>> Rows<T>(string query, Func<SqlDataReader, T> read, SqlConnection connection, SqlTransaction transaction)
+    {
+        await using var command = new SqlCommand(query, connection, transaction);
+        await using var reader = await command.ExecuteReaderAsync();
+        var rows = new List<T>();
+        while (await reader.ReadAsync())
+        {
+            rows.Add(read(reader));
+        }
+
+        return rows;
+    }
+
+    private static DateOnly Date(SqlDataReader row, int column) => row.GetFieldValue<DateOnly>(column);
+
+    private static string Invariant(FormattableString text) => FormattableString.Invariant(text);
+
+    [GeneratedRegex("^[a-z0-9]{1,20}\\z", RegexOptions.CultureInvariant)]
+    private static partial Regex WordOfADayCount();
+
+    private sealed record Product(string Code, bool PaysInterest, string? DayCount, DateOnly OpenedOn, string GlAccountNumber, DateOnly GlAccountOpenedOn);
+
+    private sealed record RateSet(string ProductCode, int Number, DateOnly SetOn);
+
+    /// <param name="ProductCode">The product of its rate set.</param>
+    /// <param name="RateSetNumber">The number of its rate set.</param>
+    /// <param name="Place">Its place in it.</param>
+    /// <param name="Currency">The code of the currency of its amount.</param>
+    /// <param name="From">The balance from which it begins.</param>
+    private sealed record Tier(string ProductCode, int RateSetNumber, int Place, string Currency, decimal From);
+}

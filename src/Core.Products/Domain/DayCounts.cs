@@ -12,6 +12,9 @@ public sealed class DayCounts
         _known = known.ToDictionary(dayCount => dayCount.Word);
     }
 
+    /// <summary>Those of the new core, as the hosts compose them: actual/365 and no other.</summary>
+    public static DayCounts OfTheNewCore => throw new NotImplementedException();
+
     /// <summary>The day count of the word, or null when the core knows none.</summary>
     public IDayCount? Find(DayCountWord word)
     {
