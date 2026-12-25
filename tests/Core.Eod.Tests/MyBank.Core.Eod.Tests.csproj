@@ -21,4 +21,9 @@
     <Using Include="NUnit.Framework" />
   </ItemGroup>
 
+  <!-- Statements that a test sends itself, as the tests of the ledger do. -->
+  <ItemGroup>
+    <Compile Include="../Core.Ledger.Tests/Support/Statements.cs" Link="Support/Core.Ledger/Statements.cs" />
+  </ItemGroup>
+
 </Project>
