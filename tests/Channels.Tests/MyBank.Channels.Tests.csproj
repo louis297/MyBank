@@ -28,6 +28,11 @@
     <Compile Include="../Payments.Tests/Support/AnsweredMeter.cs" Link="Support/Payments/AnsweredMeter.cs" />
   </ItemGroup>
 
+  <!-- A table that a test holds where the work reads it, shared with Core.Accounts.Tests. -->
+  <ItemGroup>
+    <Compile Include="../Core.Accounts.Tests/Support/HeldTable.cs" Link="Support/Accounts/HeldTable.cs" />
+  </ItemGroup>
+
   <!-- The OTLP endpoint the tests listen on, shared with ServiceDefaults.Tests. -->
   <ItemGroup>
     <Compile Include="../ServiceDefaults.Tests/Support/OtlpReceiver.cs" Link="Support/OtlpReceiver.cs" />
