@@ -3,7 +3,7 @@ title: Map of roadmaps
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - docs/README.md
   - docs/overview.md
@@ -14,6 +14,7 @@ related:
   - docs/roadmaps/lg-legacy-bank.md
   - docs/roadmaps/ch-channel-layer.md
   - docs/roadmaps/cl-core-ledger.md
+  - docs/roadmaps/pe-products-and-eod.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
 ---
 
@@ -118,6 +119,8 @@ Written: [cl-core-ledger.md](cl-core-ledger.md). Open since 2026-12-24. It was w
 
 ### PE: Products and EOD
 
+Written: [pe-products-and-eod.md](pe-products-and-eod.md). Not open yet: it was written on 2026-12-25, when every item of CL had landed and CL's closing demo had not been shown, and it opens when CL has closed. The list below is from before it was written; where the two differ, the roadmap file holds. It has two items more: PE6, interest after a back-dated posting, cut from PE2; and PE7, the DCS single customer view, cut from PE5 and optional. Whether PE1 builds a calendar of working days is a question there (section 7, row 10). Its order is PE1, PE3, PE2, PE6, PE4, PE5, PE7.
+
 - PE1 Product parameters: rates, tiers, day count, calendar.
 - PE2 Accrual and interest payment.
 - PE3 The EOD batch: steps, rerun, catch-up.
@@ -187,7 +190,7 @@ Two rehearsals are a consumer's to run, against a bank on a local machine: the b
 | 2 | **Reference consumer.** CO and CX need something that stays connected while the backend changes. Proposal: a small client in this repository's tests that follows the consumer rules (pull by cursor, keep every entry, never parse the cursor, resend an instruction with the same id) and checks the invariants a consumer relies on: no entry id repeats or changes, the cursor continues, each statement balance equals the previous one plus the entries between. | Decided 2026-12-22: built by CH3, as code of `Contract.Tests` ([CH3](../features/ch3-the-statement-feed.md) R34 and R35). CH4 adds the sending of instructions. |
 | 3 | Whether CL and PE go before LG. | Decided 2026-12-18: no. LG comes first, then CH. Fineract is the channel layer's first backend as well as the source of the migration, and what is believed about it (ADR 0003, ADR 0004, ADR 0005) is checked before the channel layer is built on it. |
 | 4 | Where the results of LG6 are kept. In the LG6 spec, one rule for each observation, with the check that proves it. A CH or MG spec that relies on one cites the rule and does not repeat it. | Decided 2026-12-19, in the LG roadmap: [lg-legacy-bank.md](lg-legacy-bank.md), section 7, row 2. |
-| 5 | Trust-style accounts and RWT: a consumer may not understand a separate tax entry on its own account. Until decided, such a product pays interest net of tax in one entry, or pays none. See the consumer document, section 8. | Open. Decide in PE. |
+| 5 | Trust-style accounts and RWT: a consumer may not understand a separate tax entry on its own account. Until decided, such a product pays interest net of tax in one entry, or pays none. See the consumer document, section 8. | Open. Decide in PE: [pe-products-and-eod.md](pe-products-and-eod.md), section 7, row 27. |
 
 ## 8. Later candidates
 
