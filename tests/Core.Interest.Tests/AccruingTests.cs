@@ -342,18 +342,6 @@ public sealed class AccruingTests : InterestFixture
         Assert.That(Meter.Of(InterestMeter.Accruals).Select(its => its.Value), Is.EqualTo(new[] { 2, 2, 1 }));
     }
 
-    /// <summary>Opens five accounts that each hold 1,000.00, which earns 0.10 a day.</summary>
-    private async Task<IReadOnlyList<AccountNumber>> FiveAccounts()
-    {
-        var accounts = new List<AccountNumber>();
-        for (var at = 0; at < 5; at++)
-        {
-            accounts.Add(await AccountThatHolds(1000m));
-        }
-
-        return accounts;
-    }
-
     /// <summary>Runs it with pages of two, and signals the stop before the page with this number.</summary>
     private async Task<AccrueOutcome> StoppedBefore(int page)
     {
@@ -386,16 +374,6 @@ public sealed class AccruingTests : InterestFixture
         var reversing = new PostingReversing(Transactions(), Taking, Engine, Postings, NullLogger<PostingReversing>.Instance);
         Assert.That(await reversing.Reverse(LedgerFixtures.PostingReference(), credit.PostingId, null, Local, CancellationToken.None), Is.InstanceOf<AccountPostingOutcome.Posted>());
     }
-
-    private async Task ChangeState(AccountNumber account, AccountState state) => Assert.That(
-        await new AccountStateChanging(Transactions(), Taking, Clock, NullLogger<AccountStateChanging>.Instance).Change(
-            AccountsFixtures.RequestId(), account, state, StatedReason.Of("Test change"), Local, CancellationToken.None),
-        Is.InstanceOf<ChangeAccountStateOutcome.Changed>());
-
-    private async Task Freeze(AccountNumber account) => Assert.That(
-        await new AccountFreezePlacing(Transactions(), Taking, Clock, NullLogger<AccountFreezePlacing>.Instance).Place(
-            AccountsFixtures.RequestId(), account, FreezeBlocks.AllActivity, StatedReason.Of("Test freeze"), Local, CancellationToken.None),
-        Is.InstanceOf<PlaceAccountFreezeOutcome.Placed>());
 
     private async Task Hold(AccountNumber account, decimal amount) => Assert.That(
         await new HoldPlacing(Transactions(), Taking, Clock, NullLogger<HoldPlacing>.Instance).Place(

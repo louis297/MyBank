@@ -5,4 +5,13 @@ public static class InterestMeter
 {
     /// <summary>The counter of the accruals. It goes up by the number that a page wrote.</summary>
     public const string Accruals = "mybank.core.interest.accruals";
+
+    /// <summary>The counter of the interest payments. It goes up by 1 with each, with the attribute <see cref="Occasion"/>.</summary>
+    public const string Payments = "mybank.core.interest.payments";
+
+    /// <summary>What an interest payment was made for: <see cref="Cycle"/> or <see cref="OffCycle"/>.</summary>
+    public const string Occasion = "occasion";
+
+    public const string Cycle = "cycle";
+    public const string OffCycle = "offCycle";
 }
