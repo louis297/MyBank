@@ -12,8 +12,8 @@ using MyBank.Primitives;
 namespace MyBank.Core.Eod;
 
 /// <summary>
-/// One tick of EOD (CL1 R20). It closes the business date when that is closing already, when it is due, or, in fast-forward, when an
-/// operator asked; then it looks again, until there is nothing to close. So after an outage one tick closes each date that was
+/// One tick of EOD (CL1 R20, PE3 R17). It closes the business date when that is closing already, when it is due, or, in fast-forward, when an
+/// operator asked for its close or for that of a later date; then it looks again, until there is nothing to close. So after an outage one tick closes each date that was
 /// missed, in order, each by a run of its own (PE3 R13): catch-up is this loop. It also brings the close requests to their outcome (R21).
 /// </summary>
 public sealed class EodTick
@@ -103,7 +103,7 @@ public sealed class EodTick
 
     /// <summary>
     /// Whether the business date is to close now. On the real calendar EOD asks nobody, and a request for a date that is not due is
-    /// refused. In fast-forward it closes a date for a request alone.
+    /// refused. In fast-forward it closes a date for a request alone, which names that date or a later one (PE3 R8).
     /// </summary>
     private async Task<bool> IsToClose(CurrentBusinessDate current, CancellationToken cancellationToken)
     {
@@ -123,7 +123,7 @@ public sealed class EodTick
             return position.IsDue;
         }
 
-        return await _reading.Read(current.Date, cancellationToken) is { CloseRequest.State: CloseRequestState.Requested };
+        return await _requests.LatestAskedFor(current.Date, cancellationToken) is not null;
     }
 
     /// <summary>Makes the run of the business date, and says whether it closed the date.</summary>
