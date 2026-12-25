@@ -1,10 +1,15 @@
 using System.Diagnostics.Metrics;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Accounts.Reads;
+using MyBank.Core.Interest.Domain;
+using MyBank.Core.Interest.Store;
+using MyBank.Core.Ledger;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Products.Domain;
 using MyBank.Core.Products.Reads;
 using MyBank.Platform;
 
@@ -41,20 +46,128 @@ public abstract record PayOffCycleOutcome
 /// not the first of a month, before the account is closed. It is given no amount and no date, and has no request id: it names a state, "what this account has
 /// accrued is paid", so it is harmless to repeat.
 /// </summary>
-public sealed class PayingOffCycle(
-    ModuleTransactions transactions,
-    BusinessDateTaking taking,
-    AccountReading accounts,
-    ProductReading products,
-    BankPostings postings,
-    TimeProvider time,
-    IMeterFactory meters,
-    ILogger<PayingOffCycle> logger)
+public sealed class PayingOffCycle
 {
+    private readonly ModuleTransactions _transactions;
+    private readonly BusinessDateTaking _taking;
+    private readonly AccountReading _accounts;
+    private readonly ProductReading _products;
+    private readonly BankPostings _postings;
+    private readonly TimeProvider _time;
+    private readonly Counter<long> _payments;
+    private readonly ILogger<PayingOffCycle> _logger;
+
+    public PayingOffCycle(
+        ModuleTransactions transactions,
+        BusinessDateTaking taking,
+        AccountReading accounts,
+        ProductReading products,
+        BankPostings postings,
+        TimeProvider time,
+        IMeterFactory meters,
+        ILogger<PayingOffCycle> logger)
+    {
+        ArgumentNullException.ThrowIfNull(meters);
+        (_transactions, _taking, _accounts, _products, _postings, _time, _logger) = (transactions, taking, accounts, products, postings, time, logger);
+        _payments = meters.Create(LedgerMeter.Name).CreateCounter<long>(InterestMeter.Payments, description: "Interest payments that were made.");
+    }
+
     /// <summary>Pays an account what it has accrued.</summary>
     /// <param name="account">An account number that the account number rule has read.</param>
     /// <param name="askedBy">Who asks.</param>
     /// <param name="cancellationToken">Ends the use case.</param>
-    public Task<PayOffCycleOutcome> Pay(AccountNumber account, AskedBy askedBy, CancellationToken cancellationToken) =>
-        throw new NotImplementedException($"{transactions} {taking} {accounts} {products} {postings} {time} {meters} {logger}");
+    public async Task<PayOffCycleOutcome> Pay(AccountNumber account, AskedBy askedBy, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(askedBy);
+
+        // Another request that paid at the same moment has committed: run once more, the use case finds its interest payment.
+        var outcome = await RunOnce(account, askedBy, cancellationToken)
+            ?? await RunOnce(account, askedBy, cancellationToken)
+            ?? throw new InvalidOperationException($"The interest of the account {account} is posted on the business date, and no interest payment of it is there.");
+        if (outcome is PayOffCycleOutcome.Paid { Payment: var payment })
+        {
+            _payments.Add(1, new KeyValuePair<string, object?>(InterestMeter.Occasion, InterestMeter.OffCycle));
+            _logger.LogInformation(
+                "Paid the interest of the account {AccountNumber}, off the cycle, by the interest payment {InterestPaymentId}, which {AskedBy} asked for.",
+                account.Value, payment.Id, askedBy.Name);
+        }
+
+        return outcome;
+    }
+
+    /// <summary>One run of the use case. It gives null when the posting of the interest payment is there, and the interest payment was not.</summary>
+    private async Task<PayOffCycleOutcome?> RunOnce(AccountNumber account, AskedBy askedBy, CancellationToken cancellationToken) =>
+        await _transactions.RecordOnce((transaction, token) => Record(transaction, account, askedBy, token), cancellationToken) is UseCaseOutcome<PayOffCycleOutcome?>.Done { Value: var outcome }
+            ? outcome
+            : new PayOffCycleOutcome.TryAgainLater();
+
+    private async Task<PayOffCycleOutcome?> Record(ModuleTransaction transaction, AccountNumber number, AskedBy askedBy, CancellationToken cancellationToken)
+    {
+        var took = await _taking.Take(transaction, cancellationToken);
+        if (await _accounts.Read(transaction, number, cancellationToken) is not { } account)
+        {
+            return new PayOffCycleOutcome.UnknownAccount();
+        }
+
+        await using var context = transaction.InterestContext();
+        if (await PaidOn(context, account.Id, took, cancellationToken) is { } paid)
+        {
+            return new PayOffCycleOutcome.AlreadyPaid(InterestPayment.Of(paid));
+        }
+
+        if (took is not TakeBusinessDateOutcome.Taken { Date: var businessDate })
+        {
+            return new PayOffCycleOutcome.TryAgainLater();
+        }
+
+        if (account.Balance.State == AccountState.Closed)
+        {
+            return new PayOffCycleOutcome.AccountClosed();
+        }
+
+        var row = await context.AccruedInterest.SingleOrDefaultAsync(its => its.AccountId == account.Id.Value, cancellationToken);
+        if (row is null || AccruedMoney.ToPay(row.Amount) is not { } money)
+        {
+            return new PayOffCycleOutcome.NothingToPay();
+        }
+
+        var asked = PaymentWriting.PostingOf(businessDate, account.Id, money, await InterestGlAccountsOf(account, cancellationToken));
+        switch (await _postings.Post(transaction, [asked], closing: null, askedBy, cancellationToken))
+        {
+            case BankPostingsOutcome.Answered { Answers: [BankPostingAnswer.Posted posted] }:
+                var payment = context.Pay(row, money, posted, offCycle: true, askedBy, _time.GetUtcNow());
+                await context.SaveChangesAsync(cancellationToken);
+                return new PayOffCycleOutcome.Paid(InterestPayment.Of(payment));
+            case BankPostingsOutcome.Answered { Answers: [BankPostingAnswer.AlreadyPosted] }:
+                return null;
+            case BankPostingsOutcome.Answered { Answers: [BankPostingAnswer.Refused { Reason: BankPostingRefusal.AccountClosed }] }:
+                return new PayOffCycleOutcome.AccountClosed();
+            case BankPostingsOutcome.NotTakingBusiness:
+                // The business date came to its end by the clock since it was taken.
+                return new PayOffCycleOutcome.TryAgainLater();
+            case var other:
+                throw new InvalidOperationException($"The interest of the account {number} could not be booked: {other}.");
+        }
+    }
+
+    /// <summary>The interest payment of the account that is booked on the business date, whatever the state of that date, or null.</summary>
+    private static async Task<InterestPaymentRecord?> PaidOn(InterestDbContext context, AccountId account, TakeBusinessDateOutcome took, CancellationToken cancellationToken)
+    {
+        var date = took switch
+        {
+            TakeBusinessDateOutcome.Taken taken => taken.Date,
+            TakeBusinessDateOutcome.NotTakingBusiness not => not.Date,
+            _ => null,
+        };
+        return date is { } its
+            ? await context.InterestPayments.AsNoTracking().SingleOrDefaultAsync(row => row.AccountId == account.Value && row.BusinessDate == its, cancellationToken)
+            : null;
+    }
+
+    /// <summary>The GL accounts of interest of the product of an account that has accrued interest. They never change.</summary>
+    private async Task<InterestGlAccounts> InterestGlAccountsOf(Account account, CancellationToken cancellationToken) =>
+        account.Product is { } code && await _products.Read(code, cancellationToken) is { Product.InterestGlAccounts: { } its }
+            ? its
+            : throw new InvalidOperationException($"The account {account.Number} has accrued interest, and no product that names the GL accounts of its interest.");
 }

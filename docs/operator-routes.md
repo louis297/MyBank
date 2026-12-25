@@ -82,6 +82,7 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `POST` | `/operator/core/account-freezes` | Freezes an account, for debits or for all activity. An account has one account freeze at most. No freeze stands in the way of a reversal. A repeat with the same request id is harmless: it answers `alreadyPlaced`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R14 |
 | `POST` | `/operator/core/lifted-account-freezes` | Lifts an account freeze. A repeat is harmless: it answers `alreadyLifted`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R15 |
 | `POST` | `/operator/core/account-state-changes` | Makes an account dormant, makes it open again, or closes it. A closed account is never opened again. One that holds money, has a hold in place or is frozen is not closed. A repeat with the same request id is harmless: it answers `alreadyChanged`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R17 |
+| `POST` | `/operator/core/interest-payments` | Pays an account the interest that it has accrued, on a day on which none is due: what an operator does before an account is closed. It is given no amount and no date. An account that is closed is `refused`. A repeat on the same business date is harmless: it answers `alreadyPaid`, with the same interest payment. | [PE2](features/pe2-accrual-and-interest-payment.md) R25 |
 | `GET` | `/operator/core/subledger-comparison` | Compares the subledger with the GL: for each GL account that has a subledger, the sum of the kept balances of its accounts against its balance from the posting lines. It gives the accounts whose balance row is not what their records say, 100 at most, with the number of all. | [CL6](features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R7 and R8 |
 | `POST` | `/operator/core/proof-runs` | Proves the books: it makes the trial balance and the comparison at one moment, and records whether they agree. `core:books` in `/health` says what the last proof run found. Books that differ are a result, and stop nothing. A repeat with the same request id is harmless: it answers `alreadyRecorded`, and proves nothing again. A request id that begins with `EOD-` is refused: EOD proves the books under those, at the end of the close of each business date. | [CL6](features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R10, [PE3](features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R20 |
 | `GET` | `/operator/core/proof-runs/{afterProofRunId}` | Reads the proof runs with a higher proof run id than the one of the path, 100 at most, and says whether there are more. `0` reads from the first. | [PE3](features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R21 |
@@ -684,6 +685,21 @@ curl -sS -X POST http://127.0.0.1:14412/operator/core/account-state-changes \
 ```
 
 It is answered `changed`, with the `fromAccountState` and the `accountState`. **Closed is for good.** An account is closed when its balance is zero, nothing is on hold and it is not frozen, and is answered `refused` until then, with `balanceNotZero`, `holdsInPlace` or `accountFrozen`. A closed account is still read, with its lines.
+
+### The interest of the new core's accounts
+
+EOD accrues the interest of each business date, and pays it on the first day of a month. No request makes an accrual, and none gives an amount.
+
+#### Pay the interest of an account off the cycle
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/core/interest-payments \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"accountNumber": "99-0001-0500007-000"}'
+```
+
+It is answered `paid`, with the interest payment: the accrued interest up to the close of the day before, with eight decimal places, and the `amount`, which is that figure rounded. The same request again on that business date is answered `alreadyPaid`, with the same interest payment. An account whose accrued interest rounds to zero is answered `nothingToPay`. An account that is frozen or dormant is paid like any other.
 
 ### The two proofs of the new core's books
 

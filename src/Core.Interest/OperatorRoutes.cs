@@ -1,3 +1,4 @@
+using MyBank.Core.Interest.Payments;
 using MyBank.Platform.Operator;
 
 namespace MyBank.Core.Interest;
@@ -8,5 +9,5 @@ namespace MyBank.Core.Interest;
 /// </summary>
 public static class OperatorRoutes
 {
-    public static IReadOnlyList<OperatorRoute> Table { get; } = [];
+    public static IReadOnlyList<OperatorRoute> Table { get; } = [.. PaymentRoutes.Table];
 }

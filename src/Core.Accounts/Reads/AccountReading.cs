@@ -52,7 +52,12 @@ public sealed class AccountReading(ModuleContexts<AccountsDbContext> contexts)
     /// <param name="transaction">The transaction, whose own writes it sees.</param>
     /// <param name="number">An account number that the account number rule has read.</param>
     /// <param name="cancellationToken">Ends the read.</param>
-    public Task<Account?> Read(ModuleTransaction transaction, AccountNumber number, CancellationToken cancellationToken) => Read(number, cancellationToken);
+    public async Task<Account?> Read(ModuleTransaction transaction, AccountNumber number, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        await using var context = transaction.AccountsContext();
+        return await Read(context, number, cancellationToken);
+    }
 
     private static async Task<Account?> Read(AccountsDbContext context, AccountNumber number, CancellationToken cancellationToken)
     {
