@@ -485,7 +485,7 @@ In `Core.Eod.Tests`, as `mybank_core`, on a fresh database whose history the tes
 - After a start alone on a core in fast-forward: taking the closing date 2027-03-01 answers taken, with 2027-03-01 and the first business date.
 - On the same core before the start it answers not closing, `open`. For 2027-03-02 it answers `notReached`. After a finish it answers `closed` for 2027-03-01, and `open` for 2027-03-02. On a database with no first business date it answers `noBusinessDate`.
 - While the date is closing, taking the business date (CL1 R13) still answers not taking business, `closing`.
-- **On the real calendar it reads no clock.** A date that is closing is taken with the test's clock a week on, and with it a week back.
+- **On the real calendar it reads no clock.** A date that is closing is taken with the test's clock a week on, and the operation is given no clock that it could read.
 - **The finish waits for it.** A module transaction that has taken the closing date is held open by the test. A finish is begun, and `sys.dm_tran_locks` shows its request for the business date lock as waiting. The test lets the transaction end, and the finish answers closed.
 - **Two at once.** Two transactions that have each taken the closing date are held open at once. Neither waited.
 - A transaction of the test holds the business date lock in exclusive mode: a use case that takes the closing date, with a lock time-out of 200 milliseconds, gives "try again later" after three runs.

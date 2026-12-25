@@ -24,5 +24,11 @@ public static class ClosingDate
     /// <param name="date">The date that a run believes that it is closing.</param>
     /// <param name="businessDate">The business date, or null when the core has none.</param>
     /// <param name="state">The state of the business date.</param>
-    public static NotClosingReason? ReasonNotTo(BusinessDate date, BusinessDate? businessDate, BusinessDateState? state) => throw new NotImplementedException();
+    public static NotClosingReason? ReasonNotTo(BusinessDate date, BusinessDate? businessDate, BusinessDateState? state) => businessDate switch
+    {
+        null => NotClosingReason.NoBusinessDate,
+        { } current when date < current => NotClosingReason.Closed,
+        { } current when date > current => NotClosingReason.NotReached,
+        _ => state == BusinessDateState.Closing ? null : NotClosingReason.Open,
+    };
 }

@@ -1,4 +1,5 @@
 using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Store;
 using MyBank.Platform;
 using MyBank.Primitives;
 
@@ -36,5 +37,14 @@ public static class ClosingDateTaking
     /// Takes the business date lock in shared mode in the caller's transaction, as its first lock, and reads the business date in it. So the
     /// finish of the close waits until the transaction has ended. When the lock is not granted, the use case is run again (CL1 R4).
     /// </summary>
-    public static Task<TakeClosingDateOutcome> Take(ModuleTransaction transaction, BusinessDate date, CancellationToken cancellationToken) => throw new NotImplementedException();
+    public static async Task<TakeClosingDateOutcome> Take(ModuleTransaction transaction, BusinessDate date, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        await BusinessDateLock.Take(transaction, TransactionLockMode.Shared, cancellationToken);
+        await using var context = transaction.LedgerContext();
+        var current = await CurrentRows.Read(context, cancellationToken);
+        return ClosingDate.ReasonNotTo(date, current?.Date, current?.State) is { } reason
+            ? new TakeClosingDateOutcome.NotClosing(reason)
+            : new TakeClosingDateOutcome.Taken(current!.Date, current.First.BusinessDate);
+    }
 }
