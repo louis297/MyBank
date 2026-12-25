@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MyBank.Core.Interest.Accruals;
+using MyBank.Core.Interest.Comparisons;
 using MyBank.Core.Interest.Payments;
 using MyBank.Core.Interest.Reads;
 using MyBank.Core.Interest.States;
@@ -29,9 +30,10 @@ public static class InterestComposition
         .AddSingleton<PayingOffCycle>()
         .AddSingleton<StateChanging>();
 
-    /// <summary>Adds the reads of interest (PE2 R27 to R29), beside <see cref="AddInterest"/>.</summary>
+    /// <summary>Adds the reads of interest (PE2 R27 to R30), beside <see cref="AddInterest"/>.</summary>
     public static IServiceCollection AddInterestReads(this IServiceCollection services) => services
         .AddSingleton<InterestReading>()
         .AddSingleton<AccrualsReading>()
-        .AddSingleton<InterestPaymentsReading>();
+        .AddSingleton<InterestPaymentsReading>()
+        .AddSingleton<InterestComparing>();
 }

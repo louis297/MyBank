@@ -54,6 +54,9 @@ public sealed class ProductReading(ModuleContexts<ProductsDbContext> contexts)
         return rows.ConvertAll(Of);
     }
 
+    /// <summary>The same in a picture of the caller, as part of it (PE2 R30).</summary>
+    public Task<IReadOnlyList<Product>> Read(ModuleTransaction picture, CancellationToken cancellationToken) => Read(cancellationToken);
+
     /// <summary>One product with its rate sets, or null when no product has the code.</summary>
     public async Task<ProductWithRates?> Read(ProductCode code, CancellationToken cancellationToken)
     {

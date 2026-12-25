@@ -13,6 +13,7 @@ public sealed class OperatorRouteTests : InterestFixture
 {
     private const string Accounts = "/operator/core/accounts";
     private const string Payments = "/operator/core/interest-payments";
+    private const string Comparison = "/operator/core/interest-comparison";
     private const string StateChanges = "/operator/core/account-state-changes";
 
     private static readonly AccountNumber Nobodys = AccountNumber.Of("99-0001-0989981-001");
@@ -108,6 +109,28 @@ public sealed class OperatorRouteTests : InterestFixture
         }
 
         async Task Reads(string path, string answer) => Assert.That(await Program.Get($"{Accounts}/{path}"), Is.EqualTo((HttpStatusCode.OK, answer)), path);
+    }
+
+    [Test]
+    public async Task The_comparison_of_interest_is_read()
+    {
+        await Start();
+        var account = await AccountThatHolds(1000m);
+        await CloseUpTo(Day(2));
+        await StartTheProgram();
+
+        await Compares("agree", "0.10", "0.00", "true", 0, string.Empty);
+
+        WroteWrongRows = true;
+        await PostToTheGl(Pair.Payable, Cash, 0.30m);
+        await AsTheOwner("UPDATE core.AccruedInterest SET Amount = 0.101");
+        await Compares("differ", "-0.20", "-0.30", "false", 1, $"\"{account}\"");
+
+        async Task Compares(string interest, string balance, string difference, string agrees, int differing, string numbers) => Assert.That(
+            await Program.Get(Comparison),
+            Is.EqualTo((
+                HttpStatusCode.OK,
+                $$$"""{"interest":"{{{interest}}}","glAccounts":[{"glAccountNumber":"{{{Pair.Payable}}}","glBalance":{"amount":"{{{balance}}}","currency":"NZD"},"accruedInterest":{"amount":"0.10","currency":"NZD"},"difference":{"amount":"{{{difference}}}","currency":"NZD"},"agrees":{{{agrees}}}}],"differingAccounts":{{{differing}}},"differingAccountNumbers":[{{{numbers}}}]}""")));
     }
 
     [TestCase("99-0001-0500008-000/interest", "accountNumber")]
@@ -220,6 +243,7 @@ public sealed class OperatorRouteTests : InterestFixture
             $"GET {Accounts}/{{accountNumber}}/accruals/{{fromBusinessDate}}",
             $"GET {Accounts}/{{accountNumber}}/interest-payments/{{afterInterestPaymentId}}",
             $"POST {Payments}",
+            $"GET {Comparison}",
             $"POST {StateChanges}",
         }));
 

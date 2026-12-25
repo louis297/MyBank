@@ -124,4 +124,25 @@ public sealed class ProductReadingTests : ProductsFixture
         Assert.That(await Products.Read(CancellationToken.None), Is.EqualTo(all));
         Assert.That(all, Has.Count.EqualTo(1));
     }
+
+    [Test]
+    public async Task In_a_picture_of_its_caller_the_list_is_of_the_moment_of_the_first_read()
+    {
+        await InFastForward();
+        var deposits = await Deposits();
+        await Product(Savings(deposits));
+
+        var (before, after) = await Transactions().Picture(
+            async (picture, token) =>
+            {
+                var first = await Products.Read(picture, token);
+                await Product(Savings(deposits));
+                return (first, await Products.Read(picture, token));
+            },
+            CancellationToken.None);
+
+        Assert.That(before, Has.Count.EqualTo(1));
+        Assert.That(after, Is.EqualTo(before));
+        Assert.That(await Products.Read(CancellationToken.None), Has.Count.EqualTo(2));
+    }
 }

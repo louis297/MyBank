@@ -65,6 +65,21 @@ public sealed class InterestRulesTests
     public void An_account_may_be_closed_when_its_accrued_interest_rounds_to_zero(string? accrued, bool may) =>
         Assert.That(AccruedMoney.AllowsClosing(accrued is null ? null : Unrounded(accrued)), Is.EqualTo(may));
 
+    /// <summary>Each account is rounded by itself: the sum of the three before rounding is 0.01.</summary>
+    [Test]
+    public void An_interest_payable_is_compared_with_the_rounded_accrued_interest_of_each_of_its_accounts()
+    {
+        UnroundedAmount[] accrued = [Unrounded("0.00500000"), Unrounded("0.00500000"), Unrounded("0.00400000")];
+
+        var agrees = GlAccountInterest.Of(Pair.Payable, Read("0.02"), accrued);
+        var differs = GlAccountInterest.Of(Pair.Payable, Read("0.01"), accrued);
+        var none = GlAccountInterest.Of(Pair.Payable, Read("0.00"), []);
+
+        Assert.That((agrees.AccruedInterest, agrees.Difference, agrees.Agrees), Is.EqualTo((Read("0.02"), Read("0.00"), true)));
+        Assert.That((differs.AccruedInterest, differs.Difference, differs.Agrees), Is.EqualTo((Read("0.02"), Read("-0.01"), false)));
+        Assert.That((none.AccruedInterest, none.Agrees), Is.EqualTo((Read("0.00"), true)));
+    }
+
     [Test]
     public void The_accruals_of_one_pair_are_booked_as_one_debit_and_one_credit()
     {

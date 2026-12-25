@@ -41,6 +41,10 @@ public sealed class GlAccountBalances(ModuleContexts<LedgerDbContext> contexts, 
     public Task<GlAccountBalanceAnswer> AsTheBooksStand(GlAccountNumber number, CancellationToken cancellationToken) =>
         Read(number, closed: null, cancellationToken);
 
+    /// <summary>The same in a picture of the caller, as part of it (PE2 R30).</summary>
+    public Task<GlAccountBalanceAnswer> AsTheBooksStand(ModuleTransaction picture, GlAccountNumber number, CancellationToken cancellationToken) =>
+        AsTheBooksStand(number, cancellationToken);
+
     /// <summary>
     /// The balance as the books stood at the close of a business date: over the lines of the postings that were booked on or before it.
     /// It is the same whenever it is asked for: no later posting is booked on a date that has closed.
