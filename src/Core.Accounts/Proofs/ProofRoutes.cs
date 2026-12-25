@@ -13,6 +13,9 @@ namespace MyBank.Core.Accounts.Proofs;
 /// </summary>
 internal static class ProofRoutes
 {
+    /// <summary>What a request id of EOD's begins with (PE3 R20). A run proves the books under one that names its date, so no operator may take it first.</summary>
+    private const string EodPrefix = "EOD-";
+
     public static IReadOnlyList<OperatorRoute> Table { get; } =
     [
         // CL6 R7 and R8: compares the subledger with the GL.
@@ -49,6 +52,11 @@ internal static class ProofRoutes
         if (!RequestId.TryOf(RouteValues.TextOf(request, RouteValues.RequestIdField), out var id))
         {
             return RouteValues.NoRequestId();
+        }
+
+        if (id.Value.StartsWith(EodPrefix, StringComparison.Ordinal))
+        {
+            return new OperatorAnswer.Invalid($"{RouteValues.Field(RouteValues.RequestIdField)} begins with {EodPrefix}, as the request ids of EOD do. Another one is needed.");
         }
 
         return await request.Services.GetRequiredService<BooksProving>().Prove(id, AskedBy.Of(request.OperatorName), cancellationToken) switch

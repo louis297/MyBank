@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using MyBank.Core.Accounts.Proofs;
 using MyBank.Core.Eod.Runs;
 using MyBank.Core.Eod.Steps;
 using MyBank.Core.Eod.Store;
@@ -19,7 +20,7 @@ public static class EodComposition
     {
         services.AddSingleton(_ => EodSettings.From(configuration));
         services.AddSingleton(_ => EodStore.Contexts(configuration.GetConnectionString(LedgerStore.ConnectionStringName) ?? string.Empty));
-        services.AddSingleton(_ => new EodSteps([]));
+        services.AddSingleton(provider => EodSteps.OfTheBank(provider.GetRequiredService<BooksProving>()));
         services.AddSingleton<RunRecord>();
         services.AddSingleton<EodRunning>();
         services.AddSingleton<CloseRequestsForEod>();

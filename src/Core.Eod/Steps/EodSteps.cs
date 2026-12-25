@@ -16,7 +16,7 @@ public sealed class EodSteps
     }
 
     /// <summary>The list of the bank, which every host composes. The proof step is its last.</summary>
-    public static EodSteps OfTheBank(BooksProving proving) => new([]);
+    public static EodSteps OfTheBank(BooksProving proving) => new([new ProofStep(proving)]);
 
     public IReadOnlyList<IEodStep> List { get; }
 

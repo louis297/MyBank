@@ -78,8 +78,8 @@ public static class AccountsComposition
         .AddSingleton<AccountStateChanging>();
 
     /// <summary>
-    /// Adds the use case that proves the books (CL6 R17), beside <see cref="AddAccounts"/>: what a route of <see cref="OperatorRoutes"/> calls in
-    /// bank-api. No scheduled work calls it.
+    /// Adds the use case that proves the books (CL6 R17, PE3 R27), beside <see cref="AddAccounts"/>: what a route of <see cref="OperatorRoutes"/>
+    /// calls in bank-api, and the last step of EOD in bank-worker.
     /// </summary>
     public static IServiceCollection AddBooksProving(this IServiceCollection services) => services.AddSingleton<BooksProving>();
 }

@@ -27,6 +27,7 @@ var channels = new HostComposition(
         builder.Services.AddLedger(builder.Configuration);
         builder.Services.AddProducts(builder.Configuration);
         builder.Services.AddAccounts(builder.Configuration);
+        builder.Services.AddBooksProving();
         builder.Services.AddEod(builder.Configuration);
         builder.Services.AddBooksHealthCheck();
         builder.Services.AddChannelsStore(builder.Configuration);
