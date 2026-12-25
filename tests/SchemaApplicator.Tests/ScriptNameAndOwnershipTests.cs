@@ -320,6 +320,62 @@ public sealed class ScriptNameAndOwnershipTests
             $"a foreign key from core.{table}, of {from}, to core.EodEntry, of Core.Eod", Point17);
     }
 
+    /// <summary>PE2 R5: Core.Interest is an owner, with tables in core and the role of core.</summary>
+    [Test]
+    public void A_script_of_Core_Interest_that_creates_a_table_in_core_is_not_a_failure()
+    {
+        using var scripts = Full().Add(Interest, InterestTable + "DENY UPDATE, DELETE ON core.InterestEntry TO core_module;\n");
+
+        Assert.That(scripts.Failures(), Is.Empty);
+    }
+
+    [Test]
+    public void A_script_of_Core_Interest_that_creates_a_table_in_channels_is_a_failure()
+    {
+        using var scripts = Full().Add(
+            Interest, "-- owner: Core.Interest\nCREATE TABLE channels.InterestEntry (Id bigint NOT NULL, CONSTRAINT PK_InterestEntry PRIMARY KEY (Id));\n");
+
+        AssertOne(scripts, Interest, "CREATE TABLE channels.InterestEntry",
+            "the name channels.InterestEntry; a script of Core.Interest names objects in core only", Point16);
+    }
+
+    [Test]
+    public void A_script_of_Core_Interest_that_denies_a_right_to_channels_module_is_a_failure()
+    {
+        using var scripts = Full().Add(Interest, InterestTable + "DENY DELETE ON core.InterestEntry TO channels_module;\n");
+
+        AssertOne(scripts, Interest, "TO channels_module",
+            "a grant or deny to channels_module; a script of Core.Interest grants and denies only to core_module", Point11);
+    }
+
+    /// <summary>PE2 R5: Core.Interest stands above accounts and below EOD.</summary>
+    [Test]
+    public void A_foreign_key_from_Core_Interest_to_each_core_project_below_it_and_one_from_Core_Eod_to_Core_Interest_are_not_failures()
+    {
+        using var scripts = Full()
+            .Add(Products, ProductTable)
+            .Add("0007_interest_entries.sql", InterestTable + ForeignKey("InterestEntry", "LedgerEntry") + ForeignKey("InterestEntry", "ProductEntry") + ForeignKey("InterestEntry", "AccountEntry"))
+            .Add("0008_eod_entries.sql", EodTable + ForeignKey("EodEntry", "InterestEntry"));
+
+        Assert.That(scripts.Failures(), Is.Empty);
+    }
+
+    [TestCase("Core.Ledger", "LedgerEntry")]
+    [TestCase("Core.Accounts", "AccountEntry")]
+    public void A_foreign_key_from_a_core_project_below_it_to_Core_Interest_is_a_failure(string from, string table)
+    {
+        const string file = "0007_the_wrong_way.sql";
+        using var scripts = Full().Add(Interest, InterestTable).Add(file, $"-- owner: {from}\n{ForeignKey(table, "InterestEntry")}");
+
+        AssertOne(scripts, file, $"CONSTRAINT FK_{table}_InterestEntry",
+            $"a foreign key from core.{table}, of {from}, to core.InterestEntry, of Core.Interest", Point17);
+    }
+
+    private const string Interest = "0006_interest_entries.sql";
+
+    private const string InterestTable =
+        "-- owner: Core.Interest\nCREATE TABLE core.InterestEntry (Id bigint NOT NULL, CONSTRAINT PK_InterestEntry PRIMARY KEY (Id));\n";
+
     private const string Eod = "0006_eod_entries.sql";
 
     private const string EodTable =

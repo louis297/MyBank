@@ -41,6 +41,7 @@ public sealed class FloatingPointTests
     [TestCase("Platform", "MyBank.Platform")]
     [TestCase("Core.Ledger", "MyBank.Core.Ledger.Domain")]
     [TestCase("Core.Products", "MyBank.Core.Products.Domain")]
+    [TestCase("Core.Interest", "MyBank.Core.Interest.Domain")]
     [TestCase("Core.Eod", "MyBank.Core.Eod.Domain")]
     public void Every_project_but_Primitives_is_checked(string project, string ns)
     {

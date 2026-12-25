@@ -41,12 +41,12 @@ internal sealed class LockedBalances
     public IReadOnlyDictionary<int, LineNumber> NextLineNumbers(IReadOnlyList<AccountId?> named) =>
         _rows.SelectMany(its => its.Value.Balance().NextLineNumbers(its.Key, named)).ToDictionary();
 
-    /// <summary>Moves the balance of each of the accounts by the lines of a posting that was just written.</summary>
+    /// <summary>Moves the balance of each of the accounts that the lines of a posting name, which was just written.</summary>
     public Task Move(IReadOnlyList<PostingLine> lines, CancellationToken cancellationToken)
     {
-        foreach (var (account, row) in _rows)
+        foreach (var account in lines.Select(line => line.Account).OfType<AccountId>().Distinct())
         {
-            row.Hold(row.Balance().After(account, lines));
+            _rows[account].Hold(_rows[account].Balance().After(account, lines));
         }
 
         return _context.SaveChangesAsync(cancellationToken);

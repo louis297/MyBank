@@ -7,7 +7,7 @@ using static MyBank.Core.Ledger.Tests.Support.Statements;
 namespace MyBank.Core.Products.Tests;
 
 /// <summary>
-/// PE1 R2 to R5: what the database keeps of products, rate sets and tiers, whatever the code does. Each test is connected as the module
+/// PE1 R2 to R5 and PE2 R5 and R6: what the database keeps of products, rate sets and tiers, whatever the code does. Each test is connected as the module
 /// login and writes its rows itself, in a database of its own.
 /// </summary>
 public sealed class StoreRightsTests
@@ -36,6 +36,8 @@ public sealed class StoreRightsTests
 
         await Succeeds(GlAccount("2020-NZD", "liability", "NZD", hasSubledger: true));
         await Succeeds(GlAccount("2090-NZD", "liability", "NZD", hasSubledger: false));
+        await Succeeds(GlAccount("5010-NZD", "expense", "NZD", hasSubledger: false));
+        await Succeeds(GlAccount("5010-USD", "expense", "USD", hasSubledger: false));
         await Succeeds(GlAccount("1010-NZD", "asset", "NZD", hasSubledger: false));
     }
 
@@ -111,6 +113,30 @@ public sealed class StoreRightsTests
         await IsRefused(Product(string.Empty), ConstraintBroken, "an empty code");
         await IsRefused(Product("P-1", name: string.Empty), ConstraintBroken, "an empty name");
         await IsRefused(Product("P-1", openedBy: string.Empty), ConstraintBroken, "a product that nobody opened");
+    }
+
+    /// <summary>PE2 R6. That the interest expense is an expense, and the interest payable a liability, code keeps and not the database.</summary>
+    [Test]
+    public async Task The_GL_accounts_of_interest_of_a_product_and_what_they_cannot_be()
+    {
+        await Succeeds(Interest("SNZD", "5010-NZD", "2090-NZD"));
+        await Succeeds(Interest("TNZD", "5010-NZD", "2090-NZD"), "two products with the same two");
+        await Succeeds(Interest("CNZD", null, null, null, paysInterest: false), "a product that pays none, with neither");
+        await Succeeds(Interest("ONZD", null, null, null), "a product that pays interest, with neither, as one that was opened before there was interest");
+
+        await IsRefused(Interest("P-1", "5010-USD", "2090-NZD"), ConstraintBroken, "an interest expense in another currency");
+        await IsRefused(Interest("P-1", "5010-NZD", "9999-NZD"), ConstraintBroken, "an interest payable that the chart does not have");
+        await IsRefused(Interest("P-1", "2010-NZD", "2090-NZD"), ConstraintBroken, "an interest expense that has a subledger");
+        await IsRefused(Interest("P-1", "2010-NZD", "2020-NZD", hasSubledger: true), ConstraintBroken, "two that say that they have a subledger");
+        await IsRefused(Interest("P-1", "5010-NZD", null), ConstraintBroken, "an interest expense alone");
+        await IsRefused(Interest("P-1", null, "2090-NZD"), ConstraintBroken, "an interest payable alone");
+        await IsRefused(Interest("P-1", "5010-NZD", "2090-NZD", null), ConstraintBroken, "both, and no answer about a subledger");
+        await IsRefused(Interest("P-1", "5010-NZD", "2090-NZD", paysInterest: false), ConstraintBroken, "a product that pays none, with both");
+        await IsRefused(Interest("P-1", "5010-NZD", "5010-NZD"), ConstraintBroken, "one GL account as both");
+        await IsRefused(
+            "UPDATE core.Product SET InterestExpenseGlAccountNumber = N'5010-NZD', InterestPayableGlAccountNumber = N'2090-NZD', InterestHasSubledger = 0 WHERE ProductCode = N'ONZD'",
+            PermissionDenied,
+            "GL accounts of interest for a product that was opened without them");
     }
 
     [Test]
@@ -236,6 +262,12 @@ public sealed class StoreRightsTests
         string openedBy = "local") =>
         "INSERT INTO core.Product (ProductCode, Name, Currency, GlAccountNumber, HasSubledger, PaysInterest, DayCount, OpenedOn, OpenedBy, OpenedAt) " +
         $"VALUES (N'{code}', N'{name}', '{currency}', N'{glAccount}', {Bit(hasSubledger)}, {Bit(paysInterest)}, {TextOrNull(dayCount)}, '2027-03-01', N'{openedBy}', {At})";
+
+    private static string Interest(string code, string? expense, string? payable, bool? hasSubledger = false, bool paysInterest = true) =>
+        "INSERT INTO core.Product (ProductCode, Name, Currency, GlAccountNumber, HasSubledger, PaysInterest, DayCount, OpenedOn, OpenedBy, OpenedAt, " +
+        "InterestExpenseGlAccountNumber, InterestPayableGlAccountNumber, InterestHasSubledger) " +
+        $"VALUES (N'{code}', N'A name', 'NZD', N'2010-NZD', 1, {Bit(paysInterest)}, {TextOrNull(paysInterest ? "actual365" : null)}, '2027-03-01', N'local', {At}, " +
+        $"{TextOrNull(expense)}, {TextOrNull(payable)}, {(hasSubledger is { } has ? Bit(has).ToString(System.Globalization.CultureInfo.InvariantCulture) : "NULL")})";
 
     private static string RateSet(
         string product, int number, string currency = "NZD", string holdsFrom = "2027-03-01", string? requestId = null, bool paysInterest = true, string setBy = "local") =>

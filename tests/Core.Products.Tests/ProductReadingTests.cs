@@ -1,4 +1,5 @@
 using MyBank.Core.Products.Domain;
+using MyBank.Core.Products.Openings;
 using MyBank.Core.Products.Reads;
 using MyBank.Core.Products.Tests.Support;
 
@@ -16,7 +17,7 @@ public sealed class ProductReadingTests : ProductsFixture
 
         var read = await Read(code);
 
-        Assert.That(read.Product, Is.EqualTo(new Product(code, ProductName.Of("Savings account"), Nzd, deposits, true, Actual365, Today, "local", Afternoon)));
+        Assert.That(read.Product, Is.EqualTo(new Product(code, ProductName.Of("Savings account"), Nzd, deposits, true, Actual365, Interest(), Today, "local", Afternoon)));
         Assert.That(read.RateSets, Is.EqualTo(new[] { new RateSet(RateSetNumber.First, Today, new RateSetSpan.NothingEndsIt(), OneTier, Today, "local", Afternoon) }));
     }
 
@@ -29,8 +30,27 @@ public sealed class ProductReadingTests : ProductsFixture
 
         var read = await Read(code);
 
-        Assert.That(read.Product, Is.EqualTo(new Product(code, ProductName.Of("Corporate account"), Nzd, deposits, false, null, Today, "local", Afternoon)));
+        Assert.That(read.Product, Is.EqualTo(new Product(code, ProductName.Of("Corporate account"), Nzd, deposits, false, null, null, Today, "local", Afternoon)));
         Assert.That(read.RateSets, Is.Empty);
+    }
+
+    /// <summary>PE2 R8 and R9: nothing gives a product that was opened before there was interest its GL accounts.</summary>
+    [Test]
+    public async Task A_product_that_was_opened_before_there_was_interest_is_read_with_no_GL_accounts_of_interest()
+    {
+        await InFastForward();
+        var deposits = await Deposits();
+        var code = await OldProduct(deposits);
+
+        var read = await Read(code);
+
+        Assert.That((read.Product.PaysInterest, read.Product.DayCount, read.Product.InterestGlAccounts), Is.EqualTo((true, Actual365, (InterestGlAccounts?)null)));
+        Assert.That(read.RateSets.Single().Tiers, Is.EqualTo(OneTier));
+        Assert.That(await Products.Read(CancellationToken.None), Is.EqualTo(new[] { read.Product }));
+        Assert.That(await RatesOn(code, First), Is.EqualTo(new ReadRatesOutcome.Found(
+            new ProductRates(code, Nzd, new InterestOnDate(Actual365, YearPart.Of(1, 365), RateSetNumber.First, First, OneTier, null)))));
+        Assert.That(await OpenProduct(code, Savings(deposits)), Is.InstanceOf<OpenProductOutcome.OpenOtherwise>()
+            .With.Property(nameof(OpenProductOutcome.OpenOtherwise.Content)).Property(nameof(ProductContent.InterestGlAccounts)).Null);
     }
 
     [Test]
@@ -103,5 +123,26 @@ public sealed class ProductReadingTests : ProductsFixture
         Assert.That((await Read(code)).RateSets, Is.EqualTo(one.RateSets));
         Assert.That(await Products.Read(CancellationToken.None), Is.EqualTo(all));
         Assert.That(all, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task In_a_picture_of_its_caller_the_list_is_of_the_moment_of_the_first_read()
+    {
+        await InFastForward();
+        var deposits = await Deposits();
+        await Product(Savings(deposits));
+
+        var (before, after) = await Transactions().Picture(
+            async (picture, token) =>
+            {
+                var first = await Products.Read(picture, token);
+                await Product(Savings(deposits));
+                return (first, await Products.Read(picture, token));
+            },
+            CancellationToken.None);
+
+        Assert.That(before, Has.Count.EqualTo(1));
+        Assert.That(after, Is.EqualTo(before));
+        Assert.That(await Products.Read(CancellationToken.None), Has.Count.EqualTo(2));
     }
 }

@@ -3,7 +3,7 @@ title: Money, currency and rounding
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-25
+updated: 2026-12-26
 related:
   - docs/README.md
   - docs/glossary.md
@@ -16,6 +16,7 @@ related:
   - docs/adr/0005-the-channel-layer-owns-its-store.md
   - docs/adr/0006-form-of-the-outward-contract.md
   - docs/adr/0008-postings-value-dates-and-balances.md
+  - docs/adr/0009-accrual-interest-payment-and-withholding-tax.md
   - docs/features/lg2-reference-data.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
@@ -25,6 +26,7 @@ related:
   - docs/features/cl5-holds-account-freezes-and-account-states.md
   - docs/features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md
   - docs/features/pe1-products.md
+  - docs/features/pe2-accrual-and-interest-payment.md
 ---
 
 # Money, currency and rounding
@@ -214,3 +216,10 @@ What is left open or is weaker than it looks:
 - **2026-12-25, points 10 and 14** ([PE1](../features/pe1-products.md) R5 and R9). An annual rate is a percentage a year: a `decimal` from 0 to 100 with at most four decimal places, in a type of `Core.Products`, stored in a `decimal(7,4)` column. Nothing rounds a rate: one with more decimal places is refused.
 - **2026-12-25, point 13** ([PE1](../features/pe1-products.md) R4). The currency of the amount from which a tier begins is a column of its own row, and foreign keys keep it the currency of the product.
 - **2026-12-25, point 21** ([PE1](../features/pe1-products.md) R14). A day count gives two whole numbers, the days that a date counts as and the days of a year, and never a quotient. So a calculation can multiply before it divides.
+- **2026-12-26, point 28** ([ADR 0009](0009-accrual-interest-payment-and-withholding-tax.md) points 14 to 18). Accrued interest is posted to the GL, at each close, by the rounded running total that this point describes. The amounts of many accounts are added up into one posting, a debit of interest expense and a credit of interest payable. So interest payable holds the sum of the rounded accrued interest of its accounts, and nothing smaller than a minor unit reaches the ledger.
+- **2026-12-26, "What is left open"** ([ADR 0009](0009-accrual-interest-payment-and-withholding-tax.md) points 6, 21, 24, 29 and 30). What was left to PE2 is settled. Accrued interest that rounds to zero is not paid: no posting of zero is made, and it stays accrued until it has grown to a minor unit. An account is closed only when its accrued interest rounds to zero: one that has accrued more is first paid its interest off the cycle, and what is then left is a rounding difference, which is never paid. The bank charges no interest: a day on which the balance is zero or below earns nothing.
+- **2026-12-26, points 19 to 22** ([PE2](../features/pe2-accrual-and-interest-payment.md) R2). An unrounded amount is made in three ways: from the `decimal` that a calculation ended with, which the type rounds to eight decimal places as it takes it, and that rounding is nowhere else; from money, exactly; and as zero. Money times a `decimal` factor gives one, made as from a calculation. It has at most 15 digits before the point, can be negated, and is multiplied and divided by nothing. Its text has exactly eight decimal places, with no sign for zero. Nothing reads one from text, and only operator routes write one.
+- **2026-12-26, points 23 to 25** ([PE2](../features/pe2-accrual-and-interest-payment.md) R3). The operation that rounds is given its mode by the caller, and there is one mode so far, half away from zero. A second operation gives the rounding difference, as an unrounded amount. PE4 adds a mode if the rule that it reads needs one.
+- **2026-12-26, point 42** ([PE2](../features/pe2-accrual-and-interest-payment.md) R2 to R4). PE2 builds `UnroundedAmount` and rounding in `Primitives`, and the mapping to a column in `Platform`.
+- **2026-12-26, point 42, as built** ([PE2](../features/pe2-accrual-and-interest-payment.md) R2 and R3). `UnroundedAmount` and the rounding mode are in `Primitives`, and `Money` times a factor gives an unrounded amount. A caller that names no mode rounds nothing: the value that the language gives an unset mode is none of the list.
+- **2026-12-26, points 15 and 40, as built** ([PE2](../features/pe2-accrual-and-interest-payment.md) R4). `Platform` maps an `UnroundedAmount` to a `decimal(23,8)` column, with its currency from a column of the same row. The column holds every unrounded amount, and nothing that is none, so nothing is checked when one is read. The test that compares each model with the database fails for one that is mapped to a column of another type.

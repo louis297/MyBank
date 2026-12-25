@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Postings;
+using MyBank.Core.Ledger.Store;
 using MyBank.Core.Ledger.Tests.Support;
 using MyBank.Platform.Tests.Support;
 using MyBank.Primitives;
@@ -44,6 +45,23 @@ public sealed class PostingTests : PostingFixture
         await Posted(asked);
 
         Assert.That((await Row(asked.Reference))!.Narrative, Is.Null);
+    }
+
+    /// <summary>PE2 R14: the engine decides nothing by a kind, and the database holds its word.</summary>
+    [TestCase("movement")]
+    [TestCase("accrual")]
+    [TestCase("interest")]
+    public async Task A_posting_has_the_kind_that_its_caller_gives(string word)
+    {
+        await OnTheSharedDatabase();
+        PostingKind kind = default;
+        Assert.That(() => kind = StoreWords.PostingKindOf(word), Throws.Nothing);
+        var asked = Asked(Debit(await Cash(), 1m), Credit(await Capital(), 1m)) with { Kind = kind };
+
+        Assert.That((await Posted(asked)).Kind, Is.EqualTo(kind));
+
+        Assert.That(
+            await Statements.Scalar(Database.Core, $"SELECT PostingKind FROM core.Posting WHERE PostingReference = N'{asked.Reference}'"), Is.EqualTo(word));
     }
 
     [Test]

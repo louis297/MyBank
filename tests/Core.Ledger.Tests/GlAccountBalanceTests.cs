@@ -104,6 +104,28 @@ public sealed class GlAccountBalanceTests : PostingFixture
         Assert.That(await Stood(First.AddDays(-1), unknown), Is.EqualTo(new GlAccountBalanceAnswer.UnknownGlAccount()), "the GL account is looked for before the date");
     }
 
+    [Test]
+    public async Task In_a_picture_of_its_caller_it_is_of_the_moment_of_the_first_read()
+    {
+        await OnTheSharedDatabase();
+        var (cash, capital) = (await Cash(), await Capital());
+        await Posted(Asked(Debit(cash, 2m), Credit(capital, 2m)));
+
+        var (before, after, unknown) = await Transactions().Picture(
+            async (picture, token) =>
+            {
+                var first = await Balances.AsTheBooksStand(picture, cash, token);
+                await Posted(Asked(Debit(cash, 1m), Credit(capital, 1m)));
+                return (first, await Balances.AsTheBooksStand(picture, cash, token), await Balances.AsTheBooksStand(picture, LedgerFixtures.GlAccountNumber(), token));
+            },
+            CancellationToken.None);
+
+        Assert.That(Text(before), Is.EqualTo("2.00 NZD - 0.00 NZD: 2.00 NZD"));
+        Assert.That(after, Is.EqualTo(before));
+        Assert.That(unknown, Is.EqualTo(new GlAccountBalanceAnswer.UnknownGlAccount()));
+        Assert.That(Text(await Stands(cash)), Is.EqualTo("3.00 NZD - 0.00 NZD: 3.00 NZD"));
+    }
+
     private Task<GlAccountNumber> Open(GlAccountType type) => Database.OpenGlAccount(type, Nzd, clock: Clock);
 
     /// <summary>The figures as one text: the debits, the credits, the balance.</summary>

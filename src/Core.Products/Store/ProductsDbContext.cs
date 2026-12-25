@@ -5,7 +5,7 @@ using MyBank.Platform;
 namespace MyBank.Core.Products.Store;
 
 /// <summary>
-/// The context of the store of Core.Products (PE1 R5): the three tables of <c>0020_products.sql</c> in the module schema <c>core</c>, and no
+/// The context of the store of Core.Products (PE1 R5, PE2 R7): the three tables of <c>0020_products.sql</c> in the module schema <c>core</c>, and no
 /// other: none of the ledger, and none of the accounts. It is made through Platform, from <c>ConnectionStrings:Core</c>.
 /// </summary>
 public sealed class ProductsDbContext(DbContextOptions<ProductsDbContext> options) : DbContext(options)
@@ -36,6 +36,8 @@ public sealed class ProductsDbContext(DbContextOptions<ProductsDbContext> option
         product.Property(row => row.Currency).AsCurrency();
         Text(product.Property(row => row.GlAccountNumber), 20);
         Text(product.Property(row => row.DayCount), 20);
+        Text(product.Property(row => row.InterestExpenseGlAccountNumber), 20);
+        Text(product.Property(row => row.InterestPayableGlAccountNumber), 20);
         product.Property(row => row.OpenedOn).AsBusinessDate();
         Text(product.Property(row => row.OpenedBy), 35);
         product.Property(row => row.OpenedAt).AsInstant();

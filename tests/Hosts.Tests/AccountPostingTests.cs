@@ -57,6 +57,7 @@ public sealed class AccountPostingTests
 
         Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
         Assert.That(await EodRuns.Problems(database), Is.Empty);
+        Assert.That(await InterestBooks.Problems(database), Is.Empty);
         Assert.That(await LedgerBooks.Problems(database), Is.Empty);
         Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
 
@@ -113,6 +114,7 @@ public sealed class AccountPostingTests
         Assert.That(last.RootElement.GetProperty("lines").EnumerateArray().Select(line => line.GetProperty("lineNumber").GetInt64()), Is.EqualTo(new[] { 3 }));
         Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
         Assert.That(await EodRuns.Problems(database), Is.Empty);
+        Assert.That(await InterestBooks.Problems(database), Is.Empty);
         Assert.That(await LedgerBooks.Problems(database), Is.Empty);
         Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
     }

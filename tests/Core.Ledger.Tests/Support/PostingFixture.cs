@@ -77,7 +77,7 @@ public abstract class PostingFixture : LedgerFixture
 
     protected PostingReading Postings => new(LedgerStore.Contexts(Database.Core));
 
-    private GlAccountBalances Balances => new(LedgerStore.Contexts(Database.Core), Chart, Reading);
+    protected GlAccountBalances Balances => new(LedgerStore.Contexts(Database.Core), Chart, Reading);
 
     /// <summary>The balance of a GL account as the books stand.</summary>
     protected Task<GlAccountBalanceAnswer> Stands(GlAccountNumber account) => Balances.AsTheBooksStand(account, CancellationToken.None);

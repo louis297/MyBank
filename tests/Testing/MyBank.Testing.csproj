@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Core.Accounts/MyBank.Core.Accounts.csproj" />
     <ProjectReference Include="../../src/Core.Eod/MyBank.Core.Eod.csproj" />
+    <ProjectReference Include="../../src/Core.Interest/MyBank.Core.Interest.csproj" />
     <ProjectReference Include="../../src/Core.Ledger/MyBank.Core.Ledger.csproj" />
     <ProjectReference Include="../../src/Core.Products/MyBank.Core.Products.csproj" />
     <ProjectReference Include="../../src/SchemaApplicator/MyBank.SchemaApplicator.csproj" />

@@ -68,14 +68,15 @@ public sealed class PostingAskedTests
         Assert.That(Enum.GetValues<GlAccountType>().Select(type => StoreWords.GlAccountTypeOf(StoreWords.Of(type))), Is.EqualTo(Enum.GetValues<GlAccountType>()));
         Assert.That(Enum.GetValues<Side>().Select(StoreWords.Of), Is.EqualTo(new[] { "debit", "credit" }));
         Assert.That(Enum.GetValues<Side>().Select(side => StoreWords.SideOf(StoreWords.Of(side))), Is.EqualTo(Enum.GetValues<Side>()));
-        Assert.That(Enum.GetValues<PostingKind>().Select(StoreWords.Of), Is.EqualTo(new[] { "movement" }));
-        Assert.That(StoreWords.PostingKindOf("movement"), Is.EqualTo(PostingKind.Movement));
+        Assert.That(Enum.GetValues<PostingKind>().Select(StoreWords.Of), Is.EqualTo(new[] { "movement", "accrual", "interest" }));
+        Assert.That(Enum.GetValues<PostingKind>().Select(kind => StoreWords.PostingKindOf(StoreWords.Of(kind))), Is.EqualTo(Enum.GetValues<PostingKind>()));
     }
 
     [Test]
     public void Another_word_is_read_to_none()
     {
         Assert.That(() => StoreWords.PostingKindOf("Movement"), Throws.InvalidOperationException);
+        Assert.That(() => StoreWords.PostingKindOf("tax"), Throws.InvalidOperationException);
         Assert.That(() => StoreWords.GlAccountTypeOf("asset "), Throws.InvalidOperationException);
         Assert.That(() => StoreWords.SideOf("Debit"), Throws.InvalidOperationException);
     }

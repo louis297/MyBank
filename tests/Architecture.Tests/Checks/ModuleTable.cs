@@ -4,15 +4,15 @@ namespace MyBank.Architecture.Tests;
 public sealed record ModuleRow(string ShortName, IReadOnlyList<string> MayReference);
 
 /// <summary>
-/// The table of ADR 0001 point 5, written out as data, all seventeen rows. A project that does not exist yet
+/// The table of ADR 0001 point 5, written out as data, all eighteen rows. A project that does not exist yet
 /// is here all the same. A change to the table is made in ADR 0001 and here in the same change.
 /// </summary>
 public static class ModuleTable
 {
-    /// <summary>"Any project above the hosts": the eleven rows above BankApi.</summary>
+    /// <summary>"Any project above the hosts": the twelve rows above BankApi.</summary>
     public static IReadOnlyList<string> AboveTheHosts { get; } =
     [
-        "Primitives", "Platform", "Core.Ledger", "Core.Products", "Core.Accounts", "Core.Eod", "Backends.Port",
+        "Primitives", "Platform", "Core.Ledger", "Core.Products", "Core.Accounts", "Core.Interest", "Core.Eod", "Backends.Port",
         "Backends.Fineract", "Backends.NewCore", "Payments", "Channels",
     ];
 
@@ -25,7 +25,8 @@ public static class ModuleTable
         new("Core.Ledger", ["Primitives", "Platform"]),
         new("Core.Products", ["Core.Ledger", "Primitives", "Platform"]),
         new("Core.Accounts", ["Core.Ledger", "Core.Products", "Primitives", "Platform"]),
-        new("Core.Eod", ["Core.Accounts", "Core.Products", "Core.Ledger", "Primitives", "Platform"]),
+        new("Core.Interest", ["Core.Accounts", "Core.Products", "Core.Ledger", "Primitives", "Platform"]),
+        new("Core.Eod", ["Core.Interest", "Core.Accounts", "Core.Products", "Core.Ledger", "Primitives", "Platform"]),
         new("Backends.Port", ["Primitives"]),
         new("Backends.Fineract", ["Backends.Port", "Primitives"]),
         new("Backends.NewCore", ["Backends.Port", "Core.Accounts", "Core.Ledger", "Primitives"]),

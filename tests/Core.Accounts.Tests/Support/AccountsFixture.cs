@@ -67,9 +67,12 @@ public abstract class AccountsFixture
     /// <summary>Whether the test wrote rows past the code, which the checks after it would find. Only on a database of its own (CL6 R18).</summary>
     protected bool WroteWrongRows { get; set; }
 
+    /// <summary>Whether the test made postings of interest with nothing of Core.Interest beside them, which the check of interest would find. Only on a database of its own.</summary>
+    protected bool PostsInterestAlone { get; set; }
+
     /// <summary>
-    /// After each test the history is whole (CL1 R31), and so are the runs of EOD (PE3 R30), the books (CL3 R28), the subledger (CL7 R24) and the
-    /// products (PE1 R24).
+    /// After each test the history is whole (CL1 R31), and so are the runs of EOD (PE3 R30), the books (CL3 R28), the subledger (CL7 R24), the
+    /// products (PE1 R24) and the interest (PE2 R37).
     /// </summary>
     [TearDown]
     public async Task TheHistoryAndTheBooksAreWhole()
@@ -84,6 +87,11 @@ public abstract class AccountsFixture
 
             Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
             Assert.That(await EodRuns.Problems(database), Is.Empty);
+            if (!PostsInterestAlone)
+            {
+                Assert.That(await InterestBooks.Problems(database), Is.Empty);
+            }
+
             Assert.That(await LedgerBooks.Problems(database), Is.Empty);
             Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
             Assert.That(await ProductBooks.Problems(database), Is.Empty);

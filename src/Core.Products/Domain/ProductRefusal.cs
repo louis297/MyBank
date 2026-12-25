@@ -1,3 +1,4 @@
+using MyBank.Core.Ledger.Domain;
 using MyBank.Primitives;
 
 namespace MyBank.Core.Products.Domain;
@@ -21,6 +22,9 @@ public abstract record ProductRefusal
 
     /// <summary>Another currency was named than this one: that of the GL account for an opening, and that of the product for a change of its rates.</summary>
     public sealed record WrongCurrency(Currency Currency) : ProductRefusal("wrongCurrency");
+
+    /// <summary>A GL account that the product was to name for its interest cannot be one of its two (PE2 R8).</summary>
+    public sealed record InterestGlAccount(GlAccountNumber GlAccount, InterestGlAccountFault Found) : ProductRefusal("interestGlAccount");
 
     /// <summary>No product has the product code.</summary>
     public sealed record UnknownProduct() : ProductRefusal("unknownProduct");

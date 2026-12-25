@@ -3,7 +3,7 @@ title: Modules and hosts
 status: accepted
 language: en
 created: 2026-12-16
-updated: 2026-12-25
+updated: 2026-12-26
 related:
   - docs/README.md
   - docs/glossary.md
@@ -26,6 +26,7 @@ related:
   - docs/features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md
   - docs/features/pe1-products.md
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
+  - docs/features/pe2-accrual-and-interest-payment.md
 ---
 
 # Modules and hosts
@@ -259,3 +260,13 @@ What is left open or is weaker than it looks:
 
 - **2026-12-25, point 22 and "What is left open"** (PE roadmap, section 7, row 2; [PE3](../features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R1). `Core.Eod` stands at the top of the new core, and no core project references it. So the core projects are, from the bottom, `Core.Ledger`, `Core.Products`, `Core.Accounts` and `Core.Eod`. The project for interest, between accounts and EOD, is added by PE2.
 - **2026-12-25, point 26** ([PE3](../features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R16). EOD is made safe in the database by a lock and by keys. Before a tick of EOD changes anything it takes the EOD lock: one exclusive application lock with the fixed name `MyBank.Core.Eod`, owned by a session, asked for without waiting. So of two `bank-worker`s one works and the other leaves. The lock keeps two runs from working through the same pages. It is not what keeps the books right: when the connection that holds it is lost, the keys of each page, the keys of the record and taking the closing date see to it that nothing is written twice and nothing is booked on a date that has closed.
+- **2026-12-26, points 5 and 17** ([PE2](../features/pe2-accrual-and-interest-payment.md) R1). The table of point 5 has one more row, and the row of `Core.Eod` one more project that it may reference. "Any project above the hosts" is twelve rows with it, and the table has eighteen. No other core project may reference `Core.Interest`, and neither may `Backends.NewCore`.
+
+  | Project | Holds | May reference | Created |
+  |---|---|---|---|
+  | `Core.Interest` | The new core's interest: a day's interest, the accruals, the accrued interest of each account, and the interest payments. From PE4 on, tax. Its tables in the `core` module schema. | `Core.Accounts`, `Core.Products`, `Core.Ledger`, `Primitives`, `Platform` | PE2 |
+  | `Core.Eod` | Unchanged. | `Core.Interest`, `Core.Accounts`, `Core.Products`, `Core.Ledger`, `Primitives`, `Platform` | PE3 |
+
+- **2026-12-26, point 22** (PE roadmap, section 7, row 2; [PE2](../features/pe2-accrual-and-interest-payment.md) R1). The core projects are, from the bottom, `Core.Ledger`, `Core.Products`, `Core.Accounts`, `Core.Interest` and `Core.Eod`. With this the projects that this point left open are all there. Tax gets no project of its own: PE4 puts it into `Core.Interest`, apart by namespace.
+- **2026-12-26, point 20, the work that goes over every account, with the balances** ([PE2](../features/pe2-accrual-and-interest-payment.md) R10). The accounts with their products, in pages, are given with the account state and the kept balance of each, read in one statement. The caller may give its module transaction: a page of a step of EOD reads in its own, after it has taken the closing date.
+- **2026-12-26, point 19, the way in for the bank's own postings** ([PE2](../features/pe2-accrual-and-interest-payment.md) R11, [ADR 0009](0009-accrual-interest-payment-and-withholding-tax.md) point 26). `Core.Accounts` has one operation by which the bank's own postings reach accounts, for `Core.Interest` alone. It runs in the module transaction of its caller, takes up to 1,000 of them at once, and takes the lock on each account before the first is made. No hold, no account freeze, no dormant state and no lack of money refuses one; a closed account does.

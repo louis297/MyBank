@@ -24,10 +24,10 @@ public sealed record ModelFailure(string Context, string Table, string? Column, 
 /// </summary>
 public static partial class ModelCheck
 {
-    /// <summary>The projects above the hosts (ADR 0001 point 5), the same eleven as the architecture test's.</summary>
+    /// <summary>The projects above the hosts (ADR 0001 point 5), the same twelve as the architecture test's.</summary>
     public static readonly IReadOnlyList<string> AboveTheHosts =
     [
-        "Primitives", "Platform", "Core.Ledger", "Core.Products", "Core.Accounts", "Core.Eod", "Backends.Port",
+        "Primitives", "Platform", "Core.Ledger", "Core.Products", "Core.Accounts", "Core.Interest", "Core.Eod", "Backends.Port",
         "Backends.Fineract", "Backends.NewCore", "Payments", "Channels",
     ];
 
@@ -39,6 +39,7 @@ public static partial class ModelCheck
     {
         [Columns.CurrencyKind] = (new ColumnType("char", 3, null, null), "ADR 0004 point 12"),
         [Columns.AmountKind] = (new ColumnType("decimal", null, 19, 4), "ADR 0004 point 12"),
+        [Columns.UnroundedAmountKind] = (new ColumnType("decimal", null, 23, 8), "ADR 0004 point 19"),
         [Columns.BusinessDateKind] = (new ColumnType("date", null, null, null), "ADR 0003 point 8"),
         [Columns.InstantKind] = (new ColumnType("datetimeoffset", null, null, 7), "ADR 0003 point 8"),
     };

@@ -44,8 +44,24 @@ public sealed class AccountReading(ModuleContexts<AccountsDbContext> contexts)
     /// <param name="cancellationToken">Ends the read.</param>
     public async Task<Account?> Read(AccountNumber number, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(number);
         await using var context = contexts.Create();
+        return await Read(context, number, cancellationToken);
+    }
+
+    /// <summary>The same, read in the module transaction of the caller (PE2 R25).</summary>
+    /// <param name="transaction">The transaction, whose own writes it sees.</param>
+    /// <param name="number">An account number that the account number rule has read.</param>
+    /// <param name="cancellationToken">Ends the read.</param>
+    public async Task<Account?> Read(ModuleTransaction transaction, AccountNumber number, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        await using var context = transaction.AccountsContext();
+        return await Read(context, number, cancellationToken);
+    }
+
+    private static async Task<Account?> Read(AccountsDbContext context, AccountNumber number, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(number);
 
         // One statement, so that the account, its balance and its account freeze are of one moment.
         var row = await context.Accounts.AsNoTracking()

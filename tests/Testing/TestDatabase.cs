@@ -1,15 +1,24 @@
 using System.Diagnostics.Metrics;
 using Microsoft.Extensions.Logging.Abstractions;
+using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Accounts.Proofs;
+using MyBank.Core.Accounts.Reads;
+using MyBank.Core.Accounts.Store;
 using MyBank.Core.Eod;
 using MyBank.Core.Eod.Runs;
 using MyBank.Core.Eod.Steps;
 using MyBank.Core.Eod.Store;
+using MyBank.Core.Interest.Accruals;
+using MyBank.Core.Interest.Payments;
+using MyBank.Core.Interest.Store;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Postings;
 using MyBank.Core.Ledger.Store;
+using MyBank.Core.Products.Domain;
+using MyBank.Core.Products.Reads;
+using MyBank.Core.Products.Store;
 using MyBank.Platform;
 
 namespace MyBank.Testing;
@@ -83,20 +92,26 @@ public sealed class TestDatabase : IAsyncDisposable
     /// <summary>What makes a run, as the module login, with the list of steps that the hosts compose.</summary>
     private EodRunning Running(BankCalendar calendar, TimeProvider time, Meters meters)
     {
-        var transactions = LedgerStore.Transactions(Core);
+        var (transactions, taking) = (LedgerStore.Transactions(Core), new BusinessDateTaking(calendar, time));
         var trialBalances = new TrialBalanceReading(transactions);
         var proving = new BooksProving(
             transactions,
             trialBalances,
             new SubledgerComparing(transactions, trialBalances, new AccountTotalsReading()),
-            new BusinessDateTaking(calendar, time),
+            taking,
             time,
             meters,
             NullLogger<BooksProving>.Instance);
+        var (interest, engine) = (InterestStore.Contexts(Core), new PostingEngine(taking, time));
+        var rates = new RatesReading(ProductsStore.Contexts(Core), DayCounts.OfTheNewCore);
+        var accounts = new AccountsWithProductsReading(AccountsStore.Contexts(Core));
+        var bankPostings = new BankPostings(taking, engine, new PostingReading(LedgerStore.Contexts(Core)));
+        var paying = new Paying(transactions, interest, rates, accounts, bankPostings, time, meters, NullLogger<Paying>.Instance);
+        var accruing = new Accruing(transactions, interest, rates, accounts, engine, meters, NullLogger<Accruing>.Instance);
         return new EodRunning(
             new BusinessDateClosing(transactions, calendar, time, NullLogger<BusinessDateClosing>.Instance),
             new RunRecord(transactions, EodStore.Contexts(Core), time),
-            EodSteps.OfTheBank(proving),
+            EodSteps.OfTheBank(paying, accruing, proving),
             meters,
             NullLogger<EodRunning>.Instance);
     }

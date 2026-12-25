@@ -22,7 +22,8 @@ public static class AccountsComposition
     /// <summary>
     /// Adds the store of Core.Accounts, over the module connection string of the new core; the account number rule of the new core; and
     /// the reads of a customer, of an account, of the accounts with their products, of the lines of an account, of its balance on a value date, and of its holds, the comparison of the
-    /// subledger with the GL, and the reads of the last proof run and of the proof runs in pages. The host has checked its settings.
+    /// subledger with the GL, the reads of the last proof run and of the proof runs in pages, and the way in for the bank's own postings (PE2 R11). The host has checked
+    /// its settings.
     /// </summary>
     public static IServiceCollection AddAccounts(this IServiceCollection services, IConfiguration configuration) => services
         .AddSingleton(_ => AccountsStore.Contexts(configuration.GetConnectionString(LedgerStore.ConnectionStringName) ?? string.Empty))
@@ -35,7 +36,8 @@ public static class AccountsComposition
         .AddSingleton<AccountHoldsReading>()
         .AddSingleton<SubledgerComparing>()
         .AddSingleton<LastProofRunReading>()
-        .AddSingleton<ProofRunsReading>();
+        .AddSingleton<ProofRunsReading>()
+        .AddSingleton<BankPostings>();
 
     /// <summary>
     /// Adds the health check core:books (CL6 R14), beside <see cref="AddAccounts"/> and after the checks that the host added before: that of the
@@ -69,7 +71,8 @@ public static class AccountsComposition
 
     /// <summary>
     /// Adds the use cases that restrain an account (CL5 R23), beside <see cref="AddAccounts"/>: a hold and its release, an account freeze and
-    /// its lifting, and a change of state. The routes of <see cref="OperatorRoutes"/> call them in bank-api.
+    /// its lifting, whose routes are in <see cref="OperatorRoutes"/>; and the operation that changes a state (PE2 R13), which the use case of Core.Interest
+    /// calls in bank-api.
     /// </summary>
     public static IServiceCollection AddAccountRestraints(this IServiceCollection services) => services
         .AddSingleton<HoldPlacing>()

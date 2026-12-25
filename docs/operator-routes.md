@@ -3,7 +3,7 @@ title: Operator routes
 status: note
 language: en
 created: 2026-12-22
-updated: 2026-12-25
+updated: 2026-12-26
 related:
   - docs/adr/0007-operator-routes.md
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
@@ -18,6 +18,7 @@ related:
   - docs/features/cl4-back-dated-postings-and-the-balance-on-any-date.md
   - docs/features/cl5-holds-account-freezes-and-account-states.md
   - docs/features/pe1-products.md
+  - docs/features/pe2-accrual-and-interest-payment.md
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
 ---
 
@@ -58,13 +59,13 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `GET` | `/operator/core/trial-balance` | Reads the trial balance as the books stand: for each ledger currency every GL account with its debits, its credits and its balance, the totals, and whether the currency is balanced. | [CL6](features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R4 |
 | `GET` | `/operator/core/trial-balance/closed-business-dates/{businessDate}` | Reads the trial balance as the books stood at the close of a business date. It never changes afterwards. | [CL6](features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R5 |
 | `POST` | `/operator/core/postings` | Makes a GL posting: lines against GL accounts that no accounts stand under, which balance for each currency. It may be given a value date, which is not after the business date and not before the first one. A posting that breaks a rule of bookkeeping is `refused`, with the reason. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R20, [CL4](features/cl4-back-dated-postings-and-the-balance-on-any-date.md) R6 |
-| `POST` | `/operator/core/reversals` | Reverses a posting, once, by a new posting with the sides exchanged, whether or not it names an account. The balance of each account that it names moves back, also below zero. Both postings stay in the books. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R16 |
+| `POST` | `/operator/core/reversals` | Reverses a posting, once, by a new posting with the sides exchanged, whether or not it names an account. A posting of interest is not reversed. The balance of each account that it names moves back, also below zero. Both postings stay in the books. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R16, [PE2](features/pe2-accrual-and-interest-payment.md) R12 |
 | `GET` | `/operator/core/postings/{postingId}` | Reads one posting with its lines, and the posting that reverses it when one does. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R21 |
-| `POST` | `/operator/core/products` | Opens a product of the new core, under the product code that the operator gives: its currency, the GL account that its accounts stand under, and whether it pays interest, with its day count and its first tiers. Nothing of it ever changes but its rates. A product that cannot be is `refused`, with the reason. A repeat is harmless: it answers `alreadyOpen`. | [PE1](features/pe1-products.md) R7 |
-| `GET` | `/operator/core/products` | Reads every product, with no rates. | [PE1](features/pe1-products.md) R8 |
-| `GET` | `/operator/core/products/{productCode}` | Reads one product with every rate set of it: from which date each holds and to which, or which one replaced it. | [PE1](features/pe1-products.md) R8 |
+| `POST` | `/operator/core/products` | Opens a product of the new core, under the product code that the operator gives: its currency, the GL account that its accounts stand under, and whether it pays interest, with the GL accounts of its interest, its day count and its first tiers. Nothing of it ever changes but its rates. A product that cannot be is `refused`, with the reason. A repeat is harmless: it answers `alreadyOpen`. | [PE1](features/pe1-products.md) R7, [PE2](features/pe2-accrual-and-interest-payment.md) R8 |
+| `GET` | `/operator/core/products` | Reads every product, with no rates. | [PE1](features/pe1-products.md) R8, [PE2](features/pe2-accrual-and-interest-payment.md) R9 |
+| `GET` | `/operator/core/products/{productCode}` | Reads one product with every rate set of it: from which date each holds and to which, or which one replaced it. | [PE1](features/pe1-products.md) R8, [PE2](features/pe2-accrual-and-interest-payment.md) R9 |
 | `POST` | `/operator/core/products/{productCode}/rate-sets` | Changes the rates of a product, from a business date that has not come. The rates of a date that has come never change. A change that cannot be is `refused`, with the reason. A repeat with the same request id is harmless: it answers `alreadyChanged`, with the same number. | [PE1](features/pe1-products.md) R12 |
-| `GET` | `/operator/core/products/{productCode}/rates/{businessDate}` | Reads what a product pays on a date: the rate set that holds, its tiers, and the part of a year that the date counts as. | [PE1](features/pe1-products.md) R13 |
+| `GET` | `/operator/core/products/{productCode}/rates/{businessDate}` | Reads what a product pays on a date: the rate set that holds, its tiers, the part of a year that the date counts as, and the GL accounts of its interest. | [PE1](features/pe1-products.md) R13, [PE2](features/pe2-accrual-and-interest-payment.md) R9 |
 | `POST` | `/operator/core/customers` | Opens a customer of the new core, which gives it a customer number. Nothing of it ever changes. A repeat with the same request id is harmless: it answers `alreadyOpened`, with the same number. | [CL2](features/cl2-customers-and-accounts.md) R7 |
 | `GET` | `/operator/core/customers/{customerNumber}` | Reads one customer, with its accounts and the product of each, in the order in which they were opened. | [CL2](features/cl2-customers-and-accounts.md) R8 |
 | `POST` | `/operator/core/accounts` | Opens an account for a customer of the new core under a product, which gives it its currency and the GL account that it stands under. The core gives it an account number. An account that cannot be is `refused`, with the reason. A repeat with the same request id is harmless: it answers `alreadyOpened`, with the same number. | [CL2](features/cl2-customers-and-accounts.md) R12, [PE1](features/pe1-products.md) R17 |
@@ -80,7 +81,12 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `GET` | `/operator/core/accounts/{accountNumber}/holds` | Reads the holds of an account that are in place, with its balance, its amount on hold and its available balance of the same moment. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R20 |
 | `POST` | `/operator/core/account-freezes` | Freezes an account, for debits or for all activity. An account has one account freeze at most. No freeze stands in the way of a reversal. A repeat with the same request id is harmless: it answers `alreadyPlaced`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R14 |
 | `POST` | `/operator/core/lifted-account-freezes` | Lifts an account freeze. A repeat is harmless: it answers `alreadyLifted`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R15 |
-| `POST` | `/operator/core/account-state-changes` | Makes an account dormant, makes it open again, or closes it. A closed account is never opened again. One that holds money, has a hold in place or is frozen is not closed. A repeat with the same request id is harmless: it answers `alreadyChanged`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R17 |
+| `POST` | `/operator/core/account-state-changes` | Makes an account dormant, makes it open again, or closes it. A closed account is never opened again. One that holds money, has a hold in place, is frozen or has accrued interest that does not round to zero is not closed. A repeat with the same request id is harmless: it answers `alreadyChanged`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R17, [PE2](features/pe2-accrual-and-interest-payment.md) R26 |
+| `GET` | `/operator/core/accounts/{accountNumber}/interest` | Reads the interest that an account has accrued since its last interest payment, with eight decimal places, what it rounds to, and the business date of its last accrual. | [PE2](features/pe2-accrual-and-interest-payment.md) R27 |
+| `GET` | `/operator/core/accounts/{accountNumber}/accruals/{fromBusinessDate}` | Reads the accruals of an account from a business date on, 100 at most: the interest of each day, the balance that it was worked out from and the rate set that held. It says whether there are more. | [PE2](features/pe2-accrual-and-interest-payment.md) R28 |
+| `GET` | `/operator/core/accounts/{accountNumber}/interest-payments/{afterInterestPaymentId}` | Reads the interest payments of an account with a higher interest payment id than the one of the path, 100 at most, and says whether there are more. `0` reads from the first. | [PE2](features/pe2-accrual-and-interest-payment.md) R29 |
+| `POST` | `/operator/core/interest-payments` | Pays an account the interest that it has accrued, on a day on which none is due: what an operator does before an account is closed. It is given no amount and no date. An account that is closed is `refused`. A repeat on the same business date is harmless: it answers `alreadyPaid`, with the same interest payment. | [PE2](features/pe2-accrual-and-interest-payment.md) R25 |
+| `GET` | `/operator/core/interest-comparison` | Compares the interest that the GL owes with the interest that the accounts have accrued: for each interest payable that a product names, its balance from the posting lines against the sum of the rounded accrued interest of its accounts. It gives the accounts whose accrued interest is not the sum of their accruals, 100 at most, with the number of all. | [PE2](features/pe2-accrual-and-interest-payment.md) R30 |
 | `GET` | `/operator/core/subledger-comparison` | Compares the subledger with the GL: for each GL account that has a subledger, the sum of the kept balances of its accounts against its balance from the posting lines. It gives the accounts whose balance row is not what their records say, 100 at most, with the number of all. | [CL6](features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R7 and R8 |
 | `POST` | `/operator/core/proof-runs` | Proves the books: it makes the trial balance and the comparison at one moment, and records whether they agree. `core:books` in `/health` says what the last proof run found. Books that differ are a result, and stop nothing. A repeat with the same request id is harmless: it answers `alreadyRecorded`, and proves nothing again. A request id that begins with `EOD-` is refused: EOD proves the books under those, at the end of the close of each business date. | [CL6](features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R10, [PE3](features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R20 |
 | `GET` | `/operator/core/proof-runs/{afterProofRunId}` | Reads the proof runs with a higher proof run id than the one of the path, 100 at most, and says whether there are more. `0` reads from the first. | [PE3](features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R21 |
@@ -399,7 +405,7 @@ curl -sS -X POST http://127.0.0.1:14412/operator/core/reversals \
   -d '{"postingReference": "OP-2026-12-24-capital-1-undo", "reversesPostingId": "17", "narrative": "Booked in the wrong currency"}'
 ```
 
-It is answered `posted`. The reversal is booked on the business date, with the value date of the posting that it reverses. A posting is reversed once, and a reversal is not reversed. A posting that names an account is reversed in the same way, and the balance of the account moves with it, also below zero, and also when the account is frozen or dormant. One that names a closed account is not: it is answered `refused`, with the `reasonKind` `business` and `accountClosed`. A request that cannot be for another reason is answered `refused`, with the `reasonKind` `bookkeeping`.
+It is answered `posted`. The reversal is booked on the business date, with the value date of the posting that it reverses. A posting is reversed once, and a reversal is not reversed. A posting that names an account is reversed in the same way, and the balance of the account moves with it, also below zero, and also when the account is frozen or dormant. One that names a closed account is not: it is answered `refused`, with the `reasonKind` `business` and `accountClosed`. Only a movement is reversed: a posting that the bank made by itself, such as an interest payment, is answered `refused`, with `notAMovement` and its `postingKind`. A request that cannot be for another reason is answered `refused`, with the `reasonKind` `bookkeeping`.
 
 #### Read the balance of a GL account
 
@@ -443,12 +449,12 @@ An account of the new core runs under a product. The operator gives each product
 curl -sS -X POST http://127.0.0.1:14412/operator/core/products \
   -H "Authorization: Bearer $OPERATOR_SECRET" \
   -H "Content-Type: application/json" \
-  -d '{"productCode": "SNZD", "name": "Savings account (NZD)", "currency": "NZD", "glAccountNumber": "2010-NZD", "paysInterest": true, "dayCount": "actual365", "tiers": [{"fromAmount": {"amount": "0.00", "currency": "NZD"}, "annualRate": "3.65"}]}'
+  -d '{"productCode": "SNZD", "name": "Savings account (NZD)", "currency": "NZD", "glAccountNumber": "2010-NZD", "paysInterest": true, "interestExpenseGlAccountNumber": "5010-NZD", "interestPayableGlAccountNumber": "2020-NZD", "dayCount": "actual365", "tiers": [{"fromAmount": {"amount": "0.00", "currency": "NZD"}, "annualRate": "3.65"}]}'
 ```
 
-It is answered `opened`. The tiers are the rates of the first rate set, which holds from the business date. A tier begins from its amount, the first one from zero, and its annual rate is a percentage a year, from `0` to `100`, with at most four decimal places. The only day count that the core knows is `actual365`. A product that pays no interest is opened with `"paysInterest": false`, and with neither `dayCount` nor `tiers`.
+It is answered `opened`. The tiers are the rates of the first rate set, which holds from the business date. A tier begins from its amount, the first one from zero, and its annual rate is a percentage a year, from `0` to `100`, with at most four decimal places. The only day count that the core knows is `actual365`. The interest of the product is booked to the two GL accounts that it names, the interest expense and the interest payable. Both are in its currency and have no subledger; the first is an expense and the second a liability. A product that pays no interest is opened with `"paysInterest": false`, and with none of these four fields.
 
-It is answered `refused` when the core does not know the day count (`unknownDayCount`), when there is no such GL account (`unknownGlAccount`), when no accounts stand under it (`noSubledger`), and when it is in another currency, which is given (`wrongCurrency`). A product never changes but for its rates, and is never removed: one that was opened wrongly stays, and the right one is opened under another code. A code that another product has is answered `openOtherwise`, with what that one was opened with.
+It is answered `refused` when the core does not know the day count (`unknownDayCount`), when there is no such GL account (`unknownGlAccount`), when no accounts stand under it (`noSubledger`), when it is in another currency, which is given (`wrongCurrency`), and when its interest cannot be booked to a GL account that it names for it (`interestGlAccount`, with the number and, as `found`, `unknown`, `wrongCurrency`, `hasSubledger` or `wrongType`). A product never changes but for its rates, and is never removed: one that was opened wrongly stays, and the right one is opened under another code. A code that another product has is answered `openOtherwise`, with what that one was opened with.
 
 #### Read every product
 
@@ -682,7 +688,56 @@ curl -sS -X POST http://127.0.0.1:14412/operator/core/account-state-changes \
   -d '{"requestId": "2026-12-25-close-1", "accountNumber": "99-0001-0500007-000", "accountState": "closed", "reason": "Closed at the request of the customer"}'
 ```
 
-It is answered `changed`, with the `fromAccountState` and the `accountState`. **Closed is for good.** An account is closed when its balance is zero, nothing is on hold and it is not frozen, and is answered `refused` until then, with `balanceNotZero`, `holdsInPlace` or `accountFrozen`. A closed account is still read, with its lines.
+It is answered `changed`, with the `fromAccountState` and the `accountState`. **Closed is for good.** An account is closed when its balance is zero, nothing is on hold and it is not frozen, and is answered `refused` until then, with `balanceNotZero`, `holdsInPlace` or `accountFrozen`. An account that has accrued interest is answered `refused`, with `accruedInterest` and what it rounds to: pay it off the cycle, as below, empty the account, and close it, all on one business date. A closed account is still read, with its lines.
+
+### The interest of the new core's accounts
+
+EOD accrues the interest of each business date, and pays it on the first day of a month. No request makes an accrual, and none gives an amount.
+
+#### Read the interest of an account
+
+What it has accrued since its last interest payment:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/accounts/99-0001-0500007-000/interest \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+The accruals that this is the sum of, from a business date on:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/accounts/99-0001-0500007-000/accruals/2026-11-01 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+And the interest payments, from the first:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/accounts/99-0001-0500007-000/interest-payments/0 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+`accruedInterest` has eight decimal places, and `roundedAccruedInterest` is what an interest payment would pay now. Each accrual has the `balance` that it was worked out from, and the `rateSetNumber` of the rates that held. The two lists have 100 items at most. When `more` is `true`, the next request names the day after the last accrual, or the `interestPaymentId` of the last interest payment.
+
+#### Pay the interest of an account off the cycle
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/core/interest-payments \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"accountNumber": "99-0001-0500007-000"}'
+```
+
+It is answered `paid`, with the interest payment: the accrued interest up to the close of the day before, with eight decimal places, and the `amount`, which is that figure rounded. The same request again on that business date is answered `alreadyPaid`, with the same interest payment. An account whose accrued interest rounds to zero is answered `nothingToPay`. An account that is frozen or dormant is paid like any other.
+
+#### Compare the interest of the GL with that of the accounts
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/interest-comparison \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+It is answered with `interest`, which is `agree` or `differ`, at any moment, also while EOD pays or accrues. Each GL account of `glAccounts` is an interest payable that a product names. Its `glBalance` is what the bank owes by its books, and its `accruedInterest` what its accounts have accrued, each rounded by itself. A difference is a result, and stops nothing: a GL posting of an operator to that GL account makes one.
 
 ### The two proofs of the new core's books
 

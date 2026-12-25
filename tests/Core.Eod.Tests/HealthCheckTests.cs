@@ -8,8 +8,10 @@ using MyBank.Core.Accounts;
 using MyBank.Core.Eod.Domain;
 using MyBank.Core.Eod.Steps;
 using MyBank.Core.Eod.Tests.Support;
+using MyBank.Core.Interest;
 using MyBank.Core.Ledger;
 using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Products;
 
 namespace MyBank.Core.Eod.Tests;
 
@@ -50,6 +52,9 @@ public sealed class HealthCheckTests : EodFixture
         await Closing().Start(First, CancellationToken.None);
         Clock.Advance(TimeSpan.FromHours(3));
         const string UnderWay = "Degraded run=underWay businessDate=2027-03-01 closingSinceDateTime=2027-03-01T02:00:00Z";
+        Assert.That(await Check(), Is.EqualTo($"{UnderWay} step=payInterest stepBegun=false"));
+
+        await EndTheStepsOfInterest(First);
         Assert.That(await Check(), Is.EqualTo($"{UnderWay} step=proveBooks stepBegun=false"));
 
         await RunRecord().Begin(First, ProveBooks, CancellationToken.None);
@@ -84,8 +89,10 @@ public sealed class HealthCheckTests : EodFixture
             .AddMetrics()
             .AddSingleton<TimeProvider>(Clock)
             .AddLedger(configuration)
+            .AddProducts(configuration)
             .AddAccounts(configuration)
             .AddBooksProving()
+            .AddInterest(configuration)
             .AddEod(configuration)
             .AddBooksHealthCheck()
             .AddEodHealthCheck()

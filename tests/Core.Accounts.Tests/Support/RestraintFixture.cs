@@ -6,6 +6,7 @@ using MyBank.Core.Accounts.Restraints;
 using MyBank.Core.Accounts.Store;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Postings;
+using MyBank.Platform;
 using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Tests.Support;
@@ -74,11 +75,21 @@ public abstract class RestraintFixture : AccountPostingFixture
     /// <summary>Holds that an account freeze was lifted.</summary>
     protected static async Task Lifted(Task<LiftAccountFreezeOutcome> asked) => Assert.That(await asked, Is.EqualTo(new LiftAccountFreezeOutcome.Lifted()));
 
-    /// <summary>Changes the state of an account, as <c>local</c>, under a new request id unless one is given.</summary>
-    protected Task<ChangeAccountStateOutcome> ChangeState(
-        AccountNumber account, AccountState state, RequestId? request = null, string reason = "Test change", string askedBy = "local", TimeSpan? lockTimeout = null) =>
-        new AccountStateChanging(Transactions(lockTimeout), Taking, Clock, ChangingLog).Change(
-            request ?? NewRequest(), account, state, StatedReason.Of(reason), AskedBy.Of(askedBy), CancellationToken.None);
+    /// <summary>Changes the state of an account, as <c>local</c>, under a new request id unless one is given, in a transaction of the test.</summary>
+    protected async Task<ChangeAccountStateOutcome> ChangeState(
+        AccountNumber account, AccountState state, RequestId? request = null, string reason = "Test change", string askedBy = "local", TimeSpan? lockTimeout = null)
+    {
+        var (changing, id, asked, who) = (
+            new AccountStateChanging(Taking, Clock, ChangingLog), request ?? NewRequest(), new AccountStateChangeAsked(account, state, StatedReason.Of(reason)), AskedBy.Of(askedBy));
+        var run = await Transactions(lockTimeout).RecordOnce((transaction, token) => changing.Change(transaction, id, asked, who, token), CancellationToken.None);
+        if (run is not UseCaseOutcome<ChangeAccountStateOutcome>.Done { Value: var outcome })
+        {
+            return new ChangeAccountStateOutcome.TryAgainLater();
+        }
+
+        changing.Log(id, asked, who, outcome);
+        return outcome;
+    }
 
     /// <summary>Holds that an account went from one state to the other.</summary>
     protected static async Task Changed(AccountState from, AccountState to, Task<ChangeAccountStateOutcome> asked) =>

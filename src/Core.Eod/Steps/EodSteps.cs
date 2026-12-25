@@ -1,5 +1,7 @@
 using MyBank.Core.Accounts.Proofs;
 using MyBank.Core.Eod.Domain;
+using MyBank.Core.Interest.Accruals;
+using MyBank.Core.Interest.Payments;
 
 namespace MyBank.Core.Eod.Steps;
 
@@ -15,8 +17,12 @@ public sealed class EodSteps
         }
     }
 
-    /// <summary>The list of the bank, which every host composes. The proof step is its last.</summary>
-    public static EodSteps OfTheBank(BooksProving proving) => new([new ProofStep(proving)]);
+    /// <summary>
+    /// The list of the bank, which every host composes. What is paid on a date is paid before the date accrues (PE2 R24). A step that a later item adds, and
+    /// that books to an account, comes before the accruals. The proof step is the last.
+    /// </summary>
+    public static EodSteps OfTheBank(Paying paying, Accruing accruing, BooksProving proving) =>
+        new([new PayInterestStep(paying), new AccrueInterestStep(accruing), new ProofStep(proving)]);
 
     public IReadOnlyList<IEodStep> List { get; }
 

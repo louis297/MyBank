@@ -10,6 +10,7 @@ using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Postings;
 using MyBank.Core.Ledger.Store;
+using MyBank.Platform;
 using MyBank.Primitives;
 using MyBank.Testing;
 
@@ -107,6 +108,26 @@ public abstract class AccountPostingFixture : AccountsFixture
         var outcome = await new GlPostings(Transactions(), new PostingEngine(Taking, Clock), NullLogger<GlPostings>.Instance).Post(
             NewReference(), [PostingLine.Of(to, Side.Debit, amount), PostingLine.Of(from, Side.Credit, amount)], valueDate, null, AskedBy.Of("local"), CancellationToken.None);
         return (await Postings.Read(((PostingOutcome.Posted)((GlPostingOutcome.Answered)outcome).Outcome).PostingId, CancellationToken.None))!;
+    }
+
+    /// <summary>Makes a posting of the bank's own of the test's own (PE2 R14): an interest payment of 1.00 into an account, or an accrual of 1.00, which names none.</summary>
+    protected async Task<Posting> OfTheBanksOwn(PostingKind kind, AccountNumber account)
+    {
+        PostsInterestAlone = true;
+        var (payable, engine) = (await Database.OpenGlAccount(GlAccountType.Liability, Nzd, clock: Clock), new PostingEngine(Taking, Clock));
+        if (kind == PostingKind.Interest)
+        {
+            var asked = BankPosting.Of(NewReference(), kind, await IdOf(account), Side.Credit, NzdOf(1m), payable);
+            var paid = await Transactions().RecordOnce((transaction, token) => new BankPostings(Taking, engine, Postings).Post(transaction, [asked], null, AskedBy.Of("eod"), token), CancellationToken.None);
+            Assert.That(paid, Is.InstanceOf<UseCaseOutcome<BankPostingsOutcome>.Done>());
+            return (await Postings.Read(asked.Reference, CancellationToken.None))!;
+        }
+
+        var expense = await Database.OpenGlAccount(GlAccountType.Expense, Nzd, clock: Clock);
+        var accrual = new PostingAsked(
+            NewReference(), kind, null, AskedBy.Of("eod"), null, [PostingLine.Of(expense, Side.Debit, NzdOf(1m)), PostingLine.Of(payable, Side.Credit, NzdOf(1m))]);
+        await Transactions().RecordOnce((transaction, token) => engine.Post(transaction, accrual, token), CancellationToken.None);
+        return (await Postings.Read(accrual.Reference, CancellationToken.None))!;
     }
 
     /// <summary>Holds that an account posting is refused for this reason, and leaves no posting and each of the balances as it was.</summary>

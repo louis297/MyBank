@@ -12,7 +12,8 @@ namespace MyBank.Core.Accounts.Postings;
 /// <summary>
 /// The use case that reverses a posting, whether or not it names an account (CL7 R16, CL5 R8): the one use case of the new core that does. A
 /// reversal corrects the books of the bank, so it is not checked against what an account has available, and may leave one below zero; and
-/// neither an account freeze nor a dormant account stands in its way. A closed account does, for good. It is not how money goes back to someone.
+/// neither an account freeze nor a dormant account stands in its way. A closed account does, for good, and so does a posting that is one of the bank's
+/// own and no movement (PE2 R12). It is not how money goes back to someone.
 /// </summary>
 public sealed class PostingReversing(
     ModuleTransactions transactions, BusinessDateTaking taking, PostingEngine engine, PostingReading postings, ILogger<PostingReversing> logger)
@@ -21,7 +22,7 @@ public sealed class PostingReversing(
 
     /// <summary>
     /// Reverses a posting by a new posting with its lines and the sides exchanged, and moves the balance of each account that it names.
-    /// The one refusal that is not of bookkeeping is that an account which the posting names is closed.
+    /// Two refusals are not of bookkeeping: the posting is no movement, and an account which it names is closed.
     /// </summary>
     public async Task<AccountPostingOutcome> Reverse(
         PostingReference reference, PostingId reverses, Narrative? narrative, AskedBy askedBy, CancellationToken cancellationToken)
@@ -91,7 +92,7 @@ public sealed class PostingReversing(
                 return new Recorded(new AccountPostingOutcome.RefusedByTheLedger(new RefusalReason.UnknownPosting()), []);
             }
 
-            if (AccountPosting.ReasonToRefuseAReversal(accounts) is { } reason)
+            if (AccountPosting.ReasonToRefuseAReversal(posting.Kind, accounts) is { } reason)
             {
                 return new Recorded(new AccountPostingOutcome.Refused(reason), []);
             }

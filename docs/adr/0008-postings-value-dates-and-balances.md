@@ -3,7 +3,7 @@ title: Postings, value dates and balances
 status: accepted
 language: en
 created: 2026-12-24
-updated: 2026-12-25
+updated: 2026-12-26
 related:
   - docs/README.md
   - docs/glossary.md
@@ -15,6 +15,7 @@ related:
   - docs/adr/0004-money-currency-and-rounding.md
   - docs/adr/0005-the-channel-layer-owns-its-store.md
   - docs/adr/0007-operator-routes.md
+  - docs/adr/0009-accrual-interest-payment-and-withholding-tax.md
   - docs/roadmaps/cl-core-ledger.md
   - docs/features/lg2-reference-data.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
@@ -29,6 +30,7 @@ related:
   - docs/features/cl5-holds-account-freezes-and-account-states.md
   - docs/features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md
   - docs/features/pe1-products.md
+  - docs/features/pe2-accrual-and-interest-payment.md
 ---
 
 # Postings, value dates and balances
@@ -249,3 +251,11 @@ What is left open or is weaker than it looks:
 - **2026-12-25, point 40, what is reported** ([CL6](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R9, R13 to R15). An operator has both proofs made together and recorded, as a proof run: whether the books agree, and three counts. One that finds a difference logs one entry of level `Error`, and the health check `core:books` is `degraded` for as long as the last proof run says that the books differ. Nothing proves the books by itself, and no posting and no close is held up. PE3 decides whether EOD proves them as a step.
 - **2026-12-25, point 50** ([CL6](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R18). The check of the ledger also fails for a GL account that was opened before its currency was kept, and for a posting line whose posting has a booking date before the date on which its GL account was opened.
 - **2026-12-25, point 3 and "What is left open"** ([PE1](../features/pe1-products.md) R6 and R16). An account runs under one product for its whole life, so it never moves from one GL account to another, and point 3 stands. A product names the GL account that its accounts stand under, for good, and several products may name one.
+- **2026-12-26, point 31** ([ADR 0009](0009-accrual-interest-payment-and-withholding-tax.md) point 35). Interest sets no limit on how far back a value date may lie. What a posting dated far back costs is a longer calculation, once, at one close. PE6 measures it, and sets a limit if it must.
+- **2026-12-26, point 33** ([ADR 0009](0009-accrual-interest-payment-and-withholding-tax.md) point 6). A day on which the balance is zero or below earns nothing, whether it was so when the day closed or by a back-dated debit since. The bank charges no interest for it.
+- **2026-12-26, point 35** ([ADR 0009](0009-accrual-interest-payment-and-withholding-tax.md) points 2, 3 and 31 to 34). The balance that a day's interest was worked out from is the balance on that value date as the books stood at its close, and while the date is closing it is the kept balance. What a back-dated posting changes of interest is a new record, on the business date on which the posting was booked: the interest by the balance of each day as the books stand, less the interest by its balance as they stood at the close of the day before. No accrual and no interest payment is made anew. PE6 builds it, and until then a back-dated posting changes no interest.
+- **2026-12-26, point 46** ([ADR 0009](0009-accrual-interest-payment-and-withholding-tax.md) points 15, 16 and 19). The GL accounts of interest are interest expense, an expense, and interest payable, a liability that holds the interest that is owed and not yet paid. A product that pays interest names one of each, in its own currency and with no accounts under them. A close debits interest expense and credits interest payable, and an interest payment debits interest payable and credits the account. The GL account of tax withheld comes with PE4.
+- **2026-12-26, point 10** ([PE2](../features/pe2-accrual-and-interest-payment.md) R14). The list gets two posting kinds: `accrual`, the posting of a day's accrued interest between interest expense and interest payable, which names no account, and `interest`, an interest payment into an account. The kind of tax is PE4's.
+- **2026-12-26, point 15** ([PE2](../features/pe2-accrual-and-interest-payment.md) R17). The posting references of interest begin with `INT-`: `INT-PAY-`, the business date and the account id for an interest payment, and `INT-ACC-`, the business date and the lowest account id for the posting of a page's accruals.
+- **2026-12-26, point 37** ([PE2](../features/pe2-accrual-and-interest-payment.md) R11 and R12). A bank posting, which is the bank's own posting to an account, takes the lock on the account, a line number and the kept balance like every other. Many are made in one transaction, which takes their locks in ascending order of the account ids. An operator's reversal reverses a posting of the kind `movement` and no other.
+- **2026-12-26, point 46** ([PE2](../features/pe2-accrual-and-interest-payment.md) R8). A product names its GL accounts of interest when it is opened. The ledger is asked for both then, and a product is refused when one is unknown, in another currency, has accounts under it, or is of the wrong type.

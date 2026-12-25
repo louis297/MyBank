@@ -10,7 +10,7 @@ public sealed partial class ParsedScript
 {
     public const string Database = "database";
 
-    public static readonly IReadOnlyList<string> Owners = ["Core.Ledger", "Core.Products", "Core.Accounts", "Core.Eod", "Channels", "Payments", Database];
+    public static readonly IReadOnlyList<string> Owners = ["Core.Ledger", "Core.Products", "Core.Accounts", "Core.Interest", "Core.Eod", "Channels", "Payments", Database];
 
     private ParsedScript(string file, string? owner, TSqlScript? tree, IReadOnlyList<ScriptFailure> failures)
     {
@@ -47,7 +47,7 @@ public sealed partial class ParsedScript
         else if (!Owners.Contains(match.Groups[1].Value, StringComparer.Ordinal))
         {
             failures.Add(new ScriptFailure(
-                file, 1, $"the owner {match.Groups[1].Value}, which is not Core.Ledger, Core.Products, Core.Accounts, Core.Eod, Channels, Payments or database", Points.Adr0002(16)));
+                file, 1, $"the owner {match.Groups[1].Value}, which is not Core.Ledger, Core.Products, Core.Accounts, Core.Interest, Core.Eod, Channels, Payments or database", Points.Adr0002(16)));
         }
         else
         {

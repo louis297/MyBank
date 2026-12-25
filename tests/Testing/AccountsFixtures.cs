@@ -90,6 +90,24 @@ public static class AccountsFixtures
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(money);
+        return await database.Credited(await database.OpenAccount(money.Currency, customer, under, clock), money, from, clock);
+    }
+
+    /// <summary>Opens an account of the test's own under a product that holds money, and gives its number: under a product that pays interest it earns interest (PE2 R36).</summary>
+    /// <param name="database">The test database, which takes business.</param>
+    /// <param name="money">What it holds, above zero, in the currency of the product.</param>
+    /// <param name="product">The product that it runs under.</param>
+    /// <param name="from">The other side of the credit, a GL account with no subledger. None is an asset that the fixture opens in the currency.</param>
+    /// <param name="clock">The system time. None is the real one.</param>
+    public static async Task<AccountNumber> OpenAccountWith(this TestDatabase database, Money money, ProductCode product, GlAccountNumber? from = null, TimeProvider? clock = null)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        ArgumentNullException.ThrowIfNull(money);
+        return await database.Credited(await database.OpenAccount(product, clock: clock), money, from, clock);
+    }
+
+    private static async Task<AccountNumber> Credited(this TestDatabase database, AccountNumber number, Money money, GlAccountNumber? from, TimeProvider? clock)
+    {
         var time = clock ?? TimeProvider.System;
         var taking = new BusinessDateTaking(Calendar, time);
         var postings = new AccountPostings(
@@ -98,7 +116,6 @@ public static class AccountsFixtures
             new PostingEngine(taking, time),
             new PostingReading(LedgerStore.Contexts(database.Core)),
             NullLogger<AccountPostings>.Instance);
-        var number = await database.OpenAccount(money.Currency, customer, under, clock);
         var otherSide = from ?? await database.OpenGlAccount(GlAccountType.Asset, money.Currency, clock: clock);
         var outcome = await postings.Credit(LedgerFixtures.PostingReference(), number, money, otherSide, valueDate: null, narrative: null, Fixture, CancellationToken.None);
         return outcome is AccountPostingOutcome.Posted ? number : throw new InvalidOperationException($"The account {number} was not credited: {outcome}.");

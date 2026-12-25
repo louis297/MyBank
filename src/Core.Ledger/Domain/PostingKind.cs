@@ -8,4 +8,10 @@ public enum PostingKind
 {
     /// <summary>An ordinary movement of money: whatever is neither interest nor tax.</summary>
     Movement,
+
+    /// <summary>The accrued interest of a day, between interest expense and interest payable (PE2 R14). It names no account.</summary>
+    Accrual,
+
+    /// <summary>An interest payment into an account (PE2 R14).</summary>
+    Interest,
 }

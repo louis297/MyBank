@@ -97,14 +97,26 @@ public class MoneyTests
     }
 
     [Test]
-    public void No_public_member_multiplies_divides_or_converts()
+    public void No_public_member_divides_or_converts_and_a_factor_gives_no_money()
     {
-        var names = typeof(Money).GetMembers(BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance)
-            .Select(member => member.Name)
-            .ToList();
+        var members = typeof(Money).GetMembers(BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance);
+        var names = members.Select(member => member.Name).ToList();
 
-        Assert.That(names, Has.None.AnyOf("op_Multiply", "op_Division", "op_Modulus", "op_Implicit", "op_Explicit"));
-        Assert.That(names, Has.None.Contains("Multipl").And.None.Contains("Divi"));
+        Assert.That(names, Has.None.AnyOf("op_Division", "op_Modulus", "op_Implicit", "op_Explicit"));
+        Assert.That(names, Has.None.Contains("Divi"));
+        Assert.That(
+            members.OfType<MethodInfo>().Where(method => method.Name.Contains("Multipl", StringComparison.Ordinal)).Select(method => method.ReturnType),
+            Is.EqualTo(new[] { typeof(UnroundedAmount) }));
         Assert.That(typeof(Money).GetConstructors(), Is.Empty);
+    }
+
+    [Test]
+    public void Money_times_a_factor_is_an_unrounded_amount()
+    {
+        Assert.That((Nz(1_940.71m) * 0.0001m).ToString(), Is.EqualTo("0.19407100"));
+        Assert.That(Nz(1_940.71m) * 0.0001m, Is.EqualTo(UnroundedAmount.FromCalculation(0.194071m, Nzd)));
+        Assert.That((Money.Of(1_000_000m, Jpy) * 0.00000273972603m).ToString(), Is.EqualTo("2.73972603"));
+        Assert.That((Nz(-5.00m) * 0.125m).ToString(), Is.EqualTo("-0.62500000"));
+        Assert.That(() => Nz(999999999999999.99m) * 2m, Throws.InstanceOf<ArgumentException>());
     }
 }

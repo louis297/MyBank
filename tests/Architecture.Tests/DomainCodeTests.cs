@@ -60,32 +60,33 @@ public sealed class DomainCodeTests
         }));
     }
 
-    /// <summary>PE3 R1: the checks of code read Core.Eod.</summary>
-    [Test]
-    public void Domain_code_of_Core_Eod_that_names_its_DbContext_is_a_failure()
+    /// <summary>PE3 R1 and PE2 R1: the checks of code read Core.Eod and Core.Interest.</summary>
+    [TestCase("Core.Eod", "EodDbContext")]
+    [TestCase("Core.Interest", "InterestDbContext")]
+    public void Domain_code_of_a_core_project_that_names_its_DbContext_is_a_failure(string project, string context)
     {
-        const string source = Usings + """
+        var source = Usings + $$"""
 
-            namespace MyBank.Core.Eod.Domain
+            namespace MyBank.{{project}}.Domain
             {
                 public sealed class Case
                 {
-                    public MyBank.Core.Eod.Store.EodDbContext? Context;
+                    public MyBank.{{project}}.Store.{{context}}? Context;
                 }
             }
 
-            namespace MyBank.Core.Eod.Store
+            namespace MyBank.{{project}}.Store
             {
-                public sealed class EodDbContext
+                public sealed class {{context}}
                 {
                 }
             }
             """;
-        using var code = CodeCase.Clean().Add("Core.Eod", source);
+        using var code = CodeCase.Clean().Add(project, source);
 
         Assert.That(code.Failures(), Is.EquivalentTo(new[]
         {
-            Refused("Core.Eod", "MyBank.Core.Eod.Domain.Case", "MyBank.Core.Eod.Store.EodDbContext"),
+            Refused(project, $"MyBank.{project}.Domain.Case", $"MyBank.{project}.Store.{context}"),
         }));
     }
 

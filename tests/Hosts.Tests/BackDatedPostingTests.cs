@@ -61,6 +61,7 @@ public sealed class BackDatedPostingTests
         await IsAsItWasPosted(again);
         Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
         Assert.That(await EodRuns.Problems(database), Is.Empty);
+        Assert.That(await InterestBooks.Problems(database), Is.Empty);
         Assert.That(await LedgerBooks.Problems(database), Is.Empty);
         Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
     }

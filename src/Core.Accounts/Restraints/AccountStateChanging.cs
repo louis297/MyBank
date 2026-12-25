@@ -32,49 +32,29 @@ public abstract record ChangeAccountStateOutcome
 }
 
 /// <summary>
-/// The use case that changes the state of an account (CL5 R17): it makes an account dormant, makes it open again, or closes it, for good.
-/// Only an account that holds nothing, has nothing on hold and is not frozen is closed. It is harmless to repeat by its request id, on any
-/// later day and whatever the state of the business date.
+/// Changing the state of an account (CL5 R17): it makes an account dormant, makes it open again, or closes it, for good. Only an account that holds nothing, has
+/// nothing on hold and is not frozen is closed. It is harmless to repeat by its request id, on any later day and whatever the state of the business date.
 /// </summary>
-public sealed class AccountStateChanging(ModuleTransactions transactions, BusinessDateTaking taking, TimeProvider time, ILogger<AccountStateChanging> logger)
+/// <remarks>
+/// It works in the module transaction of its caller, and commits nothing and rolls nothing back (PE2 R13). The caller is run by
+/// <see cref="ModuleTransactions.RecordOnce{T}"/>, and calls <see cref="Log"/> once that has committed. In the bank that is the use case of Core.Interest
+/// alone, which first looks at the accrued interest of an account that is to be closed.
+/// </remarks>
+public sealed class AccountStateChanging(BusinessDateTaking taking, TimeProvider time, ILogger<AccountStateChanging> logger)
 {
-    /// <summary>Changes the state of an account.</summary>
+    /// <summary>Changes the state of an account, in the transaction of the caller.</summary>
+    /// <param name="transaction">The module transaction of the caller.</param>
+    /// <param name="request">The request id.</param>
+    /// <param name="asked">The account, the state that it is to go to, and why.</param>
+    /// <param name="askedBy">Who asks.</param>
+    /// <param name="cancellationToken">Ends the operation.</param>
     public async Task<ChangeAccountStateOutcome> Change(
-        RequestId request, AccountNumber account, AccountState state, StatedReason reason, AskedBy askedBy, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        ArgumentNullException.ThrowIfNull(account);
-        ArgumentNullException.ThrowIfNull(reason);
-        ArgumentNullException.ThrowIfNull(askedBy);
-        var asked = new AccountStateChangeAsked(account, state, reason);
-        var run = await transactions.RecordOnce((transaction, token) => Record(transaction, request, asked, askedBy, token), cancellationToken);
-        if (run is not UseCaseOutcome<ChangeAccountStateOutcome>.Done { Value: var outcome })
-        {
-            return new ChangeAccountStateOutcome.TryAgainLater();
-        }
-
-        switch (outcome)
-        {
-            case ChangeAccountStateOutcome.Changed changed:
-                logger.LogInformation(
-                    "Changed the state of the account {AccountNumber} from {FromAccountState} to {AccountState}, for the request {RequestId}, which {AskedBy} sent.",
-                    account.Value, changed.From.Word(), changed.To.Word(), request.Value, askedBy.Name);
-                break;
-            case ChangeAccountStateOutcome.Refused refused:
-                logger.LogInformation("Refused to change the state of an account for the request {RequestId}: {Reason}.", request.Value, refused.Reason.Word);
-                break;
-            case ChangeAccountStateOutcome.RequestIdReused:
-                logger.LogWarning(
-                    "{AskedBy} sent the request id {RequestId} again, to change the state of an account. It made a change with other content.", askedBy.Name, request.Value);
-                break;
-        }
-
-        return outcome;
-    }
-
-    private async Task<ChangeAccountStateOutcome> Record(
         ModuleTransaction transaction, RequestId request, AccountStateChangeAsked asked, AskedBy askedBy, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(transaction);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(asked);
+        ArgumentNullException.ThrowIfNull(askedBy);
         var took = await taking.Take(transaction, cancellationToken);
         await using var context = transaction.AccountsContext();
         var account = await LockedAccount.Take(context, asked.Account, cancellationToken);
@@ -111,5 +91,32 @@ public sealed class AccountStateChanging(ModuleTransactions transactions, Busine
         });
         await account.Becomes(balance.InState(asked.State), cancellationToken);
         return new ChangeAccountStateOutcome.Changed(balance.State, asked.State);
+    }
+
+    /// <summary>Logs what a change of state was answered, when that is for the log: a repeat and "try again later" are not.</summary>
+    /// <param name="request">The request id.</param>
+    /// <param name="asked">What was asked for.</param>
+    /// <param name="askedBy">Who asked.</param>
+    /// <param name="outcome">The answer.</param>
+    public void Log(RequestId request, AccountStateChangeAsked asked, AskedBy askedBy, ChangeAccountStateOutcome outcome)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(asked);
+        ArgumentNullException.ThrowIfNull(askedBy);
+        switch (outcome)
+        {
+            case ChangeAccountStateOutcome.Changed changed:
+                logger.LogInformation(
+                    "Changed the state of the account {AccountNumber} from {FromAccountState} to {AccountState}, for the request {RequestId}, which {AskedBy} sent.",
+                    asked.Account.Value, changed.From.Word(), changed.To.Word(), request.Value, askedBy.Name);
+                break;
+            case ChangeAccountStateOutcome.Refused refused:
+                logger.LogInformation("Refused to change the state of an account for the request {RequestId}: {Reason}.", request.Value, refused.Reason.Word);
+                break;
+            case ChangeAccountStateOutcome.RequestIdReused:
+                logger.LogWarning(
+                    "{AskedBy} sent the request id {RequestId} again, to change the state of an account. It made a change with other content.", askedBy.Name, request.Value);
+                break;
+        }
     }
 }

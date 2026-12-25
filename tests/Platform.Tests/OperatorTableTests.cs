@@ -29,8 +29,9 @@ public class OperatorTableTests
     {
         var note = File.ReadAllText(Path.Combine(RepositoryRoot(), "docs", "operator-routes.md"));
 
-        Assert.That(OperatorTables.ProjectsWithTables(), Is.EquivalentTo(new[] { "Core.Ledger", "Core.Products", "Core.Accounts", "Core.Eod", "Channels", "Payments" }));
-        Assert.That(OperatorTables.Discover().Select(route => route.Project).Distinct(), Is.EquivalentTo(new[] { "Core.Ledger", "Core.Products", "Core.Accounts", "Core.Eod", "Channels", "Payments" }), "no table is empty");
+        string[] projects = ["Core.Ledger", "Core.Products", "Core.Accounts", "Core.Interest", "Core.Eod", "Channels", "Payments"];
+        Assert.That(OperatorTables.ProjectsWithTables(), Is.EquivalentTo(projects));
+        Assert.That(OperatorTables.Discover().Select(route => route.Project).Distinct(), Is.EquivalentTo(projects), "no table is empty");
         Assert.That(OperatorTables.Check(OperatorTables.Discover(), note), Is.Empty);
     }
 

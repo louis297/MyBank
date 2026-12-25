@@ -83,7 +83,7 @@ public sealed class ClockTests
 
     private static readonly string[] AboveTheHosts =
     [
-        "Primitives", "Platform", "Core.Ledger", "Core.Products", "Core.Accounts", "Core.Eod", "Backends.Port",
+        "Primitives", "Platform", "Core.Ledger", "Core.Products", "Core.Accounts", "Core.Interest", "Core.Eod", "Backends.Port",
         "Backends.Fineract", "Backends.NewCore", "Payments", "Channels",
     ];
 

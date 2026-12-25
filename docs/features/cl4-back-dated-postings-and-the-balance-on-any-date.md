@@ -3,7 +3,7 @@ title: "CL4: Back-dated postings, and the balance on any date"
 status: accepted
 language: en
 created: 2026-12-25
-updated: 2026-12-25
+updated: 2026-12-26
 related:
   - docs/README.md
   - docs/glossary.md
@@ -25,6 +25,7 @@ related:
   - docs/features/cl2-customers-and-accounts.md
   - docs/features/cl7-postings-to-an-account.md
   - docs/features/cl5-holds-account-freezes-and-account-states.md
+  - docs/features/pe2-accrual-and-interest-payment.md
 ---
 
 # CL4: Back-dated postings, and the balance on any date
@@ -50,7 +51,7 @@ CL4 adds no schema script, no table, no column and no index: a posting has had i
 It leaves these to later items:
 
 - what interest does about a back-dated posting, and a limit on how far back a value date may lie by the interest that has been paid: PE2 (ADR 0008 point 31). CL4 gives the balances that PE2 will work from (R12);
-- the reads over many accounts at once: PE2. They are named below, and built there;
+- the reads over many accounts at once. They are named below for PE2, which needs neither as it is built, and are left to PE6;
 - holds, account freezes and the states of an account, and what each does to a back-dated posting: CL5. In CL4 the available balance is still the kept balance (R10);
 - the trial balance, and which date it is by: CL6. No balance of a GL account is read by value date (R5);
 - how the new-core adapter gives a back-dated posting as activity: MG1;
@@ -94,6 +95,8 @@ ADR 0001 point 20 says that the owner of a table offers reads over many accounts
 - **The back-dated lines of a business date.** Given a business date `B`: for each account, and for each value date before `B`, the debits and the credits of the lines whose posting has the booking date `B` and that value date. By ADR 0008 point 35 these lines are the whole difference between a balance on a past value date as the books stood at the close of the date before `B` and as they stood at the close of `B`. So PE2 can book the interest that a back-dated posting changes, as a new posting, without asking for two balances of every account on every past day.
 
 Neither is built in CL4, and nothing of CL4 stands in their way: both read the two dates of a posting and the account of a line, which are columns today.
+
+As built, PE2 needs neither. The accrual of a business date is made while that date is closing, when nothing else is booked, and the balance of an account by value date is then its kept balance ([PE2](pe2-accrual-and-interest-payment.md) R10, R20). So the accrual reads the kept balances, a page of accounts at a time. Both reads are left to PE6, which books what a back-dated posting changes in the interest, and builds what it needs of them.
 
 ### What was found while this spec was written
 

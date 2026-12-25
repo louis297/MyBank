@@ -114,14 +114,20 @@ public sealed record AccountPosting
     }
 
     /// <summary>
-    /// The one reason of the bank's business to refuse the reversal of a posting (CL5 R8), or null when there is none: an account that a line
-    /// of the posting names is closed. An account freeze and a dormant account do not stand in the way of one, and what is available is not
+    /// The first reason of the bank's business to refuse the reversal of a posting, or null when there is none: the posting is no movement but one of
+    /// the bank's own (PE2 R12), or an account that a line of it names is closed (CL5 R8). An account freeze and a dormant account do not stand in the way of one, and what is available is not
     /// looked at: a reversal corrects the bank's own books.
     /// </summary>
+    /// <param name="kind">The kind of the posting to reverse.</param>
     /// <param name="named">The accounts that the lines of the posting to reverse name, in the order of the places.</param>
-    public static AccountPostingRefusal? ReasonToRefuseAReversal(IEnumerable<FoundAccount> named)
+    public static AccountPostingRefusal? ReasonToRefuseAReversal(PostingKind kind, IEnumerable<FoundAccount> named)
     {
         ArgumentNullException.ThrowIfNull(named);
+        if (kind != PostingKind.Movement)
+        {
+            return new AccountPostingRefusal.NotAMovement(kind);
+        }
+
         return named.FirstOrDefault(its => its.Balance.State == AccountState.Closed) is { } closed ? new AccountPostingRefusal.AccountClosed(closed.Account.Number) : null;
     }
 

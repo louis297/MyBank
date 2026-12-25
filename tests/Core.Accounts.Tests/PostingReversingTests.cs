@@ -40,6 +40,19 @@ public sealed class PostingReversingTests : AccountPostingFixture
         }));
     }
 
+    [TestCase(PostingKind.Interest)]
+    [TestCase(PostingKind.Accrual)]
+    public async Task A_posting_of_the_banks_own_is_not_reversed(PostingKind kind)
+    {
+        await InFastForward();
+        var account = await AccountWith(NzdOf(100m));
+        var its = await OfTheBanksOwn(kind, account);
+
+        await Refuses(Refused(new AccountPostingRefusal.NotAMovement(kind)), reference => Reverse(its.Id, reference), account);
+
+        Assert.That(ReversingLog.Entries.Single().Message, Does.EndWith(": notAMovement."));
+    }
+
     [Test]
     public async Task A_reversal_reads_in_its_own_transaction_and_takes_no_second_connection()
     {

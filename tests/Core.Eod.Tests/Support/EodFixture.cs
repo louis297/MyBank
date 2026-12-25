@@ -1,17 +1,27 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using MyBank.Channels.Tests.Support;
 using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Accounts.Proofs;
+using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Accounts.Store;
 using MyBank.Core.Eod.Domain;
 using MyBank.Core.Eod.Runs;
 using MyBank.Core.Eod.Steps;
 using MyBank.Core.Eod.Store;
+using MyBank.Core.Interest.Accruals;
+using MyBank.Core.Interest.Payments;
+using MyBank.Core.Interest.Store;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Postings;
+using MyBank.Core.Ledger.Store;
 using MyBank.Core.Ledger.Tests.Support;
+using MyBank.Core.Products.Domain;
+using MyBank.Core.Products.Reads;
+using MyBank.Core.Products.Store;
 using MyBank.Platform;
 using MyBank.Primitives;
 using MyBank.Testing;
@@ -37,6 +47,7 @@ public abstract class EodFixture : PostingFixture
         if (HasADatabase && !WroteWrongRows)
         {
             Assert.That(await EodRuns.Problems(Database), Is.EqualTo(WrongWithTheRuns));
+            Assert.That(await InterestBooks.Problems(Database), Is.Empty);
         }
     }
 
@@ -71,8 +82,35 @@ public abstract class EodFixture : PostingFixture
             Transactions(lockTimeout), trialBalances, new SubledgerComparing(Transactions(lockTimeout), trialBalances, new AccountTotalsReading()), Taking, Clock, Meter.Factory, ProvingLog);
     }
 
+    /// <summary>What makes the interest payments of a date.</summary>
+    protected Paying Paying(TimeSpan? lockTimeout = null) => new(
+        Transactions(lockTimeout), InterestStore.Contexts(Database.Core), Rates, Accounts, new BankPostings(Taking, Engine(), new PostingReading(LedgerStore.Contexts(Database.Core))), Clock,
+        Meter.Factory, NullLogger<Paying>.Instance);
+
+    /// <summary>What makes the accruals of a date.</summary>
+    protected Accruing Accruing(TimeSpan? lockTimeout = null) =>
+        new(Transactions(lockTimeout), InterestStore.Contexts(Database.Core), Rates, Accounts, Engine(), Meter.Factory, NullLogger<Accruing>.Instance);
+
+    private RatesReading Rates => new(ProductsStore.Contexts(Database.Core), DayCounts.OfTheNewCore);
+
+    private AccountsWithProductsReading Accounts => new(AccountsStore.Contexts(Database.Core));
+
     /// <summary>The steps of the list that the hosts compose.</summary>
-    protected IEodStep[] OfTheHosts(TimeSpan? lockTimeout = null) => [.. EodSteps.OfTheBank(Proving(lockTimeout)).List];
+    protected IEodStep[] OfTheHosts(TimeSpan? lockTimeout = null) => [.. EodSteps.OfTheBank(Paying(lockTimeout), Accruing(lockTimeout), Proving(lockTimeout)).List];
+
+    /// <summary>What the record has for a date that a run closed with the list of the hosts, by the counts of its steps.</summary>
+    protected static IReadOnlyList<(string Step, long? Counted)> ThreeSteps(long? paid = 0, long? accrued = 0, long? proved = 0) =>
+        [("payInterest", paid), ("accrueInterest", accrued), ("proveBooks", proved)];
+
+    /// <summary>Records that the two steps of interest of the hosts' list have ended for the date, so that its run stands at the proof step.</summary>
+    protected async Task EndTheStepsOfInterest(BusinessDate date)
+    {
+        foreach (var name in new[] { "payInterest", "accrueInterest" }.Select(StepName.Of))
+        {
+            await RunRecord().Begin(date, name, CancellationToken.None);
+            await RunRecord().End(date, name, StepCount.Of(0), CancellationToken.None);
+        }
+    }
 
     /// <summary>The read of a run, with the list of these steps.</summary>
     protected RunReading RunReading(params IEodStep[] steps) => new(Transactions(), Reading, new EodSteps(steps));

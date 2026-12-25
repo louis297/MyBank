@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../Testing/MyBank.Testing.csproj" />
+    <ProjectReference Include="../../src/Core.Interest/MyBank.Core.Interest.csproj" />
+    <ProjectReference Include="../../src/Core.Accounts/MyBank.Core.Accounts.csproj" />
+    <ProjectReference Include="../../src/Core.Products/MyBank.Core.Products.csproj" />
+    <ProjectReference Include="../../src/Core.Ledger/MyBank.Core.Ledger.csproj" />
+    <ProjectReference Include="../../src/Primitives/MyBank.Primitives.csproj" />
+    <ProjectReference Include="../../src/Platform/MyBank.Platform.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="NUnit3TestAdapter" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="NUnit.Framework" />
+  </ItemGroup>
+
+  <!-- What the tests of the ledger and of the accounts have: statements that a test sends itself, and locks that it holds. -->
+  <ItemGroup>
+    <Compile Include="../Core.Ledger.Tests/Support/Statements.cs" Link="Support/Core.Ledger/Statements.cs" />
+    <Compile Include="../Core.Ledger.Tests/Support/HeldLock.cs" Link="Support/Core.Ledger/HeldLock.cs" />
+    <Compile Include="../Core.Accounts.Tests/Support/HeldBalance.cs" Link="Support/Core.Accounts/HeldBalance.cs" />
+  </ItemGroup>
+
+  <!-- What SQL Server says of an application lock. -->
+  <ItemGroup>
+    <Compile Include="../Platform.Tests/Support/Locks.cs" Link="Support/Platform/Locks.cs" />
+  </ItemGroup>
+
+  <!-- The one logger of the tests that keeps what was logged. -->
+  <ItemGroup>
+    <Compile Include="../Channels.Tests/Support/ListLogger.cs" Link="Support/Channels/ListLogger.cs" />
+  </ItemGroup>
+
+</Project>

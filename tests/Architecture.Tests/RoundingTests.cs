@@ -49,6 +49,7 @@ public sealed class RoundingTests
     [TestCase("Platform", "MyBank.Platform")]
     [TestCase("Core.Ledger", "MyBank.Core.Ledger.Domain")]
     [TestCase("Core.Products", "MyBank.Core.Products")]
+    [TestCase("Core.Interest", "MyBank.Core.Interest")]
     [TestCase("Core.Eod", "MyBank.Core.Eod")]
     public void Every_project_but_Primitives_is_checked(string project, string ns)
     {

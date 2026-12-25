@@ -46,13 +46,13 @@ internal static class NewCoreHosts
         return body;
     }
 
-    /// <summary>What a route gives, once it is as expected, or after 30 seconds.</summary>
-    public static async Task<string> Once(HttpClient listener, string path, Func<string, bool> expected)
+    /// <summary>What a route gives, once it is as expected, or after so many seconds. The usual 30 are enough for the close of a few business dates.</summary>
+    public static async Task<string> Once(HttpClient listener, string path, Func<string, bool> expected, int seconds = 30)
     {
         for (var n = 0; ; n++)
         {
             var body = await Read(listener, path);
-            if (expected(body) || n == 150)
+            if (expected(body) || n == 5 * seconds)
             {
                 return body;
             }
@@ -68,18 +68,24 @@ internal static class NewCoreHosts
         return document.RootElement.TryGetProperty(field, out var value) ? value.GetString() : null;
     }
 
-    /// <summary>Starts the new core on 2027-03-01 in fast-forward, with NZD and USD, and with deposits in each.</summary>
-    public static async Task StartTheCore(HttpClient listener)
+    /// <summary>Starts the new core on a date in fast-forward, with NZD and USD, and in each with deposits, interest expense and interest payable.</summary>
+    public static async Task StartTheCore(HttpClient listener, string first = "2027-03-01")
     {
-        await Ask(listener, "/operator/core/first-business-date", """{ "firstBusinessDate": "2027-03-01", "calendarMode": "fastForward" }""");
+        await Ask(listener, "/operator/core/first-business-date", $$"""{ "firstBusinessDate": "{{first}}", "calendarMode": "fastForward" }""");
         foreach (var currency in new[] { "NZD", "USD" })
         {
             await Ask(listener, "/operator/core/ledger-currencies", $$"""{ "currency": "{{currency}}" }""");
-            var opened = await Ask(
-                listener,
-                "/operator/core/gl-accounts",
-                $$"""{ "glAccountNumber": "2010-{{currency}}", "name": "Customer deposits ({{currency}})", "glAccountType": "liability", "currency": "{{currency}}", "hasSubledger": true }""");
-            Assert.That(opened, Is.EqualTo("""{"outcome":"opened"}"""), currency);
+            foreach (var (number, name, type, hasSubledger) in new[]
+            {
+                ("2010", "Customer deposits", "liability", "true"), ("5010", "Interest expense", "expense", "false"), ("2020", "Interest payable", "liability", "false"),
+            })
+            {
+                var opened = await Ask(
+                    listener,
+                    "/operator/core/gl-accounts",
+                    $$"""{ "glAccountNumber": "{{number}}-{{currency}}", "name": "{{name}} ({{currency}})", "glAccountType": "{{type}}", "currency": "{{currency}}", "hasSubledger": {{hasSubledger}} }""");
+                Assert.That(opened, Is.EqualTo("""{"outcome":"opened"}"""), $"{number}-{currency}");
+            }
         }
     }
 
@@ -111,6 +117,15 @@ internal static class NewCoreHosts
     /// <summary>The request that opens a product that pays no interest, under the deposits of its currency.</summary>
     public static string Plain(string code, string name, string currency) =>
         $$"""{ "productCode": "{{code}}", "name": "{{name}}", "currency": "{{currency}}", "glAccountNumber": "2010-{{currency}}", "paysInterest": false }""";
+
+    /// <summary>The request that opens a product that pays interest, under the deposits, the interest expense and the interest payable of its currency.</summary>
+    public static string Interest(string code, string name, string currency, params (string From, string Rate)[] tiers)
+    {
+        var written = tiers.Select(tier => $$"""{ "fromAmount": { "amount": "{{tier.From}}", "currency": "{{currency}}" }, "annualRate": "{{tier.Rate}}" }""");
+        return $$"""
+            { "productCode": "{{code}}", "name": "{{name}}", "currency": "{{currency}}", "glAccountNumber": "2010-{{currency}}", "paysInterest": true, "interestExpenseGlAccountNumber": "5010-{{currency}}", "interestPayableGlAccountNumber": "2020-{{currency}}", "dayCount": "actual365", "tiers": [{{string.Join(", ", written)}}] }
+            """;
+    }
 
     /// <summary>The request that opens an account under a product.</summary>
     public static string Account(string requestId, string customer, string product) =>

@@ -77,6 +77,7 @@ public sealed class LedgerBooksTests
 
         Assert.That(problems, wrong is null ? Is.Empty : Is.Not.Empty.And.All.Contains($"({wrong}):").And.Some.Contains(found!));
         Assert.That(await EodRuns.Problems(database), Is.Empty);
+        Assert.That(await InterestBooks.Problems(database), found == "interest" ? Has.One.Items : Is.Empty);
     }
 
     [Test]
@@ -92,6 +93,7 @@ public sealed class LedgerBooksTests
 
         Assert.That(await LedgerBooks.Problems(database), Is.Empty, "a posting may count from before the opening of its GL accounts");
         Assert.That(await EodRuns.Problems(database), Is.Empty);
+        Assert.That(await InterestBooks.Problems(database), Is.Empty);
     }
 
     [Test]
@@ -123,6 +125,7 @@ public sealed class LedgerBooksTests
         await Sql.Scalar(database.Owner, "UPDATE core.GlAccount SET OpenedOn = '2027-03-01'");
         Assert.That(await LedgerBooks.Problems(database), Is.Empty);
         Assert.That(await EodRuns.Problems(database), Is.Empty);
+        Assert.That(await InterestBooks.Problems(database), Is.Empty);
     }
 
     private static Task<TestDatabase> InFastForward() =>

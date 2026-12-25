@@ -6,14 +6,13 @@ using MyBank.Core.Ledger.Domain;
 
 namespace MyBank.Core.Accounts.Tests;
 
-/// <summary>CL5 R22: the operator routes of holds, account freezes and account states, in the operator frame. Ana is the operator.</summary>
+/// <summary>CL5 R22: the operator routes of holds and account freezes, in the operator frame. Ana is the operator. That of account states is of Core.Interest (PE2 R33).</summary>
 public sealed class RestraintRouteTests : OperatorRouteFixture
 {
     private const string PlacedHolds = "/operator/core/holds";
     private const string ReleasedHolds = "/operator/core/released-holds";
     private const string AccountFreezes = "/operator/core/account-freezes";
     private const string LiftedFreezes = "/operator/core/lifted-account-freezes";
-    private const string StateChanges = "/operator/core/account-state-changes";
     private const string Accounts = "/operator/core/accounts";
     private const string SomeAccount = "99-0001-0500007-000";
 
@@ -95,47 +94,11 @@ public sealed class RestraintRouteTests : OperatorRouteFixture
         Assert.That((lifting.Reason, lifting.LiftedBy), Is.EqualTo(("It is over", "ana")));
     }
 
-    [Test]
-    public async Task The_state_of_an_account_is_changed_once_in_the_name_of_the_operator()
-    {
-        await OnTheSharedDatabase();
-        await Start();
-        var account = await NewAccount();
-        var body = OfAChange(account, "dormant");
-
-        await Answers(Program.Post(StateChanges, body.ToJsonString()), """{"outcome":"changed","fromAccountState":"open","accountState":"dormant"}""");
-
-        var change = (await Changes(account)).Single();
-        Assert.That((change.Reason, change.ChangedBy), Is.EqualTo(("At the customer's request", "ana")));
-        await Answers(Program.Post(StateChanges, body.ToJsonString()), """{"outcome":"alreadyChanged","fromAccountState":"open","accountState":"dormant"}""");
-        body["accountState"] = "closed";
-        AssertError(await Program.Post(StateChanges, body.ToJsonString()), HttpStatusCode.Conflict, "requestIdReused");
-
-        await IsRefused(StateChanges, OfAChange(account, "dormant"), "\"sameState\",\"accountState\":\"dormant\"");
-        await Answers(Program.Post(StateChanges, OfAChange(account, "closed").ToJsonString()), """{"outcome":"changed","fromAccountState":"dormant","accountState":"closed"}""");
-        await IsRefused(StateChanges, OfAChange(account, "open"), $"\"accountClosed\",\"accountNumber\":\"{account}\"");
-        await IsRefused(StateChanges, OfAChange(Nobodys(account), "closed"), $"\"unknownAccount\",\"accountNumber\":\"{Nobodys(account)}\"");
-    }
-
-    [Test]
-    public async Task A_closing_that_cannot_be_is_refused_with_what_stands_in_its_way()
-    {
-        await OnTheSharedDatabase();
-        await Start();
-        var (held, below) = (await AccountWithHold(100m, 40m), await AccountBelowZero(80m));
-
-        await IsRefused(StateChanges, OfAChange(held, "closed"), "\"holdsInPlace\",\"amountOnHold\":{\"amount\":\"40.00\",\"currency\":\"NZD\"}");
-        await IsRefused(StateChanges, OfAChange(below, "closed"), "\"balanceNotZero\",\"balance\":{\"amount\":\"-80.00\",\"currency\":\"NZD\"}");
-        var freeze = await Placed(PlaceFreeze(held, FreezeBlocks.AllActivity));
-        await IsRefused(
-            StateChanges, OfAChange(held, "closed"), $"\"accountFrozen\",\"accountNumber\":\"{held}\",\"accountFreezeId\":\"{freeze}\",\"blocks\":\"allActivity\"");
-    }
-
     /// <summary>A route, what is put in the place of a field, as JSON, or null for a field that is left out; and the field that the answer names.</summary>
     private static IEnumerable<(string Path, string Field, string? Value, string Named)> OutsideItsForm()
     {
         var tooLong = $"\"{new string('a', 141)}\"";
-        foreach (var path in new[] { PlacedHolds, ReleasedHolds, AccountFreezes, LiftedFreezes, StateChanges })
+        foreach (var path in new[] { PlacedHolds, ReleasedHolds, AccountFreezes, LiftedFreezes })
         {
             foreach (var reason in new[] { null, tooLong, "\"\"", "\"two\\nlines\"" })
             {
@@ -145,7 +108,7 @@ public sealed class RestraintRouteTests : OperatorRouteFixture
             yield return (path, "narrative", "\"Rent\"", "narrative");
         }
 
-        foreach (var path in new[] { PlacedHolds, AccountFreezes, StateChanges })
+        foreach (var path in new[] { PlacedHolds, AccountFreezes })
         {
             yield return (path, "requestId", null, "requestId");
             yield return (path, "requestId", $"\"{new string('1', 36)}\"", "requestId");
@@ -168,8 +131,6 @@ public sealed class RestraintRouteTests : OperatorRouteFixture
 
         yield return (AccountFreezes, "blocks", "\"credits\"", "blocks");
         yield return (AccountFreezes, "blocks", "\"Debits\"", "blocks");
-        yield return (StateChanges, "accountState", "\"frozen\"", "accountState");
-        yield return (StateChanges, "accountState", "\"Closed\"", "accountState");
     }
 
     [Test]
@@ -197,7 +158,7 @@ public sealed class RestraintRouteTests : OperatorRouteFixture
             AssertError(await Program.Post(path, "null"), HttpStatusCode.BadRequest, "invalidRequest");
         }
 
-        Assert.That(((await Holds(account)).Count, (await Freezes(account)).Count, (await Changes(account)).Count), Is.EqualTo((1, 0, 0)));
+        Assert.That(((await Holds(account)).Count, (await Freezes(account)).Count), Is.EqualTo((1, 0)));
         Assert.That(await BalanceRow(account), Is.EqualTo(before));
     }
 
@@ -291,7 +252,7 @@ public sealed class RestraintRouteTests : OperatorRouteFixture
         await Empty();
         await Start();
 
-        foreach (var (path, body) in Good(AccountNumber.Of(SomeAccount)).Where(good => good.Path is PlacedHolds or AccountFreezes or StateChanges))
+        foreach (var (path, body) in Good(AccountNumber.Of(SomeAccount)).Where(good => good.Path is PlacedHolds or AccountFreezes))
         {
             AssertError(await Program.Post(path, body.ToJsonString()), HttpStatusCode.ServiceUnavailable, "unavailable");
         }
@@ -316,7 +277,7 @@ public sealed class RestraintRouteTests : OperatorRouteFixture
         }
 
         statuses.Add((await Program.Get($"{Accounts}/{account}/holds")).Status);
-        Assert.That(statuses, Has.Count.EqualTo(6).And.All.EqualTo(HttpStatusCode.Unauthorized));
+        Assert.That(statuses, Has.Count.EqualTo(5).And.All.EqualTo(HttpStatusCode.Unauthorized));
         Assert.That(await BalanceRow(account), Is.EqualTo(Holds(NzdOf(100m), 1)));
     }
 
@@ -331,7 +292,6 @@ public sealed class RestraintRouteTests : OperatorRouteFixture
         (ReleasedHolds, new JsonObject { ["holdId"] = "17", ["reason"] = "It is over" }),
         (AccountFreezes, OfAFreeze(account)),
         (LiftedFreezes, new JsonObject { ["accountFreezeId"] = "17", ["reason"] = "It is over" }),
-        (StateChanges, OfAChange(account, "dormant")),
     ];
 
     private static JsonObject OfAHold(AccountNumber account, string amount = "1.00", string currency = "NZD") => new()
@@ -345,11 +305,6 @@ public sealed class RestraintRouteTests : OperatorRouteFixture
     private static JsonObject OfAFreeze(AccountNumber account, string blocks = "debits") => new()
     {
         ["requestId"] = NewRequest().Value, ["accountNumber"] = account.Value, ["blocks"] = blocks, ["reason"] = "Order of the District Court",
-    };
-
-    private static JsonObject OfAChange(AccountNumber account, string state) => new()
-    {
-        ["requestId"] = NewRequest().Value, ["accountNumber"] = account.Value, ["accountState"] = state, ["reason"] = "At the customer's request",
     };
 
     /// <summary>The body of the release of a hold, or of the lifting of an account freeze.</summary>

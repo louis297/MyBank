@@ -76,12 +76,18 @@ public sealed class OperatorRouteTests : EodFixture
         await Empty();
         Assert.That(OperatorRoutes.Table.Select(route => $"{route.Method} {route.Path}"), Is.EqualTo(new[] { $"GET {Runs}/{{businessDate}}" }));
 
-        IReadOnlyList<OperatorRoute> all = [.. Core.Ledger.OperatorRoutes.Table, .. Core.Products.OperatorRoutes.Table, .. Core.Accounts.OperatorRoutes.Table, .. OperatorRoutes.Table];
+        IReadOnlyList<OperatorRoute> all =
+        [
+            .. Core.Ledger.OperatorRoutes.Table, .. Core.Products.OperatorRoutes.Table, .. Core.Accounts.OperatorRoutes.Table, .. Interest.OperatorRoutes.Table,
+            .. OperatorRoutes.Table,
+        ];
         Assert.That(all, Has.Count.GreaterThan(30));
         foreach (var step in OfTheHosts().Select(step => step.Name.Value).Append("step"))
         {
             Assert.That(all.Select(route => route.Path.Replace("-", string.Empty, StringComparison.Ordinal)), Has.None.Contains(step).IgnoreCase, step);
         }
+
+        Assert.That(all.Where(route => route.Method == "POST").Select(route => route.Path), Has.None.Contains("accrual"), "no request makes an accrual (PE2 R33)");
     }
 
     private static async Task Answers(OperatorRouteProgram program, string date, string body) => Assert.That(await program.Get($"{Runs}/{date}"), Is.EqualTo((HttpStatusCode.OK, body)));

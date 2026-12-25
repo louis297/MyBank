@@ -45,6 +45,8 @@ public abstract class ProductsFixture
     /// <summary>The lock time-out of a use case that is to give up while the test holds the lock.</summary>
     protected static readonly TimeSpan Brief = TimeSpan.FromMilliseconds(200);
 
+    private readonly Dictionary<Currency, InterestGlAccounts> _interest = [];
+
     private TestDatabase? _database;
 
     protected TestDatabase Database => _database ?? throw new InvalidOperationException("The test made no database.");
@@ -70,6 +72,7 @@ public abstract class ProductsFixture
             await using var database = _database;
             Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
             Assert.That(await EodRuns.Problems(database), Is.Empty);
+            Assert.That(await InterestBooks.Problems(database), Is.Empty);
             Assert.That(await LedgerBooks.Problems(database), Is.Empty);
             Assert.That(await ProductBooks.Problems(database), Is.Empty);
         }
@@ -79,11 +82,30 @@ public abstract class ProductsFixture
     protected async Task Empty() => _database = await TestRun.FreshDatabase();
 
     /// <summary>Makes the test's database, a core in fast-forward that keeps its books in NZD, and in these currencies.</summary>
-    protected async Task InFastForward(params Currency[] others) =>
+    protected async Task InFastForward(params Currency[] others)
+    {
         _database = await TestRun.FreshDatabase(first: new FirstBusinessDate(First, CalendarMode.FastForward, Clock), currencies: [Nzd, .. others]);
+        await OpenInterest([Nzd, .. others]);
+    }
 
     /// <summary>Takes the shared test database, for a test that looks only at products of its own.</summary>
-    protected async Task OnTheSharedDatabase() => _database = await TestRun.SharedDatabase();
+    protected async Task OnTheSharedDatabase()
+    {
+        _database = await TestRun.SharedDatabase();
+        await OpenInterest(Nzd, Usd);
+    }
+
+    /// <summary>The GL accounts of interest that the test opened in a currency; in a core where none can be opened, two numbers that the chart does not have.</summary>
+    protected InterestGlAccounts Interest(Currency? currency = null) =>
+        _interest.GetValueOrDefault(currency ?? Nzd) ?? new InterestGlAccounts(GlAccountNumber.Of($"5010-{(currency ?? Nzd).Code}"), GlAccountNumber.Of($"2020-{(currency ?? Nzd).Code}"));
+
+    private async Task OpenInterest(params Currency[] currencies)
+    {
+        foreach (var currency in currencies)
+        {
+            _interest[currency] = await Database.OpenInterestGlAccounts(currency, Clock);
+        }
+    }
 
     /// <summary>Starts the close of the business date, and does not finish it: the core takes no business.</summary>
     protected async Task StartAlone() => Assert.That(await Closing().Start(First, CancellationToken.None), Is.InstanceOf<StartCloseOutcome.Started>());
@@ -117,9 +139,14 @@ public abstract class ProductsFixture
     /// <summary>A liability that accounts stand under, of the test's own.</summary>
     protected Task<GlAccountNumber> Deposits(Currency? currency = null) => Database.OpenGlAccount(GlAccountType.Liability, currency ?? Nzd, hasSubledger: true, clock: Clock);
 
-    /// <summary>A savings product: it pays interest in NZD, by actual/365 and with one tier at 3.65 unless the test says otherwise.</summary>
-    protected static ProductContent Savings(GlAccountNumber deposits, Tiers? tiers = null, string name = "Savings account", DayCountWord? dayCount = null) =>
-        ProductContent.Of(ProductName.Of(name), (tiers ?? OneTier).Currency, deposits, true, dayCount ?? Actual365, tiers ?? OneTier);
+    /// <summary>
+    /// A savings product: it pays interest in NZD, by actual/365, with one tier at 3.65 and with the GL accounts of interest that the test opened in its
+    /// currency, unless the test says otherwise.
+    /// </summary>
+    protected ProductContent Savings(
+        GlAccountNumber deposits, Tiers? tiers = null, string name = "Savings account", DayCountWord? dayCount = null, InterestGlAccounts? interest = null) =>
+        ProductContent.Of(
+            ProductName.Of(name), (tiers ?? OneTier).Currency, deposits, true, dayCount ?? Actual365, tiers ?? OneTier, interest ?? Interest((tiers ?? OneTier).Currency));
 
     /// <summary>A plain product: it pays none.</summary>
     protected static ProductContent Plain(GlAccountNumber deposits, Currency? currency = null) =>
@@ -164,6 +191,25 @@ public abstract class ProductsFixture
 
     protected async Task<ProductWithRates> Read(ProductCode code) =>
         await Products.Read(code, CancellationToken.None) ?? throw new InvalidOperationException($"The product {code} is not there.");
+
+    /// <summary>
+    /// A product as the bank opened one before there was interest (PE2 R8): it pays interest, and names no GL accounts of it. No use case opens one
+    /// any more, so the test writes its rows itself, into a database of its own.
+    /// </summary>
+    protected async Task<ProductCode> OldProduct(GlAccountNumber deposits)
+    {
+        var code = NewCode();
+        await using var context = ProductsStore.Contexts(Database.Core).Create();
+        context.Add(new ProductRecord
+        {
+            ProductCode = code.Value, Name = "Savings account", Currency = Nzd, GlAccountNumber = deposits.Value, PaysInterest = true, DayCount = "actual365", OpenedOn = First,
+            OpenedBy = "local", OpenedAt = Afternoon,
+        });
+        context.Add(new RateSetRecord { ProductCode = code.Value, RateSetNumber = 1, Currency = Nzd, HoldsFrom = First, SetOn = First, SetBy = "local", SetAt = Afternoon });
+        context.Add(new RateTierRecord { ProductCode = code.Value, RateSetNumber = 1, Place = 1, Currency = Nzd, FromAmount = Money.Zero(Nzd), AnnualRate = 3.65m });
+        await context.SaveChangesAsync();
+        return code;
+    }
 
     /// <summary>The row of a product, or null when it has none.</summary>
     protected async Task<ProductRecord?> ProductRow(ProductCode code)

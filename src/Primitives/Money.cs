@@ -6,7 +6,8 @@ namespace MyBank.Primitives;
 /// <summary>
 /// An amount of one currency (ADR 0004 points 6 to 11 and 34, CH2 R2 and R3, CH4 R8). It has no more decimal places than its
 /// currency, zeros at the end aside, and at most 15 digits before the point. It never rounds. It may be negative.
-/// There is no conversion to or from decimal, and no multiplication or division.
+/// There is no conversion to or from decimal, no division, and no multiplication that gives money: money times a factor is an
+/// <see cref="UnroundedAmount"/> (ADR 0004 point 20, PE2 R2).
 /// </summary>
 public sealed class Money : IEquatable<Money>, IComparable<Money>
 {
@@ -101,6 +102,9 @@ public sealed class Money : IEquatable<Money>, IComparable<Money>
     public static Money operator -(Money left, Money right) => Of(left.Amount - SameCurrency(left, right).Amount, left.Currency);
 
     public static Money operator -(Money money) => Of(-money.Amount, money.Currency);
+
+    /// <summary>The money times a factor, as from a calculation: an amount that only rounding makes money again.</summary>
+    public static UnroundedAmount operator *(Money money, decimal factor) => UnroundedAmount.FromCalculation(money.Amount * factor, money.Currency);
 
     public static bool operator <(Money left, Money right) => left.CompareTo(right) < 0;
 

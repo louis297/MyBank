@@ -169,6 +169,71 @@ public class MappingTests
         }
     }
 
+    [TestCase("0.19407100", "NZD")]
+    [TestCase("-0.00500000", "NZD")]
+    [TestCase("2.73972603", "JPY")]
+    [TestCase("999999999999999.99999999", "KWD")]
+    [TestCase("0.00000000", "USD")]
+    public async Task An_unrounded_amount_is_written_and_read_back_with_the_currency_of_its_row(string amount, string code)
+    {
+        var currency = Currency.FromCode(code);
+        var unrounded = UnroundedAmount.FromCalculation(decimal.Parse(amount, System.Globalization.CultureInfo.InvariantCulture), currency);
+        await using var context = new UnroundedContext(ModuleDatabase.Options<UnroundedContext>((await TestRun.SharedDatabase()).Channels, null));
+        await context.Database.OpenConnectionAsync();
+        await context.Database.ExecuteSqlRawAsync(
+            "CREATE TABLE #Unrounded (Id int NOT NULL PRIMARY KEY, Currency char(3) COLLATE Latin1_General_100_BIN2 NOT NULL, Amount decimal(23,8) NOT NULL)");
+
+        context.Add(new UnroundedRow { Id = 1, Currency = currency, Amount = unrounded });
+        await context.SaveChangesAsync();
+
+        Assert.That((await context.Set<UnroundedRow>().AsNoTracking().SingleAsync()).Amount, Is.EqualTo(unrounded));
+        Assert.That(await context.Database.SqlQueryRaw<string>("SELECT CONVERT(varchar(30), Amount) AS Value FROM #Unrounded").SingleAsync(), Is.EqualTo(amount));
+    }
+
+    [Test]
+    public void An_unrounded_amount_is_marked_and_one_of_another_currency_is_not_written()
+    {
+        using var context = new UnroundedContext(ModuleDatabase.Options<UnroundedContext>("Server=nowhere.invalid;Database=None;User ID=none;Password=none", null));
+        IEntityType? row = null;
+        Assert.That(() => row = context.Model.FindEntityType(typeof(UnroundedRow)), Throws.Nothing);
+
+        var amount = row!.FindProperty("_amount")!;
+        Assert.That((amount.IsNullable, amount.GetColumnName(), amount.GetColumnType()), Is.EqualTo((false, "Amount", "decimal(23,8)")));
+        Assert.That((amount.GetPrecision(), amount.GetScale()), Is.EqualTo(((int?)23, (int?)8)));
+        Assert.That(amount.FindAnnotation(Columns.Annotation)?.Value, Is.EqualTo(Columns.UnroundedAmountKind));
+        Assert.That(amount.FindAnnotation(Columns.CurrencyOfAmount)?.Value, Is.EqualTo(nameof(UnroundedRow.Currency)));
+        Assert.That(row.FindProperty(nameof(UnroundedRow.Amount)), Is.Null, "the unrounded amount itself is not mapped");
+        Assert.That(() => new UnroundedRow { Currency = Nzd, Amount = UnroundedAmount.Zero(Kwd) }, Throws.InvalidOperationException);
+    }
+
+    /// <summary>A row with an unrounded amount, in a table that a test makes for its own connection.</summary>
+    private sealed class UnroundedRow
+    {
+        private decimal _amount;
+
+        public int Id { get; set; }
+
+        public required Currency Currency { get; set; }
+
+        public UnroundedAmount Amount
+        {
+            get => UnroundedAmount.FromCalculation(_amount, Currency);
+            set => _amount = Columns.AmountOf(value, Currency);
+        }
+    }
+
+    private sealed class UnroundedContext(DbContextOptions<UnroundedContext> options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<UnroundedRow>(row =>
+        {
+            row.ToTable("#Unrounded");
+            row.HasKey(of => of.Id);
+            row.Property(of => of.Id).ValueGeneratedNever();
+            row.Property(of => of.Currency).AsCurrency();
+            row.Unrounded("Amount", "_amount", nameof(UnroundedRow.Currency));
+        });
+    }
+
     /// <summary>A row whose amount and currency may be absent. No table of the database has it: a test reads the model, or a row it spells out.</summary>
     private sealed class OptionalRow
     {

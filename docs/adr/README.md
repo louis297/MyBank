@@ -3,14 +3,16 @@ title: Architecture decision records
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-25
+updated: 2026-12-26
 related:
   - docs/README.md
   - docs/overview.md
   - docs/roadmaps/ch-channel-layer.md
   - docs/roadmaps/cl-core-ledger.md
+  - docs/roadmaps/pe-products-and-eod.md
   - docs/features/pe1-products.md
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
+  - docs/features/pe2-accrual-and-interest-payment.md
 ---
 
 # Architecture decision records
@@ -36,16 +38,17 @@ The index of ADRs, and the list of those still to be written. What an ADR is and
 | 0006 | Form of the outward contract | `accepted` | [0006-form-of-the-outward-contract.md](0006-form-of-the-outward-contract.md) |
 | 0007 | Operator routes | `accepted` | [0007-operator-routes.md](0007-operator-routes.md) |
 | 0008 | Postings, value dates and balances | `accepted` | [0008-postings-value-dates-and-balances.md](0008-postings-value-dates-and-balances.md) |
+| 0009 | Accrual, interest payment and withholding tax | `accepted` | [0009-accrual-interest-payment-and-withholding-tax.md](0009-accrual-interest-payment-and-withholding-tax.md) |
 
 A row gets its file link and its status when the ADR is first committed.
 
 ## Still to be written
 
-None. [ADR 0008](0008-postings-value-dates-and-balances.md), on postings, value dates and balances, was the one the CL roadmap asked for ([../roadmaps/cl-core-ledger.md](../roadmaps/cl-core-ledger.md), section 7, row 2). It was accepted on 2026-12-24, before the CL3 spec was written. Before it, [ADR 0007](0007-operator-routes.md), on operator routes, was the one the CH roadmap asked for ([../roadmaps/ch-channel-layer.md](../roadmaps/ch-channel-layer.md), section 7, row 2). It was accepted on 2026-12-22, before the first spec that adds an operator route.
+None. [ADR 0009](0009-accrual-interest-payment-and-withholding-tax.md), on accrual, interest payment and withholding tax, was the one the PE roadmap asked for ([../roadmaps/pe-products-and-eod.md](../roadmaps/pe-products-and-eod.md), section 7, row 3). It was accepted on 2026-12-26, before the PE2 spec was. Before it, [ADR 0008](0008-postings-value-dates-and-balances.md), on postings, value dates and balances, was the one the CL roadmap asked for ([../roadmaps/cl-core-ledger.md](../roadmaps/cl-core-ledger.md), section 7, row 2). It was accepted on 2026-12-24, before the CL3 spec was written. Before it, [ADR 0007](0007-operator-routes.md), on operator routes, was the one the CH roadmap asked for ([../roadmaps/ch-channel-layer.md](../roadmaps/ch-channel-layer.md), section 7, row 2). It was accepted on 2026-12-22, before the first spec that adds an operator route.
 
 An ADR is written when a roadmap meets a direction or a rule that more than one roadmap relies on.
 
-One change is still expected, as an amendment and not as a new ADR: the project for accrual, interest payment and tax (ADR 0001 point 22). The [PE roadmap](../roadmaps/pe-products-and-eod.md) (section 7, row 2) draws the projects, and each is added by the item that creates it: `Core.Products` by [PE1](../features/pe1-products.md) and `Core.Eod` by [PE3](../features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md), both on 2026-12-25, and the one that is left by PE2.
+No change is expected as an amendment. The projects that ADR 0001 left to a later amendment (point 22) are there: the [PE roadmap](../roadmaps/pe-products-and-eod.md) (section 7, row 2) drew them, and each was added by the item that creates it: `Core.Products` by [PE1](../features/pe1-products.md) and `Core.Eod` by [PE3](../features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md), both on 2026-12-25, and `Core.Interest`, for accrual, interest payment and tax, by [PE2](../features/pe2-accrual-and-interest-payment.md), on 2026-12-26.
 
 ## Foundation ADRs: what each settles
 

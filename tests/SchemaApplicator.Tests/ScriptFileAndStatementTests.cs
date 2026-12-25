@@ -121,7 +121,7 @@ public sealed class ScriptFileAndStatementTests
     }
 
     [TestCase("Reporting")]
-    [TestCase("Core.Interest")]
+    [TestCase("Core.Tax")]
     [TestCase("core.ledger")]
     public void An_owner_that_is_not_in_the_list_is_a_failure(string owner)
     {
@@ -214,5 +214,5 @@ public sealed class ScriptFileAndStatementTests
         new(file, 1, "no owner line: the first line is not '-- owner: <owner>'", Point16);
 
     private static ScriptFailure UnknownOwner(string file, string owner) =>
-        new(file, 1, $"the owner {owner}, which is not Core.Ledger, Core.Products, Core.Accounts, Core.Eod, Channels, Payments or database", Point16);
+        new(file, 1, $"the owner {owner}, which is not Core.Ledger, Core.Products, Core.Accounts, Core.Interest, Core.Eod, Channels, Payments or database", Point16);
 }

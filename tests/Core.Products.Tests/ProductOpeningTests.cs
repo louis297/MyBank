@@ -10,7 +10,7 @@ using MyBank.Testing;
 
 namespace MyBank.Core.Products.Tests;
 
-/// <summary>PE1 R7, R19 and R20: opening a product.</summary>
+/// <summary>PE1 R7, R19 and R20, and PE2 R8: opening a product.</summary>
 public sealed class ProductOpeningTests : ProductsFixture
 {
     private static readonly OpenProductOutcome Opened = new OpenProductOutcome.Opened();
@@ -29,6 +29,7 @@ public sealed class ProductOpeningTests : ProductsFixture
         Assert.That(
             (row?.ProductCode, row?.Name, row?.Currency, row?.GlAccountNumber, row?.PaysInterest, row?.DayCount),
             Is.EqualTo((code.Value, "Savings account", Nzd, deposits.Value, true, "actual365")));
+        Assert.That((await Read(code)).Product.InterestGlAccounts, Is.EqualTo(Interest()));
         Assert.That((row?.OpenedOn, row?.OpenedBy, row?.OpenedAt), Is.EqualTo((Today, "local", Afternoon)));
         var rateSet = (await RateSetRows(code)).Single();
         Assert.That(
@@ -47,6 +48,7 @@ public sealed class ProductOpeningTests : ProductsFixture
 
         var row = await ProductRow(code);
         Assert.That((row?.Name, row?.PaysInterest, row?.DayCount), Is.EqualTo(("Corporate account", false, (string?)null)));
+        Assert.That((await Read(code)).Product.InterestGlAccounts, Is.Null);
         Assert.That(await RateSetRows(code), Is.Empty);
     }
 
@@ -97,6 +99,7 @@ public sealed class ProductOpeningTests : ProductsFixture
         var (code, deposits) = (NewCode(), await Deposits());
         var its = Savings(deposits);
         await OpenProduct(code, its);
+        var another = await Database.OpenInterestGlAccounts(Nzd, Clock);
 
         foreach (var (other, what) in new[]
         {
@@ -106,6 +109,8 @@ public sealed class ProductOpeningTests : ProductsFixture
             (Savings(deposits, Rates(3.66m)), "another rate"),
             (Savings(deposits, Tiers.Of(Tier(0m, 3.65m), Tier(100m, 4m))), "a second tier"),
             (Savings(await Deposits()), "another GL account"),
+            (Savings(deposits, interest: Interest() with { Payable = another.Payable }), "another interest payable"),
+            (Savings(deposits, interest: Interest() with { Expense = another.Expense }), "another interest expense"),
         })
         {
             Assert.That(await OpenProduct(code, other), Is.EqualTo(new OpenProductOutcome.OpenOtherwise(its)), what);
@@ -146,6 +151,43 @@ public sealed class ProductOpeningTests : ProductsFixture
             }));
         }
 
+        Assert.That(await OpenProduct(code, Savings(deposits)), Is.EqualTo(Opened));
+    }
+
+    /// <summary>PE2 R8: the GL accounts of interest are looked at after everything else, the interest expense first.</summary>
+    [Test]
+    public async Task GL_accounts_that_the_interest_of_a_product_cannot_be_booked_to_are_refused_with_what_was_found()
+    {
+        await OnTheSharedDatabase();
+        var (code, deposits, asset, unknown) = (NewCode(), await Deposits(), await Database.OpenGlAccount(GlAccountType.Asset, Nzd, clock: Clock), LedgerFixtures.GlAccountNumber());
+        var (good, inUsd) = (Interest(), Interest(Usd));
+        var underTheExpense = await Database.OpenGlAccount(GlAccountType.Liability, Usd, hasSubledger: true, clock: Clock);
+
+        foreach (var (interest, wrong, found) in new[]
+        {
+            (good with { Expense = unknown }, unknown, InterestGlAccountFault.Unknown),
+            (good with { Payable = unknown }, unknown, InterestGlAccountFault.Unknown),
+            (good with { Expense = inUsd.Expense }, inUsd.Expense, InterestGlAccountFault.WrongCurrency),
+            (good with { Payable = inUsd.Payable }, inUsd.Payable, InterestGlAccountFault.WrongCurrency),
+            (good with { Payable = underTheExpense }, underTheExpense, InterestGlAccountFault.WrongCurrency),
+            (good with { Payable = deposits }, deposits, InterestGlAccountFault.HasSubledger),
+            (good with { Expense = deposits }, deposits, InterestGlAccountFault.HasSubledger),
+            (good with { Expense = asset }, asset, InterestGlAccountFault.WrongType),
+            (good with { Payable = good.Expense }, good.Expense, InterestGlAccountFault.WrongType),
+            (good with { Expense = good.Payable }, good.Payable, InterestGlAccountFault.WrongType),
+            (new InterestGlAccounts(asset, unknown), asset, InterestGlAccountFault.WrongType),
+        })
+        {
+            Assert.That(
+                await OpenProduct(code, Savings(deposits, interest: interest)),
+                Is.EqualTo(new OpenProductOutcome.Refused(new ProductRefusal.InterestGlAccount(wrong, found))),
+                $"{interest}");
+            Assert.That(await ProductRow(code), Is.Null);
+            Assert.That(OpeningLog.Entries[^1].Message, Is.EqualTo($"Refused to open the product {code}: interestGlAccount."));
+        }
+
+        Assert.That(
+            await OpenProduct(code, Savings(await Deposits(Usd), interest: good with { Expense = unknown })), Is.EqualTo(new OpenProductOutcome.Refused(new ProductRefusal.WrongCurrency(Usd))));
         Assert.That(await OpenProduct(code, Savings(deposits)), Is.EqualTo(Opened));
     }
 

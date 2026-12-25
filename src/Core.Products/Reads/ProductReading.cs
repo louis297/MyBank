@@ -14,6 +14,7 @@ namespace MyBank.Core.Products.Reads;
 /// <param name="GlAccount">The GL account that its accounts stand under.</param>
 /// <param name="PaysInterest">Whether it pays interest.</param>
 /// <param name="DayCount">The word of its day count, when it pays interest.</param>
+/// <param name="InterestGlAccounts">The GL accounts of its interest, when it pays interest. A product that was opened before there was interest names none (PE2 R8).</param>
 /// <param name="OpenedOn">The business date on which it was opened.</param>
 /// <param name="OpenedBy">The name of who opened it.</param>
 /// <param name="OpenedAt">The system time at which it was opened.</param>
@@ -24,6 +25,7 @@ public sealed record Product(
     GlAccountNumber GlAccount,
     bool PaysInterest,
     DayCountWord? DayCount,
+    InterestGlAccounts? InterestGlAccounts,
     BusinessDate OpenedOn,
     string OpenedBy,
     DateTimeOffset OpenedAt);
@@ -48,8 +50,15 @@ public sealed class ProductReading(ModuleContexts<ProductsDbContext> contexts)
     public async Task<IReadOnlyList<Product>> Read(CancellationToken cancellationToken)
     {
         await using var context = contexts.Create();
-        var rows = await context.Products.AsNoTracking().OrderBy(row => row.ProductCode).ToListAsync(cancellationToken);
-        return rows.ConvertAll(Of);
+        return await Read(context, cancellationToken);
+    }
+
+    /// <summary>The same in a picture of the caller, as part of it (PE2 R30).</summary>
+    public async Task<IReadOnlyList<Product>> Read(ModuleTransaction picture, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(picture);
+        await using var context = picture.ProductsContext();
+        return await Read(context, cancellationToken);
     }
 
     /// <summary>One product with its rate sets, or null when no product has the code.</summary>
@@ -73,6 +82,9 @@ public sealed class ProductReading(ModuleContexts<ProductsDbContext> contexts)
                 RateSetNumber.Of(row.RateSetNumber), row.HoldsFrom, spans[RateSetNumber.Of(row.RateSetNumber)], tiers[row.RateSetNumber].Tiers(), row.SetOn, row.SetBy, row.SetAt)));
     }
 
+    private static async Task<IReadOnlyList<Product>> Read(ProductsDbContext context, CancellationToken cancellationToken) =>
+        (await context.Products.AsNoTracking().OrderBy(row => row.ProductCode).ToListAsync(cancellationToken)).ConvertAll(Of);
+
     private static Product Of(ProductRecord row) => new(
         ProductCode.Of(row.ProductCode),
         ProductName.Of(row.Name),
@@ -80,6 +92,7 @@ public sealed class ProductReading(ModuleContexts<ProductsDbContext> contexts)
         GlAccountNumber.Of(row.GlAccountNumber),
         row.PaysInterest,
         row.DayCount is null ? null : DayCountWord.Of(row.DayCount),
+        row.InterestGlAccounts(),
         row.OpenedOn,
         row.OpenedBy,
         row.OpenedAt);

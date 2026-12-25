@@ -12,7 +12,8 @@ namespace MyBank.Core.Products.Reads;
 /// <param name="RateSet">The number of the rate set that holds on the date.</param>
 /// <param name="HoldsFrom">The business date from which that rate set holds.</param>
 /// <param name="Tiers">Its tiers.</param>
-public sealed record InterestOnDate(DayCountWord DayCount, YearPart YearPart, RateSetNumber RateSet, BusinessDate HoldsFrom, Tiers Tiers);
+/// <param name="GlAccounts">The GL accounts that the interest is booked to. None for a product that was opened before there was interest, whose accounts earn none (PE2 R8).</param>
+public sealed record InterestOnDate(DayCountWord DayCount, YearPart YearPart, RateSetNumber RateSet, BusinessDate HoldsFrom, Tiers Tiers, InterestGlAccounts? GlAccounts);
 
 /// <summary>What a product pays on a date (PE1 R13).</summary>
 /// <param name="Product">Its product code.</param>
@@ -90,6 +91,6 @@ public sealed class RatesReading(ModuleContexts<ProductsDbContext> contexts, Day
         var dayCount = dayCounts.Find(word) ?? throw new InvalidOperationException($"The core knows no day count {word}, by which the product {product.ProductCode} pays interest.");
         var starts = rateSets.Select(row => new RateSetStart(RateSetNumber.Of(row.RateSetNumber), row.HoldsFrom)).ToList();
         var holding = RateSetCalendar.HoldingOn(starts, date) ?? throw new InvalidOperationException($"No rate set of the product {product.ProductCode} holds on {date}.");
-        return new InterestOnDate(word, dayCount.On(date), holding, starts.Single(start => start.Number == holding).HoldsFrom, tiersOf(holding));
+        return new InterestOnDate(word, dayCount.On(date), holding, starts.Single(start => start.Number == holding).HoldsFrom, tiersOf(holding), product.InterestGlAccounts());
     }
 }

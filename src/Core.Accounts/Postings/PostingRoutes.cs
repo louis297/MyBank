@@ -221,6 +221,10 @@ internal static class PostingRoutes
     /// <summary>A refusal on the wire: which kind its reason is of, the reason, and what was found, with no field that says nothing.</summary>
     private sealed record RefusalBody(string Outcome, string ReasonKind, string Reason)
     {
+        /// <summary>The kind of a posting that is not reversed.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? PostingKind { get; init; }
+
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? AccountNumber { get; init; }
 
@@ -265,6 +269,7 @@ internal static class PostingRoutes
                 AccountPostingRefusal.UnknownAccount its => body with { AccountNumber = its.Account.Value },
                 AccountPostingRefusal.WrongCurrency its => body with { AccountNumber = its.Account.Value, Currency = its.Currency.Code },
                 AccountPostingRefusal.ValueDateBeforeOpening its => body with { AccountNumber = its.Account.Value, OpenedDate = its.OpenedOn.ToString() },
+                AccountPostingRefusal.NotAMovement its => body with { PostingKind = LedgerWords.Of(its.Kind) },
                 AccountPostingRefusal.AccountClosed its => body with { AccountNumber = its.Account.Value },
                 AccountPostingRefusal.AccountFrozen its => body with { AccountNumber = its.Account.Value, AccountFreezeId = its.Freeze.ToString(), Blocks = its.Blocks.Word() },
                 AccountPostingRefusal.AccountDormant its => body with { AccountNumber = its.Account.Value },

@@ -126,6 +126,16 @@ public sealed class AmountOnSequenceContext(DbContextOptions<AmountOnSequenceCon
     }
 }
 
+/// <summary>A model that maps an unrounded amount to the decimal(19,4) column of a balance.</summary>
+public sealed class UnroundedOnBalanceContext(DbContextOptions<UnroundedOnBalanceContext> options) : MadeUpFeedContext<UnroundedOnBalanceContext>(options)
+{
+    protected override void Vary(EntityTypeBuilder<MadeUpFeed> feed)
+    {
+        feed.Ignore(row => row.LastStatementBalance);
+        feed.Unrounded("LastStatementBalance", nameof(MadeUpFeed.MarkedAmount), nameof(MadeUpFeed.Currency));
+    }
+}
+
 public sealed class CurrencyOnAccountNumberContext(DbContextOptions<CurrencyOnAccountNumberContext> options) : MadeUpFeedContext<CurrencyOnAccountNumberContext>(options)
 {
     protected override void Vary(EntityTypeBuilder<MadeUpFeed> feed)
