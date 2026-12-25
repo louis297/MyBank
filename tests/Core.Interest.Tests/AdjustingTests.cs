@@ -50,15 +50,7 @@ public sealed class AdjustingTests : InterestFixture
     public async Task A_credit_before_an_interest_payment_that_was_made_is_paid_with_the_next_one()
     {
         await Start();
-        var account = await AccountThatHolds(1940.71m);
-        await CloseUpTo(Day(10));
-        await Debit(account, 808.55m);
-        await CloseUpTo(Day(22));
-        await Credit(account, 1504.60m);
-        await CloseUpTo(Day(25));
-        await Debit(account, 305.84m);
-        await CloseUpTo(Day(35));
-        await Credit(account, 1000m, valueDate: Day(10));
+        var account = await AccountThatWasCreditedLate();
         await CloseAsFarAsTheAdjustments(Day(35));
         Assert.That(await AccruedOf(account), Is.EqualTo("1.26810500"));
 

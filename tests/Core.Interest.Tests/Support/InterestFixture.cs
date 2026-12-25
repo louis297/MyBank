@@ -368,6 +368,24 @@ public abstract class InterestFixture
             WritingOffLog).WriteOff(account, StatedReason.Of(reason), AskedBy.Of("ana"), CancellationToken.None);
 
     /// <summary>
+    /// The second example of PE6, "A credit before an interest payment that was made", as it stands on 2026-12-05 before that date closes: the month of PE2, and a
+    /// credit of 1,000.00 with the value date 2026-11-10.
+    /// </summary>
+    protected async Task<AccountNumber> AccountThatWasCreditedLate()
+    {
+        var account = await AccountThatHolds(1940.71m);
+        await CloseUpTo(Day(10));
+        await Debit(account, 808.55m);
+        await CloseUpTo(Day(22));
+        await Credit(account, 1504.60m);
+        await CloseUpTo(Day(25));
+        await Debit(account, 305.84m);
+        await CloseUpTo(Day(35));
+        await Credit(account, 1000m, valueDate: Day(10));
+        return account;
+    }
+
+    /// <summary>
     /// The fourth example of PE6, "A reversal that takes back interest that was paid", as it stands on 2026-12-04. The account holds the 3.00 that it was paid for
     /// November, and its accrued interest is -2.99910000.
     /// </summary>
