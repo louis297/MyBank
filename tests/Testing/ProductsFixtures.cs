@@ -22,7 +22,7 @@ public static class ProductsFixtures
     private static readonly ProductName Something = ProductName.Of("Product of a test");
 
     /// <summary>A product code that no other test has.</summary>
-    public static ProductCode ProductCode() => throw new NotImplementedException();
+    public static ProductCode ProductCode() => Core.Products.Domain.ProductCode.Of($"T-{Convert.ToHexString(RandomNumberGenerator.GetBytes(8))}");
 
     /// <summary>
     /// Opens a product of the test's own, with the day counts as the hosts compose them, and gives its code. It pays no interest, unless the test
@@ -34,6 +34,27 @@ public static class ProductsFixtures
     /// <param name="dayCount">The word of its day count, when it is to pay interest.</param>
     /// <param name="tiers">The tiers of its first rate set, when it is to pay interest.</param>
     /// <param name="clock">The system time. None is the real one.</param>
-    public static Task<ProductCode> OpenProduct(
-        this TestDatabase database, Currency currency, GlAccountNumber? under = null, DayCountWord? dayCount = null, Tiers? tiers = null, TimeProvider? clock = null) => throw new NotImplementedException();
+    public static async Task<ProductCode> OpenProduct(
+        this TestDatabase database, Currency currency, GlAccountNumber? under = null, DayCountWord? dayCount = null, Tiers? tiers = null, TimeProvider? clock = null)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        var (code, time) = (ProductCode(), clock ?? TimeProvider.System);
+        var content = ProductContent.Of(
+            Something,
+            currency,
+            under ?? await database.OpenGlAccount(GlAccountType.Liability, currency, hasSubledger: true, clock),
+            paysInterest: dayCount is not null || tiers is not null,
+            dayCount,
+            tiers);
+        var opening = new ProductOpening(
+            LedgerStore.Transactions(database.Core),
+            new BusinessDateTaking(Calendar, time),
+            DayCounts.OfTheNewCore,
+            new ChartReading(LedgerStore.Contexts(database.Core)),
+            time,
+            NullLogger<ProductOpening>.Instance);
+        return await opening.Open(code, content, Fixture, CancellationToken.None) is var outcome and not OpenProductOutcome.Opened
+            ? throw new InvalidOperationException($"The product {code} was not opened: {outcome}.")
+            : code;
+    }
 }

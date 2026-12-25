@@ -22,7 +22,39 @@ public static partial class ProductBooks
     /// each beginning above the one before it, at an amount that its currency can hold.
     /// </summary>
     /// <remarks>It reads the tables itself, in one SNAPSHOT transaction, and not through the code that it checks.</remarks>
-    public static Task<IReadOnlyList<string>> Problems(TestDatabase database) => throw new NotImplementedException();
+    public static async Task<IReadOnlyList<string>> Problems(TestDatabase database)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        await using var connection = new SqlConnection(database.Core);
+        await connection.OpenAsync();
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(IsolationLevel.Snapshot);
+
+        var businessDate = (await Rows("SELECT MAX(BusinessDate) FROM core.BusinessDateChange", row => row.IsDBNull(0) ? DateOnly.MinValue : Date(row, 0), connection, transaction)).Single();
+        var products = await Rows(
+            "SELECT product.ProductCode, product.PaysInterest, product.DayCount, product.OpenedOn, its.GlAccountNumber, its.OpenedOn " +
+            "FROM core.Product AS product INNER JOIN core.GlAccount AS its ON its.GlAccountNumber = product.GlAccountNumber ORDER BY product.ProductCode",
+            row => new Product(row.GetString(0), row.GetBoolean(1), row.IsDBNull(2) ? null : row.GetString(2), Date(row, 3), row.GetString(4), Date(row, 5)),
+            connection,
+            transaction);
+        var rateSets = (await Rows(
+            "SELECT ProductCode, RateSetNumber, SetOn FROM core.RateSet ORDER BY ProductCode, RateSetNumber",
+            row => new RateSet(row.GetString(0), row.GetInt32(1), Date(row, 2)),
+            connection,
+            transaction)).ToLookup(rateSet => rateSet.ProductCode);
+        var tiers = (await Rows(
+            "SELECT ProductCode, RateSetNumber, Place, Currency, FromAmount FROM core.RateTier ORDER BY ProductCode, RateSetNumber, Place",
+            row => new Tier(row.GetString(0), row.GetInt32(1), row.GetInt32(2), row.GetString(3), row.GetDecimal(4)),
+            connection,
+            transaction)).ToLookup(tier => (tier.ProductCode, tier.RateSetNumber));
+
+        return
+        [
+            .. products.SelectMany(product => OfAProduct(product, businessDate)
+                .Concat(OfItsRateSets(product, [.. rateSets[product.Code]], businessDate))
+                .Concat(rateSets[product.Code].SelectMany(rateSet => OfItsTiers(rateSet.Number, [.. tiers[(product.Code, rateSet.Number)]])))
+                .Select(problem => $"the product {product.Code}: {problem}")),
+        ];
+    }
 
     private static IEnumerable<string> OfAProduct(Product product, DateOnly businessDate)
     {

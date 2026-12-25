@@ -13,7 +13,7 @@ public sealed class DayCounts
     }
 
     /// <summary>Those of the new core, as the hosts compose them: actual/365 and no other.</summary>
-    public static DayCounts OfTheNewCore => throw new NotImplementedException();
+    public static DayCounts OfTheNewCore { get; } = new(new Actual365());
 
     /// <summary>The day count of the word, or null when the core knows none.</summary>
     public IDayCount? Find(DayCountWord word)

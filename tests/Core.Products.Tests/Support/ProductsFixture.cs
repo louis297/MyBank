@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
@@ -56,21 +55,22 @@ public abstract class ProductsFixture
     protected FakeTimeProvider Clock { get; } = new(Afternoon);
 
     /// <summary>The day counts that the core of the test knows: as the hosts compose them, unless the test has another.</summary>
-    protected DayCounts DayCounts { get; set; } = new(new Actual365());
+    protected DayCounts DayCounts { get; set; } = DayCounts.OfTheNewCore;
 
     protected ListLogger<ProductOpening> OpeningLog { get; } = new();
 
     protected ListLogger<RateChanging> ChangeLog { get; } = new();
 
-    /// <summary>After each test the history is whole (CL1 R31), and so are the books (CL3 R28).</summary>
+    /// <summary>After each test the history is whole (CL1 R31), and so are the books (CL3 R28) and the products (PE1 R24).</summary>
     [TearDown]
-    public async Task TheHistoryAndTheBooksAreWhole()
+    public async Task TheHistoryTheBooksAndTheProductsAreWhole()
     {
         if (_database is not null)
         {
             await using var database = _database;
             Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
             Assert.That(await LedgerBooks.Problems(database), Is.Empty);
+            Assert.That(await ProductBooks.Problems(database), Is.Empty);
         }
     }
 
@@ -114,7 +114,7 @@ public abstract class ProductsFixture
     protected static Tiers Rates(decimal rate, Currency? currency = null) => Tiers.Of(Tier(0m, rate, currency));
 
     /// <summary>A product code that no other test has.</summary>
-    protected static ProductCode NewCode() => ProductCode.Of($"T-{Convert.ToHexString(RandomNumberGenerator.GetBytes(8))}");
+    protected static ProductCode NewCode() => ProductsFixtures.ProductCode();
 
     /// <summary>A liability that accounts stand under, of the test's own.</summary>
     protected Task<GlAccountNumber> Deposits(Currency? currency = null) => Database.OpenGlAccount(GlAccountType.Liability, currency ?? Nzd, hasSubledger: true, clock: Clock);
