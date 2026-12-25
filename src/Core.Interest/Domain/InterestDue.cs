@@ -6,5 +6,5 @@ namespace MyBank.Core.Interest.Domain;
 public static class InterestDue
 {
     /// <summary>Whether the interest that has accrued is paid on the date.</summary>
-    public static bool On(BusinessDate date) => throw new NotImplementedException();
+    public static bool On(BusinessDate date) => date.ToDateOnly().Day == 1;
 }

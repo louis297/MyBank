@@ -16,5 +16,25 @@ public static class PageLines
     /// For each pair of an interest expense and an interest payable, in the order of their GL account numbers, the total of its accruals: a debit of the
     /// expense and a credit of the payable. A total below zero has the sides exchanged, and one of zero has no line. With no lines there is no posting.
     /// </summary>
-    public static IReadOnlyList<PostingLine> Of(IEnumerable<AccrualToBook> accruals) => throw new NotImplementedException();
+    public static IReadOnlyList<PostingLine> Of(IEnumerable<AccrualToBook> accruals) =>
+    [
+        .. accruals
+            .GroupBy(its => its.GlAccounts, its => its.Amount)
+            .OrderBy(pair => pair.Key.Expense.Value, StringComparer.Ordinal)
+            .ThenBy(pair => pair.Key.Payable.Value, StringComparer.Ordinal)
+            .SelectMany(pair => LinesOf(pair.Key, pair.Aggregate((sum, amount) => sum + amount))),
+    ];
+
+    private static IEnumerable<PostingLine> LinesOf(InterestGlAccounts pair, Money total)
+    {
+        var zero = Money.Zero(total.Currency);
+        if (total == zero)
+        {
+            return [];
+        }
+
+        return total > zero
+            ? [PostingLine.Of(pair.Expense, Side.Debit, total), PostingLine.Of(pair.Payable, Side.Credit, total)]
+            : [PostingLine.Of(pair.Payable, Side.Debit, -total), PostingLine.Of(pair.Expense, Side.Credit, -total)];
+    }
 }

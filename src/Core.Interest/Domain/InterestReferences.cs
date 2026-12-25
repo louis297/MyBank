@@ -12,10 +12,12 @@ public static class InterestReferences
     /// <summary>The reference of an interest payment. Throws for an account id of more than 16 digits, which no reference has room for.</summary>
     /// <param name="date">The business date on which it is booked.</param>
     /// <param name="account">The account that is paid.</param>
-    public static PostingReference OfAPayment(BusinessDate date, AccountId account) => throw new NotImplementedException();
+    public static PostingReference OfAPayment(BusinessDate date, AccountId account) => Of("INT-PAY", date, account);
 
     /// <summary>The reference of the posting of a page's accruals. Throws as that of an interest payment does.</summary>
     /// <param name="date">The business date whose interest it is.</param>
     /// <param name="lowest">The lowest account id among the accruals that the page writes.</param>
-    public static PostingReference OfAPage(BusinessDate date, AccountId lowest) => throw new NotImplementedException();
+    public static PostingReference OfAPage(BusinessDate date, AccountId lowest) => Of("INT-ACC", date, lowest);
+
+    private static PostingReference Of(string form, BusinessDate date, AccountId account) => PostingReference.Of($"{form}-{date}-{account}");
 }

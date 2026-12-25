@@ -15,5 +15,5 @@ public static class EarningInterest
     /// there was any.
     /// </param>
     /// <param name="state">The state of the account.</param>
-    public static bool Is(InterestGlAccounts? ofItsProduct, AccountState state) => throw new NotImplementedException();
+    public static bool Is(InterestGlAccounts? ofItsProduct, AccountState state) => ofItsProduct is not null && state != AccountState.Closed;
 }

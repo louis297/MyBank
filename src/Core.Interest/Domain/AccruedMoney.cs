@@ -9,8 +9,20 @@ public static class AccruedMoney
     /// The GL amount of an accrual: the accrued interest after it, rounded, less the accrued interest before it, rounded. So the GL holds the rounded accrued
     /// interest of the account at every moment. It may be zero, or below it.
     /// </summary>
-    public static Money OfAnAccrual(UnroundedAmount before, UnroundedAmount after) => throw new NotImplementedException();
+    public static Money OfAnAccrual(UnroundedAmount before, UnroundedAmount after)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(after);
+        return Rounded(after) - Rounded(before);
+    }
 
     /// <summary>What an interest payment pays: the accrued interest rounded, or null when that is not above zero.</summary>
-    public static Money? ToPay(UnroundedAmount accrued) => throw new NotImplementedException();
+    public static Money? ToPay(UnroundedAmount accrued)
+    {
+        ArgumentNullException.ThrowIfNull(accrued);
+        var money = Rounded(accrued);
+        return money > Money.Zero(money.Currency) ? money : null;
+    }
+
+    private static Money Rounded(UnroundedAmount accrued) => accrued.Round(RoundingMode.HalfAwayFromZero);
 }

@@ -16,5 +16,11 @@ public static class DayInterest
     /// <param name="balance">The balance. Zero, or one below zero, earns nothing.</param>
     /// <param name="tiers">The tiers of the rate set that holds on the date, in the currency of the balance.</param>
     /// <param name="part">The part of a year that the date counts as.</param>
-    public static UnroundedAmount Of(Money balance, Tiers tiers, YearPart part) => throw new NotImplementedException();
+    public static UnroundedAmount Of(Money balance, Tiers tiers, YearPart part)
+    {
+        ArgumentNullException.ThrowIfNull(tiers);
+        ArgumentNullException.ThrowIfNull(part);
+        var sum = tiers.PartsOf(balance).Sum(its => its.Part.Amount * its.Rate.Value);
+        return UnroundedAmount.FromCalculation(sum * part.Days / (100m * part.DaysInYear), balance.Currency);
+    }
 }
