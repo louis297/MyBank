@@ -24,7 +24,6 @@ related:
   - docs/features/pe1-products.md
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
   - docs/features/pe2-accrual-and-interest-payment.md
-  - docs/features/pe6-interest-after-a-back-dated-posting.md
 ---
 
 # Database and schema management
@@ -250,4 +249,3 @@ What is left open or is weaker than it looks:
 - **2026-12-26, points 16 and 17** ([PE2](../features/pe2-accrual-and-interest-payment.md) R5). `Core.Interest` is one more owner that a script may name. A script of it touches objects of the module schema `core` only, and grants and denies only to `core_module`. Inside `core`, a table of `Core.Interest` may have a foreign key to a table of `Core.Ledger`, of `Core.Products` and of `Core.Accounts`, and of the other projects only a table of `Core.Eod` may have one to a table of `Core.Interest`.
 - **2026-12-26, point 13** ([PE2](../features/pe2-accrual-and-interest-payment.md) R6). Two more tables of `core` are written once: `core.Accrual` and `core.InterestPayment`. `core.AccruedInterest`, the interest row of an account, is moved in place as `core.AccountBalance` is, and no row of it is ever removed.
 - **2026-12-26, point 43** ([PE2](../features/pe2-accrual-and-interest-payment.md) R20 and R23). The keys that let a page of interest be run again: an accrual has its account and its business date, an interest payment the same and its posting, and every posting of interest its reference. A page that committed is found done by them, and one that did not wrote nothing.
-- **2026-12-26, point 13** ([PE6](../features/pe6-interest-after-a-back-dated-posting.md) R2). Three more tables of `core` are written once: `core.InterestAdjustment`, `core.InterestAdjustmentDay` and `core.InterestWriteOff`. `core_module` is denied `UPDATE` and `DELETE` on each. What a back-dated posting changes of interest is a row of its own, and no accrual and no interest payment of the past is touched for it.

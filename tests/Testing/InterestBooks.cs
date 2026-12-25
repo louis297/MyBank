@@ -5,7 +5,7 @@ using MyBank.Primitives;
 namespace MyBank.Testing;
 
 /// <summary>
-/// The check of interest (PE2 R37, PE6 R31, ADR 0009 point 43), written once. A test that closes a business date, asks for an interest payment or closes an account
+/// The check of interest (PE2 R37, ADR 0009 point 43), written once. A test that closes a business date, asks for an interest payment or closes an account
 /// runs it on its database after its own assertions, beside the check of the history (<see cref="BusinessDateHistory"/>), that of the ledger
 /// (<see cref="LedgerBooks"/>), that of the subledger (<see cref="SubledgerBooks"/>), that of the products (<see cref="ProductBooks"/>) and that of the runs
 /// (<see cref="EodRuns"/>).
@@ -16,12 +16,9 @@ public static class InterestBooks
     /// What is wrong with the interest that the database does not refuse, each as one line that names an account, a posting, a product or a GL account, or
     /// nothing. Only an account whose product names its GL accounts of interest has accruals, each of a date on which it was open and that is not to come, worked
     /// out from what its lines up to that date add up to; and it has one for each date whose accrual step ended. Its interest row says the date of its last
-    /// accrual and, unless it is closed, the sum of its accruals and of its interest adjustments since it last started again, at an interest payment or at a
-    /// write-off. Each of the two is of what had accrued before it, rounded, and has its own posting. No other posting is of the kind <c>interest</c>, and one of
-    /// the kind <c>accrual</c> has lines against GL accounts of interest alone. Each interest payable holds the rounded accrued interest of the accounts whose
-    /// products name it, and is a liability, as each interest expense is an expense. An account that earns interest has an interest adjustment for each date whose
-    /// adjustment step ended and on which a line with an earlier value date was booked to it. That says the earliest of those value dates, and has a day for each
-    /// accrual from there to the day before, with the two balances that the lines give and the rate set of the accrual, and is what its days add up to.
+    /// accrual and, unless it is closed, the sum of its accruals since its last interest payment. An interest payment is of the accruals before it, rounded, and
+    /// has its own posting. No other posting is of the kind <c>interest</c>, and one of the kind <c>accrual</c> has lines against GL accounts of interest alone.
+    /// Each interest payable holds the rounded accrued interest of the accounts whose products name it, and is a liability, as each interest expense is an expense.
     /// </summary>
     /// <remarks>It reads the tables itself, in one SNAPSHOT transaction, and not through the code that it checks. It rounds by Primitives.</remarks>
     public static async Task<IReadOnlyList<string>> Problems(TestDatabase database)
@@ -44,27 +41,17 @@ public static class InterestBooks
             "FROM core.Account AS account ORDER BY account.AccountId",
             row => new Account(row.GetInt64(0), row.GetString(1), Currency.FromCode(row.GetString(2)), row.IsDBNull(3) ? null : row.GetString(3), Date(row, 4), row.IsDBNull(5) ? null : Date(row, 5)));
         var accruals = (await Rows(
-            "SELECT AccountId, BusinessDate, Amount, Balance, RateSetNumber FROM core.Accrual ORDER BY AccountId, BusinessDate",
-            row => new Accrual(row.GetInt64(0), Date(row, 1), row.GetDecimal(2), row.GetDecimal(3), row.GetInt32(4)))).ToLookup(accrual => accrual.AccountId);
+            "SELECT AccountId, BusinessDate, Amount, Balance FROM core.Accrual ORDER BY AccountId, BusinessDate",
+            row => new Accrual(row.GetInt64(0), Date(row, 1), row.GetDecimal(2), row.GetDecimal(3)))).ToLookup(accrual => accrual.AccountId);
         var interestRows = (await Rows(
             "SELECT AccountId, Amount, AccruedThrough FROM core.AccruedInterest", row => new InterestRow(row.GetInt64(0), row.GetDecimal(1), Date(row, 2)))).ToDictionary(row => row.AccountId);
         var payments = (await Rows(
             "SELECT AccountId, BusinessDate, AccruedInterest, Amount, PostingId, PaidBy FROM core.InterestPayment ORDER BY AccountId, BusinessDate",
             row => new Payment(row.GetInt64(0), Date(row, 1), row.GetDecimal(2), row.GetDecimal(3), row.GetInt64(4), row.GetString(5)))).ToLookup(payment => payment.AccountId);
-        var days = (await Rows(
-            "SELECT AccountId, BusinessDate, AccrualDate, BalanceBefore, BalanceAfter, RateSetNumber, Amount FROM core.InterestAdjustmentDay ORDER BY AccountId, BusinessDate, AccrualDate",
-            row => (AccountId: row.GetInt64(0), Of: Date(row, 1), Its: new AdjustedDay(Date(row, 2), row.GetDecimal(3), row.GetDecimal(4), row.GetInt32(5), row.GetDecimal(6)))))
-            .ToLookup(row => (row.AccountId, row.Of), row => row.Its);
-        var adjustments = (await Rows(
-            "SELECT AccountId, BusinessDate, Amount, FirstValueDate FROM core.InterestAdjustment ORDER BY AccountId, BusinessDate",
-            row => new Adjustment(row.GetInt64(0), Date(row, 1), row.GetDecimal(2), Date(row, 3), [.. days[(row.GetInt64(0), Date(row, 1))]]))).ToLookup(adjustment => adjustment.AccountId);
-        var writeOffs = (await Rows(
-            "SELECT AccountId, BusinessDate, AccruedInterest, Amount, PostingId, WrittenOffBy FROM core.InterestWriteOff ORDER BY AccountId, BusinessDate",
-            row => new WriteOff(row.GetInt64(0), Date(row, 1), row.GetDecimal(2), row.GetDecimal(3), row.GetInt64(4), row.GetString(5)))).ToLookup(writeOff => writeOff.AccountId);
-        var ended = (await Rows(
-            "SELECT begun.Step, begun.BusinessDate FROM core.EodStepBegun AS begun INNER JOIN core.EodStepEnded AS ended ON ended.EodStepId = begun.EodStepId " +
-            "WHERE begun.Step IN (N'accrueInterest', N'adjustInterest') ORDER BY begun.BusinessDate",
-            row => (Step: row.GetString(0), Date: Date(row, 1)))).ToLookup(row => row.Step, row => row.Date, StringComparer.Ordinal);
+        var accrued = await Rows(
+            "SELECT begun.BusinessDate FROM core.EodStepBegun AS begun INNER JOIN core.EodStepEnded AS ended ON ended.EodStepId = begun.EodStepId " +
+            "WHERE begun.Step = N'accrueInterest' ORDER BY begun.BusinessDate",
+            row => Date(row, 0));
 
         const string Lines =
             "FROM core.PostingLine AS line INNER JOIN core.GlAccount AS its ON its.GlAccountId = line.GlAccountId INNER JOIN core.Posting AS posting ON posting.PostingId = line.PostingId ";
@@ -72,9 +59,8 @@ public static class InterestBooks
             "SELECT line.AccountId, posting.BookingDate, posting.ValueDate, IIF(line.Side = N'credit', line.Amount, -line.Amount) " + Lines + "WHERE line.AccountId IS NOT NULL",
             row => (AccountId: row.GetInt64(0), Its: new Movement(Date(row, 1), Date(row, 2), row.GetDecimal(3))))).ToLookup(row => row.AccountId, row => row.Its);
 
-        // The postings of the two kinds of interest, and whatever an interest payment or a write-off says is its posting.
-        const string OfInterest =
-            "(posting.PostingKind IN (N'accrual', N'interest') OR posting.PostingId IN (SELECT PostingId FROM core.InterestPayment UNION ALL SELECT PostingId FROM core.InterestWriteOff)) ";
+        // The postings of the two kinds of interest, and whatever an interest payment says is its posting.
+        const string OfInterest = "(posting.PostingKind IN (N'accrual', N'interest') OR posting.PostingId IN (SELECT PostingId FROM core.InterestPayment)) ";
         var lines = (await Rows(
             "SELECT line.PostingId, line.Side, its.GlAccountNumber, line.AccountId, line.Amount " + Lines + "WHERE " + OfInterest + "ORDER BY line.PostingId, line.Place",
             row => (PostingId: row.GetInt64(0), Its: new Line(row.GetString(1), row.GetString(2), row.IsDBNull(3) ? null : row.GetInt64(3), row.GetDecimal(4))))).ToLookup(row => row.PostingId, row => row.Its);
@@ -98,11 +84,9 @@ public static class InterestBooks
                     [.. accruals[account.Id]],
                     interestRows.GetValueOrDefault(account.Id),
                     [.. payments[account.Id]],
-                    [.. adjustments[account.Id]],
-                    [.. writeOffs[account.Id]],
                     [.. movements[account.Id]]),
                 businessDate,
-                ended,
+                accrued,
                 postingOf).Select(problem => $"the account {account.Number}: {problem}")),
             .. OfThePostings(postings, products, payments.SelectMany(its => its).Select(payment => payment.PostingId).ToHashSet()),
             .. products.GroupBy(product => product.Payable.Number, StringComparer.Ordinal).SelectMany(its => OfAnInterestPayable(
@@ -123,11 +107,11 @@ public static class InterestBooks
 
     /// <param name="its">The account, with everything of its interest.</param>
     /// <param name="businessDate">The business date.</param>
-    /// <param name="ended">The dates whose accrual step ended, and those whose adjustment step ended, by the name of the step.</param>
+    /// <param name="accrued">The dates whose accrual step ended.</param>
     /// <param name="postings">The postings of interest, by id.</param>
-    private static IEnumerable<string> OfAnAccount(Interest its, DateOnly businessDate, ILookup<string, DateOnly> ended, Dictionary<long, Posting> postings)
+    private static IEnumerable<string> OfAnAccount(Interest its, DateOnly businessDate, IReadOnlyList<DateOnly> accrued, Dictionary<long, Posting> postings)
     {
-        var (account, product, accruals, row, payments, _, writeOffs, _) = its;
+        var (account, product, accruals, row, payments, _) = its;
         if (accruals.Count > 0 && product is null)
         {
             yield return "it has accruals, and no product that names the GL accounts of its interest.";
@@ -139,7 +123,7 @@ public static class InterestBooks
         }
 
         var dates = accruals.Select(accrual => accrual.Date).ToHashSet();
-        foreach (var date in ended["accrueInterest"].Where(date => product is not null && account.OpenedOn <= date && !(account.ClosedOn <= date) && !dates.Contains(date)))
+        foreach (var date in accrued.Where(date => product is not null && account.OpenedOn <= date && !(account.ClosedOn <= date) && !dates.Contains(date)))
         {
             yield return Invariant($"it has no accrual of {date:yyyy-MM-dd}, whose accrual step ended.");
         }
@@ -159,127 +143,22 @@ public static class InterestBooks
                 yield return Invariant($"its interest row says {row.Through:yyyy-MM-dd}, and {last}.");
             }
 
-            var since = its.AccruedBefore(DateOnly.MaxValue);
+            var since = Sum(accruals, payments.Count == 0 ? DateOnly.MinValue : payments[^1].Date, DateOnly.MaxValue);
             if (account.ClosedOn is null && row.Amount != since)
             {
-                yield return Invariant(
-                    $"its accrued interest is {row.Amount:0.########}, and its accruals and interest adjustments since it last started again add up to {since:0.########}.");
+                yield return Invariant($"its accrued interest is {row.Amount:0.########}, and its accruals since its last interest payment add up to {since:0.########}.");
             }
         }
 
+        var from = DateOnly.MinValue;
         foreach (var payment in payments)
         {
-            foreach (var problem in OfAPayment(payment, its, its.AccruedBefore(payment.Date), postings))
+            foreach (var problem in OfAPayment(payment, its, Sum(accruals, from, payment.Date), postings))
             {
                 yield return Invariant($"its interest payment of {payment.Date:yyyy-MM-dd} {problem}");
             }
-        }
 
-        foreach (var problem in OfTheAdjustments(its, businessDate, ended["adjustInterest"]))
-        {
-            yield return problem;
-        }
-
-        foreach (var writeOff in writeOffs)
-        {
-            foreach (var problem in OfAWriteOff(writeOff, its, its.AccruedBefore(writeOff.Date), postings))
-            {
-                yield return Invariant($"its interest write-off of {writeOff.Date:yyyy-MM-dd} {problem}");
-            }
-
-            if (payments.Any(payment => payment.Date == writeOff.Date))
-            {
-                yield return Invariant($"it has an interest payment and an interest write-off of {writeOff.Date:yyyy-MM-dd}.");
-            }
-        }
-    }
-
-    /// <param name="its">The account, with everything of its interest.</param>
-    /// <param name="businessDate">The business date.</param>
-    /// <param name="adjusted">The dates whose adjustment step ended.</param>
-    private static IEnumerable<string> OfTheAdjustments(Interest its, DateOnly businessDate, IEnumerable<DateOnly> adjusted)
-    {
-        var (account, product, adjustments) = (its.Account, its.Product, its.Adjustments);
-        if (adjustments.Count > 0 && product is null)
-        {
-            yield return "it has interest adjustments, and no product that names the GL accounts of its interest.";
-        }
-
-        // The earliest value date of the lines that were booked on a date with an earlier one, by that date.
-        var backDated = its.Movements.Where(movement => movement.ValueDate < movement.BookingDate)
-            .GroupBy(movement => movement.BookingDate, movement => movement.ValueDate).ToDictionary(of => of.Key, of => of.Min());
-        foreach (var problem in adjustments.SelectMany(adjustment => OfAnAdjustment(adjustment, its, businessDate, backDated)))
-        {
-            yield return problem;
-        }
-
-        var dates = adjustments.Select(adjustment => adjustment.Date).ToHashSet();
-        foreach (var date in adjusted.Where(date => product is not null && backDated.ContainsKey(date) && !dates.Contains(date)))
-        {
-            yield return Invariant($"it has no interest adjustment of {date:yyyy-MM-dd}, whose adjustment step ended, and on which a line with an earlier value date was booked to it.");
-        }
-
-        foreach (var date in backDated.Keys.Where(date => date >= account.ClosedOn).Order())
-        {
-            yield return Invariant($"a line with an earlier value date was booked to it on {date:yyyy-MM-dd}, and it was closed on {account.ClosedOn:yyyy-MM-dd}.");
-        }
-    }
-
-    /// <param name="adjustment">The interest adjustment.</param>
-    /// <param name="its">Its account.</param>
-    /// <param name="businessDate">The business date.</param>
-    /// <param name="backDated">For each date on which a line with an earlier value date was booked to the account, the earliest of those value dates.</param>
-    private static IEnumerable<string> OfAnAdjustment(Adjustment adjustment, Interest its, DateOnly businessDate, Dictionary<DateOnly, DateOnly> backDated)
-    {
-        var called = Invariant($"its interest adjustment of {adjustment.Date:yyyy-MM-dd}");
-        if (adjustment.Date > businessDate)
-        {
-            yield return Invariant($"{called} is of a date to come: the business date is {businessDate:yyyy-MM-dd}.");
-        }
-
-        if (adjustment.Date >= its.Account.ClosedOn)
-        {
-            yield return Invariant($"{called} is of no day of the account, which was closed on {its.Account.ClosedOn:yyyy-MM-dd}.");
-        }
-
-        if (!backDated.TryGetValue(adjustment.Date, out var first))
-        {
-            yield return Invariant($"{called} says the first value date {adjustment.FirstValueDate:yyyy-MM-dd}, and no line of that date has an earlier value date.");
-        }
-        else if (adjustment.FirstValueDate != first)
-        {
-            yield return Invariant($"{called} says the first value date {adjustment.FirstValueDate:yyyy-MM-dd}, and that of its lines is {first:yyyy-MM-dd}.");
-        }
-
-        var sum = adjustment.Days.Sum(day => day.Amount);
-        if (adjustment.Amount != sum)
-        {
-            yield return Invariant($"{called} is of {adjustment.Amount:0.########}, and its days add up to {sum:0.########}.");
-        }
-
-        var days = adjustment.Days.Select(day => day.Date).ToHashSet();
-        foreach (var accrual in its.Accruals.Where(accrual => accrual.Date >= adjustment.FirstValueDate && accrual.Date < adjustment.Date && !days.Contains(accrual.Date)))
-        {
-            yield return Invariant($"{called} has no day of {accrual.Date:yyyy-MM-dd}, of which there is an accrual.");
-        }
-
-        foreach (var day in adjustment.Days)
-        {
-            foreach (var (what, balance, bookedBefore) in new[] { ("was", day.Before, adjustment.Date), ("is", day.After, adjustment.Date.AddDays(1)) })
-            {
-                var of = its.Movements.Where(movement => movement.ValueDate <= day.Date && movement.BookingDate < bookedBefore).Sum(movement => movement.Raises);
-                if (balance != of)
-                {
-                    yield return Invariant($"{called} says of {day.Date:yyyy-MM-dd} that the balance as it {what} is {balance:0.####}, and the lines add up to {of:0.####}.");
-                }
-            }
-
-            // That the account has an accrual of the day is for the foreign key to keep.
-            var rateSet = its.Accruals.Single(accrual => accrual.Date == day.Date).RateSet;
-            if (day.RateSet != rateSet)
-            {
-                yield return Invariant($"{called} is by the rate set {day.RateSet} for {day.Date:yyyy-MM-dd}, and the accrual of that day by the rate set {rateSet}.");
-            }
+            from = payment.Date;
         }
     }
 
@@ -310,7 +189,7 @@ public static class InterestBooks
 
     /// <param name="payment">The interest payment.</param>
     /// <param name="its">Its account.</param>
-    /// <param name="before">What had accrued when its business date began.</param>
+    /// <param name="before">The sum of the accruals from the interest payment before it to the day before it.</param>
     /// <param name="postings">The postings of interest, by id.</param>
     private static IEnumerable<string> OfAPayment(Payment payment, Interest its, decimal before, Dictionary<long, Posting> postings)
     {
@@ -322,7 +201,7 @@ public static class InterestBooks
 
         if (payment.Accrued != before)
         {
-            yield return Invariant($"paid the accrued interest {payment.Accrued:0.########}, and the accruals and interest adjustments before it add up to {before:0.########}.");
+            yield return Invariant($"paid the accrued interest {payment.Accrued:0.########}, and the accruals before it add up to {before:0.########}.");
         }
 
         var posting = postings[payment.PostingId];
@@ -332,33 +211,6 @@ public static class InterestBooks
         if (!isIts)
         {
             yield return Invariant($"has a posting that is not that of an interest payment of {payment.Amount:0.####}.");
-        }
-    }
-
-    /// <param name="writeOff">The interest write-off.</param>
-    /// <param name="its">Its account.</param>
-    /// <param name="before">What had accrued when its business date began.</param>
-    /// <param name="postings">The postings of interest, by id.</param>
-    private static IEnumerable<string> OfAWriteOff(WriteOff writeOff, Interest its, decimal before, Dictionary<long, Posting> postings)
-    {
-        var rounded = -Rounded(writeOff.Accrued, its.Account.Currency);
-        if (writeOff.Amount != rounded)
-        {
-            yield return Invariant($"is of {writeOff.Amount:0.####}, and the accrued interest {writeOff.Accrued:0.########} that it wrote off rounds to {-rounded:0.####}.");
-        }
-
-        if (writeOff.Accrued != before)
-        {
-            yield return Invariant($"wrote off the accrued interest {writeOff.Accrued:0.########}, and the accruals and interest adjustments before it add up to {before:0.########}.");
-        }
-
-        var posting = postings[writeOff.PostingId];
-        var isIts = posting.Kind == "accrual" && posting.BookingDate == writeOff.Date && posting.ValueDate == writeOff.Date && posting.AskedBy == writeOff.By
-            && posting.Lines is [{ Side: "debit", AccountId: null } debit, { Side: "credit", AccountId: null } credit]
-            && debit.GlAccount == its.Product?.Expense.Number && credit.GlAccount == its.Product?.Payable.Number && debit.Amount == writeOff.Amount && credit.Amount == writeOff.Amount;
-        if (!isIts)
-        {
-            yield return Invariant($"has a posting that is not that of an interest write-off of {writeOff.Amount:0.####}.");
         }
     }
 
@@ -403,6 +255,10 @@ public static class InterestBooks
         }
     }
 
+    /// <summary>The sum of the accruals from a date on, and before another.</summary>
+    private static decimal Sum(IReadOnlyList<Accrual> accruals, DateOnly from, DateOnly before) =>
+        accruals.Where(accrual => accrual.Date >= from && accrual.Date < before).Sum(accrual => accrual.Amount);
+
     private static decimal Rounded(decimal amount, Currency currency) => UnroundedAmount.FromCalculation(amount, currency).Round(RoundingMode.HalfAwayFromZero).Amount;
 
     private static async Task<List<T>> Read<T>(string query, Func<SqlDataReader, T> read, SqlConnection connection, SqlTransaction transaction)
@@ -429,17 +285,11 @@ public static class InterestBooks
 
     private sealed record Account(long Id, string Number, Currency Currency, string? ProductCode, DateOnly OpenedOn, DateOnly? ClosedOn);
 
-    private sealed record Accrual(long AccountId, DateOnly Date, decimal Amount, decimal Balance, int RateSet);
+    private sealed record Accrual(long AccountId, DateOnly Date, decimal Amount, decimal Balance);
 
     private sealed record InterestRow(long AccountId, decimal Amount, DateOnly Through);
 
     private sealed record Payment(long AccountId, DateOnly Date, decimal Accrued, decimal Amount, long PostingId, string PaidBy);
-
-    private sealed record Adjustment(long AccountId, DateOnly Date, decimal Amount, DateOnly FirstValueDate, IReadOnlyList<AdjustedDay> Days);
-
-    private sealed record AdjustedDay(DateOnly Date, decimal Before, decimal After, int RateSet, decimal Amount);
-
-    private sealed record WriteOff(long AccountId, DateOnly Date, decimal Accrued, decimal Amount, long PostingId, string By);
 
     /// <summary>A line that names an account, as what it raises the balance by.</summary>
     private sealed record Movement(DateOnly BookingDate, DateOnly ValueDate, decimal Raises);
@@ -451,26 +301,7 @@ public static class InterestBooks
         public string Called => Invariant($"the posting {Reference} of {BookingDate:yyyy-MM-dd}");
     }
 
-    /// <summary>An account with everything of its interest: its product when that names the GL accounts, and the rest in the order of their dates.</summary>
+    /// <summary>An account with everything of its interest: its product when that names the GL accounts, and its accruals and interest payments in the order of their dates.</summary>
     private sealed record Interest(
-        Account Account,
-        Product? Product,
-        IReadOnlyList<Accrual> Accruals,
-        InterestRow? Row,
-        IReadOnlyList<Payment> Payments,
-        IReadOnlyList<Adjustment> Adjustments,
-        IReadOnlyList<WriteOff> WriteOffs,
-        IReadOnlyList<Movement> Movements)
-    {
-        /// <summary>
-        /// The accrued interest as a date found it: the accruals and the interest adjustments before that date, from the interest payment or the write-off that came
-        /// last before it (PE6 R12). Those of the date on which it started again count: they are made when that date closes.
-        /// </summary>
-        public decimal AccruedBefore(DateOnly date)
-        {
-            var from = Payments.Select(payment => payment.Date).Concat(WriteOffs.Select(writeOff => writeOff.Date)).Where(restart => restart < date).DefaultIfEmpty(DateOnly.MinValue).Max();
-            return Accruals.Where(accrual => accrual.Date >= from && accrual.Date < date).Sum(accrual => accrual.Amount)
-                + Adjustments.Where(adjustment => adjustment.Date >= from && adjustment.Date < date).Sum(adjustment => adjustment.Amount);
-        }
-    }
+        Account Account, Product? Product, IReadOnlyList<Accrual> Accruals, InterestRow? Row, IReadOnlyList<Payment> Payments, IReadOnlyList<Movement> Movements);
 }
