@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Tests.Support;
 using MyBank.Core.Interest.Adjustments;
@@ -10,11 +9,9 @@ using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Tests.Support;
 using MyBank.Core.Products.Domain;
-using MyBank.Core.Products.Rates;
 using MyBank.Primitives;
 using MyBank.Testing;
 using static MyBank.Core.Ledger.Tests.Support.Statements;
-using ProductRequestId = MyBank.Core.Products.Domain.RequestId;
 
 namespace MyBank.Core.Interest.Tests;
 
@@ -189,10 +186,7 @@ public sealed class AdjustingTests : InterestFixture
     {
         await Start();
         var account = await AccountThatHolds(1000m);
-        var changing = new RateChanging(Transactions(), Taking, Clock, NullLogger<RateChanging>.Instance);
-        Assert.That(
-            await changing.Change(ProductRequestId.Of("change-1"), new RateChange(Snzd, Day(10), Rate(7.3m)), AskedBy.Of("local"), CancellationToken.None),
-            Is.InstanceOf<ChangeRatesOutcome.Changed>());
+        await ChangeRates(Snzd, Day(10), Rate(7.3m));
         await CloseUpTo(Day(12));
         await Credit(account, 1000m, valueDate: Day(8));
         await CloseAsFarAsTheAdjustments(Day(12));
@@ -202,6 +196,33 @@ public sealed class AdjustingTests : InterestFixture
         await HasAnAdjustment(
             account, Day(12), "0.60000000", from: Day(8), Days(Day(8), 2, 1000m, 2000m, "0.10000000"), Days(Day(10), 2, 1000m, 2000m, "0.20000000", rateSet: 2));
         await EndTheClose(Day(12));
+    }
+
+    /// <summary>
+    /// The first history has the credit on the 20th, dated back to the 15th; the second, in a core of its own, has it on the 15th. No interest was paid between the
+    /// two dates, so the accrued interest is the same from the close of the 20th on, and so is the next interest payment.
+    /// </summary>
+    [Test]
+    public async Task An_account_has_what_it_would_have_if_the_posting_had_been_booked_on_its_value_date()
+    {
+        await Start();
+        var late = await AccruedAndPaid(booked: Day(20), valueDate: Day(15));
+        await StartASecondCore();
+        var onItsDate = await AccruedAndPaid(booked: Day(15), valueDate: null);
+
+        Assert.That(late.Accrued, Is.EqualTo(onItsDate.Accrued));
+        Assert.That(late.Paid, Is.EqualTo(onItsDate.Paid).And.Count.EqualTo(1));
+
+        async Task<(string? Accrued, IReadOnlyList<(BusinessDate Date, string Accrued, decimal Amount)> Paid)> AccruedAndPaid(BusinessDate booked, BusinessDate? valueDate)
+        {
+            var account = await AccountThatHolds(1940.71m);
+            await CloseUpTo(booked);
+            await Credit(account, 1000m, valueDate);
+            await CloseUpTo(Day(21));
+            var accrued = await AccruedOf(account);
+            await CloseUpTo(Due.AddDays(1));
+            return (accrued, await PaidTo(account));
+        }
     }
 
     [Test]

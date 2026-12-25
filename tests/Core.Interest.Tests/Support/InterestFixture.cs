@@ -21,6 +21,8 @@ using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Postings;
 using MyBank.Core.Ledger.Store;
 using MyBank.Core.Products.Domain;
+using MyBank.Core.Products.Openings;
+using MyBank.Core.Products.Rates;
 using MyBank.Core.Products.Reads;
 using MyBank.Core.Products.Store;
 using MyBank.Platform;
@@ -28,6 +30,7 @@ using MyBank.Primitives;
 using MyBank.Testing;
 using static MyBank.Core.Ledger.Tests.Support.Statements;
 using AccountRequestId = MyBank.Core.Accounts.Domain.RequestId;
+using ProductRequestId = MyBank.Core.Products.Domain.RequestId;
 
 namespace MyBank.Core.Interest.Tests.Support;
 
@@ -97,9 +100,22 @@ public abstract class InterestFixture
     public async Task TheBooksAreWhole()
     {
         Meter.Dispose();
+        await EndTheCore();
+    }
+
+    /// <summary>Makes another core, with a chart and a product of its own, once the books of the first are found whole. The test goes on with the second one alone.</summary>
+    protected async Task StartASecondCore()
+    {
+        await EndTheCore();
+        await Start();
+    }
+
+    private async Task EndTheCore()
+    {
         if (_database is not null)
         {
             await using var database = _database;
+            _database = null;
             if (WroteWrongRows)
             {
                 return;
@@ -142,6 +158,25 @@ public abstract class InterestFixture
     /// <summary>Opens a product of the test's own that pays interest by actual/365.</summary>
     protected Task<ProductCode> Product(Tiers tiers, InterestGlAccounts? interestGlAccounts = null) =>
         Database.OpenProduct(Nzd, Deposits, Actual365, tiers, Clock, interestGlAccounts ?? Pair);
+
+    /// <summary>Changes the rates of a product from a date on.</summary>
+    protected async Task ChangeRates(ProductCode product, BusinessDate from, Tiers tiers) => Assert.That(
+        await new RateChanging(Transactions(), Taking, Clock, NullLogger<RateChanging>.Instance).Change(
+            ProductRequestId.Of(AccountsFixtures.RequestId().Value), new RateChange(product, from, tiers), AskedBy.Of("local"), CancellationToken.None),
+        Is.InstanceOf<ChangeRatesOutcome.Changed>());
+
+    /// <summary>The day counts of a core that knows that of the tests too.</summary>
+    protected static DayCounts WithThatOfTheTests { get; } = new(new Core.Products.Domain.Actual365(), new DayCountOfTheTests());
+
+    /// <summary>Opens a product that pays 3.65 on every balance by the day count of the tests.</summary>
+    protected async Task<ProductCode> ProductWithTheDayCountOfTheTests()
+    {
+        var opening = new ProductOpening(
+            Transactions(), Taking, WithThatOfTheTests, new ChartReading(LedgerStore.Contexts(Database.Core)), Clock, NullLogger<ProductOpening>.Instance);
+        var (code, content) = (ProductsFixtures.ProductCode(), ProductContent.Of(ProductName.Of("Of the tests"), Nzd, Deposits, true, DayCountOfTheTests.Called, Rate(3.65m), Pair));
+        Assert.That(await opening.Open(code, content, AskedBy.Of("local"), CancellationToken.None), Is.InstanceOf<OpenProductOutcome.Opened>());
+        return code;
+    }
 
     /// <summary>Opens a product of the test's own that pays no interest.</summary>
     protected Task<ProductCode> ProductThatPaysNone() => Database.OpenProduct(Nzd, Deposits, clock: Clock);
@@ -329,11 +364,11 @@ public abstract class InterestFixture
     protected Task<AccrueOutcome> Accrue(BusinessDate date, int? page = null) => Accruing(page).Accrue(date, CancellationToken.None, CancellationToken.None);
 
     /// <summary>What makes the interest payments of a date. The parameters are those of <see cref="Accruing"/>.</summary>
-    protected Paying Paying(int? page = null, ILogger<Paying>? logger = null, TimeSpan? lockTimeout = null) =>
+    protected Paying Paying(int? page = null, ILogger<Paying>? logger = null, TimeSpan? lockTimeout = null, DayCounts? dayCounts = null) =>
         new(
             Transactions(lockTimeout),
             InterestStore.Contexts(Database.Core),
-            Rates(),
+            Rates(dayCounts),
             new AccountsWithProductsReading(AccountsStore.Contexts(Database.Core)),
             BankPostings,
             Clock,
