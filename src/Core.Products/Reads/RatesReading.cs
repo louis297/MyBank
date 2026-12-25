@@ -48,10 +48,27 @@ public abstract record ReadRatesOutcome
 public sealed class RatesReading(ModuleContexts<ProductsDbContext> contexts, DayCounts dayCounts)
 {
     /// <summary>What one product pays on the date.</summary>
-    public Task<ReadRatesOutcome> Read(ProductCode code, BusinessDate date, CancellationToken cancellationToken) => throw new NotImplementedException($"{contexts}");
+    public async Task<ReadRatesOutcome> Read(ProductCode code, BusinessDate date, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+        await using var context = contexts.Create();
+        if (await context.Products.AsNoTracking().SingleOrDefaultAsync(row => row.ProductCode == code.Value, cancellationToken) is not { } product)
+        {
+            return new ReadRatesOutcome.UnknownProduct();
+        }
+
+        return product.OpenedOn > date
+            ? new ReadRatesOutcome.NotOpenOnDate(product.OpenedOn)
+            : new ReadRatesOutcome.Found((await On(context, [product], date, cancellationToken)).Single());
+    }
 
     /// <summary>What every product that was open on the date pays on it, in the order of the product codes.</summary>
-    public Task<IReadOnlyList<ProductRates>> Read(BusinessDate date, CancellationToken cancellationToken) => throw new NotImplementedException();
+    public async Task<IReadOnlyList<ProductRates>> Read(BusinessDate date, CancellationToken cancellationToken)
+    {
+        await using var context = contexts.Create();
+        var products = await context.Products.AsNoTracking().Where(row => row.OpenedOn <= date).OrderBy(row => row.ProductCode).ToListAsync(cancellationToken);
+        return await On(context, products, date, cancellationToken);
+    }
 
     /// <summary>What each of these products pays on the date. All were open on it.</summary>
     private async Task<IReadOnlyList<ProductRates>> On(ProductsDbContext context, List<ProductRecord> products, BusinessDate date, CancellationToken cancellationToken)
