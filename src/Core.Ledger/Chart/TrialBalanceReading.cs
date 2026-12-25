@@ -47,32 +47,31 @@ public sealed class TrialBalanceReading(ModuleTransactions transactions)
     /// that were opened by then, over the lines of the postings that were booked by then. It is the same whenever it is asked for: nothing
     /// that comes later is dated on a date that has closed.
     /// </summary>
-    public Task<TrialBalanceAnswer> AtTheCloseOf(BusinessDate date, CancellationToken cancellationToken) => transactions.Picture<TrialBalanceAnswer>(
-        async (picture, token) =>
-        {
-            await using var context = picture.LedgerContext();
-            var states = await context.BusinessDateChanges.Where(row => row.BusinessDate == date).Select(row => row.State).ToListAsync(token);
-            if (states.Count == 0)
-            {
-                return new TrialBalanceAnswer.UnknownBusinessDate();
-            }
-
-            return states.Contains(BusinessDateState.Closed)
-                ? new TrialBalanceAnswer.Found(await Read(
-                    context.LedgerCurrencies.Where(row => row.KeptOn <= date),
-                    context.GlAccounts.Where(row => row.OpenedOn <= date),
-                    context.PostingLines.Where(line => context.Postings.Any(posting => posting.PostingId == line.PostingId && posting.BookingDate <= date)),
-                    token))
-                : new TrialBalanceAnswer.NotClosed(date);
-        },
-        cancellationToken);
+    public Task<TrialBalanceAnswer> AtTheCloseOf(BusinessDate date, CancellationToken cancellationToken) =>
+        transactions.Picture((picture, token) => AtTheCloseOf(picture, date, token), cancellationToken);
 
     /// <summary>The trial balance as the books stood at the close of a business date, as part of a picture.</summary>
     /// <param name="picture">The module transaction of the picture (CL7 R1).</param>
     /// <param name="date">The business date.</param>
     /// <param name="cancellationToken">Ends the read.</param>
-    public Task<TrialBalanceAnswer> AtTheCloseOf(ModuleTransaction picture, BusinessDate date, CancellationToken cancellationToken) =>
-        throw new NotImplementedException();
+    public async Task<TrialBalanceAnswer> AtTheCloseOf(ModuleTransaction picture, BusinessDate date, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(picture);
+        await using var context = picture.LedgerContext();
+        var states = await context.BusinessDateChanges.Where(row => row.BusinessDate == date).Select(row => row.State).ToListAsync(cancellationToken);
+        if (states.Count == 0)
+        {
+            return new TrialBalanceAnswer.UnknownBusinessDate();
+        }
+
+        return states.Contains(BusinessDateState.Closed)
+            ? new TrialBalanceAnswer.Found(await Read(
+                context.LedgerCurrencies.Where(row => row.KeptOn <= date),
+                context.GlAccounts.Where(row => row.OpenedOn <= date),
+                context.PostingLines.Where(line => context.Postings.Any(posting => posting.PostingId == line.PostingId && posting.BookingDate <= date)),
+                cancellationToken))
+            : new TrialBalanceAnswer.NotClosed(date);
+    }
 
     /// <summary>The trial balance of these currencies and these GL accounts, over these lines.</summary>
     private static async Task<TrialBalance> Read(
