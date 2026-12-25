@@ -1,10 +1,13 @@
 namespace MyBank.Core.Interest;
 
-/// <summary>What Core.Interest counts on the meter of the new core (PE2 R32).</summary>
+/// <summary>What Core.Interest counts on the meter of the new core (PE2 R32, PE6 R26).</summary>
 public static class InterestMeter
 {
     /// <summary>The counter of the accruals. It goes up by the number that a page wrote.</summary>
     public const string Accruals = "mybank.core.interest.accruals";
+
+    /// <summary>The counter of the interest adjustments. It goes up by the number that a page wrote.</summary>
+    public const string Adjustments = "mybank.core.interest.adjustments";
 
     /// <summary>The counter of the interest payments. It goes up by 1 with each, with the attribute <see cref="Occasion"/>.</summary>
     public const string Payments = "mybank.core.interest.payments";

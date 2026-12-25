@@ -9,6 +9,7 @@ using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Accounts.Restraints;
 using MyBank.Core.Accounts.Store;
 using MyBank.Core.Interest.Accruals;
+using MyBank.Core.Interest.Adjustments;
 using MyBank.Core.Interest.Payments;
 using MyBank.Core.Interest.States;
 using MyBank.Core.Interest.Store;
@@ -72,6 +73,8 @@ public abstract class InterestFixture
     protected InterestMeterListener Meter { get; } = new();
 
     protected ListLogger<Accruing> AccruingLog { get; } = new();
+
+    protected ListLogger<Adjusting> AdjustingLog { get; } = new();
 
     protected ListLogger<Paying> PayingLog { get; } = new();
 
@@ -238,14 +241,27 @@ public abstract class InterestFixture
     private AccountPostings AccountPostings(TimeSpan? lockTimeout) => new(Transactions(lockTimeout), Taking, Engine, Postings, NullLogger<AccountPostings>.Instance);
 
     /// <summary>Credits an account from cash.</summary>
-    protected async Task Credit(AccountNumber account, decimal amount, BusinessDate? valueDate = null) => Assert.That(
-        await AccountPostings(null).Credit(LedgerFixtures.PostingReference(), account, NzdOf(amount), Cash, valueDate, null, AskedBy.Of("local"), CancellationToken.None),
-        Is.InstanceOf<AccountPostingOutcome.Posted>());
+    protected async Task<PostingId> Credit(AccountNumber account, decimal amount, BusinessDate? valueDate = null) => Posted(
+        await AccountPostings(null).Credit(LedgerFixtures.PostingReference(), account, NzdOf(amount), Cash, valueDate, null, AskedBy.Of("local"), CancellationToken.None));
 
     /// <summary>Debits an account to cash.</summary>
-    protected async Task Debit(AccountNumber account, decimal amount) => Assert.That(
-        await AccountPostings(null).Debit(LedgerFixtures.PostingReference(), account, NzdOf(amount), Cash, null, null, AskedBy.Of("local"), CancellationToken.None),
-        Is.InstanceOf<AccountPostingOutcome.Posted>());
+    protected async Task<PostingId> Debit(AccountNumber account, decimal amount, BusinessDate? valueDate = null) => Posted(
+        await AccountPostings(null).Debit(LedgerFixtures.PostingReference(), account, NzdOf(amount), Cash, valueDate, null, AskedBy.Of("local"), CancellationToken.None));
+
+    /// <summary>Moves money from one account to another.</summary>
+    protected async Task<PostingId> Transfer(AccountNumber from, AccountNumber to, decimal amount, BusinessDate? valueDate = null) => Posted(
+        await AccountPostings(null).Transfer(LedgerFixtures.PostingReference(), from, to, NzdOf(amount), valueDate, null, AskedBy.Of("local"), CancellationToken.None));
+
+    /// <summary>Reverses a posting. The reversal counts from the value date of that posting.</summary>
+    protected async Task<PostingId> Reverse(PostingId posting) => Posted(
+        await new PostingReversing(Transactions(), Taking, Engine, Postings, NullLogger<PostingReversing>.Instance).Reverse(
+            LedgerFixtures.PostingReference(), posting, null, AskedBy.Of("local"), CancellationToken.None));
+
+    private static PostingId Posted(AccountPostingOutcome outcome)
+    {
+        Assert.That(outcome, Is.InstanceOf<AccountPostingOutcome.Posted>());
+        return ((AccountPostingOutcome.Posted)outcome).PostingId;
+    }
 
     /// <summary>The use case that starts a close, which waits for the business date lock for as long as the test holds it up.</summary>
     protected BusinessDateClosing ClosingThatWaits => new(Transactions(Patient), Calendar, Clock, NullLogger<BusinessDateClosing>.Instance);
@@ -254,6 +270,17 @@ public abstract class InterestFixture
 
     /// <summary>Starts the close of the business date: from here on it is closing.</summary>
     protected async Task StartTheClose(BusinessDate date) => Assert.That(await Closing.Start(date, CancellationToken.None), Is.InstanceOf<StartCloseOutcome.Started>());
+
+    /// <summary>Starts the close of the business date, and has its interest paid and accrued: what is left of it is the interest adjustments and the proof.</summary>
+    protected async Task CloseAsFarAsTheAdjustments(BusinessDate date)
+    {
+        await StartTheClose(date);
+        Assert.That(await Pay(date), Is.InstanceOf<PayOutcome.Paid>());
+        Assert.That(await Accrue(date), Is.InstanceOf<AccrueOutcome.Accrued>());
+    }
+
+    /// <summary>Ends the close of the business date: it is closed, and the next one is open.</summary>
+    protected async Task EndTheClose(BusinessDate date) => Assert.That(await Closing.Finish(date, CancellationToken.None), Is.InstanceOf<FinishCloseOutcome.Closed>());
 
     /// <summary>Closes the business dates from the one on which the core stands to the day before this one, each by a run of EOD.</summary>
     protected async Task CloseUpTo(BusinessDate next) =>
@@ -277,6 +304,21 @@ public abstract class InterestFixture
             Engine,
             Meter.Factory,
             logger ?? AccruingLog) { AccountsInAPage = page ?? 500 };
+
+    /// <summary>What makes the interest adjustments. The parameters are those of <see cref="Accruing"/>.</summary>
+    protected Adjusting Adjusting(int? page = null, ILogger<Adjusting>? logger = null, TimeSpan? lockTimeout = null, DayCounts? dayCounts = null) =>
+        new(
+            Transactions(lockTimeout),
+            InterestStore.Contexts(Database.Core),
+            Rates(dayCounts),
+            new AccountsWithProductsReading(AccountsStore.Contexts(Database.Core)),
+            BackDated,
+            new ManyAccountSumsReading(LedgerStore.Contexts(Database.Core)),
+            Engine,
+            Meter.Factory,
+            logger ?? AdjustingLog) { AccountsInAPage = page ?? 100 };
+
+    protected Task<AdjustOutcome> Adjust(BusinessDate date, int? page = null) => Adjusting(page).Adjust(date, CancellationToken.None, CancellationToken.None);
 
     private RatesReading Rates(DayCounts? dayCounts = null) => new(ProductsStore.Contexts(Database.Core), dayCounts ?? DayCounts.OfTheNewCore);
 
@@ -345,6 +387,23 @@ public abstract class InterestFixture
 
     /// <summary>The accrued interest of an account, as its text, or null when it has no interest row.</summary>
     protected async Task<string?> AccruedOf(AccountNumber number) => (await InterestRowOf(number))?.Amount.ToString();
+
+    /// <summary>The interest adjustments of an account, in the order of their dates.</summary>
+    protected async Task<IReadOnlyList<InterestAdjustmentRecord>> AdjustmentsOf(AccountNumber number)
+    {
+        var id = (await IdOf(number)).Value;
+        await using var context = InterestStore.Contexts(Database.Core).Create();
+        return await context.InterestAdjustments.AsNoTracking().Where(row => row.AccountId == id).OrderBy(row => row.BusinessDate).ToListAsync();
+    }
+
+    /// <summary>The days of the interest adjustment of an account for a business date, in their order, each as its date, its two balances, its rate set and its amount.</summary>
+    protected async Task<IReadOnlyList<(BusinessDate Day, decimal Before, decimal After, int RateSet, string Amount)>> AdjustedDaysOf(AccountNumber number, BusinessDate date)
+    {
+        var id = (await IdOf(number)).Value;
+        await using var context = InterestStore.Contexts(Database.Core).Create();
+        var rows = await context.InterestAdjustmentDays.AsNoTracking().Where(row => row.AccountId == id && row.BusinessDate == date).OrderBy(row => row.AccrualDate).ToListAsync();
+        return rows.ConvertAll(row => (row.AccrualDate, row.BalanceBefore.Amount, row.BalanceAfter.Amount, row.RateSetNumber, row.Amount.ToString()));
+    }
 
     /// <summary>The interest payments of an account, in the order of their ids.</summary>
     protected async Task<IReadOnlyList<InterestPaymentRecord>> PaymentsOf(AccountNumber number)
