@@ -196,6 +196,26 @@ public sealed class StoreRightsTests
     }
 
     /// <summary>One that pays interest and one that pays none, both under deposits, and one that pays interest under deposits in USD.</summary>
+    [Test]
+    public async Task An_account_is_kept_to_the_currency_and_the_GL_account_of_its_product_for_good()
+    {
+        await TheProducts();
+        await Succeeds(
+            "INSERT INTO core.Customer (CustomerNumber, CustomerKind, Name, OpenedOn, OpenedBy, OpenedAt, RequestId) " +
+            $"VALUES (N'C100001', N'person', N'Aroha Ngata', '2027-03-01', N'local', {At}, N'request-C100001')");
+
+        await Succeeds(Account("A-1", "SNZD"));
+        await Succeeds(Account("A-2", product: null));
+
+        await IsRefused(Account("A-3", "SNZD", currency: "USD", glAccount: "2010-USD"), ConstraintBroken, "an account in USD under the product in NZD");
+        await IsRefused(Account("A-3", "SNZD", glAccount: "2020-NZD"), ConstraintBroken, "an account under the product and under the second liability");
+        await IsRefused(Account("A-3", "NONE"), ConstraintBroken, "an account under a product code that no product has");
+        await IsRefused("UPDATE core.Account SET ProductCode = N'SNZD' WHERE AccountNumber = N'A-2'", PermissionDenied, "a product for the account that has none");
+        Assert.That(
+            await Scalar(Database.Core, "SELECT STRING_AGG(CONCAT(AccountNumber, ' ', COALESCE(ProductCode, N'none')), ', ') WITHIN GROUP (ORDER BY AccountNumber) FROM core.Account"),
+            Is.EqualTo("A-1 SNZD, A-2 none"));
+    }
+
     private async Task TheProducts()
     {
         await Succeeds(Product("SNZD"));
@@ -225,6 +245,10 @@ public sealed class StoreRightsTests
     private static string Tier(string product, int rateSet, int place, string from, string rate, string currency = "NZD") =>
         "INSERT INTO core.RateTier (ProductCode, RateSetNumber, Place, Currency, FromAmount, AnnualRate) " +
         $"VALUES (N'{product}', {rateSet}, {place}, '{currency}', {from}, {rate})";
+
+    private static string Account(string number, string? product, string currency = "NZD", string glAccount = "2010-NZD") =>
+        "INSERT INTO core.Account (AccountNumber, CustomerNumber, Currency, GlAccountNumber, HasSubledger, ProductCode, OpenedOn, OpenedBy, OpenedAt, RequestId) " +
+        $"VALUES (N'{number}', N'C100001', '{currency}', N'{glAccount}', 1, {TextOrNull(product)}, '2027-03-01', N'local', {At}, N'request-{number}')";
 
     private static string TextOrNull(string? text) => text is null ? "NULL" : $"N'{text}'";
 

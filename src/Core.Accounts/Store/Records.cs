@@ -56,6 +56,12 @@ public sealed class AccountRecord
     /// <summary>Always true. It is there for the foreign key: accounts stand only under a GL account that has a subledger.</summary>
     public bool HasSubledger { get; set; } = true;
 
+    /// <summary>
+    /// The product that the account runs under, whose currency and GL account a foreign key keeps the account's, or null for one that was opened
+    /// before there were products (PE1 R4).
+    /// </summary>
+    public string? ProductCode { get; set; }
+
     /// <summary>The business date on which it was opened.</summary>
     public required BusinessDate OpenedOn { get; set; }
 
