@@ -35,8 +35,8 @@ public sealed class HostTests(string host)
         using var alive = await process.Client.GetAsync("/alive");
 
         Assert.That(health.StatusCode, Is.EqualTo(HttpStatusCode.OK), process.Output);
-        Assert.That(await CheckNames(health), Is.EqualTo(new[] { "database:core", "database:channels", "database:payments", "core:business-date", "core:books", "channels:feeds", "payments:waiting" }));
-        Assert.That(await health.Content.ReadAsStringAsync(), Does.Contain("""{"name":"core:business-date","status":"healthy","state":"none"},{"name":"core:books","status":"healthy","books":"notProved"},{"name":"channels:feeds","status":"healthy","feeds":"0","stopped":"0","unchecked":"0"},{"name":"payments:waiting","status":"healthy","instructions":"0","recalls":"0","clearingBookings":"0"}"""));
+        Assert.That(await CheckNames(health), Is.EqualTo(new[] { "database:core", "database:channels", "database:payments", "core:business-date", "core:books", "core:eod", "channels:feeds", "payments:waiting" }));
+        Assert.That(await health.Content.ReadAsStringAsync(), Does.Contain("""{"name":"core:business-date","status":"healthy","state":"none"},{"name":"core:books","status":"healthy","books":"notProved"},{"name":"core:eod","status":"healthy","run":"none"},{"name":"channels:feeds","status":"healthy","feeds":"0","stopped":"0","unchecked":"0"},{"name":"payments:waiting","status":"healthy","instructions":"0","recalls":"0","clearingBookings":"0"}"""));
         Assert.That(alive.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(process.Output, Does.Contain("schema journal matches").IgnoreCase);
         Assert.That(process.Output, Does.Contain($"{ScriptSet.Carried.Count} script"));
