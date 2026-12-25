@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Store;
 using MyBank.Platform;
@@ -40,6 +41,60 @@ public sealed class ManyAccountSumsReading(ModuleContexts<LedgerDbContext> conte
         return await Read(context, accounts, upTo, cancellationToken);
     }
 
-    private static Task<IReadOnlyList<AccountSumsByValueDate>> Read(LedgerDbContext context, IReadOnlyList<KeptAccount> accounts, BusinessDate upTo, CancellationToken cancellationToken) =>
-        throw new NotImplementedException();
+    /// <summary>
+    /// It is one statement, so that every sum is of one moment. The lines of each account are found by the index of an account and its line numbers, and the
+    /// value date of each by the key of its posting.
+    /// </summary>
+    private static async Task<IReadOnlyList<AccountSumsByValueDate>> Read(
+        LedgerDbContext context, IReadOnlyList<KeptAccount> accounts, BusinessDate upTo, CancellationToken cancellationToken)
+    {
+        var ids = IdsOf(accounts);
+        var sums = await (
+            from line in context.PostingLines
+            where line.AccountId != null && ids.Contains(line.AccountId.Value)
+            join posting in context.Postings on line.PostingId equals posting.PostingId
+            group new { line.Side, Amount = EF.Property<decimal>(line, "_amount") }
+                by new { line.AccountId, Later = posting.ValueDate > upTo ? (BusinessDate?)posting.ValueDate : null, line.Currency } into lines
+            select new
+            {
+                lines.Key.AccountId,
+                lines.Key.Later,
+                lines.Key.Currency,
+                Debits = lines.Sum(line => line.Side == Side.Debit ? line.Amount : 0m),
+                Credits = lines.Sum(line => line.Side == Side.Credit ? line.Amount : 0m),
+            }).ToListAsync(cancellationToken);
+        var sumsOf = sums.ToLookup(its => its.AccountId!.Value);
+        return
+        [
+            .. accounts.Select(its =>
+            {
+                var ofIt = sumsOf[its.Account.Value].ToList();
+                if (ofIt.Find(of => of.Currency != its.Currency) is { } another)
+                {
+                    throw new InvalidOperationException($"The account {its.Account} has a line in {another.Currency}, and is kept in {its.Currency}.");
+                }
+
+                AccountSums Sums(decimal debits, decimal credits) => AccountSums.Of(Money.Of(debits, its.Currency), Money.Of(credits, its.Currency));
+                var before = ofIt.Find(of => of.Later is null);
+                return new AccountSumsByValueDate(
+                    its.Account,
+                    Sums(before?.Debits ?? 0m, before?.Credits ?? 0m),
+                    [.. ofIt.Where(of => of.Later is not null).OrderBy(of => of.Later).Select(of => new ValueDateSums(of.Later!.Value, Sums(of.Debits, of.Credits)))]);
+            }),
+        ];
+    }
+
+    private static List<long> IdsOf(IReadOnlyList<KeptAccount> accounts)
+    {
+        ArgumentNullException.ThrowIfNull(accounts);
+        if (accounts.Count is < 1 or > MostAccounts)
+        {
+            throw new ArgumentException($"The sums of 1 to {MostAccounts} accounts are read at once, not of {accounts.Count}.", nameof(accounts));
+        }
+
+        var ids = accounts.Select(its => its.Account.Value).ToList();
+        return ids.Zip(ids.Skip(1)).All(pair => pair.First < pair.Second)
+            ? ids
+            : throw new ArgumentException("The accounts are given in ascending order of their ids, each once.", nameof(accounts));
+    }
 }

@@ -37,6 +37,7 @@ public static class LedgerComposition
             .AddSingleton<AccountSumsReading>()
             .AddSingleton<AccountTotalsReading>()
             .AddSingleton<BackDatedLinesReading>()
+            .AddSingleton<ManyAccountSumsReading>()
             .AddSingleton<ChartReading>()
             .AddSingleton<GlAccountBalances>()
             .AddSingleton<TrialBalanceReading>();
