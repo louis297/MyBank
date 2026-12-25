@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging.Abstractions;
 using MyBank.Channels.Tests.Support;
 using MyBank.Core.Accounts.Domain;
@@ -42,6 +43,13 @@ public abstract class AccountPostingFixture : AccountsFixture
         new AccountReading(AccountsStore.Contexts(Database.Core, lockTimeout)).Read(number, CancellationToken.None);
 
     protected PostingReading Postings => new(LedgerStore.Contexts(Database.Core));
+
+    /// <summary>
+    /// The ledger's read of a posting over a database that is not there: a connection of its own cannot be opened. It reads only where it is
+    /// given the module transaction of its caller.
+    /// </summary>
+    protected PostingReading PostingsWithNoConnection =>
+        new(LedgerStore.Contexts(new SqlConnectionStringBuilder(Database.Core) { InitialCatalog = "MyBankTest_NotThere", ConnectTimeout = 5 }.ConnectionString));
 
     /// <summary>The use cases that post to accounts.</summary>
     /// <param name="lockTimeout">The lock time-out, when it is not the usual one.</param>

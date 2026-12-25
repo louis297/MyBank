@@ -5,6 +5,7 @@ using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Accounts.Tests.Support;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Postings;
 using MyBank.Core.Ledger.Tests.Support;
 using MyBank.Primitives;
 using MyBank.Testing;
@@ -38,6 +39,21 @@ public sealed class PostingReversingTests : AccountPostingFixture
         {
             (LogLevel.Information, $"Posted {reversal.Id}, {reversal.Reference}: a reversal of the posting {credit.Id} on {account}, booked on 2030-01-01 with the value date 2030-01-01, which local asked for."),
         }));
+    }
+
+    [Test]
+    public async Task A_reversal_reads_in_its_own_transaction_and_takes_no_second_connection()
+    {
+        await OnTheSharedDatabase();
+        var (cash, account) = (await Cash(), await NewAccount());
+        var credit = await Posted(Credit(account, NzdOf(5m), cash));
+        var reversing = new PostingReversing(Transactions(), Taking, new PostingEngine(Taking, Clock), PostingsWithNoConnection, ReversingLog);
+        AccountPostingOutcome? outcome = null;
+
+        Assert.That(async () => outcome = await reversing.Reverse(NewReference(), credit.Id, null, AskedBy.Of("local"), CancellationToken.None), Throws.Nothing);
+
+        Assert.That(outcome, Is.InstanceOf<AccountPostingOutcome.Posted>());
+        Assert.That(await BalanceRow(account), Is.EqualTo(Holds(NzdOf(0m), 2)));
     }
 
     [Test]
