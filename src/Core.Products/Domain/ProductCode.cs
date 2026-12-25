@@ -15,7 +15,13 @@ public sealed record ProductCode
     public string Value { get; }
 
     /// <summary>The code of the text: 1 to 20 characters, each a capital letter of ASCII, a digit or a hyphen. False when it is none.</summary>
-    public static bool TryOf(string? text, [NotNullWhen(true)] out ProductCode? code) => throw new NotImplementedException();
+    public static bool TryOf(string? text, [NotNullWhen(true)] out ProductCode? code)
+    {
+        code = text is { Length: >= 1 and <= Longest } && text.All(letter => char.IsAsciiLetterUpper(letter) || char.IsAsciiDigit(letter) || letter == '-')
+            ? new ProductCode(text)
+            : null;
+        return code is not null;
+    }
 
     /// <summary>The code of the text. Throws when it is none.</summary>
     public static ProductCode Of(string text) =>

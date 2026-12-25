@@ -22,7 +22,11 @@ public sealed record AnnualRate
     public decimal Value { get; }
 
     /// <summary>The rate of the percentage, or false when it is none.</summary>
-    public static bool TryOf(decimal value, [NotNullWhen(true)] out AnnualRate? rate) => throw new NotImplementedException();
+    public static bool TryOf(decimal value, [NotNullWhen(true)] out AnnualRate? rate)
+    {
+        rate = value is >= 0m and <= Highest && value % Finest == 0m ? new AnnualRate(value) : null;
+        return rate is not null;
+    }
 
     /// <summary>The rate of the percentage. Throws when it is none.</summary>
     public static AnnualRate Of(decimal value) =>
@@ -32,10 +36,16 @@ public sealed record AnnualRate
     /// Reads the text of a rate, or reads none: digits, and perhaps a point and one to four digits more, with no zero in front other than a
     /// single one before the point.
     /// </summary>
-    public static bool TryRead(string? text, [NotNullWhen(true)] out AnnualRate? rate) => throw new NotImplementedException();
+    public static bool TryRead(string? text, [NotNullWhen(true)] out AnnualRate? rate)
+    {
+        rate = null;
+        return text is not null && HasTheForm(text)
+            && decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value)
+            && TryOf(value, out rate);
+    }
 
     /// <summary>The text of the rate, with no zero at the end, and no point with nothing behind it.</summary>
-    public override string ToString() => throw new NotImplementedException();
+    public override string ToString() => Value.ToString("0.####", CultureInfo.InvariantCulture);
 
     private static bool HasTheForm(string text)
     {

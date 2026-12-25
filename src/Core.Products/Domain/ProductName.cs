@@ -12,7 +12,11 @@ public sealed record ProductName
     public string Value { get; }
 
     /// <summary>The name, of 1 to 70 characters and none a control character, or false when the text is none.</summary>
-    public static bool TryOf(string? text, [NotNullWhen(true)] out ProductName? name) => throw new NotImplementedException();
+    public static bool TryOf(string? text, [NotNullWhen(true)] out ProductName? name)
+    {
+        name = ProductsText.IsText(text, Longest) ? new ProductName(text!) : null;
+        return name is not null;
+    }
 
     /// <summary>The name. Throws when the text is none.</summary>
     public static ProductName Of(string text) =>

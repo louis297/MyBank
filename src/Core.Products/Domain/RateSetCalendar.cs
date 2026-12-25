@@ -31,10 +31,22 @@ public abstract record RateSetSpan
 public static class RateSetCalendar
 {
     /// <summary>The rate set that holds on the date, or null when none does: on every date before that of the first.</summary>
-    public static RateSetNumber? HoldingOn(IEnumerable<RateSetStart> rateSets, BusinessDate date) => throw new NotImplementedException();
+    public static RateSetNumber? HoldingOn(IEnumerable<RateSetStart> rateSets, BusinessDate date)
+    {
+        ArgumentNullException.ThrowIfNull(rateSets);
+        return rateSets.Where(rateSet => rateSet.HoldsFrom <= date)
+            .OrderBy(rateSet => rateSet.HoldsFrom).ThenBy(rateSet => rateSet.Number.Value)
+            .LastOrDefault()?.Number;
+    }
 
     /// <summary>The span of each rate set, by its number.</summary>
-    public static IReadOnlyDictionary<RateSetNumber, RateSetSpan> Spans(IEnumerable<RateSetStart> rateSets) => throw new NotImplementedException();
+    public static IReadOnlyDictionary<RateSetNumber, RateSetSpan> Spans(IEnumerable<RateSetStart> rateSets)
+    {
+        ArgumentNullException.ThrowIfNull(rateSets);
+        var inOrder = rateSets.OrderBy(rateSet => rateSet.HoldsFrom).ThenBy(rateSet => rateSet.Number.Value).ToList();
+        return inOrder.Select((rateSet, at) => (rateSet, next: at + 1 < inOrder.Count ? inOrder[at + 1] : null))
+            .ToDictionary(pair => pair.rateSet.Number, pair => Span(pair.rateSet, pair.next));
+    }
 
     /// <summary>The span of a rate set, given the one after it in the order of the dates, and of the numbers from one date.</summary>
     private static RateSetSpan Span(RateSetStart rateSet, RateSetStart? next) => next switch

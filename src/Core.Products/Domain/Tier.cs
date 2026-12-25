@@ -14,7 +14,13 @@ public sealed record Tier
     public AnnualRate Rate { get; }
 
     /// <summary>The tier, or false when the amount is below zero.</summary>
-    public static bool TryOf(Money from, AnnualRate rate, [NotNullWhen(true)] out Tier? tier) => throw new NotImplementedException();
+    public static bool TryOf(Money from, AnnualRate rate, [NotNullWhen(true)] out Tier? tier)
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        ArgumentNullException.ThrowIfNull(rate);
+        tier = from >= Money.Zero(from.Currency) ? new Tier(from, rate) : null;
+        return tier is not null;
+    }
 
     /// <summary>The tier. Throws when the amount is below zero.</summary>
     public static Tier Of(Money from, AnnualRate rate) =>

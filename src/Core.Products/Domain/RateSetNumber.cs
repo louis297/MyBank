@@ -13,10 +13,14 @@ public sealed record RateSetNumber
     public int Value { get; }
 
     /// <summary>The number. Throws when it is below 1.</summary>
-    public static RateSetNumber Of(int value) => throw new NotImplementedException();
+    public static RateSetNumber Of(int value)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+        return new RateSetNumber(value);
+    }
 
     /// <summary>The number of the rate set that is written after this one.</summary>
-    public RateSetNumber Next() => throw new NotImplementedException();
+    public RateSetNumber Next() => new(Value + 1);
 
     public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
 }

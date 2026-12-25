@@ -25,7 +25,18 @@ public sealed class Tiers : IEquatable<Tiers>
     public Currency Currency => InOrder[0].From.Currency;
 
     /// <summary>The tiers in this order, or false when they are none.</summary>
-    public static bool TryOf(IEnumerable<Tier> tiers, [NotNullWhen(true)] out Tiers? made) => throw new NotImplementedException();
+    public static bool TryOf(IEnumerable<Tier> tiers, [NotNullWhen(true)] out Tiers? made)
+    {
+        ArgumentNullException.ThrowIfNull(tiers);
+        IReadOnlyList<Tier> inOrder = [.. tiers];
+        made = inOrder is { Count: >= 1 and <= Most }
+            && inOrder.All(tier => tier.From.Currency == inOrder[0].From.Currency)
+            && inOrder[0].From == Money.Zero(inOrder[0].From.Currency)
+            && inOrder.Zip(inOrder.Skip(1)).All(pair => pair.Second.From > pair.First.From)
+                ? new Tiers(inOrder)
+                : null;
+        return made is not null;
+    }
 
     /// <summary>The tiers in this order. Throws when they are none.</summary>
     public static Tiers Of(params IEnumerable<Tier> tiers) =>
@@ -38,9 +49,18 @@ public sealed class Tiers : IEquatable<Tiers>
     /// tier has no end. All are zero for a balance of zero or below; the parts of any other add up to it. A balance in another currency is a
     /// mistake of the caller, and throws.
     /// </summary>
-    public IReadOnlyList<TierPart> PartsOf(Money balance) => throw new NotImplementedException();
+    public IReadOnlyList<TierPart> PartsOf(Money balance)
+    {
+        ArgumentNullException.ThrowIfNull(balance);
+        if (balance.Currency != Currency)
+        {
+            throw new ArgumentException($"A balance in {balance.Currency.Code} has no part in tiers in {Currency.Code}.", nameof(balance));
+        }
 
-    public bool Equals(Tiers? other) => throw new NotImplementedException();
+        return [.. InOrder.Select((tier, at) => new TierPart(PartIn(tier, at + 1 < InOrder.Count ? InOrder[at + 1].From : null, balance), tier.Rate))];
+    }
+
+    public bool Equals(Tiers? other) => other is not null && InOrder.SequenceEqual(other.InOrder);
 
     public override bool Equals(object? obj) => Equals(obj as Tiers);
 
