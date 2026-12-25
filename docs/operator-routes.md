@@ -20,6 +20,7 @@ related:
   - docs/features/pe1-products.md
   - docs/features/pe2-accrual-and-interest-payment.md
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
+  - docs/features/pe6-interest-after-a-back-dated-posting.md
 ---
 
 # Operator routes
@@ -81,7 +82,7 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `GET` | `/operator/core/accounts/{accountNumber}/holds` | Reads the holds of an account that are in place, with its balance, its amount on hold and its available balance of the same moment. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R20 |
 | `POST` | `/operator/core/account-freezes` | Freezes an account, for debits or for all activity. An account has one account freeze at most. No freeze stands in the way of a reversal. A repeat with the same request id is harmless: it answers `alreadyPlaced`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R14 |
 | `POST` | `/operator/core/lifted-account-freezes` | Lifts an account freeze. A repeat is harmless: it answers `alreadyLifted`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R15 |
-| `POST` | `/operator/core/account-state-changes` | Makes an account dormant, makes it open again, or closes it. A closed account is never opened again. One that holds money, has a hold in place, is frozen or has accrued interest that does not round to zero is not closed. A repeat with the same request id is harmless: it answers `alreadyChanged`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R17, [PE2](features/pe2-accrual-and-interest-payment.md) R26 |
+| `POST` | `/operator/core/account-state-changes` | Makes an account dormant, makes it open again, or closes it. A closed account is never opened again. One that holds money, has a hold in place, is frozen or has accrued interest that does not round to zero is not closed, and neither is one to which a back-dated posting was booked on the business date. A repeat with the same request id is harmless: it answers `alreadyChanged`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R17, [PE2](features/pe2-accrual-and-interest-payment.md) R26, [PE6](features/pe6-interest-after-a-back-dated-posting.md) R8 |
 | `GET` | `/operator/core/accounts/{accountNumber}/interest` | Reads the interest that an account has accrued since its last interest payment, with eight decimal places, what it rounds to, and the business date of its last accrual. | [PE2](features/pe2-accrual-and-interest-payment.md) R27 |
 | `GET` | `/operator/core/accounts/{accountNumber}/accruals/{fromBusinessDate}` | Reads the accruals of an account from a business date on, 100 at most: the interest of each day, the balance that it was worked out from and the rate set that held. It says whether there are more. | [PE2](features/pe2-accrual-and-interest-payment.md) R28 |
 | `GET` | `/operator/core/accounts/{accountNumber}/interest-payments/{afterInterestPaymentId}` | Reads the interest payments of an account with a higher interest payment id than the one of the path, 100 at most, and says whether there are more. `0` reads from the first. | [PE2](features/pe2-accrual-and-interest-payment.md) R29 |
@@ -688,7 +689,7 @@ curl -sS -X POST http://127.0.0.1:14412/operator/core/account-state-changes \
   -d '{"requestId": "2026-12-25-close-1", "accountNumber": "99-0001-0500007-000", "accountState": "closed", "reason": "Closed at the request of the customer"}'
 ```
 
-It is answered `changed`, with the `fromAccountState` and the `accountState`. **Closed is for good.** An account is closed when its balance is zero, nothing is on hold and it is not frozen, and is answered `refused` until then, with `balanceNotZero`, `holdsInPlace` or `accountFrozen`. An account that has accrued interest is answered `refused`, with `accruedInterest` and what it rounds to: pay it off the cycle, as below, empty the account, and close it, all on one business date. A closed account is still read, with its lines.
+It is answered `changed`, with the `fromAccountState` and the `accountState`. **Closed is for good.** An account is closed when its balance is zero, nothing is on hold and it is not frozen, and is answered `refused` until then, with `balanceNotZero`, `holdsInPlace` or `accountFrozen`. An account that has accrued interest is answered `refused`, with `accruedInterest` and what it rounds to: pay it off the cycle, as below, empty the account, and close it, all on one business date. An account to which a posting with an earlier value date was booked on the business date, or a reversal of an old one, is answered `refused`, with `backDatedToday` and the `businessDate`: what the posting changes of its interest is worked out when that date closes, and the account can be closed on the next one. A closed account is still read, with its lines.
 
 ### The interest of the new core's accounts
 
