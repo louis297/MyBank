@@ -51,3 +51,7 @@ CREATE TABLE core.InterestPayment
 );
 
 CREATE INDEX IX_InterestPayment_BusinessDate ON core.InterestPayment (BusinessDate);
+
+DENY UPDATE, DELETE ON core.Accrual TO core_module;
+DENY DELETE ON core.AccruedInterest TO core_module;
+DENY UPDATE, DELETE ON core.InterestPayment TO core_module;
