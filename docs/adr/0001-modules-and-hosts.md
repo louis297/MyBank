@@ -24,6 +24,7 @@ related:
   - docs/features/cl4-back-dated-postings-and-the-balance-on-any-date.md
   - docs/features/cl5-holds-account-freezes-and-account-states.md
   - docs/features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md
+  - docs/features/pe1-products.md
 ---
 
 # Modules and hosts
@@ -239,3 +240,11 @@ What is left open or is weaker than it looks:
 - **2026-12-25, point 18, as kept** ([CL5](../features/cl5-holds-account-freezes-and-account-states.md) R10). The ledger does not change with CL5. It learns nothing of an account state, a hold or an account freeze, and none of them is a posting.
 - **2026-12-25, point 20** ([CL6](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R6 and R7). The ledger has its first read over every account at once: for each account id and GL account that posting lines name together, the sums of the debit and the credit lines, the number of the lines and the highest line number. The comparison of the subledger with the GL is `Core.Accounts`'. It reads the ledger's figures through the ledger's public reads, in one picture with its own tables, and its code names no table of the ledger.
 - **2026-12-25, point 18, as kept** ([CL6](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R4). The trial balance is the ledger's, over its own tables alone. The ledger learns nothing of a kept balance or of a proof run.
+- **2026-12-25, points 5 and 17** ([PE1](../features/pe1-products.md) R1). The table of point 5 has one more row, and the row of `Core.Accounts` one more project that it may reference. "Any project above the hosts" is ten rows with it, and the table has sixteen. The row of `Backends.NewCore` does not change: MG1 says what that project needs.
+
+  | Project | Holds | May reference | Created |
+  |---|---|---|---|
+  | `Core.Products` | The new core's products: their rates, their tiers and the day count. Its tables in the `core` module schema. | `Core.Ledger`, `Primitives`, `Platform` | PE1 |
+  | `Core.Accounts` | As before. | `Core.Ledger`, `Core.Products`, `Primitives`, `Platform` | Skeleton |
+
+- **2026-12-25, point 22 and "What is left open"** (PE roadmap, section 7, row 2; [PE1](../features/pe1-products.md) R1). The direction between accounts and products is drawn, with products below: a product names the GL account that its accounts stand under, and an account names its product. So the core projects are, from the bottom, `Core.Ledger`, `Core.Products` and `Core.Accounts`. The projects for interest and for EOD, above accounts, are added by PE2 and PE3, each by an amendment of its own.

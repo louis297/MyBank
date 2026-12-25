@@ -16,8 +16,13 @@ public sealed class AllowedReferenceTests
     [Test]
     public void The_table_has_sixteen_rows_of_which_ten_are_above_the_hosts()
     {
-        Assert.That(ModuleTable.Rows.Select(row => row.ShortName), Is.Unique.And.Count.EqualTo(16));
-        Assert.That(ModuleTable.AboveTheHosts, Is.Unique.And.Count.EqualTo(10).And.SubsetOf(ModuleTable.Rows.Select(row => row.ShortName)));
+        var rows = ModuleTable.Rows.Select(row => row.ShortName).ToList();
+
+        Assert.That(rows, Is.Unique);
+        Assert.That(rows, Has.Count.EqualTo(16));
+        Assert.That(ModuleTable.AboveTheHosts, Is.Unique);
+        Assert.That(ModuleTable.AboveTheHosts, Has.Count.EqualTo(10));
+        Assert.That(ModuleTable.AboveTheHosts, Is.SubsetOf(rows));
     }
 
     /// <summary>PE1 R1: products stand below accounts.</summary>

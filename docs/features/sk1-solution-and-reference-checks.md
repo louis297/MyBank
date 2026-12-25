@@ -3,12 +3,13 @@ title: "SK1: Solution, projects and the reference checks"
 status: accepted
 language: en
 created: 2026-12-18
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - docs/README.md
   - docs/glossary.md
   - docs/roadmaps/sk-solution-skeleton.md
   - docs/adr/0001-modules-and-hosts.md
+  - docs/features/pe1-products.md
 ---
 
 # SK1: Solution, projects and the reference checks
@@ -66,14 +67,14 @@ Two words are used below.
 | R4 | `Directory.Build.props` at the root sets, for every project: the target framework `net10.0`, nullable reference types on, implicit usings on, and warnings treated as errors. No project file sets a target framework of its own. | ADR 0001 point 2 | The build; the architecture test for the last sentence |
 | R5 | Package versions are kept in `Directory.Packages.props` at the root (central package management). A project file names a package without a version. | SK roadmap, section 7 row 6 | The build |
 | R6 | A reference is declared in a project file and nowhere else. A shared build file holds no `ProjectReference`, `PackageReference` or `GlobalPackageReference`. A project file under `src/` holds no `Import` and no `Reference` item. A condition does not hide an item: the checks count every item in a file, whatever condition it or its group carries. | Needed by R7 and R8: the test reads the files as XML and does not evaluate them | Architecture test |
-| R7 | Every `ProjectReference` in a project under `src/` points to a project that the table of ADR 0001 point 5 allows for it. "Any project above the hosts" means the nine rows above `BankApi`. Anything else fails: a project the table does not allow, a test project, `Testing`, a path outside `src/`, a file that does not exist. | ADR 0001 points 5 to 10, 17 and 46 | Architecture test |
+| R7 | Every `ProjectReference` in a project under `src/` points to a project that the table of ADR 0001 point 5 allows for it. "Any project above the hosts" means the ten rows above `BankApi`, with `Core.Products` among them since [PE1](pe1-products.md) (R1). Anything else fails: a project the table does not allow, a test project, `Testing`, a path outside `src/`, a file that does not exist. | ADR 0001 points 5 to 10, 17 and 46 | Architecture test |
 | R8 | `Primitives` declares no package. A package whose id begins with `Aspire.`, and an SDK whose name begins with `Aspire.`, appear only in `AppHost` and `ServiceDefaults`. | ADR 0001 points 11 and 43 | Architecture test |
 | R9 | No project file or shared build file outside `legacy/` names a path that leads into `legacy/`. No project file or shared build file under `legacy/` names a path that leads into `src/` or `tests/`. A path is looked for in every attribute value, and in the text of every element that has no child element. The value is split at `;`, and each piece is read as a path from the file's own folder, with `/` and `\` both taken as separators. | ADR 0001 points 44 and 48 | Architecture test |
 | R10 | A broken rule is reported as a failure that names the file by its path from the root, what was found in it, and the ADR point it breaks. A check reports every failure it finds, not only the first. The architecture test runs every check on the real repository and expects no failure. It finds the root by walking up from its own assembly to the folder that holds `MyBank.slnx`. | ADR 0001 point 44 | Architecture test |
 | R11 | CI is one GitHub Actions workflow, `.github/workflows/ci.yml`, on Linux runners. It runs on every pull request, again at each push to its branch, and on every push to `master`, with no filter on paths. A branch with no pull request is not run. The tests are split into groups that run at the same time, one job for each, on a runner of its own. A group's job checks out the commit, installs the SDK that `global.json` names, and runs `tests/run-group.sh` with the group's name, which builds the bank's solution and runs the group's test projects. The group `rest` runs every test project that no other group names, so that a new one is never left out, and then `dotnet test` in `legacy/`, which builds and tests the legacy tooling's own solution (LG1 R5). A group fails when the build warns or a test fails, and does not stop the others. The job `build-and-test` runs after the groups, whatever became of them, and passes only when every group has passed. | SK roadmap, section 7 row 7 | The workflow's own runs |
 | R12 | `master` takes no change that CI has not passed. A change is committed on a branch and reaches `master` through a pull request, and the pull request is merged only after `build-and-test` has passed on its last commit. Nothing merges a pull request whose run failed or has not finished. The repository keeps this with a ruleset on `master`: `build-and-test` is a required check, a pull request is required, a force push and a deletion are refused, and no one may bypass it. | SK roadmap, section 7 row 7 | The repository's ruleset, set by the user |
 
-The allow-list of R7 and the lists of R8 are written out in `Architecture.Tests` as data, one entry for each row of ADR 0001 point 5, all fifteen rows. A project that does not exist yet is in the data all the same, so that the change which creates it needs no change to the test. A change to the table is made in ADR 0001 and in that data in the same change (ADR 0001 point 6).
+The allow-list of R7 and the lists of R8 are written out in `Architecture.Tests` as data, one entry for each row of ADR 0001 point 5, all sixteen rows. A project that does not exist yet is in the data all the same, so that the change which creates it needs no change to the test. A change to the table is made in ADR 0001 and in that data in the same change (ADR 0001 point 6).
 
 The checks are code in `Architecture.Tests`. No project under `src/` holds them.
 
@@ -88,7 +89,7 @@ What these checks do not see:
 
 **Cases.** A check is proved against a case made to break it (SK roadmap, principle 4). A case is a small repository tree that the test writes into a temporary folder: a solution file and project files of a few lines each. No case is kept in the repository as a project file, where the build and R1 would meet it.
 
-Every case starts from **the full tree**: all fifteen projects of ADR 0001 point 5, each declaring every reference the table allows it, `Architecture.Tests` and `Testing` under `tests/`, the three shared build files at the root, and a solution that lists them all. In the full tree `ServiceDefaults` and `AppHost` declare a package whose id begins with `Aspire.`, and `AppHost` uses an SDK whose name does. A case changes one thing in the full tree. Its test expects exactly the failures listed for it, and no other.
+Every case starts from **the full tree**: all sixteen projects of ADR 0001 point 5, each declaring every reference the table allows it, `Architecture.Tests` and `Testing` under `tests/`, the three shared build files at the root, and a solution that lists them all. In the full tree `ServiceDefaults` and `AppHost` declare a package whose id begins with `Aspire.`, and `AppHost` uses an SDK whose name does. A case changes one thing in the full tree. Its test expects exactly the failures listed for it, and no other.
 
 ### R1 The solution
 
