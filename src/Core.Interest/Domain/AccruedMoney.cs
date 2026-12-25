@@ -25,7 +25,11 @@ public static class AccruedMoney
     }
 
     /// <summary>What an interest write-off gives up: the accrued interest rounded, without its sign, or null when that is not below zero.</summary>
-    public static Money? ToWriteOff(UnroundedAmount accrued) => throw new NotImplementedException();
+    public static Money? ToWriteOff(UnroundedAmount accrued)
+    {
+        ArgumentNullException.ThrowIfNull(accrued);
+        return ToPay(-accrued);
+    }
 
     /// <summary>Whether an account with this accrued interest may be closed (PE2 R26): when it has none, or it rounds to zero.</summary>
     /// <param name="accrued">The accrued interest, or null when the account has had no accrual.</param>

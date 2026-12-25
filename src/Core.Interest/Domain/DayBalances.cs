@@ -21,6 +21,43 @@ public sealed record DayBalances(BusinessDate Day, Money Before, Money After)
     /// <param name="backDated">The lines of the account that were booked on the business date with an earlier value date.</param>
     /// <param name="first">The first day.</param>
     /// <param name="last">The last day, which is not before the first.</param>
-    public static IReadOnlyList<DayBalances> OfARun(AccountSumsByValueDate sums, BackDatedLines backDated, BusinessDate first, BusinessDate last) =>
-        throw new NotImplementedException();
+    public static IReadOnlyList<DayBalances> OfARun(AccountSumsByValueDate sums, BackDatedLines backDated, BusinessDate first, BusinessDate last)
+    {
+        ArgumentNullException.ThrowIfNull(sums);
+        ArgumentNullException.ThrowIfNull(backDated);
+        if (sums.Account != backDated.Account)
+        {
+            throw new ArgumentException($"The back-dated lines are those of the account {backDated.Account}, and the sums those of the account {sums.Account}.", nameof(backDated));
+        }
+
+        if (first > last)
+        {
+            throw new ArgumentException($"A run of days does not end on {last} when it begins on {first}.", nameof(last));
+        }
+
+        var days = new List<DayBalances>();
+        var after = AccountBalance.OnAValueDate(sums.UpToTheDate);
+        var changed = Money.Zero(after.Currency);
+        var (later, late) = (new Queue<ValueDateSums>(sums.Later), new Queue<ValueDateSums>(backDated.ByValueDate));
+        for (var day = first; day <= last; day = day.AddDays(1))
+        {
+            after += UpTo(day, later, after.Currency);
+            changed += UpTo(day, late, after.Currency);
+            days.Add(new DayBalances(day, after - changed, after));
+        }
+
+        return days;
+    }
+
+    /// <summary>Takes the value dates up to the day off the queue, and gives what their lines raise the balance by.</summary>
+    private static Money UpTo(BusinessDate day, Queue<ValueDateSums> byValueDate, Currency currency)
+    {
+        var raised = Money.Zero(currency);
+        while (byValueDate.TryPeek(out var next) && next.ValueDate <= day)
+        {
+            raised += AccountBalance.OnAValueDate(byValueDate.Dequeue().Sums);
+        }
+
+        return raised;
+    }
 }

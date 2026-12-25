@@ -22,12 +22,12 @@ public static class InterestReferences
     /// <summary>The reference of the posting of a page's interest adjustments. Throws as that of an interest payment does.</summary>
     /// <param name="date">The business date on which the back-dated lines were booked.</param>
     /// <param name="lowest">The lowest account id among the interest adjustments that the page writes.</param>
-    public static PostingReference OfAPageOfAdjustments(BusinessDate date, AccountId lowest) => throw new NotImplementedException();
+    public static PostingReference OfAPageOfAdjustments(BusinessDate date, AccountId lowest) => Of("INT-ADJ", date, lowest);
 
     /// <summary>The reference of an interest write-off. Throws as that of an interest payment does.</summary>
     /// <param name="date">The business date on which it is booked.</param>
     /// <param name="account">The account whose accrued interest is given up.</param>
-    public static PostingReference OfAWriteOff(BusinessDate date, AccountId account) => throw new NotImplementedException();
+    public static PostingReference OfAWriteOff(BusinessDate date, AccountId account) => Of("INT-WOF", date, account);
 
     private static PostingReference Of(string form, BusinessDate date, AccountId account) => PostingReference.Of($"{form}-{date}-{account}");
 }

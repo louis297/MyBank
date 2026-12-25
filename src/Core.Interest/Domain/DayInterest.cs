@@ -33,5 +33,5 @@ public static class DayInterest
     /// <param name="after">The balance as it is.</param>
     /// <param name="tiers">The tiers of the rate set that held on the date, in the currency of both balances.</param>
     /// <param name="part">The part of a year that the date counts as.</param>
-    public static UnroundedAmount Change(Money before, Money after, Tiers tiers, YearPart part) => throw new NotImplementedException();
+    public static UnroundedAmount Change(Money before, Money after, Tiers tiers, YearPart part) => Of(after, tiers, part) - Of(before, tiers, part);
 }
