@@ -1,6 +1,6 @@
 using System.Diagnostics;
-using MyBank.Core.Accounts.Domain;
-using MyBank.Core.Interest.Accruals;
+using Microsoft.EntityFrameworkCore;
+using MyBank.Core.Interest.Store;
 using MyBank.Core.Interest.Tests.Support;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Testing;
@@ -21,14 +21,14 @@ public sealed class ManyAccountsTests : InterestFixture
             Enumerable.Range(0, Accounts),
             new ParallelOptions { MaxDegreeOfParallelism = 8 },
             async (_, _) => await Credit(await Database.OpenAccount(Snzd, customer, Clock), 1000m));
-        await StartTheClose(Day(1));
 
         var watch = Stopwatch.StartNew();
-        var outcome = await Accrue(Day(1));
+        await CloseUpTo(Day(2));
         watch.Stop();
 
-        await TestContext.Out.WriteLineAsync($"The accrual step of {Accounts} accounts took {watch.ElapsedMilliseconds} ms.");
-        Assert.That(outcome, Is.EqualTo(new AccrueOutcome.Accrued(Accounts)));
+        await TestContext.Out.WriteLineAsync($"One close with {Accounts} accounts that earn interest took {watch.ElapsedMilliseconds} ms.");
+        await using var context = InterestStore.Contexts(Database.Core).Create();
+        Assert.That(await context.Accruals.CountAsync(row => row.BusinessDate == Day(1)), Is.EqualTo(Accounts));
         Assert.That(await PostingsOf(PostingKind.Accrual), Has.Count.EqualTo(20), "one for each page of 500");
     }
 }
