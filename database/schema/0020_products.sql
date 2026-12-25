@@ -71,3 +71,7 @@ CREATE TABLE core.RateTier
     CONSTRAINT CK_RateTier_FromAmount CHECK ((Place = 1 AND FromAmount = 0) OR (Place > 1 AND FromAmount > 0)),
     CONSTRAINT CK_RateTier_AnnualRate CHECK (AnnualRate >= 0 AND AnnualRate <= 100)
 );
+
+DENY UPDATE, DELETE ON core.Product TO core_module;
+DENY UPDATE, DELETE ON core.RateSet TO core_module;
+DENY UPDATE, DELETE ON core.RateTier TO core_module;
