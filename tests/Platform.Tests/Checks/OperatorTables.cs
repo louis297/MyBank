@@ -31,6 +31,7 @@ public static partial class OperatorTables
         ["Core.Ledger"] = "core",
         ["Core.Products"] = "core",
         ["Core.Accounts"] = "core",
+        ["Core.Eod"] = "core",
     };
 
     /// <summary>Every route of every public table of operator routes in the assemblies of the projects above the hosts.</summary>

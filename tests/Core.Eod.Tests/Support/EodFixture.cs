@@ -60,6 +60,9 @@ public abstract class EodFixture : PostingFixture
     /// <summary>The steps of the list that the hosts compose.</summary>
     protected IEodStep[] OfTheHosts(TimeSpan? lockTimeout = null) => [.. EodSteps.OfTheBank(Proving(lockTimeout)).List];
 
+    /// <summary>The read of a run, with the list of these steps.</summary>
+    protected RunReading RunReading(params IEodStep[] steps) => new(Transactions(), Reading, new EodSteps(steps));
+
     /// <summary>The proof runs, in the order of their ids.</summary>
     protected async Task<IReadOnlyList<ProofRunRecord>> ProofRuns()
     {
