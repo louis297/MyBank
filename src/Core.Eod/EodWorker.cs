@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using MyBank.Core.Eod.Runs;
 using MyBank.Core.Ledger.BusinessDates;
+using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Store;
 using MyBank.Platform;
 
@@ -12,7 +14,7 @@ namespace MyBank.Core.Eod;
 /// backend.
 /// </summary>
 public sealed class EodWorker(
-    EodTick tick, EodSettings settings, BusinessDateReading reading, TimeProvider time, IHostApplicationLifetime lifetime, ILogger<EodWorker> logger) : BackgroundService
+    EodTick tick, EodSettings settings, BusinessDateReading reading, RunReading runs, TimeProvider time, IHostApplicationLifetime lifetime, ILogger<EodWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -50,15 +52,26 @@ public sealed class EodWorker(
 
     private async Task SayWhereTheCoreStands(CancellationToken cancellationToken)
     {
-        if ((await reading.Picture(cancellationToken)).Current is { } current)
+        if ((await reading.Picture(cancellationToken)).Current is not { } current)
+        {
+            logger.LogInformation("The new core has no business date.");
+            return;
+        }
+
+        var (state, mode) = (StoreWords.Of(current.State), StoreWords.Of(current.First.Mode));
+        if (current.State != BusinessDateState.Closing || await runs.Read(current.Date, cancellationToken) is not { } run)
+        {
+            logger.LogInformation("The new core's business date is {BusinessDate}, {State}, with the calendar mode {CalendarMode}.", current.Date, state, mode);
+        }
+        else if (runs.StandsAt(run) is { } step)
         {
             logger.LogInformation(
-                "The new core's business date is {BusinessDate}, {State}, with the calendar mode {CalendarMode}.",
-                current.Date, StoreWords.Of(current.State), StoreWords.Of(current.First.Mode));
+                "The new core's business date is {BusinessDate}, {State}, with the calendar mode {CalendarMode}. Its run stands at the step {Step}.", current.Date, state, mode, step.Step);
         }
         else
         {
-            logger.LogInformation("The new core has no business date.");
+            logger.LogInformation(
+                "The new core's business date is {BusinessDate}, {State}, with the calendar mode {CalendarMode}. Every step of its run has ended.", current.Date, state, mode);
         }
     }
 }

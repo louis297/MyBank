@@ -60,7 +60,12 @@ public sealed class RunReading(ModuleTransactions transactions, BusinessDateRead
     /// The first step of the list that has not ended, which is where the run of a date that is closing stands, or null when only the finish is
     /// left.
     /// </summary>
-    public StepReport? StandsAt(RunReport run) => throw new NotImplementedException();
+    public StepReport? StandsAt(RunReport run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        var next = StepOrder.Next(steps.Names, run.Steps.Where(step => step.State == StepState.Ended).Select(step => step.Step).ToHashSet());
+        return next is null ? null : run.Steps.Single(step => step.Step == next);
+    }
 
     private async Task<RunReport?> Read(ModuleTransaction picture, BusinessDate date, CancellationToken cancellationToken)
     {

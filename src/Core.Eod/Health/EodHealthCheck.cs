@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using MyBank.Core.Eod.Runs;
 using MyBank.Core.Ledger.BusinessDates;
+using MyBank.Core.Ledger.Domain;
+using MyBank.Platform;
 
 namespace MyBank.Core.Eod.Health;
 
@@ -9,7 +11,7 @@ namespace MyBank.Core.Eod.Health;
 /// stands at one step for hours is seen, whether the step fails or no bank-worker runs. It is healthy when the core has no business date and when
 /// its date is open, and unhealthy when the store did not answer within 5 seconds. It says nothing of a date that is due and not yet closing.
 /// </summary>
-public sealed class EodHealthCheck : IHealthCheck
+public sealed class EodHealthCheck(BusinessDateReading dates, RunReading runs) : IHealthCheck
 {
     public const string Name = "core:eod";
 
@@ -32,10 +34,31 @@ public sealed class EodHealthCheck : IHealthCheck
 
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
 
-    private readonly BusinessDateReading _dates;
-    private readonly RunReading _runs;
+    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+    {
+        if ((await dates.Picture(cancellationToken)).Current is not { } current)
+        {
+            return HealthCheckResult.Healthy(data: new Dictionary<string, object> { [RunField] = NoRun });
+        }
 
-    public EodHealthCheck(BusinessDateReading dates, RunReading runs) => (_dates, _runs) = (dates, runs);
+        // The date may have closed since the picture was read. Its run is under way no longer then.
+        if (current.State != BusinessDateState.Closing || await runs.Read(current.Date, cancellationToken) is not { State: RunState.UnderWay, ClosingSince: { } since } run)
+        {
+            return HealthCheckResult.Healthy(data: new Dictionary<string, object> { [RunField] = NotUnderWay });
+        }
 
-    public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        var data = new Dictionary<string, object>
+        {
+            [RunField] = UnderWay,
+            [BusinessDateField] = run.Date.ToString(),
+            [ClosingSinceField] = InstantText.Of(since),
+        };
+        if (runs.StandsAt(run) is { } step)
+        {
+            data[StepField] = step.Step.Value;
+            data[StepBegunField] = step.State == StepState.Begun ? "true" : "false";
+        }
+
+        return HealthCheckResult.Degraded("The new core is closing its business date.", data: data);
+    }
 }
