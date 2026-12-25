@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MyBank.Core.Accounts;
-using MyBank.Core.Interest.Reads;
 using MyBank.Core.Ledger;
 using MyBank.Core.Products;
 using MyBank.Platform.Operator;
@@ -54,7 +53,6 @@ public sealed class OperatorRouteProgram : IAsyncDisposable
             builder.Services.AddMetrics();
             builder.Services.AddInterest(builder.Configuration);
             builder.Services.AddInterestReads();
-            builder.Services.AddSingleton<InterestAdjustmentsReading>().AddSingleton<AdjustedDaysReading>().AddSingleton<InterestWriteOffsReading>();
             builder.Services.AddInterestOperatorUseCases();
             builder.AddOperatorFrame(OperatorRoutes.Table);
             var app = builder.Build();

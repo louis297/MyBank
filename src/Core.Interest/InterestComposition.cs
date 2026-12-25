@@ -34,10 +34,13 @@ public static class InterestComposition
         .AddSingleton<WritingOff>()
         .AddSingleton<StateChanging>();
 
-    /// <summary>Adds the reads of interest (PE2 R27 to R30), beside <see cref="AddInterest"/>.</summary>
+    /// <summary>Adds the reads of interest (PE2 R27 to R30, PE6 R21 to R23), beside <see cref="AddInterest"/>.</summary>
     public static IServiceCollection AddInterestReads(this IServiceCollection services) => services
         .AddSingleton<InterestReading>()
         .AddSingleton<AccrualsReading>()
         .AddSingleton<InterestPaymentsReading>()
+        .AddSingleton<InterestAdjustmentsReading>()
+        .AddSingleton<AdjustedDaysReading>()
+        .AddSingleton<InterestWriteOffsReading>()
         .AddSingleton<InterestComparing>();
 }
