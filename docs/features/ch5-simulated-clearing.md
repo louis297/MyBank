@@ -3,7 +3,7 @@ title: "CH5: Simulated clearing"
 status: accepted
 language: en
 created: 2026-12-23
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - docs/README.md
   - docs/glossary.md
@@ -62,7 +62,7 @@ It adds no project and no package. Nothing of the backend port and nothing of th
 It leaves these to later items:
 
 - the return of an inward payment by the corporate customer, and a recall: CH6. It finds the payer in the record that CH5 keeps, and its debits are bookings like those here;
-- a settlement window at a time of day, the bank's time zone as configuration and as a type, and a calendar of working days: the first item that puts a backend whose business date follows the real calendar behind the bank, which is MG1 at the earliest (R20);
+- a settlement window at a time of day and a calendar of working days (the bank's time zone as configuration and as a type came with [CL1](cl1-business-date-and-clock.md), for the new core alone: R20): the first item that puts a backend whose business date follows the real calendar behind the bank, which is MG1 at the earliest (R20);
 - a booking between GL accounts when a window settles: MG1 (R19). The new core's half is settled: it books nothing when a window settles (ADR 0008 point 44), and [CL3](cl3-the-gl-and-the-posting-engine.md) builds no booking for it;
 - a clearing that delivers by itself a payment whose payee is at this bank: a later candidate, with the clearing house as a service of its own ([../overview.md](../overview.md), section 7). Until then an operator delivers it (R7);
 - what the bank reports of a booking of clearing that the backend never makes, beyond a log entry: CH7;

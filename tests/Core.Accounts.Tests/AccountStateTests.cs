@@ -26,6 +26,25 @@ public sealed class AccountStateTests : RestraintFixture
     }
 
     [Test]
+    public async Task A_value_date_before_the_opening_is_the_reason_whatever_the_account_is_and_whatever_it_holds()
+    {
+        await InFastForward();
+        var cash = await Cash();
+        await OnDay(2);
+        var (open, frozen, dormant, closed) = (await AccountWith(NzdOf(10m)), await AccountWith(NzdOf(10m)), await AccountWith(NzdOf(10m)), await NewAccount());
+        await Placed(PlaceFreeze(frozen));
+        await Changed(AccountState.Open, AccountState.Dormant, ChangeState(dormant, AccountState.Dormant));
+        await Changed(AccountState.Open, AccountState.Closed, ChangeState(closed, AccountState.Closed));
+        await OnDay(3);
+
+        foreach (var account in new[] { open, frozen, dormant, closed })
+        {
+            await Refuses(
+                Refused(new AccountPostingRefusal.ValueDateBeforeOpening(account, Day(2))), reference => Debit(account, NzdOf(500m), cash, reference, valueDate: Day(1)), account);
+        }
+    }
+
+    [Test]
     public async Task Money_comes_into_a_dormant_account_and_none_leaves_it()
     {
         await OnTheSharedDatabase();

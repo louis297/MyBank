@@ -279,7 +279,10 @@ public sealed class BooksRouteTests : PostingFixture
         await Start();
 
         await Answers(_program.Get($"{PostingsPath}/{long.MaxValue}"), """{"outcome":"unknownPosting"}""");
-        AssertInvalid(await _program.Get($"{PostingsPath}/abc"), "postingId");
+        foreach (var id in new[] { "abc", "017", "+17", "-17", "0", "9223372036854775808" })
+        {
+            AssertInvalid(await _program.Get($"{PostingsPath}/{id}"), "postingId");
+        }
     }
 
     [Test]

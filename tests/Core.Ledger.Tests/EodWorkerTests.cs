@@ -100,6 +100,36 @@ public sealed class EodWorkerTests : LedgerFixture
         Assert.That(_logs.Entries.Select(entry => entry.Level), Has.None.EqualTo(LogLevel.Error));
     }
 
+    [Test]
+    public async Task A_step_that_fails_once_the_host_was_asked_to_stop_is_logged_and_ends_the_work_as_a_stop_does()
+    {
+        await OnTheRealCalendar();
+        Clock.SetUtcNow(DueAt.AddDays(3));
+        IHost host;
+        Task end;
+        await using (await HeldLock.Take(Database, BusinessDateLock.Name, "Shared"))
+        {
+            host = await Start();
+            await Locks.UntilWaiting(Database, BusinessDateLock.Name, 1);
+            end = host.StopAsync();
+            await Scalar(Database.Owner, "DENY SELECT ON core.BusinessDateChange TO core_module");
+        }
+
+        var worker = host.Services.GetServices<IHostedService>().OfType<EodWorker>().Single();
+        Assert.That(async () => await end.WaitAsync(TimeSpan.FromSeconds(30)), Throws.Nothing);
+        await Scalar(Database.Owner, "REVOKE SELECT ON core.BusinessDateChange TO core_module");
+        var work = worker.ExecuteTask!;
+        host.Dispose();
+
+        Assert.That(work.Status, Is.EqualTo(TaskStatus.RanToCompletion), work.Exception?.ToString());
+        Assert.That(
+            _logs.Entries.Where(entry => entry.Level >= LogLevel.Error).Select(entry => entry.Message),
+            Is.EqualTo(new[] { "A tick of EOD failed. The next tick goes on from what the store holds." }));
+        var current = (await Picture()).Current!;
+        Assert.That((current.Date, current.State), Is.EqualTo((First, BusinessDateState.Open)));
+        AssertNoConnectionStringIsLogged();
+    }
+
     private int Ticks => _logs.Entries.Count(entry => entry.Message.Contains("for its next tick", StringComparison.Ordinal));
 
     private async Task<IHost> Start()

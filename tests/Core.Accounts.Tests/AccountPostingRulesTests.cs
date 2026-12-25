@@ -242,6 +242,21 @@ public sealed class AccountPostingRulesTests
     }
 
     [Test]
+    public void A_value_date_before_the_opening_is_the_reason_before_a_dormant_account_and_before_the_money()
+    {
+        var debit = AccountPosting.Debit(First.Number, NzdOf(500m), Cash) with { ValueDate = First.OpenedOn.AddDays(-1) };
+        var before = new AccountPostingRefusal.ValueDateBeforeOpening(First.Number, First.OpenedOn);
+
+        Assert.That(debit.ReasonToRefuse(Found((First, Balance(100m).InState(AccountState.Dormant)))), Is.EqualTo(before));
+        Assert.That(debit.ReasonToRefuse(Found((First, Balance(0m).InState(AccountState.Closed)))), Is.EqualTo(before));
+        Assert.That(debit.ReasonToRefuse(Found((First, Frozen(100m, 7, FreezeBlocks.AllActivity)))), Is.EqualTo(before));
+        Assert.That(
+            (debit with { ValueDate = First.OpenedOn }).ReasonToRefuse(Found((First, Balance(100m).InState(AccountState.Dormant)))),
+            Is.EqualTo(new AccountPostingRefusal.AccountDormant(First.Number)),
+            "on the opening date the state is the reason");
+    }
+
+    [Test]
     public void The_first_closed_account_that_a_posting_names_is_the_reason_to_refuse_its_reversal_and_nothing_else_is()
     {
         var closed = Balance(0m).InState(AccountState.Closed);

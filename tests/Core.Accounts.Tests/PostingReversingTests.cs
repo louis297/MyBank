@@ -5,6 +5,7 @@ using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Accounts.Tests.Support;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Tests.Support;
 using MyBank.Primitives;
 using MyBank.Testing;
 
@@ -164,6 +165,34 @@ public sealed class PostingReversingTests : AccountPostingFixture
         Assert.That(await BalanceRow(account), Is.EqualTo(Holds(NzdOf(0m), 2)), "it moved once");
 
         Task<AccountPostingOutcome> Ask() => Reverse(credit.Id, lockTimeout: Patient);
+    }
+
+    [Test]
+    public async Task A_posting_that_is_recorded_while_its_reversal_is_under_way_is_unknown_to_that_reversal()
+    {
+        await InFastForward();
+        var (cash, deposits) = (await Cash(), await Deposits());
+        var account = await NewAccount(deposits);
+        var credit = await Posted(Credit(account, NzdOf(1m), cash));
+        var (id, next) = (await IdOf(account), PostingId.Of(credit.Id.Value + 1));
+        Task<AccountPostingOutcome> reversing;
+        PostingId written;
+
+        // The reversal has read that no posting has the id, and waits where it reads the accounts that the posting names.
+        await using (var held = await HeldTable.Take(Database, "core.Account"))
+        {
+            reversing = Reverse(next, lockTimeout: Patient);
+            await held.UntilOneWaits(reversing);
+            written = await Database.WritePosting(
+                First, PostingLine.Of(cash, Side.Debit, NzdOf(5m)), PostingLine.Of(deposits, Side.Credit, NzdOf(5m), id, LineNumber.Of(2)));
+        }
+
+        Assert.That(written, Is.EqualTo(next));
+        Assert.That(async () => await reversing, Throws.Nothing);
+        Assert.That(await reversing, Is.EqualTo(RefusedByTheLedger(new RefusalReason.UnknownPosting())));
+        Assert.That((await Postings.Read(written, CancellationToken.None))!.ReversedBy, Is.Null);
+        Assert.That(await BalanceRow(account), Is.EqualTo(Holds(NzdOf(1m), 1)));
+        await Database.RemovePosting(written);
     }
 
     [Test]

@@ -150,7 +150,18 @@ public abstract partial class RandomBusinessFixture : ProofFixture
     private async Task CloseTheDate(Business its)
     {
         Assert.That(await Closing().Close(its.Date, CancellationToken.None), Is.EqualTo(new CloseOutcome.Closed(its.Date.AddDays(1))), its.At);
-        its.Closed.Add((its.Date, await AtTheCloseOf(its.Date)));
+
+        // Nothing was booked since the close, so the books at the close are the figures that the test holds now.
+        var answer = await new TrialBalanceReading(Transactions()).AtTheCloseOf(its.Date, CancellationToken.None);
+        var at = $"{its.At}: the trial balance of {its.Date}";
+        Assert.That(answer, Is.InstanceOf<TrialBalanceAnswer.Found>(), at);
+        var closed = ((TrialBalanceAnswer.Found)answer).TrialBalance;
+        Assert.That(closed.Currencies.Select(currency => (currency.Currency, currency.IsBalanced)), Is.EqualTo(new[] { (Nzd, true), (Usd, true) }), at);
+        Assert.That(
+            closed.Currencies.SelectMany(currency => currency.Rows).Select(row => (row.Number, (row.Debits, row.Credits))),
+            Is.EquivalentTo(its.Figures.GlAccounts.Select(own => (own.Key, own.Value))),
+            at);
+        its.Closed.Add((its.Date, string.Join("\n", TextOf(closed))));
         its.Date = its.Date.AddDays(1);
     }
 

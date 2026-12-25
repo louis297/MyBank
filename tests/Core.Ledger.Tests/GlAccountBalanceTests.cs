@@ -67,6 +67,19 @@ public sealed class GlAccountBalanceTests : PostingFixture
     }
 
     [Test]
+    public async Task At_the_close_of_a_date_before_it_was_opened_a_GL_account_has_figures_of_zero()
+    {
+        await InFastForward("NZD");
+        var cash = await Cash();
+        await Close(First);
+        var capital = await Capital();
+        await Posted(Asked(Debit(cash, 40m), Credit(capital, 40m)));
+
+        Assert.That(Text(await Stood(First, capital)), Is.EqualTo("0.00 NZD - 0.00 NZD: 0.00 NZD"));
+        Assert.That(Text(await Stands(capital)), Is.EqualTo("0.00 NZD - 40.00 NZD: 40.00 NZD"));
+    }
+
+    [Test]
     public async Task At_the_close_of_a_date_that_has_not_closed_or_that_the_core_has_not_had_there_is_none()
     {
         await InFastForward("NZD");

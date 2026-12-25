@@ -59,8 +59,9 @@ public sealed class RestrainedAccountTests
         Assert.That(await AsItStands(again), Is.EqualTo(before));
         Assert.That(await Stands(again, First), Is.EqualTo(("closed", "0.00", "0.00", "0.00")));
         Assert.That(await Stands(again, Second), Is.EqualTo(("open", "20.00", "5.00", "15.00")));
-        Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
+        Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
         Assert.That(await LedgerBooks.Problems(database), Is.Empty);
+        Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
     }
 
     private static async Task AHoldSetsMoneyAside(HttpClient listener, HostProcess api)

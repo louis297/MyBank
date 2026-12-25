@@ -268,7 +268,7 @@ core $books/customers/C100001
 core $books/accounts/99-0001-0500007-000
 ```
 
-Each opening is answered `opened`, with the number. The same request again is answered `alreadyOpened` with the same number, on any later day, and opens nothing: so a request whose answer was lost is sent again as it was. The same request id with anything else in the request is answered `409`, `requestIdReused`. An account that cannot be opened is `refused`, and the answer says why: `unknownCustomer`, `unknownGlAccount`, `noSubledger` or `wrongCurrency`. A refusal uses up neither the request id nor a number.
+Each opening is answered `opened`, with the number. The same request again is answered `alreadyOpened` with the same number, on any later day, and opens nothing: so a request whose answer was lost is sent again as it was. The same request id with anything else in the request is answered `409`, `requestIdReused`. An account that cannot be opened is `refused`, and the answer says why: `unknownCustomer`, `unknownGlAccount`, `noSubledger` or `wrongCurrency`. A core that has issued every number that it has answers `noCustomerNumberLeft` or `noAccountNumberLeft`. A refusal uses up neither the request id nor a number.
 
 Nothing of a customer changes, and of an account only what an operator restrains it by, below. Neither is ever removed: a customer that was opened wrongly goes with a reset, and an account can be closed. The numbers of two accounts that were opened one after the other may leave a gap, since not every serial gives an account number. While the business date is closing, a new opening is answered `503`, and the repeat of an earlier one is answered as before.
 

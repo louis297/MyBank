@@ -23,6 +23,14 @@ public sealed class BooksProvingTests : ProofFixture
     private static (int, int, int) CountsOf(ProofRun run) => (run.Found.UnbalancedCurrencies, run.Found.DifferingGlAccounts, run.Found.DifferingAccounts);
 
     [Test]
+    public void A_proof_run_id_is_a_whole_number_from_1_and_is_written_as_digits()
+    {
+        Assert.That((ProofRunId.Of(1).Value, ProofRunId.Of(17).ToString(), ProofRunId.Of(long.MaxValue).ToString()), Is.EqualTo((1L, "17", "9223372036854775807")));
+        Assert.That(() => ProofRunId.Of(0), Throws.InstanceOf<ArgumentOutOfRangeException>());
+        Assert.That(() => ProofRunId.Of(-1), Throws.InstanceOf<ArgumentOutOfRangeException>());
+    }
+
+    [Test]
     public async Task Books_that_agree_are_recorded_as_proved()
     {
         await Books();
@@ -154,6 +162,30 @@ public sealed class BooksProvingTests : ProofFixture
 
         Assert.That(both, Is.All.InstanceOf<ProveBooksOutcome.Recorded>());
         Assert.That((await ProofRuns()).Count, Is.EqualTo(2));
+    }
+
+    [Test]
+    public async Task Every_proof_run_during_business_finds_that_the_books_agree()
+    {
+        await ACore();
+        var (first, second) = (await AccountWith(200m), await AccountWith(200m));
+        var business = Task.Run(async () =>
+        {
+            for (var n = 0; n < 100; n++)
+            {
+                await Posted(Credit(first, NzdOf(1m), Cash1));
+                await Posted(Transfer(first, second, NzdOf(1m)));
+            }
+        });
+
+        var runs = new List<ProofRun>();
+        while (!business.IsCompleted || runs.Count == 0)
+        {
+            runs.Add(await Recorded(Prove()));
+        }
+
+        await business;
+        Assert.That(runs.Select(run => (run.Found.Books, CountsOf(run))), Is.All.EqualTo((ProvedBooks.Agree, (0, 0, 0))), "the two proofs of a run are of one moment");
     }
 
     [Test]
