@@ -3,7 +3,7 @@ title: Glossary
 status: draft
 language: en
 created: 2026-12-16
-updated: 2026-12-25
+updated: 2026-12-26
 related:
   - docs/README.md
   - docs/consumers/mywealth.md
@@ -189,6 +189,8 @@ The terms every document, commit and identifier in this repository uses. One row
 |---|---|---|
 | Accrual | Interest earned for a day and recorded, not yet paid to the account. It is an unrounded amount, and so is an account's accrued interest, the sum of its accruals since the last interest payment. | Money the customer can spend. |
 | Interest payment | The posting that pays accrued interest into the account: the accrued interest, rounded to money. | The accrual. |
+| Accrued interest | What an account has earned in interest and has not yet been paid: one unrounded amount for each account, the sum of its accruals since its last interest payment. The new core keeps it as a figure beside the accruals, and proves it against them. An interest payment is the accrued interest, rounded, and the accrued interest then starts again from zero. | Money: it is not in the account's balance, and the customer cannot spend it. Not interest payable, which is the GL's figure of it, in money. |
+| Interest payable | The GL account, a liability, that holds the interest that the bank owes and has not yet paid: the sum of the rounded accrued interest of the accounts whose products name it. Each close raises it against interest expense, and an interest payment lowers it. | An account's accrued interest, which is unrounded and is kept for each account. Not interest expense, which is what interest has cost the bank and only grows. |
 | Day count | The convention for turning an annual rate into a day's interest, for example actual/365. In the new core it gives, for a date, the part of a year that the date counts as, as two whole numbers: the days and the days in the year. A product names it by a word. The new core knows one, actual/365, whose word is `actual365`: every date is one day of 365, also in a leap year. | A count of business dates. Not a rate, and not a quotient: a calculation multiplies before it divides. |
 | Annual rate | What a tier of a product pays for a year, as a percentage: a number from 0 to 100 with at most four decimal places, so 3.65 is 3.65% a year. A rate of zero is a rate. | A fraction such as 0.0365. Not a day's rate: the day count says which part of a year a day is, and no rate is kept divided. Not a rate that the bank charges: none is below zero. Not the same as a product that pays no interest, which has no rate. |
 | Rate set | The rates of a product from a business date on: one or more tiers. A change of rates is a new rate set, with the next number of its product, and it holds from a date after the business date on which it is written. Nothing of a rate set ever changes. A later rate set from the same date replaces it, and it then holds on no date. | An update of the rates: the rate sets before it stay, so what held on a past date is read again as it was. Not a rate for one account: every account of a product has the product's rates. |
