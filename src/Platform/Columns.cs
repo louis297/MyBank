@@ -19,6 +19,7 @@ public static class Columns
 
     public const string CurrencyKind = "currency";
     public const string AmountKind = "amount";
+    public const string UnroundedAmountKind = "unroundedAmount";
     public const string BusinessDateKind = "businessDate";
     public const string InstantKind = "instant";
 
@@ -63,6 +64,14 @@ public static class Columns
     /// </summary>
     public static PropertyBuilder<decimal?> OptionalAmount<TEntity>(this EntityTypeBuilder<TEntity> entity, string column, string field, string currencyProperty)
         where TEntity : class => AmountColumn<TEntity, decimal?>(entity, column, field, currencyProperty);
+
+    /// <summary>
+    /// An unrounded amount as a <c>decimal(23,8)</c> column (PE2 R4). The rest is as <see cref="Amount{TEntity}"/> has it: the entity holds it in the
+    /// field, written from an <see cref="UnroundedAmount"/>, and reads it back with the currency of its row. The column holds every unrounded amount,
+    /// and nothing that is none.
+    /// </summary>
+    public static PropertyBuilder<decimal> Unrounded<TEntity>(this EntityTypeBuilder<TEntity> entity, string column, string field, string currencyProperty)
+        where TEntity : class => throw new NotImplementedException();
 
     /// <summary>A business date as a <c>date</c> column.</summary>
     public static PropertyBuilder<BusinessDate> AsBusinessDate(this PropertyBuilder<BusinessDate> property) =>
@@ -117,6 +126,9 @@ public static class Columns
             ? money.Amount
             : throw new InvalidOperationException($"Money of {money.Currency.Code} is not an amount of a row of {currency.Code}.");
     }
+
+    /// <summary>The amount of an unrounded amount for a field that <see cref="Unrounded{TEntity}"/> maps, held in the currency given.</summary>
+    public static decimal AmountOf(UnroundedAmount unrounded, Currency currency) => throw new NotImplementedException();
 
     /// <summary>An instant as it is written: with the offset zero, or not at all.</summary>
     public static DateTimeOffset WithZeroOffset(DateTimeOffset instant) =>

@@ -78,6 +78,14 @@ public sealed class ModelTests
     }
 
     [Test]
+    public async Task An_unrounded_amount_marked_onto_a_column_of_money_is_a_failure_that_names_ADR_0004_point_19()
+    {
+        var failures = await Check(Made<UnroundedOnBalanceContext>());
+
+        Assert.That(failures, Some(failure => failure.Column == "LastStatementBalance" && failure.AdrPoint == "ADR 0004 point 19"));
+    }
+
+    [Test]
     public async Task A_currency_marked_onto_an_nvarchar_column_is_a_failure_that_names_ADR_0004_point_12()
     {
         var failures = await Check(Made<CurrencyOnAccountNumberContext>());
