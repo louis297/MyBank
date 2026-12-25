@@ -240,6 +240,20 @@ public sealed class BackendWatchTests
         Assert.That(host.Logged, Is.Empty);
     }
 
+    [Test]
+    public async Task A_backend_that_fails_as_the_host_stops_is_an_error_in_the_log_and_the_watch_ends_as_a_stop_ends_it()
+    {
+        var backend = new CannedBackend { BusinessDate = December6, BusinessDateBefore = CannedBackend.FailsWhenCutOff };
+        var host = await WatchHost.Start(backend);
+        await host.Until(() => backend.BusinessDateCalls == 1);
+
+        var work = await host.Stopped();
+
+        Assert.That(work.Status, Is.EqualTo(TaskStatus.RanToCompletion), work.Exception?.ToString());
+        Assert.That(host.Logged, Is.EqualTo(new[] { LogLevel.Error }));
+        Assert.That(host.Messages[0], Is.EqualTo("The backend failed while asked for its business date."));
+    }
+
     [TestCase(null, "00:01:00")]
     [TestCase("00:00:01", "00:00:01")]
     [TestCase("01:00:00", "01:00:00")]
@@ -365,6 +379,15 @@ public sealed class BackendWatchTests
 
                 await Task.Delay(20);
             }
+        }
+
+        /// <summary>Stops the host, and gives the work of the watch as it ended.</summary>
+        public async Task<Task> Stopped()
+        {
+            var work = _host.Services.GetRequiredService<BackendWatch>().ExecuteTask!;
+            Assert.That(async () => await _host.StopAsync().WaitAsync(TimeSpan.FromSeconds(20)), Throws.Nothing);
+            _host.Dispose();
+            return work;
         }
 
         public async ValueTask DisposeAsync()
