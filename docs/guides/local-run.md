@@ -14,6 +14,7 @@ related:
   - docs/features/cl4-back-dated-postings-and-the-balance-on-any-date.md
   - docs/features/cl5-holds-account-freezes-and-account-states.md
   - docs/features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md
+  - docs/features/pe1-products.md
 ---
 
 # Run the bank locally
@@ -80,9 +81,13 @@ In fast-forward an operator moves the date on by one day in two requests, a clos
 
 After a `--reset` the new core has no ledger currency and no GL account either, and no start of the bank makes one. Once the first business date is set, an operator makes the chart by hand: the currencies NZD and USD, and for each of them a settlement account, customer deposits and capital. The requests are in [using-the-bank.md](using-the-bank.md), with a posting to try. Until then every posting is refused, and nothing else of the bank is in the way: nothing uses the new core's books yet.
 
+## The new core's products
+
+After a `--reset` the new core has no product either. Once the chart is made, an operator opens the five products of the local bank by hand, with the requests in [using-the-bank.md](using-the-bank.md): `SNZD`, `SUSD`, `CNZD` and `CUSD`, which are the legacy bank's by their codes, names and rates, and `TNZD`, which has tiers. Their rates can be changed from a business date that has not come, so a local bank in fast-forward shows a change by closing dates up to it. No interest is computed yet.
+
 ## The new core's customers and accounts
 
-After a `--reset` the new core has no customer and no account, and no start of the bank makes one. They are not the legacy bank's: those stay in Fineract until a migration brings them. Once the chart is made, an operator opens customers and accounts by hand, with the requests in [using-the-bank.md](using-the-bank.md). Accounts stand under `2010-NZD` and `2010-USD`. The new core issues the numbers itself: the first customer is `C100001`, and the first account is `99-0001-0500007-000`. Nothing of the outward contract reaches such an account.
+After a `--reset` the new core has no customer and no account, and no start of the bank makes one. They are not the legacy bank's: those stay in Fineract until a migration brings them. Once the products are made, an operator opens customers and accounts by hand, with the requests in [using-the-bank.md](using-the-bank.md). An account is opened under a product, and stands under the GL account of the product, `2010-NZD` or `2010-USD`. An account of a local bank that was started before there were products has none, and nothing gives it one: it goes on as before, and will earn no interest. For accounts with products, reset the bank or open new ones. The new core issues the numbers itself: the first customer is `C100001`, and the first account is `99-0001-0500007-000`. Nothing of the outward contract reaches such an account.
 
 An account is opened with a balance of zero. It gets money by a credit from the settlement account of its currency, `1010-NZD` or `1010-USD`, and money leaves it by a debit against the same. Those requests, a transfer between two accounts and the reversal of a posting are in [using-the-bank.md](using-the-bank.md) too. A local bank that was started before accounts had a balance needs no reset: the next start gives each of its accounts a balance of zero.
 
