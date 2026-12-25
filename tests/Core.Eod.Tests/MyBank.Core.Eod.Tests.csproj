@@ -24,8 +24,10 @@
   <!-- What the tests of the ledger have: a core with its clock, the ledger's operations over it, and statements that a test sends itself. -->
   <ItemGroup>
     <Compile Include="../Core.Ledger.Tests/Support/LedgerFixture.cs" Link="Support/Core.Ledger/LedgerFixture.cs" />
+    <Compile Include="../Core.Ledger.Tests/Support/PostingFixture.cs" Link="Support/Core.Ledger/PostingFixture.cs" />
     <Compile Include="../Core.Ledger.Tests/Support/HeldLock.cs" Link="Support/Core.Ledger/HeldLock.cs" />
     <Compile Include="../Core.Ledger.Tests/Support/HeldUseCase.cs" Link="Support/Core.Ledger/HeldUseCase.cs" />
+    <Compile Include="../Core.Ledger.Tests/Support/MeetingClock.cs" Link="Support/Core.Ledger/MeetingClock.cs" />
     <Compile Include="../Core.Ledger.Tests/Support/Statements.cs" Link="Support/Core.Ledger/Statements.cs" />
   </ItemGroup>
 

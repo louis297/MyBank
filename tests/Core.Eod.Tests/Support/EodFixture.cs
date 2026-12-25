@@ -1,10 +1,22 @@
+using Microsoft.EntityFrameworkCore;
 using MyBank.Channels.Tests.Support;
+using MyBank.Core.Eod.Domain;
+using MyBank.Core.Eod.Runs;
+using MyBank.Core.Eod.Steps;
+using MyBank.Core.Eod.Store;
+using MyBank.Core.Ledger.BusinessDates;
+using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Tests.Support;
+using MyBank.Platform;
+using MyBank.Primitives;
 
 namespace MyBank.Core.Eod.Tests.Support;
 
-/// <summary>What the tests of Core.Eod share, beside what the tests of the ledger do: EOD over the test's database, and what it logs and counts.</summary>
-public abstract class EodFixture : LedgerFixture
+/// <summary>
+/// What the tests of Core.Eod share, beside what the tests of the ledger do: a run and a tick of EOD over the test's database, with the steps that
+/// the test names, the rows of the record, and what EOD logs and counts.
+/// </summary>
+public abstract class EodFixture : PostingFixture
 {
     [TearDown]
     public void LetTheMeterGo() => Meter.Dispose();
@@ -13,5 +25,71 @@ public abstract class EodFixture : LedgerFixture
 
     protected ListLogger<EodTick> EodLog { get; } = new();
 
+    protected ListLogger<EodRunning> RunLog { get; } = new();
+
     protected EodTick Eod(TimeSpan? lockTimeout = null) => new(Reading, RequestsForEod(), Closing(lockTimeout), Meter.Factory, EodLog);
+
+    protected RunRecord RunRecord(TimeSpan? lockTimeout = null) => new(Transactions(lockTimeout), EodStore.Contexts(Database.Core, lockTimeout), Clock);
+
+    /// <summary>What makes a run with these steps.</summary>
+    protected EodRunning Running(TimeSpan? lockTimeout, params IEodStep[] steps) => new(Closing(lockTimeout), RunRecord(lockTimeout), new EodSteps(steps), RunLog);
+
+    /// <summary>Makes a run of the date with these steps, past the EOD lock.</summary>
+    protected Task<EodRunOutcome> Run(BusinessDate date, params IEodStep[] steps) => Running(null, steps).Run(date, CancellationToken.None, CancellationToken.None);
+
+    /// <summary>The posting step, with two GL accounts of the test's own.</summary>
+    protected async Task<PostingStep> Posting(TimeSpan? lockTimeout = null) => new(Transactions(lockTimeout), Engine(), await Cash(), await Capital());
+
+    /// <summary>The rows of the record, in the order of the step ids. A step that has not ended has no count and no end.</summary>
+    protected async Task<IReadOnlyList<RecordedStep>> Recorded()
+    {
+        await using var context = EodStore.Contexts(Database.Core).Create();
+        var ends = await context.StepsEnded.AsNoTracking().ToDictionaryAsync(row => row.EodStepId);
+        return
+        [
+            .. (await context.StepsBegun.AsNoTracking().OrderBy(row => row.EodStepId).ToListAsync())
+                .Select(row => new RecordedStep(row.BusinessDate, row.Step, row.BegunAt, ends.GetValueOrDefault(row.EodStepId)?.Counted, ends.GetValueOrDefault(row.EodStepId)?.EndedAt)),
+        ];
+    }
+
+    /// <summary>The steps of the record, with their counts, in the order of the step ids.</summary>
+    protected async Task<IReadOnlyList<(string Step, long? Counted)>> RecordedOf(BusinessDate date) =>
+        [.. (await Recorded()).Where(row => row.Date == date).Select(row => (row.Step, row.Counted))];
+
+    /// <summary>The booking date of each posting that the posting step made for the date, by page. Null for a page that is not posted.</summary>
+    protected async Task<IReadOnlyList<BusinessDate?>> PostedFor(BusinessDate date)
+    {
+        var pages = new List<BusinessDate?>();
+        for (var page = 1; page <= PostingStep.Pages; page++)
+        {
+            pages.Add((await Row(PostingStep.Reference(date, page)))?.BookingDate);
+        }
+
+        return pages;
+    }
+
+    /// <summary>The business date and its state.</summary>
+    protected async Task<(BusinessDate Date, BusinessDateState State)> Stands()
+    {
+        var current = (await Picture()).Current!;
+        return (current.Date, current.State);
+    }
+
+    /// <summary>What a run gives that stopped at a step.</summary>
+    protected static EodRunOutcome Stopped(string step, StoppedReason reason) => new EodRunOutcome.Stopped(StepName.Of(step), reason);
+
+    /// <summary>What a run gives that closed the day before this one.</summary>
+    protected static EodRunOutcome Closed(BusinessDate next) => new EodRunOutcome.Closed(next);
+
+    /// <summary>What taking the business date answers while the date is closing.</summary>
+    protected async Task IsClosing(BusinessDate date)
+    {
+        Assert.That(await Stands(), Is.EqualTo((date, BusinessDateState.Closing)));
+        Assert.That(
+            await Take(),
+            Is.EqualTo(new UseCaseOutcome<TakeBusinessDateOutcome>.Done(new TakeBusinessDateOutcome.NotTakingBusiness(NotTakingBusinessReason.Closing, date))));
+    }
 }
+
+/// <summary>A step of a business date, as the two tables of the record have it.</summary>
+public sealed record RecordedStep(BusinessDate Date, string Step, DateTimeOffset BegunAt, long? Counted, DateTimeOffset? EndedAt);

@@ -186,10 +186,4 @@ public sealed class EodTickTests : EodFixture
     }
 
     private Task Tick(TimeSpan? lockTimeout = null) => Eod(lockTimeout).Run(CancellationToken.None, CancellationToken.None);
-
-    private async Task<(BusinessDate Date, BusinessDateState State)> Stands()
-    {
-        var current = (await Picture()).Current!;
-        return (current.Date, current.State);
-    }
 }
