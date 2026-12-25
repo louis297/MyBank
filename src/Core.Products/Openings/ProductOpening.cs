@@ -40,7 +40,31 @@ public abstract record OpenProductOutcome
 public sealed class ProductOpening(
     ModuleTransactions transactions, BusinessDateTaking taking, DayCounts dayCounts, ChartReading chart, TimeProvider time, ILogger<ProductOpening> logger)
 {
-    public Task<OpenProductOutcome> Open(ProductCode code, ProductContent content, AskedBy askedBy, CancellationToken cancellationToken) => throw new NotImplementedException($"{transactions}{logger}");
+    public async Task<OpenProductOutcome> Open(ProductCode code, ProductContent content, AskedBy askedBy, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(askedBy);
+        var run = await transactions.RecordOnce((transaction, token) => Record(transaction, code, content, askedBy, token), cancellationToken);
+        if (run is not UseCaseOutcome<OpenProductOutcome>.Done { Value: var outcome })
+        {
+            return new OpenProductOutcome.TryAgainLater();
+        }
+
+        switch (outcome)
+        {
+            case OpenProductOutcome.Opened:
+                logger.LogInformation(
+                    "Opened the product {ProductCode} in {Currency}, under the GL account {GlAccountNumber}, pays interest: {PaysInterest}, which {AskedBy} asked for.",
+                    code.Value, content.Currency.Code, content.GlAccount.Value, content.PaysInterest, askedBy.Name);
+                break;
+            case OpenProductOutcome.Refused refused:
+                logger.LogInformation("Refused to open the product {ProductCode}: {Reason}.", code.Value, refused.Reason.Word);
+                break;
+        }
+
+        return outcome;
+    }
 
     private async Task<OpenProductOutcome> Record(ModuleTransaction transaction, ProductCode code, ProductContent content, AskedBy askedBy, CancellationToken cancellationToken)
     {

@@ -45,10 +45,33 @@ public sealed record ProductWithRates(Product Product, IReadOnlyList<RateSet> Ra
 public sealed class ProductReading(ModuleContexts<ProductsDbContext> contexts)
 {
     /// <summary>Every product, in the order of the product codes as the binary collation orders them.</summary>
-    public Task<IReadOnlyList<Product>> Read(CancellationToken cancellationToken) => throw new NotImplementedException($"{contexts}");
+    public async Task<IReadOnlyList<Product>> Read(CancellationToken cancellationToken)
+    {
+        await using var context = contexts.Create();
+        var rows = await context.Products.AsNoTracking().OrderBy(row => row.ProductCode).ToListAsync(cancellationToken);
+        return rows.ConvertAll(Of);
+    }
 
     /// <summary>One product with its rate sets, or null when no product has the code.</summary>
-    public Task<ProductWithRates?> Read(ProductCode code, CancellationToken cancellationToken) => throw new NotImplementedException();
+    public async Task<ProductWithRates?> Read(ProductCode code, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+        await using var context = contexts.Create();
+        if (await context.Products.AsNoTracking().SingleOrDefaultAsync(row => row.ProductCode == code.Value, cancellationToken) is not { } product)
+        {
+            return null;
+        }
+
+        // Nothing of the three is ever changed, and a rate set is written with its tiers. So the tiers of each rate set that is found are found
+        // after it, and those of one that was written since are left out.
+        var rateSets = await context.RateSets.AsNoTracking().Where(row => row.ProductCode == code.Value).OrderBy(row => row.RateSetNumber).ToListAsync(cancellationToken);
+        var tiers = (await context.RateTiers.AsNoTracking().Where(row => row.ProductCode == code.Value).ToListAsync(cancellationToken)).ToLookup(row => row.RateSetNumber);
+        var spans = RateSetCalendar.Spans(rateSets.Select(row => new RateSetStart(RateSetNumber.Of(row.RateSetNumber), row.HoldsFrom)));
+        return new ProductWithRates(
+            Of(product),
+            rateSets.ConvertAll(row => new RateSet(
+                RateSetNumber.Of(row.RateSetNumber), row.HoldsFrom, spans[RateSetNumber.Of(row.RateSetNumber)], tiers[row.RateSetNumber].Tiers(), row.SetOn, row.SetBy, row.SetAt)));
+    }
 
     private static Product Of(ProductRecord row) => new(
         ProductCode.Of(row.ProductCode),

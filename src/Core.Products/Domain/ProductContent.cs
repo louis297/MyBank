@@ -34,7 +34,15 @@ public sealed record ProductContent
     /// neither.
     /// </summary>
     public static bool TryOf(
-        ProductName name, Currency currency, GlAccountNumber glAccount, bool paysInterest, DayCountWord? dayCount, Tiers? tiers, [NotNullWhen(true)] out ProductContent? content) => throw new NotImplementedException();
+        ProductName name, Currency currency, GlAccountNumber glAccount, bool paysInterest, DayCountWord? dayCount, Tiers? tiers, [NotNullWhen(true)] out ProductContent? content)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(currency);
+        ArgumentNullException.ThrowIfNull(glAccount);
+        var isWhole = paysInterest ? dayCount is not null && tiers?.Currency == currency : dayCount is null && tiers is null;
+        content = isWhole ? new ProductContent(name, currency, glAccount, paysInterest, dayCount, tiers) : null;
+        return content is not null;
+    }
 
     /// <summary>The content. Throws when it is none.</summary>
     public static ProductContent Of(ProductName name, Currency currency, GlAccountNumber glAccount, bool paysInterest, DayCountWord? dayCount = null, Tiers? tiers = null) =>
