@@ -1,7 +1,9 @@
+using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Eod.Steps;
 using MyBank.Core.Eod.Tests.Support;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Primitives;
+using MyBank.Testing;
 
 namespace MyBank.Core.Eod.Tests;
 
@@ -108,15 +110,17 @@ public sealed class ManyDatesTests : EodFixture
     [Test]
     public async Task One_request_closes_a_year()
     {
-        await InFastForward();
+        await InFastForward("NZD");
+        await Database.OpenAccountWith(Money.Of(500m, Nzd), clock: Clock);
         await Request(BusinessDate.Of(2028, 2, 29));
-        var counting = new CountingStep();
 
-        await Tick(counting);
+        await Tick(OfTheHosts());
 
         Assert.That(await Stands(), Is.EqualTo((BusinessDate.Of(2028, 3, 1), BusinessDateState.Open)));
-        Assert.That(counting.Runs, Is.EqualTo(Enumerable.Range(1, 366).Select(Day)));
         Assert.That(Meter.Closed, Is.EqualTo(366));
+        var dates = Enumerable.Range(1, 366).Select(Day).ToList();
+        Assert.That((await Recorded()).Select(row => (row.Date, row.Step, row.Counted)), Is.EqualTo(dates.Select(date => (date, "proveBooks", (long?)0))));
+        Assert.That((await ProofRuns()).Select(proof => (proof.RunOn, proof.RunBy, proof.Books)), Is.EqualTo(dates.Select(date => (date, "eod", ProvedBooks.Agree))));
     }
 
     private Task Tick(params IEodStep[] steps) => Eod(null, steps).Run(CancellationToken.None, CancellationToken.None);

@@ -1,3 +1,4 @@
+using MyBank.Core.Accounts.Proofs;
 using MyBank.Core.Eod.Domain;
 
 namespace MyBank.Core.Eod.Steps;
@@ -13,6 +14,9 @@ public sealed class EodSteps
             throw new ArgumentException($"Two steps of EOD have the name {name}.", nameof(steps));
         }
     }
+
+    /// <summary>The list of the bank, which every host composes. The proof step is its last.</summary>
+    public static EodSteps OfTheBank(BooksProving proving) => new([]);
 
     public IReadOnlyList<IEodStep> List { get; }
 

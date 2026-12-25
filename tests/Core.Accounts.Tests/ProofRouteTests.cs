@@ -82,6 +82,8 @@ public sealed class ProofRouteTests : OperatorRouteFixture
     [TestCase("""{ "requestId": "" }""", "requestId")]
     [TestCase("""{ "requestId": "123456789012345678901234567890123456" }""", "requestId")]
     [TestCase("""{ "requestId": null }""", "requestId")]
+    [TestCase("""{ "requestId": "EOD-PROOF-2027-03-01" }""", "requestId")]
+    [TestCase("""{ "requestId": "EOD-1" }""", "requestId")]
     [TestCase("""{ "requestId": "2027-03-01-proof-1", "businessDate": "2027-03-01" }""", "businessDate")]
     public async Task A_proof_run_outside_its_form_answers_400_and_writes_nothing(string body, string named)
     {
@@ -91,6 +93,21 @@ public sealed class ProofRouteTests : OperatorRouteFixture
         AssertInvalid(await Program.Post(ProofRunsPath, body), named);
         AssertError(await Program.Post(ProofRunsPath, "null"), HttpStatusCode.BadRequest, "invalidRequest");
         Assert.That(await ProofRuns(), Is.Empty);
+    }
+
+    /// <summary>PE3 R20: only a request id that begins with the four characters EOD- is EOD's.</summary>
+    [Test]
+    public async Task A_request_id_that_does_not_begin_as_eods_do_is_the_operators()
+    {
+        await ACore();
+        await Start();
+
+        foreach (var request in new[] { "eod-1", "XEOD-1", "EOD1" })
+        {
+            var (status, body) = await Program.Post(ProofRunsPath, $$"""{ "requestId": "{{request}}" }""");
+            Assert.That(status, Is.EqualTo(HttpStatusCode.OK), body);
+            Assert.That(body, Does.StartWith("""{"outcome":"recorded","""), request);
+        }
     }
 
     [Test]

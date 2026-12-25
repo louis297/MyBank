@@ -6,7 +6,10 @@ using static MyBank.Hosts.Tests.Support.NewCoreHosts;
 
 namespace MyBank.Hosts.Tests;
 
-/// <summary>CL6 R17: bank-api proves the books of the new core and gives its trial balances, and both hosts say what the last proof run found.</summary>
+/// <summary>
+/// CL6 R17: bank-api proves the books of the new core and gives its trial balances, and both hosts say what the last proof run found. PE3 R19:
+/// bank-worker proves them at the end of each close.
+/// </summary>
 public sealed class ProvedBooksTests
 {
     private const string First = "99-0001-0500007-000";
@@ -23,7 +26,8 @@ public sealed class ProvedBooksTests
     {
         await using var database = await TestRun.FreshDatabase();
         var operatorPort = HostProcess.FreeLoopbackPort();
-        const string Agree = """{"name":"core:books","status":"healthy","books":"agree","proofRunId":"1","runDate":"2027-03-02","unbalancedCurrencies":"0","differingGlAccounts":"0","differingAccounts":"0"}""";
+        const string AtTheClose = """{"name":"core:books","status":"healthy","books":"agree","proofRunId":"1","runDate":"2027-03-01","unbalancedCurrencies":"0","differingGlAccounts":"0","differingAccounts":"0"}""";
+        const string Agree = """{"name":"core:books","status":"healthy","books":"agree","proofRunId":"2","runDate":"2027-03-02","unbalancedCurrencies":"0","differingGlAccounts":"0","differingAccounts":"0"}""";
         string closed;
         await using (var api = StartApi(database, operatorPort))
         await using (var worker = StartWorker(database))
@@ -37,6 +41,7 @@ public sealed class ProvedBooksTests
             Assert.That(await Read(listener, Comparison), Does.StartWith("""{"outcome":"found","agrees":true,"glAccounts":[{"glAccountNumber":"2010-NZD","currency":"NZD","accounts":2,"keptBalances":{"amount":"500.00","currency":"NZD"},"glBalance":{"amount":"500.00","currency":"NZD"}"""));
 
             await Close(listener, worker, "2027-03-01", "2027-03-02");
+            await BothSay(api, worker, AtTheClose);
             Assert.That(Text(await Credit(listener, "OP-credit-2", "50.00", """, "valueDate": "2027-03-01" """), "outcome"), Is.EqualTo("posted"));
             closed = await Read(listener, OfTheFirstDate);
             Assert.That(Totals(closed), Is.EqualTo(("found", true, "1500.00", "1500.00")));
@@ -44,7 +49,7 @@ public sealed class ProvedBooksTests
 
             Assert.That(
                 await Ask(listener, ProofRuns, """{ "requestId": "proof-1" }"""),
-                Does.StartWith("""{"outcome":"recorded","proofRunId":"1","books":"agree","runDate":"2027-03-02","runBy":"ana",""").And.EndsWith(""","unbalancedCurrencies":0,"differingGlAccounts":0,"differingAccounts":0}"""));
+                Does.StartWith("""{"outcome":"recorded","proofRunId":"2","books":"agree","runDate":"2027-03-02","runBy":"ana",""").And.EndsWith(""","unbalancedCurrencies":0,"differingGlAccounts":0,"differingAccounts":0}"""));
             await BothSay(api, worker, Agree);
 
             foreach (var host in new[] { api, worker })
@@ -90,11 +95,13 @@ public sealed class ProvedBooksTests
 
         Assert.That(Text(await Credit(listener, "OP-credit-2", "50.00"), "outcome"), Is.EqualTo("posted"));
         await Close(listener, worker, "2027-03-01", "2027-03-02");
+        await BothSay(
+            api, worker, """{"name":"core:books","status":"degraded","books":"differ","proofRunId":"2","runDate":"2027-03-01","unbalancedCurrencies":"0","differingGlAccounts":"1","differingAccounts":"1"}""");
 
         await Books.WriteKeptBalance(database, First, "550.00");
         Assert.That(Text(await Ask(listener, ProofRuns, """{ "requestId": "proof-2" }"""), "books"), Is.EqualTo("agree"));
         await BothSay(
-            api, worker, """{"name":"core:books","status":"healthy","books":"agree","proofRunId":"2","runDate":"2027-03-02","unbalancedCurrencies":"0","differingGlAccounts":"0","differingAccounts":"0"}""");
+            api, worker, """{"name":"core:books","status":"healthy","books":"agree","proofRunId":"3","runDate":"2027-03-02","unbalancedCurrencies":"0","differingGlAccounts":"0","differingAccounts":"0"}""");
         Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
         Assert.That(await LedgerBooks.Problems(database), Is.Empty);
         Assert.That(await SubledgerBooks.Problems(database), Is.Empty);

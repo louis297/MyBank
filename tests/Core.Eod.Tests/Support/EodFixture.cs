@@ -1,11 +1,16 @@
 using Microsoft.EntityFrameworkCore;
 using MyBank.Channels.Tests.Support;
+using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Accounts.Proofs;
+using MyBank.Core.Accounts.Store;
 using MyBank.Core.Eod.Domain;
 using MyBank.Core.Eod.Runs;
 using MyBank.Core.Eod.Steps;
 using MyBank.Core.Eod.Store;
 using MyBank.Core.Ledger.BusinessDates;
+using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Postings;
 using MyBank.Core.Ledger.Tests.Support;
 using MyBank.Platform;
 using MyBank.Primitives;
@@ -41,6 +46,26 @@ public abstract class EodFixture : PostingFixture
 
     /// <summary>The posting step, with two GL accounts of the test's own.</summary>
     protected async Task<PostingStep> Posting(TimeSpan? lockTimeout = null) => new(Transactions(lockTimeout), Engine(), await Cash(), await Capital());
+
+    protected ListLogger<BooksProving> ProvingLog { get; } = new();
+
+    /// <summary>The use case that proves the books.</summary>
+    protected BooksProving Proving(TimeSpan? lockTimeout = null)
+    {
+        var trialBalances = new TrialBalanceReading(Transactions(lockTimeout));
+        return new BooksProving(
+            Transactions(lockTimeout), trialBalances, new SubledgerComparing(Transactions(lockTimeout), trialBalances, new AccountTotalsReading()), Taking, Clock, Meter.Factory, ProvingLog);
+    }
+
+    /// <summary>The steps of the list that the hosts compose.</summary>
+    protected IEodStep[] OfTheHosts(TimeSpan? lockTimeout = null) => [.. EodSteps.OfTheBank(Proving(lockTimeout)).List];
+
+    /// <summary>The proof runs, in the order of their ids.</summary>
+    protected async Task<IReadOnlyList<ProofRunRecord>> ProofRuns()
+    {
+        await using var context = AccountsStore.Contexts(Database.Core).Create();
+        return await context.ProofRuns.AsNoTracking().OrderBy(row => row.ProofRunId).ToListAsync();
+    }
 
     /// <summary>The rows of the record, in the order of the step ids. A step that has not ended has no count and no end.</summary>
     protected async Task<IReadOnlyList<RecordedStep>> Recorded()
