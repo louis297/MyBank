@@ -102,7 +102,7 @@ public sealed class AccountsTests
                 ("POST", "/operator/core/holds"), ("POST", "/operator/core/released-holds"), ("GET", $"{Accounts}/99-0001-0500007-000/holds"),
                 ("POST", "/operator/core/account-freezes"), ("POST", "/operator/core/lifted-account-freezes"), ("POST", "/operator/core/account-state-changes"),
                 ("GET", "/operator/core/trial-balance"), ("GET", "/operator/core/trial-balance/closed-business-dates/2027-03-01"),
-                ("GET", "/operator/core/subledger-comparison"), ("POST", "/operator/core/proof-runs"),
+                ("GET", "/operator/core/subledger-comparison"), ("POST", "/operator/core/proof-runs"), ("GET", "/operator/core/proof-runs/0"),
             })
             {
                 using var request = new HttpRequestMessage(new HttpMethod(method), path);
