@@ -18,6 +18,7 @@ related:
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
   - docs/features/ch9-the-fineract-adapter-reading.md
   - docs/features/pe1-products.md
+  - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
 ---
 
 # SK4: The code checks of the architecture test
@@ -51,7 +52,7 @@ It left to the first spec that adds a table the check that a project maps and na
 Words used below.
 
 - A **project** is a project under `src/`, known by its short name (ADR 0001 point 3). Its **assembly** is what the build makes of it, `MyBank.<short name>.dll`, with its symbols (`MyBank.<short name>.pdb`) beside it.
-- **The projects above the hosts** are the ten rows above `BankApi` in the table of ADR 0001 point 5, as in SK1 R7: `Primitives`, `Platform`, `Core.Ledger`, `Core.Products` (since [PE1](pe1-products.md) R1), `Core.Accounts`, `Backends.Port`, `Backends.Fineract`, `Backends.NewCore`, `Payments` and `Channels`.
+- **The projects above the hosts** are the eleven rows above `BankApi` in the table of ADR 0001 point 5, as in SK1 R7: `Primitives`, `Platform`, `Core.Ledger`, `Core.Products` (since [PE1](pe1-products.md) R1), `Core.Accounts`, `Core.Eod` (since [PE3](pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R1), `Backends.Port`, `Backends.Fineract`, `Backends.NewCore`, `Payments` and `Channels`.
 - **The base class library** is the assemblies of the .NET shared framework `Microsoft.NETCore.App`: what every project has without declaring anything. The shared framework of ASP.NET Core is not part of it, and neither is any package.
 - The **code** of a type is everything the assembly holds for it: its declaration, its members, their bodies, and the types nested in it. Code that the compiler moved into a type of its own (a lambda, an iterator, an `async` method) is code of the type the source wrote it in. A `file` type is a type the source wrote, though the compiler gives it a name of its own in the assembly; a failure names it by the name the source gave it.
 - Code **names a type** when the type appears anywhere in it: as a base type or an interface, in a generic constraint or a generic argument, in an attribute, as the type of a field, a property, a parameter, a result or a local, in a cast or a `typeof`, or as the type that declares a member the code names.
@@ -235,7 +236,7 @@ The forms a read can take, each a failure:
 
 Which projects are checked:
 
-- `DateTime.UtcNow` in a type of each of the ten projects above the hosts is a failure, one case each. In `Primitives` and in domain code it is a failure like anywhere else.
+- `DateTime.UtcNow` in a type of each of the eleven projects above the hosts is a failure, one case each. In `Primitives` and in domain code it is a failure like anywhere else.
 - `DateTime.UtcNow`, `TimeProvider.System` and `Task.Delay(100)` in each of `BankApi`, `BankWorker`, `Migration`, `ServiceDefaults`, `AppHost` and `SchemaApplicator` are not failures.
 
 These are not failures, in `Core.Ledger`:

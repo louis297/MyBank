@@ -10,6 +10,7 @@ related:
   - docs/roadmaps/ch-channel-layer.md
   - docs/roadmaps/cl-core-ledger.md
   - docs/features/pe1-products.md
+  - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
 ---
 
 # Architecture decision records
@@ -44,7 +45,7 @@ None. [ADR 0008](0008-postings-value-dates-and-balances.md), on postings, value 
 
 An ADR is written when a roadmap meets a direction or a rule that more than one roadmap relies on.
 
-One change is still expected, as an amendment and not as a new ADR: the projects for accrual, interest payment, tax and EOD (ADR 0001 point 22). The [PE roadmap](../roadmaps/pe-products-and-eod.md) (section 7, row 2) draws them, and each is added by the item that creates it: `Core.Products` by [PE1](../features/pe1-products.md), on 2026-12-25, and the others by PE3 and PE2.
+One change is still expected, as an amendment and not as a new ADR: the project for accrual, interest payment and tax (ADR 0001 point 22). The [PE roadmap](../roadmaps/pe-products-and-eod.md) (section 7, row 2) draws the projects, and each is added by the item that creates it: `Core.Products` by [PE1](../features/pe1-products.md) and `Core.Eod` by [PE3](../features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md), both on 2026-12-25, and the one that is left by PE2.
 
 ## Foundation ADRs: what each settles
 
