@@ -69,20 +69,30 @@ public sealed class AccountsWithProductsReading(ModuleContexts<AccountsDbContext
         return await Read(context, accounts, cancellationToken);
     }
 
-    private static Task<IReadOnlyList<AccountWithProduct>> Read(AccountsDbContext context, IReadOnlyCollection<AccountId> accounts, CancellationToken cancellationToken) =>
-        throw new NotImplementedException();
+    private static async Task<IReadOnlyList<AccountWithProduct>> Read(AccountsDbContext context, IReadOnlyCollection<AccountId> accounts, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(accounts);
+        if (accounts.Count is < 1 or > LargestPage)
+        {
+            throw new ArgumentException($"A list has 1 to {LargestPage} accounts, not {accounts.Count}.", nameof(accounts));
+        }
+
+        var ids = accounts.Select(its => its.Value).ToList();
+        return await WithBalances(context, context.Accounts.AsNoTracking().Where(row => ids.Contains(row.AccountId)), cancellationToken);
+    }
 
     private static async Task<IReadOnlyList<AccountWithProduct>> Read(AccountsDbContext context, AccountId? after, int size, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(size, LargestPage);
         var above = after?.Value ?? 0;
+        return await WithBalances(context, context.Accounts.AsNoTracking().Where(row => row.AccountId > above).OrderBy(row => row.AccountId).Take(size), cancellationToken);
+    }
 
-        // One statement, so that the state and the balance of an account are of one moment.
-        var rows = await context.Accounts.AsNoTracking()
-            .Where(row => row.AccountId > above)
-            .OrderBy(row => row.AccountId)
-            .Take(size)
+    /// <summary>These accounts, in the order of their ids. It is one statement, so that the state and the balance of an account are of one moment.</summary>
+    private static async Task<IReadOnlyList<AccountWithProduct>> WithBalances(AccountsDbContext context, IQueryable<AccountRecord> accounts, CancellationToken cancellationToken)
+    {
+        var rows = await accounts
             .LeftJoin(context.AccountBalances.AsNoTracking(), account => account.AccountId, balance => balance.AccountId, (account, balance) => new { Account = account, Balance = balance })
             .OrderBy(row => row.Account.AccountId)
             .ToListAsync(cancellationToken);
