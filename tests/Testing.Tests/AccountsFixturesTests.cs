@@ -5,11 +5,14 @@ using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Postings;
 using MyBank.Core.Ledger.Store;
+using MyBank.Core.Products.Domain;
+using MyBank.Core.Products.Reads;
+using MyBank.Core.Products.Store;
 using MyBank.Primitives;
 
 namespace MyBank.Testing.Tests;
 
-/// <summary>CL2 R18: the request ids, the customers and the accounts that Testing gives a test.</summary>
+/// <summary>CL2 R18 and PE1 R23: the request ids, the customers and the accounts that Testing gives a test.</summary>
 public sealed class AccountsFixturesTests
 {
     private static readonly Currency Nzd = Currency.FromCode("NZD");
@@ -43,10 +46,10 @@ public sealed class AccountsFixturesTests
 
         var account = await Account(shared, await shared.OpenAccount(Usd));
 
-        Assert.That((account?.Content.Currency, account?.OpenedBy), Is.EqualTo((Usd, "test-fixture")));
-        var under = (await new ChartReading(LedgerStore.Contexts(shared.Core)).Read(account!.Content.GlAccount, CancellationToken.None))?.Content;
+        Assert.That((account?.Currency, account?.OpenedBy), Is.EqualTo((Usd, "test-fixture")));
+        var under = (await new ChartReading(LedgerStore.Contexts(shared.Core)).Read(account!.GlAccount, CancellationToken.None))?.Content;
         Assert.That((under?.Type, under?.Currency, under?.HasSubledger), Is.EqualTo((GlAccountType.Liability, Usd, true)));
-        Assert.That((await Customer(shared, account.Content.Customer))?.Accounts.Select(its => its.Number), Is.EqualTo(new[] { account.Number }));
+        Assert.That((await Customer(shared, account.Customer))?.Accounts.Select(its => its.Number), Is.EqualTo(new[] { account.Number }));
     }
 
     [Test]
@@ -57,7 +60,22 @@ public sealed class AccountsFixturesTests
 
         var account = await Account(shared, await shared.OpenAccount(Nzd, customer, deposits));
 
-        Assert.That(account?.Content, Is.EqualTo(new AccountContent(customer, Nzd, deposits)));
+        Assert.That((account?.Customer, account?.Currency, account?.GlAccount), Is.EqualTo((customer, Nzd, deposits)));
+        Assert.That(await PaysInterest(shared, account!), Is.False, "the product that the fixture opened for it pays none");
+    }
+
+    /// <summary>PE1 R23.</summary>
+    [Test]
+    public async Task An_account_that_it_opens_runs_under_the_product_that_the_test_gives()
+    {
+        var shared = await TestRun.SharedDatabase();
+        var tiers = Tiers.Of(Tier.Of(Money.Zero(Usd), AnnualRate.Of(1.825m)));
+        var savings = await shared.OpenProduct(Usd, dayCount: DayCountWord.Of("actual365"), tiers: tiers);
+
+        var account = await Account(shared, await shared.OpenAccount(savings));
+
+        Assert.That((account?.Product, account?.Currency), Is.EqualTo((savings, Usd)));
+        Assert.That(await PaysInterest(shared, account!), Is.True);
     }
 
     /// <summary>CL7 R23.</summary>
@@ -73,7 +91,8 @@ public sealed class AccountsFixturesTests
 
         var account = await Account(shared, await shared.OpenAccountWith(money!, customer, deposits, cash));
 
-        Assert.That(account?.Content, Is.EqualTo(new AccountContent(customer, currency, deposits)));
+        Assert.That((account?.Customer, account?.Currency, account?.GlAccount), Is.EqualTo((customer, currency, deposits)));
+        Assert.That(await PaysInterest(shared, account!), Is.False);
         Assert.That(account?.Balance, Is.EqualTo(AccountBalance.Of(money!, 1)));
         var posting = await OnlyPosting(shared, account!);
         Assert.That(posting.AskedBy, Is.EqualTo("test-fixture"));
@@ -106,6 +125,10 @@ public sealed class AccountsFixturesTests
         Assert.That(() => fresh.OpenAccountWith(Money.Of(100m, Nzd)), Throws.InvalidOperationException);
         Assert.That(() => fresh.OpenAccount(Nzd, CustomerNumber.Of("C100001"), GlAccountNumber.Of("2010-NZD")), Throws.InvalidOperationException);
     }
+
+    /// <summary>Whether the product of the account pays interest.</summary>
+    private static async Task<bool?> PaysInterest(TestDatabase database, Account account) =>
+        (await new ProductReading(ProductsStore.Contexts(database.Core)).Read(account.Product!, CancellationToken.None))?.Product.PaysInterest;
 
     /// <summary>The posting of the one line that names the account.</summary>
     private static async Task<Posting> OnlyPosting(TestDatabase database, Account account)

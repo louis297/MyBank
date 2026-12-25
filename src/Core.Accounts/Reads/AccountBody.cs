@@ -4,12 +4,13 @@ using MyBank.Platform;
 
 namespace MyBank.Core.Accounts.Reads;
 
-/// <summary>An account on the wire (CL2 R16, CL7 R21, CL5 R22), with no field that says nothing.</summary>
+/// <summary>An account on the wire (CL2 R16, CL7 R21, CL5 R22, PE1 R21), with no field that says nothing.</summary>
 internal sealed record AccountBody(
     string Outcome,
     string AccountNumber,
     string AccountId,
     string CustomerNumber,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ProductCode,
     string Currency,
     string GlAccountNumber,
     string OpenedDate,
@@ -26,9 +27,10 @@ internal sealed record AccountBody(
         "found",
         account.Number.Value,
         account.Id.ToString(),
-        account.Content.Customer.Value,
-        account.Content.Currency.Code,
-        account.Content.GlAccount.Value,
+        account.Customer.Value,
+        account.Product?.Value,
+        account.Currency.Code,
+        account.GlAccount.Value,
         account.OpenedOn.ToString(),
         account.OpenedBy,
         InstantText.Of(account.OpenedAt),
@@ -38,6 +40,17 @@ internal sealed record AccountBody(
         AmountBody.Of(account.Balance.Available),
         account.Balance.LastLineNumber,
         account.Freeze is { } freeze ? AccountFreezeBody.Of(freeze) : null);
+}
+
+/// <summary>An account in the list of its customer, on the wire (CL2 R16, PE1 R21).</summary>
+internal sealed record AccountOfCustomerBody(
+    string AccountNumber,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ProductCode,
+    string Currency,
+    string OpenedDate)
+{
+    public static AccountOfCustomerBody Of(AccountOfCustomer account) =>
+        new(account.Number.Value, account.Product?.Value, account.Currency.Code, account.OpenedOn.ToString());
 }
 
 /// <summary>An account freeze in place, on the wire.</summary>

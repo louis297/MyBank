@@ -22,6 +22,7 @@ related:
   - docs/features/cl4-back-dated-postings-and-the-balance-on-any-date.md
   - docs/features/cl5-holds-account-freezes-and-account-states.md
   - docs/features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md
+  - docs/features/pe1-products.md
 ---
 
 # Clock and business date
@@ -211,3 +212,5 @@ What is left open or is weaker than it looks:
 - **2026-12-25, points 23 and 33, as first used by a hold, an account freeze and a change of state** ([CL5](../features/cl5-holds-account-freezes-and-account-states.md) R11, R12, R14, R15 and R17). Each of the five use cases takes the business date though it posts nothing, gives "try again later" when the core is not taking business, and writes the business date that it took on its record. A repeat is answered from the record that exists, whatever the state of the business date.
 - **2026-12-25, points 23 and 33** ([CL6](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R10). Proving the books takes the business date and writes it on the proof run. It goes on while the core is not taking business, as asking for a close does: it is not business. In a core with no business date it writes nothing.
 - **2026-12-25, point 41** ([CL6](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R14). Each host reports what the last proof run found by a health check of its own, `core:books`, with the business date of that proof run.
+- **2026-12-25, point 15 and "What is left open"** ([PE1](../features/pe1-products.md) R15). PE1 builds no calendar of working days. No rule of a product asks whether a date is a working day: rates hold from a business date, and a day count is given a calendar date and answers for every one. The first activity that does not happen on some days builds the calendar, with New Zealand's national and regional holidays.
+- **2026-12-25, point 3, as first used by a parameter** ([PE1](../features/pe1-products.md) R11 and R12). The rates of a product hold from a business date. A change of rates is written with a date after the core's business date, so what holds on the business date, or on any date before it, never changes.

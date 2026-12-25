@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Core.Products declares no package: EF Core reaches it through Platform (CH2 R5; PE1, "Summary"). -->
+  <ItemGroup>
+    <ProjectReference Include="../Core.Ledger/MyBank.Core.Ledger.csproj" />
+    <ProjectReference Include="../Platform/MyBank.Platform.csproj" />
+    <ProjectReference Include="../Primitives/MyBank.Primitives.csproj" />
+  </ItemGroup>
+
+  <!-- For its logging and for what a host composes of it alone: it maps no route (PE1 R21). -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+</Project>

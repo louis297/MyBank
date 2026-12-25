@@ -24,6 +24,7 @@ related:
   - docs/features/cl7-postings-to-an-account.md
   - docs/features/cl5-holds-account-freezes-and-account-states.md
   - docs/features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md
+  - docs/features/pe1-products.md
 ---
 
 # Money, currency and rounding
@@ -209,3 +210,7 @@ What is left open or is weaker than it looks:
 - **2026-12-24, point 13** ([CL7](../features/cl7-postings-to-an-account.md) R3). The currency of a kept balance is a column of its own row, and a foreign key keeps it the currency of the account.
 - **2026-12-25, point 13** ([CL5](../features/cl5-holds-account-freezes-and-account-states.md) R3 and R4). The currency of a hold is a column of its own row, and a foreign key keeps it the currency of the account. The amount on hold has no column for its currency: it is in the currency of its balance row.
 - **2026-12-25, point 5, as built** ([CL6](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R4). The trial balance has its totals once for each ledger currency, and no figure over the currencies. Whether it is balanced as a whole is a word, and no figure.
+- **2026-12-25, Context** ([PE1](../features/pe1-products.md) R9, R10 and R14). Rates, tiers and the day count are fixed by PE1. The formula of a day's interest, its order and its rounding are still PE2's.
+- **2026-12-25, points 10 and 14** ([PE1](../features/pe1-products.md) R5 and R9). An annual rate is a percentage a year: a `decimal` from 0 to 100 with at most four decimal places, in a type of `Core.Products`, stored in a `decimal(7,4)` column. Nothing rounds a rate: one with more decimal places is refused.
+- **2026-12-25, point 13** ([PE1](../features/pe1-products.md) R4). The currency of the amount from which a tier begins is a column of its own row, and foreign keys keep it the currency of the product.
+- **2026-12-25, point 21** ([PE1](../features/pe1-products.md) R14). A day count gives two whole numbers, the days that a date counts as and the days of a year, and never a quotient. So a calculation can multiply before it divides.

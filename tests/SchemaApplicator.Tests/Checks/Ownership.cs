@@ -11,6 +11,7 @@ public sealed class Ownership
     private static readonly Dictionary<string, string> SchemaOf = new(StringComparer.Ordinal)
     {
         ["Core.Ledger"] = "core",
+        ["Core.Products"] = "core",
         ["Core.Accounts"] = "core",
         ["Channels"] = "channels",
         ["Payments"] = "payments",
@@ -19,10 +20,14 @@ public sealed class Ownership
     private static readonly Dictionary<string, string> RoleOf = new(StringComparer.Ordinal)
     {
         ["Core.Ledger"] = "core_module",
+        ["Core.Products"] = "core_module",
         ["Core.Accounts"] = "core_module",
         ["Channels"] = "channels_module",
         ["Payments"] = "payments_module",
     };
+
+    /// <summary>The core projects from the bottom, as they stand on each other (ADR 0001 point 17 and its amendments).</summary>
+    private static readonly IReadOnlyList<string> CoreFromTheBottom = ["Core.Ledger", "Core.Products", "Core.Accounts"];
 
     /// <summary>The owner of each table and view, by its name with its schema; null when its script named no known owner.</summary>
     private readonly Dictionary<string, string?> _owners = new(StringComparer.OrdinalIgnoreCase);
@@ -121,7 +126,10 @@ public sealed class Ownership
             .OfType<ForeignKeyConstraintDefinition>()
             .Select(key => ObjectName.From(key.ReferenceTableName));
 
-    /// <summary>SK2 R36: a foreign key stays in its table's schema, and inside core it never points from Core.Ledger to Core.Accounts.</summary>
+    /// <summary>
+    /// SK2 R36: a foreign key stays in its table's schema. Inside core it points to a table of the same project or of
+    /// one that the project may reference, and so never to a project that stands above its own.
+    /// </summary>
     private IEnumerable<ScriptFailure> ForeignKeys(ParsedScript script, ScriptModel model)
     {
         foreach (var (table, definition) in model.Definitions)
@@ -146,12 +154,18 @@ public sealed class Ownership
 
                 var from = _owners.GetValueOrDefault(table.Shown) ?? script.Owner;
                 var to = _owners.GetValueOrDefault(target.Shown);
-                if (from == "Core.Ledger" && to == "Core.Accounts")
+                if (StandsBelow(from, to))
                 {
                     yield return new ScriptFailure(
                         script.File, key.StartLine, $"a foreign key from {table.Shown}, of {from}, to {target.Shown}, of {to}", Points.Adr0002(17));
                 }
             }
         }
+    }
+
+    private static bool StandsBelow(string? from, string? to)
+    {
+        var order = CoreFromTheBottom.ToList();
+        return from is not null && to is not null && order.Contains(from) && order.IndexOf(from) < order.IndexOf(to);
     }
 }

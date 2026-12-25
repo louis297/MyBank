@@ -9,7 +9,7 @@ using static MyBank.Core.Ledger.Tests.Support.Statements;
 namespace MyBank.Core.Accounts.Tests;
 
 /// <summary>
-/// CL2 R1 to R4, CL7 R2 to R4, CL5 R1 to R4 and CL6 R1 to R3: what the database keeps of customers, accounts and balance rows, of holds,
+/// CL2 R1 to R4, CL7 R2 to R4, CL5 R1 to R4, CL6 R1 to R3 and PE1 R5: what the database keeps of customers, accounts and balance rows, of holds,
 /// account freezes and changes of state, and of proof runs, whatever the code does. Each test is connected as the module login and writes its rows itself, in a
 /// database of its own.
 /// </summary>
@@ -57,6 +57,9 @@ public sealed class StoreRightsTests
     {
         _made = await TestRun.FreshDatabase();
         await AChart();
+        await Succeeds(
+            "INSERT INTO core.Product (ProductCode, Name, Currency, GlAccountNumber, HasSubledger, PaysInterest, OpenedOn, OpenedBy, OpenedAt) " +
+            $"VALUES (N'CNZD', N'A name', 'NZD', N'2010-NZD', 1, 0, '2027-03-01', N'local', {At})");
         var date = BusinessDate.Of(2027, 3, 1);
         var at = new DateTimeOffset(2027, 3, 1, 2, 0, 0, TimeSpan.Zero);
         long accountId;
@@ -70,8 +73,8 @@ public sealed class StoreRightsTests
             await context.SaveChangesAsync();
             var account = new AccountRecord
             {
-                AccountNumber = "99-0001-0500007-000", CustomerNumber = "C100001", Currency = Nzd, GlAccountNumber = "2010-NZD", OpenedOn = date, OpenedBy = "local", OpenedAt = at,
-                RequestId = "account-1",
+                AccountNumber = "99-0001-0500007-000", CustomerNumber = "C100001", Currency = Nzd, GlAccountNumber = "2010-NZD", ProductCode = "CNZD", OpenedOn = date, OpenedBy = "local",
+                OpenedAt = at, RequestId = "account-1",
             };
             context.Add(account);
             await context.SaveChangesAsync();
@@ -84,12 +87,12 @@ public sealed class StoreRightsTests
         Assert.That(
             await Scalar(
                 Database.Core,
-                "SELECT CONCAT(AccountNumber, ' ', CustomerNumber, ' ', Currency, ' ', GlAccountNumber, ' ', HasSubledger, ' ', OpenedOn, ' ', OpenedBy, ' ', RequestId) FROM core.Account"),
-            Is.EqualTo("99-0001-0500007-000 C100001 NZD 2010-NZD 1 2027-03-01 local account-1"));
+                "SELECT CONCAT(AccountNumber, ' ', CustomerNumber, ' ', Currency, ' ', GlAccountNumber, ' ', HasSubledger, ' ', ProductCode, ' ', OpenedOn, ' ', OpenedBy, ' ', RequestId) FROM core.Account"),
+            Is.EqualTo("99-0001-0500007-000 C100001 NZD 2010-NZD 1 CNZD 2027-03-01 local account-1"));
 
         await using var again = AccountsStore.Contexts(Database.Core).Create();
         var customer = await again.Customers.SingleAsync(row => row.CustomerKind == CustomerKind.Organisation);
-        var read = await again.Accounts.SingleAsync();
+        var read = await again.Accounts.SingleAsync(row => row.ProductCode == "CNZD");
         Assert.That((customer.CustomerNumber, customer.Name, customer.OpenedOn, customer.OpenedAt), Is.EqualTo(("C100001", "Kauri Timber Limited", date, at)));
         Assert.That((read.AccountId, read.Currency, read.HasSubledger, read.OpenedAt), Is.EqualTo((accountId, Nzd, true, at)));
         Assert.That(accountId, Is.GreaterThanOrEqualTo(1));

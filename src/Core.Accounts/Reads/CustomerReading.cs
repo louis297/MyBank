@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Store;
+using MyBank.Core.Products.Domain;
 using MyBank.Platform;
 using MyBank.Primitives;
 
@@ -16,11 +17,12 @@ namespace MyBank.Core.Accounts.Reads;
 public sealed record Customer(
     CustomerNumber Number, CustomerContent Content, BusinessDate OpenedOn, string OpenedBy, DateTimeOffset OpenedAt, IReadOnlyList<AccountOfCustomer> Accounts);
 
-/// <summary>An account, as the read of its customer lists it (CL2 R8).</summary>
+/// <summary>An account, as the read of its customer lists it (CL2 R8, PE1 R18).</summary>
 /// <param name="Number">Its account number.</param>
+/// <param name="Product">The product that it runs under, or null for one that was opened before there were products.</param>
 /// <param name="Currency">Its currency.</param>
 /// <param name="OpenedOn">The business date on which it was opened.</param>
-public sealed record AccountOfCustomer(AccountNumber Number, Currency Currency, BusinessDate OpenedOn);
+public sealed record AccountOfCustomer(AccountNumber Number, ProductCode? Product, Currency Currency, BusinessDate OpenedOn);
 
 /// <summary>The read of a customer (CL2 R8). It takes no lock and changes nothing, and is answered whatever the state of the business date.</summary>
 public sealed class CustomerReading(ModuleContexts<AccountsDbContext> contexts)
@@ -39,7 +41,6 @@ public sealed class CustomerReading(ModuleContexts<AccountsDbContext> contexts)
         var accounts = await context.Accounts.AsNoTracking()
             .Where(row => row.CustomerNumber == number.Value)
             .OrderBy(row => row.AccountId)
-            .Select(row => new { row.AccountNumber, row.Currency, row.OpenedOn })
             .ToListAsync(cancellationToken);
         return new Customer(
             number,
@@ -47,6 +48,6 @@ public sealed class CustomerReading(ModuleContexts<AccountsDbContext> contexts)
             customer.OpenedOn,
             customer.OpenedBy,
             customer.OpenedAt,
-            accounts.ConvertAll(row => new AccountOfCustomer(AccountNumber.Of(row.AccountNumber), row.Currency, row.OpenedOn)));
+            accounts.ConvertAll(row => new AccountOfCustomer(AccountNumber.Of(row.AccountNumber), row.Product(), row.Currency, row.OpenedOn)));
     }
 }

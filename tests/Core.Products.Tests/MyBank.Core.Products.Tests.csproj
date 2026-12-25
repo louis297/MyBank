@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../Testing/MyBank.Testing.csproj" />
+    <ProjectReference Include="../../src/Core.Products/MyBank.Core.Products.csproj" />
+    <ProjectReference Include="../../src/Core.Ledger/MyBank.Core.Ledger.csproj" />
+    <ProjectReference Include="../../src/Primitives/MyBank.Primitives.csproj" />
+    <ProjectReference Include="../../src/Platform/MyBank.Platform.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="NUnit3TestAdapter" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="NUnit.Framework" />
+  </ItemGroup>
+
+  <!-- The one logger of the tests that keeps what was logged. -->
+  <ItemGroup>
+    <Compile Include="../Channels.Tests/Support/ListLogger.cs" Link="Support/Channels/ListLogger.cs" />
+  </ItemGroup>
+
+  <!-- Statements that a test sends itself, the clock of two use cases that are begun at once, and a table that is held for one run, as in the tests of the ledger and of the accounts. -->
+  <ItemGroup>
+    <Compile Include="../Core.Ledger.Tests/Support/Statements.cs" Link="Support/Core.Ledger/Statements.cs" />
+    <Compile Include="../Core.Ledger.Tests/Support/MeetingClock.cs" Link="Support/Core.Ledger/MeetingClock.cs" />
+    <Compile Include="../Core.Accounts.Tests/Support/HeldForOneRun.cs" Link="Support/Core.Accounts/HeldForOneRun.cs" />
+  </ItemGroup>
+
+</Project>

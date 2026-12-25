@@ -21,6 +21,7 @@ related:
   - docs/features/cl7-postings-to-an-account.md
   - docs/features/cl5-holds-account-freezes-and-account-states.md
   - docs/features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md
+  - docs/features/pe1-products.md
 ---
 
 # Database and schema management
@@ -234,3 +235,7 @@ What is left open or is weaker than it looks:
 - **2026-12-25, point 40, as first used by the bank itself** ([CL6](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R4 and R7). The trial balance and the comparison of the subledger with the GL each run in a picture, a `SNAPSHOT` transaction that is rolled back. A read that is given the transaction of a picture is part of that picture.
 - **2026-12-25, point 38** ([CL6](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R10). A proof run is two transactions: a picture that reads the books, and then the write of its row. The second takes the business date lock, and the first takes no lock.
 - **2026-12-25, point 38, corrected** ([CL6](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R10). A proof run is three transactions, and not two as the amendment before this one says: the look for the request id is a picture of its own, before the picture that reads the books and the write of the row. Neither picture takes a lock, and the write alone takes the business date lock.
+- **2026-12-25, points 16 and 17** ([PE1](../features/pe1-products.md) R2). `Core.Products` is one more owner that a script may name. A script of it touches objects of the module schema `core` only, and grants and denies only to `core_module`. Inside `core`, a foreign key points to a table of its own project or of a project that its own may reference (ADR 0001 points 5 and 17): from `Core.Products` to `Core.Ledger`, and from `Core.Accounts` to `Core.Products` and to `Core.Ledger`. Every other direction is refused.
+- **2026-12-25, point 13** ([PE1](../features/pe1-products.md) R3). Three more tables of `core` are written once: `core.Product`, `core.RateSet` and `core.RateTier`. A change of the rates of a product is a new rate set beside those that are there, also when it replaces one.
+- **2026-12-25, point 17** ([PE1](../features/pe1-products.md) R4). The first foreign key from a table of `Core.Products` to a table of `Core.Ledger` keeps a product to its GL account, in the product's currency and with a subledger. It points to the key that CL2 added for an account.
+- **2026-12-25, point 17** ([PE1](../features/pe1-products.md) R4). The first foreign key from a table of `Core.Accounts` to a table of `Core.Products` keeps an account that has a product in the product's currency and under its GL account. The column that names the product may be empty, for the accounts that were opened before there were products, and SQL Server holds no such row to the foreign key.

@@ -28,6 +28,7 @@ related:
   - docs/features/cl4-back-dated-postings-and-the-balance-on-any-date.md
   - docs/features/cl5-holds-account-freezes-and-account-states.md
   - docs/features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md
+  - docs/features/pe1-products.md
 ---
 
 # Postings, value dates and balances
@@ -247,3 +248,4 @@ What is left open or is weaker than it looks:
 - **2026-12-25, point 40, as built** ([CL6](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R7 and R8). For each GL account that has a subledger the comparison gives the two figures, their difference and whether it agrees, which is that the difference is zero. Beside them it gives the accounts that differ, 100 at most, with the number of all. An account differs by one or more of eight things: `noAccount`, `noBalanceRow`, `glAccount`, `lineNumbers`, `keptBalance`, `amountOnHold`, `accountState` and `accountFreeze`. Whenever a GL account does not agree, an account that differs says where.
 - **2026-12-25, point 40, what is reported** ([CL6](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R9, R13 to R15). An operator has both proofs made together and recorded, as a proof run: whether the books agree, and three counts. One that finds a difference logs one entry of level `Error`, and the health check `core:books` is `degraded` for as long as the last proof run says that the books differ. Nothing proves the books by itself, and no posting and no close is held up. PE3 decides whether EOD proves them as a step.
 - **2026-12-25, point 50** ([CL6](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R18). The check of the ledger also fails for a GL account that was opened before its currency was kept, and for a posting line whose posting has a booking date before the date on which its GL account was opened.
+- **2026-12-25, point 3 and "What is left open"** ([PE1](../features/pe1-products.md) R6 and R16). An account runs under one product for its whole life, so it never moves from one GL account to another, and point 3 stands. A product names the GL account that its accounts stand under, for good, and several products may name one.

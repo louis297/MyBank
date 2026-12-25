@@ -6,7 +6,7 @@ A demo core banking system, built in the open to practise three things:
 2. **Integration**: a long-lived channel layer that serves corporate customers a statement feed and accepts payment instructions, contract-first.
 3. **Data migration**: moving from a legacy core that someone else designed ([Apache Fineract](https://fineract.apache.org/)) to a new core, and cutting over while a connected consumer keeps working.
 
-> **Status:** the legacy bank (LG) and the channel layer (CH) on top of it are done. The new core is being built, beginning with its ledger (CL). The open work is under "Current work" in [`docs/README.md`](docs/README.md).
+> **Status:** the legacy bank (LG), the channel layer (CH) on top of it, and the books of the new core (CL) are done. The new core is being given its products and its end-of-day work (PE). The open work is under "Current work" in [`docs/README.md`](docs/README.md).
 
 ## How it fits together
 

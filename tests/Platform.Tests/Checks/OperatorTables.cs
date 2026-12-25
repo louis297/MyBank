@@ -19,7 +19,7 @@ public static partial class OperatorTables
 {
     public static IReadOnlyList<string> AboveTheHosts { get; } =
     [
-        "Primitives", "Platform", "Core.Ledger", "Core.Accounts", "Backends.Port",
+        "Primitives", "Platform", "Core.Ledger", "Core.Products", "Core.Accounts", "Backends.Port",
         "Backends.Fineract", "Backends.NewCore", "Payments", "Channels",
     ];
 
@@ -29,6 +29,7 @@ public static partial class OperatorTables
         ["Channels"] = "channels",
         ["Payments"] = "payments",
         ["Core.Ledger"] = "core",
+        ["Core.Products"] = "core",
         ["Core.Accounts"] = "core",
     };
 

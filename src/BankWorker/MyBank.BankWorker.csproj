@@ -4,6 +4,7 @@
     <ProjectReference Include="../ServiceDefaults/MyBank.ServiceDefaults.csproj" />
     <ProjectReference Include="../SchemaApplicator/MyBank.SchemaApplicator.csproj" />
     <ProjectReference Include="../Core.Ledger/MyBank.Core.Ledger.csproj" />
+    <ProjectReference Include="../Core.Products/MyBank.Core.Products.csproj" />
     <ProjectReference Include="../Core.Accounts/MyBank.Core.Accounts.csproj" />
     <ProjectReference Include="../Channels/MyBank.Channels.csproj" />
     <ProjectReference Include="../Payments/MyBank.Payments.csproj" />

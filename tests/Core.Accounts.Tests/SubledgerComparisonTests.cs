@@ -278,10 +278,10 @@ public sealed class SubledgerComparisonTests : ProofFixture
     public async Task No_more_than_100_accounts_are_given_with_the_number_of_all()
     {
         await ACore();
-        var customer = await Customer();
+        var content = new AccountContent(await Customer(), await Product(under: Deposits1));
         for (var n = 0; n < 101; n++)
         {
-            await Account(new AccountContent(customer, Nzd, Deposits1));
+            await Account(content);
         }
 
         await Write("UPDATE core.AccountBalance SET KeptBalance = KeptBalance + 0.01");

@@ -86,10 +86,10 @@ public sealed class BooksProvingTests : ProofFixture
     public async Task Every_account_that_differs_is_counted()
     {
         await ACore();
-        var customer = await Customer();
+        var content = new AccountContent(await Customer(), await Product(under: Deposits1));
         for (var n = 0; n < 101; n++)
         {
-            await Account(new AccountContent(customer, Nzd, Deposits1));
+            await Account(content);
         }
 
         await Write("UPDATE core.AccountBalance SET KeptBalance = 0.01");

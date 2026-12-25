@@ -2,15 +2,19 @@ using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Store;
 using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Products.Domain;
 using MyBank.Platform;
 using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Reads;
 
-/// <summary>An account as it is now, with its balance (CL2 R11 and R13, CL7 R18, CL5 R18). The request id of its opening is told to nobody.</summary>
+/// <summary>An account as it is now, with its balance (CL2 R11 and R13, CL7 R18, CL5 R18, PE1 R18). The request id of its opening is told to nobody.</summary>
 /// <param name="Id">The id by which the ledger knows it.</param>
 /// <param name="Number">Its account number.</param>
-/// <param name="Content">Its customer, its currency and the GL account that it stands under.</param>
+/// <param name="Customer">Its customer.</param>
+/// <param name="Product">The product that it runs under, or null for one that was opened before there were products.</param>
+/// <param name="Currency">Its currency.</param>
+/// <param name="GlAccount">The GL account that it stands under.</param>
 /// <param name="OpenedOn">The business date on which it was opened.</param>
 /// <param name="OpenedBy">The name of who opened it.</param>
 /// <param name="OpenedAt">The system time at which it was opened.</param>
@@ -19,7 +23,10 @@ namespace MyBank.Core.Accounts.Reads;
 public sealed record Account(
     AccountId Id,
     AccountNumber Number,
-    AccountContent Content,
+    CustomerNumber Customer,
+    ProductCode? Product,
+    Currency Currency,
+    GlAccountNumber GlAccount,
     BusinessDate OpenedOn,
     string OpenedBy,
     DateTimeOffset OpenedAt,
@@ -51,7 +58,10 @@ public sealed class AccountReading(ModuleContexts<AccountsDbContext> contexts)
             : new Account(
                 AccountId.Of(row.Account.AccountId),
                 number,
-                row.Account.Content(),
+                CustomerNumber.Of(row.Account.CustomerNumber),
+                row.Account.Product(),
+                row.Account.Currency,
+                GlAccountNumber.Of(row.Account.GlAccountNumber),
                 row.Account.OpenedOn,
                 row.Account.OpenedBy,
                 row.Account.OpenedAt,

@@ -15,6 +15,7 @@ related:
   - docs/features/cl5-holds-account-freezes-and-account-states.md
   - docs/features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md
   - docs/features/cl7-postings-to-an-account.md
+  - docs/features/pe1-products.md
 ---
 
 # Using the bank
@@ -250,16 +251,64 @@ A posting is answered `posted`, with its `postingId`, its booking date and its v
 
 A posting is never changed. A reversal is booked on the business date, with the value date of the posting that it reverses, so the balance at the close of an earlier date stays as it was. While the business date is closing, a new posting is answered `503`, and the repeat of an earlier one is answered as before.
 
+## The products of the new core, and their rates
+
+An account of the new core runs under a product, which says its currency, the GL account that it stands under, and whether it pays interest, by which day count and at which rates. A new core has no product. The local bank has five:
+
+| Product code | Name | GL account | Pays interest |
+|---|---|---|---|
+| `SNZD` | `Savings account (NZD)` | `2010-NZD` | 3.65% a year |
+| `SUSD` | `Savings account (USD)` | `2010-USD` | 1.825% a year |
+| `CNZD` | `Corporate account (NZD)` | `2010-NZD` | none |
+| `CUSD` | `Corporate account (USD)` | `2010-USD` | none |
+| `TNZD` | `Tiered savings account (NZD)` | `2010-NZD` | 1.825% a year on the part up to 10,000.00, 3.65% on the part from there to 50,000.00, and 5.475% on what is above |
+
+The first four have the codes, the names and the rates of the legacy bank's. With `core` and `books` as above, and the chart made, this makes the five:
+
+```sh
+core $books/products -d '{"productCode": "SNZD", "name": "Savings account (NZD)", "currency": "NZD", "glAccountNumber": "2010-NZD", "paysInterest": true, "dayCount": "actual365",
+  "tiers": [{"fromAmount": {"amount": "0.00", "currency": "NZD"}, "annualRate": "3.65"}]}'
+core $books/products -d '{"productCode": "SUSD", "name": "Savings account (USD)", "currency": "USD", "glAccountNumber": "2010-USD", "paysInterest": true, "dayCount": "actual365",
+  "tiers": [{"fromAmount": {"amount": "0.00", "currency": "USD"}, "annualRate": "1.825"}]}'
+core $books/products -d '{"productCode": "CNZD", "name": "Corporate account (NZD)", "currency": "NZD", "glAccountNumber": "2010-NZD", "paysInterest": false}'
+core $books/products -d '{"productCode": "CUSD", "name": "Corporate account (USD)", "currency": "USD", "glAccountNumber": "2010-USD", "paysInterest": false}'
+core $books/products -d '{"productCode": "TNZD", "name": "Tiered savings account (NZD)", "currency": "NZD", "glAccountNumber": "2010-NZD", "paysInterest": true, "dayCount": "actual365",
+  "tiers": [{"fromAmount": {"amount": "0.00", "currency": "NZD"}, "annualRate": "1.825"},
+            {"fromAmount": {"amount": "10000.00", "currency": "NZD"}, "annualRate": "3.65"},
+            {"fromAmount": {"amount": "50000.00", "currency": "NZD"}, "annualRate": "5.475"}]}'
+
+core $books/products        # read every product
+core $books/products/TNZD   # read one, with its rate sets
+```
+
+Each is answered `opened`, and `alreadyOpen` when it is sent again. Nothing of a product changes but its rates, and no product is ever removed: one that was opened wrongly stays, and the right one gets another code. A code that another product has is answered `openOtherwise`, with what that one was opened with. A product that cannot be is `refused`, and the answer says why: `unknownDayCount`, `unknownGlAccount`, `noSubledger` or `wrongCurrency`.
+
+Rates are changed from a business date that has not come. With the business date at `2026-11-01`:
+
+```sh
+# 1. Change the rates of a product. The request id is the operator's own, new for each change.
+core $books/products/SNZD/rate-sets -d '{"requestId": "rates-1", "holdsFromDate": "2026-11-03",
+  "tiers": [{"fromAmount": {"amount": "0.00", "currency": "NZD"}, "annualRate": "4.38"}]}'
+
+# 2. Read the rates on a date, also on one that has not come.
+core $books/products/SNZD/rates/2026-11-02
+core $books/products/SNZD/rates/2026-11-03
+```
+
+A change is answered `changed`, with the `rateSetNumber`, and `alreadyChanged` with the same number when it is sent again. It is `refused` when there is no such product (`unknownProduct`), when the product pays none (`paysNoInterest`), when its tiers are in another currency (`wrongCurrency`), and when its date is the business date or before it (`notAfterBusinessDate`). The rates of a date that has come never change. A change that was wrong is put right before its date by another from the same date, which replaces it: the read of the product then shows the wrong one with `replacedBy`. To take a change back, send one from its date with the rates from before it.
+
+No interest is computed yet, whatever the rates.
+
 ## The customers and accounts of the new core
 
-The new core has customers and accounts of its own, which an operator opens. It issues the customer number and the account number itself. An account belongs to one customer and stands under one GL account that has a subledger, in the currency of that GL account: in the chart above, `2010-NZD` or `2010-USD`. With `core` and `books` as above:
+The new core has customers and accounts of its own, which an operator opens. It issues the customer number and the account number itself. An account belongs to one customer and runs under one product for good, in the currency of the product and under its GL account. With `core` and `books` as above, and the products made:
 
 ```sh
 # 1. Open a customer. The request id is the operator's own, new for each. The kind is person or organisation.
 core $books/customers -d '{"requestId": "customer-1", "customerKind": "person", "name": "Aroha Ngata"}'
 
-# 2. Open an account for it, by the customerNumber in the answer.
-core $books/accounts -d '{"requestId": "account-1", "customerNumber": "C100001", "currency": "NZD", "glAccountNumber": "2010-NZD"}'
+# 2. Open an account for it under a product, by the customerNumber in the answer.
+core $books/accounts -d '{"requestId": "account-1", "customerNumber": "C100001", "productCode": "SNZD"}'
 
 # 3. Read the customer, with its accounts.
 core $books/customers/C100001
@@ -268,7 +317,7 @@ core $books/customers/C100001
 core $books/accounts/99-0001-0500007-000
 ```
 
-Each opening is answered `opened`, with the number. The same request again is answered `alreadyOpened` with the same number, on any later day, and opens nothing: so a request whose answer was lost is sent again as it was. The same request id with anything else in the request is answered `409`, `requestIdReused`. An account that cannot be opened is `refused`, and the answer says why: `unknownCustomer`, `unknownGlAccount`, `noSubledger` or `wrongCurrency`. A core that has issued every number that it has answers `noCustomerNumberLeft` or `noAccountNumberLeft`. A refusal uses up neither the request id nor a number.
+Each opening is answered `opened`, with the number. The same request again is answered `alreadyOpened` with the same number, on any later day, and opens nothing: so a request whose answer was lost is sent again as it was. The same request id with anything else in the request is answered `409`, `requestIdReused`. An account that cannot be opened is `refused`, and the answer says why: `unknownCustomer` or `unknownProduct`. A core that has issued every number that it has answers `noCustomerNumberLeft` or `noAccountNumberLeft`. A refusal uses up neither the request id nor a number.
 
 Nothing of a customer changes, and of an account only what an operator restrains it by, below. Neither is ever removed: a customer that was opened wrongly goes with a reset, and an account can be closed. The numbers of two accounts that were opened one after the other may leave a gap, since not every serial gives an account number. While the business date is closing, a new opening is answered `503`, and the repeat of an earlier one is answered as before.
 

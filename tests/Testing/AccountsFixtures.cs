@@ -4,16 +4,19 @@ using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Openings;
 using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Ledger.BusinessDates;
-using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Postings;
 using MyBank.Core.Ledger.Store;
+using MyBank.Core.Products.Reads;
+using MyBank.Core.Products.Store;
 using MyBank.Primitives;
+using ProductCode = MyBank.Core.Products.Domain.ProductCode;
+using RequestId = MyBank.Core.Accounts.Domain.RequestId;
 
 namespace MyBank.Testing;
 
 /// <summary>
-/// What Testing gives a test of customers and accounts (CL2 R18, CL7 R23): request ids that no other test has, and customers and accounts
+/// What Testing gives a test of customers and accounts (CL2 R18, CL7 R23, PE1 R23): request ids that no other test has, and customers and accounts
 /// of the test's own, with money or with none. Everything is done by the use cases of Core.Accounts, as the module login: no fixture writes a row itself. On the shared
 /// test database the numbers depend on what other tests opened, so a test there asserts none.
 /// </summary>
@@ -39,25 +42,32 @@ public static class AccountsFixtures
         return outcome is OpenCustomerOutcome.Opened opened ? opened.Number : throw new InvalidOperationException($"The customer was not opened: {outcome}.");
     }
 
-    /// <summary>Opens an account of the test's own, with the account number rule as the hosts compose it, and gives its number.</summary>
+    /// <summary>
+    /// Opens an account of the test's own under a product that the fixture opens for it, which pays no interest (PE1 R23), and gives its number.
+    /// </summary>
     /// <param name="database">The test database, which takes business.</param>
     /// <param name="currency">Its currency, a ledger currency of the test database.</param>
     /// <param name="customer">Its customer. None is a customer that the fixture opens.</param>
     /// <param name="under">The GL account that it stands under. None is a liability with a subledger that the fixture opens in the currency.</param>
     /// <param name="clock">The system time. None is the real one.</param>
     public static async Task<AccountNumber> OpenAccount(
-        this TestDatabase database, Currency currency, CustomerNumber? customer = null, GlAccountNumber? under = null, TimeProvider? clock = null)
+        this TestDatabase database, Currency currency, CustomerNumber? customer = null, GlAccountNumber? under = null, TimeProvider? clock = null) =>
+        await database.OpenAccount(await database.OpenProduct(currency, under, clock: clock), customer, clock);
+
+    /// <summary>Opens an account of the test's own under a product, with the account number rule as the hosts compose it, and gives its number.</summary>
+    /// <param name="database">The test database, which takes business.</param>
+    /// <param name="product">The product that it runs under, which gives it its currency and its GL account.</param>
+    /// <param name="customer">Its customer. None is a customer that the fixture opens.</param>
+    /// <param name="clock">The system time. None is the real one.</param>
+    public static async Task<AccountNumber> OpenAccount(this TestDatabase database, ProductCode product, CustomerNumber? customer = null, TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         var time = clock ?? TimeProvider.System;
-        var content = new AccountContent(
-            customer ?? await database.OpenCustomer(clock: clock),
-            currency,
-            under ?? await database.OpenGlAccount(GlAccountType.Liability, currency, hasSubledger: true, clock));
+        var content = new AccountContent(customer ?? await database.OpenCustomer(clock: clock), product);
         var opening = new AccountOpening(
             LedgerStore.Transactions(database.Core),
             new BusinessDateTaking(Calendar, time),
-            new ChartReading(LedgerStore.Contexts(database.Core)),
+            new ProductReading(ProductsStore.Contexts(database.Core)),
             NewZealandAccountNumberRule.OfTheNewCore,
             time,
             NullLogger<AccountOpening>.Instance);
@@ -72,7 +82,7 @@ public static class AccountsFixtures
     /// <param name="database">The test database, which takes business.</param>
     /// <param name="money">What it holds, above zero, in a ledger currency of the test database. The account is in that currency.</param>
     /// <param name="customer">Its customer. None is a customer that the fixture opens.</param>
-    /// <param name="under">The GL account that it stands under. None is a liability with a subledger that the fixture opens in the currency.</param>
+    /// <param name="under">The GL account that it stands under, by a product that the fixture opens. None is a liability with a subledger that the fixture opens in the currency.</param>
     /// <param name="from">The other side of the credit, a GL account with no subledger. None is an asset that the fixture opens in the currency.</param>
     /// <param name="clock">The system time. None is the real one.</param>
     public static async Task<AccountNumber> OpenAccountWith(

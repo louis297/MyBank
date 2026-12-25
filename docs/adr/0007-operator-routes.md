@@ -26,6 +26,7 @@ related:
   - docs/features/cl4-back-dated-postings-and-the-balance-on-any-date.md
   - docs/features/cl5-holds-account-freezes-and-account-states.md
   - docs/features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md
+  - docs/features/pe1-products.md
 ---
 
 # Operator routes
@@ -212,3 +213,4 @@ What is left open or is weaker than it looks:
 - **2026-12-25, point 38** ([CL5](../features/cl5-holds-account-freezes-and-account-states.md) R22). Each of the five leaves the operator's name and the system time on the row that it writes.
 - **2026-12-25, point 31** ([CL6](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R16). A proof run is harmless to repeat by a request id, which is a column of its row. Its request has no other content, so it never gets `requestIdReused`.
 - **2026-12-25, point 30** ([CL6](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R9 and R14). The trial balance and the comparison are read by `GET`, and change nothing. What a health check reports of them is recorded by a `POST`, the proof run: a health check does not add up every posting line each time it is asked.
+- **2026-12-25, point 31** ([PE1](../features/pe1-products.md) R7 and R12). Opening a product is harmless to repeat by what it asks for: it names a state, "the bank has this product". A change of its rates has a request id, which is a column of the row that the request wrote. A later change for the same date replaces an earlier one, so without a request id a late repeat of the change that was wrong would replace the one that put it right.

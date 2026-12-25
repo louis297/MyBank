@@ -8,12 +8,12 @@ using MyBank.Core.Accounts.Restraints;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Platform;
 using MyBank.Platform.Operator;
-using MyBank.Primitives;
+using ProductCode = MyBank.Core.Products.Domain.ProductCode;
 
 namespace MyBank.Core.Accounts;
 
 /// <summary>
-/// The operator routes of customers and accounts (CL2 R16, CL7 R21, CL4 R14, CL5 R22, CL6 R16, ADR 0007 point 43): one public table, which bank-api hands to the operator frame
+/// The operator routes of customers and accounts (CL2 R16, CL7 R21, CL4 R14, CL5 R22, CL6 R16, PE1 R21, ADR 0007 point 43): one public table, which bank-api hands to the operator frame
 /// beside that of the ledger. Core.Accounts maps none of them itself. A POST that opens something has a request id, and is harmless to
 /// repeat by it. One that posts is harmless to repeat by its posting reference.
 /// </summary>
@@ -33,15 +33,14 @@ public static class OperatorRoutes
             OpenCustomer),
         new("GET", "/operator/core/customers/{customerNumber}", [], ReadCustomer),
 
-        // R12 and R13: opens an account of a customer, and reads one.
+        // R12 and R13: opens an account of a customer under a product, and reads one.
         new(
             "POST",
             "/operator/core/accounts",
             [
                 new(RouteValues.RequestIdField, required: true, OperatorFieldType.String),
                 new(RouteValues.CustomerNumberField, required: true, OperatorFieldType.String),
-                new(RouteValues.CurrencyField, required: true, OperatorFieldType.String),
-                new(RouteValues.GlAccountNumberField, required: true, OperatorFieldType.String),
+                new(RouteValues.ProductCodeField, required: true, OperatorFieldType.String),
             ],
             OpenAccount),
         new("GET", "/operator/core/accounts/{accountNumber}", [], ReadAccount),
@@ -96,12 +95,7 @@ public static class OperatorRoutes
                 openedDate = customer.OpenedOn.ToString(),
                 openedBy = customer.OpenedBy,
                 openedDateTime = InstantText.Of(customer.OpenedAt),
-                accounts = customer.Accounts.Select(account => new
-                {
-                    accountNumber = account.Number.Value,
-                    currency = account.Currency.Code,
-                    openedDate = account.OpenedOn.ToString(),
-                }),
+                accounts = customer.Accounts.Select(AccountOfCustomerBody.Of),
             })
             : new OperatorAnswer.Result(new { outcome = "unknownCustomer" });
     }
@@ -118,18 +112,13 @@ public static class OperatorRoutes
             return RouteValues.NoCustomerNumber(RouteValues.Field(RouteValues.CustomerNumberField));
         }
 
-        if (!Currency.TryFromCode(RouteValues.TextOf(request, RouteValues.CurrencyField), out var currency))
+        if (!ProductCode.TryOf(RouteValues.TextOf(request, RouteValues.ProductCodeField), out var product))
         {
-            return RouteValues.NoCurrency();
-        }
-
-        if (!GlAccountNumber.TryOf(RouteValues.TextOf(request, RouteValues.GlAccountNumberField), out var glAccount))
-        {
-            return RouteValues.NoGlAccountNumber();
+            return RouteValues.NoProductCode();
         }
 
         var opening = request.Services.GetRequiredService<AccountOpening>();
-        return await opening.Open(id, new AccountContent(customer, currency, glAccount), AskedBy.Of(request.OperatorName), cancellationToken) switch
+        return await opening.Open(id, new AccountContent(customer, product), AskedBy.Of(request.OperatorName), cancellationToken) switch
         {
             OpenAccountOutcome.Opened opened => new OperatorAnswer.Result(new { outcome = "opened", accountNumber = opened.Number.Value }),
             OpenAccountOutcome.AlreadyOpened opened => new OperatorAnswer.Result(new { outcome = "alreadyOpened", accountNumber = opened.Number.Value }),
@@ -151,8 +140,6 @@ public static class OperatorRoutes
             : new OperatorAnswer.Result(new { outcome = "unknownAccount" });
     }
 
-    /// <summary>A refusal on the wire. Only a wrong currency has a field beside the reason: the currency of the GL account.</summary>
-    private static OperatorAnswer.Result Refused(OpeningRefusal reason) => new(reason is OpeningRefusal.WrongCurrency wrong
-        ? new { outcome = "refused", reason = reason.Word, currency = wrong.Currency.Code }
-        : new { outcome = "refused", reason = reason.Word });
+    /// <summary>A refusal on the wire. None has a field beside the reason.</summary>
+    private static OperatorAnswer.Result Refused(OpeningRefusal reason) => new(new { outcome = "refused", reason = reason.Word });
 }

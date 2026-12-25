@@ -229,6 +229,64 @@ public sealed class ScriptNameAndOwnershipTests
         Assert.That(scripts.Failures(), Is.Empty);
     }
 
+    /// <summary>PE1 R2: Core.Products is an owner, with tables in core and the role of core.</summary>
+    [Test]
+    public void A_script_of_Core_Products_that_creates_a_table_in_core_is_not_a_failure()
+    {
+        using var scripts = Full().Add(Products, ProductTable + "DENY UPDATE, DELETE ON core.ProductEntry TO core_module;\n");
+
+        Assert.That(scripts.Failures(), Is.Empty);
+    }
+
+    [Test]
+    public void A_script_of_Core_Products_that_creates_a_table_in_channels_is_a_failure()
+    {
+        using var scripts = Full().Add(
+            Products, "-- owner: Core.Products\nCREATE TABLE channels.ProductEntry (Id bigint NOT NULL, CONSTRAINT PK_ProductEntry PRIMARY KEY (Id));\n");
+
+        AssertOne(scripts, Products, "CREATE TABLE channels.ProductEntry",
+            "the name channels.ProductEntry; a script of Core.Products names objects in core only", Point16);
+    }
+
+    [Test]
+    public void A_script_of_Core_Products_that_denies_a_right_to_channels_module_is_a_failure()
+    {
+        using var scripts = Full().Add(Products, ProductTable + "DENY DELETE ON core.ProductEntry TO channels_module;\n");
+
+        AssertOne(scripts, Products, "TO channels_module",
+            "a grant or deny to channels_module; a script of Core.Products grants and denies only to core_module", Point11);
+    }
+
+    /// <summary>PE1 R2: inside core a foreign key points to the same project, or to one that the project may reference.</summary>
+    [Test]
+    public void A_foreign_key_from_Core_Products_to_Core_Ledger_and_one_from_Core_Accounts_to_Core_Products_are_not_failures()
+    {
+        using var scripts = Full()
+            .Add(Products, ProductTable + ForeignKey("ProductEntry", "LedgerEntry"))
+            .Add("0007_account_product.sql", "-- owner: Core.Accounts\n" + ForeignKey("AccountEntry", "ProductEntry"));
+
+        Assert.That(scripts.Failures(), Is.Empty);
+    }
+
+    [TestCase("Core.Products", "ProductEntry", "Core.Accounts", "AccountEntry")]
+    [TestCase("Core.Ledger", "LedgerEntry", "Core.Products", "ProductEntry")]
+    public void A_foreign_key_to_a_project_that_is_built_on_its_own_is_a_failure(string from, string table, string to, string target)
+    {
+        const string file = "0007_the_wrong_way.sql";
+        using var scripts = Full().Add(Products, ProductTable).Add(file, $"-- owner: {from}\n{ForeignKey(table, target)}");
+
+        AssertOne(scripts, file, $"CONSTRAINT FK_{table}_{target}",
+            $"a foreign key from core.{table}, of {from}, to core.{target}, of {to}", Point17);
+    }
+
+    private const string Products = "0006_product_entries.sql";
+
+    private const string ProductTable =
+        "-- owner: Core.Products\nCREATE TABLE core.ProductEntry (Id bigint NOT NULL, CONSTRAINT PK_ProductEntry PRIMARY KEY (Id));\n";
+
+    private static string ForeignKey(string table, string target) =>
+        $"ALTER TABLE core.{table} ADD CONSTRAINT FK_{table}_{target} FOREIGN KEY (Id) REFERENCES core.{target} (Id);\n";
+
     private const string BelongsToTheLedger = "the table core.LedgerEntry, which belongs to Core.Ledger and not to Core.Accounts";
 
     private static void AssertOne(Support.ScriptCase scripts, string file, string lineHolds, string found, string point)

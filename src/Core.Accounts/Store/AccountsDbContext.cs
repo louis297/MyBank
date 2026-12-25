@@ -8,7 +8,7 @@ namespace MyBank.Core.Accounts.Store;
 /// <summary>
 /// The context of the store of Core.Accounts (CL2 R4, CL7 R4, CL5 R4, CL6 R3): the three tables of <c>0016_customers_and_accounts.sql</c>, the one
 /// of <c>0017_kept_balances.sql</c>, the five of <c>0018_holds_freezes_and_states.sql</c> and the one of <c>0019_proof_runs.sql</c> in the
-/// module schema <c>core</c>, and no other: none of the ledger. It is made through Platform, from <c>ConnectionStrings:Core</c>.
+/// module schema <c>core</c>, and no other: none of the ledger, and none of the products. It is made through Platform, from <c>ConnectionStrings:Core</c>.
 /// </summary>
 public sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> options) : DbContext(options)
 {
@@ -80,6 +80,7 @@ public sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> option
         Text(account.Property(row => row.CustomerNumber), 7);
         account.Property(row => row.Currency).AsCurrency();
         Text(account.Property(row => row.GlAccountNumber), 20);
+        Text(account.Property(row => row.ProductCode), 20);
         account.Property(row => row.OpenedOn).AsBusinessDate();
         Text(account.Property(row => row.OpenedBy), 35);
         account.Property(row => row.OpenedAt).AsInstant();

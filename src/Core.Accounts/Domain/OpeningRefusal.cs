@@ -1,5 +1,3 @@
-using MyBank.Primitives;
-
 namespace MyBank.Core.Accounts.Domain;
 
 /// <summary>
@@ -19,14 +17,8 @@ public abstract record OpeningRefusal
     /// <summary>No customer has the customer number.</summary>
     public sealed record UnknownCustomer() : OpeningRefusal("unknownCustomer");
 
-    /// <summary>The chart has no GL account with the number.</summary>
-    public sealed record UnknownGlAccount() : OpeningRefusal("unknownGlAccount");
-
-    /// <summary>The GL account has no subledger, so no account stands under it.</summary>
-    public sealed record NoSubledger() : OpeningRefusal("noSubledger");
-
-    /// <summary>The GL account is in another currency, which is given.</summary>
-    public sealed record WrongCurrency(Currency Currency) : OpeningRefusal("wrongCurrency");
+    /// <summary>No product has the product code (PE1 R17).</summary>
+    public sealed record UnknownProduct() : OpeningRefusal("unknownProduct");
 
     /// <summary>The account number rule has no serial left.</summary>
     public sealed record NoAccountNumberLeft() : OpeningRefusal("noAccountNumberLeft");

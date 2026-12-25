@@ -4,6 +4,7 @@
     <ProjectReference Include="../Testing/MyBank.Testing.csproj" />
     <ProjectReference Include="../../src/Core.Accounts/MyBank.Core.Accounts.csproj" />
     <ProjectReference Include="../../src/Core.Ledger/MyBank.Core.Ledger.csproj" />
+    <ProjectReference Include="../../src/Core.Products/MyBank.Core.Products.csproj" />
     <ProjectReference Include="../../src/Primitives/MyBank.Primitives.csproj" />
     <ProjectReference Include="../../src/Platform/MyBank.Platform.csproj" />
   </ItemGroup>
@@ -31,6 +32,11 @@
     <Compile Include="../Core.Ledger.Tests/Support/WrittenRows.cs" Link="Support/Core.Ledger/WrittenRows.cs" />
     <Compile Include="../Core.Ledger.Tests/Support/HeldLock.cs" Link="Support/Core.Ledger/HeldLock.cs" />
     <Compile Include="../Core.Ledger.Tests/Support/MeetingClock.cs" Link="Support/Core.Ledger/MeetingClock.cs" />
+  </ItemGroup>
+
+  <!-- The row of a product that a test holds, as in the tests of the products. -->
+  <ItemGroup>
+    <Compile Include="../Core.Products.Tests/Support/HeldProduct.cs" Link="Support/Core.Products/HeldProduct.cs" />
   </ItemGroup>
 
   <!-- What SQL Server says of an application lock. -->

@@ -1,4 +1,5 @@
 using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Products.Domain;
 using MyBank.Platform;
 using MyBank.Primitives;
 
@@ -56,6 +57,12 @@ public sealed class AccountRecord
     /// <summary>Always true. It is there for the foreign key: accounts stand only under a GL account that has a subledger.</summary>
     public bool HasSubledger { get; set; } = true;
 
+    /// <summary>
+    /// The product that the account runs under, whose currency and GL account a foreign key keeps the account's, or null for one that was opened
+    /// before there were products (PE1 R4).
+    /// </summary>
+    public string? ProductCode { get; set; }
+
     /// <summary>The business date on which it was opened.</summary>
     public required BusinessDate OpenedOn { get; set; }
 
@@ -70,8 +77,14 @@ public sealed class AccountRecord
     public PostingAccount ToAPosting() =>
         new(Ledger.Domain.AccountId.Of(AccountId), Domain.AccountNumber.Of(AccountNumber), Currency, Ledger.Domain.GlAccountNumber.Of(GlAccountNumber), OpenedOn);
 
-    /// <summary>What was said of it when it was opened.</summary>
-    public AccountContent Content() => new(Domain.CustomerNumber.Of(CustomerNumber), Currency, Ledger.Domain.GlAccountNumber.Of(GlAccountNumber));
+    /// <summary>The product that it runs under, or null.</summary>
+    public ProductCode? Product() => ProductCode is null ? null : Products.Domain.ProductCode.Of(ProductCode);
+
+    /// <summary>
+    /// What was said of it when it was opened, or null for one that was opened before there were products: something else was said of it, which no
+    /// request says any more (PE1 R17).
+    /// </summary>
+    public AccountContent? Content() => Product() is { } product ? new(Domain.CustomerNumber.Of(CustomerNumber), product) : null;
 }
 
 /// <summary>

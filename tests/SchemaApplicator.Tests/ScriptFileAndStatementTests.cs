@@ -213,5 +213,5 @@ public sealed class ScriptFileAndStatementTests
         new(file, 1, "no owner line: the first line is not '-- owner: <owner>'", Point16);
 
     private static ScriptFailure UnknownOwner(string file, string owner) =>
-        new(file, 1, $"the owner {owner}, which is not Core.Ledger, Core.Accounts, Channels, Payments or database", Point16);
+        new(file, 1, $"the owner {owner}, which is not Core.Ledger, Core.Products, Core.Accounts, Channels, Payments or database", Point16);
 }

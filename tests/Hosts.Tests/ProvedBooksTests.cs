@@ -30,7 +30,7 @@ public sealed class ProvedBooksTests
         {
             Assert.That(await Task.WhenAll(api.WaitUntilAlive(), worker.WaitUntilAlive()), Has.All.True, api.Output + worker.Output);
             using var listener = Listener(operatorPort);
-            await PaidIn(listener);
+            await PaidIn(listener, database);
             await BothSay(api, worker, NotProved);
 
             Assert.That(Totals(await Read(listener, TrialBalance)), Is.EqualTo(("found", true, "1500.00", "1500.00")));
@@ -76,7 +76,7 @@ public sealed class ProvedBooksTests
         await using var worker = StartWorker(database);
         Assert.That(await Task.WhenAll(api.WaitUntilAlive(), worker.WaitUntilAlive()), Has.All.True, api.Output + worker.Output);
         using var listener = Listener(operatorPort);
-        await PaidIn(listener);
+        await PaidIn(listener, database);
         await Books.WriteKeptBalance(database, First, "500.01");
 
         Assert.That(
@@ -101,7 +101,7 @@ public sealed class ProvedBooksTests
     }
 
     /// <summary>Starts the new core with a settlement account and capital, pays 1,000.00 in, and credits the first account with 500.00.</summary>
-    private static async Task PaidIn(HttpClient listener)
+    private static async Task PaidIn(HttpClient listener, TestDatabase database)
     {
         await OpenTheFirst(listener);
         foreach (var (number, name, type) in new[] { ("1010-NZD", "Settlement (NZD)", "asset"), ("3010-NZD", "Capital (NZD)", "equity") })

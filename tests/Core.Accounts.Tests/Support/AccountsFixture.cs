@@ -9,11 +9,18 @@ using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Store;
+using MyBank.Core.Products.Reads;
+using MyBank.Core.Products.Store;
 using MyBank.Platform;
 using MyBank.Primitives;
 using MyBank.Testing;
 using static MyBank.Core.Ledger.Tests.Support.Statements;
+using AnnualRate = MyBank.Core.Products.Domain.AnnualRate;
+using DayCountWord = MyBank.Core.Products.Domain.DayCountWord;
+using ProductCode = MyBank.Core.Products.Domain.ProductCode;
 using StoreWords = MyBank.Core.Accounts.Store.StoreWords;
+using Tier = MyBank.Core.Products.Domain.Tier;
+using Tiers = MyBank.Core.Products.Domain.Tiers;
 
 namespace MyBank.Core.Accounts.Tests.Support;
 
@@ -60,7 +67,7 @@ public abstract class AccountsFixture
     /// <summary>Whether the test wrote rows past the code, which the checks after it would find. Only on a database of its own (CL6 R18).</summary>
     protected bool WroteWrongRows { get; set; }
 
-    /// <summary>After each test the history is whole (CL1 R31), and so are the books (CL3 R28) and the subledger (CL7 R24).</summary>
+    /// <summary>After each test the history is whole (CL1 R31), and so are the books (CL3 R28), the subledger (CL7 R24) and the products (PE1 R24).</summary>
     [TearDown]
     public async Task TheHistoryAndTheBooksAreWhole()
     {
@@ -75,6 +82,7 @@ public abstract class AccountsFixture
             Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
             Assert.That(await LedgerBooks.Problems(database), Is.Empty);
             Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
+            Assert.That(await ProductBooks.Problems(database), Is.Empty);
         }
     }
 
@@ -135,9 +143,22 @@ public abstract class AccountsFixture
     /// <summary>An asset, of the test's own. No account stands under it.</summary>
     protected Task<GlAccountNumber> Cash(Currency? currency = null) => Database.OpenGlAccount(GlAccountType.Asset, currency ?? Nzd, clock: Clock);
 
+    /// <summary>A plain product of the test's own, which pays no interest.</summary>
+    /// <param name="currency">Its currency. None is NZD.</param>
+    /// <param name="under">The liability that its accounts stand under. None is one of its own.</param>
+    protected Task<ProductCode> Product(Currency? currency = null, GlAccountNumber? under = null) => Database.OpenProduct(currency ?? Nzd, under, clock: Clock);
+
+    /// <summary>A savings product of the test's own in NZD, which pays 3.65 a year by actual/365.</summary>
+    /// <param name="under">The liability that its accounts stand under. None is one of its own.</param>
+    protected Task<ProductCode> Savings(GlAccountNumber? under = null) =>
+        Database.OpenProduct(Nzd, under, DayCountWord.Of("actual365"), Tiers.Of(Tier.Of(Money.Zero(Nzd), AnnualRate.Of(3.65m))), Clock);
+
+    /// <summary>What an opening of an account of a customer of the test's own under a plain product in NZD says.</summary>
+    protected async Task<AccountContent> Content() => new(await Customer(), await Product());
+
     protected Task<OpenAccountOutcome> OpenAccount(
         RequestId request, AccountContent content, string askedBy = "local", TimeSpan? lockTimeout = null, TimeProvider? time = null) =>
-        new AccountOpening(Transactions(lockTimeout), Taking, Chart, Rule, time ?? Clock, AccountLog).Open(request, content, AskedBy.Of(askedBy), CancellationToken.None);
+        new AccountOpening(Transactions(lockTimeout), Taking, new ProductReading(ProductsStore.Contexts(Database.Core)), Rule, time ?? Clock, AccountLog).Open(request, content, AskedBy.Of(askedBy), CancellationToken.None);
 
     /// <summary>Opens an account of the test's own, and gives its number.</summary>
     protected async Task<AccountNumber> Account(AccountContent content)
@@ -145,6 +166,27 @@ public abstract class AccountsFixture
         var outcome = await OpenAccount(NewRequest(), content);
         Assert.That(outcome, Is.InstanceOf<OpenAccountOutcome.Opened>());
         return ((OpenAccountOutcome.Opened)outcome).Number;
+    }
+
+    /// <summary>
+    /// Writes an account of CL past the use cases, one that was opened before there were products, with its balance row, and gives its number (PE1
+    /// R23). Only on a database of the test's own. The number is the last that the rule gives.
+    /// </summary>
+    protected async Task<AccountNumber> AnAccountOfCl(CustomerNumber customer, GlAccountNumber under, RequestId request)
+    {
+        var number = AccountNumber.Of("99-0001-0989981-000");
+        Assert.That(Rule.Read(number.Value), Is.EqualTo(number));
+        await using var context = Context();
+        var account = new AccountRecord
+        {
+            AccountNumber = number.Value, CustomerNumber = customer.Value, Currency = Nzd, GlAccountNumber = under.Value, OpenedOn = First, OpenedBy = "local", OpenedAt = Afternoon,
+            RequestId = request.Value,
+        };
+        context.Add(account);
+        await context.SaveChangesAsync();
+        context.Add(AccountBalanceRecord.Of(account, AccountBalance.OfANewAccount(Nzd)));
+        await context.SaveChangesAsync();
+        return number;
     }
 
     /// <summary>

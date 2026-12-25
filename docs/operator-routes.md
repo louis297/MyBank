@@ -17,6 +17,7 @@ related:
   - docs/features/cl3-the-gl-and-the-posting-engine.md
   - docs/features/cl4-back-dated-postings-and-the-balance-on-any-date.md
   - docs/features/cl5-holds-account-freezes-and-account-states.md
+  - docs/features/pe1-products.md
 ---
 
 # Operator routes
@@ -58,10 +59,15 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `POST` | `/operator/core/postings` | Makes a GL posting: lines against GL accounts that no accounts stand under, which balance for each currency. It may be given a value date, which is not after the business date and not before the first one. A posting that breaks a rule of bookkeeping is `refused`, with the reason. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R20, [CL4](features/cl4-back-dated-postings-and-the-balance-on-any-date.md) R6 |
 | `POST` | `/operator/core/reversals` | Reverses a posting, once, by a new posting with the sides exchanged, whether or not it names an account. The balance of each account that it names moves back, also below zero. Both postings stay in the books. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R16 |
 | `GET` | `/operator/core/postings/{postingId}` | Reads one posting with its lines, and the posting that reverses it when one does. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R21 |
+| `POST` | `/operator/core/products` | Opens a product of the new core, under the product code that the operator gives: its currency, the GL account that its accounts stand under, and whether it pays interest, with its day count and its first tiers. Nothing of it ever changes but its rates. A product that cannot be is `refused`, with the reason. A repeat is harmless: it answers `alreadyOpen`. | [PE1](features/pe1-products.md) R7 |
+| `GET` | `/operator/core/products` | Reads every product, with no rates. | [PE1](features/pe1-products.md) R8 |
+| `GET` | `/operator/core/products/{productCode}` | Reads one product with every rate set of it: from which date each holds and to which, or which one replaced it. | [PE1](features/pe1-products.md) R8 |
+| `POST` | `/operator/core/products/{productCode}/rate-sets` | Changes the rates of a product, from a business date that has not come. The rates of a date that has come never change. A change that cannot be is `refused`, with the reason. A repeat with the same request id is harmless: it answers `alreadyChanged`, with the same number. | [PE1](features/pe1-products.md) R12 |
+| `GET` | `/operator/core/products/{productCode}/rates/{businessDate}` | Reads what a product pays on a date: the rate set that holds, its tiers, and the part of a year that the date counts as. | [PE1](features/pe1-products.md) R13 |
 | `POST` | `/operator/core/customers` | Opens a customer of the new core, which gives it a customer number. Nothing of it ever changes. A repeat with the same request id is harmless: it answers `alreadyOpened`, with the same number. | [CL2](features/cl2-customers-and-accounts.md) R7 |
-| `GET` | `/operator/core/customers/{customerNumber}` | Reads one customer, with its accounts in the order in which they were opened. | [CL2](features/cl2-customers-and-accounts.md) R8 |
-| `POST` | `/operator/core/accounts` | Opens an account for a customer of the new core, in the currency of a GL account that has a subledger, under which it stands. The core gives it an account number. An account that cannot be is `refused`, with the reason. A repeat with the same request id is harmless: it answers `alreadyOpened`, with the same number. | [CL2](features/cl2-customers-and-accounts.md) R12 |
-| `GET` | `/operator/core/accounts/{accountNumber}` | Reads one account of the new core, with its state, its balance, its amount on hold, its available balance, the line number of its last line, and its account freeze when it has one. | [CL2](features/cl2-customers-and-accounts.md) R13, [CL7](features/cl7-postings-to-an-account.md) R18, [CL5](features/cl5-holds-account-freezes-and-account-states.md) R18 |
+| `GET` | `/operator/core/customers/{customerNumber}` | Reads one customer, with its accounts and the product of each, in the order in which they were opened. | [CL2](features/cl2-customers-and-accounts.md) R8 |
+| `POST` | `/operator/core/accounts` | Opens an account for a customer of the new core under a product, which gives it its currency and the GL account that it stands under. The core gives it an account number. An account that cannot be is `refused`, with the reason. A repeat with the same request id is harmless: it answers `alreadyOpened`, with the same number. | [CL2](features/cl2-customers-and-accounts.md) R12, [PE1](features/pe1-products.md) R17 |
+| `GET` | `/operator/core/accounts/{accountNumber}` | Reads one account of the new core, with its product, its state, its balance, its amount on hold, its available balance, the line number of its last line, and its account freeze when it has one. | [CL2](features/cl2-customers-and-accounts.md) R13, [CL7](features/cl7-postings-to-an-account.md) R18, [CL5](features/cl5-holds-account-freezes-and-account-states.md) R18 |
 | `POST` | `/operator/core/credits` | Credits an account from a GL account that the operator names. It may be given a value date, which is not after the business date and not before the account was opened. A credit that cannot be is `refused`, with the reason and which kind it is of. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R13 |
 | `POST` | `/operator/core/debits` | Debits an account, to a GL account that the operator names. It may be given a value date, as a credit may. A debit of more than the available balance is `refused`. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R13 |
 | `POST` | `/operator/core/transfers` | Moves money from one account to another in the same currency, by one posting. It may be given a value date, one for both accounts. A transfer of more than the available balance is `refused`. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R13 |
@@ -424,6 +430,61 @@ curl -sS http://127.0.0.1:14412/operator/core/trial-balance/closed-business-date
 
 It is answered with the same, as the books stood when that date closed, with `businessDate`. A posting that was booked later is not in it, also when its value date is earlier. A date that is still open is answered `notClosed`.
 
+### The new core's products and their rates
+
+An account of the new core runs under a product. The operator gives each product its product code, of 1 to 20 capital letters, digits and hyphens. The core reads nothing from a code: that `SNZD` is a savings product in NZD is only how the operator names it. The new core has no products until they are opened. Each of the two requests that change something needs a business date, and is answered `503`, `unavailable`, while the core has none or is closing it.
+
+#### Open a product
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/core/products \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"productCode": "SNZD", "name": "Savings account (NZD)", "currency": "NZD", "glAccountNumber": "2010-NZD", "paysInterest": true, "dayCount": "actual365", "tiers": [{"fromAmount": {"amount": "0.00", "currency": "NZD"}, "annualRate": "3.65"}]}'
+```
+
+It is answered `opened`. The tiers are the rates of the first rate set, which holds from the business date. A tier begins from its amount, the first one from zero, and its annual rate is a percentage a year, from `0` to `100`, with at most four decimal places. The only day count that the core knows is `actual365`. A product that pays no interest is opened with `"paysInterest": false`, and with neither `dayCount` nor `tiers`.
+
+It is answered `refused` when the core does not know the day count (`unknownDayCount`), when there is no such GL account (`unknownGlAccount`), when no accounts stand under it (`noSubledger`), and when it is in another currency, which is given (`wrongCurrency`). A product never changes but for its rates, and is never removed: one that was opened wrongly stays, and the right one is opened under another code. A code that another product has is answered `openOtherwise`, with what that one was opened with.
+
+#### Read every product
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/products \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+#### Read a product
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/products/SNZD \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+It is answered with the product and its `rateSets`, in the order in which they were written. Each has the date from which it holds, and `holdsToDate` when another follows it. One that has `replacedBy` holds on no date: the rate set of that number was written later, from the same date.
+
+#### Change the rates of a product
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/core/products/SNZD/rate-sets \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"requestId": "2026-12-25-rates-1", "holdsFromDate": "2026-11-20", "tiers": [{"fromAmount": {"amount": "0.00", "currency": "NZD"}, "annualRate": "4.38"}]}'
+```
+
+It is answered `changed`, with the `rateSetNumber`. The request id is made up by the operator, new for each change. Sent again, the same request is answered `alreadyChanged`, with the same number, and the same request id with anything else in the request is answered `409`, `requestIdReused`. The new rates hold from `holdsFromDate`, which is after the business date, until the next date from which others hold. A change that was wrong is put right before its date by another one from the same date, which replaces it.
+
+It is answered `refused` when there is no such product (`unknownProduct`), when the product pays no interest (`paysNoInterest`), when the tiers are in another currency than the product, which is given (`wrongCurrency`), and when the date is not after the business date, which is given (`notAfterBusinessDate`).
+
+#### Read the rates on a business date
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/products/SNZD/rates/2026-11-20 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+The date may be one that has not come. For one that has, the answer never changes. A date before the product was opened is answered `notOpenOnDate`, with the date on which it was.
+
 ### The new core's customers and accounts
 
 The new core issues the customer number and the account number itself. Each of the two requests that open something has a request id, which the operator makes up, new for each. Sent again, the same request is answered `alreadyOpened`, with the number that the first was given, on any later day. The same request id with anything else in the request is answered `409`, `requestIdReused`. A new request needs a business date, and is answered `503`, `unavailable`, while the core has none or is closing it.
@@ -452,10 +513,10 @@ curl -sS http://127.0.0.1:14412/operator/core/customers/C100001 \
 curl -sS -X POST http://127.0.0.1:14412/operator/core/accounts \
   -H "Authorization: Bearer $OPERATOR_SECRET" \
   -H "Content-Type: application/json" \
-  -d '{"requestId": "2026-12-24-account-1", "customerNumber": "C100001", "currency": "NZD", "glAccountNumber": "2010-NZD"}'
+  -d '{"requestId": "2026-12-24-account-1", "customerNumber": "C100001", "productCode": "SNZD"}'
 ```
 
-It is answered `opened`, with the `accountNumber`. The first account of a new core is `99-0001-0500007-000`. The account stands under the GL account for good, and is in its currency. It is answered `refused` when there is no such customer (`unknownCustomer`) or no such GL account (`unknownGlAccount`), when no accounts stand under the GL account (`noSubledger`), when that is in another currency, which is given (`wrongCurrency`), and when the core has issued every account number that it has (`noAccountNumberLeft`).
+It is answered `opened`, with the `accountNumber`. The first account of a new core is `99-0001-0500007-000`. The account runs under the product for good, in the currency of the product and under its GL account. It is answered `refused` when there is no such customer (`unknownCustomer`) or no such product (`unknownProduct`), and when the core has issued every account number that it has (`noAccountNumberLeft`).
 
 #### Read an account
 
@@ -464,7 +525,7 @@ curl -sS http://127.0.0.1:14412/operator/core/accounts/99-0001-0500007-000 \
   -H "Authorization: Bearer $OPERATOR_SECRET"
 ```
 
-It is answered with the `accountState`, which is `open`, `dormant` or `closed`; the `balance`; the `amountOnHold`; the `availableBalance`, which is the balance less the amount on hold and is what a debit is checked against; and the `lastLineNumber`, which is `0` until a posting names the account. An account that is frozen has an `accountFreeze` too. An account number whose digits do not pass the check is answered `400`, and not `unknownAccount`.
+It is answered with the `productCode`, which an account that was opened before there were products does not have; the `accountState`, which is `open`, `dormant` or `closed`; the `balance`; the `amountOnHold`; the `availableBalance`, which is the balance less the amount on hold and is what a debit is checked against; and the `lastLineNumber`, which is `0` until a posting names the account. An account that is frozen has an `accountFreeze` too. An account number whose digits do not pass the check is answered `400`, and not `unknownAccount`.
 
 ### The new core's account postings
 

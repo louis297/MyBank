@@ -14,14 +14,14 @@ using MyBank.Core.Ledger.Store;
 namespace MyBank.Core.Accounts;
 
 /// <summary>
-/// What a host adds of customers and accounts (CL2 R17), after the ledger: the runner of module transactions, the taking of the business
-/// date and the read of the chart are the ledger's. The host registers the clock.
+/// What a host adds of customers and accounts (CL2 R17, PE1 R22), after the ledger and the products: the runner of module transactions and the
+/// taking of the business date are the ledger's, and the read of a product is that of Core.Products. The host registers the clock.
 /// </summary>
 public static class AccountsComposition
 {
     /// <summary>
     /// Adds the store of Core.Accounts, over the module connection string of the new core; the account number rule of the new core; and
-    /// the reads of a customer, of an account, of the lines of an account, of its balance on a value date, and of its holds, the comparison of the
+    /// the reads of a customer, of an account, of the accounts with their products, of the lines of an account, of its balance on a value date, and of its holds, the comparison of the
     /// subledger with the GL, and the read of the last proof run. The host has checked its settings.
     /// </summary>
     public static IServiceCollection AddAccounts(this IServiceCollection services, IConfiguration configuration) => services
@@ -29,6 +29,7 @@ public static class AccountsComposition
         .AddSingleton<IAccountNumberRule>(NewZealandAccountNumberRule.OfTheNewCore)
         .AddSingleton<CustomerReading>()
         .AddSingleton<AccountReading>()
+        .AddSingleton<AccountsWithProductsReading>()
         .AddSingleton<AccountLinesReading>()
         .AddSingleton<ValueDateBalanceReading>()
         .AddSingleton<AccountHoldsReading>()
