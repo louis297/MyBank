@@ -3,7 +3,7 @@ title: "CH2: The channel store, the backend port and intake"
 status: accepted
 language: en
 created: 2026-12-21
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - docs/README.md
   - docs/glossary.md
