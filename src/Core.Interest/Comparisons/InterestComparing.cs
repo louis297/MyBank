@@ -1,9 +1,14 @@
+using System.Runtime.CompilerServices;
+using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Interest.Domain;
+using MyBank.Core.Interest.Store;
 using MyBank.Core.Ledger.Chart;
+using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Products.Reads;
 using MyBank.Platform;
+using MyBank.Primitives;
 
 namespace MyBank.Core.Interest.Comparisons;
 
@@ -27,5 +32,72 @@ public sealed record InterestComparison(IReadOnlyList<GlAccountInterest> GlAccou
 public sealed class InterestComparing(ModuleTransactions transactions, ProductReading products, AccountsWithProductsReading accounts, GlAccountBalances balances)
 {
     /// <summary>The comparison, in one picture.</summary>
-    public Task<InterestComparison> Compare(CancellationToken cancellationToken) => throw new NotImplementedException($"{transactions} {products} {accounts} {balances}");
+    public Task<InterestComparison> Compare(CancellationToken cancellationToken) => transactions.Picture(Compare, cancellationToken);
+
+    private async Task<InterestComparison> Compare(ModuleTransaction picture, CancellationToken cancellationToken)
+    {
+        var payableOf = (await products.Read(picture, cancellationToken))
+            .Where(product => product.InterestGlAccounts is not null)
+            .ToDictionary(product => product.Code, product => product.InterestGlAccounts!.Payable);
+        var (kept, sums) = await Accrued(picture, cancellationToken);
+        var accruedOf = payableOf.Values.Distinct().ToDictionary(payable => payable, _ => new List<UnroundedAmount>());
+        var differing = new List<AccountNumber>();
+        await foreach (var account in EveryAccount(picture, cancellationToken))
+        {
+            var accrued = kept.TryGetValue(account.Id.Value, out var its) ? its : UnroundedAmount.Zero(account.Currency);
+            if (account.Product is { } product && payableOf.TryGetValue(product, out var payable))
+            {
+                accruedOf[payable].Add(accrued);
+            }
+
+            if (account.State != AccountState.Closed && accrued.Amount != sums.GetValueOrDefault(account.Id.Value))
+            {
+                differing.Add(account.Number);
+            }
+        }
+
+        var compared = new List<GlAccountInterest>();
+        foreach (var (payable, accrued) in accruedOf.OrderBy(its => its.Key.Value, StringComparer.Ordinal))
+        {
+            compared.Add(GlAccountInterest.Of(payable, await BalanceOf(picture, payable, cancellationToken), accrued));
+        }
+
+        return new InterestComparison(compared, differing.Count, [.. differing.Take(InterestComparison.AtMost)]);
+    }
+
+    /// <summary>The accrued interest that is kept for each account that has an interest row, and the sum of the accruals of each since its last interest payment.</summary>
+    /// <remarks>An interest payment of a date is of the accruals before that date. That of the date itself is made after it.</remarks>
+    private static async Task<(Dictionary<long, UnroundedAmount> Kept, Dictionary<long, decimal> Sums)> Accrued(ModuleTransaction picture, CancellationToken cancellationToken)
+    {
+        await using var context = picture.InterestContext();
+        var kept = await context.AccruedInterest.AsNoTracking().ToDictionaryAsync(row => row.AccountId, row => row.Amount, cancellationToken);
+        var sums = await context.Accruals
+            .Where(row => !context.InterestPayments.Any(payment => payment.AccountId == row.AccountId && payment.BusinessDate > row.BusinessDate))
+            .GroupBy(row => row.AccountId)
+            .Select(its => new { its.Key, Sum = its.Sum(row => EF.Property<decimal>(row, "_amount")) })
+            .ToDictionaryAsync(its => its.Key, its => its.Sum, cancellationToken);
+        return (kept, sums);
+    }
+
+    /// <summary>Every account, in the order of the account ids.</summary>
+    private async IAsyncEnumerable<AccountWithProduct> EveryAccount(ModuleTransaction picture, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        IReadOnlyList<AccountWithProduct> page;
+        AccountId? after = null;
+        do
+        {
+            page = await accounts.Read(picture, after, AccountsWithProductsReading.LargestPage, cancellationToken);
+            foreach (var account in page)
+            {
+                yield return account;
+                after = account.Id;
+            }
+        }
+        while (page.Count == AccountsWithProductsReading.LargestPage);
+    }
+
+    private async Task<Money> BalanceOf(ModuleTransaction picture, GlAccountNumber payable, CancellationToken cancellationToken) =>
+        await balances.AsTheBooksStand(picture, payable, cancellationToken) is GlAccountBalanceAnswer.Found found
+            ? found.Balance
+            : throw new InvalidOperationException($"A product names the interest payable {payable}, and the chart does not have it.");
 }

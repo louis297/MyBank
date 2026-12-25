@@ -50,12 +50,16 @@ public sealed class ProductReading(ModuleContexts<ProductsDbContext> contexts)
     public async Task<IReadOnlyList<Product>> Read(CancellationToken cancellationToken)
     {
         await using var context = contexts.Create();
-        var rows = await context.Products.AsNoTracking().OrderBy(row => row.ProductCode).ToListAsync(cancellationToken);
-        return rows.ConvertAll(Of);
+        return await Read(context, cancellationToken);
     }
 
     /// <summary>The same in a picture of the caller, as part of it (PE2 R30).</summary>
-    public Task<IReadOnlyList<Product>> Read(ModuleTransaction picture, CancellationToken cancellationToken) => Read(cancellationToken);
+    public async Task<IReadOnlyList<Product>> Read(ModuleTransaction picture, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(picture);
+        await using var context = picture.ProductsContext();
+        return await Read(context, cancellationToken);
+    }
 
     /// <summary>One product with its rate sets, or null when no product has the code.</summary>
     public async Task<ProductWithRates?> Read(ProductCode code, CancellationToken cancellationToken)
@@ -77,6 +81,9 @@ public sealed class ProductReading(ModuleContexts<ProductsDbContext> contexts)
             rateSets.ConvertAll(row => new RateSet(
                 RateSetNumber.Of(row.RateSetNumber), row.HoldsFrom, spans[RateSetNumber.Of(row.RateSetNumber)], tiers[row.RateSetNumber].Tiers(), row.SetOn, row.SetBy, row.SetAt)));
     }
+
+    private static async Task<IReadOnlyList<Product>> Read(ProductsDbContext context, CancellationToken cancellationToken) =>
+        (await context.Products.AsNoTracking().OrderBy(row => row.ProductCode).ToListAsync(cancellationToken)).ConvertAll(Of);
 
     private static Product Of(ProductRecord row) => new(
         ProductCode.Of(row.ProductCode),

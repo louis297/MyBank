@@ -19,5 +19,6 @@ public sealed record GlAccountInterest(GlAccountNumber GlAccount, Money GlBalanc
     /// <param name="glAccount">The GL account number.</param>
     /// <param name="glBalance">Its balance.</param>
     /// <param name="accrued">The accrued interest of each of its accounts, not rounded.</param>
-    public static GlAccountInterest Of(GlAccountNumber glAccount, Money glBalance, IEnumerable<UnroundedAmount> accrued) => throw new NotImplementedException();
+    public static GlAccountInterest Of(GlAccountNumber glAccount, Money glBalance, IEnumerable<UnroundedAmount> accrued) =>
+        new(glAccount, glBalance, accrued.Aggregate(Money.Zero(glBalance.Currency), (sum, its) => sum + AccruedMoney.Rounded(its)));
 }

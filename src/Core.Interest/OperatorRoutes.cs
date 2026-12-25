@@ -1,3 +1,4 @@
+using MyBank.Core.Interest.Comparisons;
 using MyBank.Core.Interest.Payments;
 using MyBank.Core.Interest.Reads;
 using MyBank.Core.Interest.States;
@@ -11,5 +12,5 @@ namespace MyBank.Core.Interest;
 /// </summary>
 public static class OperatorRoutes
 {
-    public static IReadOnlyList<OperatorRoute> Table { get; } = [.. ReadRoutes.Table, .. PaymentRoutes.Table, .. StateRoutes.Table];
+    public static IReadOnlyList<OperatorRoute> Table { get; } = [.. ReadRoutes.Table, .. PaymentRoutes.Table, .. ComparisonRoutes.Table, .. StateRoutes.Table];
 }
