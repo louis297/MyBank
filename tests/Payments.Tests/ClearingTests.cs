@@ -3,6 +3,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MyBank.Backends.Port.Domain;
+using MyBank.Core.Accounts.Tests.Support;
 using MyBank.Payments.Clearing;
 using MyBank.Payments.Domain;
 using MyBank.Payments.Tests.Support;
@@ -471,6 +472,53 @@ public sealed class ClearingTests : ClearingFixture
         await end.WaitAsync(TimeSpan.FromSeconds(20));
 
         Assert.That((await ClearingOf(payment)).State, Is.EqualTo("settling"));
+    }
+
+    [Test]
+    public async Task A_backend_that_fails_as_it_is_cut_off_is_logged_and_clearing_ends_as_a_stop_ends_it()
+    {
+        var payment = Inward();
+        await Inject(NewRequest(), payment);
+        await AskForWindow();
+        var inside = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Backend.Before = CannedBookingBackend.FailsWhenCutOff(inside);
+        await using var host = await PaymentsHost.StartClearing(Store, Backend, Time);
+        await PaymentsHost.Until(() => inside.Task.IsCompleted);
+        var work = host.WorkOf<ClearingWorker>();
+
+        var end = await host.AskToStop();
+        Time.Advance(TimeSpan.FromSeconds(20));
+        Assert.That(async () => await end.WaitAsync(TimeSpan.FromSeconds(20)), Throws.Nothing);
+
+        Assert.That(work.Status, Is.EqualTo(TaskStatus.RanToCompletion), work.Exception?.ToString());
+        Assert.That(
+            host.Logs.Entries.Where(entry => entry.Level >= LogLevel.Error).Select(entry => entry.Message),
+            Is.EqualTo(new[] { "A tick of clearing failed. The next tick goes on from what the store holds." }));
+        Assert.That((await ClearingOf(payment)).State, Is.EqualTo("settling"));
+    }
+
+    [Test]
+    public async Task A_read_of_the_store_that_the_stop_cuts_off_is_logged_and_clearing_ends_as_a_stop_ends_it()
+    {
+        PaymentsHost host;
+        Task work;
+        Task end;
+
+        // The tick waits where it reads the windows that were asked for, and the stop cuts that read off.
+        await using (var held = await HeldTable.Take(Database, "payments.SettlementWindow"))
+        {
+            host = await PaymentsHost.StartClearing(Store, Backend, Time);
+            work = host.WorkOf<ClearingWorker>();
+            await held.UntilOneWaits(work);
+            end = await host.AskToStop();
+            Assert.That(async () => await end.WaitAsync(TimeSpan.FromSeconds(20)), Throws.Nothing);
+        }
+
+        await using var stopped = host;
+        Assert.That(work.Status, Is.EqualTo(TaskStatus.RanToCompletion), work.Exception?.ToString());
+        Assert.That(
+            host.Logs.Entries.Where(entry => entry.Level >= LogLevel.Error).Select(entry => entry.Message),
+            Is.EqualTo(new[] { "A tick of clearing failed. The next tick goes on from what the store holds." }));
     }
 
     // ---- R23: what is logged and counted ----
