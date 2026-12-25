@@ -49,9 +49,30 @@ public sealed record BankPosting
     /// way, and a debit is not checked against what the account has available: the bank books what it owes, and what it withholds from that.
     /// </summary>
     /// <param name="found">The account, or null when none has the id.</param>
-    public BankPostingRefusal? ReasonToRefuse(FoundAccount? found) => throw new NotImplementedException();
+    public BankPostingRefusal? ReasonToRefuse(FoundAccount? found)
+    {
+        if (found is null)
+        {
+            return new BankPostingRefusal.UnknownAccount();
+        }
+
+        if (found.Account.Currency != Amount.Currency)
+        {
+            return new BankPostingRefusal.WrongCurrency(found.Account.Currency);
+        }
+
+        return found.Balance.State == AccountState.Closed ? new BankPostingRefusal.AccountClosed() : null;
+    }
 
     /// <summary>Its two lines, as those of a credit and of a debit are (CL7 R12): a debit, and then a credit.</summary>
     /// <param name="found">The account that it names, with the balance that its line follows.</param>
-    public IReadOnlyList<PostingLine> Lines(FoundAccount found) => throw new NotImplementedException();
+    public IReadOnlyList<PostingLine> Lines(FoundAccount found)
+    {
+        ArgumentNullException.ThrowIfNull(found);
+        var (account, balance) = found;
+        IReadOnlyList<AccountId?> named = Side == Side.Debit ? [account.Id, null] : [null, account.Id];
+        var (place, number) = balance.NextLineNumbers(account.Id, named).Single();
+        var its = PostingLine.Of(account.GlAccount, Side, Amount, account.Id, number);
+        return place == 1 ? [its, PostingLine.Of(OtherSide, Side.Credit, Amount)] : [PostingLine.Of(OtherSide, Side.Debit, Amount), its];
+    }
 }

@@ -1,4 +1,6 @@
+using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Accounts.Store;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Postings;
@@ -67,7 +69,107 @@ public sealed class BankPostings(BusinessDateTaking taking, PostingEngine engine
     /// <param name="closing">The business date that the caller's run of EOD is closing, on which they are booked; or none, and they are booked on the business date.</param>
     /// <param name="askedBy">Who asks.</param>
     /// <param name="cancellationToken">Ends the operation.</param>
-    public Task<BankPostingsOutcome> Post(
-        ModuleTransaction transaction, IReadOnlyList<BankPosting> asked, BusinessDate? closing, AskedBy askedBy, CancellationToken cancellationToken) =>
-        throw new NotImplementedException($"{taking} {engine} {postings}");
+    public async Task<BankPostingsOutcome> Post(
+        ModuleTransaction transaction, IReadOnlyList<BankPosting> asked, BusinessDate? closing, AskedBy askedBy, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        ArgumentNullException.ThrowIfNull(askedBy);
+        HoldToAList(asked);
+        if (await ReasonNotTo(transaction, closing, cancellationToken) is { } not)
+        {
+            return not;
+        }
+
+        await using var context = transaction.AccountsContext();
+        var ids = asked.Select(its => its.Account.Value).Distinct().ToList();
+        var rows = await context.Accounts.AsNoTracking().Where(row => ids.Contains(row.AccountId)).ToListAsync(cancellationToken);
+        var accounts = rows.Select(row => row.ToAPosting()).ToDictionary(account => account.Id);
+        var balances = await LockedBalances.Take(context, accounts.Keys, cancellationToken);
+        var answers = new List<BankPostingAnswer>(asked.Count);
+        foreach (var its in asked)
+        {
+            var found = accounts.TryGetValue(its.Account, out var account) ? new FoundAccount(account, balances.Of(account.Id)) : null;
+            if (await Answer(transaction, its, found, balances, closing, askedBy, cancellationToken) is not { } answer)
+            {
+                return answers.Exists(before => before is BankPostingAnswer.Posted)
+                    ? throw new InvalidOperationException("The business date came to its end while a list of bank postings was made. None of them may stay.")
+                    : new BankPostingsOutcome.NotTakingBusiness(NotTakingBusinessReason.Due);
+            }
+
+            answers.Add(answer);
+        }
+
+        return new BankPostingsOutcome.Answered(answers);
+    }
+
+    private static void HoldToAList(IReadOnlyList<BankPosting> asked)
+    {
+        ArgumentNullException.ThrowIfNull(asked);
+        if (asked.Count is 0 or > Most)
+        {
+            throw new ArgumentException($"A list of bank postings has 1 to {Most} of them, and not {asked.Count}.", nameof(asked));
+        }
+
+        if (asked.Zip(asked.Skip(1)).Any(two => two.First.Account.Value > two.Second.Account.Value))
+        {
+            throw new ArgumentException("Bank postings are given in ascending order of their account ids.", nameof(asked));
+        }
+    }
+
+    /// <summary>Takes the date that they are booked on, and gives the answer for all when there is none.</summary>
+    private async Task<BankPostingsOutcome?> ReasonNotTo(ModuleTransaction transaction, BusinessDate? closing, CancellationToken cancellationToken)
+    {
+        if (closing is { } date)
+        {
+            return await ClosingDateTaking.Take(transaction, date, cancellationToken) is TakeClosingDateOutcome.NotClosing not
+                ? new BankPostingsOutcome.NotClosing(not.Reason)
+                : null;
+        }
+
+        return await taking.Take(transaction, cancellationToken) is TakeBusinessDateOutcome.NotTakingBusiness none
+            ? new BankPostingsOutcome.NotTakingBusiness(none.Reason)
+            : null;
+    }
+
+    /// <summary>Makes one of them, or gives null when the core has stopped to take business since the date was taken: it had come to its end by the clock.</summary>
+    private async Task<BankPostingAnswer?> Answer(
+        ModuleTransaction transaction,
+        BankPosting its,
+        FoundAccount? found,
+        LockedBalances balances,
+        BusinessDate? closing,
+        AskedBy askedBy,
+        CancellationToken cancellationToken)
+    {
+        // Read after the lock, as for an account posting (CL7 R13): a request under the reference of a posting is answered from that posting.
+        var holder = await postings.Read(transaction, its.Reference, cancellationToken);
+        if (holder is null && its.ReasonToRefuse(found) is { } reason)
+        {
+            return new BankPostingAnswer.Refused(reason);
+        }
+
+        if (found is null)
+        {
+            return new BankPostingAnswer.RefusedByTheLedger(new RefusalReason.ReferenceUsed(holder!.Id));
+        }
+
+        var lines = its.Lines(found);
+        var asked = new PostingAsked(its.Reference, its.Kind, ValueDate: null, askedBy, Narrative: null, lines);
+        var answer = closing is { } date
+            ? await engine.PostForTheClose(transaction, asked, date, cancellationToken)
+            : await engine.Post(transaction, asked, cancellationToken);
+        if (answer is PostingOutcome.Posted)
+        {
+            await balances.Move(lines, cancellationToken);
+        }
+
+        return answer switch
+        {
+            PostingOutcome.Posted posted => new BankPostingAnswer.Posted(posted.PostingId, posted.BookingDate),
+            PostingOutcome.AlreadyPosted before => new BankPostingAnswer.AlreadyPosted(before.PostingId, before.BookingDate),
+            PostingOutcome.Refused refused => new BankPostingAnswer.RefusedByTheLedger(refused.Reason),
+            PostingOutcome.NotTakingBusiness => null,
+            _ => throw new InvalidOperationException($"The posting engine gave {answer}."),
+        };
+    }
 }
