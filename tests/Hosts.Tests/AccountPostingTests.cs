@@ -26,7 +26,7 @@ public sealed class AccountPostingTests
         await using var worker = StartWorker(database);
         Assert.That(await Task.WhenAll(api.WaitUntilAlive(), worker.WaitUntilAlive()), Has.All.True, api.Output + worker.Output);
         using var listener = Listener(operatorPort);
-        await OpenWithSettlement(listener);
+        await OpenWithSettlement(listener, database);
 
         var first = await Posted(listener, Credits, OfAnAccount("OP-credit-1", Aroha, "500.00"), "2027-03-01");
         await Posted(listener, Credits, OfAnAccount("OP-credit-2", ArohaInDollars, "300.00", "USD"), "2027-03-01");
@@ -80,7 +80,7 @@ public sealed class AccountPostingTests
         {
             Assert.That(await Task.WhenAll(api.WaitUntilAlive(), worker.WaitUntilAlive()), Has.All.True, api.Output + worker.Output);
             using var listener = Listener(operatorPort);
-            await OpenWithSettlement(listener);
+            await OpenWithSettlement(listener, database);
             await Posted(listener, Credits, OfAnAccount("OP-credit-1", Aroha, "500.00"), "2027-03-01");
             await Posted(listener, Transfers, Between("OP-transfer-1", Aroha, Kauri, "200.00"), "2027-03-01");
             foreach (var path in paths)
@@ -116,9 +116,9 @@ public sealed class AccountPostingTests
     }
 
     /// <summary>Opens the customers and the accounts of <see cref="NewCoreHosts.OpenTheFirst"/>, and a settlement account in each currency.</summary>
-    private static async Task OpenWithSettlement(HttpClient listener)
+    private static async Task OpenWithSettlement(HttpClient listener, TestDatabase database)
     {
-        await OpenTheFirst(listener);
+        await OpenTheFirst(listener, database);
         foreach (var currency in new[] { "NZD", "USD" })
         {
             var opened = await Ask(

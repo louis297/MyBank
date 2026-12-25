@@ -107,6 +107,20 @@ public sealed class ProductBooksTests
         Assert.That(await ProductBooks.Problems(database), Is.EqualTo(new[] { $"the product P: {expected.Replace("{deposits}", deposits, StringComparison.Ordinal)}" }));
     }
 
+    [Test]
+    public async Task The_check_names_the_account_that_was_opened_before_its_product()
+    {
+        await using var database = await TestRun.FreshDatabase(first: First, currencies: [Nzd]);
+        var deposits = await database.OpenGlAccount(GlAccountType.Liability, Nzd, hasSubledger: true);
+        var (customer, product) = (await database.OpenCustomer(), await database.OpenProduct(Nzd, deposits));
+        await Sql.Scalar(
+            database.Owner,
+            "INSERT INTO core.Account (AccountNumber, CustomerNumber, Currency, GlAccountNumber, HasSubledger, ProductCode, OpenedOn, OpenedBy, OpenedAt, RequestId) " +
+            $"VALUES (N'A-1', N'{customer}', 'NZD', N'{deposits}', 1, N'{product}', '2027-02-28', N'test', {At}, N'request-A-1')");
+
+        Assert.That(await ProductBooks.Problems(database), Is.EqualTo(new[] { $"the account A-1: it was opened on 2027-02-28, and its product {product} on 2027-03-01." }));
+    }
+
     private static string Product(string openedOn = "2027-03-01", string? dayCount = "actual365") =>
         "INSERT INTO core.Product (ProductCode, Name, Currency, GlAccountNumber, HasSubledger, PaysInterest, DayCount, OpenedOn, OpenedBy, OpenedAt) " +
         $"VALUES (N'P', N'A name', 'NZD', N'{{deposits}}', 1, {(dayCount is null ? "0, NULL" : $"1, N'{dayCount}'")}, '{openedOn}', N'test', {At})";

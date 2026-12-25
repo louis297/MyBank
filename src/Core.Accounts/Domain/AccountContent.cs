@@ -1,10 +1,8 @@
-using MyBank.Core.Ledger.Domain;
-using MyBank.Primitives;
+using MyBank.Core.Products.Domain;
 
 namespace MyBank.Core.Accounts.Domain;
 
-/// <summary>What is said of an account when it is opened (CL2 R12), and what a repeat is compared by. None of the three ever changes.</summary>
+/// <summary>What is said of an account when it is opened (CL2 R12, PE1 R17), and what a repeat is compared by. Neither ever changes.</summary>
 /// <param name="Customer">Its customer.</param>
-/// <param name="Currency">Its currency, which is that of its GL account.</param>
-/// <param name="GlAccount">The GL account that it stands under.</param>
-public sealed record AccountContent(CustomerNumber Customer, Currency Currency, GlAccountNumber GlAccount);
+/// <param name="Product">The product that it runs under, which gives it its currency and the GL account that it stands under.</param>
+public sealed record AccountContent(CustomerNumber Customer, ProductCode Product);

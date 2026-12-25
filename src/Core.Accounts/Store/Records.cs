@@ -1,4 +1,5 @@
 using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Products.Domain;
 using MyBank.Platform;
 using MyBank.Primitives;
 
@@ -76,8 +77,14 @@ public sealed class AccountRecord
     public PostingAccount ToAPosting() =>
         new(Ledger.Domain.AccountId.Of(AccountId), Domain.AccountNumber.Of(AccountNumber), Currency, Ledger.Domain.GlAccountNumber.Of(GlAccountNumber), OpenedOn);
 
-    /// <summary>What was said of it when it was opened.</summary>
-    public AccountContent Content() => new(Domain.CustomerNumber.Of(CustomerNumber), Currency, Ledger.Domain.GlAccountNumber.Of(GlAccountNumber));
+    /// <summary>The product that it runs under, or null.</summary>
+    public ProductCode? Product() => throw new NotImplementedException();
+
+    /// <summary>
+    /// What was said of it when it was opened, or null for one that was opened before there were products: something else was said of it, which no
+    /// request says any more (PE1 R17).
+    /// </summary>
+    public AccountContent? Content() => Product() is { } product ? new(Domain.CustomerNumber.Of(CustomerNumber), product) : null;
 }
 
 /// <summary>

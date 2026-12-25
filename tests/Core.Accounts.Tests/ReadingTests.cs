@@ -6,7 +6,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Tests;
 
-/// <summary>CL2 R8 and R13, and CL7 R18: reading a customer, and reading an account with its balance.</summary>
+/// <summary>CL2 R8 and R13, CL7 R18 and PE1 R18: reading a customer, and reading an account with its balance.</summary>
 public sealed class ReadingTests : AccountsFixture
 {
     [Test]
@@ -20,15 +20,15 @@ public sealed class ReadingTests : AccountsFixture
         Assert.That((before?.Number, before?.Content, before?.OpenedOn, before?.OpenedBy, before?.OpenedAt), Is.EqualTo((number, Kauri, Today, "local", Afternoon)));
         Assert.That(before?.Accounts, Is.Empty);
 
-        var (deposits, inUsd) = (await Deposits(), await Deposits(Usd));
-        var first = await Account(new AccountContent(number, Usd, inUsd));
-        await Account(new AccountContent(another, Nzd, deposits));
-        var second = await Account(new AccountContent(number, Nzd, deposits));
-        var third = await Account(new AccountContent(number, Nzd, deposits));
+        var (plain, savings, dollars) = (await Product(), await Savings(), await Product(Usd));
+        var first = await Account(new AccountContent(number, dollars));
+        await Account(new AccountContent(another, plain));
+        var second = await Account(new AccountContent(number, plain));
+        var third = await Account(new AccountContent(number, savings));
 
         Assert.That((await Read(number))?.Accounts, Is.EqualTo(new[]
         {
-            new AccountOfCustomer(first, Usd, Today), new AccountOfCustomer(second, Nzd, Today), new AccountOfCustomer(third, Nzd, Today),
+            new AccountOfCustomer(first, dollars, Usd, Today), new AccountOfCustomer(second, plain, Nzd, Today), new AccountOfCustomer(third, savings, Nzd, Today),
         }));
     }
 
@@ -36,7 +36,8 @@ public sealed class ReadingTests : AccountsFixture
     public async Task An_account_is_read_by_its_number_with_what_its_opening_wrote()
     {
         await OnTheSharedDatabase();
-        var (request, content) = (NewRequest(), new AccountContent(await Customer(), Usd, await Deposits(Usd)));
+        var inUsd = await Deposits(Usd);
+        var (request, content) = (NewRequest(), new AccountContent(await Customer(), await Product(Usd, inUsd)));
         await OpenAccount(request, content);
         var row = (await AccountRows(request)).Single();
 
@@ -44,8 +45,9 @@ public sealed class ReadingTests : AccountsFixture
 
         Assert.That(account?.Id.Value, Is.EqualTo(row.AccountId));
         Assert.That(
-            (account?.Number.Value, account?.Content, account?.OpenedOn, account?.OpenedBy, account?.OpenedAt),
-            Is.EqualTo((row.AccountNumber, content, Today, "local", Afternoon)));
+            (account?.Number.Value, account?.Customer, account?.Product, account?.Currency, account?.GlAccount),
+            Is.EqualTo((row.AccountNumber, content.Customer, content.Product, Usd, inUsd)));
+        Assert.That((account?.OpenedOn, account?.OpenedBy, account?.OpenedAt), Is.EqualTo((Today, "local", Afternoon)));
         var balance = account!.Balance;
         Assert.That((balance?.Kept, balance?.Available, balance?.LastLineNumber), Is.EqualTo((Money.Zero(Usd), Money.Zero(Usd), 0)));
         Assert.That((balance?.State, balance?.OnHold, balance?.Freeze, account.Freeze), Is.EqualTo(((AccountState?)AccountState.Open, Money.Zero(Usd), (AccountFreezeInPlace?)null, (AccountFreeze?)null)));
@@ -63,14 +65,14 @@ public sealed class ReadingTests : AccountsFixture
             Is.EquivalentTo(new[] { "Number", "Content", "OpenedOn", "OpenedBy", "OpenedAt", "Accounts" }));
         Assert.That(
             typeof(Account).GetProperties().Select(property => property.Name),
-            Is.EquivalentTo(new[] { "Id", "Number", "Content", "OpenedOn", "OpenedBy", "OpenedAt", "Balance", "Freeze" }));
+            Is.EquivalentTo(new[] { "Id", "Number", "Customer", "Product", "Currency", "GlAccount", "OpenedOn", "OpenedBy", "OpenedAt", "Balance", "Freeze" }));
     }
 
     [Test]
     public async Task A_number_that_no_customer_or_no_account_has_reads_none()
     {
         await OnTheSharedDatabase();
-        var number = await Account(new AccountContent(await Customer(), Nzd, await Deposits()));
+        var number = await Account(await Content());
         var withAnotherSuffix = Rule.Read($"{number.Value[..^3]}001");
 
         Assert.That(withAnotherSuffix, Is.Not.Null, "the rule reads it");
@@ -82,12 +84,12 @@ public sealed class ReadingTests : AccountsFixture
     public async Task Both_reads_answer_as_before_while_the_core_is_not_taking_business()
     {
         await InFastForward();
-        var customer = await Customer();
-        var account = await Account(new AccountContent(customer, Nzd, await Deposits()));
+        var (customer, product) = (await Customer(), await Product());
+        var account = await Account(new AccountContent(customer, product));
         var before = await Read(account);
         await StartAlone();
 
-        Assert.That((await Read(customer))?.Accounts, Is.EqualTo(new[] { new AccountOfCustomer(account, Nzd, First) }));
+        Assert.That((await Read(customer))?.Accounts, Is.EqualTo(new[] { new AccountOfCustomer(account, product, Nzd, First) }));
         Assert.That(await Read(account), Is.EqualTo(before));
         Assert.That(before, Is.Not.Null);
     }
@@ -97,7 +99,7 @@ public sealed class ReadingTests : AccountsFixture
     {
         await InFastForward();
         Rule = new AnotherRule();
-        var content = new AccountContent(await Customer(), Nzd, await Deposits());
+        var content = await Content();
 
         foreach (var text in new[] { "T00000001", "T00000003" })
         {

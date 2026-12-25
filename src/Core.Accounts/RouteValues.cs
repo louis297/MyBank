@@ -18,6 +18,7 @@ internal static class RouteValues
     public const string NameField = "name";
     public const string CustomerNumberField = "customerNumber";
     public const string CurrencyField = "currency";
+    public const string ProductCodeField = "productCode";
     public const string GlAccountNumberField = "glAccountNumber";
     public const string AccountNumberField = "accountNumber";
     public const string AmountField = "amount";
@@ -41,7 +42,7 @@ internal static class RouteValues
 
     public static OperatorAnswer.Invalid NoCustomerNumber(string what) => new($"{what} is no customer number: it is the letter C and six digits.");
 
-    public static OperatorAnswer.Invalid NoCurrency() => new($"{Field(CurrencyField)} is no currency that the bank has.");
+    public static OperatorAnswer.Invalid NoProductCode() => new($"{Field(ProductCodeField)} is no product code: it is 1 to 20 capital letters, digits and hyphens.");
 
     public static OperatorAnswer.Invalid NoGlAccountNumber() => new($"{Field(GlAccountNumberField)} is no GL account number: it is 1 to 20 capital letters, digits and hyphens.");
 

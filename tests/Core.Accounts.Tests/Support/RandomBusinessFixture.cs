@@ -10,6 +10,7 @@ using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Postings;
 using MyBank.Platform;
 using MyBank.Primitives;
+using ProductCode = MyBank.Core.Products.Domain.ProductCode;
 
 namespace MyBank.Core.Accounts.Tests.Support;
 
@@ -57,6 +58,9 @@ public abstract partial class RandomBusinessFixture : ProofFixture
         internal List<Request> Requests { get; } = [];
 
         internal List<CustomerNumber> Customers { get; } = [];
+
+        /// <summary>For each liability the product under it, by which accounts are opened.</summary>
+        internal Dictionary<GlAccountNumber, ProductCode> Products { get; } = [];
 
         /// <summary>The accounts, in the order in which they were opened. A draw is from this order, and so the same on every machine.</summary>
         internal List<AccountNumber> Accounts { get; } = [];
@@ -132,6 +136,11 @@ public abstract partial class RandomBusinessFixture : ProofFixture
         foreach (var number in new[] { Cash2, Deposits2, Capital2 })
         {
             its.Figures.Opened(number, Usd);
+        }
+
+        foreach (var under in Liabilities)
+        {
+            its.Products.Add(under, await Product(CurrencyOf(under), under));
         }
 
         for (var n = 1; n <= 6; n++)
@@ -430,12 +439,14 @@ public abstract partial class RandomBusinessFixture : ProofFixture
         });
     }
 
+    private static Currency CurrencyOf(GlAccountNumber liability) => liability == Deposits2 ? Usd : Nzd;
+
     private Business.Request Opening(Business its, CustomerNumber customer, GlAccountNumber under)
     {
-        var (request, currency) = (NextRequest(its), under == Deposits2 ? Usd : Nzd);
+        var (request, currency) = (NextRequest(its), CurrencyOf(under));
         return new($"{request} opens an account for {customer} under {under}", async () =>
         {
-            var outcome = await OpenAccount(request, new AccountContent(customer, currency, under));
+            var outcome = await OpenAccount(request, new AccountContent(customer, its.Products[under]));
             return outcome switch
             {
                 OpenAccountOutcome.Opened opened => Done(outcome, () =>

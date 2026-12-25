@@ -46,7 +46,7 @@ public sealed class AccountLinesReading(ModuleTransactions transactions, Account
                 var balance = await context.AccountBalances.AsNoTracking().SingleOrDefaultAsync(row => row.AccountId == account.AccountId, token)
                     ?? throw new InvalidOperationException($"The account {number} has no balance row.");
                 return new AccountWithLines(
-                    number, account.Content().Currency, balance.Balance(), await lines.Read(transaction, AccountId.Of(account.AccountId), after, AtMost, token));
+                    number, account.Currency, balance.Balance(), await lines.Read(transaction, AccountId.Of(account.AccountId), after, AtMost, token));
             },
             cancellationToken);
     }

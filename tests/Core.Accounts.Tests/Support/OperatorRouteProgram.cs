@@ -6,11 +6,12 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MyBank.Core.Ledger;
+using MyBank.Core.Products;
 using MyBank.Platform.Operator;
 
 namespace MyBank.Core.Accounts.Tests.Support;
 
-/// <summary>A small program with the operator frame, the table of Core.Accounts, and what a host composes of it after the ledger, over the store of the test.</summary>
+/// <summary>A small program with the operator frame, the table of Core.Accounts, and what a host composes of it after the ledger and the products, over the store of the test.</summary>
 public sealed class OperatorRouteProgram : IAsyncDisposable
 {
     private const string Secret = "ana0123456789abcdefghijklmnopqrstuvw";
@@ -45,6 +46,7 @@ public sealed class OperatorRouteProgram : IAsyncDisposable
             builder.Services.AddRoutingCore();
             builder.Services.AddSingleton(time);
             builder.Services.AddLedger(builder.Configuration);
+            builder.Services.AddProducts(builder.Configuration);
             builder.Services.AddAccounts(builder.Configuration);
             builder.Services.AddAccountsOperatorUseCases();
             builder.Services.AddAccountPostings();

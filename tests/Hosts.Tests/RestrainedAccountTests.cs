@@ -24,7 +24,7 @@ public sealed class RestrainedAccountTests
         {
             Assert.That(await Task.WhenAll(api.WaitUntilAlive(), worker.WaitUntilAlive()), Has.All.True, api.Output + worker.Output);
             using var listener = Listener(operatorPort);
-            await OpenTheFirst(listener);
+            await OpenTheFirst(listener, database);
             await Ask(
                 listener,
                 "/operator/core/gl-accounts",

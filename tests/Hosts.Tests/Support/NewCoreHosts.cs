@@ -1,6 +1,9 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Products.Domain;
+using MyBank.Primitives;
 using MyBank.Testing;
 
 namespace MyBank.Hosts.Tests.Support;
@@ -68,10 +71,10 @@ internal static class NewCoreHosts
     }
 
     /// <summary>
-    /// Starts the new core on 2027-03-01 in fast-forward, with NZD and USD and deposits in each, and opens two customers: the first with an
-    /// account in NZD and one in USD, the second with one in NZD.
+    /// Starts the new core on 2027-03-01 in fast-forward, with NZD and USD, and deposits and a product that pays no interest in each, and opens two
+    /// customers: the first with an account in NZD and one in USD, the second with one in NZD.
     /// </summary>
-    public static async Task OpenTheFirst(HttpClient listener)
+    public static async Task OpenTheFirst(HttpClient listener, TestDatabase database)
     {
         await Ask(listener, "/operator/core/first-business-date", """{ "firstBusinessDate": "2027-03-01", "calendarMode": "fastForward" }""");
         foreach (var currency in new[] { "NZD", "USD" })
@@ -82,6 +85,7 @@ internal static class NewCoreHosts
                 "/operator/core/gl-accounts",
                 $$"""{ "glAccountNumber": "2010-{{currency}}", "name": "Customer deposits ({{currency}})", "glAccountType": "liability", "currency": "{{currency}}", "hasSubledger": true }""");
             Assert.That(opened, Is.EqualTo("""{"outcome":"opened"}"""), currency);
+            await database.OpenProduct(Currency.FromCode(currency), GlAccountNumber.Of($"2010-{currency}"), code: ProductCode.Of($"C{currency}"));
         }
 
         foreach (var (path, body, answer) in new[]
@@ -97,9 +101,9 @@ internal static class NewCoreHosts
         }
     }
 
-    /// <summary>The request that opens an account under the customer deposits of its currency.</summary>
+    /// <summary>The request that opens an account under the product of its currency.</summary>
     public static string Account(string requestId, string customer, string currency) =>
-        $$"""{ "requestId": "{{requestId}}", "customerNumber": "{{customer}}", "currency": "{{currency}}", "glAccountNumber": "2010-{{currency}}" }""";
+        $$"""{ "requestId": "{{requestId}}", "customerNumber": "{{customer}}", "productCode": "C{{currency}}" }""";
 
     /// <summary>What an opening of an account answers.</summary>
     public static string Opened(string accountNumber) => $$"""{"outcome":"opened","accountNumber":"{{accountNumber}}"}""";

@@ -26,10 +26,10 @@ public abstract class AccountPostingFixture : AccountsFixture
     protected static PostingReference NewReference() => LedgerFixtures.PostingReference();
 
     /// <summary>Opens an account of the test's own, with no money.</summary>
-    /// <param name="under">The liability that it stands under. None is one of its own.</param>
+    /// <param name="under">The liability that it stands under, by a plain product of its own. None is one of its own.</param>
     /// <param name="currency">Its currency. None is NZD.</param>
     protected async Task<AccountNumber> NewAccount(GlAccountNumber? under = null, Currency? currency = null) =>
-        await Account(new AccountContent(await Customer(), currency ?? Nzd, under ?? await Deposits(currency)));
+        await Account(new AccountContent(await Customer(), await Product(currency, under)));
 
     /// <summary>The account id of an account.</summary>
     protected async Task<AccountId> IdOf(AccountNumber number)

@@ -19,7 +19,8 @@ public static partial class ProductBooks
     /// product was opened no earlier than its GL account and no later than the business date. One that pays interest names a word of the form
     /// as its day count, and has a first rate set, set on the date of its opening. The numbers of its rate sets run from 1 with no gap, in the
     /// order in which they were set, and none was set after the business date. A rate set has 1 to 10 tiers, at places from 1 with no gap,
-    /// each beginning above the one before it, at an amount that its currency can hold.
+    /// each beginning above the one before it, at an amount that its currency can hold. An account that has a product was opened no earlier than it,
+    /// and a line that says otherwise names the account.
     /// </summary>
     /// <remarks>It reads the tables itself, in one SNAPSHOT transaction, and not through the code that it checks.</remarks>
     public static async Task<IReadOnlyList<string>> Problems(TestDatabase database)
@@ -47,12 +48,21 @@ public static partial class ProductBooks
             connection,
             transaction)).ToLookup(tier => (tier.ProductCode, tier.RateSetNumber));
 
+        var accounts = await Rows(
+            "SELECT account.AccountNumber, account.OpenedOn, product.ProductCode, product.OpenedOn " +
+            "FROM core.Account AS account INNER JOIN core.Product AS product ON product.ProductCode = account.ProductCode " +
+            "WHERE account.OpenedOn < product.OpenedOn ORDER BY account.AccountId",
+            row => Invariant($"the account {row.GetString(0)}: it was opened on {Date(row, 1):yyyy-MM-dd}, and its product {row.GetString(2)} on {Date(row, 3):yyyy-MM-dd}."),
+            connection,
+            transaction);
+
         return
         [
             .. products.SelectMany(product => OfAProduct(product, businessDate)
                 .Concat(OfItsRateSets(product, [.. rateSets[product.Code]], businessDate))
                 .Concat(rateSets[product.Code].SelectMany(rateSet => OfItsTiers(rateSet.Number, [.. tiers[(product.Code, rateSet.Number)]])))
                 .Select(problem => $"the product {product.Code}: {problem}")),
+            .. accounts.Take(0),
         ];
     }
 
