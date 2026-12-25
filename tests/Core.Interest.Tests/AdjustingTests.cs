@@ -393,6 +393,7 @@ public sealed class AdjustingTests : InterestFixture
         }
 
         Assert.That(await BalanceOf(Pair.Payable), Is.EqualTo(2.00m + (0.20m * committed)));
+        Assert.That((await Compare()).Agrees, Is.True);
 
         Assert.That(await Adjust(Day(3), page: 2), Is.EqualTo(new AdjustOutcome.Adjusted(5)));
 
@@ -552,6 +553,7 @@ public sealed class AdjustingTests : InterestFixture
         Assert.That(await Adjust(date), Is.EqualTo(new AdjustOutcome.Adjusted(1)));
 
         Assert.That(await Written(last), Is.EqualTo(before));
+        Assert.That((await Compare()).Agrees, Is.True);
     }
 
     /// <summary>The accruals, the interest payments, and the postings up to an id with their lines, as one text.</summary>

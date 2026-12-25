@@ -2,6 +2,7 @@ using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Accounts.Store;
 using MyBank.Core.Interest.Accruals;
+using MyBank.Core.Interest.Adjustments;
 using MyBank.Core.Interest.Comparisons;
 using MyBank.Core.Interest.Domain;
 using MyBank.Core.Interest.Payments;
@@ -16,7 +17,7 @@ using MyBank.Testing;
 
 namespace MyBank.Core.Interest.Tests;
 
-/// <summary>PE2 R30: the comparison of what the GL owes as interest with what the accounts have accrued.</summary>
+/// <summary>PE2 R30 and PE6 R24: the comparison of what the GL owes as interest with what the accounts have accrued.</summary>
 public sealed class InterestComparingTests : InterestFixture
 {
     [Test]
@@ -64,6 +65,60 @@ public sealed class InterestComparingTests : InterestFixture
         await Agrees(0m);
         await Accruing(2, new AfterPages<Accruing>(1, () => Agrees(0.20m))).Accrue(Day(31), CancellationToken.None, CancellationToken.None);
         await Agrees(0.50m);
+    }
+
+    /// <summary>Two of the five accounts are adjusted, then four, and then all. Each has accrued 0.30 by then, and its interest adjustment is 0.10.</summary>
+    [Test]
+    public async Task It_agrees_at_every_moment_of_the_interest_adjustments()
+    {
+        await Start();
+        var accounts = await FiveAccounts();
+        await CloseUpTo(Day(2));
+        foreach (var account in accounts)
+        {
+            await Credit(account, 1000m, valueDate: First);
+        }
+
+        await CloseAsFarAsTheAdjustments(Day(2));
+        await Agrees(1.50m);
+
+        await Adjusting(2, new AfterPages<Adjusting>(1, () => Agrees(1.70m))).Adjust(Day(2), CancellationToken.None, CancellationToken.None);
+
+        await Agrees(2.00m);
+    }
+
+    /// <summary>The account was paid 3.00 for November, and earned none of it: its accrued interest is -2.99910000.</summary>
+    [Test]
+    public async Task It_agrees_with_an_interest_payable_below_zero()
+    {
+        await Start();
+        var credit = await Credit(await AccountThatHolds(0m), 1000m);
+        await CloseUpTo(Day(33));
+        await Reverse(credit);
+        await CloseAsFarAsTheAdjustments(Day(33));
+
+        await Adjust(Day(33));
+
+        await Agrees(-3.00m);
+    }
+
+    [Test]
+    public async Task It_finds_an_account_whose_interest_adjustment_did_not_move_its_accrued_interest()
+    {
+        await Start();
+        WroteWrongRows = true;
+        var account = await AccountThatHolds(1000m);
+        await CloseUpTo(Day(2));
+        await Credit(account, 20m, valueDate: First);
+        await CloseAsFarAsTheAdjustments(Day(2));
+        await Adjust(Day(2));
+
+        // It still rounds to what it did, so the GL account agrees.
+        await AsTheOwner("UPDATE core.AccruedInterest SET Amount = Amount - 0.002");
+
+        var comparison = await Compare();
+        Assert.That(comparison.DifferingAccountNumbers, Is.EqualTo(new[] { account }));
+        Assert.That(comparison.GlAccounts.Single().Agrees, Is.True);
     }
 
     [Test]
@@ -151,17 +206,5 @@ public sealed class InterestComparingTests : InterestFixture
 
         Assert.That(comparison.GlAccounts, Is.EqualTo(new[] { new GlAccountInterest(Pair.Payable, NzdOf(amount), NzdOf(amount)) }));
         Assert.That((comparison.DifferingAccounts, comparison.DifferingAccountNumbers.Count, comparison.Agrees), Is.EqualTo((0, 0, true)));
-    }
-
-    private Task<InterestComparison> Compare() => Comparing(Database).Compare(CancellationToken.None);
-
-    private InterestComparing Comparing(TestDatabase database)
-    {
-        var ledger = LedgerStore.Contexts(database.Core);
-        return new InterestComparing(
-            LedgerStore.Transactions(database.Core),
-            new ProductReading(ProductsStore.Contexts(database.Core)),
-            new AccountsWithProductsReading(AccountsStore.Contexts(database.Core)),
-            new GlAccountBalances(ledger, new ChartReading(ledger), new BusinessDateReading(ledger, Calendar, Clock)));
     }
 }

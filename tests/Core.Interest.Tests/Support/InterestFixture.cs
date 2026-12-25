@@ -10,6 +10,7 @@ using MyBank.Core.Accounts.Restraints;
 using MyBank.Core.Accounts.Store;
 using MyBank.Core.Interest.Accruals;
 using MyBank.Core.Interest.Adjustments;
+using MyBank.Core.Interest.Comparisons;
 using MyBank.Core.Interest.Payments;
 using MyBank.Core.Interest.States;
 using MyBank.Core.Interest.Store;
@@ -351,6 +352,20 @@ public abstract class InterestFixture
             Clock,
             Meter.Factory,
             OffCycleLog).Pay(account, AskedBy.Of("ana"), CancellationToken.None);
+
+    protected Task<InterestComparison> Compare() => Comparing(Database).Compare(CancellationToken.None);
+
+    /// <summary>What compares the interest of a database, which may be another than that of the test.</summary>
+    protected static InterestComparing Comparing(TestDatabase database)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        var ledger = LedgerStore.Contexts(database.Core);
+        return new InterestComparing(
+            LedgerStore.Transactions(database.Core),
+            new ProductReading(ProductsStore.Contexts(database.Core)),
+            new AccountsWithProductsReading(AccountsStore.Contexts(database.Core)),
+            new GlAccountBalances(ledger, new ChartReading(ledger), new BusinessDateReading(ledger, Calendar, TimeProvider.System)));
+    }
 
     /// <summary>The account id of an account.</summary>
     protected async Task<AccountId> IdOf(AccountNumber number)
