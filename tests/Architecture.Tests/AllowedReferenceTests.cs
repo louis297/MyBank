@@ -14,14 +14,14 @@ public sealed class AllowedReferenceTests
     }
 
     [Test]
-    public void The_table_has_seventeen_rows_of_which_eleven_are_above_the_hosts()
+    public void The_table_has_eighteen_rows_of_which_twelve_are_above_the_hosts()
     {
         var rows = ModuleTable.Rows.Select(row => row.ShortName).ToList();
 
         Assert.That(rows, Is.Unique);
-        Assert.That(rows, Has.Count.EqualTo(17));
+        Assert.That(rows, Has.Count.EqualTo(18));
         Assert.That(ModuleTable.AboveTheHosts, Is.Unique);
-        Assert.That(ModuleTable.AboveTheHosts, Has.Count.EqualTo(11));
+        Assert.That(ModuleTable.AboveTheHosts, Has.Count.EqualTo(12));
         Assert.That(ModuleTable.AboveTheHosts, Is.SubsetOf(rows));
     }
 
@@ -33,11 +33,21 @@ public sealed class AllowedReferenceTests
         Assert.That(ModuleTable.Find("Core.Accounts")?.MayReference, Is.EquivalentTo(new[] { "Core.Ledger", "Core.Products", "Primitives", "Platform" }));
     }
 
+    /// <summary>PE2 R1: interest stands above accounts and below EOD, which alone of the core projects may reference it.</summary>
+    [Test]
+    public void Core_Interest_may_reference_what_is_below_it_and_only_Core_Eod_the_hosts_and_Migration_may_reference_it()
+    {
+        Assert.That(ModuleTable.Find("Core.Interest")?.MayReference ?? [], Is.EquivalentTo(new[] { "Core.Accounts", "Core.Products", "Core.Ledger", "Primitives", "Platform" }));
+        Assert.That(
+            ModuleTable.Rows.Where(row => row.MayReference.Contains("Core.Interest")).Select(row => row.ShortName),
+            Is.EquivalentTo(new[] { "Core.Eod", "BankApi", "BankWorker", "Migration" }));
+    }
+
     /// <summary>PE3 R1: EOD stands at the top of the new core. It may reference every other core project, and none of them references it.</summary>
     [Test]
     public void Core_Eod_may_reference_every_other_core_project_and_only_the_hosts_and_Migration_may_reference_it()
     {
-        Assert.That(ModuleTable.Find("Core.Eod")?.MayReference ?? [], Is.EquivalentTo(new[] { "Core.Accounts", "Core.Products", "Core.Ledger", "Primitives", "Platform" }));
+        Assert.That(ModuleTable.Find("Core.Eod")?.MayReference ?? [], Is.EquivalentTo(new[] { "Core.Interest", "Core.Accounts", "Core.Products", "Core.Ledger", "Primitives", "Platform" }));
         Assert.That(
             ModuleTable.Rows.Where(row => row.MayReference.Contains("Core.Eod")).Select(row => row.ShortName),
             Is.EquivalentTo(new[] { "BankApi", "BankWorker", "Migration" }));
@@ -54,6 +64,18 @@ public sealed class AllowedReferenceTests
     [TestCase("Core.Ledger", "Core.Eod")]
     [TestCase("Core.Products", "Core.Eod")]
     [TestCase("Core.Accounts", "Core.Eod")]
+    [TestCase("Core.Ledger", "Core.Interest")]
+    [TestCase("Core.Products", "Core.Interest")]
+    [TestCase("Core.Accounts", "Core.Interest")]
+    [TestCase("Core.Interest", "Core.Eod")]
+    [TestCase("Core.Interest", "Channels")]
+    [TestCase("Core.Interest", "Payments")]
+    [TestCase("Core.Interest", "Backends.Port")]
+    [TestCase("Core.Interest", "Backends.Fineract")]
+    [TestCase("Channels", "Core.Interest")]
+    [TestCase("Payments", "Core.Interest")]
+    [TestCase("Backends.Port", "Core.Interest")]
+    [TestCase("Backends.Fineract", "Core.Interest")]
     [TestCase("Core.Eod", "Channels")]
     [TestCase("Core.Eod", "Payments")]
     [TestCase("Core.Eod", "Backends.Port")]
