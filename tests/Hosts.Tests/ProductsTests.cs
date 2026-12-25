@@ -164,12 +164,4 @@ public sealed class ProductsTests
         using var document = JsonDocument.Parse(rates);
         return document.RootElement.GetProperty("rateSetNumber").GetInt32();
     }
-
-    private static string Interest(string code, string name, string currency, params (string From, string Rate)[] tiers)
-    {
-        var written = tiers.Select(tier => $$"""{ "fromAmount": { "amount": "{{tier.From}}", "currency": "{{currency}}" }, "annualRate": "{{tier.Rate}}" }""");
-        return $$"""
-            { "productCode": "{{code}}", "name": "{{name}}", "currency": "{{currency}}", "glAccountNumber": "2010-{{currency}}", "paysInterest": true, "interestExpenseGlAccountNumber": "5010-{{currency}}", "interestPayableGlAccountNumber": "2020-{{currency}}", "dayCount": "actual365", "tiers": [{{string.Join(", ", written)}}] }
-            """;
-    }
 }
