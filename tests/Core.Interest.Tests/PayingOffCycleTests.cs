@@ -24,7 +24,7 @@ public sealed class PayingOffCycleTests : InterestFixture
         Assert.That(
             (paid.Payment.Date, paid.Payment.AccruedInterest, paid.Payment.Amount, paid.Payment.OffCycle, paid.Payment.PaidBy, paid.Payment.PaidAt),
             Is.EqualTo((Day(10), Unrounded(1.746639m), NzdOf(1.75m), true, "ana", Clock.GetUtcNow())));
-        Assert.That(paid.Payment, Is.EqualTo(InterestPaymentOf(row)));
+        Assert.That(paid.Payment, Is.EqualTo(InterestPayment.Of(row)));
         var posting = (await PostingsOf(PostingKind.Interest)).Single();
         Assert.That(
             (posting.Id, posting.Reference.Value, posting.BookingDate, posting.ValueDate, posting.AskedBy, posting.Narrative),
@@ -166,7 +166,4 @@ public sealed class PayingOffCycleTests : InterestFixture
             Is.EqualTo(new[] { (LogLevel.Information, $"Paid the interest of the account {account}, off the cycle, by the interest payment {paid.Id}, which ana asked for.") }));
         Assert.That(Meter.Of(InterestMeter.Payments), Is.EqualTo(new[] { (1L, "offCycle") }));
     }
-
-    private static InterestPayment InterestPaymentOf(Store.InterestPaymentRecord row) => new(
-        Domain.InterestPaymentId.Of(row.InterestPaymentId), row.BusinessDate, row.AccruedInterest, row.Amount, PostingId.Of(row.PostingId), row.OffCycle, row.PaidBy, row.PaidAt);
 }

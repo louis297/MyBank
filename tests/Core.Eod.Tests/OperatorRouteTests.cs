@@ -86,6 +86,8 @@ public sealed class OperatorRouteTests : EodFixture
         {
             Assert.That(all.Select(route => route.Path.Replace("-", string.Empty, StringComparison.Ordinal)), Has.None.Contains(step).IgnoreCase, step);
         }
+
+        Assert.That(all.Where(route => route.Method == "POST").Select(route => route.Path), Has.None.Contains("accrual"), "no request makes an accrual (PE2 R33)");
     }
 
     private static async Task Answers(OperatorRouteProgram program, string date, string body) => Assert.That(await program.Get($"{Runs}/{date}"), Is.EqualTo((HttpStatusCode.OK, body)));

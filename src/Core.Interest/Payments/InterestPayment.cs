@@ -24,6 +24,7 @@ public sealed record InterestPayment(
     string PaidBy,
     DateTimeOffset PaidAt)
 {
-    internal static InterestPayment Of(InterestPaymentRecord row) =>
+    /// <summary>The interest payment of a row.</summary>
+    public static InterestPayment Of(InterestPaymentRecord row) =>
         new(InterestPaymentId.Of(row.InterestPaymentId), row.BusinessDate, row.AccruedInterest, row.Amount, PostingId.Of(row.PostingId), row.OffCycle, row.PaidBy, row.PaidAt);
 }

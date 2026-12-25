@@ -11,10 +11,11 @@ namespace MyBank.Core.Interest.Tests;
 /// <summary>PE2 R33: the operator routes of interest, in the operator frame. Ana is the operator.</summary>
 public sealed class OperatorRouteTests : InterestFixture
 {
+    private const string Accounts = "/operator/core/accounts";
     private const string Payments = "/operator/core/interest-payments";
     private const string StateChanges = "/operator/core/account-state-changes";
 
-    private static readonly AccountNumber Nobodys = AccountNumber.Of("99-0001-0989981-000");
+    private static readonly AccountNumber Nobodys = AccountNumber.Of("99-0001-0989981-001");
 
     private OperatorRouteProgram? _program;
 
@@ -73,6 +74,57 @@ public sealed class OperatorRouteTests : InterestFixture
         await StartTheProgram();
 
         AnswersInvalid(await Program.Post(Payments, body), field);
+    }
+
+    [Test]
+    public async Task The_interest_of_an_account_its_accruals_and_its_interest_payments_are_read()
+    {
+        await Start();
+        var (account, ofCl) = (await AccountThatHolds(1940.71m), await AccountOfCl());
+        await CloseUpTo(Day(10));
+        await StartTheProgram();
+
+        await Reads(
+            $"{account}/interest",
+            $$$"""{"outcome":"found","accountNumber":"{{{account}}}","productCode":"{{{Snzd}}}","accruedInterest":{"amount":"1.74663900","currency":"NZD"},"roundedAccruedInterest":{"amount":"1.75","currency":"NZD"},"accruedThroughDate":"2026-11-09"}""");
+        await Reads(
+            $"{ofCl}/interest",
+            $$$"""{"outcome":"found","accountNumber":"{{{ofCl}}}","accruedInterest":{"amount":"0.00000000","currency":"NZD"},"roundedAccruedInterest":{"amount":"0.00","currency":"NZD"}}""");
+        await Reads(
+            $"{account}/accruals/2026-11-09",
+            $$$"""{"outcome":"found","accountNumber":"{{{account}}}","accruals":[{"businessDate":"2026-11-09","amount":{"amount":"0.19407100","currency":"NZD"},"balance":{"amount":"1940.71","currency":"NZD"},"rateSetNumber":1}],"more":false}""");
+        await Reads($"{account}/interest-payments/0", $$"""{"outcome":"found","accountNumber":"{{account}}","interestPayments":[],"more":false}""");
+
+        await PayOffCycle(account);
+
+        var row = (await PaymentsOf(account)).Single();
+        await Reads(
+            $"{account}/interest-payments/0",
+            $$$"""{"outcome":"found","accountNumber":"{{{account}}}","interestPayments":[{"interestPaymentId":"{{{row.InterestPaymentId}}}","businessDate":"2026-11-10","accruedInterest":{"amount":"1.74663900","currency":"NZD"},"amount":{"amount":"1.75","currency":"NZD"},"postingId":"{{{row.PostingId}}}","occasion":"offCycle","paidBy":"ana","paidDateTime":"2026-11-01T02:00:00Z"}],"more":false}""");
+        await Reads($"{account}/interest-payments/{row.InterestPaymentId}", $$"""{"outcome":"found","accountNumber":"{{account}}","interestPayments":[],"more":false}""");
+        foreach (var read in new[] { "interest", "accruals/2026-11-09", "interest-payments/0" })
+        {
+            await Reads($"{Nobodys}/{read}", """{"outcome":"unknownAccount"}""");
+        }
+
+        async Task Reads(string path, string answer) => Assert.That(await Program.Get($"{Accounts}/{path}"), Is.EqualTo((HttpStatusCode.OK, answer)), path);
+    }
+
+    [TestCase("99-0001-0500008-000/interest", "accountNumber")]
+    [TestCase("99-0001-0500008-000/accruals/2026-11-09", "accountNumber")]
+    [TestCase("99-0001-0500008-000/interest-payments/0", "accountNumber")]
+    [TestCase("99-0001-0989981-000/accruals/2026-11-9", "fromBusinessDate")]
+    [TestCase("99-0001-0989981-000/accruals/2026-11-31", "fromBusinessDate")]
+    [TestCase("99-0001-0989981-000/interest-payments/x", "afterInterestPaymentId")]
+    [TestCase("99-0001-0989981-000/interest-payments/-1", "afterInterestPaymentId")]
+    [TestCase("99-0001-0989981-000/interest-payments/01", "afterInterestPaymentId")]
+    [TestCase("99-0001-0989981-000/interest-payments/1000000000000000000", "afterInterestPaymentId")]
+    public async Task A_path_outside_its_form_answers_400(string path, string named)
+    {
+        await Start();
+        await StartTheProgram();
+
+        AnswersInvalid(await Program.Get($"{Accounts}/{path}"), named);
     }
 
     [Test]
@@ -153,7 +205,8 @@ public sealed class OperatorRouteTests : InterestFixture
 
         foreach (var route in OperatorRoutes.Table)
         {
-            var path = route.Path.Replace("{accountNumber}", Nobodys.Value, StringComparison.Ordinal);
+            var path = route.Path.Replace("{accountNumber}", Nobodys.Value, StringComparison.Ordinal)
+                .Replace("{fromBusinessDate}", "2026-11-01", StringComparison.Ordinal).Replace("{afterInterestPaymentId}", "0", StringComparison.Ordinal);
             var (status, _) = route.Method == "GET" ? await Program.Get(path) : await Program.Post(path, "{}");
             Assert.That(status, Is.EqualTo(HttpStatusCode.Unauthorized), path);
         }
@@ -161,7 +214,14 @@ public sealed class OperatorRouteTests : InterestFixture
 
     [Test]
     public void The_table_of_Core_Interest() =>
-        Assert.That(OperatorRoutes.Table.Select(route => $"{route.Method} {route.Path}"), Is.EquivalentTo(new[] { $"POST {Payments}", $"POST {StateChanges}" }));
+        Assert.That(OperatorRoutes.Table.Select(route => $"{route.Method} {route.Path}"), Is.EquivalentTo(new[]
+        {
+            $"GET {Accounts}/{{accountNumber}}/interest",
+            $"GET {Accounts}/{{accountNumber}}/accruals/{{fromBusinessDate}}",
+            $"GET {Accounts}/{{accountNumber}}/interest-payments/{{afterInterestPaymentId}}",
+            $"POST {Payments}",
+            $"POST {StateChanges}",
+        }));
 
     private async Task Answers(string path, JsonObject body, string answer) => Assert.That(await Program.Post(path, body.ToJsonString()), Is.EqualTo((HttpStatusCode.OK, answer)));
 
