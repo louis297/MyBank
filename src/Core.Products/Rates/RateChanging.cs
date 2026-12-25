@@ -38,7 +38,34 @@ public abstract record ChangeRatesOutcome
 /// </summary>
 public sealed class RateChanging(ModuleTransactions transactions, BusinessDateTaking taking, TimeProvider time, ILogger<RateChanging> logger)
 {
-    public Task<ChangeRatesOutcome> Change(RequestId request, RateChange change, AskedBy askedBy, CancellationToken cancellationToken) => throw new NotImplementedException($"{transactions}{logger}");
+    public async Task<ChangeRatesOutcome> Change(RequestId request, RateChange change, AskedBy askedBy, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(change);
+        ArgumentNullException.ThrowIfNull(askedBy);
+        var run = await transactions.RecordOnce((transaction, token) => Record(transaction, request, change, askedBy, token), cancellationToken);
+        if (run is not UseCaseOutcome<ChangeRatesOutcome>.Done { Value: var outcome })
+        {
+            return new ChangeRatesOutcome.TryAgainLater();
+        }
+
+        switch (outcome)
+        {
+            case ChangeRatesOutcome.Changed changed:
+                logger.LogInformation(
+                    "Changed the rates of the product {ProductCode}: the rate set {RateSetNumber} holds from {HoldsFrom}, for the request {RequestId}, which {AskedBy} sent.",
+                    change.Product.Value, changed.Number.Value, change.HoldsFrom.ToString(), request.Value, askedBy.Name);
+                break;
+            case ChangeRatesOutcome.Refused refused:
+                logger.LogInformation("Refused to change the rates of the product {ProductCode}: {Reason}.", change.Product.Value, refused.Reason.Word);
+                break;
+            case ChangeRatesOutcome.RequestIdReused:
+                logger.LogWarning("{AskedBy} sent the request id {RequestId} again, to change the rates of a product. It made a change with other content.", askedBy.Name, request.Value);
+                break;
+        }
+
+        return outcome;
+    }
 
     private async Task<ChangeRatesOutcome> Record(ModuleTransaction transaction, RequestId request, RateChange change, AskedBy askedBy, CancellationToken cancellationToken)
     {
