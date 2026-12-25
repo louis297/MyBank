@@ -125,6 +125,21 @@ public sealed class StoreRightsTests
         await Succeeds(Payment(date: "2026-11-02", posting: other));
     }
 
+    /// <summary>R19: a write names the figure that it changes from.</summary>
+    [Test]
+    public async Task A_write_of_an_interest_row_that_has_moved_since_it_was_read_changes_nothing_and_fails()
+    {
+        await Succeeds(Accrued());
+        await using var context = InterestStore.Contexts(Database.Core).Create();
+        var row = await context.AccruedInterest.SingleAsync();
+        await Succeeds("UPDATE core.AccruedInterest SET Amount = 0.3");
+        row.Amount = UnroundedAmount.FromCalculation(0.2m, Nzd);
+
+        Assert.That(() => context.SaveChangesAsync(), Throws.InstanceOf<DbUpdateConcurrencyException>());
+
+        Assert.That(await Scalar(Database.Core, "SELECT Amount FROM core.AccruedInterest"), Is.EqualTo(0.3m));
+    }
+
     [Test]
     public async Task What_is_written_once_is_never_changed_and_no_interest_row_is_removed()
     {
