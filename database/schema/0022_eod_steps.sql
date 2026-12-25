@@ -26,3 +26,6 @@ CREATE TABLE core.EodStepEnded
     CONSTRAINT CK_EodStepEnded_Counted CHECK (Counted >= 0),
     CONSTRAINT FK_EodStepEnded_EodStepBegun FOREIGN KEY (EodStepId) REFERENCES core.EodStepBegun (EodStepId)
 );
+
+DENY UPDATE, DELETE ON core.EodStepBegun TO core_module;
+DENY UPDATE, DELETE ON core.EodStepEnded TO core_module;
