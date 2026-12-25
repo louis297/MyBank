@@ -15,8 +15,8 @@ namespace MyBank.Core.Ledger.Postings;
 /// one posting reference the second is run again, and finds the posting of the first (R16).
 /// </summary>
 /// <remarks>
-/// Both operations take the business date themselves, whatever their caller took before, and book on no other date: a caller gives
-/// no booking date. A repeat is answered from the posting that exists, also when the core is not taking business (R15).
+/// The operations take the date themselves, whatever their caller took before, and book on no other date: a caller gives no booking
+/// date. The one that posts for a close is given the date that the run is closing, and holds it against the business date. A repeat is answered from the posting that exists, also when the core is not taking business (R15).
 /// </remarks>
 public sealed class PostingEngine(BusinessDateTaking taking, TimeProvider time)
 {
@@ -25,7 +25,26 @@ public sealed class PostingEngine(BusinessDateTaking taking, TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(transaction);
         ArgumentNullException.ThrowIfNull(asked);
-        var taken = await taking.Take(transaction, cancellationToken);
+        return await Post(transaction, asked, DatesOf(await taking.Take(transaction, cancellationToken)), cancellationToken);
+    }
+
+    /// <summary>
+    /// Records a posting for the close of a business date (PE3 R6): the same, with the closing date taken in place of the business date. Only
+    /// EOD posts so, and what a step calls for it.
+    /// </summary>
+    /// <param name="transaction">The module transaction of the caller.</param>
+    /// <param name="asked">The posting.</param>
+    /// <param name="closing">The business date that the caller's run is closing, on which the posting is booked.</param>
+    /// <param name="cancellationToken">Ends the operation.</param>
+    public async Task<PostingOutcome> PostForTheClose(ModuleTransaction transaction, PostingAsked asked, BusinessDate closing, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        ArgumentNullException.ThrowIfNull(asked);
+        return await Post(transaction, asked, DatesOf(await ClosingDateTaking.Take(transaction, closing, cancellationToken)), cancellationToken);
+    }
+
+    private async Task<PostingOutcome> Post(ModuleTransaction transaction, PostingAsked asked, TakenDates taken, CancellationToken cancellationToken)
+    {
         await using var context = transaction.LedgerContext();
         if (await PostingUnder(asked.Reference, context, cancellationToken) is { } holder)
         {
@@ -35,9 +54,9 @@ public sealed class PostingEngine(BusinessDateTaking taking, TimeProvider time)
             return Repeat(holder, isRepeat);
         }
 
-        if (taken is not TakeBusinessDateOutcome.Taken { Date: var businessDate, First: var first })
+        if (taken is not TakenDates.Of { Date: var businessDate, First: var first })
         {
-            return NotTakingBusiness(taken);
+            return ((TakenDates.None)taken).Answer;
         }
 
         var chart = await ChartOf(asked.Lines, context, cancellationToken);
@@ -51,17 +70,6 @@ public sealed class PostingEngine(BusinessDateTaking taking, TimeProvider time)
     }
 
     /// <summary>
-    /// Records a posting for the close of a business date (PE3 R6): the same, with the closing date taken in place of the business date. Only
-    /// EOD posts so, and what a step calls for it.
-    /// </summary>
-    /// <param name="transaction">The module transaction of the caller.</param>
-    /// <param name="asked">The posting.</param>
-    /// <param name="closing">The business date that the caller's run is closing, on which the posting is booked.</param>
-    /// <param name="cancellationToken">Ends the operation.</param>
-    public Task<PostingOutcome> PostForTheClose(ModuleTransaction transaction, PostingAsked asked, BusinessDate closing, CancellationToken cancellationToken) =>
-        throw new NotImplementedException();
-
-    /// <summary>
     /// Records the reversal of one posting: a posting of its kind and its value date, with its lines and the sides exchanged. The
     /// posting that is reversed stays as it is. The caller gives a line number for each line that names an account (CL7 R5). Numbers for
     /// other places are its mistake, and throw. The engine cannot tell whether a number is the next one of its account.
@@ -70,16 +78,16 @@ public sealed class PostingEngine(BusinessDateTaking taking, TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(transaction);
         ArgumentNullException.ThrowIfNull(asked);
-        var taken = await taking.Take(transaction, cancellationToken);
+        var taken = DatesOf(await taking.Take(transaction, cancellationToken));
         await using var context = transaction.LedgerContext();
         if (await PostingUnder(asked.Reference, context, cancellationToken) is { } holder)
         {
             return Repeat(holder, isRepeat: holder.ReversesPostingId == asked.Reverses.Value);
         }
 
-        if (taken is not TakeBusinessDateOutcome.Taken { Date: var businessDate })
+        if (taken is not TakenDates.Of { Date: var businessDate })
         {
-            return NotTakingBusiness(taken);
+            return ((TakenDates.None)taken).Answer;
         }
 
         var reversed = await context.Postings.AsNoTracking().SingleOrDefaultAsync(row => row.PostingId == asked.Reverses.Value, cancellationToken);
@@ -108,10 +116,19 @@ public sealed class PostingEngine(BusinessDateTaking taking, TimeProvider time)
             : new PostingOutcome.Refused(new RefusalReason.ReferenceUsed(id));
     }
 
-    private static PostingOutcome NotTakingBusiness(TakeBusinessDateOutcome taken) =>
-        taken is TakeBusinessDateOutcome.NotTakingBusiness { Reason: var reason }
-            ? new PostingOutcome.NotTakingBusiness(reason)
-            : throw new InvalidOperationException($"Taking the business date gave {taken}.");
+    private static TakenDates DatesOf(TakeBusinessDateOutcome outcome) => outcome switch
+    {
+        TakeBusinessDateOutcome.Taken taken => new TakenDates.Of(taken.Date, taken.First),
+        TakeBusinessDateOutcome.NotTakingBusiness not => new TakenDates.None(new PostingOutcome.NotTakingBusiness(not.Reason)),
+        _ => throw new InvalidOperationException($"Taking the business date gave {outcome}."),
+    };
+
+    private static TakenDates DatesOf(TakeClosingDateOutcome outcome) => outcome switch
+    {
+        TakeClosingDateOutcome.Taken taken => new TakenDates.Of(taken.Date, taken.First),
+        TakeClosingDateOutcome.NotClosing not => new TakenDates.None(new PostingOutcome.NotClosing(not.Reason)),
+        _ => throw new InvalidOperationException($"Taking the closing date gave {outcome}."),
+    };
 
     private static async Task<RefusalReason?> ReasonNotToReverse(PostingRecord? posting, LedgerDbContext context, CancellationToken cancellationToken)
     {
@@ -169,5 +186,13 @@ public sealed class PostingEngine(BusinessDateTaking taking, TimeProvider time)
         }));
         await context.SaveChangesAsync(cancellationToken);
         return new PostingOutcome.Posted(PostingId.Of(posting.PostingId), posting.BookingDate, posting.ValueDate, posting.PostingKind, lines.Count);
+    }
+
+    /// <summary>What taking a date gave: the date to book on and the first business date, or the answer when there is none to book on.</summary>
+    private abstract record TakenDates
+    {
+        public sealed record Of(BusinessDate Date, BusinessDate First) : TakenDates;
+
+        public sealed record None(PostingOutcome Answer) : TakenDates;
     }
 }
