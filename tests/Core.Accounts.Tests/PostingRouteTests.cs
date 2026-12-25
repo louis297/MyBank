@@ -248,6 +248,13 @@ public sealed class PostingRouteTests : OperatorRouteFixture
             await Refuses(reference, reversal.Id.ToString(), $"\"referenceUsed\",\"postingId\":\"{reversal.Id}\"");
         }
 
+        foreach (var (kind, word) in new[] { (PostingKind.Interest, "interest"), (PostingKind.Accrual, "accrual") })
+        {
+            var its = await OfTheBanksOwn(kind, account);
+            await Answers(
+                Program.Post(Reversals, Undo("OP-again", its.Id.ToString())), $$"""{"outcome":"refused","reasonKind":"business","reason":"notAMovement","postingKind":"{{word}}"}""");
+        }
+
         await Refuses("OP-again", "999999", "\"unknownPosting\"");
         Assert.That(await Postings.Read(PostingReference.Of("OP-again"), CancellationToken.None), Is.Null);
 

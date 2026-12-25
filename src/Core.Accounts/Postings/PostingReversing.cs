@@ -91,7 +91,7 @@ public sealed class PostingReversing(
                 return new Recorded(new AccountPostingOutcome.RefusedByTheLedger(new RefusalReason.UnknownPosting()), []);
             }
 
-            if (AccountPosting.ReasonToRefuseAReversal(accounts) is { } reason)
+            if (AccountPosting.ReasonToRefuseAReversal(posting.Kind, accounts) is { } reason)
             {
                 return new Recorded(new AccountPostingOutcome.Refused(reason), []);
             }

@@ -265,10 +265,22 @@ public sealed class AccountPostingRulesTests
         Assert.That(Reason(Balance(0m), closed), Is.EqualTo(new AccountPostingRefusal.AccountClosed(Second.Number)));
         Assert.That(Reason(closed, closed), Is.EqualTo(new AccountPostingRefusal.AccountClosed(First.Number)));
         Assert.That(Reason(Frozen(0m, 7, FreezeBlocks.AllActivity), Balance(0m).InState(AccountState.Dormant)), Is.Null);
-        Assert.That(AccountPosting.ReasonToRefuseAReversal([]), Is.Null, "a GL posting names no account");
+        Assert.That(AccountPosting.ReasonToRefuseAReversal(PostingKind.Movement, []), Is.Null, "a GL posting names no account");
 
         static AccountPostingRefusal? Reason(AccountBalance first, AccountBalance second) =>
-            AccountPosting.ReasonToRefuseAReversal([new FoundAccount(First, first), new FoundAccount(Second, second)]);
+            AccountPosting.ReasonToRefuseAReversal(PostingKind.Movement, [new FoundAccount(First, first), new FoundAccount(Second, second)]);
+    }
+
+    /// <summary>PE2 R12.</summary>
+    [TestCase(PostingKind.Accrual)]
+    [TestCase(PostingKind.Interest)]
+    public void A_posting_of_another_kind_than_a_movement_is_not_reversed_whatever_its_accounts_are(PostingKind kind)
+    {
+        var reason = new AccountPostingRefusal.NotAMovement(kind);
+
+        Assert.That(AccountPosting.ReasonToRefuseAReversal(kind, []), Is.EqualTo(reason));
+        Assert.That(AccountPosting.ReasonToRefuseAReversal(kind, [new FoundAccount(First, Balance(100m))]), Is.EqualTo(reason));
+        Assert.That(AccountPosting.ReasonToRefuseAReversal(kind, [new FoundAccount(First, Balance(0m).InState(AccountState.Closed))]), Is.EqualTo(reason), "before accountClosed");
     }
 
     [TestCase("70.01", false)]
@@ -317,6 +329,7 @@ public sealed class AccountPostingRulesTests
         yield return new TestCaseData(new AccountPostingRefusal.WrongCurrency(First.Number, Nzd), "wrongCurrency");
         yield return new TestCaseData(new AccountPostingRefusal.ValueDateBeforeOpening(First.Number, First.OpenedOn), "valueDateBeforeOpening");
         yield return new TestCaseData(new AccountPostingRefusal.AccountClosed(First.Number), "accountClosed");
+        yield return new TestCaseData(new AccountPostingRefusal.NotAMovement(PostingKind.Interest), "notAMovement");
         yield return new TestCaseData(new AccountPostingRefusal.AccountDormant(First.Number), "accountDormant");
         yield return new TestCaseData(new AccountPostingRefusal.AccountFrozen(First.Number, AccountFreezeId.Of(1), FreezeBlocks.Debits), "accountFrozen");
         yield return new TestCaseData(new AccountPostingRefusal.InsufficientFunds(NzdOf(1m)), "insufficientFunds");

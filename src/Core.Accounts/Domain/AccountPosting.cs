@@ -118,8 +118,9 @@ public sealed record AccountPosting
     /// of the posting names is closed. An account freeze and a dormant account do not stand in the way of one, and what is available is not
     /// looked at: a reversal corrects the bank's own books.
     /// </summary>
+    /// <param name="kind">The kind of the posting to reverse.</param>
     /// <param name="named">The accounts that the lines of the posting to reverse name, in the order of the places.</param>
-    public static AccountPostingRefusal? ReasonToRefuseAReversal(IEnumerable<FoundAccount> named)
+    public static AccountPostingRefusal? ReasonToRefuseAReversal(PostingKind kind, IEnumerable<FoundAccount> named)
     {
         ArgumentNullException.ThrowIfNull(named);
         return named.FirstOrDefault(its => its.Balance.State == AccountState.Closed) is { } closed ? new AccountPostingRefusal.AccountClosed(closed.Account.Number) : null;
