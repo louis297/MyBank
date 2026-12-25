@@ -6,8 +6,16 @@ public sealed class DayCounts
     private readonly Dictionary<DayCountWord, IDayCount> _known;
 
     /// <summary>The day counts of a core. Throws when two have one word.</summary>
-    public DayCounts(params IEnumerable<IDayCount> known) => throw new NotImplementedException($"{known}{_known}");
+    public DayCounts(params IEnumerable<IDayCount> known)
+    {
+        ArgumentNullException.ThrowIfNull(known);
+        _known = known.ToDictionary(dayCount => dayCount.Word);
+    }
 
     /// <summary>The day count of the word, or null when the core knows none.</summary>
-    public IDayCount? Find(DayCountWord word) => throw new NotImplementedException();
+    public IDayCount? Find(DayCountWord word)
+    {
+        ArgumentNullException.ThrowIfNull(word);
+        return _known.GetValueOrDefault(word);
+    }
 }

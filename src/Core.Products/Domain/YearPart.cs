@@ -15,5 +15,10 @@ public sealed record YearPart
     public int DaysInYear { get; }
 
     /// <summary>The part. Throws when the days are below zero, or the year has none.</summary>
-    public static YearPart Of(int days, int daysInYear) => throw new NotImplementedException();
+    public static YearPart Of(int days, int daysInYear)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(days);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(daysInYear);
+        return new YearPart(days, daysInYear);
+    }
 }

@@ -12,7 +12,11 @@ public sealed record DayCountWord
     public string Value { get; }
 
     /// <summary>The word of the text: 1 to 20 characters, each a small letter of ASCII or a digit. False when it is none.</summary>
-    public static bool TryOf(string? text, [NotNullWhen(true)] out DayCountWord? word) => throw new NotImplementedException();
+    public static bool TryOf(string? text, [NotNullWhen(true)] out DayCountWord? word)
+    {
+        word = text is { Length: >= 1 and <= Longest } && text.All(letter => char.IsAsciiLetterLower(letter) || char.IsAsciiDigit(letter)) ? new DayCountWord(text) : null;
+        return word is not null;
+    }
 
     /// <summary>The word of the text. Throws when it is none.</summary>
     public static DayCountWord Of(string text) =>
