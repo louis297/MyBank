@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../Testing/MyBank.Testing.csproj" />
+    <ProjectReference Include="../../src/Core.Eod/MyBank.Core.Eod.csproj" />
+    <ProjectReference Include="../../src/Core.Accounts/MyBank.Core.Accounts.csproj" />
+    <ProjectReference Include="../../src/Core.Ledger/MyBank.Core.Ledger.csproj" />
+    <ProjectReference Include="../../src/Primitives/MyBank.Primitives.csproj" />
+    <ProjectReference Include="../../src/Platform/MyBank.Platform.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="NUnit3TestAdapter" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="NUnit.Framework" />
+  </ItemGroup>
+
+</Project>

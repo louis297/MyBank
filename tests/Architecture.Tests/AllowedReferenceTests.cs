@@ -14,14 +14,14 @@ public sealed class AllowedReferenceTests
     }
 
     [Test]
-    public void The_table_has_sixteen_rows_of_which_ten_are_above_the_hosts()
+    public void The_table_has_seventeen_rows_of_which_eleven_are_above_the_hosts()
     {
         var rows = ModuleTable.Rows.Select(row => row.ShortName).ToList();
 
         Assert.That(rows, Is.Unique);
-        Assert.That(rows, Has.Count.EqualTo(16));
+        Assert.That(rows, Has.Count.EqualTo(17));
         Assert.That(ModuleTable.AboveTheHosts, Is.Unique);
-        Assert.That(ModuleTable.AboveTheHosts, Has.Count.EqualTo(10));
+        Assert.That(ModuleTable.AboveTheHosts, Has.Count.EqualTo(11));
         Assert.That(ModuleTable.AboveTheHosts, Is.SubsetOf(rows));
     }
 
@@ -33,6 +33,16 @@ public sealed class AllowedReferenceTests
         Assert.That(ModuleTable.Find("Core.Accounts")?.MayReference, Is.EquivalentTo(new[] { "Core.Ledger", "Core.Products", "Primitives", "Platform" }));
     }
 
+    /// <summary>PE3 R1: EOD stands at the top of the new core. It may reference every other core project, and none of them references it.</summary>
+    [Test]
+    public void Core_Eod_may_reference_every_other_core_project_and_only_the_hosts_and_Migration_may_reference_it()
+    {
+        Assert.That(ModuleTable.Find("Core.Eod")?.MayReference ?? [], Is.EquivalentTo(new[] { "Core.Accounts", "Core.Products", "Core.Ledger", "Primitives", "Platform" }));
+        Assert.That(
+            ModuleTable.Rows.Where(row => row.MayReference.Contains("Core.Eod")).Select(row => row.ShortName),
+            Is.EquivalentTo(new[] { "BankApi", "BankWorker", "Migration" }));
+    }
+
     [TestCase("Core.Ledger", "Channels")]
     [TestCase("Core.Ledger", "Core.Accounts")]
     [TestCase("Core.Ledger", "Core.Products")]
@@ -41,8 +51,19 @@ public sealed class AllowedReferenceTests
     [TestCase("Core.Products", "Payments")]
     [TestCase("Core.Products", "Backends.Port")]
     [TestCase("Core.Accounts", "Backends.Port")]
+    [TestCase("Core.Ledger", "Core.Eod")]
+    [TestCase("Core.Products", "Core.Eod")]
+    [TestCase("Core.Accounts", "Core.Eod")]
+    [TestCase("Core.Eod", "Channels")]
+    [TestCase("Core.Eod", "Payments")]
+    [TestCase("Core.Eod", "Backends.Port")]
+    [TestCase("Core.Eod", "Backends.Fineract")]
     [TestCase("Channels", "Core.Ledger")]
     [TestCase("Channels", "Core.Products")]
+    [TestCase("Channels", "Core.Eod")]
+    [TestCase("Payments", "Core.Eod")]
+    [TestCase("Backends.Port", "Core.Eod")]
+    [TestCase("Backends.Fineract", "Core.Eod")]
     [TestCase("Payments", "Channels")]
     [TestCase("Payments", "Backends.Fineract")]
     [TestCase("Backends.Fineract", "Core.Ledger")]
@@ -57,7 +78,7 @@ public sealed class AllowedReferenceTests
     [TestCase("AppHost", "SchemaApplicator")]
     public void A_reference_the_table_does_not_allow_is_a_failure(string from, string to)
     {
-        Assert.That(ModuleTable.Find(from), Is.Not.Null, "the table has the project");
+        Assert.That(ModuleTable.Rows.Select(row => row.ShortName), Has.Member(from).And.Member(to), "the table has both projects");
         using var tree = Full();
         tree.AddReference(from, to);
 
