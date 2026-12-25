@@ -1,6 +1,6 @@
 ---
 title: Accrual, interest payment and withholding tax
-status: review
+status: accepted
 language: en
 created: 2026-12-26
 updated: 2026-12-26
@@ -124,7 +124,7 @@ It does not settle any table, column or route, nor the formula in the order of i
 
 43. One check is written once, for every test project of the new core that accrues, and every test that closes a business date with accounts runs it after its own assertions, beside the checks of CL (ADR 0008 point 50; PE roadmap, principle 12). It asserts that each account's accrued interest is the sum of its accruals since its last interest payment; that each interest payment is the accrued interest of its moment, rounded; that each interest payable GL account holds the sum of the rounded accrued interest of its accounts; and that the balance that each accrual was worked out from is what the posting lines give for its date (point 3).
 44. PE2 builds points 1 to 30, 41 and 43, with `UnroundedAmount` and rounding (ADR 0004 point 42). PE6 builds points 31 to 35. PE4 builds points 36 to 39.
-45. With this ADR these are amended, when it is accepted: ADR 0004, point 28 and "What is left open" (accrued interest is in the GL; interest that rounds to zero; an account that closes; interest that the bank charges); ADR 0008, points 31, 33, 35 and 46 (what interest does about a back-dated posting; a balance below zero on a past date; the GL accounts of interest); the glossary's rows "Accrual", "Interest payment" and "Rounding difference"; and the PE roadmap, section 7, rows 3, 18 to 20, 22 and 23. The specs of PE2, PE6 and PE4 amend what they build "as built", as the PE roadmap's section 9 says.
+45. With this ADR these were amended: ADR 0004, point 28 and "What is left open" (accrued interest is in the GL; interest that rounds to zero; an account that closes; interest that the bank charges); ADR 0008, points 31, 33, 35 and 46 (what interest does about a back-dated posting; a balance below zero on a past date; the GL accounts of interest); the glossary's rows "Accrual", "Interest payment" and "Rounding difference"; and the PE roadmap, section 7, rows 3, 18 to 20, 22 and 23. The specs of PE2, PE6 and PE4 amend what they build "as built", as the PE roadmap's section 9 says.
 
 ## Consequences
 

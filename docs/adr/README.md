@@ -37,13 +37,13 @@ The index of ADRs, and the list of those still to be written. What an ADR is and
 | 0006 | Form of the outward contract | `accepted` | [0006-form-of-the-outward-contract.md](0006-form-of-the-outward-contract.md) |
 | 0007 | Operator routes | `accepted` | [0007-operator-routes.md](0007-operator-routes.md) |
 | 0008 | Postings, value dates and balances | `accepted` | [0008-postings-value-dates-and-balances.md](0008-postings-value-dates-and-balances.md) |
-| 0009 | Accrual, interest payment and withholding tax | `review` | [0009-accrual-interest-payment-and-withholding-tax.md](0009-accrual-interest-payment-and-withholding-tax.md) |
+| 0009 | Accrual, interest payment and withholding tax | `accepted` | [0009-accrual-interest-payment-and-withholding-tax.md](0009-accrual-interest-payment-and-withholding-tax.md) |
 
 A row gets its file link and its status when the ADR is first committed.
 
 ## Still to be written
 
-None. [ADR 0009](0009-accrual-interest-payment-and-withholding-tax.md), on accrual, interest payment and withholding tax, is written and waits for the user to read it. The PE roadmap asked for it ([../roadmaps/pe-products-and-eod.md](../roadmaps/pe-products-and-eod.md), section 7, row 3), and it is accepted before the PE2 spec is. Before it, [ADR 0008](0008-postings-value-dates-and-balances.md), on postings, value dates and balances, was the one the CL roadmap asked for ([../roadmaps/cl-core-ledger.md](../roadmaps/cl-core-ledger.md), section 7, row 2). It was accepted on 2026-12-24, before the CL3 spec was written. Before it, [ADR 0007](0007-operator-routes.md), on operator routes, was the one the CH roadmap asked for ([../roadmaps/ch-channel-layer.md](../roadmaps/ch-channel-layer.md), section 7, row 2). It was accepted on 2026-12-22, before the first spec that adds an operator route.
+None. [ADR 0009](0009-accrual-interest-payment-and-withholding-tax.md), on accrual, interest payment and withholding tax, was the one the PE roadmap asked for ([../roadmaps/pe-products-and-eod.md](../roadmaps/pe-products-and-eod.md), section 7, row 3). It was accepted on 2026-12-26, before the PE2 spec was. Before it, [ADR 0008](0008-postings-value-dates-and-balances.md), on postings, value dates and balances, was the one the CL roadmap asked for ([../roadmaps/cl-core-ledger.md](../roadmaps/cl-core-ledger.md), section 7, row 2). It was accepted on 2026-12-24, before the CL3 spec was written. Before it, [ADR 0007](0007-operator-routes.md), on operator routes, was the one the CH roadmap asked for ([../roadmaps/ch-channel-layer.md](../roadmaps/ch-channel-layer.md), section 7, row 2). It was accepted on 2026-12-22, before the first spec that adds an operator route.
 
 An ADR is written when a roadmap meets a direction or a rule that more than one roadmap relies on.
 
