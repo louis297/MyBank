@@ -56,6 +56,12 @@ public sealed class RunReading(ModuleTransactions transactions, BusinessDateRead
     public Task<RunReport?> Read(BusinessDate date, CancellationToken cancellationToken) =>
         transactions.Picture((picture, token) => Read(picture, date, token), cancellationToken);
 
+    /// <summary>
+    /// The first step of the list that has not ended, which is where the run of a date that is closing stands, or null when only the finish is
+    /// left.
+    /// </summary>
+    public StepReport? StandsAt(RunReport run) => throw new NotImplementedException();
+
     private async Task<RunReport?> Read(ModuleTransaction picture, BusinessDate date, CancellationToken cancellationToken)
     {
         if (await dates.Read(picture, date, cancellationToken) is not { } its)

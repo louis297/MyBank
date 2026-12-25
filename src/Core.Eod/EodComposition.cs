@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using MyBank.Core.Accounts.Proofs;
+using MyBank.Core.Eod.Health;
 using MyBank.Core.Eod.Runs;
 using MyBank.Core.Eod.Steps;
 using MyBank.Core.Eod.Store;
@@ -13,19 +15,35 @@ namespace MyBank.Core.Eod;
 public static class EodComposition
 {
     /// <summary>
-    /// Adds EOD (PE3 R17): bank-worker's scheduled work, with the step list, the record of a run, and what it asks of the close requests. The host
-    /// has checked its setting.
+    /// Adds what every host has of EOD: the store of Core.Eod over the module connection string of the new core, the step list, whose last step is
+    /// the use case that proves the books, and the read of a run. The host has checked its settings.
     /// </summary>
-    public static IServiceCollection AddEod(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddEod(this IServiceCollection services, IConfiguration configuration) => services
+        .AddSingleton(_ => EodStore.Contexts(configuration.GetConnectionString(LedgerStore.ConnectionStringName) ?? string.Empty))
+        .AddSingleton(provider => EodSteps.OfTheBank(provider.GetRequiredService<BooksProving>()))
+        .AddSingleton<RunReading>();
+
+    /// <summary>Adds the health check core:eod (R25), beside <see cref="AddEod"/> and after the checks that the host added before.</summary>
+    public static IServiceCollection AddEodHealthCheck(this IServiceCollection services)
     {
-        services.AddSingleton(_ => EodSettings.From(configuration));
-        services.AddSingleton(_ => EodStore.Contexts(configuration.GetConnectionString(LedgerStore.ConnectionStringName) ?? string.Empty));
-        services.AddSingleton(provider => EodSteps.OfTheBank(provider.GetRequiredService<BooksProving>()));
-        services.AddSingleton<RunRecord>();
-        services.AddSingleton<EodRunning>();
-        services.AddSingleton<CloseRequestsForEod>();
-        services.AddSingleton<EodTick>();
-        services.AddHostedService<EodWorker>();
+        services.AddHealthChecks().Add(new HealthCheckRegistration(
+            EodHealthCheck.Name,
+            provider => ActivatorUtilities.CreateInstance<EodHealthCheck>(provider),
+            HealthStatus.Unhealthy,
+            tags: null,
+            timeout: EodHealthCheck.Timeout));
         return services;
     }
+
+    /// <summary>
+    /// Adds the scheduled work of EOD (R17), beside <see cref="AddEod"/>: the tick of bank-worker, the runs that it makes with their record, and what
+    /// it asks of the close requests. No other host has it.
+    /// </summary>
+    public static IServiceCollection AddEodWork(this IServiceCollection services, IConfiguration configuration) => services
+        .AddSingleton(_ => EodSettings.From(configuration))
+        .AddSingleton<RunRecord>()
+        .AddSingleton<EodRunning>()
+        .AddSingleton<CloseRequestsForEod>()
+        .AddSingleton<EodTick>()
+        .AddHostedService<EodWorker>();
 }

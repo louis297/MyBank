@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using MyBank.Channels.Tests.Support;
+using MyBank.Core.Eod.Domain;
 using MyBank.Core.Eod.Runs;
 using MyBank.Core.Eod.Steps;
 using MyBank.Core.Eod.Store;
@@ -134,6 +135,28 @@ public sealed class EodWorkerTests : EodFixture
         AssertNoConnectionStringIsLogged();
     }
 
+    /// <summary>PE3 R24: a host that starts while a date is closing says where its run stands.</summary>
+    [TestCase(false, "Its run stands at the step fail.")]
+    [TestCase(true, "Every step of its run has ended.")]
+    public async Task Started_while_a_date_is_closing_it_says_at_which_step_the_run_stands(bool everyStepHasEnded, string where)
+    {
+        await InFastForward();
+        var (counting, failing) = (new CountingStep(), new FailingStep());
+        await Run(First, counting, failing);
+        if (everyStepHasEnded)
+        {
+            await RunRecord().End(First, failing.Name, StepCount.Of(0), CancellationToken.None);
+        }
+
+        using var host = await Start(counting, failing);
+        await UntilTicks(1);
+        await host.StopAsync();
+
+        Assert.That(
+            _logs.Entries.Where(entry => entry.Message.StartsWith("The new core", StringComparison.Ordinal)).Select(entry => (entry.Level, entry.Message)),
+            Is.EqualTo(new[] { (LogLevel.Information, $"The new core's business date is 2027-03-01, closing, with the calendar mode fastForward. {where}") }));
+    }
+
     [Test]
     public async Task Asked_to_stop_in_a_step_the_host_stops_and_the_next_one_goes_on()
     {
@@ -238,6 +261,7 @@ public sealed class EodWorkerTests : EodFixture
             .AddSingleton(_ => EodStore.Contexts(Database.Core))
             .AddSingleton(new EodSteps(steps))
             .AddSingleton<RunRecord>()
+            .AddSingleton<RunReading>()
             .AddSingleton<EodRunning>()
             .AddSingleton<CloseRequestsForEod>()
             .AddSingleton<BusinessDateClosing>()

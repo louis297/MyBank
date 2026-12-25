@@ -29,6 +29,7 @@ var channels = new HostComposition(
         builder.Services.AddAccounts(builder.Configuration);
         builder.Services.AddBooksProving();
         builder.Services.AddEod(builder.Configuration);
+        builder.Services.AddEodWork(builder.Configuration);
         builder.Services.AddBooksHealthCheck();
         builder.Services.AddChannelsStore(builder.Configuration);
 
