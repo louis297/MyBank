@@ -1,8 +1,6 @@
 using Microsoft.Extensions.Logging;
-using MyBank.Channels.Tests.Support;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
-using MyBank.Core.Ledger.Store;
 using MyBank.Core.Ledger.Tests.Support;
 using MyBank.Primitives;
 
@@ -11,8 +9,6 @@ namespace MyBank.Core.Ledger.Tests;
 /// <summary>PE3 R9: the three things that EOD asks of the close requests.</summary>
 public sealed class CloseRequestsForEodTests : LedgerFixture
 {
-    private readonly ListLogger<CloseRequestsForEod> _log = new();
-
     [Test]
     public async Task The_close_that_is_asked_for_is_the_latest_date_that_a_live_request_names()
     {
@@ -78,7 +74,7 @@ public sealed class CloseRequestsForEodTests : LedgerFixture
             (Day(1), CloseRequestState.Refused, (CloseRefusalReason?)CloseRefusalReason.NotDue, (DateTimeOffset?)Afternoon),
             (Day(2), CloseRequestState.Requested, null, null),
         }));
-        Assert.That(_log.Entries.Select(entry => (entry.Level, entry.Message)), Is.EqualTo(new[]
+        Assert.That(EndingLog.Entries.Select(entry => (entry.Level, entry.Message)), Is.EqualTo(new[]
         {
             (LogLevel.Information, "Refused the request to close the business date 2027-03-01: notDue."),
         }));
@@ -99,7 +95,7 @@ public sealed class CloseRequestsForEodTests : LedgerFixture
         Assert.That((await Requests()).Select(row => row.State), Is.EqualTo(new[] { CloseRequestState.Done, CloseRequestState.Refused }));
     }
 
-    private CloseRequestsForEod ForEod => new(LedgerStore.Contexts(Database.Core, Short), Clock, _log);
+    private CloseRequestsForEod ForEod => RequestsForEod(Short);
 
     private Task<BusinessDate?> LatestAskedFor(BusinessDate from) => ForEod.LatestAskedFor(from, CancellationToken.None);
 }

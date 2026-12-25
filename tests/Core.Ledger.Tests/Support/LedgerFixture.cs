@@ -148,8 +148,12 @@ public abstract class LedgerFixture
 
     protected ListLogger<EodTick> EodLog { get; } = new();
 
-    protected EodTick Eod(TimeSpan? lockTimeout = null) =>
-        new(LedgerStore.Contexts(Database.Core), Reading, Closing(lockTimeout), Clock, Meter.Factory, EodLog);
+    protected ListLogger<CloseRequestsForEod> EndingLog { get; } = new();
+
+    /// <summary>What EOD asks of the close requests (PE3 R9).</summary>
+    protected CloseRequestsForEod RequestsForEod(TimeSpan? lockTimeout = null) => new(LedgerStore.Contexts(Database.Core, lockTimeout), Clock, EndingLog);
+
+    protected EodTick Eod(TimeSpan? lockTimeout = null) => new(Reading, RequestsForEod(), Closing(lockTimeout), Meter.Factory, EodLog);
 
     protected ListLogger<CurrencyKeeping> KeepingLog { get; } = new();
 

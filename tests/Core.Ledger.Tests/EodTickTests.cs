@@ -96,7 +96,8 @@ public sealed class EodTickTests : LedgerFixture
         var refused = (await Requests()).Single();
         Assert.That((refused.State, refused.RefusalReason, refused.EndedAt), Is.EqualTo((CloseRequestState.Refused, (CloseRefusalReason?)CloseRefusalReason.NotDue, (DateTimeOffset?)Afternoon)));
         Assert.That(await Stands(), Is.EqualTo((First, BusinessDateState.Open)));
-        Assert.That(EodLog.Entries.Select(entry => (entry.Level, entry.Message)), Is.EqualTo(new[]
+        Assert.That(EodLog.Entries, Is.Empty);
+        Assert.That(EndingLog.Entries.Select(entry => (entry.Level, entry.Message)), Is.EqualTo(new[]
         {
             (LogLevel.Information, "Refused the request to close the business date 2027-03-01: notDue."),
         }));

@@ -142,6 +142,7 @@ public sealed class EodWorkerTests : LedgerFixture
             .AddSingleton(_ => Store.LedgerStore.Contexts(Database.Core))
             .AddSingleton(_ => Transactions(TimeSpan.FromSeconds(30)))
             .AddSingleton<BusinessDateReading>()
+            .AddSingleton<CloseRequestsForEod>()
             .AddSingleton<BusinessDateClosing>()
             .AddSingleton(EodSettings.Default)
             .AddSingleton<EodTick>()

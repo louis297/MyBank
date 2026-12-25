@@ -63,6 +63,7 @@ public static class LedgerComposition
     public static IServiceCollection AddLedgerEod(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddSingleton(_ => EodSettings.From(configuration));
+        services.AddSingleton<CloseRequestsForEod>();
         services.AddSingleton<EodTick>();
         services.AddHostedService<EodWorker>();
         return services;

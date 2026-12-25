@@ -1,10 +1,8 @@
 using System.Diagnostics.Metrics;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Store;
-using MyBank.Platform;
 using MyBank.Primitives;
 
 namespace MyBank.Core.Ledger.Eod;
@@ -31,10 +29,9 @@ public sealed class EodTick
     /// <summary>The gauge of the days by which the business date is behind the calendar date. Recorded on the real calendar only.</summary>
     public const string DaysBehindGauge = "mybank.core.business_date.days_behind";
 
-    private readonly ModuleContexts<LedgerDbContext> _contexts;
     private readonly BusinessDateReading _reading;
+    private readonly CloseRequestsForEod _requests;
     private readonly BusinessDateClosing _closing;
-    private readonly TimeProvider _time;
     private readonly ILogger<EodTick> _logger;
     private readonly Counter<long> _closed;
     private readonly Gauge<int> _businessDate;
@@ -42,13 +39,12 @@ public sealed class EodTick
     private readonly Gauge<int> _daysBehind;
 
     public EodTick(
-        ModuleContexts<LedgerDbContext> contexts, BusinessDateReading reading, BusinessDateClosing closing, TimeProvider time, IMeterFactory meters, ILogger<EodTick> logger)
+        BusinessDateReading reading, CloseRequestsForEod requests, BusinessDateClosing closing, IMeterFactory meters, ILogger<EodTick> logger)
     {
         ArgumentNullException.ThrowIfNull(meters);
-        _contexts = contexts;
         _reading = reading;
+        _requests = requests;
         _closing = closing;
-        _time = time;
         _logger = logger;
         var meter = meters.Create(MeterName);
         _closed = meter.CreateCounter<long>(ClosedCounter, description: "Business dates of the new core that EOD closed.");
@@ -72,7 +68,7 @@ public sealed class EodTick
         while (picture.Current is { } current)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            await EndDoneRequests(current.Date, stepToken);
+            await _requests.EndThoseOfClosedDates(current.Date, stepToken);
 
             cancellationToken.ThrowIfCancellationRequested();
             var closed = await IsToClose(current, stepToken) && await Close(current.Date, stepToken);
@@ -105,14 +101,13 @@ public sealed class EodTick
         {
             if (!position.IsDue)
             {
-                await RefuseRequest(current.Date, cancellationToken);
+                await _requests.Refuse(current.Date, cancellationToken);
             }
 
             return position.IsDue;
         }
 
-        await using var context = _contexts.Create();
-        return await context.CloseRequests.AsNoTracking().AnyAsync(row => row.BusinessDate == current.Date && row.State == CloseRequestState.Requested, cancellationToken);
+        return await _reading.Read(current.Date, cancellationToken) is { CloseRequest.State: CloseRequestState.Requested };
     }
 
     /// <summary>Closes the business date, and says whether this close did.</summary>
@@ -125,38 +120,6 @@ public sealed class EodTick
 
         _closed.Add(1);
         return true;
-    }
-
-    /// <summary>A close request is done once its date is before the business date (R21).</summary>
-    private Task EndDoneRequests(BusinessDate businessDate, CancellationToken cancellationToken) =>
-        End(rows => rows.Where(row => row.BusinessDate < businessDate), CloseRequestState.Done, null, cancellationToken);
-
-    /// <summary>A request on the real calendar closes no date that is not due (R21).</summary>
-    private async Task RefuseRequest(BusinessDate businessDate, CancellationToken cancellationToken)
-    {
-        if (await End(rows => rows.Where(row => row.BusinessDate == businessDate), CloseRequestState.Refused, CloseRefusalReason.NotDue, cancellationToken) > 0)
-        {
-            _logger.LogInformation("Refused the request to close the business date {BusinessDate}: {Reason}.", businessDate, StoreWords.Of(CloseRefusalReason.NotDue));
-        }
-    }
-
-    /// <summary>Ends the requests that are still requested among some, and says how many. One that has ended stays as it is (R18).</summary>
-    private async Task<int> End(
-        Func<IQueryable<CloseRequestRecord>, IQueryable<CloseRequestRecord>> some, CloseRequestState state, CloseRefusalReason? reason, CancellationToken cancellationToken)
-    {
-        var now = _time.GetUtcNow();
-        var run = await _contexts.Run(
-            (context, token) => some(context.CloseRequests)
-                .Where(row => row.State == CloseRequestState.Requested)
-                .ExecuteUpdateAsync(set => set.SetProperty(row => row.State, state).SetProperty(row => row.RefusalReason, reason).SetProperty(row => row.EndedAt, now), token),
-            cancellationToken);
-        if (run is UseCaseOutcome<int>.Done { Value: var ended })
-        {
-            return ended;
-        }
-
-        _logger.LogWarning("The close requests are not marked {State} yet: the store did not grant its locks three times.", StoreWords.Of(state));
-        return 0;
     }
 
     private void Record(CurrentBusinessDate current, bool isTakingBusiness)
