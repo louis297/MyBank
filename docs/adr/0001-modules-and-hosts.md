@@ -25,6 +25,7 @@ related:
   - docs/features/cl5-holds-account-freezes-and-account-states.md
   - docs/features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md
   - docs/features/pe1-products.md
+  - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
 ---
 
 # Modules and hosts
@@ -250,3 +251,11 @@ What is left open or is weaker than it looks:
 - **2026-12-25, point 22 and "What is left open"** (PE roadmap, section 7, row 2; [PE1](../features/pe1-products.md) R1). The direction between accounts and products is drawn, with products below: a product names the GL account that its accounts stand under, and an account names its product. So the core projects are, from the bottom, `Core.Ledger`, `Core.Products` and `Core.Accounts`. The projects for interest and for EOD, above accounts, are added by PE2 and PE3, each by an amendment of its own.
 - **2026-12-25, point 20** ([PE1](../features/pe1-products.md) R17). `Core.Accounts` asks `Core.Products` for a product through its public read, and reads no table of the products. It holds the product code of the product that an account runs under. It no longer asks the ledger for a GL account when it opens an account: the product names the GL account, and was held to it when it was opened.
 - **2026-12-25, point 20, the work that goes over every account** ([PE1](../features/pe1-products.md) R18). The public interface of `Core.Accounts` gives the accounts with their products, in pages by the account id: of each the account id, the account number, the product code or none, the currency and the opening date. It is the first read of `Core.Accounts` over many accounts. What a product code means, the caller asks `Core.Products`.
+- **2026-12-25, points 5 and 17** ([PE3](../features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R1). The table of point 5 has one more row. "Any project above the hosts" is eleven rows with it, and the table has seventeen. No row but those of the hosts and of `Migration`, which may reference any project above the hosts, may reference `Core.Eod`.
+
+  | Project | Holds | May reference | Created |
+  |---|---|---|---|
+  | `Core.Eod` | The new core's EOD: the steps, their order, the record of a run, and what runs EOD in `bank-worker`. Its tables in the `core` module schema. | `Core.Accounts`, `Core.Products`, `Core.Ledger`, `Primitives`, `Platform` | PE3 |
+
+- **2026-12-25, point 22 and "What is left open"** (PE roadmap, section 7, row 2; [PE3](../features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R1). `Core.Eod` stands at the top of the new core, and no core project references it. So the core projects are, from the bottom, `Core.Ledger`, `Core.Products`, `Core.Accounts` and `Core.Eod`. The project for interest, between accounts and EOD, is added by PE2.
+- **2026-12-25, point 26** ([PE3](../features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R16). EOD is made safe in the database by a lock and by keys. Before a tick of EOD changes anything it takes the EOD lock: one exclusive application lock with the fixed name `MyBank.Core.Eod`, owned by a session, asked for without waiting. So of two `bank-worker`s one works and the other leaves. The lock keeps two runs from working through the same pages. It is not what keeps the books right: when the connection that holds it is lost, the keys of each page, the keys of the record and taking the closing date see to it that nothing is written twice and nothing is booked on a date that has closed.

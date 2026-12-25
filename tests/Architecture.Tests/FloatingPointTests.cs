@@ -41,6 +41,7 @@ public sealed class FloatingPointTests
     [TestCase("Platform", "MyBank.Platform")]
     [TestCase("Core.Ledger", "MyBank.Core.Ledger.Domain")]
     [TestCase("Core.Products", "MyBank.Core.Products.Domain")]
+    [TestCase("Core.Eod", "MyBank.Core.Eod.Domain")]
     public void Every_project_but_Primitives_is_checked(string project, string ns)
     {
         using var code = CodeCase.Clean().Add(project, Type(ns, "public double A(decimal amount) => (double)amount;"));

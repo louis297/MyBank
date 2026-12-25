@@ -8,39 +8,11 @@ namespace MyBank.Core.Ledger.BusinessDates;
 
 /// <summary>
 /// The close of a business date (CL1 R15 to R17): its start and its finish, each in a transaction of its own that holds the
-/// business date lock in exclusive mode. Whoever calls it, the rule decides whether the date closes.
+/// business date lock in exclusive mode. Whoever calls it, the rule decides whether the date closes. What is done between the two is a run of
+/// EOD, which is not the ledger's (PE3 R7).
 /// </summary>
 public sealed class BusinessDateClosing(ModuleTransactions transactions, BankCalendar calendar, TimeProvider time, ILogger<BusinessDateClosing> logger)
 {
-    /// <summary>
-    /// Closes the business date: starts the close, and finishes it. A close that stopped between the two is ended by the next one
-    /// of the same date. Of two closes at once each finds the work of the other done, and one of them answers already closed.
-    /// </summary>
-    public async Task<CloseOutcome> Close(BusinessDate date, CancellationToken cancellationToken)
-    {
-        CloseOutcome outcome = await Start(date, cancellationToken) switch
-        {
-            StartCloseOutcome.Started or StartCloseOutcome.AlreadyClosing => await Finish(date, cancellationToken) switch
-            {
-                FinishCloseOutcome.Closed closed => new CloseOutcome.Closed(closed.BusinessDate),
-                FinishCloseOutcome.AlreadyClosed => new CloseOutcome.AlreadyClosed(),
-                FinishCloseOutcome.TryAgainLater => new CloseOutcome.TryAgainLater(),
-                var other => throw new InvalidOperationException($"The close of {date} had started, and its finish gave {other}."),
-            },
-            StartCloseOutcome.AlreadyClosed => new CloseOutcome.AlreadyClosed(),
-            StartCloseOutcome.NotTheBusinessDate not => new CloseOutcome.NotTheBusinessDate(not.BusinessDate),
-            StartCloseOutcome.NotDue => new CloseOutcome.NotDue(),
-            StartCloseOutcome.NoBusinessDate => new CloseOutcome.NoBusinessDate(),
-            _ => new CloseOutcome.TryAgainLater(),
-        };
-        if (outcome is CloseOutcome.TryAgainLater)
-        {
-            logger.LogWarning("The business date {BusinessDate} could not be closed now: the store did not grant its locks three times.", date);
-        }
-
-        return outcome;
-    }
-
     /// <summary>Starts the close of the business date. From then on the core takes no change from outside EOD.</summary>
     public async Task<StartCloseOutcome> Start(BusinessDate date, CancellationToken cancellationToken)
     {

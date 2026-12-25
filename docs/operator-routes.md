@@ -18,6 +18,7 @@ related:
   - docs/features/cl4-back-dated-postings-and-the-balance-on-any-date.md
   - docs/features/cl5-holds-account-freezes-and-account-states.md
   - docs/features/pe1-products.md
+  - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
 ---
 
 # Operator routes
@@ -47,7 +48,7 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `GET` | `/operator/payments/inward-payments/{inwardPaymentId}` | Reads one inward payment: what became of its credit, and each debit that would send it back. | [CH10](features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R22 |
 | `POST` | `/operator/core/first-business-date` | Sets the first business date of the new core, once, with its calendar mode, which never changes. With no mode named it is the real calendar. A repeat is harmless: it answers `alreadySet`. | [CL1](features/cl1-business-date-and-clock.md) R10 |
 | `GET` | `/operator/core/business-date` | Reads the new core's business date: its state, its calendar mode, whether the core is taking business, and on the real calendar when the date is due and how far it is behind. | [CL1](features/cl1-business-date-and-clock.md) R14 |
-| `POST` | `/operator/core/closed-business-dates` | Asks for the close of the new core's business date, which `bank-worker` carries out in fast-forward. On the real calendar a date closes when it is due, and a request for one that is not due is refused. A repeat is harmless: it answers `alreadyRequested`, and `alreadyClosed` once the date has closed. | [CL1](features/cl1-business-date-and-clock.md) R19 |
+| `POST` | `/operator/core/closed-business-dates` | Asks for the close of the new core's business date, which `bank-worker` carries out in fast-forward. There a request may name a later date, up to 366 days on, and asks for the close of every business date up to it. On the real calendar a date closes when it is due, and a request for one that is not due is refused. A repeat is harmless: it answers `alreadyRequested`, and `alreadyClosed` once the date has closed. | [CL1](features/cl1-business-date-and-clock.md) R19, [PE3](features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R8 |
 | `GET` | `/operator/core/closed-business-dates/{businessDate}` | Reads one business date of the new core, and what became of the request to close it. | [CL1](features/cl1-business-date-and-clock.md) R22 |
 | `POST` | `/operator/core/ledger-currencies` | Makes a currency a ledger currency: one that the new core keeps its books in. It is never removed. A repeat is harmless: it answers `alreadyKept`. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R7 |
 | `POST` | `/operator/core/gl-accounts` | Opens a GL account of the new core's chart, under the GL account number that the operator gives, in a ledger currency. Nothing of it ever changes. A repeat is harmless: it answers `alreadyOpen`. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R9 |
@@ -81,7 +82,9 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `POST` | `/operator/core/lifted-account-freezes` | Lifts an account freeze. A repeat is harmless: it answers `alreadyLifted`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R15 |
 | `POST` | `/operator/core/account-state-changes` | Makes an account dormant, makes it open again, or closes it. A closed account is never opened again. One that holds money, has a hold in place or is frozen is not closed. A repeat with the same request id is harmless: it answers `alreadyChanged`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R17 |
 | `GET` | `/operator/core/subledger-comparison` | Compares the subledger with the GL: for each GL account that has a subledger, the sum of the kept balances of its accounts against its balance from the posting lines. It gives the accounts whose balance row is not what their records say, 100 at most, with the number of all. | [CL6](features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R7 and R8 |
-| `POST` | `/operator/core/proof-runs` | Proves the books: it makes the trial balance and the comparison at one moment, and records whether they agree. `core:books` in `/health` says what the last proof run found. Books that differ are a result, and stop nothing. A repeat with the same request id is harmless: it answers `alreadyRecorded`, and proves nothing again. | [CL6](features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R10 |
+| `POST` | `/operator/core/proof-runs` | Proves the books: it makes the trial balance and the comparison at one moment, and records whether they agree. `core:books` in `/health` says what the last proof run found. Books that differ are a result, and stop nothing. A repeat with the same request id is harmless: it answers `alreadyRecorded`, and proves nothing again. A request id that begins with `EOD-` is refused: EOD proves the books under those, at the end of the close of each business date. | [CL6](features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R10, [PE3](features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R20 |
+| `GET` | `/operator/core/proof-runs/{afterProofRunId}` | Reads the proof runs with a higher proof run id than the one of the path, 100 at most, and says whether there are more. `0` reads from the first. | [PE3](features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R21 |
+| `GET` | `/operator/core/eod-runs/{businessDate}` | Reads the run of EOD for a business date: whether it has begun, is under way or has ended, and each of its steps with when it began, when it ended and what it counted. | [PE3](features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R22 |
 
 ## Requests
 
@@ -312,7 +315,7 @@ curl -sS http://127.0.0.1:14412/operator/core/business-date \
 
 #### Close the business date, and read what became of it
 
-In fast-forward. The request names the business date, so a repeat closes nothing twice:
+In fast-forward. The request names the business date, so a repeat closes nothing twice. It may name a later date instead, up to 366 days on, and `bank-worker` then closes every business date up to that one, in order:
 
 ```sh
 curl -sS -X POST http://127.0.0.1:14412/operator/core/closed-business-dates \
@@ -321,7 +324,7 @@ curl -sS -X POST http://127.0.0.1:14412/operator/core/closed-business-dates \
   -d '{"businessDate": "2026-11-01"}'
 ```
 
-It is answered `recorded`, and `bank-worker` closes the date at its next tick. This says whether it has:
+It is answered `recorded`, and `bank-worker` closes the date at its next tick. A date that is further on than 366 days is answered `tooFarAhead`, with the latest date that a request may name. This says whether the date has closed:
 
 ```sh
 curl -sS http://127.0.0.1:14412/operator/core/closed-business-dates/2026-11-01 \
@@ -703,4 +706,22 @@ curl -sS -X POST http://127.0.0.1:14412/operator/core/proof-runs \
   -d '{"requestId": "2026-12-25-proof-1"}'
 ```
 
-It is answered `recorded`, with the `proofRunId`, with `books`, which is `agree` or `differ`, and with how many things do not hold. The same request again is answered `alreadyRecorded`, with what the first found. To prove the books again, use a new request id. When the books differ, `/health` has `core:books` `degraded` until a later proof run says that they agree, the log of `bank-api` has an entry of level `Error`, and the bank goes on.
+It is answered `recorded`, with the `proofRunId`, with `books`, which is `agree` or `differ`, and with how many things do not hold. The same request again is answered `alreadyRecorded`, with what the first found. To prove the books again, use a new request id, which does not begin with `EOD-`. When the books differ, `/health` has `core:books` `degraded` until a later proof run says that they agree, the log of the host that proved them has an entry of level `Error`, and the bank goes on. EOD proves the books too, at the end of the close of each business date, and that proof run is asked for by `eod`.
+
+#### Read the proof runs
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/proof-runs/0 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+It is answered with the first 100 proof runs, each with its request id, the business date on which it was made, and what it found. When `more` is `true`, the next request names the `proofRunId` of the last. EOD makes one for each business date that it closes, under the request id `EOD-PROOF-` and the date, so a year of closes is four requests.
+
+### The run of a business date
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/eod-runs/2026-11-03 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+It is answered with the `run`: `notBegun` while the date is open, `underWay` while it is closing, and `ended` once it is closed. A date that is closing for long stands at the first step whose `state` is not `ended`: the log of `bank-worker` says why, and the next tick of EOD takes that step up again. No route passes over a step. A date that closed before the bank had steps has none.

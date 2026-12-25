@@ -38,7 +38,7 @@ public static class OperatorRoutes
         // R14: reads the business date.
         new("GET", "/operator/core/business-date", [], ReadPicture),
 
-        // R19 and R22: asks for the close of the business date, and reads one and what became of the request.
+        // R19 and R22, and PE3 R8: asks for the close of the business date or of every one up to a later date, and reads one and what became of the request.
         new("POST", "/operator/core/closed-business-dates", [new(RouteValues.BusinessDateField, required: true, OperatorFieldType.String)], RequestClose),
         new("GET", "/operator/core/closed-business-dates/{businessDate}", [], ReadBusinessDate),
 
@@ -95,6 +95,8 @@ public static class OperatorRoutes
             RequestCloseOutcome.AlreadyRequested => new OperatorAnswer.Result(new { outcome = "alreadyRequested" }),
             RequestCloseOutcome.AlreadyClosed => new OperatorAnswer.Result(new { outcome = "alreadyClosed" }),
             RequestCloseOutcome.NotTheBusinessDate not => new OperatorAnswer.Result(new { outcome = "notTheBusinessDate", businessDate = not.BusinessDate.ToString() }),
+            RequestCloseOutcome.TooFarAhead far =>
+                new OperatorAnswer.Result(new { outcome = "tooFarAhead", businessDate = far.BusinessDate.ToString(), latestBusinessDate = far.Latest.ToString() }),
             RequestCloseOutcome.NoBusinessDate => new OperatorAnswer.Result(new { outcome = "noBusinessDate" }),
             _ => new OperatorAnswer.TryAgainLater(),
         };

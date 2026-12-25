@@ -27,6 +27,7 @@ related:
   - docs/features/cl5-holds-account-freezes-and-account-states.md
   - docs/features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md
   - docs/features/pe1-products.md
+  - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
 ---
 
 # Operator routes
@@ -214,3 +215,5 @@ What is left open or is weaker than it looks:
 - **2026-12-25, point 31** ([CL6](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R16). A proof run is harmless to repeat by a request id, which is a column of its row. Its request has no other content, so it never gets `requestIdReused`.
 - **2026-12-25, point 30** ([CL6](../features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R9 and R14). The trial balance and the comparison are read by `GET`, and change nothing. What a health check reports of them is recorded by a `POST`, the proof run: a health check does not add up every posting line each time it is asked.
 - **2026-12-25, point 31** ([PE1](../features/pe1-products.md) R7 and R12). Opening a product is harmless to repeat by what it asks for: it names a state, "the bank has this product". A change of its rates has a request id, which is a column of the row that the request wrote. A later change for the same date replaces an earlier one, so without a request id a late repeat of the change that was wrong would replace the one that put it right.
+- **2026-12-25, points 34 to 37, as used by a request for many business dates** ([PE3](../features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R8 and R17). In fast-forward a close request may name a business date after the current one. It is one row, which names the last date, and EOD carries it out as one run for each date up to it. What became of it is read for the date that it names, and a date that closed on the way has no request. It is not taken back: a request for a year closes a year.
+- **2026-12-25, points 31 and 32** ([PE3](../features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R19 and R20). The request ids that begin with `EOD-` are EOD's. The route of a proof run refuses one with `invalidRequest`, so no operator's proof run stands under the request id that a run will use.

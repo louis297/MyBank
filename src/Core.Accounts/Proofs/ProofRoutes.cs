@@ -8,11 +8,19 @@ using MyBank.Platform.Operator;
 namespace MyBank.Core.Accounts.Proofs;
 
 /// <summary>
-/// The operator routes of the comparison and of a proof run (CL6 R16), which are part of <see cref="OperatorRoutes.Table"/>. The POST is
+/// The operator routes of the comparison and of the proof runs (CL6 R16, PE3 R26), which are part of <see cref="OperatorRoutes.Table"/>. The POST is
 /// harmless to repeat by its request id, which is all that it is given.
 /// </summary>
 internal static class ProofRoutes
 {
+    /// <summary>What a request id of EOD's begins with (PE3 R20). A run proves the books under one that names its date, so no operator may take it first.</summary>
+    private const string EodPrefix = "EOD-";
+
+    private const string AfterProofRunIdField = "afterProofRunId";
+
+    /// <summary>How many digits a proof run id of a path has at most.</summary>
+    private const int LongestId = 18;
+
     public static IReadOnlyList<OperatorRoute> Table { get; } =
     [
         // CL6 R7 and R8: compares the subledger with the GL.
@@ -20,6 +28,9 @@ internal static class ProofRoutes
 
         // CL6 R10: proves the books, and records what was found.
         new("POST", "/operator/core/proof-runs", [new(RouteValues.RequestIdField, required: true, OperatorFieldType.String)], Prove),
+
+        // PE3 R21: reads the proof runs, in pages.
+        new("GET", $"/operator/core/proof-runs/{{{AfterProofRunIdField}}}", [], ReadPage),
     ];
 
     private static async Task<OperatorAnswer> Compare(OperatorRequest request, CancellationToken cancellationToken)
@@ -51,6 +62,11 @@ internal static class ProofRoutes
             return RouteValues.NoRequestId();
         }
 
+        if (id.Value.StartsWith(EodPrefix, StringComparison.Ordinal))
+        {
+            return new OperatorAnswer.Invalid($"{RouteValues.Field(RouteValues.RequestIdField)} begins with {EodPrefix}, as the request ids of EOD do. Another one is needed.");
+        }
+
         return await request.Services.GetRequiredService<BooksProving>().Prove(id, AskedBy.Of(request.OperatorName), cancellationToken) switch
         {
             ProveBooksOutcome.Recorded recorded => Result("recorded", recorded.Run),
@@ -58,6 +74,35 @@ internal static class ProofRoutes
             ProveBooksOutcome.NoBusinessDate => new OperatorAnswer.Result(new { outcome = "noBusinessDate" }),
             _ => new OperatorAnswer.TryAgainLater(),
         };
+    }
+
+    private static async Task<OperatorAnswer> ReadPage(OperatorRequest request, CancellationToken cancellationToken)
+    {
+        var text = request.Values[AfterProofRunIdField];
+        if (text.Length > LongestId || !AccountsText.TryDigits(text, out var after))
+        {
+            return new OperatorAnswer.Invalid(
+                $"{RouteValues.InPath(AfterProofRunIdField)} is no proof run id to read after: it is a whole number from 0, of at most {LongestId} digits, with no zero before it.");
+        }
+
+        var page = await request.Services.GetRequiredService<ProofRunsReading>().Read(after, cancellationToken);
+        return new OperatorAnswer.Result(new
+        {
+            outcome = "found",
+            proofRuns = page.Runs.Select(its => new
+            {
+                proofRunId = its.Run.Id.ToString(),
+                requestId = its.Request.Value,
+                runDate = its.Run.RunOn.ToString(),
+                books = its.Run.Found.Books.Word(),
+                unbalancedCurrencies = its.Run.Found.UnbalancedCurrencies,
+                differingGlAccounts = its.Run.Found.DifferingGlAccounts,
+                differingAccounts = its.Run.Found.DifferingAccounts,
+                runBy = its.Run.RunBy,
+                runDateTime = InstantText.Of(its.Run.RunAt),
+            }),
+            more = page.More,
+        });
     }
 
     private static OperatorAnswer.Result Result(string outcome, ProofRun run) => new(new

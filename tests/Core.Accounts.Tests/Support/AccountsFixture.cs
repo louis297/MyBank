@@ -67,7 +67,10 @@ public abstract class AccountsFixture
     /// <summary>Whether the test wrote rows past the code, which the checks after it would find. Only on a database of its own (CL6 R18).</summary>
     protected bool WroteWrongRows { get; set; }
 
-    /// <summary>After each test the history is whole (CL1 R31), and so are the books (CL3 R28), the subledger (CL7 R24) and the products (PE1 R24).</summary>
+    /// <summary>
+    /// After each test the history is whole (CL1 R31), and so are the runs of EOD (PE3 R30), the books (CL3 R28), the subledger (CL7 R24) and the
+    /// products (PE1 R24).
+    /// </summary>
     [TearDown]
     public async Task TheHistoryAndTheBooksAreWhole()
     {
@@ -80,6 +83,7 @@ public abstract class AccountsFixture
             }
 
             Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
+            Assert.That(await EodRuns.Problems(database), Is.Empty);
             Assert.That(await LedgerBooks.Problems(database), Is.Empty);
             Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
             Assert.That(await ProductBooks.Problems(database), Is.Empty);
@@ -102,14 +106,11 @@ public abstract class AccountsFixture
     /// <summary>A day of a core in fast-forward, of which the first business date is day 1.</summary>
     protected static BusinessDate Day(int day) => First.AddDays(day - 1);
 
-    /// <summary>Moves the business date on to a day of a core in fast-forward, by closes (CL1 R30).</summary>
+    /// <summary>Moves the business date on to a day of a core in fast-forward, by runs of EOD (PE3 R29).</summary>
     protected async Task OnDay(int day)
     {
         var picture = await new BusinessDateReading(LedgerStore.Contexts(Database.Core), Calendar, Clock).Picture(CancellationToken.None);
-        for (var date = picture.Current!.Date; date != Day(day); date = date.AddDays(1))
-        {
-            Assert.That(await Closing().Close(date, CancellationToken.None), Is.EqualTo(new CloseOutcome.Closed(date.AddDays(1))));
-        }
+        await Database.MoveTheBusinessDateOn(Day(day).ToDateOnly().DayNumber - picture.Current!.Date.ToDateOnly().DayNumber, Clock);
     }
 
     protected BusinessDateClosing Closing(TimeSpan? lockTimeout = null) => new(Transactions(lockTimeout), Calendar, Clock, NullLogger<BusinessDateClosing>.Instance);

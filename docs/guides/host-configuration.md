@@ -3,12 +3,13 @@ title: Configuration of a host
 status: note
 language: en
 created: 2026-12-24
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - docs/guides/local-run.md
   - docs/adr/0001-modules-and-hosts.md
   - docs/features/sk3-hosts-and-the-local-run.md
   - docs/features/cl1-business-date-and-clock.md
+  - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
 ---
 
 # Configuration of a host
@@ -23,7 +24,7 @@ A host starts from its configuration alone: environment variables, command-line 
 | `ASPNETCORE_URLS` | Where to listen, over plain HTTP, for example `http://127.0.0.1:14410`. |
 | `Bank__TimeZone` | The id of the bank's time zone: `Pacific/Auckland`. It has no default: without it, or with an id that the machine has no rules for, the host does not start. Give both hosts of one bank the same. |
 | `Core__Eod__StartTime` (optional) | The EOD start time: the time of day, in the bank's time zone, at which the new core's business date of the day before becomes due on the real calendar, as `HH:mm`, from `00:00` to `23:59`. Without it, `00:00`. Give both hosts of one bank the same. |
-| `Core__Eod__Interval` (`bank-worker` only, optional) | The wait between two ticks of EOD, which closes the new core's business date when it is due or an operator asked for it, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. Without it, ten seconds. |
+| `Core__Eod__Interval` (`bank-worker` only, optional) | The wait between two ticks of EOD, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. Without it, ten seconds. A tick closes each business date of the new core that is due, or that an operator asked for, by a run of its own, so one tick may make many runs, and the wait begins when the last of them has ended. |
 | `Operator__Url` (`bank-api` only, optional) | The address of the operator listener: one URL, `http://`, a host and a port, with nothing after it, for example `http://127.0.0.1:14412`. Its port is not one of `ASPNETCORE_URLS`. Only operator routes and the health checks are served there. Without it, `bank-api` serves no operator route, and says so once in its log. |
 | `Operator__Credentials__<name>` (`bank-api` only) | The secret of the operator credential named `<name>`, which is the operator's name: 32 to 128 letters, digits, `-`, `.`, `_` or `~`. A name is 1 to 35 letters, digits or hyphens. With an operator listener and none, `bank-api` starts, logs a warning, and answers every operator route with `401`. |
 | `Channels__Intake__Interval` (`bank-worker` only, optional) | The wait between two ticks of intake, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. Without it, one minute. |

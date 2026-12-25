@@ -27,6 +27,9 @@ public abstract record PostingOutcome
     /// <summary>The core is not taking business. Nothing is written, and the use case gives its own caller "try again later".</summary>
     public sealed record NotTakingBusiness(NotTakingBusinessReason Reason) : PostingOutcome;
 
+    /// <summary>The posting is for the close of a business date that is not closing (PE3 R6). Nothing is written.</summary>
+    public sealed record NotClosing(NotClosingReason Reason) : PostingOutcome;
+
     /// <summary>A reason of bookkeeping. Nothing is written, and the posting reference is not used up.</summary>
     public sealed record Refused(RefusalReason Reason) : PostingOutcome;
 }

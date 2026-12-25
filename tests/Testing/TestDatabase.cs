@@ -1,7 +1,16 @@
+using System.Diagnostics.Metrics;
 using Microsoft.Extensions.Logging.Abstractions;
+using MyBank.Core.Accounts.Proofs;
+using MyBank.Core.Eod;
+using MyBank.Core.Eod.Runs;
+using MyBank.Core.Eod.Steps;
+using MyBank.Core.Eod.Store;
 using MyBank.Core.Ledger.BusinessDates;
+using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Postings;
 using MyBank.Core.Ledger.Store;
+using MyBank.Platform;
 
 namespace MyBank.Testing;
 
@@ -41,11 +50,12 @@ public sealed class TestDatabase : IAsyncDisposable
     public string Payments { get; }
 
     /// <summary>
-    /// Moves the business date on by a number of days, each by a close of the ledger (CL1 R30). The shared test database keeps its
-    /// business date: other tests read it.
+    /// Moves the business date on by a number of days, each by a run of EOD with the steps that the hosts compose, under the EOD lock (CL1 R30,
+    /// PE3 R29). So a date that it closed has a proof run, as one that a host closed has. The shared test database keeps its business date: other
+    /// tests read it.
     /// </summary>
     /// <param name="days">The number of days.</param>
-    /// <param name="clock">The system time of the closes. None is the real one.</param>
+    /// <param name="clock">The system time of the runs. None is the real one.</param>
     public async Task MoveTheBusinessDateOn(int days, TimeProvider? clock = null)
     {
         if (_isShared)
@@ -54,17 +64,57 @@ public sealed class TestDatabase : IAsyncDisposable
         }
 
         var (calendar, time) = (new BankCalendar(FirstBusinessDate.Zone, EodStartTime.Midnight), clock ?? TimeProvider.System);
-        var closing = new BusinessDateClosing(LedgerStore.Transactions(Core), calendar, time, NullLogger<BusinessDateClosing>.Instance);
+        using var meters = new Meters();
+        var running = Running(calendar, time, meters);
+        await using var connection = await EodStore.Contexts(Core).OpenConnection(CancellationToken.None);
+        await using var held = await SessionLock.TryTake(connection, EodTick.LockName, CancellationToken.None)
+            ?? throw new InvalidOperationException("Another EOD is at work on the test database.");
         for (var day = 0; day < days; day++)
         {
             var picture = await new BusinessDateReading(LedgerStore.Contexts(Core), calendar, time).Picture(CancellationToken.None);
             var date = picture.Current?.Date ?? throw new InvalidOperationException("The test database has no first business date.");
-            if (await closing.Close(date, CancellationToken.None) is var outcome and not CloseOutcome.Closed)
+            if (await running.Run(date, CancellationToken.None, CancellationToken.None) is var outcome and not EodRunOutcome.Closed)
             {
                 throw new InvalidOperationException($"The business date {date} did not close: {outcome}.");
             }
         }
     }
 
+    /// <summary>What makes a run, as the module login, with the list of steps that the hosts compose.</summary>
+    private EodRunning Running(BankCalendar calendar, TimeProvider time, Meters meters)
+    {
+        var transactions = LedgerStore.Transactions(Core);
+        var trialBalances = new TrialBalanceReading(transactions);
+        var proving = new BooksProving(
+            transactions,
+            trialBalances,
+            new SubledgerComparing(transactions, trialBalances, new AccountTotalsReading()),
+            new BusinessDateTaking(calendar, time),
+            time,
+            meters,
+            NullLogger<BooksProving>.Instance);
+        return new EodRunning(
+            new BusinessDateClosing(transactions, calendar, time, NullLogger<BusinessDateClosing>.Instance),
+            new RunRecord(transactions, EodStore.Contexts(Core), time),
+            EodSteps.OfTheBank(proving),
+            meters,
+            NullLogger<EodRunning>.Instance);
+    }
+
     public ValueTask DisposeAsync() => _release(this);
+
+    /// <summary>Meters that nobody listens to.</summary>
+    private sealed class Meters : IMeterFactory
+    {
+        private readonly List<Meter> _made = [];
+
+        public Meter Create(MeterOptions options)
+        {
+            var meter = new Meter(options);
+            _made.Add(meter);
+            return meter;
+        }
+
+        public void Dispose() => _made.ForEach(meter => meter.Dispose());
+    }
 }

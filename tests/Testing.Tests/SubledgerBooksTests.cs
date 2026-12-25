@@ -121,6 +121,7 @@ public sealed class SubledgerBooksTests
 
         Assert.That(await SubledgerBooks.Problems(database), Is.EqualTo(expected.Select(line => line.Replace("{0}", account, StringComparison.Ordinal))));
         Assert.That(await LedgerBooks.Problems(database), Is.Empty, "the check of the ledger sees nothing of it");
+        Assert.That(await EodRuns.Problems(database), Is.Empty);
     }
 
     /// <summary>
@@ -315,6 +316,7 @@ public sealed class SubledgerBooksTests
         Assert.That((reversal.BookingDate, reversal.ValueDate), Is.EqualTo((today.AddDays(1), first)));
         Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
         Assert.That(await LedgerBooks.Problems(database), Is.Empty);
+        Assert.That(await EodRuns.Problems(database), Is.Empty);
     }
 
     [Test]

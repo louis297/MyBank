@@ -196,9 +196,9 @@ public sealed class PostingRouteTests : OperatorRouteFixture
     }
 
     [Test]
-    public void The_table_of_Core_Accounts_holds_nineteen_routes()
+    public void The_table_of_Core_Accounts_holds_twenty_routes()
     {
-        Assert.That(OperatorRoutes.Table, Has.Count.EqualTo(19));
+        Assert.That(OperatorRoutes.Table, Has.Count.EqualTo(20));
         Assert.That(
             OperatorRoutes.Table.Select(route => $"{route.Method} {route.Path}"),
             Is.SupersetOf(new[]
@@ -212,6 +212,7 @@ public sealed class PostingRouteTests : OperatorRouteFixture
                 $"GET {Accounts}/{{accountNumber}}/balances/{{valueDate}}/closed-business-dates/{{businessDate}}",
                 "GET /operator/core/subledger-comparison",
                 "POST /operator/core/proof-runs",
+                "GET /operator/core/proof-runs/{afterProofRunId}",
                 "POST /operator/core/holds",
                 "POST /operator/core/released-holds",
                 $"GET {Accounts}/{{accountNumber}}/holds",
@@ -229,7 +230,7 @@ public sealed class PostingRouteTests : OperatorRouteFixture
         var (cash, account) = (await Cash(), await NewAccount());
         var credit = await Posted(Credit(account, NzdOf(100m), cash));
         var glPosting = await GlPosting(await Cash(), cash, NzdOf(5m));
-        Assert.That(await Closing().Close(First, CancellationToken.None), Is.InstanceOf<Core.Ledger.BusinessDates.CloseOutcome.Closed>());
+        await OnDay(2);
 
         foreach (var (posting, reference) in new[] { (credit, "OP-undo-1"), (glPosting, "OP-undo-2") })
         {

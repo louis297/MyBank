@@ -20,16 +20,15 @@ public static class Locks
     }
 
     /// <summary>How many requests for the lock wait now.</summary>
-    public static async Task<int> Waiting(TestDatabase database, string name)
-    {
-        await using var connection = new SqlConnection((await TestRun.Server()).AdministratorConnectionString);
-        await connection.OpenAsync();
-        await using var command = new SqlCommand(
-            "SELECT COUNT(*) FROM sys.dm_tran_locks WHERE resource_type = 'APPLICATION' AND resource_database_id = DB_ID(@database) " +
-            "AND request_status = 'WAIT' AND resource_description LIKE '%' + @name + '%'",
-            connection);
-        command.Parameters.AddWithValue("@database", database.Name);
-        command.Parameters.AddWithValue("@name", name[..Math.Min(32, name.Length)]);
-        return (int)(await command.ExecuteScalarAsync())!;
-    }
+    public static Task<int> Waiting(TestDatabase database, string name) => LockView.Read(
+        async connection =>
+        {
+            await using var command = new SqlCommand(
+                "SELECT COUNT(*) FROM sys.dm_tran_locks WHERE resource_type = 'APPLICATION' AND resource_database_id = DB_ID(@database) " +
+                "AND request_status = 'WAIT' AND resource_description LIKE '%' + @name + '%'",
+                connection);
+            command.Parameters.AddWithValue("@database", database.Name);
+            command.Parameters.AddWithValue("@name", name[..Math.Min(32, name.Length)]);
+            return (int)(await command.ExecuteScalarAsync())!;
+        });
 }

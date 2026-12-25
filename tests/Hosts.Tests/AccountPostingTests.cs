@@ -56,6 +56,7 @@ public sealed class AccountPostingTests
         await Posted(listener, Credits, OfAnAccount("OP-credit-5", Aroha, "1.00"), "2027-03-02");
 
         Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
+        Assert.That(await EodRuns.Problems(database), Is.Empty);
         Assert.That(await LedgerBooks.Problems(database), Is.Empty);
         Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
 
@@ -111,6 +112,7 @@ public sealed class AccountPostingTests
         using var last = JsonDocument.Parse(await Read(again, $"{Accounts}/{Aroha}/lines/2"));
         Assert.That(last.RootElement.GetProperty("lines").EnumerateArray().Select(line => line.GetProperty("lineNumber").GetInt64()), Is.EqualTo(new[] { 3 }));
         Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
+        Assert.That(await EodRuns.Problems(database), Is.Empty);
         Assert.That(await LedgerBooks.Problems(database), Is.Empty);
         Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
     }

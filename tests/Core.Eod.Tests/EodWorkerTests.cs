@@ -2,18 +2,23 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using MyBank.Channels.Tests.Support;
+using MyBank.Core.Eod.Domain;
+using MyBank.Core.Eod.Runs;
+using MyBank.Core.Eod.Steps;
+using MyBank.Core.Eod.Store;
+using MyBank.Core.Eod.Tests.Support;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
-using MyBank.Core.Ledger.Eod;
+using MyBank.Core.Ledger.Store;
 using MyBank.Core.Ledger.Tests.Support;
 using MyBank.Platform.Tests.Support;
 using MyBank.Primitives;
 using static MyBank.Core.Ledger.Tests.Support.Statements;
 
-namespace MyBank.Core.Ledger.Tests;
+namespace MyBank.Core.Eod.Tests;
 
 /// <summary>CL1 R20, R23 and R29: EOD in a small host of the test's, whose clock the test moves.</summary>
-public sealed class EodWorkerTests : LedgerFixture
+public sealed class EodWorkerTests : EodFixture
 {
     private static readonly BusinessDate Second = First.AddDays(1);
     private static readonly DateTimeOffset DueAt = new(2027, 3, 1, 11, 0, 0, TimeSpan.Zero);
@@ -130,18 +135,135 @@ public sealed class EodWorkerTests : LedgerFixture
         AssertNoConnectionStringIsLogged();
     }
 
+    /// <summary>PE3 R24: a host that starts while a date is closing says where its run stands.</summary>
+    [TestCase(false, "Its run stands at the step fail.")]
+    [TestCase(true, "Every step of its run has ended.")]
+    public async Task Started_while_a_date_is_closing_it_says_at_which_step_the_run_stands(bool everyStepHasEnded, string where)
+    {
+        await InFastForward();
+        var (counting, failing) = (new CountingStep(), new FailingStep());
+        await Run(First, counting, failing);
+        if (everyStepHasEnded)
+        {
+            await RunRecord().End(First, failing.Name, StepCount.Of(0), CancellationToken.None);
+        }
+
+        using var host = await Start(counting, failing);
+        await UntilTicks(1);
+        await host.StopAsync();
+
+        Assert.That(
+            _logs.Entries.Where(entry => entry.Message.StartsWith("The new core", StringComparison.Ordinal)).Select(entry => (entry.Level, entry.Message)),
+            Is.EqualTo(new[] { (LogLevel.Information, $"The new core's business date is 2027-03-01, closing, with the calendar mode fastForward. {where}") }));
+    }
+
+    [Test]
+    public async Task Asked_to_stop_in_a_step_the_host_stops_and_the_next_one_goes_on()
+    {
+        await InFastForward("NZD");
+        await Request(First);
+        var posting = await Posting();
+        posting.Waits = new WaitingPage(2);
+        using (var host = await Start(posting))
+        {
+            await posting.Waits.Came;
+            var end = await AskedToStop(host);
+            posting.Waits.GoOn();
+            await end.WaitAsync(TimeSpan.FromSeconds(30));
+        }
+
+        await IsClosing(First);
+        Assert.That(await PostedFor(First), Is.EqualTo(new BusinessDate?[] { First, First, null }));
+        Assert.That(await RecordedOf(First), Is.EqualTo(new[] { ("post", (long?)null) }));
+        Assert.That(_logs.Entries.Select(entry => entry.Level), Has.None.EqualTo(LogLevel.Error));
+
+        var ticks = Ticks;
+        using var next = await Start(posting);
+        await UntilTicks(ticks + 1);
+        await next.StopAsync();
+        Assert.That(await Stands(), Is.EqualTo((Second, BusinessDateState.Open)));
+        Assert.That(await PostedFor(First), Is.EqualTo(new BusinessDate?[] { First, First, First }));
+        Assert.That(await LinesAgainst(posting.Debited), Is.EqualTo(3));
+    }
+
+    [Test]
+    public async Task A_page_that_has_not_ended_20_seconds_after_the_stop_is_cut_off()
+    {
+        await InFastForward("NZD");
+        await Request(First);
+        var posting = await Posting();
+        posting.Waits = new WaitingPage(2);
+        using var host = await Start(posting);
+        await posting.Waits.Came;
+        var end = await AskedToStop(host);
+
+        Clock.Advance(TimeSpan.FromSeconds(19));
+        await Task.Delay(100);
+        Assert.That(end.IsCompleted, Is.False);
+
+        Clock.Advance(TimeSpan.FromSeconds(1));
+        await end.WaitAsync(TimeSpan.FromSeconds(30));
+        await IsClosing(First);
+        Assert.That(await PostedFor(First), Is.EqualTo(new BusinessDate?[] { First, null, null }));
+        Assert.That(_logs.Entries.Select(entry => entry.Level), Has.None.EqualTo(LogLevel.Error));
+    }
+
+    [Test]
+    public async Task A_step_that_throws_once_the_host_was_asked_to_stop_is_logged_and_the_host_stops()
+    {
+        await InFastForward();
+        await Request(First);
+        var (came, goOn) = (new TaskCompletionSource(), new TaskCompletionSource());
+        var counting = new CountingStep
+        {
+            Meanwhile = async () =>
+            {
+                came.SetResult();
+                await goOn.Task;
+                throw new InvalidOperationException("It fails after the stop.");
+            },
+        };
+        using var host = await Start(counting);
+        await came.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        var end = await AskedToStop(host);
+        goOn.SetResult();
+        await end.WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.That(_logs.Entries.Where(entry => entry.Level == LogLevel.Error).Select(entry => entry.Message), Is.EqualTo(new[]
+        {
+            "The step count of the business date 2027-03-01 failed. The date stays closing, and the next tick takes the step up again.",
+        }));
+        await IsClosing(First);
+    }
+
+    /// <summary>Asks the host to stop, and gives its end once its work has been told.</summary>
+    private static async Task<Task> AskedToStop(IHost host)
+    {
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var registration = host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.Register(told.SetResult);
+        var end = host.StopAsync();
+        await told.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        return end;
+    }
+
     private int Ticks => _logs.Entries.Count(entry => entry.Message.Contains("for its next tick", StringComparison.Ordinal));
 
-    private async Task<IHost> Start()
+    private async Task<IHost> Start(params IEodStep[] steps)
     {
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
         builder.Logging.SetMinimumLevel(LogLevel.Debug).AddFilter("Microsoft", LogLevel.None).AddProvider(_logs);
         builder.Services
             .AddSingleton<TimeProvider>(Clock)
             .AddSingleton(Calendar)
-            .AddSingleton(_ => Store.LedgerStore.Contexts(Database.Core))
+            .AddSingleton(_ => LedgerStore.Contexts(Database.Core))
             .AddSingleton(_ => Transactions(TimeSpan.FromSeconds(30)))
             .AddSingleton<BusinessDateReading>()
+            .AddSingleton(_ => EodStore.Contexts(Database.Core))
+            .AddSingleton(new EodSteps(steps))
+            .AddSingleton<RunRecord>()
+            .AddSingleton<RunReading>()
+            .AddSingleton<EodRunning>()
+            .AddSingleton<CloseRequestsForEod>()
             .AddSingleton<BusinessDateClosing>()
             .AddSingleton(EodSettings.Default)
             .AddSingleton<EodTick>()

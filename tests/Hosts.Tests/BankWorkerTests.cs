@@ -54,8 +54,8 @@ public sealed class BankWorkerTests
 
         Assert.That(health.StatusCode, Is.EqualTo(HttpStatusCode.OK), process.Output);
         using var body = JsonDocument.Parse(await health.Content.ReadAsStringAsync());
-        var feeds = body.RootElement.GetProperty("checks")[5];
-        Assert.That((feeds.GetProperty("name").GetString(), feeds.GetProperty("status").GetString()), Is.EqualTo(("channels:feeds", "healthy")));
+        var feeds = body.RootElement.GetProperty("checks").EnumerateArray().Single(check => check.GetProperty("name").GetString() == "channels:feeds");
+        Assert.That(feeds.GetProperty("status").GetString(), Is.EqualTo("healthy"));
         var warnings = process.Output.Split('\n').Where(line => line.Contains("warn:", StringComparison.Ordinal)).ToList();
         Assert.That(warnings, Has.Exactly(1).Contains("no backend"), process.Output);
         Assert.That(warnings, Has.Exactly(1).Contains("completed"), "the one entry says that no payment instruction is completed");

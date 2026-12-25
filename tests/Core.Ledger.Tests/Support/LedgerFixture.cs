@@ -4,7 +4,6 @@ using MyBank.Channels.Tests.Support;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
-using MyBank.Core.Ledger.Eod;
 using MyBank.Core.Ledger.Store;
 using MyBank.Platform;
 using MyBank.Primitives;
@@ -32,6 +31,9 @@ public abstract class LedgerFixture
 
     protected TestDatabase Database => _database ?? throw new InvalidOperationException("The test made no database.");
 
+    /// <summary>Whether the test has made a database, or has taken the shared one.</summary>
+    protected bool HasADatabase => _database is not null;
+
     protected FakeTimeProvider Clock { get; } = new(Afternoon);
 
     protected ListLogger<FirstBusinessDateSetting> StepLog { get; } = new();
@@ -51,7 +53,6 @@ public abstract class LedgerFixture
     [TearDown]
     public async Task TheHistoryAndTheBooksAreWhole()
     {
-        Meter.Dispose();
         if (_database is not null)
         {
             await using var database = _database;
@@ -117,7 +118,12 @@ public abstract class LedgerFixture
 
     protected BusinessDateClosing Closing(TimeSpan? lockTimeout = null) => new(Transactions(lockTimeout), Calendar, Clock, ClosingLog);
 
-    protected Task<CloseOutcome> Close(BusinessDate date) => Closing().Close(date, CancellationToken.None);
+    /// <summary>Closes the business date by the two operations of the ledger, one after the other, as a run of EOD with no step does.</summary>
+    protected async Task Close(BusinessDate date)
+    {
+        Assert.That(await Closing().Start(date, CancellationToken.None), Is.EqualTo(new StartCloseOutcome.Started()));
+        Assert.That(await Closing().Finish(date, CancellationToken.None), Is.EqualTo(new FinishCloseOutcome.Closed(date.AddDays(1))));
+    }
 
     /// <summary>A day of a core in fast-forward: day 1 is its first business date, day 2 the date after it, and so on (CL4).</summary>
     protected static BusinessDate Day(int day) => First.AddDays(day - 1);
@@ -127,7 +133,7 @@ public abstract class LedgerFixture
     {
         for (var date = (await Picture()).Current!.Date; date != Day(day); date = date.AddDays(1))
         {
-            Assert.That(await Close(date), Is.EqualTo(new CloseOutcome.Closed(date.AddDays(1))));
+            await Close(date);
         }
     }
 
@@ -144,12 +150,10 @@ public abstract class LedgerFixture
         return await context.CloseRequests.AsNoTracking().OrderBy(row => row.BusinessDate).ToListAsync();
     }
 
-    protected EodMeter Meter { get; } = new();
+    protected ListLogger<CloseRequestsForEod> EndingLog { get; } = new();
 
-    protected ListLogger<EodTick> EodLog { get; } = new();
-
-    protected EodTick Eod(TimeSpan? lockTimeout = null) =>
-        new(LedgerStore.Contexts(Database.Core), Reading, Closing(lockTimeout), Clock, Meter.Factory, EodLog);
+    /// <summary>What EOD asks of the close requests (PE3 R9).</summary>
+    protected CloseRequestsForEod RequestsForEod(TimeSpan? lockTimeout = null) => new(LedgerStore.Contexts(Database.Core, lockTimeout), Clock, EndingLog);
 
     protected ListLogger<CurrencyKeeping> KeepingLog { get; } = new();
 

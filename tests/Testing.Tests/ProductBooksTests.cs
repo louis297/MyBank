@@ -42,6 +42,7 @@ public sealed class ProductBooksTests
         await database.OpenAccount(Nzd);
 
         Assert.That(await ProductBooks.Problems(database), Is.Empty);
+        Assert.That(await EodRuns.Problems(database), Is.Empty);
     }
 
     /// <summary>What a test writes beside whole books, and the one line that the check gives of the product P. The business date is 2027-03-01, and deposits was opened on it.</summary>

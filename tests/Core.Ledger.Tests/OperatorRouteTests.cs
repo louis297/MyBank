@@ -114,10 +114,12 @@ public sealed class OperatorRouteTests : LedgerFixture
         Assert.That((await Requests()).Single().RequestedBy, Is.EqualTo("ana"));
 
         Clock.Advance(TimeSpan.FromMinutes(1));
-        await Eod().Run(CancellationToken.None, CancellationToken.None);
+        await Close(First);
+        await RequestsForEod().EndThoseOfClosedDates(Second, CancellationToken.None);
         await Answers(_program.Get($"{Closed}/2027-03-01"), """{"outcome":"found","businessDate":"2027-03-01","state":"closed","openedDateTime":"2027-03-01T02:00:00Z","closingSinceDateTime":"2027-03-01T02:01:00Z","closedDateTime":"2027-03-01T02:01:00Z","closeRequest":{"state":"done","requestedBy":"ana","requestedDateTime":"2027-03-01T02:00:00Z","endedDateTime":"2027-03-01T02:01:00Z"}}""");
         await Answers(_program.Post(Closed, """{ "businessDate": "2027-03-01" }"""), """{"outcome":"alreadyClosed"}""");
-        await Answers(_program.Post(Closed, """{ "businessDate": "2027-03-09" }"""), """{"outcome":"notTheBusinessDate","businessDate":"2027-03-02"}""");
+        await Answers(_program.Post(Closed, """{ "businessDate": "2028-03-03" }"""), """{"outcome":"tooFarAhead","businessDate":"2027-03-02","latestBusinessDate":"2028-03-02"}""");
+        await Answers(_program.Post(Closed, """{ "businessDate": "2028-03-02" }"""), """{"outcome":"recorded"}""");
         await Answers(_program.Get($"{Closed}/2027-03-09"), """{"outcome":"unknownBusinessDate"}""");
         Assert.That((await Picture()).Current!.Date, Is.EqualTo(Second));
     }
@@ -128,7 +130,8 @@ public sealed class OperatorRouteTests : LedgerFixture
         await OnTheRealCalendar();
         await Start();
         await _program.Post(Closed, """{ "businessDate": "2027-03-01" }""");
-        await Eod().Run(CancellationToken.None, CancellationToken.None);
+        await Answers(_program.Post(Closed, """{ "businessDate": "2027-03-02" }"""), """{"outcome":"notTheBusinessDate","businessDate":"2027-03-01"}""");
+        await RequestsForEod().Refuse(First, CancellationToken.None);
 
         await Answers(_program.Get($"{Closed}/2027-03-01"), """{"outcome":"found","businessDate":"2027-03-01","state":"open","openedDateTime":"2027-03-01T02:00:00Z","closeRequest":{"state":"refused","reason":"notDue","requestedBy":"ana","requestedDateTime":"2027-03-01T02:00:00Z","endedDateTime":"2027-03-01T02:00:00Z"}}""");
     }

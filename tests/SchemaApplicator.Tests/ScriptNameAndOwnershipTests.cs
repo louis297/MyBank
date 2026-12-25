@@ -279,6 +279,52 @@ public sealed class ScriptNameAndOwnershipTests
             $"a foreign key from core.{table}, of {from}, to core.{target}, of {to}", Point17);
     }
 
+    /// <summary>PE3 R2: Core.Eod is an owner, with tables in core and the role of core.</summary>
+    [Test]
+    public void A_script_of_Core_Eod_that_creates_a_table_in_core_is_not_a_failure()
+    {
+        using var scripts = Full().Add(Eod, EodTable + "DENY UPDATE, DELETE ON core.EodEntry TO core_module;\n");
+
+        Assert.That(scripts.Failures(), Is.Empty);
+    }
+
+    [Test]
+    public void A_script_of_Core_Eod_that_creates_a_table_in_channels_is_a_failure()
+    {
+        using var scripts = Full().Add(
+            Eod, "-- owner: Core.Eod\nCREATE TABLE channels.EodEntry (Id bigint NOT NULL, CONSTRAINT PK_EodEntry PRIMARY KEY (Id));\n");
+
+        AssertOne(scripts, Eod, "CREATE TABLE channels.EodEntry",
+            "the name channels.EodEntry; a script of Core.Eod names objects in core only", Point16);
+    }
+
+    /// <summary>PE3 R2: Core.Eod stands at the top, so its tables may point to those of every other core project.</summary>
+    [Test]
+    public void A_foreign_key_from_Core_Eod_to_each_core_project_below_it_is_not_a_failure()
+    {
+        using var scripts = Full()
+            .Add(Products, ProductTable)
+            .Add("0007_eod_entries.sql", EodTable + ForeignKey("EodEntry", "LedgerEntry") + ForeignKey("EodEntry", "ProductEntry") + ForeignKey("EodEntry", "AccountEntry"));
+
+        Assert.That(scripts.Failures(), Is.Empty);
+    }
+
+    [TestCase("Core.Ledger", "LedgerEntry")]
+    [TestCase("Core.Accounts", "AccountEntry")]
+    public void A_foreign_key_from_a_core_project_to_Core_Eod_is_a_failure(string from, string table)
+    {
+        const string file = "0007_the_wrong_way.sql";
+        using var scripts = Full().Add(Eod, EodTable).Add(file, $"-- owner: {from}\n{ForeignKey(table, "EodEntry")}");
+
+        AssertOne(scripts, file, $"CONSTRAINT FK_{table}_EodEntry",
+            $"a foreign key from core.{table}, of {from}, to core.EodEntry, of Core.Eod", Point17);
+    }
+
+    private const string Eod = "0006_eod_entries.sql";
+
+    private const string EodTable =
+        "-- owner: Core.Eod\nCREATE TABLE core.EodEntry (Id bigint NOT NULL, CONSTRAINT PK_EodEntry PRIMARY KEY (Id));\n";
+
     private const string Products = "0006_product_entries.sql";
 
     private const string ProductTable =

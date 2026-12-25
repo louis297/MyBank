@@ -60,6 +60,35 @@ public sealed class DomainCodeTests
         }));
     }
 
+    /// <summary>PE3 R1: the checks of code read Core.Eod.</summary>
+    [Test]
+    public void Domain_code_of_Core_Eod_that_names_its_DbContext_is_a_failure()
+    {
+        const string source = Usings + """
+
+            namespace MyBank.Core.Eod.Domain
+            {
+                public sealed class Case
+                {
+                    public MyBank.Core.Eod.Store.EodDbContext? Context;
+                }
+            }
+
+            namespace MyBank.Core.Eod.Store
+            {
+                public sealed class EodDbContext
+                {
+                }
+            }
+            """;
+        using var code = CodeCase.Clean().Add("Core.Eod", source);
+
+        Assert.That(code.Failures(), Is.EquivalentTo(new[]
+        {
+            Refused("Core.Eod", "MyBank.Core.Eod.Domain.Case", "MyBank.Core.Eod.Store.EodDbContext"),
+        }));
+    }
+
     [Test]
     public void A_parameter_of_a_type_of_Platform_is_a_failure()
     {

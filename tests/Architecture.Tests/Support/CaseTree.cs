@@ -16,7 +16,7 @@ public sealed class CaseTree : IDisposable
     private readonly List<string> _written = [];
 
     /// <summary>
-    /// The full tree: all sixteen projects of ADR 0001 point 5, each declaring every reference the table allows
+    /// The full tree: all seventeen projects of ADR 0001 point 5, each declaring every reference the table allows
     /// it; Architecture.Tests and Testing under tests/; the three shared build files at the root; a solution
     /// that lists every project. ServiceDefaults and AppHost declare an Aspire package, and AppHost also uses an
     /// Aspire SDK.

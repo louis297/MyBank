@@ -1,0 +1,25 @@
+using MyBank.Core.Accounts.Proofs;
+using MyBank.Core.Eod.Domain;
+
+namespace MyBank.Core.Eod.Steps;
+
+/// <summary>The step list (PE3 R11): the steps of a run, in the one order in which every run takes them. No two have one name.</summary>
+public sealed class EodSteps
+{
+    public EodSteps(IEnumerable<IEodStep> steps)
+    {
+        List = [.. steps];
+        if (List.GroupBy(step => step.Name).FirstOrDefault(group => group.Count() > 1) is { Key: var name })
+        {
+            throw new ArgumentException($"Two steps of EOD have the name {name}.", nameof(steps));
+        }
+    }
+
+    /// <summary>The list of the bank, which every host composes. The proof step is its last.</summary>
+    public static EodSteps OfTheBank(BooksProving proving) => new([new ProofStep(proving)]);
+
+    public IReadOnlyList<IEodStep> List { get; }
+
+    /// <summary>The names of the steps, in order.</summary>
+    public IReadOnlyList<StepName> Names => [.. List.Select(step => step.Name)];
+}

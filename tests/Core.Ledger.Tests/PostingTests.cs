@@ -265,17 +265,21 @@ public sealed class PostingTests : PostingFixture
         await Posted(again with { Lines = [Debit(cash, 50m), CreditOf(deposits, 50m, 7001, 2)] });
     }
 
-    /// <summary>ADR 0003 point 22 and CL4 R2: a caller says from which day a posting counts, and never on which it is booked.</summary>
+    /// <summary>
+    /// ADR 0003 point 22 and CL4 R2: a caller says from which day a posting counts, and never on which it is booked. A posting for a close is
+    /// given the date that the run is closing, which the engine holds against the business date (PE3 R6).
+    /// </summary>
     [Test]
     public void The_engine_is_given_one_date_with_a_posting_its_value_date_and_none_with_a_reversal()
     {
         var given = typeof(PostingEngine).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
-            .SelectMany(method => method.GetParameters())
-            .Select(parameter => parameter.ParameterType)
+            .SelectMany(method => method.GetParameters().Select(parameter => (Operation: method.Name, parameter.Name, Type: parameter.ParameterType)))
             .ToList();
 
-        Assert.That(given, Does.Contain(typeof(PostingAsked)).And.Contain(typeof(ReversalAsked)));
-        Assert.That(given.Where(IsADate), Is.Empty);
+        Assert.That(given.Select(its => its.Type), Does.Contain(typeof(PostingAsked)).And.Contain(typeof(ReversalAsked)));
+        Assert.That(
+            given.Where(its => IsADate(its.Type)).Select(its => (its.Operation, its.Name)),
+            Is.EqualTo(new[] { (nameof(PostingEngine.PostForTheClose), "closing") }));
         Assert.That(DatesOf(typeof(PostingAsked)), Is.EqualTo(new[] { nameof(PostingAsked.ValueDate) }));
         Assert.That(DatesOf(typeof(ReversalAsked)), Is.Empty);
 

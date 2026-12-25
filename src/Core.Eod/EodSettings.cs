@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using MyBank.Platform;
 
-namespace MyBank.Core.Ledger.Eod;
+namespace MyBank.Core.Eod;
 
 /// <summary>
 /// The setting of EOD in bank-worker (CL1 R20 and R28): the wait between two ticks, from 1 second to 1 hour, ten seconds when the

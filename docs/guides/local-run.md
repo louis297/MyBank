@@ -15,6 +15,7 @@ related:
   - docs/features/cl5-holds-account-freezes-and-account-states.md
   - docs/features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md
   - docs/features/pe1-products.md
+  - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
 ---
 
 # Run the bank locally
@@ -50,12 +51,13 @@ The dashboard is at <http://localhost:14400>. To sign in, open the link with a t
 
 ## Health
 
-`GET /health` gives each check as `healthy`, `degraded` or `unhealthy`: the three database checks; `core:business-date`, which is `degraded` while the new core has a business date and takes no business on it (see "The new core's business date" below); `core:books`, which is `degraded` from a proof run that found that the new core's books differ until a later one finds that they agree (see "The proof of the new core's books" below); `channels:feeds`, which is `degraded` for as long as a feed is stopped, or the bank is held at a business date (see "A business date that jumps" below); `channels:backend`, when the bank has a backend (see below); and `payments:waiting`, which is `degraded` while a payment instruction, a return instruction, a recall or a credit of clearing has waited longer than five minutes for the backend. None of them names an account; the operator routes that do are under "Operator routes" below. A stopped feed is the feed of one account whose activity the bank could not take in, or whose balance differs from the backend's; the host still does its work for every other account, so `degraded` answers `200`. Only `unhealthy` answers `503`. Why a feed stopped is in the host's log, at level `Error`, and in the counter `mybank.channels.feed.stops`.
+`GET /health` gives each check as `healthy`, `degraded` or `unhealthy`: the three database checks; `core:business-date`, which is `degraded` while the new core has a business date and takes no business on it (see "The new core's business date" below); `core:books`, which is `degraded` from a proof run that found that the new core's books differ until a later one finds that they agree (see "The proof of the new core's books" below); `core:eod`, which is `degraded` while a business date of the new core is closing (see "The end of a business date" below); `channels:feeds`, which is `degraded` for as long as a feed is stopped, or the bank is held at a business date (see "A business date that jumps" below); `channels:backend`, when the bank has a backend (see below); and `payments:waiting`, which is `degraded` while a payment instruction, a return instruction, a recall or a credit of clearing has waited longer than five minutes for the backend. None of them names an account; the operator routes that do are under "Operator routes" below. A stopped feed is the feed of one account whose activity the bank could not take in, or whose balance differs from the backend's; the host still does its work for every other account, so `degraded` answers `200`. Only `unhealthy` answers `503`. Why a feed stopped is in the host's log, at level `Error`, and in the counter `mybank.channels.feed.stops`.
 
 | Check | Its fields |
 |---|---|
 | `core:business-date` | `state`: `none` while the new core has no first business date, and then there is no other field; otherwise `open` or `closing`. `businessDate` and `calendarMode`, which is `fastForward` or `realCalendar`. On the real calendar also `due`, which is `true` once the date can close, and `daysBehind`, how many days the business date is behind the New Zealand date. |
 | `core:books` | `books`: what the last proof run found, `agree` or `differ`, however long ago it was. It is `notProved` while there is no proof run, and then there is no other field. `proofRunId` and `runDate`, the business date of that proof run. `unbalancedCurrencies`, `differingGlAccounts` and `differingAccounts`: how many of each did not hold. |
+| `core:eod` | `run`: `none` while the new core has no first business date, `notUnderWay` while its business date is open, and `underWay` while it is closing. Only the last has other fields: `businessDate`; `closingSinceDateTime`; and, until every step has ended, `step`, the step at which the run stands, and `stepBegun`, which is `true` once that step has begun. |
 | `channels:feeds` | `feeds`, `stopped` and `unchecked`: how many feeds there are, how many are stopped, and how many were never compared with the backend and found equal. A withdrawn feed is in none of the three. `oldestCheckedDateTime`: the earliest of the feeds' last checks that agreed. A feed that is far behind shows here before anything stops. `heldBusinessDate`: the business date at which the bank is held, while it is. |
 | `channels:backend` | `businessDate` and `answeredDateTime`: what the backend last answered this host, and when. `unreachableSinceDateTime`: since when it has not answered, while it does not. |
 | `payments:waiting` | `instructions`, `recalls` and `clearingBookings`: how many of each wait too long. `waitingSinceDateTime`: since when the oldest of them waits. |
@@ -64,7 +66,7 @@ The dashboard is at <http://localhost:14400>. To sign in, open the link with a t
 
 The dashboard shows them under the meter `MyBank.Channels`. Each host that has a backend reports `mybank.channels.backend.reachable`, which is 1 or 0, and `mybank.channels.backend.last_answer.age`, in seconds. `bank-worker` reports two for each feed, with the attribute `account`: `mybank.channels.feed.stopped`, which is 1 or 0, and `mybank.channels.feed.last_agreed_check.age`, in seconds.
 
-The new core's are under the meter `MyBank.Core`, from `bank-worker` alone, once the core has a business date: `mybank.core.business_date`, the date as a number, such as `20261101`; `mybank.core.business_date.taking_business`, which is 1 or 0; and on the real calendar `mybank.core.business_date.days_behind`. The counter `mybank.core.business_dates.closed` goes up by 1 with each date that closes. From `bank-api`, the counter `mybank.core.proof_runs` goes up by 1 with each proof run, with the attribute `books`, which is `agree` or `differ`.
+The new core's are under the meter `MyBank.Core`, from `bank-worker` alone, once the core has a business date: `mybank.core.business_date`, the date as a number, such as `20261101`; `mybank.core.business_date.taking_business`, which is 1 or 0; and on the real calendar `mybank.core.business_date.days_behind`. The counter `mybank.core.business_dates.closed` goes up by 1 with each date that closes. The counters `mybank.core.eod.steps` and `mybank.core.eod.step_failures` go up by 1 with each step of EOD that ends and that fails, with the attribute `step`, its name. From either host, the counter `mybank.core.proof_runs` goes up by 1 with each proof run, with the attribute `books`, which is `agree` or `differ`.
 
 ## The new core's business date
 
@@ -75,7 +77,21 @@ The new core stands beside the backend: nothing of the outward contract uses it 
 
 `fastForward` has to be named: a request with no `calendarMode` sets the real calendar. Neither the first business date nor the mode can be changed afterwards. The way from one mode to the other is a reset, which drops everything else that the bank has stored too (see "Reset" below).
 
-In fast-forward an operator moves the date on by one day in two requests, a close and a read of the business date. They are in [using-the-bank.md](using-the-bank.md). A `bank-worker` has to run: `bank-api` records what was asked for, and closes nothing itself.
+In fast-forward an operator moves the date on in two requests, a close and a read of the business date. They are in [using-the-bank.md](using-the-bank.md). One request closes every business date up to the one that it names, which may be up to 366 days after the business date, so a month end or a year end is one request away. A `bank-worker` has to run: `bank-api` records what was asked for, and closes nothing itself.
+
+## The end of a business date
+
+`bank-worker` closes each business date by a run of EOD: the date starts closing, the steps of EOD work, one after the other, and the date is closed and the next one open. While a date is closing the new core takes no business, and an operator who asks for some is answered `503`. There is one step so far, `proveBooks`, which proves the books. A request for many dates makes one run for each, in order.
+
+An operator reads the run of a date with a request in [using-the-bank.md](using-the-bank.md): whether it has begun, is under way or has ended, and when each step began and ended and what it counted. A date that was closed by a build that had no steps has a run that ended, with no step.
+
+`core:eod` in `/health` of both hosts is `degraded` for as long as a date is closing, and names the step at which the run stands. That is a moment for each date, which a probe sees now and then while many dates are closed. When it stays at one date, the run has stopped:
+
+- **`bank-worker` was stopped, or died.** Start it again. The run goes on at the first step that has not ended, and no step that has ended works again.
+- **A step fails.** The log of `bank-worker` has an entry of level `Error` that names the step and the date, with the reason. The date stays closing, and each tick, every ten seconds, takes the step up again. Put right what the entry says, and the run goes on by itself. No request passes over a step, and none takes a close back.
+- **The store did not grant a lock.** The log has a warning, and the next tick tries again.
+
+Two `bank-worker`s on one database do not disturb each other: one has the EOD lock and does the work, and a tick of the other does nothing.
 
 ## The new core's chart
 
@@ -97,11 +113,11 @@ An operator can restrain an account of a local bank by a hold on some of its mon
 
 ## The proof of the new core's books
 
-An operator proves the books of the new core with one request, which is in [using-the-bank.md](using-the-bank.md). Nothing else proves them: no start of the bank does, and no close of a business date. The proof run compares the figures that the bank keeps by two ways, and records whether they agree. From then on `core:books` in `/health` of both hosts says what it found, also after the bank has been stopped and started. So `agree` is as old as its `runDate`: prove the books again to know how they are now.
+An operator proves the books of the new core with one request, which is in [using-the-bank.md](using-the-bank.md). EOD proves them too, as the last step of each business date that it closes, under a request id of its own that begins with `EOD-PROOF-`. No start of the bank proves them. A proof run compares the figures that the bank keeps by two ways, and records whether they agree. From then on `core:books` in `/health` of both hosts says what it found, also after the bank has been stopped and started. So `agree` is as old as its `runDate`: prove the books again to know how they are now.
 
-Books that differ stop nothing: the bank goes on, `core:books` is `degraded`, and the log of `bank-api` has an entry of level `Error` that says what differs. They mean a defect in the bank's code, or a row that something other than the bank wrote. No operator route puts it right. On a local bank a reset does, once the reason is known.
+Books that differ stop nothing: the bank goes on, `core:books` is `degraded`, and the log of the host that proved them, which is `bank-worker` at a close, has an entry of level `Error` that says what differs. The business date closes all the same. A difference means a defect in the bank's code, or a row that something other than the bank wrote. No operator route puts it right. On a local bank a reset does, once the reason is known.
 
-A local bank that was started before there were proof runs needs no reset: `core:books` says `notProved` until the first.
+A local bank that was started before there were proof runs needs no reset: `core:books` says `notProved` until the first. Nor does one whose business dates closed before EOD proved the books: those dates have no proof run of EOD's, and get none.
 
 ## Intake
 

@@ -23,8 +23,11 @@ public abstract record RequestCloseOutcome
     /// <summary>The date is before the business date.</summary>
     public sealed record AlreadyClosed : RequestCloseOutcome;
 
-    /// <summary>The date is after the business date, which is given.</summary>
+    /// <summary>The date is after the business date, which is given, and the core is on the real calendar.</summary>
     public sealed record NotTheBusinessDate(BusinessDate BusinessDate) : RequestCloseOutcome;
+
+    /// <summary>The core is in fast-forward, and the date is after the latest one that a request may name (PE3 R8). Both are given.</summary>
+    public sealed record TooFarAhead(BusinessDate BusinessDate, BusinessDate Latest) : RequestCloseOutcome;
 
     public sealed record NoBusinessDate : RequestCloseOutcome;
 
@@ -33,8 +36,9 @@ public abstract record RequestCloseOutcome
 }
 
 /// <summary>
-/// The use case by which an operator asks for the close of the business date (CL1 R19). It records the request and closes nothing:
-/// EOD carries it out, in bank-worker. It is harmless to repeat by the date that it names.
+/// The use case by which an operator asks for the close of the business date (CL1 R19) or, in fast-forward, of every business date up to a later
+/// one (PE3 R8). It records one request, for the date that it names, and closes nothing: EOD carries it out, in bank-worker. It is harmless to
+/// repeat by that date.
 /// </summary>
 public sealed class CloseRequesting(ModuleTransactions transactions, BusinessDateTaking taking, TimeProvider time, ILogger<CloseRequesting> logger)
 {
@@ -81,17 +85,18 @@ public sealed class CloseRequesting(ModuleTransactions transactions, BusinessDat
             return new RequestCloseOutcome.NoBusinessDate();
         }
 
-        if (date < current)
-        {
-            return new RequestCloseOutcome.AlreadyClosed();
-        }
-
-        if (date > current)
-        {
-            return new RequestCloseOutcome.NotTheBusinessDate(current);
-        }
-
         await using var context = transaction.LedgerContext();
+        var mode = await context.FirstBusinessDates.AsNoTracking().Select(row => row.CalendarMode).SingleAsync(cancellationToken);
+        switch (AskingForAClose.ReasonNotTo(date, current, mode))
+        {
+            case NotToAskReason.AlreadyClosed:
+                return new RequestCloseOutcome.AlreadyClosed();
+            case NotToAskReason.NotTheBusinessDate:
+                return new RequestCloseOutcome.NotTheBusinessDate(current);
+            case NotToAskReason.TooFarAhead:
+                return new RequestCloseOutcome.TooFarAhead(current, AskingForAClose.LatestDate(current));
+        }
+
         if (await context.CloseRequests.AsNoTracking().AnyAsync(row => row.BusinessDate == date, cancellationToken))
         {
             return new RequestCloseOutcome.AlreadyRequested();

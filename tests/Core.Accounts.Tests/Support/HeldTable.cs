@@ -40,16 +40,15 @@ public sealed class HeldTable : IAsyncDisposable
         }
     }
 
-    private async Task<int> Waiting()
-    {
-        // Read as the administrator of the test server: another login may not see the locks. The object is given by its id, since its name is behind the lock.
-        await using var connection = new SqlConnection((await TestRun.Server()).AdministratorConnectionString);
-        await connection.OpenAsync();
-        await using var command = new SqlCommand(
-            "SELECT COUNT(*) FROM sys.dm_tran_locks WHERE resource_type = 'OBJECT' AND resource_database_id = DB_ID(@database) AND request_status = 'WAIT'", connection);
-        command.Parameters.AddWithValue("@database", _database.Name);
-        return (int)(await command.ExecuteScalarAsync())!;
-    }
+    private Task<int> Waiting() => LockView.Read(
+        async connection =>
+        {
+            // The object is given by its id, since its name is behind the lock.
+            await using var command = new SqlCommand(
+                "SELECT COUNT(*) FROM sys.dm_tran_locks WHERE resource_type = 'OBJECT' AND resource_database_id = DB_ID(@database) AND request_status = 'WAIT'", connection);
+            command.Parameters.AddWithValue("@database", _database.Name);
+            return (int)(await command.ExecuteScalarAsync())!;
+        });
 
     /// <summary>Closing the connection rolls its transaction back, which leaves the table as it was and lets it go.</summary>
     public ValueTask DisposeAsync() => _connection.DisposeAsync();

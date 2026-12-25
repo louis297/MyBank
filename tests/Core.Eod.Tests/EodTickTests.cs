@@ -1,13 +1,14 @@
 using Microsoft.Extensions.Logging;
+using MyBank.Core.Eod.Tests.Support;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Tests.Support;
 using MyBank.Primitives;
 
-namespace MyBank.Core.Ledger.Tests;
+namespace MyBank.Core.Eod.Tests;
 
 /// <summary>CL1 R20, R21 and R23: one tick of EOD. The history is checked after each test (R31).</summary>
-public sealed class EodTickTests : LedgerFixture
+public sealed class EodTickTests : EodFixture
 {
     private const string BusinessDateGauge = "mybank.core.business_date";
     private const string TakingBusinessGauge = "mybank.core.business_date.taking_business";
@@ -96,7 +97,8 @@ public sealed class EodTickTests : LedgerFixture
         var refused = (await Requests()).Single();
         Assert.That((refused.State, refused.RefusalReason, refused.EndedAt), Is.EqualTo((CloseRequestState.Refused, (CloseRefusalReason?)CloseRefusalReason.NotDue, (DateTimeOffset?)Afternoon)));
         Assert.That(await Stands(), Is.EqualTo((First, BusinessDateState.Open)));
-        Assert.That(EodLog.Entries.Select(entry => (entry.Level, entry.Message)), Is.EqualTo(new[]
+        Assert.That(EodLog.Entries, Is.Empty);
+        Assert.That(EndingLog.Entries.Select(entry => (entry.Level, entry.Message)), Is.EqualTo(new[]
         {
             (LogLevel.Information, "Refused the request to close the business date 2027-03-01: notDue."),
         }));
@@ -166,7 +168,7 @@ public sealed class EodTickTests : LedgerFixture
 
         Assert.That(await Stands(), Is.EqualTo((First, BusinessDateState.Open)));
         Assert.That((await Requests()).Single().State, Is.EqualTo(CloseRequestState.Requested));
-        Assert.That(ClosingLog.At(LogLevel.Warning).Concat<object>(EodLog.At(LogLevel.Warning)), Has.Exactly(1).Items);
+        Assert.That(RunLog.At(LogLevel.Warning).Concat<object>(EodLog.At(LogLevel.Warning)), Has.Exactly(1).Items);
 
         await Tick();
         Assert.That(await Stands(), Is.EqualTo((Second, BusinessDateState.Open)));
@@ -184,10 +186,4 @@ public sealed class EodTickTests : LedgerFixture
     }
 
     private Task Tick(TimeSpan? lockTimeout = null) => Eod(lockTimeout).Run(CancellationToken.None, CancellationToken.None);
-
-    private async Task<(BusinessDate Date, BusinessDateState State)> Stands()
-    {
-        var current = (await Picture()).Current!;
-        return (current.Date, current.State);
-    }
 }

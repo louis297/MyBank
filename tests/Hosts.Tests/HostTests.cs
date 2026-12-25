@@ -35,8 +35,8 @@ public sealed class HostTests(string host)
         using var alive = await process.Client.GetAsync("/alive");
 
         Assert.That(health.StatusCode, Is.EqualTo(HttpStatusCode.OK), process.Output);
-        Assert.That(await CheckNames(health), Is.EqualTo(new[] { "database:core", "database:channels", "database:payments", "core:business-date", "core:books", "channels:feeds", "payments:waiting" }));
-        Assert.That(await health.Content.ReadAsStringAsync(), Does.Contain("""{"name":"core:business-date","status":"healthy","state":"none"},{"name":"core:books","status":"healthy","books":"notProved"},{"name":"channels:feeds","status":"healthy","feeds":"0","stopped":"0","unchecked":"0"},{"name":"payments:waiting","status":"healthy","instructions":"0","recalls":"0","clearingBookings":"0"}"""));
+        Assert.That(await CheckNames(health), Is.EqualTo(new[] { "database:core", "database:channels", "database:payments", "core:business-date", "core:books", "core:eod", "channels:feeds", "payments:waiting" }));
+        Assert.That(await health.Content.ReadAsStringAsync(), Does.Contain("""{"name":"core:business-date","status":"healthy","state":"none"},{"name":"core:books","status":"healthy","books":"notProved"},{"name":"core:eod","status":"healthy","run":"none"},{"name":"channels:feeds","status":"healthy","feeds":"0","stopped":"0","unchecked":"0"},{"name":"payments:waiting","status":"healthy","instructions":"0","recalls":"0","clearingBookings":"0"}"""));
         Assert.That(alive.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(process.Output, Does.Contain("schema journal matches").IgnoreCase);
         Assert.That(process.Output, Does.Contain($"{ScriptSet.Carried.Count} script"));
@@ -227,7 +227,7 @@ public sealed class HostTests(string host)
         using var body = JsonDocument.Parse(await health.Content.ReadAsStringAsync());
         Assert.That(
             body.RootElement.GetProperty("checks").EnumerateArray().Select(check => check.GetProperty("status").GetString()),
-            Is.EqualTo(Enumerable.Repeat("unhealthy", 7)));
+            Is.EqualTo(Enumerable.Repeat("unhealthy", 8)));
         Assert.That(alive.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         AssertNoSecrets(process, database);
     }
@@ -248,7 +248,8 @@ public sealed class HostTests(string host)
         Assert.That(health.StatusCode, Is.EqualTo(HttpStatusCode.OK), process.Output);
         using var body = JsonDocument.Parse(await health.Content.ReadAsStringAsync());
         Assert.That(body.RootElement.GetProperty("status").GetString(), Is.EqualTo("degraded"));
-        Assert.That(body.RootElement.GetProperty("checks")[5].GetProperty("status").GetString(), Is.EqualTo("degraded"));
+        var feeds = body.RootElement.GetProperty("checks").EnumerateArray().Single(check => check.GetProperty("name").GetString() == "channels:feeds");
+        Assert.That(feeds.GetProperty("status").GetString(), Is.EqualTo("degraded"));
     }
 
     private HostProcess Start(IReadOnlyDictionary<string, string> variables) =>

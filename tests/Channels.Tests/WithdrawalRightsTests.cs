@@ -10,6 +10,7 @@ namespace MyBank.Channels.Tests;
 /// CH10 R24, R26, R28, R31, R33, R42 and R43: what the database keeps of a withdrawn feed, of the end of a giving and of the
 /// backend's business dates, whatever the code does. Each test is connected as the module login and writes its rows itself.
 /// </summary>
+[FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 public class WithdrawalRightsTests
 {
     private const int PermissionDenied = 229;

@@ -3,7 +3,6 @@ using Microsoft.Extensions.Logging;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Accounts.Tests.Support;
-using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Postings;
 using MyBank.Core.Ledger.Tests.Support;
@@ -92,8 +91,7 @@ public sealed class PostingReversingTests : AccountPostingFixture
     {
         await InFastForward();
         var credit = await Posted(Credit(await NewAccount(), NzdOf(1m), await Cash()));
-        Assert.That(await Closing().Close(First, CancellationToken.None), Is.InstanceOf<CloseOutcome.Closed>());
-        Assert.That(await Closing().Close(First.AddDays(1), CancellationToken.None), Is.InstanceOf<CloseOutcome.Closed>());
+        await OnDay(3);
 
         var reversal = await Posted(Reverse(credit.Id));
 

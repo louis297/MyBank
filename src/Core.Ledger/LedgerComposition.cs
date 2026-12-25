@@ -4,7 +4,6 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
-using MyBank.Core.Ledger.Eod;
 using MyBank.Core.Ledger.Health;
 using MyBank.Core.Ledger.Postings;
 using MyBank.Core.Ledger.Store;
@@ -58,13 +57,4 @@ public static class LedgerComposition
         .AddSingleton<CurrencyKeeping>()
         .AddSingleton<GlAccountOpening>()
         .AddSingleton<GlPostings>();
-
-    /// <summary>Adds EOD (R20), beside <see cref="AddLedger"/>: bank-worker's scheduled work. The host has checked its setting.</summary>
-    public static IServiceCollection AddLedgerEod(this IServiceCollection services, IConfiguration configuration)
-    {
-        services.AddSingleton(_ => EodSettings.From(configuration));
-        services.AddSingleton<EodTick>();
-        services.AddHostedService<EodWorker>();
-        return services;
-    }
 }

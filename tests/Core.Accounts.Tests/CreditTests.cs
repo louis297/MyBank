@@ -165,7 +165,7 @@ public sealed class CreditTests : AccountPostingFixture
         var (cash, account) = (await Cash(), await NewAccount());
         Assert.That((await Posted(Credit(account, NzdOf(1m), cash))).BookingDate, Is.EqualTo(First));
 
-        Assert.That(await Closing().Close(First, CancellationToken.None), Is.InstanceOf<CloseOutcome.Closed>());
+        await OnDay(2);
 
         var next = await Posted(Credit(account, NzdOf(1m), cash));
         Assert.That((next.BookingDate, next.ValueDate, next.Lines[1].LineNumber), Is.EqualTo((BusinessDate.Of(2027, 3, 2), BusinessDate.Of(2027, 3, 2), LineNumber.Of(2))));

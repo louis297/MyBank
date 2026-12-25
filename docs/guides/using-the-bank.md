@@ -16,6 +16,7 @@ related:
   - docs/features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md
   - docs/features/cl7-postings-to-an-account.md
   - docs/features/pe1-products.md
+  - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
 ---
 
 # Using the bank
@@ -176,7 +177,7 @@ A `bank-worker` with no backend carries no window out: a window that is asked fo
 
 ## The business date of the new core
 
-The new core has a business date of its own, which no route of the outward contract reads yet. There are four requests. `$operator_secret` is the operator's secret, as under "Operator routes" in [local-run.md](local-run.md). None has a request id: each is harmless to send again by what it asks for.
+The new core has a business date of its own, which no route of the outward contract reads yet. There are five requests. `$operator_secret` is the operator's secret, as under "Operator routes" in [local-run.md](local-run.md). None has a request id: each is harmless to send again by what it asks for.
 
 ```sh
 # 1. Set the first business date, once, with the calendar mode. Neither ever changes.
@@ -194,9 +195,24 @@ curl -i -X POST http://127.0.0.1:14412/operator/core/closed-business-dates \
 
 # 4. Read one business date, and what became of the request to close it.
 curl -i http://127.0.0.1:14412/operator/core/closed-business-dates/2026-11-01 -H "Authorization: Bearer $operator_secret"
+
+# 5. Read the run of EOD that closed it, or that is closing it, with each of its steps.
+curl -i http://127.0.0.1:14412/operator/core/eod-runs/2026-11-01 -H "Authorization: Bearer $operator_secret"
 ```
 
-A close is answered `recorded`, and `bank-worker` carries it out within about ten seconds. The next business date is then open. A request closes the date that it names and no other, so sending it twice closes one date: the second is answered `alreadyRequested`, or `alreadyClosed` once the date has closed. A date that is neither the business date nor closed is answered `notTheBusinessDate`, with the business date. On the real calendar a request for a date that is not due is recorded, and ends as `refused`, with the reason `notDue`.
+A close is answered `recorded`, and `bank-worker` carries it out within about ten seconds. The next business date is then open. Sending the request twice closes nothing twice: the second is answered `alreadyRequested`, or `alreadyClosed` once the date has closed.
+
+In fast-forward the request may name a later date, and then every business date up to that one is closed, in order. This closes the rest of November:
+
+```sh
+curl -i -X POST http://127.0.0.1:14412/operator/core/closed-business-dates \
+  -H "Authorization: Bearer $operator_secret" -H "Content-Type: application/json" \
+  -d '{"businessDate": "2026-11-30"}'
+```
+
+The latest date that a request may name is 366 days after the business date. One after that is answered `tooFarAhead`, with the business date and the latest date. A request is not taken back, and it is `done` once the date that it names has closed. While `bank-worker` works through the dates, request 2 shows the business date moving on.
+
+On the real calendar a request names the business date itself, and any later date is answered `notTheBusinessDate`, with the business date. There a request for a date that is not due is recorded, and ends as `refused`, with the reason `notDue`.
 
 ## The books of the new core
 
@@ -427,10 +443,13 @@ core $books/subledger-comparison
 
 # 4. Prove the books: both of these at one moment, with what was found on record.
 core $books/proof-runs -d '{"requestId": "proof-1"}'
+
+# 5. Read the proof runs, 100 at a time, from the first.
+core $books/proof-runs/0
 ```
 
 The trial balance has each currency by itself, with every GL account: its debits, its credits, and its balance on the side that `balanceSide` names. A currency is `balanced` when its debits and its credits are the same, and so are the balances on the two sides. No figure adds two currencies. The trial balance of a closed business date never changes: a posting that is booked later is not in it, also when its value date is earlier. A business date that is still open is answered `notClosed`, and one that the new core never had `unknownBusinessDate`.
 
 The comparison has one row for each GL account that accounts stand under: the sum of the kept balances of its accounts, its balance from the posting lines, and the difference. It `agrees` when every difference is zero and no account differs. `accounts` holds the accounts whose own row is not what their records say, 100 at most, and `differingAccounts` says how many there are.
 
-A proof run is answered `recorded`, with `books`, which is `agree` or `differ`. The same request id again is answered `alreadyRecorded` with the first result, and proves nothing again, so each new proof run needs a new one. The answer to books that differ is a result, and not an error. `core:books` in `/health` gives the last proof run, as [local-run.md](local-run.md) says.
+A proof run is answered `recorded`, with `books`, which is `agree` or `differ`. The same request id again is answered `alreadyRecorded` with the first result, and proves nothing again, so each new proof run needs a new one. A request id that begins with `EOD-` is answered `400`: EOD proves the books under those, once at the end of each business date. The answer to books that differ is a result, and not an error. `core:books` in `/health` gives the last proof run, as [local-run.md](local-run.md) says. Request 5 gives all of them, in the order in which they were made: when `more` is `true`, ask again with the `proofRunId` of the last one in place of `0`.
