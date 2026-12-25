@@ -1,5 +1,7 @@
+using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Reads;
+using MyBank.Core.Interest.Domain;
 using MyBank.Core.Interest.Store;
 using MyBank.Core.Products.Domain;
 using MyBank.Platform;
@@ -21,5 +23,16 @@ public sealed class InterestReading(ModuleContexts<InterestDbContext> contexts, 
     /// <summary>The interest of the account, or null when none has the number.</summary>
     /// <param name="account">An account number that the account number rule has read.</param>
     /// <param name="cancellationToken">Ends the read.</param>
-    public Task<AccountInterest?> Read(AccountNumber account, CancellationToken cancellationToken) => throw new NotImplementedException($"{contexts} {accounts}");
+    public async Task<AccountInterest?> Read(AccountNumber account, CancellationToken cancellationToken)
+    {
+        if (await accounts.Read(account, cancellationToken) is not { Id.Value: var id } found)
+        {
+            return null;
+        }
+
+        await using var context = contexts.Create();
+        var row = await context.AccruedInterest.AsNoTracking().SingleOrDefaultAsync(its => its.AccountId == id, cancellationToken);
+        var accrued = row?.Amount ?? UnroundedAmount.Zero(found.Currency);
+        return new AccountInterest(found.Number, found.Product, accrued, AccruedMoney.Rounded(accrued), row?.AccruedThrough);
+    }
 }

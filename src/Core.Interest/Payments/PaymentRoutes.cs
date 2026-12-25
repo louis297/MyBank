@@ -1,6 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
 using MyBank.Core.Ledger.Domain;
-using MyBank.Platform;
 using MyBank.Platform.Operator;
 
 namespace MyBank.Core.Interest.Payments;
@@ -36,19 +35,4 @@ internal static class PaymentRoutes
     }
 
     private static OperatorAnswer.Result Refused(string reason) => new(new { outcome = "refused", reason });
-
-    /// <summary>An interest payment on the wire.</summary>
-    private sealed record PaymentBody(
-        string InterestPaymentId, string BusinessDate, AmountBody AccruedInterest, AmountBody Amount, string PostingId, string Occasion, string PaidBy, string PaidDateTime)
-    {
-        public static PaymentBody Of(InterestPayment payment) => new(
-            payment.Id.ToString(),
-            payment.Date.ToString(),
-            AmountBody.Of(payment.AccruedInterest),
-            AmountBody.Of(payment.Amount),
-            payment.Posting.ToString(),
-            payment.OffCycle ? "offCycle" : "cycle",
-            payment.PaidBy,
-            InstantText.Of(payment.PaidAt));
-    }
 }

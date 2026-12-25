@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Interest.Store;
@@ -23,9 +24,28 @@ public sealed record AccrualPage(AccountNumber Number, IReadOnlyList<Accrual> Ac
 /// <summary>The read of the accruals of an account, in pages (PE2 R28). It takes no lock, changes nothing, and is answered whatever the state of the business date.</summary>
 public sealed class AccrualsReading(ModuleContexts<InterestDbContext> contexts, AccountReading accounts)
 {
+    /// <summary>How many accruals are given at most.</summary>
+    private const int AtMost = 100;
+
     /// <summary>The accruals of the account from a business date on, 100 at most, or null when no account has the number.</summary>
     /// <param name="account">An account number that the account number rule has read.</param>
     /// <param name="from">The first date whose accrual is given. It need not be one that the core has had.</param>
     /// <param name="cancellationToken">Ends the read.</param>
-    public Task<AccrualPage?> Read(AccountNumber account, BusinessDate from, CancellationToken cancellationToken) => throw new NotImplementedException($"{contexts} {accounts}");
+    public async Task<AccrualPage?> Read(AccountNumber account, BusinessDate from, CancellationToken cancellationToken)
+    {
+        if (await accounts.Read(account, cancellationToken) is not { Id.Value: var id })
+        {
+            return null;
+        }
+
+        // One more than a page holds says whether there are more.
+        await using var context = contexts.Create();
+        var rows = await context.Accruals.AsNoTracking()
+            .Where(row => row.AccountId == id && row.BusinessDate >= from)
+            .OrderBy(row => row.BusinessDate)
+            .Take(AtMost + 1)
+            .ToListAsync(cancellationToken);
+        return new AccrualPage(
+            account, [.. rows.Take(AtMost).Select(row => new Accrual(row.BusinessDate, row.Amount, row.Balance, RateSetNumber.Of(row.RateSetNumber)))], rows.Count > AtMost);
+    }
 }
