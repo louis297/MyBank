@@ -19,8 +19,8 @@ namespace MyBank.Core.Accounts.Reads;
 public sealed record AccountWithProduct(AccountId Id, AccountNumber Number, ProductCode? Product, Currency Currency, BusinessDate OpenedOn, AccountState State, Money Kept);
 
 /// <summary>
-/// The read of the accounts with their products, in pages (PE1 R18). It takes no lock and changes nothing, and is answered whatever the state of
-/// the business date.
+/// The read of the accounts with their products, their states and their kept balances, in pages (PE1 R18, PE2 R10). It takes no lock and changes
+/// nothing, and is answered whatever the state of the business date.
 /// </summary>
 public sealed class AccountsWithProductsReading(ModuleContexts<AccountsDbContext> contexts)
 {
@@ -33,12 +33,8 @@ public sealed class AccountsWithProductsReading(ModuleContexts<AccountsDbContext
     /// <param name="cancellationToken">Ends the read.</param>
     public async Task<IReadOnlyList<AccountWithProduct>> Read(AccountId? after, int size, CancellationToken cancellationToken)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(size, LargestPage);
         await using var context = contexts.Create();
-        var above = after?.Value ?? 0;
-        var rows = await context.Accounts.AsNoTracking().Where(row => row.AccountId > above).OrderBy(row => row.AccountId).Take(size).ToListAsync(cancellationToken);
-        return rows.ConvertAll(row => new AccountWithProduct(AccountId.Of(row.AccountId), AccountNumber.Of(row.AccountNumber), row.Product(), row.Currency, row.OpenedOn, AccountState.Open, Money.Zero(row.Currency)));
+        return await Read(context, after, size, cancellationToken);
     }
 
     /// <summary>The same, read in the module transaction of the caller.</summary>
@@ -46,6 +42,32 @@ public sealed class AccountsWithProductsReading(ModuleContexts<AccountsDbContext
     /// <param name="after">The account id to read after, or null to read from the first.</param>
     /// <param name="size">How many are given at most, from 1 to <see cref="LargestPage"/>.</param>
     /// <param name="cancellationToken">Ends the read.</param>
-    public Task<IReadOnlyList<AccountWithProduct>> Read(ModuleTransaction transaction, AccountId? after, int size, CancellationToken cancellationToken) =>
-        throw new NotImplementedException();
+    public async Task<IReadOnlyList<AccountWithProduct>> Read(ModuleTransaction transaction, AccountId? after, int size, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        await using var context = transaction.AccountsContext();
+        return await Read(context, after, size, cancellationToken);
+    }
+
+    private static async Task<IReadOnlyList<AccountWithProduct>> Read(AccountsDbContext context, AccountId? after, int size, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(size, LargestPage);
+        var above = after?.Value ?? 0;
+
+        // One statement, so that the state and the balance of an account are of one moment.
+        var rows = await context.Accounts.AsNoTracking()
+            .Where(row => row.AccountId > above)
+            .OrderBy(row => row.AccountId)
+            .Take(size)
+            .LeftJoin(context.AccountBalances.AsNoTracking(), account => account.AccountId, balance => balance.AccountId, (account, balance) => new { Account = account, Balance = balance })
+            .OrderBy(row => row.Account.AccountId)
+            .ToListAsync(cancellationToken);
+        return rows.ConvertAll(row =>
+        {
+            var number = AccountNumber.Of(row.Account.AccountNumber);
+            var balance = row.Balance ?? throw new InvalidOperationException($"The account {number} has no balance row.");
+            return new AccountWithProduct(AccountId.Of(row.Account.AccountId), number, row.Account.Product(), row.Account.Currency, row.Account.OpenedOn, balance.AccountState, balance.KeptBalance);
+        });
+    }
 }

@@ -268,3 +268,4 @@ What is left open or is weaker than it looks:
   | `Core.Eod` | Unchanged. | `Core.Interest`, `Core.Accounts`, `Core.Products`, `Core.Ledger`, `Primitives`, `Platform` | PE3 |
 
 - **2026-12-26, point 22** (PE roadmap, section 7, row 2; [PE2](../features/pe2-accrual-and-interest-payment.md) R1). The core projects are, from the bottom, `Core.Ledger`, `Core.Products`, `Core.Accounts`, `Core.Interest` and `Core.Eod`. With this the projects that this point left open are all there. Tax gets no project of its own: PE4 puts it into `Core.Interest`, apart by namespace.
+- **2026-12-26, point 20, the work that goes over every account, with the balances** ([PE2](../features/pe2-accrual-and-interest-payment.md) R10). The accounts with their products, in pages, are given with the account state and the kept balance of each, read in one statement. The caller may give its module transaction: a page of a step of EOD reads in its own, after it has taken the closing date.
