@@ -17,9 +17,11 @@ public sealed class ManyAccountsTests : InterestFixture
     {
         await Start();
         var customer = await Database.OpenCustomer(clock: Clock);
+
+        // No more at a time than a few tests would ask for: the other test projects run on the same server.
         await Parallel.ForEachAsync(
             Enumerable.Range(0, Accounts),
-            new ParallelOptions { MaxDegreeOfParallelism = 8 },
+            new ParallelOptions { MaxDegreeOfParallelism = 4 },
             async (_, _) => await Credit(await Database.OpenAccount(Snzd, customer, Clock), 1000m));
 
         var watch = Stopwatch.StartNew();
