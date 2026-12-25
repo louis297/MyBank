@@ -1,0 +1,110 @@
+using Microsoft.Extensions.Logging;
+using MyBank.Core.Eod.Runs;
+using MyBank.Core.Eod.Tests.Support;
+using MyBank.Core.Ledger.BusinessDates;
+using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Tests.Support;
+using MyBank.Primitives;
+
+namespace MyBank.Core.Eod.Tests;
+
+/// <summary>PE3 R15, and R24 for the counters: a step that fails, one that is told "try again later", and what is counted of the steps.</summary>
+public sealed class FailingStepTests : EodFixture
+{
+    private const string Steps = "mybank.core.eod.steps";
+    private const string Failures = "mybank.core.eod.step_failures";
+
+    private static readonly BusinessDate Second = First.AddDays(1);
+
+    [Test]
+    public async Task A_step_that_throws_is_logged_as_an_error_with_its_exception_and_counted()
+    {
+        await InFastForward();
+
+        Assert.That(await Run(First, new CountingStep(), new FailingStep()), Is.EqualTo(Stopped("fail", StoppedReason.Failed)));
+
+        Assert.That(RunLog.At(LogLevel.Error), Has.Count.EqualTo(1));
+        var entry = RunLog.At(LogLevel.Error)[0];
+        Assert.That(entry.Message, Is.EqualTo("The step fail of the business date 2027-03-01 failed. The date stays closing, and the next tick takes the step up again."));
+        Assert.That(entry.Exception, Is.InstanceOf<InvalidOperationException>().With.Message.EqualTo("The failing step fails."));
+        Assert.That(Meter.StepsOf(Failures), Is.EqualTo(new[] { "fail" }));
+        Assert.That(Meter.StepsOf(Steps), Is.EqualTo(new[] { "count" }));
+    }
+
+    [Test]
+    public async Task Nothing_passes_over_a_step_that_fails_at_every_tick()
+    {
+        await InFastForward();
+        await Request(First);
+        var failing = new FailingStep();
+
+        for (var tick = 0; tick < 3; tick++)
+        {
+            await Tick(failing);
+        }
+
+        await IsClosing(First);
+        Assert.That(RunLog.At(LogLevel.Error), Has.Count.EqualTo(3));
+        Assert.That(await RecordedOf(First), Is.EqualTo(new[] { ("fail", (long?)null) }));
+        Assert.That(Meter.Closed, Is.Zero);
+
+        failing.Passes = true;
+        await Tick(failing);
+        Assert.That(await Stands(), Is.EqualTo((Second, BusinessDateState.Open)));
+        Assert.That(Meter.StepsOf(Failures), Has.Count.EqualTo(3));
+    }
+
+    [Test]
+    public async Task A_step_that_is_told_to_try_again_later_is_no_failure()
+    {
+        await InFastForward();
+        await Request(First);
+        var slow = new SlowStep(times: 2);
+
+        await Tick(slow);
+        await Tick(slow);
+
+        await IsClosing(First);
+        Assert.That(RunLog.At(LogLevel.Warning).Select(entry => entry.Message), Is.EqualTo(Enumerable.Repeat(
+            "The step slow of the business date 2027-03-01 was told to try again later. The next tick takes it up again.", 2)));
+        Assert.That(RunLog.At(LogLevel.Error), Is.Empty);
+        Assert.That(Meter.StepsOf(Failures), Is.Empty);
+
+        await Tick(slow);
+        Assert.That(await Stands(), Is.EqualTo((Second, BusinessDateState.Open)));
+    }
+
+    [Test]
+    public async Task A_write_of_the_record_that_does_not_get_the_lock_is_no_failure_of_the_step()
+    {
+        await InFastForward();
+        var counting = new CountingStep();
+        HeldLock? held = null;
+        counting.Meanwhile = async () => held = await HeldLock.Take(Database, BusinessDateLock.Name, "Exclusive");
+
+        Assert.That(await Running(Short, counting).Run(First, CancellationToken.None, CancellationToken.None), Is.EqualTo(Stopped("count", StoppedReason.TryAgainLater)));
+
+        await held!.DisposeAsync();
+        await IsClosing(First);
+        Assert.That(RunLog.At(LogLevel.Warning).Select(entry => entry.Message), Is.EqualTo(new[]
+        {
+            "The step count of the business date 2027-03-01 was told to try again later. The next tick takes it up again.",
+        }));
+        Assert.That(await RecordedOf(First), Is.EqualTo(new[] { ("count", (long?)null) }));
+    }
+
+    [Test]
+    public async Task Each_step_that_ended_is_counted_once_also_when_the_run_is_taken_up_again()
+    {
+        await InFastForward();
+        var (counting, failing) = (new CountingStep(), new FailingStep());
+        await Run(First, counting, failing);
+        failing.Passes = true;
+
+        await Run(First, counting, failing);
+
+        Assert.That(Meter.StepsOf(Steps), Is.EqualTo(new[] { "count", "fail" }));
+    }
+
+    private Task Tick(params Eod.Steps.IEodStep[] steps) => Eod(null, steps).Run(CancellationToken.None, CancellationToken.None);
+}

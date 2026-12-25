@@ -33,7 +33,7 @@ public abstract class EodFixture : PostingFixture
     protected RunRecord RunRecord(TimeSpan? lockTimeout = null) => new(Transactions(lockTimeout), EodStore.Contexts(Database.Core, lockTimeout), Clock);
 
     /// <summary>What makes a run with these steps.</summary>
-    protected EodRunning Running(TimeSpan? lockTimeout, params IEodStep[] steps) => new(Closing(lockTimeout), RunRecord(lockTimeout), new EodSteps(steps), RunLog);
+    protected EodRunning Running(TimeSpan? lockTimeout, params IEodStep[] steps) => new(Closing(lockTimeout), RunRecord(lockTimeout), new EodSteps(steps), Meter.Factory, RunLog);
 
     /// <summary>Makes a run of the date with these steps, past the EOD lock.</summary>
     protected Task<EodRunOutcome> Run(BusinessDate date, params IEodStep[] steps) => Running(null, steps).Run(date, CancellationToken.None, CancellationToken.None);

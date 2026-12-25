@@ -143,3 +143,14 @@ public sealed class FailingStep(string name = "fail") : IEodStep
     public Task<StepOutcome> Run(BusinessDate date, CancellationToken stopAsked, CancellationToken cancellationToken) =>
         Passes ? Task.FromResult<StepOutcome>(new StepOutcome.Ended(StepCount.Of(0))) : throw new InvalidOperationException("The failing step fails.");
 }
+
+/// <summary>A step that answers "try again later" a number of times, and then ends.</summary>
+public sealed class SlowStep(int times, string name = "slow") : IEodStep
+{
+    private int _left = times;
+
+    public StepName Name { get; } = StepName.Of(name);
+
+    public Task<StepOutcome> Run(BusinessDate date, CancellationToken stopAsked, CancellationToken cancellationToken) =>
+        Task.FromResult<StepOutcome>(_left-- > 0 ? new StepOutcome.TryAgainLater() : new StepOutcome.Ended(StepCount.Of(0)));
+}

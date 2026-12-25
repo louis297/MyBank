@@ -8,7 +8,7 @@ public sealed class EodMeter : IDisposable
 {
     private readonly ServiceProvider _services = new ServiceCollection().AddMetrics().BuildServiceProvider();
     private readonly MeterListener _listener = new();
-    private readonly List<(string Name, long Value, string? CalendarMode)> _recorded = [];
+    private readonly List<(string Name, long Value, string? CalendarMode, string? Step)> _recorded = [];
 
     public EodMeter()
     {
@@ -35,7 +35,17 @@ public sealed class EodMeter : IDisposable
     {
         lock (_recorded)
         {
-            return [.. _recorded.Where(row => row.Name == name)];
+            return [.. _recorded.Where(row => row.Name == name).Select(row => (row.Name, row.Value, row.CalendarMode))];
+        }
+    }
+
+    /// <summary>The steps that a counter went up for, by 1 each time, in order.</summary>
+    public IReadOnlyList<string?> StepsOf(string name)
+    {
+        lock (_recorded)
+        {
+            Assert.That(_recorded.Where(row => row.Name == name).Select(row => row.Value), Has.All.EqualTo(1));
+            return [.. _recorded.Where(row => row.Name == name).Select(row => row.Step)];
         }
     }
 
@@ -48,9 +58,10 @@ public sealed class EodMeter : IDisposable
     private void Keep(Instrument instrument, long value, ReadOnlySpan<KeyValuePair<string, object?>> tags)
     {
         var mode = tags.ToArray().SingleOrDefault(tag => tag.Key == "calendarMode").Value as string;
+        var step = tags.ToArray().SingleOrDefault(tag => tag.Key == "step").Value as string;
         lock (_recorded)
         {
-            _recorded.Add((instrument.Name, value, mode));
+            _recorded.Add((instrument.Name, value, mode, step));
         }
     }
 }
