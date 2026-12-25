@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Store;
 using MyBank.Platform;
@@ -63,8 +64,66 @@ public sealed class BackDatedLinesReading(ModuleContexts<LedgerDbContext> contex
         return await Any(context, date, account, cancellationToken);
     }
 
-    private static Task<IReadOnlyList<BackDatedLines>> Read(LedgerDbContext context, BusinessDate date, AccountId? after, int size, CancellationToken cancellationToken) =>
-        throw new NotImplementedException();
+    /// <summary>The accounts of the page and their sums are read in one statement, so that they are of one moment.</summary>
+    private static async Task<IReadOnlyList<BackDatedLines>> Read(LedgerDbContext context, BusinessDate date, AccountId? after, int size, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(size, LargestPage);
+        var above = after?.Value ?? 0;
+        var lines = Of(context, date).Where(its => its.AccountId > above);
+        var page = lines.Select(its => its.AccountId).Distinct().OrderBy(account => account).Take(size);
+        var sums = await lines
+            .Where(its => page.Contains(its.AccountId))
+            .GroupBy(its => new { its.AccountId, its.ValueDate, its.Currency })
+            .Select(of => new
+            {
+                of.Key.AccountId,
+                of.Key.ValueDate,
+                of.Key.Currency,
+                Debits = of.Sum(its => its.Side == Side.Debit ? its.Amount : 0m),
+                Credits = of.Sum(its => its.Side == Side.Credit ? its.Amount : 0m),
+            })
+            .OrderBy(its => its.AccountId)
+            .ThenBy(its => its.ValueDate)
+            .ToListAsync(cancellationToken);
+        return
+        [
+            .. sums.GroupBy(its => its.AccountId).Select(of =>
+            {
+                var currency = of.First().Currency;
+                return of.All(its => its.Currency == currency)
+                    ? new BackDatedLines(
+                        AccountId.Of(of.Key), [.. of.Select(its => new ValueDateSums(its.ValueDate, AccountSums.Of(Money.Of(its.Debits, currency), Money.Of(its.Credits, currency))))])
+                    : throw new InvalidOperationException($"The account {of.Key} has back-dated lines of the business date {date} in more than one currency.");
+            }),
+        ];
+    }
 
-    private static Task<bool> Any(LedgerDbContext context, BusinessDate date, AccountId account, CancellationToken cancellationToken) => throw new NotImplementedException();
+    private static Task<bool> Any(LedgerDbContext context, BusinessDate date, AccountId account, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        return Of(context, date).AnyAsync(its => its.AccountId == account.Value, cancellationToken);
+    }
+
+    /// <summary>The back-dated lines of the date. Their postings are found by the index of the booking date and the value date, and the lines of each by its key.</summary>
+    private static IQueryable<Line> Of(LedgerDbContext context, BusinessDate date) =>
+        from posting in context.Postings
+        where posting.BookingDate == date && posting.ValueDate < date
+        join line in context.PostingLines on posting.PostingId equals line.PostingId
+        where line.AccountId != null
+        select new Line { AccountId = line.AccountId!.Value, ValueDate = posting.ValueDate, Side = line.Side, Currency = line.Currency, Amount = EF.Property<decimal>(line, "_amount") };
+
+    /// <summary>What the two reads take of a line and its posting.</summary>
+    private sealed class Line
+    {
+        public required long AccountId { get; init; }
+
+        public required BusinessDate ValueDate { get; init; }
+
+        public required Side Side { get; init; }
+
+        public required Currency Currency { get; init; }
+
+        public required decimal Amount { get; init; }
+    }
 }

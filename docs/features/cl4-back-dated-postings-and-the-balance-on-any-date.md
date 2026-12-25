@@ -26,6 +26,7 @@ related:
   - docs/features/cl7-postings-to-an-account.md
   - docs/features/cl5-holds-account-freezes-and-account-states.md
   - docs/features/pe2-accrual-and-interest-payment.md
+  - docs/features/pe6-interest-after-a-back-dated-posting.md
 ---
 
 # CL4: Back-dated postings, and the balance on any date
@@ -97,6 +98,8 @@ ADR 0001 point 20 says that the owner of a table offers reads over many accounts
 Neither is built in CL4, and nothing of CL4 stands in their way: both read the two dates of a posting and the account of a line, which are columns today.
 
 As built, PE2 needs neither. The accrual of a business date is made while that date is closing, when nothing else is booked, and the balance of an account by value date is then its kept balance ([PE2](pe2-accrual-and-interest-payment.md) R10, R20). So the accrual reads the kept balances, a page of accounts at a time. Both reads are left to PE6, which books what a back-dated posting changes in the interest, and builds what it needs of them.
+
+**As built, the back-dated lines of a business date** ([PE6](pe6-interest-after-a-back-dated-posting.md) R4). The read is given `B`, an `AccountId` to read after or none, and a number of accounts from 1 to 1,000. It gives the accounts in ascending order of their ids, each with the two sums of each earlier value date, in one statement. A second read says whether a back-dated line of `B` names one account. Each reads in the module transaction of its caller, or on its own. They find the postings by an index over the booking date and the value date, `IX_Posting_BookingDate_ValueDate`, which `0025_posting_dates_index.sql` creates.
 
 ### What was found while this spec was written
 
