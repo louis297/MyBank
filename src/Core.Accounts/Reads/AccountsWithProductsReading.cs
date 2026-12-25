@@ -29,5 +29,13 @@ public sealed class AccountsWithProductsReading(ModuleContexts<AccountsDbContext
     /// <param name="after">The account id to read after, or null to read from the first.</param>
     /// <param name="size">How many are given at most, from 1 to <see cref="LargestPage"/>.</param>
     /// <param name="cancellationToken">Ends the read.</param>
-    public Task<IReadOnlyList<AccountWithProduct>> Read(AccountId? after, int size, CancellationToken cancellationToken) => throw new NotImplementedException($"{contexts}");
+    public async Task<IReadOnlyList<AccountWithProduct>> Read(AccountId? after, int size, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(size, LargestPage);
+        await using var context = contexts.Create();
+        var above = after?.Value ?? 0;
+        var rows = await context.Accounts.AsNoTracking().Where(row => row.AccountId > above).OrderBy(row => row.AccountId).Take(size).ToListAsync(cancellationToken);
+        return rows.ConvertAll(row => new AccountWithProduct(AccountId.Of(row.AccountId), AccountNumber.Of(row.AccountNumber), row.Product(), row.Currency, row.OpenedOn));
+    }
 }
