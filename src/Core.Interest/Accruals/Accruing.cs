@@ -42,8 +42,6 @@ public abstract record AccrueOutcome
 /// <remarks>It can be run again for the date any number of times, and leaves what one run that was not stopped leaves. It reads no system time.</remarks>
 public sealed class Accruing
 {
-    private static readonly AskedBy Eod = AskedBy.Of("eod");
-
     private readonly ModuleContexts<InterestDbContext> _contexts;
     private readonly EarningPages _pages;
     private readonly PostingEngine _engine;
@@ -118,7 +116,7 @@ public sealed class Accruing
         var rows = await context.AccruedInterest.Where(row => ids.Contains(row.AccountId)).ToDictionaryAsync(row => row.AccountId, cancellationToken);
         var toBook = left.Zip(accruals, (its, accrual) => new AccrualToBook(its.GlAccounts, Raise(context, rows.GetValueOrDefault(accrual.AccountId), accrual))).ToList();
         await context.SaveChangesAsync(cancellationToken);
-        await Book(transaction, date, left[0].Id, PageLines.Of(toBook), cancellationToken);
+        await _engine.Book(transaction, date, InterestReferences.OfAPage(date, left[0].Id), PageLines.Of(toBook), cancellationToken);
         return left.Count;
     }
 
@@ -147,20 +145,5 @@ public sealed class Accruing
         }
 
         return AccruedMoney.OfAnAccrual(before, after);
-    }
-
-    /// <summary>Makes the posting of the page, unless it has no line.</summary>
-    private async Task Book(ModuleTransaction transaction, BusinessDate date, AccountId lowest, IReadOnlyList<PostingLine> lines, CancellationToken cancellationToken)
-    {
-        if (lines.Count == 0)
-        {
-            return;
-        }
-
-        var asked = new PostingAsked(InterestReferences.OfAPage(date, lowest), PostingKind.Accrual, ValueDate: null, Eod, Narrative: null, lines);
-        if (await _engine.PostForTheClose(transaction, asked, date, cancellationToken) is not PostingOutcome.Posted and var other)
-        {
-            throw new InvalidOperationException($"The accruals of the business date {date} could not be booked under {asked.Reference}: {other}.");
-        }
     }
 }

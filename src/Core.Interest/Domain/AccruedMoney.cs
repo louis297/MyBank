@@ -6,7 +6,7 @@ namespace MyBank.Core.Interest.Domain;
 public static class AccruedMoney
 {
     /// <summary>
-    /// The GL amount of an accrual: the accrued interest after it, rounded, less the accrued interest before it, rounded. So the GL holds the rounded accrued
+    /// The GL amount of an accrual or of an interest adjustment: the accrued interest after it, rounded, less the accrued interest before it, rounded. So the GL holds the rounded accrued
     /// interest of the account at every moment. It may be zero, or below it.
     /// </summary>
     public static Money OfAnAccrual(UnroundedAmount before, UnroundedAmount after)

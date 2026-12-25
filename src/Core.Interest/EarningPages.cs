@@ -1,6 +1,5 @@
 using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Interest.Domain;
-using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Products.Domain;
 using MyBank.Core.Products.Reads;
@@ -18,30 +17,32 @@ internal sealed record EarningAccount(AccountWithProduct Account, InterestOnDate
     public InterestGlAccounts GlAccounts => Interest.GlAccounts!;
 }
 
-/// <summary>What going through the accounts gave.</summary>
-internal abstract record PagesOutcome
+/// <summary>The products under which an account earns interest on a business date: those that pay it and name the GL accounts of it.</summary>
+internal sealed class EarningProducts
 {
-    private PagesOutcome()
+    private readonly Dictionary<ProductCode, InterestOnDate> _interestOf;
+
+    private EarningProducts(Dictionary<ProductCode, InterestOnDate> interestOf) => _interestOf = interestOf;
+
+    /// <summary>Reads them.</summary>
+    public static async Task<EarningProducts> On(RatesReading rates, BusinessDate date, CancellationToken cancellationToken) =>
+        new((await rates.Read(date, cancellationToken)).Where(its => its.Interest?.GlAccounts is not null).ToDictionary(its => its.Product, its => its.Interest!));
+
+    /// <summary>Those of the accounts that earn interest, in the order in which they are given.</summary>
+    public IEnumerable<EarningAccount> Among(IEnumerable<AccountWithProduct> accounts)
     {
+        foreach (var account in accounts)
+        {
+            var interest = account.Product is { } product ? _interestOf.GetValueOrDefault(product) : null;
+            if (EarningInterest.Is(interest?.GlAccounts, account.State))
+            {
+                yield return new EarningAccount(account, interest!);
+            }
+        }
     }
-
-    /// <summary>Every page is done.</summary>
-    public sealed record Done : PagesOutcome;
-
-    /// <summary>The date is not closing. The page that found it so did no work.</summary>
-    public sealed record NotClosing(NotClosingReason Reason) : PagesOutcome;
-
-    /// <summary>The stop was signalled before every page was done.</summary>
-    public sealed record Stopped : PagesOutcome;
-
-    /// <summary>The store did not grant a page its locks.</summary>
-    public sealed record TryAgainLater : PagesOutcome;
 }
 
-/// <summary>
-/// How the work of a closing business date goes over the accounts that earn interest (PE2 R20 and R23): in pages, in ascending order of the account ids.
-/// Each page is one module transaction that takes the closing date first, so no page works for a date that is not closing.
-/// </summary>
+/// <summary>How the work of a closing business date goes over every account that earns interest (PE2 R20 and R23), in the pages of <see cref="ClosingPages"/>.</summary>
 internal sealed class EarningPages(ModuleTransactions transactions, RatesReading rates, AccountsWithProductsReading accounts)
 {
     /// <summary>How many accounts a page has at most, unless a test says otherwise.</summary>
@@ -62,65 +63,14 @@ internal sealed class EarningPages(ModuleTransactions transactions, RatesReading
         CancellationToken stopAsked,
         CancellationToken cancellationToken)
     {
-        var earning = (await rates.Read(date, cancellationToken)).Where(its => its.Interest?.GlAccounts is not null).ToDictionary(its => its.Product, its => its.Interest!);
-        AccountId? after = null;
-        while (!stopAsked.IsCancellationRequested)
+        var earning = await EarningProducts.On(rates, date, cancellationToken);
+        return await transactions.GoThrough(date, Page, done, stopAsked, cancellationToken);
+
+        async Task<PageDone> Page(ModuleTransaction transaction, AccountId? after, CancellationToken token)
         {
-            var from = after;
-            var run = await transactions.RecordOnce((transaction, token) => Page(transaction, from, token), cancellationToken);
-            if (run is not UseCaseOutcome<PageOutcome>.Done { Value: var page })
-            {
-                return new PagesOutcome.TryAgainLater();
-            }
-
-            if (page is PageOutcome.NotClosing not)
-            {
-                return new PagesOutcome.NotClosing(not.Reason);
-            }
-
-            var worked = (PageOutcome.Worked)page;
-            done(worked.Written);
-            if (worked.Last is null)
-            {
-                return new PagesOutcome.Done();
-            }
-
-            after = worked.Last;
+            var read = await accounts.Read(transaction, after, size, token);
+            var written = await work(transaction, [.. earning.Among(read)], token);
+            return new PageDone(written, read.Count < size ? null : read[^1].Id);
         }
-
-        return new PagesOutcome.Stopped();
-
-        async Task<PageOutcome> Page(ModuleTransaction transaction, AccountId? from, CancellationToken token)
-        {
-            if (await ClosingDateTaking.Take(transaction, date, token) is TakeClosingDateOutcome.NotClosing not)
-            {
-                return new PageOutcome.NotClosing(not.Reason);
-            }
-
-            var read = await accounts.Read(transaction, from, size, token);
-            var written = await work(transaction, [.. Earning(read, earning)], token);
-            return new PageOutcome.Worked(written, read.Count < size ? null : read[^1].Id);
-        }
-    }
-
-    private static IEnumerable<EarningAccount> Earning(IEnumerable<AccountWithProduct> read, Dictionary<ProductCode, InterestOnDate> earning)
-    {
-        foreach (var account in read)
-        {
-            var interest = account.Product is { } product ? earning.GetValueOrDefault(product) : null;
-            if (EarningInterest.Is(interest?.GlAccounts, account.State))
-            {
-                yield return new EarningAccount(account, interest!);
-            }
-        }
-    }
-
-    private abstract record PageOutcome
-    {
-        /// <param name="Written">How many rows its work wrote.</param>
-        /// <param name="Last">Its last account, or null when no page comes after it.</param>
-        public sealed record Worked(int Written, AccountId? Last) : PageOutcome;
-
-        public sealed record NotClosing(NotClosingReason Reason) : PageOutcome;
     }
 }
