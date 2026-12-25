@@ -29,6 +29,7 @@ public static partial class OperatorTables
         ["Channels"] = "channels",
         ["Payments"] = "payments",
         ["Core.Ledger"] = "core",
+        ["Core.Products"] = "core",
         ["Core.Accounts"] = "core",
     };
 

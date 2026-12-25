@@ -2,6 +2,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MyBank.Core.Ledger.Store;
 using MyBank.Core.Products.Domain;
+using MyBank.Core.Products.Openings;
+using MyBank.Core.Products.Rates;
 using MyBank.Core.Products.Reads;
 using MyBank.Core.Products.Store;
 
@@ -22,4 +24,9 @@ public static class ProductsComposition
         .AddSingleton(DayCounts.OfTheNewCore)
         .AddSingleton<ProductReading>()
         .AddSingleton<RatesReading>();
+
+    /// <summary>Adds the use cases that the operator routes of <see cref="OperatorRoutes"/> call beside the reads (PE1 R22), in bank-api.</summary>
+    public static IServiceCollection AddProductsOperatorUseCases(this IServiceCollection services) => services
+        .AddSingleton<ProductOpening>()
+        .AddSingleton<RateChanging>();
 }
