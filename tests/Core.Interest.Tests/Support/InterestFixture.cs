@@ -14,6 +14,7 @@ using MyBank.Core.Interest.Comparisons;
 using MyBank.Core.Interest.Payments;
 using MyBank.Core.Interest.States;
 using MyBank.Core.Interest.Store;
+using MyBank.Core.Interest.WriteOffs;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
@@ -80,6 +81,8 @@ public abstract class InterestFixture
     protected ListLogger<Paying> PayingLog { get; } = new();
 
     protected ListLogger<PayingOffCycle> OffCycleLog { get; } = new();
+
+    protected ListLogger<WritingOff> WritingOffLog { get; } = new();
 
     protected ListLogger<StateChanging> StateLog { get; } = new();
 
@@ -353,6 +356,32 @@ public abstract class InterestFixture
             Meter.Factory,
             OffCycleLog).Pay(account, AskedBy.Of("ana"), CancellationToken.None);
 
+    /// <summary>Asks for the accrued interest of an account to be written off, as the operator ana.</summary>
+    protected Task<WriteOffOutcome> WriteOff(AccountNumber account, string reason = "The credit was booked in error", TimeSpan? lockTimeout = null) =>
+        new WritingOff(
+            Transactions(lockTimeout),
+            Taking,
+            new AccountReading(AccountsStore.Contexts(Database.Core)),
+            new ProductReading(ProductsStore.Contexts(Database.Core)),
+            Engine,
+            Clock,
+            WritingOffLog).WriteOff(account, StatedReason.Of(reason), AskedBy.Of("ana"), CancellationToken.None);
+
+    /// <summary>
+    /// The fourth example of PE6, "A reversal that takes back interest that was paid", as it stands on 2026-12-04. The account holds the 3.00 that it was paid for
+    /// November, and its accrued interest is -2.99910000.
+    /// </summary>
+    protected async Task<AccountNumber> AccountThatWasPaidTooMuch()
+    {
+        var account = await AccountThatHolds(0m);
+        var credit = await Credit(account, 1000m);
+        await CloseUpTo(Day(33));
+        await Reverse(credit);
+        await CloseUpTo(Day(34));
+        Assert.That((await AccruedOf(account), await Kept(account)), Is.EqualTo(("-2.99910000", 3m)));
+        return account;
+    }
+
     protected Task<InterestComparison> Compare() => Comparing(Database).Compare(CancellationToken.None);
 
     /// <summary>What compares the interest of a database, which may be another than that of the test.</summary>
@@ -431,6 +460,14 @@ public abstract class InterestFixture
     /// <summary>The interest payments of an account, each as its date, the accrued interest that it paid and the money.</summary>
     protected async Task<IReadOnlyList<(BusinessDate Date, string Accrued, decimal Amount)>> PaidTo(AccountNumber number) =>
         [.. (await PaymentsOf(number)).Select(row => (row.BusinessDate, row.AccruedInterest.ToString(), row.Amount.Amount))];
+
+    /// <summary>The interest write-offs of an account, in the order of their ids.</summary>
+    protected async Task<IReadOnlyList<InterestWriteOffRecord>> WriteOffsOf(AccountNumber number)
+    {
+        var id = (await IdOf(number)).Value;
+        await using var context = InterestStore.Contexts(Database.Core).Create();
+        return await context.InterestWriteOffs.AsNoTracking().Where(row => row.AccountId == id).OrderBy(row => row.InterestWriteOffId).ToListAsync();
+    }
 
     /// <summary>Posts an amount from one GL account to another, as a movement.</summary>
     protected async Task PostToTheGl(GlAccountNumber debit, GlAccountNumber credit, decimal amount)

@@ -8,11 +8,12 @@ using static MyBank.Core.Ledger.Tests.Support.Statements;
 
 namespace MyBank.Core.Interest.Tests;
 
-/// <summary>PE2 R33: the operator routes of interest, in the operator frame. Ana is the operator.</summary>
+/// <summary>PE2 R33 and PE6 R27: the operator routes of interest, in the operator frame. Ana is the operator.</summary>
 public sealed class OperatorRouteTests : InterestFixture
 {
     private const string Accounts = "/operator/core/accounts";
     private const string Payments = "/operator/core/interest-payments";
+    private const string WriteOffs = "/operator/core/interest-write-offs";
     private const string Comparison = "/operator/core/interest-comparison";
     private const string StateChanges = "/operator/core/account-state-changes";
 
@@ -75,6 +76,60 @@ public sealed class OperatorRouteTests : InterestFixture
         await StartTheProgram();
 
         AnswersInvalid(await Program.Post(Payments, body), field);
+    }
+
+    [Test]
+    public async Task Accrued_interest_below_zero_is_written_off_and_is_then_already_written_off()
+    {
+        await Start();
+        var account = await AccountThatWasPaidTooMuch();
+        await StartTheProgram();
+
+        var writtenOff = await Program.Post(WriteOffs, OfAWriteOff(account));
+
+        var row = (await WriteOffsOf(account)).Single();
+        var writeOff =
+            $$"""{"interestWriteOffId":"{{row.InterestWriteOffId}}","businessDate":"2026-12-04","accruedInterest":{"amount":"-2.99910000","currency":"NZD"},"amount":{"amount":"3.00","currency":"NZD"},"postingId":"{{row.PostingId}}","reason":"Booked in error","writtenOffBy":"ana","writtenOffDateTime":"2026-11-01T02:00:00Z"}""";
+        Assert.That(writtenOff, Is.EqualTo((HttpStatusCode.OK, $$"""{"outcome":"writtenOff","interestWriteOff":{{writeOff}}}""")));
+        Assert.That(await Program.Post(WriteOffs, OfAWriteOff(account)), Is.EqualTo((HttpStatusCode.OK, $$"""{"outcome":"alreadyWrittenOff","interestWriteOff":{{writeOff}}}""")));
+    }
+
+    [Test]
+    public async Task A_write_off_that_is_not_made_says_why()
+    {
+        await Start();
+        var (account, closed) = (await AccountThatHolds(1000m), await AccountThatHolds(0m));
+        await ChangeState(closed, AccountState.Closed);
+        await StartTheProgram();
+
+        Assert.That(await Program.Post(WriteOffs, OfAWriteOff(account)), Is.EqualTo((HttpStatusCode.OK, """{"outcome":"nothingToWriteOff"}""")));
+        Assert.That(await Program.Post(WriteOffs, OfAWriteOff(closed)), Is.EqualTo((HttpStatusCode.OK, """{"outcome":"refused","reason":"accountClosed"}""")));
+        Assert.That(await Program.Post(WriteOffs, OfAWriteOff(Nobodys)), Is.EqualTo((HttpStatusCode.OK, """{"outcome":"refused","reason":"unknownAccount"}""")));
+
+        await StartTheClose(First);
+        var (status, body) = await Program.Post(WriteOffs, OfAWriteOff(account));
+        Assert.That((status, Kind(body)), Is.EqualTo((HttpStatusCode.ServiceUnavailable, "unavailable")));
+    }
+
+    [TestCase("accountNumber", "\"99-0001-1-000\"")]
+    [TestCase("reason", null)]
+    [TestCase("reason", "\"\"")]
+    [TestCase("reason", "TooLong")]
+    [TestCase("amount", """{ "amount": "3.00", "currency": "NZD" }""")]
+    [TestCase("businessDate", "\"2026-12-04\"")]
+    [TestCase("requestId", "\"write-off-1\"")]
+    public async Task A_request_for_a_write_off_outside_its_form_answers_400(string field, string? value)
+    {
+        await Start();
+        await StartTheProgram();
+        var body = JsonNode.Parse(OfAWriteOff(Nobodys))!.AsObject();
+        body.Remove(field);
+        if (value is not null)
+        {
+            body[field] = value == "TooLong" ? new string('x', 141) : JsonNode.Parse(value);
+        }
+
+        AnswersInvalid(await Program.Post(WriteOffs, body.ToJsonString()), field);
     }
 
     [Test]
@@ -256,6 +311,7 @@ public sealed class OperatorRouteTests : InterestFixture
             $"GET {Accounts}/{{accountNumber}}/accruals/{{fromBusinessDate}}",
             $"GET {Accounts}/{{accountNumber}}/interest-payments/{{afterInterestPaymentId}}",
             $"POST {Payments}",
+            $"POST {WriteOffs}",
             $"GET {Comparison}",
             $"POST {StateChanges}",
         }));
@@ -281,6 +337,8 @@ public sealed class OperatorRouteTests : InterestFixture
         using var error = JsonDocument.Parse(body);
         return error.RootElement.GetProperty("kind").GetString();
     }
+
+    private static string OfAWriteOff(AccountNumber account) => $$"""{ "accountNumber": "{{account}}", "reason": "Booked in error" }""";
 
     private static string Asking(AccountNumber account) => $$"""{ "accountNumber": "{{account}}" }""";
 
