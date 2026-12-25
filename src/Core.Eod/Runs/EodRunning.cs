@@ -66,6 +66,11 @@ public sealed class EodRunning
         var ended = new HashSet<StepName>(await _record.EndedFor(date, cancellationToken));
         while (StepOrder.Next(_steps.Names, ended) is { } next)
         {
+            if (stopAsked.IsCancellationRequested)
+            {
+                return new EodRunOutcome.Stopped(next, StoppedReason.StopAsked);
+            }
+
             if (await Take(_steps.List.Single(step => step.Name == next), date, stopAsked, cancellationToken) is { } stopped)
             {
                 return stopped;
@@ -105,18 +110,28 @@ public sealed class EodRunning
         }
         catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
+            // The entry is the alert (R15). Nothing passes over the step: the date stays closing until it has ended.
+            _logger.LogError(
+                error, "The step {Step} of the business date {BusinessDate} failed. The date stays closing, and the next tick takes the step up again.", step.Name, date);
+            _failures.Add(1, OfStep(step.Name));
             return new EodRunOutcome.Stopped(step.Name, StoppedReason.Failed);
+        }
+
+        if (outcome is StepOutcome.StopAsked)
+        {
+            return new EodRunOutcome.Stopped(step.Name, StoppedReason.StopAsked);
         }
 
         if (outcome is not StepOutcome.Ended { Count: var count })
         {
-            return new EodRunOutcome.Stopped(step.Name, outcome is StepOutcome.StopAsked ? StoppedReason.StopAsked : StoppedReason.TryAgainLater);
+            return NotNow(step.Name, date);
         }
 
         switch (await _record.End(date, step.Name, count, cancellationToken))
         {
             case RecordStepOutcome.Recorded:
                 _logger.LogInformation("The step {Step} of the business date {BusinessDate} has ended, with the count {Count}.", step.Name, date, count);
+                _ended.Add(1, OfStep(step.Name));
                 return null;
             case RecordStepOutcome.AlreadyRecorded:
                 return null;
@@ -126,12 +141,20 @@ public sealed class EodRunning
     }
 
     /// <summary>What the run answers when a write of the record was refused: another run has finished the date, or the store did not grant its locks.</summary>
-    private static EodRunOutcome NotRecorded(StepName step, BusinessDate date, RecordStepOutcome outcome) => outcome switch
+    private EodRunOutcome NotRecorded(StepName step, BusinessDate date, RecordStepOutcome outcome) => outcome switch
     {
         RecordStepOutcome.NotClosing { Reason: NotClosingReason.Closed } => new EodRunOutcome.AlreadyClosed(),
-        RecordStepOutcome.TryAgainLater => new EodRunOutcome.Stopped(step, StoppedReason.TryAgainLater),
+        RecordStepOutcome.TryAgainLater => NotNow(step, date),
         _ => throw new InvalidOperationException($"The close of {date} had started, and the record of its step {step} gave {outcome}."),
     };
+
+    private EodRunOutcome NotNow(StepName step, BusinessDate date)
+    {
+        _logger.LogWarning("The step {Step} of the business date {BusinessDate} was told to try again later. The next tick takes it up again.", step, date);
+        return new EodRunOutcome.Stopped(step, StoppedReason.TryAgainLater);
+    }
+
+    private static KeyValuePair<string, object?> OfStep(StepName step) => new(StepAttribute, step.Value);
 
     private EodRunOutcome NotNow(BusinessDate date)
     {
