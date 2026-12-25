@@ -13,6 +13,7 @@ public sealed class Ownership
         ["Core.Ledger"] = "core",
         ["Core.Products"] = "core",
         ["Core.Accounts"] = "core",
+        ["Core.Interest"] = "core",
         ["Core.Eod"] = "core",
         ["Channels"] = "channels",
         ["Payments"] = "payments",
@@ -23,13 +24,14 @@ public sealed class Ownership
         ["Core.Ledger"] = "core_module",
         ["Core.Products"] = "core_module",
         ["Core.Accounts"] = "core_module",
+        ["Core.Interest"] = "core_module",
         ["Core.Eod"] = "core_module",
         ["Channels"] = "channels_module",
         ["Payments"] = "payments_module",
     };
 
     /// <summary>The core projects from the bottom, as they stand on each other (ADR 0001 point 17 and its amendments).</summary>
-    private static readonly IReadOnlyList<string> CoreFromTheBottom = ["Core.Ledger", "Core.Products", "Core.Accounts", "Core.Eod"];
+    private static readonly IReadOnlyList<string> CoreFromTheBottom = ["Core.Ledger", "Core.Products", "Core.Accounts", "Core.Interest", "Core.Eod"];
 
     /// <summary>The owner of each table and view, by its name with its schema; null when its script named no known owner.</summary>
     private readonly Dictionary<string, string?> _owners = new(StringComparer.OrdinalIgnoreCase);

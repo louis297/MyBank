@@ -3,7 +3,7 @@ title: Database and schema management
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-25
+updated: 2026-12-26
 related:
   - docs/README.md
   - docs/glossary.md
@@ -23,6 +23,7 @@ related:
   - docs/features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md
   - docs/features/pe1-products.md
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
+  - docs/features/pe2-accrual-and-interest-payment.md
 ---
 
 # Database and schema management
@@ -245,3 +246,4 @@ What is left open or is weaker than it looks:
 - **2026-12-25, point 17** ([PE3](../features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R3). The first foreign key from a table of `Core.Eod` to a table of `Core.Ledger` keeps a step to a business date whose close has started: it points to the row of the history that says so.
 - **2026-12-25, point 43** ([PE3](../features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R10 and R12 to R14). The steps as built. A run of EOD for a business date takes the steps of one list in order, and each step works in pages. A step that has ended for a date has two rows of the record, and is not run again. One that began and did not end is run again from its start, and the key of each page, which names the business date, finds what is done. A page takes the closing date first, so it writes for the date that the run is closing and for no other.
 - **2026-12-25, point 41** ([PE3](../features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R16). The EOD lock is in no order of locks: a session owns it, on a connection of its own, and it is asked for without waiting, so no transaction waits for it and it is in no deadlock. The transactions of EOD take the business date lock first, as every other does.
+- **2026-12-26, points 16 and 17** ([PE2](../features/pe2-accrual-and-interest-payment.md) R5). `Core.Interest` is one more owner that a script may name. A script of it touches objects of the module schema `core` only, and grants and denies only to `core_module`. Inside `core`, a table of `Core.Interest` may have a foreign key to a table of `Core.Ledger`, of `Core.Products` and of `Core.Accounts`, and of the other projects only a table of `Core.Eod` may have one to a table of `Core.Interest`.

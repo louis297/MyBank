@@ -24,10 +24,10 @@ public sealed record ModelFailure(string Context, string Table, string? Column, 
 /// </summary>
 public static partial class ModelCheck
 {
-    /// <summary>The projects above the hosts (ADR 0001 point 5), the same eleven as the architecture test's.</summary>
+    /// <summary>The projects above the hosts (ADR 0001 point 5), the same twelve as the architecture test's.</summary>
     public static readonly IReadOnlyList<string> AboveTheHosts =
     [
-        "Primitives", "Platform", "Core.Ledger", "Core.Products", "Core.Accounts", "Core.Eod", "Backends.Port",
+        "Primitives", "Platform", "Core.Ledger", "Core.Products", "Core.Accounts", "Core.Interest", "Core.Eod", "Backends.Port",
         "Backends.Fineract", "Backends.NewCore", "Payments", "Channels",
     ];
 
