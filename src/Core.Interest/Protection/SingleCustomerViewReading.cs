@@ -1,6 +1,8 @@
+using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Interest.Protection.Domain;
+using MyBank.Core.Interest.Store;
 using MyBank.Platform;
 using MyBank.Primitives;
 
@@ -38,8 +40,10 @@ public sealed class SingleCustomerViewReading(ModuleTransactions transactions, C
     /// <summary>The same, read in the picture of the caller.</summary>
     public async Task<ViewOfACustomer?> Read(ModuleTransaction picture, CustomerNumber customer, CancellationToken cancellationToken)
     {
-        await Task.CompletedTask;
-        return null;
+        ArgumentNullException.ThrowIfNull(picture);
+        return await customers.Read(picture, customer, cancellationToken) is { } found
+            ? new ViewOfACustomer(rule.Word, rule.Limit, (await ViewsOf(picture, [found], cancellationToken)).Single())
+            : null;
     }
 
     /// <summary>The views of the customers after a customer number, <see cref="LargestPage"/> at most. No customer has to have the number.</summary>
@@ -49,8 +53,41 @@ public sealed class SingleCustomerViewReading(ModuleTransactions transactions, C
     /// <summary>The same, read in the picture of the caller.</summary>
     public async Task<ViewsOfCustomers> ReadAfter(ModuleTransaction picture, CustomerNumber after, CancellationToken cancellationToken)
     {
-        _ = customers;
-        await Task.CompletedTask;
-        return new ViewsOfCustomers(rule.Word, rule.Limit, [], More: false);
+        ArgumentNullException.ThrowIfNull(picture);
+        var page = await customers.Read(picture, after, LargestPage, cancellationToken);
+
+        // A page that is not full is the last. After a full one there may be nobody left, which one customer more says.
+        var more = page.Count == LargestPage && (await customers.Read(picture, page[^1].Number, 1, cancellationToken)).Count > 0;
+        return new ViewsOfCustomers(rule.Word, rule.Limit, await ViewsOf(picture, page, cancellationToken), more);
+    }
+
+    private async Task<IReadOnlyList<SingleCustomerView>> ViewsOf(ModuleTransaction picture, IReadOnlyList<CustomerWithAccounts> found, CancellationToken cancellationToken)
+    {
+        var rows = await InterestRowsOf(picture, found.SelectMany(NotClosed), cancellationToken);
+        return [.. found.Select(customer => SingleCustomerView.Of(customer.Number, customer.Kind, customer.Name, NotClosed(customer).Select(account => ToView(account, rows)), rule))];
+    }
+
+    private static IEnumerable<AccountWithProduct> NotClosed(CustomerWithAccounts customer) => customer.Accounts.Where(account => account.State != AccountState.Closed);
+
+    private static AccountToView ToView(AccountWithProduct account, Dictionary<long, AccruedInterestRecord> rows)
+    {
+        var row = rows.GetValueOrDefault(account.Id.Value);
+        return new AccountToView(account.Number, account.Product, account.State, account.Kept, row?.Amount ?? UnroundedAmount.Zero(account.Currency), row?.AccruedThrough);
+    }
+
+    /// <summary>The interest rows of these accounts, by their account ids. An account that has had no accrual has none.</summary>
+    private async Task<Dictionary<long, AccruedInterestRecord>> InterestRowsOf(ModuleTransaction picture, IEnumerable<AccountWithProduct> accounts, CancellationToken cancellationToken)
+    {
+        await using var context = picture.InterestContext();
+        var rows = new Dictionary<long, AccruedInterestRecord>();
+        foreach (var ids in accounts.Select(account => account.Id.Value).Chunk(InterestRowsInAList))
+        {
+            foreach (var row in await context.AccruedInterest.AsNoTracking().Where(its => ids.Contains(its.AccountId)).ToListAsync(cancellationToken))
+            {
+                rows.Add(row.AccountId, row);
+            }
+        }
+
+        return rows;
     }
 }

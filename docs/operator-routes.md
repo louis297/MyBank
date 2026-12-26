@@ -3,7 +3,7 @@ title: Operator routes
 status: note
 language: en
 created: 2026-12-22
-updated: 2026-12-26
+updated: 2026-12-27
 related:
   - docs/adr/0007-operator-routes.md
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
@@ -23,6 +23,7 @@ related:
   - docs/features/pe6-interest-after-a-back-dated-posting.md
   - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
+  - docs/features/pe7-the-dcs-single-customer-view.md
 ---
 
 # Operator routes
@@ -99,6 +100,8 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `GET` | `/operator/core/interest-comparison` | Compares the interest that the GL owes with the interest that the accounts have accrued: for each interest payable that a product names, its balance from the posting lines against the sum of the rounded accrued interest of its accounts. It gives the accounts whose accrued interest is not the sum of their accruals and interest adjustments, 100 at most, with the number of all. | [PE2](features/pe2-accrual-and-interest-payment.md) R30 |
 | `GET` | `/operator/core/tax-reports/{currency}/{firstMonth}/{lastMonth}` | Reads what the bank paid as interest and withheld as tax in 1 to 12 calendar months, in one currency, against the tax that the GL has booked in them: the figures that the bank would report to the tax office. It says whether the period has closed; the figures of one that has never change. A difference is a result. | [PE4](features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R21 |
 | `GET` | `/operator/core/tax-reports/{currency}/{firstMonth}/{lastMonth}/lines/{afterLine}` | Reads the same report by account, 100 lines at most, after the number of lines that the path gives, and says whether there are more: its customer, its tax number, its interest, its tax, and how it was last taxed. `0` reads from the first. The answer holds tax numbers, which are personal data. | [PE4](features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R22 |
+| `GET` | `/operator/core/customers/{customerNumber}/single-customer-view` | Reads the single customer view of a customer: its accounts that are not closed, whether a deposit protection scheme protects each and what counts of it, their sum, and the part of the sum within the limit of the scheme and the part above. It is as the books stand, and no entitlement. The answer holds a name and balances, which are personal data. | [PE7](features/pe7-the-dcs-single-customer-view.md) R6 |
+| `GET` | `/operator/core/single-customer-views/{afterCustomerNumber}` | Reads the same of every customer with a higher customer number than the one of the path, 100 at most, and says whether there are more. `C000000` reads from the first. The views of one answer are of one moment. | [PE7](features/pe7-the-dcs-single-customer-view.md) R7 |
 | `GET` | `/operator/core/subledger-comparison` | Compares the subledger with the GL: for each GL account that has a subledger, the sum of the kept balances of its accounts against its balance from the posting lines. It gives the accounts whose balance row is not what their records say, 100 at most, with the number of all. | [CL6](features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R7 and R8, [PE5](features/pe5-dormancy-and-other-end-of-day-rules.md) R8 |
 | `POST` | `/operator/core/proof-runs` | Proves the books: it makes the trial balance and the comparison at one moment, and records whether they agree. `core:books` in `/health` says what the last proof run found. Books that differ are a result, and stop nothing. A repeat with the same request id is harmless: it answers `alreadyRecorded`, and proves nothing again. A request id that begins with `EOD-` is refused: EOD proves the books under those, at the end of the close of each business date. | [CL6](features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R10, [PE3](features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R20 |
 | `GET` | `/operator/core/proof-runs/{afterProofRunId}` | Reads the proof runs with a higher proof run id than the one of the path, 100 at most, and says whether there are more. `0` reads from the first. | [PE3](features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R21 |
@@ -833,6 +836,24 @@ curl -sS http://127.0.0.1:14412/operator/core/tax-reports/NZD/2026-12/2026-12/li
 ```
 
 `more` says that there are more than the 100 lines of an answer. The next request names the `line` of the last one.
+
+#### Read a single customer view
+
+What a customer has at the bank, as the deposit protection scheme looks at it. The scheme is New Zealand's Depositor Compensation Scheme, the DCS:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/customers/C100001/single-customer-view \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+It is answered `found`, with the `limit` of the scheme and the accounts of the customer that are not closed. Of an account that is `protected`, `principal` is what counts of its balance and `interest` what counts of its accrued interest, before tax. One that is not says why, in `notProtectedReason`: under the DCS an account in another currency than NZD is `foreignCurrency`. `total` is the sum of every `protectedAmount`, `cover` the part of it within the limit, and `excess` the rest. A customer number that no customer has is answered `unknownCustomer`. The views of every customer, from the first:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/single-customer-views/C000000 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+`more` says that there are more than the 100 views of an answer. The next request names the `customerNumber` of the last one. A view is as the books stand, and no entitlement of the customer: [PE7](features/pe7-the-dcs-single-customer-view.md) says what it does not see.
 
 ### The two proofs of the new core's books
 
