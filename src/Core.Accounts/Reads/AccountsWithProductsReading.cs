@@ -32,7 +32,7 @@ public sealed record AccountWithProduct(
     BusinessDate UnusedSince);
 
 /// <summary>
-/// The reads of the accounts with their customers, their products, their states and their kept balances: of every account, in pages (PE1 R18, PE2 R10), and of a list (PE6 R7).
+/// The reads of the accounts with their customers, their products, their states, their kept balances and the dates since which they are unused: of every account, in pages (PE1 R18, PE2 R10), and of a list (PE6 R7).
 /// They take no lock and change nothing, and are answered whatever the state of the business date.
 /// </summary>
 public sealed class AccountsWithProductsReading(ModuleContexts<AccountsDbContext> contexts)

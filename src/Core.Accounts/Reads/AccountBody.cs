@@ -4,7 +4,7 @@ using MyBank.Platform;
 
 namespace MyBank.Core.Accounts.Reads;
 
-/// <summary>An account on the wire (CL2 R16, CL7 R21, CL5 R22, PE1 R21), with no field that says nothing.</summary>
+/// <summary>An account on the wire (CL2 R16, CL7 R21, CL5 R22, PE1 R21, PE5 R17), with no field that says nothing.</summary>
 internal sealed record AccountBody(
     string Outcome,
     string AccountNumber,
@@ -17,6 +17,7 @@ internal sealed record AccountBody(
     string OpenedBy,
     string OpenedDateTime,
     string AccountState,
+    string UnusedSinceDate,
     AmountBody Balance,
     AmountBody AmountOnHold,
     AmountBody AvailableBalance,
@@ -35,6 +36,7 @@ internal sealed record AccountBody(
         account.OpenedBy,
         InstantText.Of(account.OpenedAt),
         account.Balance.State.Word(),
+        account.Balance.UnusedSince.ToString(),
         AmountBody.Of(account.Balance.Kept),
         AmountBody.Of(account.Balance.OnHold),
         AmountBody.Of(account.Balance.Available),

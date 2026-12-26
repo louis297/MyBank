@@ -84,8 +84,16 @@ public sealed record AccountBalance
     /// In another state from a business date on (CL5 R17). An account that is made open is unused since that date (PE5 R5). Throws when the state that it
     /// is in cannot be left for that one, which is a mistake of the caller.
     /// </summary>
-    public AccountBalance InState(AccountState state, BusinessDate on) =>
-        State.CanBecome(state) ? this with { State = state } : throw new ArgumentException($"An account that is {State.Word()} does not become {state.Word()}.", nameof(state));
+    public AccountBalance InState(AccountState state, BusinessDate on)
+    {
+        if (!State.CanBecome(state))
+        {
+            throw new ArgumentException($"An account that is {State.Word()} does not become {state.Word()}.", nameof(state));
+        }
+
+        var changed = this with { State = state };
+        return state == AccountState.Open ? changed.UnusedFrom(on) : changed;
+    }
 
     /// <summary>The balance on a value date (CL4 R12): the credits less the debits of the lines that count by then. It may be below zero.</summary>
     public static Money OnAValueDate(AccountSums sums)
@@ -144,7 +152,13 @@ public sealed record AccountBalance
     /// The balance after a use of the account (PE5 R5), a credit, a debit or a transfer that was booked on this date: the account is unused since that
     /// date. Throws for a date before the one that it holds, which is a mistake of the caller.
     /// </summary>
-    public AccountBalance UsedOn(BusinessDate bookingDate) => this;
+    public AccountBalance UsedOn(BusinessDate bookingDate) => UnusedFrom(bookingDate);
+
+    /// <summary>With this as the date since which it is unused, which never moves back.</summary>
+    private AccountBalance UnusedFrom(BusinessDate date) =>
+        date >= UnusedSince
+            ? this with { UnusedSince = date }
+            : throw new ArgumentOutOfRangeException(nameof(date), date, $"The account is unused since {UnusedSince}, and that date does not move back.");
 
     private static Money NotBelowZero(Money onHold) =>
         onHold >= Money.Zero(onHold.Currency) ? onHold : throw new ArgumentOutOfRangeException(nameof(onHold), onHold, "An amount on hold is zero or above.");

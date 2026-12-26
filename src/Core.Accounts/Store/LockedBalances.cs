@@ -1,12 +1,13 @@
 using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Ledger.Domain;
+using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Store;
 
 /// <summary>
 /// The balance rows of the accounts that a use case names, each held with an update lock to the end of the transaction (CL7 R9, CL5 R6):
-/// whatever changes one account is done one after the other. It is the only code that writes what an account is (CL7 R10, CL5 R5).
+/// whatever changes one account is done one after the other. It is the only code that writes what an account is (CL7 R10, CL5 R5, PE5 R5).
 /// </summary>
 internal sealed class LockedBalances
 {
@@ -41,12 +42,21 @@ internal sealed class LockedBalances
     public IReadOnlyDictionary<int, LineNumber> NextLineNumbers(IReadOnlyList<AccountId?> named) =>
         _rows.SelectMany(its => its.Value.Balance().NextLineNumbers(its.Key, named)).ToDictionary();
 
-    /// <summary>Moves the balance of each of the accounts that the lines of a posting name, which was just written.</summary>
-    public Task Move(IReadOnlyList<PostingLine> lines, CancellationToken cancellationToken)
+    /// <summary>
+    /// Moves the balance of each of the accounts that the lines of a posting name, which was just written and is no use of them: a reversal, or a posting
+    /// of the bank's own.
+    /// </summary>
+    public Task Move(IReadOnlyList<PostingLine> lines, CancellationToken cancellationToken) => Move(lines, balance => balance, cancellationToken);
+
+    /// <summary>The same for a posting that is a use of them (PE5 R5): each is unused since its booking date.</summary>
+    public Task MoveByAUse(IReadOnlyList<PostingLine> lines, BusinessDate bookingDate, CancellationToken cancellationToken) =>
+        Move(lines, balance => balance.UsedOn(bookingDate), cancellationToken);
+
+    private Task Move(IReadOnlyList<PostingLine> lines, Func<AccountBalance, AccountBalance> andThen, CancellationToken cancellationToken)
     {
         foreach (var account in lines.Select(line => line.Account).OfType<AccountId>().Distinct())
         {
-            _rows[account].Hold(_rows[account].Balance().After(account, lines));
+            _rows[account].Hold(andThen(_rows[account].Balance().After(account, lines)));
         }
 
         return _context.SaveChangesAsync(cancellationToken);

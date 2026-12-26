@@ -332,25 +332,25 @@ ALTER TABLE core.AccountBalance ADD UnusedSince date NULL;
 
 GO
 
-UPDATE balance
+UPDATE core.AccountBalance
 SET UnusedSince = (
     SELECT MAX(since.SinceDate)
     FROM (
         SELECT account.OpenedOn AS SinceDate
+        FROM core.Account AS account
+        WHERE account.AccountId = AccountBalance.AccountId
         UNION ALL
         SELECT change.ChangedOn
         FROM core.AccountStateChange AS change
-        WHERE change.AccountId = balance.AccountId AND change.ToState = N'open'
-    ) AS since)
-FROM core.AccountBalance AS balance
-JOIN core.Account AS account ON account.AccountId = balance.AccountId;
+        WHERE change.AccountId = AccountBalance.AccountId AND change.ToState = N'open'
+    ) AS since);
 
 GO
 
 ALTER TABLE core.AccountBalance ALTER COLUMN UnusedSince date NOT NULL;
 ```
 
-The second script has three batches: SQL Server does not know a column in the batch that adds it. The three and the journal row are one transaction (SK2 R13). No table of the ledger changes, and none of `Core.Eod`: a step name is a word in a column that is wide enough (PE3, "Tables").
+The second script has three batches: SQL Server does not know a column in the batch that adds it. The three and the journal row are one transaction (SK2 R13). The second names the table that it fills with its schema, as the script tests ask of every name (SK2 R34): the script of the trial ("What was found while this spec was written") named it by an alias there, and gave the same three dates. No table of the ledger changes, and none of `Core.Eod`: a step name is a word in a column that is wide enough (PE3, "Tables").
 
 ## Routes and wire shapes
 

@@ -243,7 +243,7 @@ public sealed class BackDatedPostingTests : AccountPostingFixture
 
         Assert.That(Dates(reversal), Is.EqualTo((Day(5), Day(2))));
         Assert.That(reversal.Lines[1].LineNumber, Is.EqualTo(LineNumber.Of(3)));
-        Assert.That(await BalanceRow(account), Is.EqualTo(Holds(NzdOf(100m), 3)));
+        Assert.That(await BalanceRow(account), Is.EqualTo(Holds(NzdOf(100m), 3, Day(4))), "a reversal is no use of the account");
         Assert.That(await BalancesOn(account, [1, 2, 3, 4, 5]), Is.All.EqualTo(100m));
         Assert.That((await BalancesOn(account, [2], closed: 4), await BalancesOn(account, [2], closed: 3)), Is.EqualTo((new[] { 150m }, new[] { 100m })));
         Assert.That(ReversingLog.Entries.Select(entry => (entry.Level, entry.Message)), Is.EqualTo(new[]

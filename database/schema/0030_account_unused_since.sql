@@ -8,18 +8,18 @@ ALTER TABLE core.AccountBalance ADD UnusedSince date NULL;
 
 GO
 
-UPDATE balance
+UPDATE core.AccountBalance
 SET UnusedSince = (
     SELECT MAX(since.SinceDate)
     FROM (
         SELECT account.OpenedOn AS SinceDate
+        FROM core.Account AS account
+        WHERE account.AccountId = AccountBalance.AccountId
         UNION ALL
         SELECT change.ChangedOn
         FROM core.AccountStateChange AS change
-        WHERE change.AccountId = balance.AccountId AND change.ToState = N'open'
-    ) AS since)
-FROM core.AccountBalance AS balance
-JOIN core.Account AS account ON account.AccountId = balance.AccountId;
+        WHERE change.AccountId = AccountBalance.AccountId AND change.ToState = N'open'
+    ) AS since);
 
 GO
 
