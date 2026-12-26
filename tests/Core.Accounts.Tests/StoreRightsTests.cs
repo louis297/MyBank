@@ -18,6 +18,8 @@ public sealed class StoreRightsTests
     private const int PermissionDenied = 229;
     private const int ConstraintBroken = 547;
     private const int KeyBroken = 2627;
+    private const int NotNull = 515;
+    private const int TooLong = 2628;
     private const string At = "'2027-03-01T02:00:00+00:00'";
 
     private static readonly Currency Nzd = Currency.FromCode("NZD");
@@ -180,6 +182,7 @@ public sealed class StoreRightsTests
             context.Add(new AccountBalanceRecord
             {
                 AccountId = account, Currency = Nzd, KeptBalance = Money.Zero(Nzd), LastLineNumber = 0, AmountOnHold = Money.Zero(Nzd), AccountState = AccountState.Open,
+                UnusedSince = BusinessDate.Of(2027, 3, 1),
             });
             await context.SaveChangesAsync();
         }
@@ -363,6 +366,45 @@ public sealed class StoreRightsTests
         await Succeeds(Now(account, "AccountState = N'open'"), "that closed is for good is kept by code");
     }
 
+    /// <summary>PE5 R2: a balance row has the date since which its account is unused. What the date is, the code keeps.</summary>
+    [Test]
+    public async Task A_balance_row_has_a_date_since_which_its_account_is_unused()
+    {
+        _made = await TestRun.FreshDatabase();
+        var account = await AnAccount("A-1");
+        await Succeeds(Account("A-2"));
+        await IsRefused(BalanceOf(await IdOf("A-2"), unusedSince: "NULL"), NotNull, "a balance row with no date");
+
+        await using (var context = AccountsStore.Contexts(Database.Core).Create())
+        {
+            var row = await context.AccountBalances.SingleAsync();
+            Assert.That(row.UnusedSince, Is.EqualTo(BusinessDate.Of(2027, 3, 1)));
+            row.UnusedSince = BusinessDate.Of(2027, 11, 9);
+            await context.SaveChangesAsync();
+        }
+
+        Assert.That(await Scalar(Database.Core, "SELECT CONVERT(nvarchar(10), UnusedSince, 23) FROM core.AccountBalance"), Is.EqualTo("2027-11-09"));
+        await Succeeds(Now(account, "UnusedSince = '2027-02-28'"), "that it is not before the opening is kept by code");
+        await IsRefused(Now(account, "UnusedSince = NULL"), NotNull, "a balance row that loses its date");
+    }
+
+    /// <summary>PE5 R2 and R9: a request id of EOD's fits the row of a change of state, and there is one of each.</summary>
+    [Test]
+    public async Task A_change_of_state_takes_a_request_id_of_35_characters_once()
+    {
+        _made = await TestRun.FreshDatabase();
+        var account = await AnAccount("A-1");
+        const string longest = "EOD-DOR-2027-12-09-1234567890123456";
+        await Succeeds(Change(account, "open", "dormant", longest));
+        await Succeeds(Change(account, "open", "dormant", "EOD-DOR-2027-12-09-7"));
+        await Succeeds(Change(account, "open", "dormant", "EOD-DOR-2027-12-10-7"));
+
+        await IsRefused(Change(account, "open", "dormant", $"{longest}7"), TooLong, "a request id of 36 characters");
+        await IsRefused(Change(account, "open", "dormant", longest), KeyBroken, "a second change under one request id");
+        Assert.That(
+            await Scalar(Database.Core, "SELECT COUNT(*) FROM core.AccountStateChange WHERE RequestId LIKE N'EOD-DOR-2027-12-09-%'"), Is.EqualTo(2), "those of one business date");
+    }
+
     [Test]
     public async Task What_a_balance_row_does_not_take_of_a_hold_a_freeze_and_a_state()
     {
@@ -459,8 +501,9 @@ public sealed class StoreRightsTests
     private Task<object?> BalanceRow(long account) =>
         Scalar(Database.Core, $"SELECT CONCAT(Currency, ' ', KeptBalance, ' ', LastLineNumber) FROM core.AccountBalance WHERE AccountId = {account}");
 
-    private static string BalanceOf(long account, string currency = "NZD", int last = 0) =>
-        $"INSERT INTO core.AccountBalance (AccountId, Currency, KeptBalance, LastLineNumber, AmountOnHold, AccountState) VALUES ({account}, '{currency}', 0, {last}, 0, N'open')";
+    private static string BalanceOf(long account, string currency = "NZD", int last = 0, string unusedSince = "'2027-03-01'") =>
+        "INSERT INTO core.AccountBalance (AccountId, Currency, KeptBalance, LastLineNumber, AmountOnHold, AccountState, UnusedSince) " +
+        $"VALUES ({account}, '{currency}', 0, {last}, 0, N'open', {unusedSince})";
 
     /// <summary>The chart, a customer and an account with its balance row, which holds nothing. Gives its account id.</summary>
     private async Task<long> AnAccount(string number)

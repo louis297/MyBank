@@ -261,7 +261,7 @@ public abstract class InterestFixture
         };
         context.Add(account);
         await context.SaveChangesAsync();
-        context.Add(AccountBalanceRecord.Of(account, AccountBalance.OfANewAccount(Nzd)));
+        context.Add(AccountBalanceRecord.Of(account, AccountBalance.OfANewAccount(Nzd, First)));
         await context.SaveChangesAsync();
         return number;
     }

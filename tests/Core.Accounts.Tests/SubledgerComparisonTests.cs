@@ -159,7 +159,7 @@ public sealed class SubledgerComparisonTests : ProofFixture
         Assert.That(GlText(comparison), Is.EqualTo(new[] { "2010-NZD: 1 accounts, 0.00 - 100.00 = -100.00 NZD, differs" }));
         Assert.That(AccountText(comparison), Is.EqualTo(new[] { $"{id} {account.Value} 2010-NZD noBalanceRow -" }));
 
-        await Write($"INSERT INTO core.AccountBalance (AccountId, Currency, KeptBalance, LastLineNumber, AmountOnHold, AccountState) VALUES ({id}, N'NZD', 100, 1, 0, N'open')");
+        await Write($"INSERT INTO core.AccountBalance (AccountId, Currency, KeptBalance, LastLineNumber, AmountOnHold, AccountState, UnusedSince) VALUES ({id}, N'NZD', 100, 1, 0, N'open', '{First}')");
         await TheBooksAgree();
     }
 

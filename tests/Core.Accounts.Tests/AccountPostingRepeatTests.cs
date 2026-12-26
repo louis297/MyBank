@@ -70,7 +70,7 @@ public sealed class AccountPostingRepeatTests : AccountPostingFixture
         Assert.That(await Debit(account, NzdOf(500.01m), cash, reference), Is.EqualTo(Used(posting)), "more than the account holds");
 
         Assert.That(await BalanceRow(account), Is.EqualTo(Holds(NzdOf(500m), 1)));
-        Assert.That(await BalanceRow(another), Is.EqualTo(AccountBalance.OfANewAccount(Nzd)));
+        Assert.That(await BalanceRow(another), Is.EqualTo(HoldsNothing()));
         Assert.That(
             PostingLog.Entries.Skip(1).Select(entry => (entry.Level, entry.Message)),
             Is.EqualTo(new[] { "credit", "credit", "credit", "debit", "transfer", "transfer", "credit", "credit", "debit" }.Select(word =>
@@ -135,7 +135,7 @@ public sealed class AccountPostingRepeatTests : AccountPostingFixture
         Assert.That(outcomes, Is.EquivalentTo(new[] { new AccountPostingOutcome.Posted(posting.Id, Today, Today), Used(posting) }));
         var wasPosted = outcomes[0] is AccountPostingOutcome.Posted ? one : other;
         Assert.That(await BalanceRow(wasPosted), Is.EqualTo(Holds(NzdOf(500m), 1)));
-        Assert.That(await BalanceRow(wasPosted == one ? other : one), Is.EqualTo(AccountBalance.OfANewAccount(Nzd)));
+        Assert.That(await BalanceRow(wasPosted == one ? other : one), Is.EqualTo(HoldsNothing()));
         Assert.That(PostingLog.Entries.Select(entry => entry.Level), Is.EquivalentTo(new[] { LogLevel.Information, LogLevel.Warning }), "the one that was run once more logged once");
 
         Task<AccountPostingOutcome> Ask(AccountNumber account) =>

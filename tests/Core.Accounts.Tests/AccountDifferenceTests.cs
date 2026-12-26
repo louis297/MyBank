@@ -24,11 +24,13 @@ public sealed class AccountDifferenceTests
 
     private static IReadOnlyList<string> Words(AccountBalance? row, AccountRecords? records) => [.. AccountRecords.Differences(row, records).Select(its => its.Word())];
 
-    private static AccountBalance Row(decimal kept, long lastLineNumber) => AccountBalance.Of(NzdOf(kept), lastLineNumber);
+    private static readonly BusinessDate OpenedOn = BusinessDate.Of(2026, 11, 1);
+
+    private static AccountBalance Row(decimal kept, long lastLineNumber) => AccountBalance.Of(NzdOf(kept), lastLineNumber, OpenedOn);
 
     /// <summary>The balance row of an account that holds 100.00 by one line.</summary>
     private static AccountBalance Row(decimal kept = 100m, decimal onHold = 0m, AccountState state = AccountState.Open, long? freeze = null) =>
-        AccountBalance.Of(NzdOf(kept), 1, NzdOf(onHold), state, freeze is { } id ? new AccountFreezeInPlace(AccountFreezeId.Of(id), FreezeBlocks.Debits) : null);
+        AccountBalance.Of(NzdOf(kept), 1, NzdOf(onHold), state, freeze is { } id ? new AccountFreezeInPlace(AccountFreezeId.Of(id), FreezeBlocks.Debits) : null, OpenedOn);
 
     [Test]
     public void A_balance_row_that_says_what_the_records_say_differs_by_nothing()

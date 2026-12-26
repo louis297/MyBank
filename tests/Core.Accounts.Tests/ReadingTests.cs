@@ -49,7 +49,7 @@ public sealed class ReadingTests : AccountsFixture
             Is.EqualTo((row.AccountNumber, content.Customer, content.Product, Usd, inUsd)));
         Assert.That((account?.OpenedOn, account?.OpenedBy, account?.OpenedAt), Is.EqualTo((Today, "local", Afternoon)));
         var balance = account!.Balance;
-        Assert.That((balance?.Kept, balance?.Available, balance?.LastLineNumber), Is.EqualTo((Money.Zero(Usd), Money.Zero(Usd), 0)));
+        Assert.That((balance?.Kept, balance?.Available, balance?.LastLineNumber, balance?.UnusedSince), Is.EqualTo((Money.Zero(Usd), Money.Zero(Usd), 0, Today)));
         Assert.That((balance?.State, balance?.OnHold, balance?.Freeze, account.Freeze), Is.EqualTo(((AccountState?)AccountState.Open, Money.Zero(Usd), (AccountFreezeInPlace?)null, (AccountFreeze?)null)));
     }
 

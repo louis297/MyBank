@@ -52,8 +52,12 @@ public abstract class AccountsFixture
     protected static readonly TimeSpan Brief = TimeSpan.FromMilliseconds(200);
 
     private TestDatabase? _database;
+    private BusinessDate? _businessDate;
 
     protected TestDatabase Database => _database ?? throw new InvalidOperationException("The test made no database.");
+
+    /// <summary>The business date on which the test's database stands, as the fixture set it or moved it on.</summary>
+    protected BusinessDate BusinessDateNow => _businessDate ?? throw new InvalidOperationException("The test's database has no business date.");
 
     protected FakeTimeProvider Clock { get; } = new(Afternoon);
 
@@ -102,11 +106,21 @@ public abstract class AccountsFixture
     protected async Task Empty() => _database = await TestRun.FreshDatabase();
 
     /// <summary>Makes the test's database, a core in fast-forward that keeps its books in NZD, and in these currencies.</summary>
-    protected async Task InFastForward(params Currency[] others) =>
-        _database = await TestRun.FreshDatabase(first: new FirstBusinessDate(First, CalendarMode.FastForward, Clock), currencies: [Nzd, .. others]);
+    protected Task InFastForward(params Currency[] others) => InFastForwardFrom(First, others);
+
+    /// <summary>The same, with this first business date.</summary>
+    protected async Task InFastForwardFrom(BusinessDate first, params Currency[] others)
+    {
+        _database = await TestRun.FreshDatabase(first: new FirstBusinessDate(first, CalendarMode.FastForward, Clock), currencies: [Nzd, .. others]);
+        _businessDate = first;
+    }
 
     /// <summary>Takes the shared test database, for a test that closes no date and asserts no number that the core issued.</summary>
-    protected async Task OnTheSharedDatabase() => _database = await TestRun.SharedDatabase();
+    protected async Task OnTheSharedDatabase()
+    {
+        _database = await TestRun.SharedDatabase();
+        _businessDate = Today;
+    }
 
     /// <summary>Starts the close of the business date, and does not finish it: the core takes no business.</summary>
     protected async Task StartAlone() => Assert.That(await Closing().Start(First, CancellationToken.None), Is.InstanceOf<StartCloseOutcome.Started>());
@@ -115,10 +129,14 @@ public abstract class AccountsFixture
     protected static BusinessDate Day(int day) => First.AddDays(day - 1);
 
     /// <summary>Moves the business date on to a day of a core in fast-forward, by runs of EOD (PE3 R29).</summary>
-    protected async Task OnDay(int day)
+    protected Task OnDay(int day) => OnDate(Day(day));
+
+    /// <summary>Moves the business date on to this one, by runs of EOD (PE3 R29).</summary>
+    protected async Task OnDate(BusinessDate date)
     {
         var picture = await new BusinessDateReading(LedgerStore.Contexts(Database.Core), Calendar, Clock).Picture(CancellationToken.None);
-        await Database.MoveTheBusinessDateOn(Day(day).ToDateOnly().DayNumber - picture.Current!.Date.ToDateOnly().DayNumber, Clock);
+        await Database.MoveTheBusinessDateOn(date.ToDateOnly().DayNumber - picture.Current!.Date.ToDateOnly().DayNumber, Clock);
+        _businessDate = date;
     }
 
     protected BusinessDateClosing Closing(TimeSpan? lockTimeout = null) => new(Transactions(lockTimeout), Calendar, Clock, NullLogger<BusinessDateClosing>.Instance);
@@ -193,7 +211,7 @@ public abstract class AccountsFixture
         };
         context.Add(account);
         await context.SaveChangesAsync();
-        context.Add(AccountBalanceRecord.Of(account, AccountBalance.OfANewAccount(Nzd)));
+        context.Add(AccountBalanceRecord.Of(account, AccountBalance.OfANewAccount(Nzd, First)));
         await context.SaveChangesAsync();
         return number;
     }

@@ -93,7 +93,7 @@ public sealed class AccountsFixturesTests
 
         Assert.That((account?.Customer, account?.Currency, account?.GlAccount), Is.EqualTo((customer, currency, deposits)));
         Assert.That(await PaysInterest(shared, account!), Is.False);
-        Assert.That(account?.Balance, Is.EqualTo(AccountBalance.Of(money!, 1)));
+        Assert.That(account?.Balance, Is.EqualTo(AccountBalance.Of(money!, 1, FirstBusinessDate.Shared.Date)));
         var posting = await OnlyPosting(shared, account!);
         Assert.That(posting.AskedBy, Is.EqualTo("test-fixture"));
         Assert.That(posting.Lines, Is.EqualTo(new[]
@@ -109,7 +109,7 @@ public sealed class AccountsFixturesTests
 
         var account = await Account(shared, await shared.OpenAccountWith(Money.Of(100m, Nzd)));
 
-        Assert.That(account?.Balance, Is.EqualTo(AccountBalance.Of(Money.Of(100m, Nzd), 1)));
+        Assert.That(account?.Balance, Is.EqualTo(AccountBalance.Of(Money.Of(100m, Nzd), 1, FirstBusinessDate.Shared.Date)));
         var from = (await OnlyPosting(shared, account!)).Lines[0].GlAccount;
         var content = (await new ChartReading(LedgerStore.Contexts(shared.Core)).Read(from, CancellationToken.None))?.Content;
         Assert.That((content?.Type, content?.Currency, content?.HasSubledger), Is.EqualTo((GlAccountType.Asset, Nzd, false)));

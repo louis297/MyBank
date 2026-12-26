@@ -8,7 +8,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Reads;
 
-/// <summary>An account, as the work that goes over many accounts reads it (PE1 R18, PE2 R10, PE6 R7, PE4 R5).</summary>
+/// <summary>An account, as the work that goes over many accounts reads it (PE1 R18, PE2 R10, PE6 R7, PE4 R5, PE5 R14).</summary>
 /// <param name="Id">The id by which the ledger knows it.</param>
 /// <param name="Number">Its account number.</param>
 /// <param name="Customer">The number of its customer.</param>
@@ -18,6 +18,7 @@ namespace MyBank.Core.Accounts.Reads;
 /// <param name="OpenedOn">The business date on which it was opened.</param>
 /// <param name="State">Its state.</param>
 /// <param name="Kept">Its kept balance, of the same moment as its state.</param>
+/// <param name="UnusedSince">The business date since which it is unused, of the same moment.</param>
 public sealed record AccountWithProduct(
     AccountId Id,
     AccountNumber Number,
@@ -27,7 +28,8 @@ public sealed record AccountWithProduct(
     Currency Currency,
     BusinessDate OpenedOn,
     AccountState State,
-    Money Kept);
+    Money Kept,
+    BusinessDate UnusedSince);
 
 /// <summary>
 /// The reads of the accounts with their customers, their products, their states and their kept balances: of every account, in pages (PE1 R18, PE2 R10), and of a list (PE6 R7).
@@ -115,7 +117,7 @@ public sealed class AccountsWithProductsReading(ModuleContexts<AccountsDbContext
             var balance = row.Balance ?? throw new InvalidOperationException($"The account {number} has no balance row.");
             return new AccountWithProduct(
                 AccountId.Of(row.Account.AccountId), number, CustomerNumber.Of(row.Account.CustomerNumber), row.CustomerKind, row.Account.Product(), row.Account.Currency,
-                row.Account.OpenedOn, balance.AccountState, balance.KeptBalance);
+                row.Account.OpenedOn, balance.AccountState, balance.KeptBalance, balance.UnusedSince);
         });
     }
 }

@@ -97,7 +97,7 @@ public sealed class AccountStateChanging(BusinessDateTaking taking, BackDatedLin
             ChangedAt = time.GetUtcNow(),
             RequestId = request.Value,
         });
-        await account.Becomes(balance.InState(asked.State), cancellationToken);
+        await account.Becomes(balance.InState(asked.State, businessDate), cancellationToken);
         return new ChangeAccountStateOutcome.Changed(balance.State, asked.State);
     }
 

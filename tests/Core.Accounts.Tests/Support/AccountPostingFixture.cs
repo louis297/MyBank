@@ -230,5 +230,11 @@ public abstract class AccountPostingFixture : AccountsFixture
     }
 
     /// <summary>A balance row that holds this.</summary>
-    protected static AccountBalance Holds(Money kept, long lastLineNumber) => AccountBalance.Of(kept, lastLineNumber);
+    /// <param name="kept">The kept balance.</param>
+    /// <param name="lastLineNumber">The last line number.</param>
+    /// <param name="unusedSince">The date since which the account is unused (PE5 R5). None is the business date on which the test's database stands.</param>
+    protected AccountBalance Holds(Money kept, long lastLineNumber, BusinessDate? unusedSince = null) => AccountBalance.Of(kept, lastLineNumber, unusedSince ?? BusinessDateNow);
+
+    /// <summary>The balance row of an account that was just opened.</summary>
+    protected AccountBalance HoldsNothing(Currency? currency = null) => AccountBalance.OfANewAccount(currency ?? Nzd, BusinessDateNow);
 }

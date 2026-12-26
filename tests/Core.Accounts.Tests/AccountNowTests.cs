@@ -4,13 +4,15 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Tests;
 
-/// <summary>CL5 R5, R7, R10, R13 and R16: what an account is now, with no database.</summary>
+/// <summary>CL5 R5, R7, R10, R13 and R16, and PE5 R5: what an account is now, with no database.</summary>
 public sealed class AccountNowTests
 {
     private static readonly Currency Nzd = Currency.FromCode("NZD");
+    private static readonly BusinessDate Opened = BusinessDate.Of(2026, 11, 1);
+    private static readonly BusinessDate Later = BusinessDate.Of(2026, 11, 9);
 
     private static AccountBalance Balance(decimal kept, decimal onHold, string currency = "NZD") =>
-        AccountBalance.Of(Money.Of(kept, Currency.FromCode(currency)), 1, Money.Of(onHold, Currency.FromCode(currency)), AccountState.Open, freeze: null);
+        AccountBalance.Of(Money.Of(kept, Currency.FromCode(currency)), 1, Money.Of(onHold, Currency.FromCode(currency)), AccountState.Open, freeze: null, Opened);
 
     [TestCase(500, 120, "NZD", 380)]
     [TestCase(500, 0, "NZD", 500)]
@@ -43,29 +45,52 @@ public sealed class AccountNowTests
     [Test]
     public void An_amount_on_hold_in_another_currency_than_the_kept_balance_is_no_balance() =>
         Assert.That(
-            () => AccountBalance.Of(Money.Of(100m, Nzd), 1, Money.Of(30m, Currency.FromCode("USD")), AccountState.Open, freeze: null),
+            () => AccountBalance.Of(Money.Of(100m, Nzd), 1, Money.Of(30m, Currency.FromCode("USD")), AccountState.Open, freeze: null, Opened),
             Throws.InstanceOf<ArgumentException>());
 
     [Test]
     public void A_posting_moves_the_kept_balance_and_nothing_else_of_what_the_account_is()
     {
         var (id, deposits, freeze) = (AccountId.Of(1), GlAccountNumber.Of("2010-NZD"), new AccountFreezeInPlace(AccountFreezeId.Of(7), FreezeBlocks.Debits));
-        var before = AccountBalance.Of(Money.Of(100m, Nzd), 1, Money.Of(30m, Nzd), AccountState.Dormant, freeze);
+        var before = AccountBalance.Of(Money.Of(100m, Nzd), 1, Money.Of(30m, Nzd), AccountState.Dormant, freeze, Opened);
 
         var after = before.After(id, [PostingLine.Of(deposits, Side.Credit, Money.Of(50m, Nzd), id, LineNumber.Of(2))]);
 
-        Assert.That(after, Is.EqualTo(AccountBalance.Of(Money.Of(150m, Nzd), 2, Money.Of(30m, Nzd), AccountState.Dormant, freeze)));
+        Assert.That(after, Is.EqualTo(AccountBalance.Of(Money.Of(150m, Nzd), 2, Money.Of(30m, Nzd), AccountState.Dormant, freeze, Opened)), "the date too: that a posting is a use is for who made it to say");
     }
 
     [Test]
     public void An_account_goes_to_a_state_that_its_own_can_be_left_for_and_to_no_other()
     {
-        var open = AccountBalance.OfANewAccount(Currency.FromCode("NZD"));
-        var closed = open.InState(AccountState.Dormant).InState(AccountState.Closed);
+        var open = AccountBalance.OfANewAccount(Nzd, Opened);
+        var closed = open.InState(AccountState.Dormant, Opened).InState(AccountState.Closed, Opened);
 
         Assert.That((open.State, closed.State, closed.Kept, closed.OnHold), Is.EqualTo((AccountState.Open, AccountState.Closed, open.Kept, open.OnHold)));
-        Assert.That(() => open.InState(AccountState.Open), Throws.ArgumentException);
-        Assert.That(() => closed.InState(AccountState.Open), Throws.ArgumentException);
+        Assert.That(() => open.InState(AccountState.Open, Opened), Throws.ArgumentException);
+        Assert.That(() => closed.InState(AccountState.Open, Opened), Throws.ArgumentException);
+    }
+
+    [Test]
+    public void A_use_moves_the_date_since_which_an_account_is_unused_and_nothing_else()
+    {
+        var freeze = new AccountFreezeInPlace(AccountFreezeId.Of(7), FreezeBlocks.Debits);
+        AccountBalance Row(BusinessDate since) => AccountBalance.Of(Money.Of(100m, Nzd), 1, Money.Of(30m, Nzd), AccountState.Dormant, freeze, since);
+
+        Assert.That(AccountBalance.OfANewAccount(Nzd, Opened).UnusedSince, Is.EqualTo(Opened), "a new account is unused since its opening");
+        Assert.That(Row(Opened).UsedOn(Later), Is.EqualTo(Row(Later)));
+        Assert.That(Row(Later).UsedOn(Later), Is.EqualTo(Row(Later)), "a second use on one date");
+        Assert.That(() => Row(Later).UsedOn(Later.AddDays(-1)), Throws.InstanceOf<ArgumentException>());
+    }
+
+    [Test]
+    public void An_account_that_is_made_open_is_unused_since_that_date_and_no_other_change_of_state_moves_it()
+    {
+        var dormant = AccountBalance.OfANewAccount(Nzd, Opened).InState(AccountState.Dormant, Later);
+
+        Assert.That(dormant.UnusedSince, Is.EqualTo(Opened));
+        Assert.That(dormant.InState(AccountState.Closed, Later).UnusedSince, Is.EqualTo(Opened));
+        Assert.That(dormant.InState(AccountState.Open, Later), Is.EqualTo(AccountBalance.OfANewAccount(Nzd, Later)));
+        Assert.That(() => dormant.InState(AccountState.Open, Opened.AddDays(-1)), Throws.InstanceOf<ArgumentException>());
     }
 
     [Test]

@@ -88,7 +88,7 @@ public sealed class AccountRecord
 }
 
 /// <summary>
-/// One row of <c>core.AccountBalance</c> (CL7 R8, CL5 R5): the balance row of an account, which says what the account is now. The opening of
+/// One row of <c>core.AccountBalance</c> (CL7 R8, CL5 R5, PE5 R5): the balance row of an account, which says what the account is now. The opening of
 /// the account writes it. Every posting that names the account updates it, and so does whatever holds, freezes or closes the account. It is
 /// never removed.
 /// </summary>
@@ -128,6 +128,9 @@ public sealed class AccountBalanceRecord
     /// <summary>What that account freeze blocks. Null exactly when there is none.</summary>
     public FreezeBlocks? FreezeBlocks { get; set; }
 
+    /// <summary>The business date since which the account is unused.</summary>
+    public required BusinessDate UnusedSince { get; set; }
+
     /// <summary>The balance row that the opening of an account writes.</summary>
     public static AccountBalanceRecord Of(AccountRecord account, AccountBalance balance) =>
         new()
@@ -138,13 +141,14 @@ public sealed class AccountBalanceRecord
             LastLineNumber = balance.LastLineNumber,
             AmountOnHold = balance.OnHold,
             AccountState = balance.State,
+            UnusedSince = balance.UnusedSince,
         };
 
     /// <summary>Makes the row hold this balance, and what else the account is from now on.</summary>
     public void Hold(AccountBalance balance)
     {
         (KeptBalance, LastLineNumber, AmountOnHold, AccountState) = (balance.Kept, balance.LastLineNumber, balance.OnHold, balance.State);
-        (AccountFreezeId, FreezeBlocks) = (balance.Freeze?.Id.Value, balance.Freeze?.Blocks);
+        (AccountFreezeId, FreezeBlocks, UnusedSince) = (balance.Freeze?.Id.Value, balance.Freeze?.Blocks, balance.UnusedSince);
     }
 
     /// <summary>The balance that the row holds, and what else the account is now.</summary>
@@ -153,7 +157,8 @@ public sealed class AccountBalanceRecord
         LastLineNumber,
         AmountOnHold,
         AccountState,
-        AccountFreezeId is { } freeze ? new AccountFreezeInPlace(Domain.AccountFreezeId.Of(freeze), FreezeBlocks!.Value) : null);
+        AccountFreezeId is { } freeze ? new AccountFreezeInPlace(Domain.AccountFreezeId.Of(freeze), FreezeBlocks!.Value) : null,
+        UnusedSince);
 }
 
 /// <summary>One row of <c>core.Hold</c> (CL5 R10): a hold that was placed. Never changed: its release is a row of its own.</summary>
