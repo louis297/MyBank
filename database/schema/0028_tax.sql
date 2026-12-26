@@ -53,3 +53,6 @@ CREATE TABLE core.Withholding
 );
 
 CREATE UNIQUE INDEX IX_Withholding_PostingId ON core.Withholding (PostingId) WHERE PostingId IS NOT NULL;
+
+DENY UPDATE, DELETE ON core.CustomerTaxData TO core_module;
+DENY UPDATE, DELETE ON core.Withholding TO core_module;
