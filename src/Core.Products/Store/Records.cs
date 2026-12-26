@@ -30,8 +30,11 @@ public sealed class ProductRecord
     /// <summary>The GL account of its interest payable.</summary>
     public string? InterestPayableGlAccountNumber { get; set; }
 
-    /// <summary>Always false when it is there. It is there for the two foreign keys: no account stands under a GL account of interest.</summary>
+    /// <summary>Always false when it is there. It is there for the foreign keys: no account stands under a GL account of interest or of tax.</summary>
     public bool? InterestHasSubledger { get; set; }
+
+    /// <summary>The GL account of its tax payable (PE4 R4). There only beside the two of interest, and not for a product that was opened before tax was withheld.</summary>
+    public string? TaxPayableGlAccountNumber { get; set; }
 
     /// <summary>The business date on which it was opened.</summary>
     public required BusinessDate OpenedOn { get; set; }

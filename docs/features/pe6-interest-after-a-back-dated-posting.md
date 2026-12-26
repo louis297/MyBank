@@ -602,7 +602,7 @@ In `Core.Products.Tests`:
 - For each date of a run, the read gives what the read of PE1 R13 gives for that date.
 - By the day count of the tests it gives 2 days of 360 for the first day of a month and no day for the second.
 - A product that was opened on 2026-11-03 has no date before that one in the run.
-- `CNZD` and a code that no product has give nothing. A first date after the last throws, and so do no code and 101 codes.
+- A product that pays no interest and a code that no product has give nothing. A first date after the last throws, and so do no code and 101 codes.
 
 In `Core.Accounts.Tests`:
 
@@ -618,7 +618,7 @@ In `Core.Accounts.Tests`, with the operation run in a transaction of the test:
 - **A reversal.** An account whose credit of 2026-11-05 is reversed on 2026-11-20 is refused on that date.
 - **What does not refuse.** An account whose back-dated posting was booked on the business date before; one whose postings of the business date all have that date as their value date; and a change to `dormant` on the day of a back-dated posting.
 - **The other reasons come first.** An account with a back-dated credit of the business date that still holds money is refused, `balanceNotZero`.
-- **An account that earns no interest** is refused in the same way: one under `CNZD`.
+- **An account that earns no interest** is refused in the same way: one under a product that pays none.
 - **At once.** A back-dated debit that empties an account is held open by the test before it commits: the closing waits, and when the debit has committed it is refused, `backDatedToday`. The other way round, a closing is held open: a back-dated credit waits, and when the closing has committed it is refused, `accountClosed`.
 
 In `Core.Interest.Tests`: the use case of PE2 R26 gives the refusal back as it is, and `POST /operator/core/account-state-changes` writes the reason and `businessDate`.
@@ -650,7 +650,7 @@ Domain code, with no database:
 - **A rate that changes in the run.** The rates of `SNZD` are 7.3 from 2026-11-10. A credit of 1,000.00 with the value date 2026-11-08 is booked on 2026-11-12: the days of the 8th and the 9th change by 0.10000000 and are by the rate set 1, and those of the 10th and the 11th by 0.20000000 and the rate set 2.
 - **A transfer.** A back-dated transfer between two accounts under `SNZD` gives each an interest adjustment, of the same amount with the other sign, and the page's amounts add up to nothing.
 - **From the opening date.** A posting whose value date is the opening date of its account adjusts every day that the account has had.
-- **Who gets one.** After a back-dated credit to each: a dormant account and a frozen one have an interest adjustment; an account under `CNZD`, one under a product of PE1 and one of CL have none.
+- **Who gets one.** After a back-dated credit to each: a dormant account and a frozen one have an interest adjustment; an account under a product that pays no interest, one under a product of PE1 and one of CL have none.
 - **A day with no accrual.** A date that the test closes by a run with the proof step alone has no accrual. A credit that is later dated back to it gives an interest adjustment with no day for that date.
 - **No back-dated line.** On a date with none the operation answers adjusted, with 0, and writes nothing.
 - **Pages.** With a page of 2 accounts and five accounts with a back-dated credit, a date has five interest adjustments and three postings of the kind `accrual` under `INT-ADJ-`, each under the lowest account id of its page. The operation answers adjusted, with 5.

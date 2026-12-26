@@ -38,6 +38,7 @@ public sealed class ProductsDbContext(DbContextOptions<ProductsDbContext> option
         Text(product.Property(row => row.DayCount), 20);
         Text(product.Property(row => row.InterestExpenseGlAccountNumber), 20);
         Text(product.Property(row => row.InterestPayableGlAccountNumber), 20);
+        Text(product.Property(row => row.TaxPayableGlAccountNumber), 20);
         product.Property(row => row.OpenedOn).AsBusinessDate();
         Text(product.Property(row => row.OpenedBy), 35);
         product.Property(row => row.OpenedAt).AsInstant();

@@ -10,8 +10,8 @@ namespace MyBank.Core.Products.Domain;
 /// </summary>
 public sealed record ProductContent
 {
-    private ProductContent(ProductName name, Currency currency, GlAccountNumber glAccount, bool paysInterest, DayCountWord? dayCount, Tiers? tiers, InterestGlAccounts? interestGlAccounts) =>
-        (Name, Currency, GlAccount, PaysInterest, DayCount, Tiers, InterestGlAccounts) = (name, currency, glAccount, paysInterest, dayCount, tiers, interestGlAccounts);
+    private ProductContent(ProductName name, Currency currency, GlAccountNumber glAccount, bool paysInterest, DayCountWord? dayCount, Tiers? tiers, InterestGlAccounts? interestGlAccounts, GlAccountNumber? taxPayable) =>
+        (Name, Currency, GlAccount, PaysInterest, DayCount, Tiers, InterestGlAccounts, TaxPayable) = (name, currency, glAccount, paysInterest, dayCount, tiers, interestGlAccounts, taxPayable);
 
     public ProductName Name { get; }
 
@@ -39,8 +39,8 @@ public sealed record ProductContent
     public GlAccountNumber? TaxPayable { get; }
 
     /// <summary>
-    /// The content, or false when it is none: one that pays interest has a day count, tiers in its own currency and the GL accounts of its interest,
-    /// and one that pays none has none of them.
+    /// The content, or false when it is none: one that pays interest has a day count, tiers in its own currency, the GL accounts of its interest and a tax
+    /// payable that is neither of the two, and one that pays none has none of them.
     /// </summary>
     public static bool TryOf(
         ProductName name, Currency currency, GlAccountNumber glAccount, bool paysInterest, DayCountWord? dayCount, Tiers? tiers, InterestGlAccounts? interestGlAccounts,
@@ -50,9 +50,10 @@ public sealed record ProductContent
         ArgumentNullException.ThrowIfNull(currency);
         ArgumentNullException.ThrowIfNull(glAccount);
         var isWhole = paysInterest
-            ? dayCount is not null && tiers?.Currency == currency && interestGlAccounts is not null
-            : dayCount is null && tiers is null && interestGlAccounts is null;
-        content = isWhole ? new ProductContent(name, currency, glAccount, paysInterest, dayCount, tiers, interestGlAccounts) : null;
+            ? dayCount is not null && tiers?.Currency == currency && interestGlAccounts is not null && taxPayable is not null
+                && taxPayable != interestGlAccounts.Expense && taxPayable != interestGlAccounts.Payable
+            : dayCount is null && tiers is null && interestGlAccounts is null && taxPayable is null;
+        content = isWhole ? new ProductContent(name, currency, glAccount, paysInterest, dayCount, tiers, interestGlAccounts, taxPayable) : null;
         return content is not null;
     }
 
@@ -62,15 +63,18 @@ public sealed record ProductContent
         GlAccountNumber? taxPayable = null) =>
         TryOf(name, currency, glAccount, paysInterest, dayCount, tiers, interestGlAccounts, taxPayable, out var content)
             ? content
-            : throw new ArgumentException("A product that pays interest has a day count, tiers in its currency and GL accounts of interest, and one that pays none has none of them.", nameof(paysInterest));
+            : throw new ArgumentException(
+                "A product that pays interest has a day count, tiers in its currency, GL accounts of interest and another as its tax payable, and one that pays none has none of them.",
+                nameof(paysInterest));
 
     /// <summary>
-    /// The content of a product that the bank has: what makes a new one, or that of a product that pays interest and names no GL accounts of it, as one
-    /// that was opened before there was interest does (PE2 R8).
+    /// The content of a product that the bank has: what makes a new one, or that of a product that pays interest and names no tax payable, as one that was
+    /// opened before tax was withheld does (PE4 R4), and with it no GL accounts of interest, as one from before there was interest (PE2 R8).
     /// </summary>
     internal static ProductContent OfTheBank(
-        ProductName name, Currency currency, GlAccountNumber glAccount, bool paysInterest, DayCountWord? dayCount, Tiers? tiers, InterestGlAccounts? interestGlAccounts) =>
-        paysInterest && interestGlAccounts is null
-            ? new ProductContent(name, currency, glAccount, paysInterest, dayCount, tiers, null)
-            : Of(name, currency, glAccount, paysInterest, dayCount, tiers, interestGlAccounts);
+        ProductName name, Currency currency, GlAccountNumber glAccount, bool paysInterest, DayCountWord? dayCount, Tiers? tiers, InterestGlAccounts? interestGlAccounts,
+        GlAccountNumber? taxPayable) =>
+        paysInterest && taxPayable is null
+            ? new ProductContent(name, currency, glAccount, paysInterest, dayCount, tiers, interestGlAccounts, null)
+            : Of(name, currency, glAccount, paysInterest, dayCount, tiers, interestGlAccounts, taxPayable);
 }

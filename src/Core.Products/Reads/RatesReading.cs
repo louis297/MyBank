@@ -156,7 +156,7 @@ public sealed class RatesReading(ModuleContexts<ProductsDbContext> contexts, Day
     {
         var (dayCount, starts) = (DayCountOf(product), StartsOf(rateSets));
         var holding = HoldingOn(product, starts, date);
-        return new InterestOnDate(dayCount.Word, dayCount.On(date), holding, starts.Single(start => start.Number == holding).HoldsFrom, tiersOf(holding), product.InterestGlAccounts(), null);
+        return new InterestOnDate(dayCount.Word, dayCount.On(date), holding, starts.Single(start => start.Number == holding).HoldsFrom, tiersOf(holding), product.InterestGlAccounts(), product.TaxPayable());
     }
 
     private IDayCount DayCountOf(ProductRecord product)

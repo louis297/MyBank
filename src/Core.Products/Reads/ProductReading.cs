@@ -95,7 +95,7 @@ public sealed class ProductReading(ModuleContexts<ProductsDbContext> contexts)
         row.PaysInterest,
         row.DayCount is null ? null : DayCountWord.Of(row.DayCount),
         row.InterestGlAccounts(),
-        null,
+        row.TaxPayable(),
         row.OpenedOn,
         row.OpenedBy,
         row.OpenedAt);
