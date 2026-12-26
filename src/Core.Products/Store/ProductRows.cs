@@ -19,7 +19,8 @@ internal static class ProductRows
             row.DayCount is null ? null : DayCountWord.Of(row.DayCount),
             firstTiers.Count == 0 ? null : firstTiers.Tiers(),
             row.InterestGlAccounts(),
-            row.TaxPayable());
+            row.TaxPayable(),
+            row.DormancyPeriod());
 
     /// <summary>The GL accounts of the interest of the product, or null when it names none: it pays no interest, or was opened before there was any (PE2 R8).</summary>
     public static InterestGlAccounts? InterestGlAccounts(this ProductRecord row) =>
@@ -27,6 +28,9 @@ internal static class ProductRows
 
     /// <summary>The tax payable of the product, or null when it names none: it pays no interest, or was opened before tax was withheld (PE4 R4).</summary>
     public static GlAccountNumber? TaxPayable(this ProductRecord row) => row.TaxPayableGlAccountNumber is { } number ? GlAccountNumber.Of(number) : null;
+
+    /// <summary>The dormancy period of the product, or null when it sets none (PE5 R4).</summary>
+    public static DormancyPeriod? DormancyPeriod(this ProductRecord row) => row.DormancyPeriodDays is { } days ? Domain.DormancyPeriod.Of(days) : null;
 
     /// <summary>The rows of the tiers of one rate set, as its tiers.</summary>
     public static Tiers Tiers(this IEnumerable<RateTierRecord> rows) =>

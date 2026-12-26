@@ -36,6 +36,9 @@ public sealed class ProductRecord
     /// <summary>The GL account of its tax payable (PE4 R4). There only beside the two of interest, and not for a product that was opened before tax was withheld.</summary>
     public string? TaxPayableGlAccountNumber { get; set; }
 
+    /// <summary>The dormancy period, in business dates (PE5 R4). None for a product that sets none.</summary>
+    public int? DormancyPeriodDays { get; set; }
+
     /// <summary>The business date on which it was opened.</summary>
     public required BusinessDate OpenedOn { get; set; }
 

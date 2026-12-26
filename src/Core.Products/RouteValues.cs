@@ -24,6 +24,7 @@ internal static class RouteValues
     public const string TaxPayableGlAccountNumberField = "taxPayableGlAccountNumber";
     public const string DayCountField = "dayCount";
     public const string TiersField = "tiers";
+    public const string DormancyPeriodDaysField = "dormancyPeriodDays";
     public const string HoldsFromDateField = "holdsFromDate";
     public const string BusinessDateField = "businessDate";
 
@@ -50,6 +51,9 @@ internal static class RouteValues
     public static OperatorAnswer.Invalid NoGlAccountNumber(string field = GlAccountNumberField) => new($"{Field(field)} is no GL account number: it is 1 to 20 capital letters, digits and hyphens.");
 
     public static OperatorAnswer.Invalid NoDayCount() => new($"{Field(DayCountField)} is no word of a day count: it is 1 to 20 small letters and digits.");
+
+    public static OperatorAnswer.Invalid NoDormancyPeriod() =>
+        new($"{Field(DormancyPeriodDaysField)} is no dormancy period: it is a whole number of days from {DormancyPeriod.Fewest} to {DormancyPeriod.Most}.");
 
     /// <param name="what">What holds it.</param>
     public static OperatorAnswer.Invalid NoDate(string what) => new($"{what} is no date: it is a date of the calendar, written YYYY-MM-DD, in digits.");

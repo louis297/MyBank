@@ -22,8 +22,8 @@ public sealed record DormancyPeriod
     /// <summary>The period of so many days: 1 to 9,999. False when it is none.</summary>
     public static bool TryOf(long days, [NotNullWhen(true)] out DormancyPeriod? period)
     {
-        period = new DormancyPeriod((int)days);
-        return true;
+        period = days is >= Fewest and <= Most ? new DormancyPeriod((int)days) : null;
+        return period is not null;
     }
 
     /// <summary>The period of so many days. Throws when it is none.</summary>
