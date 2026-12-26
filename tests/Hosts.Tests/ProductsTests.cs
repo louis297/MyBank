@@ -6,18 +6,18 @@ using static MyBank.Hosts.Tests.Support.NewCoreHosts;
 
 namespace MyBank.Hosts.Tests;
 
-/// <summary>PE1 R22: both hosts compose products, and bank-api serves them at the operator listener.</summary>
+/// <summary>PE1 R22 and PE4 R31: both hosts compose products, and bank-api serves them at the operator listener.</summary>
 public sealed class ProductsTests
 {
     private const string BusinessDate = "/operator/core/business-date";
 
-    /// <summary>The five products of the local run (R25), each with its request.</summary>
+    /// <summary>The five products of the local run (PE1 R25, PE4 R31), each with its request. All pay interest.</summary>
     private static readonly (string Code, string Body)[] Five =
     [
         ("SNZD", Interest("SNZD", "Savings account (NZD)", "NZD", ("0.00", "3.65"))),
         ("SUSD", Interest("SUSD", "Savings account (USD)", "USD", ("0.00", "1.825"))),
-        ("CNZD", Plain("CNZD", "Corporate account (NZD)", "NZD")),
-        ("CUSD", Plain("CUSD", "Corporate account (USD)", "USD")),
+        ("CNZD", Interest("CNZD", "Corporate account (NZD)", "NZD", ("0.00", "1.825"))),
+        ("CUSD", Interest("CUSD", "Corporate account (USD)", "USD", ("0.00", "0.73"))),
         ("TNZD", Interest("TNZD", "Tiered savings account (NZD)", "NZD", ("0.00", "1.825"), ("10000.00", "3.65"), ("50000.00", "5.475"))),
     ];
 
@@ -37,8 +37,10 @@ public sealed class ProductsTests
         {
             var product = await Read(listener, $"{Products}/{code}");
             Assert.That((Text(product, "outcome"), Text(product, "productCode"), Text(product, "openedDate"), Text(product, "openedBy")), Is.EqualTo(("found", code, "2027-03-01", "ana")));
-            var (expense, payable) = code[0] == 'C' ? (null, null) : ($"5010-{code[1..]}", $"2020-{code[1..]}");
-            Assert.That((Text(product, "interestExpenseGlAccountNumber"), Text(product, "interestPayableGlAccountNumber")), Is.EqualTo((expense, payable)), code);
+            Assert.That(
+                (Text(product, "interestExpenseGlAccountNumber"), Text(product, "interestPayableGlAccountNumber"), Text(product, "taxPayableGlAccountNumber")),
+                Is.EqualTo(($"5010-{code[1..]}", $"2020-{code[1..]}", $"2030-{code[1..]}")),
+                code);
         }
 
         foreach (var (account, code, currency) in new[] { ("99-0001-0500007-000", "SNZD", "NZD"), ("99-0001-0500015-000", "CUSD", "USD") })

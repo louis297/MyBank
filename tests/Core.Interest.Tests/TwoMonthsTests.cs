@@ -4,15 +4,19 @@ using MyBank.Core.Interest.Accruals;
 using MyBank.Core.Interest.Adjustments;
 using MyBank.Core.Interest.Payments;
 using MyBank.Core.Interest.Store;
+using MyBank.Core.Interest.Tax;
+using MyBank.Core.Interest.Tax.Domain;
 using MyBank.Core.Interest.Tests.Support;
 using MyBank.Core.Ledger.Domain;
+using MyBank.Testing;
 using static MyBank.Core.Interest.Tests.Support.WholeNumbers;
 
 namespace MyBank.Core.Interest.Tests;
 
 /// <summary>
-/// PE6 R16 and R32: two months of business from a seed, with postings into the past. After every close the accrual and the adjusted days of each past day add up to
-/// the day's interest by the books as they stand, by a calculation that shares nothing with the code of the bank.
+/// PE6 R16 and R32, and PE4 R30: two months of business from a seed, with postings into the past and customers whose tax data changes. After every close
+/// the accrual and the adjusted days of each past day add up to the day's interest by the books as they stand, and every interest payment has its tax, by a
+/// calculation that shares nothing with the code of the bank.
 /// </summary>
 public sealed class TwoMonthsTests : InterestFixture
 {
@@ -37,11 +41,14 @@ public sealed class TwoMonthsTests : InterestFixture
     public async Task After_every_close_the_interest_of_each_past_day_is_by_the_books_as_they_stand(int seed)
     {
         await Start();
-        var random = new Random(seed);
+        var (random, ofTheTax) = (new Random(seed), new Random(seed + 1));
         var products = new[] { Snzd, await Product(TiersInMoney(Before[Tiered])), await ProductWithTheDayCountOfTheTests() };
         foreach (var product in new[] { Savings, Savings, Tiered, Tiered, OfTheTests, OfTheTests })
         {
-            _accounts.Add(new Held(await AccountThatHolds(0m, products[product]), product));
+            // Half of the customers are persons, and half are organisations.
+            var kind = _accounts.Count % 2 == 0 ? CustomerKind.Person : CustomerKind.Organisation;
+            var customer = await CustomerWithNoTaxData(kind);
+            _accounts.Add(new Held(await Database.OpenAccount(products[product], customer, Clock), product, customer, kind));
         }
 
         for (var date = 1; date <= Dates + 1; date++)
@@ -49,6 +56,7 @@ public sealed class TwoMonthsTests : InterestFixture
             if (date <= Dates)
             {
                 await DoBusiness(random, date);
+                await ChangeTaxData(ofTheTax, date);
             }
 
             if (date == Change - 3)
@@ -72,6 +80,7 @@ public sealed class TwoMonthsTests : InterestFixture
         foreach (var account in _accounts)
         {
             Assert.That(await PaidTo(account.Number), Is.EqualTo(account.Paid));
+            Assert.That(await WithheldFrom(account.Number), Is.EqualTo(account.Withheld));
             Assert.That((await Kept(account.Number), await AccruedOf(account.Number)), Is.EqualTo((account.Balance / 100m, Text(account.Accrued(Dates + 1)))));
         }
 
@@ -79,6 +88,8 @@ public sealed class TwoMonthsTests : InterestFixture
 
         // What the seed drew has what the rules are about.
         Assert.That(_accounts.Sum(account => account.Paid.Count), Is.GreaterThanOrEqualTo(8));
+        Assert.That(_accounts.SelectMany(account => account.Withheld).Select(its => its.Treatment).Distinct().Count(), Is.EqualTo(4), "each treatment");
+        Assert.That(_accounts.Count(account => account.Withheld.Select(its => its.TaxData).Distinct().Count() > 1), Is.GreaterThanOrEqualTo(2), "customers whose tax data changed between two interest payments");
         Assert.That(_accounts.SelectMany(account => account.Postings).Count(posting => posting.Reverses), Is.GreaterThanOrEqualTo(10));
         Assert.That(_accounts.SelectMany(account => account.Postings).Count(posting => posting.Value < posting.Booked && posting.Cents < 0), Is.GreaterThanOrEqualTo(10));
     }
@@ -116,6 +127,32 @@ public sealed class TwoMonthsTests : InterestFixture
                     break;
             }
         }
+    }
+
+    /// <summary>Draws whether a customer gives other tax data on a business date, and sets it, from that date or from one of the two weeks after it.</summary>
+    private async Task ChangeTaxData(Random random, int date)
+    {
+        if (random.Next(4) != 0)
+        {
+            return;
+        }
+
+        var account = _accounts[random.Next(_accounts.Count)];
+        var from = date + random.Next(0, 15);
+        long[] offered = account.Kind == CustomerKind.Person ? [1_050, 1_750, 3_000, 3_300, 3_900] : [2_800, 3_300, 3_900];
+        var chosen = offered[random.Next(offered.Length)];
+
+        // How each is taxed is written down here, and not asked of the tax rule.
+        var (taxData, treatment, rate) = random.Next(5) switch
+        {
+            0 => (TaxData.Nothing, "noTaxNumber", (long?)4_500),
+            1 => (Given("49091850", exempt: true), "exempt", null),
+            2 => (Given("49091850"), "defaultRate", account.Kind == CustomerKind.Person ? 3_300 : 2_800),
+            _ => (Given("49091850", chosen / 100m), "chosenRate", chosen),
+        };
+        Assert.That(
+            await SetTaxData(account.Customer, Day(from), taxData), Is.EqualTo(new SetTaxDataOutcome.Set(TaxDataNumber.Of(account.TaxData.Count + 1))));
+        account.TaxData.Add((from, treatment, rate));
     }
 
     /// <summary>Closes a business date as a run of EOD does, with the day counts of a core that knows that of the tests.</summary>
@@ -162,13 +199,23 @@ public sealed class TwoMonthsTests : InterestFixture
     }
 
     /// <summary>An account as the test keeps it: what was posted to it, and what it earned by that.</summary>
-    private sealed class Held(AccountNumber number, int product)
+    private sealed class Held(AccountNumber number, int product, CustomerNumber customer, CustomerKind kind)
     {
         private long _paid;
 
         public AccountNumber Number => number;
 
         public int Product => product;
+
+        public CustomerNumber Customer => customer;
+
+        public CustomerKind Kind => kind;
+
+        /// <summary>The tax data of its customer in the order of the numbers: from which day it holds, and how the customer is taxed by it, in hundredths of a percent.</summary>
+        public List<(int From, string Treatment, long? Rate)> TaxData { get; } = [];
+
+        /// <summary>The withholdings that it is to have had, each as the number of the tax data record, the treatment, the rate and the tax.</summary>
+        public List<(int? TaxData, string Treatment, decimal? Rate, decimal Tax)> Withheld { get; } = [];
 
         public List<Made> Postings { get; } = [];
 
@@ -186,7 +233,7 @@ public sealed class TwoMonthsTests : InterestFixture
         public IEnumerable<(AccountNumber Account, int Day, string Interest)> DaysAsTheBooksStand(int close) =>
             Enumerable.Range(1, close).Select(day => (number, day, Text(InterestOf(day, close))));
 
-        /// <summary>Pays on a first of a month what had accrued up to the close of the day before, when it comes to half a cent.</summary>
+        /// <summary>Pays on a first of a month what had accrued up to the close of the day before, when it comes to half a cent, and withholds the tax of it.</summary>
         public void IsPaid(int day)
         {
             var accrued = Accrued(day - 1);
@@ -198,6 +245,24 @@ public sealed class TwoMonthsTests : InterestFixture
             Paid.Add((InterestFixture.Day(day), Text(accrued), Cents(accrued) / 100m));
             Postings.Add(new(null, day, day, Cents(accrued)));
             _paid += accrued;
+
+            // The latest date that has come decides, and of two records from one date the one that was set last.
+            var (record, treatment, rate) = ((int?)null, "noTaxNumber", (long?)4_500);
+            var from = 0;
+            for (var at = 0; at < TaxData.Count; at++)
+            {
+                if (TaxData[at].From <= day && TaxData[at].From >= from)
+                {
+                    (from, record, treatment, rate) = (TaxData[at].From, at + 1, TaxData[at].Treatment, TaxData[at].Rate);
+                }
+            }
+
+            var tax = TaxOf(Cents(accrued), rate ?? 0);
+            Withheld.Add((record, treatment, rate / 100m, tax / 100m));
+            if (tax > 0)
+            {
+                Postings.Add(new(null, day, day, -tax));
+            }
         }
 
         private long InterestOf(int day, int close)

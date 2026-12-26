@@ -110,14 +110,17 @@ public abstract class AccountPostingFixture : AccountsFixture
         return (await Postings.Read(((PostingOutcome.Posted)((GlPostingOutcome.Answered)outcome).Outcome).PostingId, CancellationToken.None))!;
     }
 
-    /// <summary>Makes a posting of the bank's own of the test's own (PE2 R14): an interest payment of 1.00 into an account, or an accrual of 1.00, which names none.</summary>
+    /// <summary>
+    /// Makes a posting of the bank's own of the test's own (PE2 R14, PE4 R6): an interest payment of 1.00 into an account, a tax of 1.00 from one, or an accrual of
+    /// 1.00, which names none.
+    /// </summary>
     protected async Task<Posting> OfTheBanksOwn(PostingKind kind, AccountNumber account)
     {
         PostsInterestAlone = true;
         var (payable, engine) = (await Database.OpenGlAccount(GlAccountType.Liability, Nzd, clock: Clock), new PostingEngine(Taking, Clock));
-        if (kind == PostingKind.Interest)
+        if (kind is PostingKind.Interest or PostingKind.Tax)
         {
-            var asked = BankPosting.Of(NewReference(), kind, await IdOf(account), Side.Credit, NzdOf(1m), payable);
+            var asked = BankPosting.Of(NewReference(), kind, await IdOf(account), kind == PostingKind.Tax ? Side.Debit : Side.Credit, NzdOf(1m), payable);
             var paid = await Transactions().RecordOnce((transaction, token) => new BankPostings(Taking, engine, Postings).Post(transaction, [asked], null, AskedBy.Of("eod"), token), CancellationToken.None);
             Assert.That(paid, Is.InstanceOf<UseCaseOutcome<BankPostingsOutcome>.Done>());
             return (await Postings.Read(asked.Reference, CancellationToken.None))!;

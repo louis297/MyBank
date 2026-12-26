@@ -30,6 +30,11 @@ internal static class WholeNumbers
     /// <summary>What accrued interest above zero rounds to, in cents.</summary>
     public static long Cents(long accrued) => (accrued + HalfACent) / (2 * HalfACent);
 
+    /// <summary>The tax of an interest payment, in cents, rounded half away from zero.</summary>
+    /// <param name="cents">The interest payment.</param>
+    /// <param name="rate">The tax rate, in hundredths of a percent.</param>
+    public static long TaxOf(long cents, long rate) => ((2 * cents * rate) + 10_000) / 20_000;
+
     /// <summary>Interest as the bank writes it, with eight decimal places.</summary>
     public static string Text(long interest) => $"{(interest < 0 ? "-" : string.Empty)}{Math.Abs(interest) / 100_000_000}.{Math.Abs(interest) % 100_000_000:D8}";
 }

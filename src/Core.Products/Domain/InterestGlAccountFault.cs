@@ -1,6 +1,6 @@
 namespace MyBank.Core.Products.Domain;
 
-/// <summary>Why a GL account can be neither the interest expense nor the interest payable that a product names it as (PE2 R8).</summary>
+/// <summary>Why a GL account cannot be the interest expense, the interest payable (PE2 R8) or the tax payable (PE4 R4) that a product names it as.</summary>
 public enum InterestGlAccountFault
 {
     /// <summary>The chart has no GL account with the number.</summary>
@@ -12,6 +12,6 @@ public enum InterestGlAccountFault
     /// <summary>Accounts stand under it.</summary>
     HasSubledger = 3,
 
-    /// <summary>The interest expense is no expense, or the interest payable no liability.</summary>
+    /// <summary>The interest expense is no expense, or the interest payable or the tax payable no liability.</summary>
     WrongType = 4,
 }

@@ -14,7 +14,7 @@ namespace MyBank.Core.Interest.Reads;
 public sealed record InterestPaymentPage(AccountNumber Number, IReadOnlyList<InterestPayment> Payments, bool More);
 
 /// <summary>
-/// The read of the interest payments of an account, in pages (PE2 R29). It takes no lock, changes nothing, and is answered whatever the state of the business
+/// The read of the interest payments of an account, in pages, each with the tax that was withheld from it (PE2 R29, PE4 R20). It takes no lock, changes nothing, and is answered whatever the state of the business
 /// date.
 /// </summary>
 public sealed class InterestPaymentsReading(ModuleContexts<InterestDbContext> contexts, AccountReading accounts)
@@ -40,7 +40,9 @@ public sealed class InterestPaymentsReading(ModuleContexts<InterestDbContext> co
             .Where(row => row.AccountId == id && row.InterestPaymentId > after)
             .OrderBy(row => row.InterestPaymentId)
             .Take(AtMost + 1)
+            .LeftJoin(context.Withholdings.AsNoTracking(), row => row.InterestPaymentId, tax => tax.InterestPaymentId, (row, tax) => new { Payment = row, Withholding = tax })
+            .OrderBy(row => row.Payment.InterestPaymentId)
             .ToListAsync(cancellationToken);
-        return new InterestPaymentPage(account, [.. rows.Take(AtMost).Select(InterestPayment.Of)], rows.Count > AtMost);
+        return new InterestPaymentPage(account, [.. rows.Take(AtMost).Select(row => InterestPayment.Of(row.Payment, row.Withholding))], rows.Count > AtMost);
     }
 }

@@ -248,7 +248,7 @@ public sealed class PostingRouteTests : OperatorRouteFixture
             await Refuses(reference, reversal.Id.ToString(), $"\"referenceUsed\",\"postingId\":\"{reversal.Id}\"");
         }
 
-        foreach (var (kind, word) in new[] { (PostingKind.Interest, "interest"), (PostingKind.Accrual, "accrual") })
+        foreach (var (kind, word) in new[] { (PostingKind.Interest, "interest"), (PostingKind.Accrual, "accrual"), (PostingKind.Tax, "tax") })
         {
             var its = await OfTheBanksOwn(kind, account);
             await Answers(

@@ -47,10 +47,11 @@ public sealed class PostingTests : PostingFixture
         Assert.That((await Row(asked.Reference))!.Narrative, Is.Null);
     }
 
-    /// <summary>PE2 R14: the engine decides nothing by a kind, and the database holds its word.</summary>
+    /// <summary>PE2 R14 and PE4 R6: the engine decides nothing by a kind, and the database holds its word.</summary>
     [TestCase("movement")]
     [TestCase("accrual")]
     [TestCase("interest")]
+    [TestCase("tax")]
     public async Task A_posting_has_the_kind_that_its_caller_gives(string word)
     {
         await OnTheSharedDatabase();

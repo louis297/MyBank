@@ -21,6 +21,7 @@ related:
   - docs/features/pe2-accrual-and-interest-payment.md
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
   - docs/features/pe6-interest-after-a-back-dated-posting.md
+  - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
 ---
 
 # Operator routes
@@ -62,13 +63,15 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `POST` | `/operator/core/postings` | Makes a GL posting: lines against GL accounts that no accounts stand under, which balance for each currency. It may be given a value date, which is not after the business date and not before the first one. A posting that breaks a rule of bookkeeping is `refused`, with the reason. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R20, [CL4](features/cl4-back-dated-postings-and-the-balance-on-any-date.md) R6 |
 | `POST` | `/operator/core/reversals` | Reverses a posting, once, by a new posting with the sides exchanged, whether or not it names an account. A posting of interest is not reversed. The balance of each account that it names moves back, also below zero. Both postings stay in the books. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R16, [PE2](features/pe2-accrual-and-interest-payment.md) R12 |
 | `GET` | `/operator/core/postings/{postingId}` | Reads one posting with its lines, and the posting that reverses it when one does. | [CL3](features/cl3-the-gl-and-the-posting-engine.md) R21 |
-| `POST` | `/operator/core/products` | Opens a product of the new core, under the product code that the operator gives: its currency, the GL account that its accounts stand under, and whether it pays interest, with the GL accounts of its interest, its day count and its first tiers. Nothing of it ever changes but its rates. A product that cannot be is `refused`, with the reason. A repeat is harmless: it answers `alreadyOpen`. | [PE1](features/pe1-products.md) R7, [PE2](features/pe2-accrual-and-interest-payment.md) R8 |
-| `GET` | `/operator/core/products` | Reads every product, with no rates. | [PE1](features/pe1-products.md) R8, [PE2](features/pe2-accrual-and-interest-payment.md) R9 |
-| `GET` | `/operator/core/products/{productCode}` | Reads one product with every rate set of it: from which date each holds and to which, or which one replaced it. | [PE1](features/pe1-products.md) R8, [PE2](features/pe2-accrual-and-interest-payment.md) R9 |
+| `POST` | `/operator/core/products` | Opens a product of the new core, under the product code that the operator gives: its currency, the GL account that its accounts stand under, and whether it pays interest, with the GL accounts of its interest and of the tax on it, its day count and its first tiers. Nothing of it ever changes but its rates. A product that cannot be is `refused`, with the reason. A repeat is harmless: it answers `alreadyOpen`. | [PE1](features/pe1-products.md) R7, [PE2](features/pe2-accrual-and-interest-payment.md) R8, [PE4](features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R4 |
+| `GET` | `/operator/core/products` | Reads every product, with its GL accounts and no rates. | [PE1](features/pe1-products.md) R8, [PE2](features/pe2-accrual-and-interest-payment.md) R9, [PE4](features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R4 |
+| `GET` | `/operator/core/products/{productCode}` | Reads one product with every rate set of it: from which date each holds and to which, or which one replaced it. | [PE1](features/pe1-products.md) R8, [PE2](features/pe2-accrual-and-interest-payment.md) R9, [PE4](features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R4 |
 | `POST` | `/operator/core/products/{productCode}/rate-sets` | Changes the rates of a product, from a business date that has not come. The rates of a date that has come never change. A change that cannot be is `refused`, with the reason. A repeat with the same request id is harmless: it answers `alreadyChanged`, with the same number. | [PE1](features/pe1-products.md) R12 |
-| `GET` | `/operator/core/products/{productCode}/rates/{businessDate}` | Reads what a product pays on a date: the rate set that holds, its tiers, the part of a year that the date counts as, and the GL accounts of its interest. | [PE1](features/pe1-products.md) R13, [PE2](features/pe2-accrual-and-interest-payment.md) R9 |
+| `GET` | `/operator/core/products/{productCode}/rates/{businessDate}` | Reads what a product pays on a date: the rate set that holds, its tiers, the part of a year that the date counts as, and the GL accounts of its interest and of the tax on it. | [PE1](features/pe1-products.md) R13, [PE2](features/pe2-accrual-and-interest-payment.md) R9, [PE4](features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R4 |
 | `POST` | `/operator/core/customers` | Opens a customer of the new core, which gives it a customer number. Nothing of it ever changes. A repeat with the same request id is harmless: it answers `alreadyOpened`, with the same number. | [CL2](features/cl2-customers-and-accounts.md) R7 |
 | `GET` | `/operator/core/customers/{customerNumber}` | Reads one customer, with its accounts and the product of each, in the order in which they were opened. | [CL2](features/cl2-customers-and-accounts.md) R8 |
+| `POST` | `/operator/core/customers/{customerNumber}/tax-data` | Sets what a customer gave the bank for the tax office: a tax number, a tax rate that the customer chose, and whether the customer is exempt. It holds from the business date or from a later one, and is never changed: another from the same date replaces it. No tax that was withheld changes by it. What cannot be is `refused`, with the reason. A repeat with the same request id is harmless: it answers `alreadySet`, with the same number. | [PE4](features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R13 |
+| `GET` | `/operator/core/customers/{customerNumber}/tax-data` | Reads the tax data of a customer, every record of it, with how long each holds, and how an interest payment of today would be taxed. The answer holds a tax number, which is personal data. | [PE4](features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R14 |
 | `POST` | `/operator/core/accounts` | Opens an account for a customer of the new core under a product, which gives it its currency and the GL account that it stands under. The core gives it an account number. An account that cannot be is `refused`, with the reason. A repeat with the same request id is harmless: it answers `alreadyOpened`, with the same number. | [CL2](features/cl2-customers-and-accounts.md) R12, [PE1](features/pe1-products.md) R17 |
 | `GET` | `/operator/core/accounts/{accountNumber}` | Reads one account of the new core, with its product, its state, its balance, its amount on hold, its available balance, the line number of its last line, and its account freeze when it has one. | [CL2](features/cl2-customers-and-accounts.md) R13, [CL7](features/cl7-postings-to-an-account.md) R18, [CL5](features/cl5-holds-account-freezes-and-account-states.md) R18 |
 | `POST` | `/operator/core/credits` | Credits an account from a GL account that the operator names. It may be given a value date, which is not after the business date and not before the account was opened. A credit that cannot be is `refused`, with the reason and which kind it is of. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R13 |
@@ -85,13 +88,15 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `POST` | `/operator/core/account-state-changes` | Makes an account dormant, makes it open again, or closes it. A closed account is never opened again. One that holds money, has a hold in place, is frozen or has accrued interest that does not round to zero is not closed, and neither is one to which a back-dated posting was booked on the business date. A repeat with the same request id is harmless: it answers `alreadyChanged`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R17, [PE2](features/pe2-accrual-and-interest-payment.md) R26, [PE6](features/pe6-interest-after-a-back-dated-posting.md) R8 |
 | `GET` | `/operator/core/accounts/{accountNumber}/interest` | Reads the interest that an account has accrued since its last interest payment, with eight decimal places, what it rounds to, and the business date of its last accrual. | [PE2](features/pe2-accrual-and-interest-payment.md) R27 |
 | `GET` | `/operator/core/accounts/{accountNumber}/accruals/{fromBusinessDate}` | Reads the accruals of an account from a business date on, 100 at most: the interest of each day, the balance that it was worked out from and the rate set that held. It says whether there are more. | [PE2](features/pe2-accrual-and-interest-payment.md) R28 |
-| `GET` | `/operator/core/accounts/{accountNumber}/interest-payments/{afterInterestPaymentId}` | Reads the interest payments of an account with a higher interest payment id than the one of the path, 100 at most, and says whether there are more. `0` reads from the first. | [PE2](features/pe2-accrual-and-interest-payment.md) R29 |
+| `GET` | `/operator/core/accounts/{accountNumber}/interest-payments/{afterInterestPaymentId}` | Reads the interest payments of an account with a higher interest payment id than the one of the path, 100 at most, each with the tax that was withheld from it, and says whether there are more. `0` reads from the first. | [PE2](features/pe2-accrual-and-interest-payment.md) R29, [PE4](features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R20 |
 | `GET` | `/operator/core/accounts/{accountNumber}/interest-adjustments/{fromBusinessDate}` | Reads the interest adjustments of an account from a business date on, 100 at most: what the close of each date changed of the interest of the days before it, because of the postings with an earlier value date that were booked on it. It says whether there are more. | [PE6](features/pe6-interest-after-a-back-dated-posting.md) R21 |
 | `GET` | `/operator/core/accounts/{accountNumber}/interest-adjustments/{businessDate}/days/{fromDate}` | Reads the days of the interest adjustment of an account for a business date, from a date on, 100 at most: the balance as it was, the balance as it is, the rate set that held and what the day's interest changed by. It says whether there are more. | [PE6](features/pe6-interest-after-a-back-dated-posting.md) R22 |
 | `GET` | `/operator/core/accounts/{accountNumber}/interest-write-offs/{afterInterestWriteOffId}` | Reads the interest write-offs of an account with a higher interest write-off id than the one of the path, 100 at most, and says whether there are more. `0` reads from the first. | [PE6](features/pe6-interest-after-a-back-dated-posting.md) R23 |
-| `POST` | `/operator/core/interest-payments` | Pays an account the interest that it has accrued, on a day on which none is due: what an operator does before an account is closed. It is given no amount and no date. An account that is closed is `refused`. A repeat on the same business date is harmless: it answers `alreadyPaid`, with the same interest payment. | [PE2](features/pe2-accrual-and-interest-payment.md) R25 |
+| `POST` | `/operator/core/interest-payments` | Pays an account the interest that it has accrued, on a day on which none is due: what an operator does before an account is closed. It is given no amount and no date. The tax is withheld from it, and the answer has it. An account that is closed is `refused`. A repeat on the same business date is harmless: it answers `alreadyPaid`, with the same interest payment. | [PE2](features/pe2-accrual-and-interest-payment.md) R25, [PE4](features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R17 |
 | `POST` | `/operator/core/interest-write-offs` | Writes off the interest that an account has accrued below zero: the bank gives up what it paid the account too much. It is given a reason, and no amount and no date. No money of the account moves. An account that is closed is `refused`. A repeat on the same business date is harmless: it answers `alreadyWrittenOff`, with the same write-off. | [PE6](features/pe6-interest-after-a-back-dated-posting.md) R20 |
 | `GET` | `/operator/core/interest-comparison` | Compares the interest that the GL owes with the interest that the accounts have accrued: for each interest payable that a product names, its balance from the posting lines against the sum of the rounded accrued interest of its accounts. It gives the accounts whose accrued interest is not the sum of their accruals and interest adjustments, 100 at most, with the number of all. | [PE2](features/pe2-accrual-and-interest-payment.md) R30 |
+| `GET` | `/operator/core/tax-reports/{currency}/{firstMonth}/{lastMonth}` | Reads what the bank paid as interest and withheld as tax in 1 to 12 calendar months, in one currency, against the tax that the GL has booked in them: the figures that the bank would report to the tax office. It says whether the period has closed; the figures of one that has never change. A difference is a result. | [PE4](features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R21 |
+| `GET` | `/operator/core/tax-reports/{currency}/{firstMonth}/{lastMonth}/lines/{afterLine}` | Reads the same report by account, 100 lines at most, after the number of lines that the path gives, and says whether there are more: its customer, its tax number, its interest, its tax, and how it was last taxed. `0` reads from the first. The answer holds tax numbers, which are personal data. | [PE4](features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R22 |
 | `GET` | `/operator/core/subledger-comparison` | Compares the subledger with the GL: for each GL account that has a subledger, the sum of the kept balances of its accounts against its balance from the posting lines. It gives the accounts whose balance row is not what their records say, 100 at most, with the number of all. | [CL6](features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R7 and R8 |
 | `POST` | `/operator/core/proof-runs` | Proves the books: it makes the trial balance and the comparison at one moment, and records whether they agree. `core:books` in `/health` says what the last proof run found. Books that differ are a result, and stop nothing. A repeat with the same request id is harmless: it answers `alreadyRecorded`, and proves nothing again. A request id that begins with `EOD-` is refused: EOD proves the books under those, at the end of the close of each business date. | [CL6](features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R10, [PE3](features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R20 |
 | `GET` | `/operator/core/proof-runs/{afterProofRunId}` | Reads the proof runs with a higher proof run id than the one of the path, 100 at most, and says whether there are more. `0` reads from the first. | [PE3](features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R21 |
@@ -454,12 +459,12 @@ An account of the new core runs under a product. The operator gives each product
 curl -sS -X POST http://127.0.0.1:14412/operator/core/products \
   -H "Authorization: Bearer $OPERATOR_SECRET" \
   -H "Content-Type: application/json" \
-  -d '{"productCode": "SNZD", "name": "Savings account (NZD)", "currency": "NZD", "glAccountNumber": "2010-NZD", "paysInterest": true, "interestExpenseGlAccountNumber": "5010-NZD", "interestPayableGlAccountNumber": "2020-NZD", "dayCount": "actual365", "tiers": [{"fromAmount": {"amount": "0.00", "currency": "NZD"}, "annualRate": "3.65"}]}'
+  -d '{"productCode": "SNZD", "name": "Savings account (NZD)", "currency": "NZD", "glAccountNumber": "2010-NZD", "paysInterest": true, "interestExpenseGlAccountNumber": "5010-NZD", "interestPayableGlAccountNumber": "2020-NZD", "taxPayableGlAccountNumber": "2030-NZD", "dayCount": "actual365", "tiers": [{"fromAmount": {"amount": "0.00", "currency": "NZD"}, "annualRate": "3.65"}]}'
 ```
 
-It is answered `opened`. The tiers are the rates of the first rate set, which holds from the business date. A tier begins from its amount, the first one from zero, and its annual rate is a percentage a year, from `0` to `100`, with at most four decimal places. The only day count that the core knows is `actual365`. The interest of the product is booked to the two GL accounts that it names, the interest expense and the interest payable. Both are in its currency and have no subledger; the first is an expense and the second a liability. A product that pays no interest is opened with `"paysInterest": false`, and with none of these four fields.
+It is answered `opened`. The tiers are the rates of the first rate set, which holds from the business date. A tier begins from its amount, the first one from zero, and its annual rate is a percentage a year, from `0` to `100`, with at most four decimal places. The only day count that the core knows is `actual365`. The interest of the product is booked to the two GL accounts that it names, the interest expense and the interest payable. Both are in its currency and have no subledger; the first is an expense and the second a liability. The tax that is withheld from it is booked to a third, the tax payable, another liability of the same kind. A product that pays no interest is opened with `"paysInterest": false`, and with none of these five fields.
 
-It is answered `refused` when the core does not know the day count (`unknownDayCount`), when there is no such GL account (`unknownGlAccount`), when no accounts stand under it (`noSubledger`), when it is in another currency, which is given (`wrongCurrency`), and when its interest cannot be booked to a GL account that it names for it (`interestGlAccount`, with the number and, as `found`, `unknown`, `wrongCurrency`, `hasSubledger` or `wrongType`). A product never changes but for its rates, and is never removed: one that was opened wrongly stays, and the right one is opened under another code. A code that another product has is answered `openOtherwise`, with what that one was opened with.
+It is answered `refused` when the core does not know the day count (`unknownDayCount`), when there is no such GL account (`unknownGlAccount`), when no accounts stand under it (`noSubledger`), when it is in another currency, which is given (`wrongCurrency`), and when its interest cannot be booked to a GL account that it names for it (`interestGlAccount`, with the number and, as `found`, `unknown`, `wrongCurrency`, `hasSubledger` or `wrongType`), or the tax on it to its tax payable (`taxGlAccount`, with the same two). A product never changes but for its rates, and is never removed: one that was opened wrongly stays, and the right one is opened under another code. A code that another product has is answered `openOtherwise`, with what that one was opened with.
 
 #### Read every product
 
@@ -520,6 +525,26 @@ It is answered `opened`, with the `customerNumber`. The first customer of a new 
 curl -sS http://127.0.0.1:14412/operator/core/customers/C100001 \
   -H "Authorization: Bearer $OPERATOR_SECRET"
 ```
+
+#### Set the tax data of a customer
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/core/customers/C100001/tax-data \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"requestId": "2026-11-01-tax-1", "holdsFromDate": "2026-11-01", "taxNumber": "49091850", "chosenRate": "17.5", "exempt": false}'
+```
+
+It is answered `set`, with a `taxDataNumber`, which is 1 for the first of the customer. `taxNumber` and `chosenRate` may be left out: the customer has given no number, or has chosen no rate. The tax rule of the bank is `nzRwt`: a tax number is an IRD number of eight or nine digits, a person may choose 10.5, 17.5, 30, 33 or 39, and an organisation 28, 33 or 39. A customer who has given no IRD number is taxed at 45, one who has chosen no rate at 33 or, for an organisation, at 28, and one who is exempt not at all. It is answered `refused` for a customer who is not there (`unknownCustomer`), from a date before the business date (`beforeBusinessDate`), and when the tax rule does not allow it (`taxDataNotAllowed`), with the word of the rule in `ruleReason`: `rateWithoutTaxNumber`, `exemptWithoutTaxNumber` or `rateNotOffered`. A tax number that the rule does not read is answered `400`, `invalidRequest`, and the answer does not repeat it.
+
+#### Read the tax data of a customer
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/customers/C100001/tax-data \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+`holdsNow` is the number of the record that holds on the business date, and `treatment` and `rate` say how an interest payment of that date is taxed.
 
 #### Open an account
 
@@ -751,7 +776,7 @@ curl -sS -X POST http://127.0.0.1:14412/operator/core/interest-payments \
   -d '{"accountNumber": "99-0001-0500007-000"}'
 ```
 
-It is answered `paid`, with the interest payment: the accrued interest up to the close of the day before, with eight decimal places, and the `amount`, which is that figure rounded. The same request again on that business date is answered `alreadyPaid`, with the same interest payment. An account whose accrued interest rounds to zero is answered `nothingToPay`. An account that is frozen or dormant is paid like any other.
+It is answered `paid`, with the interest payment: the accrued interest up to the close of the day before, with eight decimal places, and the `amount`, which is that figure rounded. `tax` is what was withheld from it, with the `treatment` and the `rate` that the tax data of the customer gave, and `netAmount` is what the customer keeps. Neither is there when the product names no GL account of tax. The same request again on that business date is answered `alreadyPaid`, with the same interest payment. An account whose accrued interest rounds to zero is answered `nothingToPay`. An account that is frozen or dormant is paid like any other.
 
 #### Write off accrued interest below zero
 
@@ -779,6 +804,24 @@ curl -sS http://127.0.0.1:14412/operator/core/interest-comparison \
 ```
 
 It is answered with `interest`, which is `agree` or `differ`, at any moment, also while EOD pays or accrues. Each GL account of `glAccounts` is an interest payable that a product names. Its `glBalance` is what the bank owes by its books, and its `accruedInterest` what its accounts have accrued, each rounded by itself. A difference is a result, and stops nothing: a GL posting of an operator to that GL account makes one.
+
+#### Read a tax report
+
+The figures of one month are those that the bank would report to the tax office for it, in each currency by itself. The request names the first month and the last, 12 at most:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/tax-reports/NZD/2026-12/2026-12 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+`interest` and `taxWithheld` are those of the customers who are taxed, and `exemptInterest` is beside them. `tax` is `agree` when the tax that was withheld is what the GL accounts of tax were credited with in the period. `periodClosed` says whether the last date of it has closed: until then more may be paid in it. A currency that the core keeps no books in is answered `unknownCurrency`. The report by account, from its first line:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/tax-reports/NZD/2026-12/2026-12/lines/0 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+`more` says that there are more than the 100 lines of an answer. The next request names the `line` of the last one.
 
 ### The two proofs of the new core's books
 

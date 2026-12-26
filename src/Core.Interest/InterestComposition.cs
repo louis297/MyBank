@@ -7,23 +7,25 @@ using MyBank.Core.Interest.Payments;
 using MyBank.Core.Interest.Reads;
 using MyBank.Core.Interest.States;
 using MyBank.Core.Interest.Store;
+using MyBank.Core.Interest.Tax;
 using MyBank.Core.Interest.WriteOffs;
 using MyBank.Core.Ledger.Store;
 
 namespace MyBank.Core.Interest;
 
 /// <summary>
-/// What a host adds of interest (PE2 R34, PE6 R28), after Core.Accounts and before Core.Eod: the runner of module transactions and the posting engine are the ledger's,
+/// What a host adds of interest (PE2 R34, PE6 R28, PE4 R26), after Core.Accounts and before Core.Eod: the runner of module transactions and the posting engine are the ledger's,
 /// the rates are those of Core.Products, and the way by which a payment reaches an account is that of Core.Accounts. The host registers the clock.
 /// </summary>
 public static class InterestComposition
 {
     /// <summary>
     /// Adds the store of Core.Interest, over the module connection string of the new core, and the three operations that the steps of EOD call: paying the
-    /// interest of a business date, accruing it, and adjusting that of the days before it. The host has checked its settings.
+    /// interest of a business date, accruing it, and adjusting that of the days before it, with the tax rule. The host has checked its settings.
     /// </summary>
     public static IServiceCollection AddInterest(this IServiceCollection services, IConfiguration configuration) => services
         .AddSingleton(_ => InterestStore.Contexts(configuration.GetConnectionString(LedgerStore.ConnectionStringName) ?? string.Empty))
+        .AddTax()
         .AddSingleton<Paying>()
         .AddSingleton<Accruing>()
         .AddSingleton<Adjusting>();
@@ -32,9 +34,10 @@ public static class InterestComposition
     public static IServiceCollection AddInterestOperatorUseCases(this IServiceCollection services) => services
         .AddSingleton<PayingOffCycle>()
         .AddSingleton<WritingOff>()
-        .AddSingleton<StateChanging>();
+        .AddSingleton<StateChanging>()
+        .AddSingleton<TaxDataSetting>();
 
-    /// <summary>Adds the reads of interest (PE2 R27 to R30, PE6 R21 to R23), beside <see cref="AddInterest"/>.</summary>
+    /// <summary>Adds the reads of interest (PE2 R27 to R30, PE6 R21 to R23) and of tax (PE4 R14, R21 and R22), beside <see cref="AddInterest"/>.</summary>
     public static IServiceCollection AddInterestReads(this IServiceCollection services) => services
         .AddSingleton<InterestReading>()
         .AddSingleton<AccrualsReading>()
@@ -42,5 +45,8 @@ public static class InterestComposition
         .AddSingleton<InterestAdjustmentsReading>()
         .AddSingleton<AdjustedDaysReading>()
         .AddSingleton<InterestWriteOffsReading>()
-        .AddSingleton<InterestComparing>();
+        .AddSingleton<InterestComparing>()
+        .AddSingleton<TaxDataReading>()
+        .AddSingleton<TaxReportReading>()
+        .AddSingleton<TaxReportLinesReading>();
 }

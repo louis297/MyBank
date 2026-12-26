@@ -8,7 +8,7 @@ public sealed class InterestMeterListener : IDisposable
 {
     private readonly ServiceProvider _services = new ServiceCollection().AddMetrics().BuildServiceProvider();
     private readonly MeterListener _listener = new();
-    private readonly List<(string Name, long Value, string? Occasion)> _recorded = [];
+    private readonly List<(string Name, long Value, string? Occasion, string? Treatment)> _recorded = [];
 
     public InterestMeterListener()
     {
@@ -22,10 +22,10 @@ public sealed class InterestMeterListener : IDisposable
         };
         _listener.SetMeasurementEventCallback<long>((instrument, value, tags, _) =>
         {
-            var occasion = tags.ToArray().SingleOrDefault(tag => tag.Key == "occasion").Value as string;
+            var its = tags.ToArray().ToDictionary(tag => tag.Key, tag => tag.Value as string);
             lock (_recorded)
             {
-                _recorded.Add((instrument.Name, value, occasion));
+                _recorded.Add((instrument.Name, value, its.GetValueOrDefault("occasion"), its.GetValueOrDefault("treatment")));
             }
         });
         _listener.Start();
@@ -39,6 +39,15 @@ public sealed class InterestMeterListener : IDisposable
         lock (_recorded)
         {
             return [.. _recorded.Where(row => row.Name == name).Select(row => (row.Value, row.Occasion))];
+        }
+    }
+
+    /// <summary>How many withholdings were counted, by the word of their treatment.</summary>
+    public IReadOnlyDictionary<string, long> Withheld()
+    {
+        lock (_recorded)
+        {
+            return _recorded.Where(row => row.Name == InterestMeter.Withholdings).GroupBy(row => row.Treatment ?? "none").ToDictionary(its => its.Key, its => its.Sum(row => row.Value));
         }
     }
 

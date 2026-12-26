@@ -14,6 +14,8 @@ using MyBank.Core.Interest.Accruals;
 using MyBank.Core.Interest.Adjustments;
 using MyBank.Core.Interest.Payments;
 using MyBank.Core.Interest.Store;
+using MyBank.Core.Interest.Tax;
+using MyBank.Core.Interest.Tax.Domain;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
@@ -85,8 +87,8 @@ public abstract class EodFixture : PostingFixture
 
     /// <summary>What makes the interest payments of a date.</summary>
     protected Paying Paying(TimeSpan? lockTimeout = null) => new(
-        Transactions(lockTimeout), InterestStore.Contexts(Database.Core), Rates, Accounts, new BankPostings(Taking, Engine(), new PostingReading(LedgerStore.Contexts(Database.Core))), Clock,
-        Meter.Factory, NullLogger<Paying>.Instance);
+        Transactions(lockTimeout), InterestStore.Contexts(Database.Core), Rates, Accounts, new TaxAssessing(new HeldTaxDataReading(InterestStore.Contexts(Database.Core)), new NewZealandTaxRule()),
+        new BankPostings(Taking, Engine(), new PostingReading(LedgerStore.Contexts(Database.Core))), Clock, Meter.Factory, NullLogger<Paying>.Instance);
 
     /// <summary>What makes the accruals of a date.</summary>
     protected Accruing Accruing(TimeSpan? lockTimeout = null) =>

@@ -3,7 +3,7 @@ title: Map of roadmaps
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-25
+updated: 2026-12-26
 related:
   - docs/README.md
   - docs/overview.md
@@ -136,7 +136,7 @@ Written: [pe-products-and-eod.md](pe-products-and-eod.md). Open since 2026-12-25
 - MG5 Load and the layered migration reconciliation report.
 - MG6 Making dirty data, and the cleansing rules.
 - MG7 The one-command mock run.
-- MG8 The parallel run.
+- MG8 The parallel run. The corporate products of the legacy bank pay no interest, and those of the new core do (PE roadmap, section 7, row 27): a difference to expect, which MG decides about.
 
 ### CO: Cutover
 
@@ -190,7 +190,7 @@ Two rehearsals are a consumer's to run, against a bank on a local machine: the b
 | 2 | **Reference consumer.** CO and CX need something that stays connected while the backend changes. Proposal: a small client in this repository's tests that follows the consumer rules (pull by cursor, keep every entry, never parse the cursor, resend an instruction with the same id) and checks the invariants a consumer relies on: no entry id repeats or changes, the cursor continues, each statement balance equals the previous one plus the entries between. | Decided 2026-12-22: built by CH3, as code of `Contract.Tests` ([CH3](../features/ch3-the-statement-feed.md) R34 and R35). CH4 adds the sending of instructions. |
 | 3 | Whether CL and PE go before LG. | Decided 2026-12-18: no. LG comes first, then CH. Fineract is the channel layer's first backend as well as the source of the migration, and what is believed about it (ADR 0003, ADR 0004, ADR 0005) is checked before the channel layer is built on it. |
 | 4 | Where the results of LG6 are kept. In the LG6 spec, one rule for each observation, with the check that proves it. A CH or MG spec that relies on one cites the rule and does not repeat it. | Decided 2026-12-19, in the LG roadmap: [lg-legacy-bank.md](lg-legacy-bank.md), section 7, row 2. |
-| 5 | Trust-style accounts and RWT: a consumer may not understand a separate tax entry on its own account. Until decided, such a product pays interest net of tax in one entry, or pays none. See the consumer document, section 8. | Open. Decide in PE: [pe-products-and-eod.md](pe-products-and-eod.md), section 7, row 27. |
+| 5 | Trust-style accounts and RWT: a consumer may not understand a separate tax entry on its own account. See the consumer document, section 8. | Decided by the user on 2026-12-26: such a product pays interest, with two entries, the interest and the tax. See [pe-products-and-eod.md](pe-products-and-eod.md), section 7, row 27. |
 
 ## 8. Later candidates
 

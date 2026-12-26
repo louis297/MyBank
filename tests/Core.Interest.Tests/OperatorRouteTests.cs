@@ -8,7 +8,7 @@ using static MyBank.Core.Ledger.Tests.Support.Statements;
 
 namespace MyBank.Core.Interest.Tests;
 
-/// <summary>PE2 R33 and PE6 R27: the operator routes of interest, in the operator frame. Ana is the operator.</summary>
+/// <summary>PE2 R33, PE6 R27 and PE4 R25: the operator routes of interest, in the operator frame. Ana is the operator.</summary>
 public sealed class OperatorRouteTests : InterestFixture
 {
     private const string Accounts = "/operator/core/accounts";
@@ -36,15 +36,16 @@ public sealed class OperatorRouteTests : InterestFixture
     public async Task An_interest_payment_off_the_cycle_is_paid_and_then_already_paid()
     {
         await Start();
-        var account = await AccountThatHolds(1940.71m);
+        var account = await AccountOf(await CustomerWith(Given("49091850", 17.5m)), 1940.71m);
         await CloseUpTo(Day(10));
         await StartTheProgram();
 
         var paid = await Program.Post(Payments, Asking(account));
 
         var row = (await PaymentsOf(account)).Single();
+        var tax = $$"""{"treatment":"chosenRate","rate":"17.5","amount":{"amount":"0.31","currency":"NZD"},"postingId":"{{(await WithholdingsOf(account)).SingleOrDefault()?.PostingId}}","taxDataNumber":1}""";
         var payment =
-            $$"""{"interestPaymentId":"{{row.InterestPaymentId}}","businessDate":"2026-11-10","accruedInterest":{"amount":"1.74663900","currency":"NZD"},"amount":{"amount":"1.75","currency":"NZD"},"postingId":"{{row.PostingId}}","occasion":"offCycle","paidBy":"ana","paidDateTime":"2026-11-01T02:00:00Z"}""";
+            $$$"""{"interestPaymentId":"{{{row.InterestPaymentId}}}","businessDate":"2026-11-10","accruedInterest":{"amount":"1.74663900","currency":"NZD"},"amount":{"amount":"1.75","currency":"NZD"},"postingId":"{{{row.PostingId}}}","occasion":"offCycle","paidBy":"ana","paidDateTime":"2026-11-01T02:00:00Z","tax":{{{tax}}},"netAmount":{"amount":"1.44","currency":"NZD"}}""";
         Assert.That(paid, Is.EqualTo((HttpStatusCode.OK, $$"""{"outcome":"paid","interestPayment":{{payment}}}""")));
         Assert.That(await Program.Post(Payments, Asking(account)), Is.EqualTo((HttpStatusCode.OK, $$"""{"outcome":"alreadyPaid","interestPayment":{{payment}}}""")));
     }
@@ -136,7 +137,7 @@ public sealed class OperatorRouteTests : InterestFixture
     public async Task The_interest_of_an_account_its_accruals_and_its_interest_payments_are_read()
     {
         await Start();
-        var (account, ofCl) = (await AccountThatHolds(1940.71m), await AccountOfCl());
+        var (account, ofCl) = (await AccountOf(await CustomerWithNoTaxData(), 1940.71m), await AccountOfCl());
         await CloseUpTo(Day(10));
         await StartTheProgram();
 
@@ -153,10 +154,10 @@ public sealed class OperatorRouteTests : InterestFixture
 
         await PayOffCycle(account);
 
-        var row = (await PaymentsOf(account)).Single();
+        var (row, tax) = ((await PaymentsOf(account)).Single(), (await WithholdingsOf(account)).Single());
         await Reads(
             $"{account}/interest-payments/0",
-            $$$"""{"outcome":"found","accountNumber":"{{{account}}}","interestPayments":[{"interestPaymentId":"{{{row.InterestPaymentId}}}","businessDate":"2026-11-10","accruedInterest":{"amount":"1.74663900","currency":"NZD"},"amount":{"amount":"1.75","currency":"NZD"},"postingId":"{{{row.PostingId}}}","occasion":"offCycle","paidBy":"ana","paidDateTime":"2026-11-01T02:00:00Z"}],"more":false}""");
+            $$$"""{"outcome":"found","accountNumber":"{{{account}}}","interestPayments":[{"interestPaymentId":"{{{row.InterestPaymentId}}}","businessDate":"2026-11-10","accruedInterest":{"amount":"1.74663900","currency":"NZD"},"amount":{"amount":"1.75","currency":"NZD"},"postingId":"{{{row.PostingId}}}","occasion":"offCycle","paidBy":"ana","paidDateTime":"2026-11-01T02:00:00Z","tax":{"treatment":"noTaxNumber","rate":"45","amount":{"amount":"0.79","currency":"NZD"},"postingId":"{{{tax.PostingId}}}"},"netAmount":{"amount":"0.96","currency":"NZD"}}],"more":false}""");
         await Reads($"{account}/interest-payments/{row.InterestPaymentId}", $$"""{"outcome":"found","accountNumber":"{{account}}","interestPayments":[],"more":false}""");
         foreach (var read in new[] { "interest", "accruals/2026-11-09", "interest-payments/0" })
         {
@@ -344,7 +345,9 @@ public sealed class OperatorRouteTests : InterestFixture
             var path = route.Path.Replace("{accountNumber}", Nobodys.Value, StringComparison.Ordinal)
                 .Replace("{fromBusinessDate}", "2026-11-01", StringComparison.Ordinal).Replace("{afterInterestPaymentId}", "0", StringComparison.Ordinal)
                 .Replace("{businessDate}", "2026-11-02", StringComparison.Ordinal).Replace("{fromDate}", "2026-11-01", StringComparison.Ordinal)
-                .Replace("{afterInterestWriteOffId}", "0", StringComparison.Ordinal);
+                .Replace("{afterInterestWriteOffId}", "0", StringComparison.Ordinal).Replace("{customerNumber}", "C100001", StringComparison.Ordinal)
+                .Replace("{currency}", "NZD", StringComparison.Ordinal).Replace("{firstMonth}", "2026-12", StringComparison.Ordinal).Replace("{lastMonth}", "2026-12", StringComparison.Ordinal)
+                .Replace("{afterLine}", "0", StringComparison.Ordinal);
             Assert.That(path, Does.Not.Contain("{"));
             var (status, _) = route.Method == "GET" ? await Program.Get(path) : await Program.Post(path, "{}");
             Assert.That(status, Is.EqualTo(HttpStatusCode.Unauthorized), path);
@@ -365,6 +368,10 @@ public sealed class OperatorRouteTests : InterestFixture
             $"POST {WriteOffs}",
             $"GET {Comparison}",
             $"POST {StateChanges}",
+            "POST /operator/core/customers/{customerNumber}/tax-data",
+            "GET /operator/core/customers/{customerNumber}/tax-data",
+            "GET /operator/core/tax-reports/{currency}/{firstMonth}/{lastMonth}",
+            "GET /operator/core/tax-reports/{currency}/{firstMonth}/{lastMonth}/lines/{afterLine}",
         }));
 
     private async Task Reads(string path, string answer) => Assert.That(await Program.Get($"{Accounts}/{path}"), Is.EqualTo((HttpStatusCode.OK, answer)), path);

@@ -1,11 +1,12 @@
 using System.Data;
 using Microsoft.Data.SqlClient;
+using MyBank.Core.Interest.Tax.Domain;
 using MyBank.Primitives;
 
 namespace MyBank.Testing;
 
 /// <summary>
-/// The check of interest (PE2 R37, PE6 R31, ADR 0009 point 43), written once. A test that closes a business date, asks for an interest payment or closes an account
+/// The check of interest (PE2 R37, PE6 R31, PE4 R29, ADR 0009 point 43), written once. A test that closes a business date, asks for an interest payment or closes an account
 /// runs it on its database after its own assertions, beside the check of the history (<see cref="BusinessDateHistory"/>), that of the ledger
 /// (<see cref="LedgerBooks"/>), that of the subledger (<see cref="SubledgerBooks"/>), that of the products (<see cref="ProductBooks"/>) and that of the runs
 /// (<see cref="EodRuns"/>).
@@ -21,16 +22,20 @@ public static class InterestBooks
     /// the kind <c>accrual</c> has lines against GL accounts of interest alone. Each interest payable holds the rounded accrued interest of the accounts whose
     /// products name it, and is a liability, as each interest expense is an expense. An account that earns interest has an interest adjustment for each date whose
     /// adjustment step ended and on which a line with an earlier value date was booked to it. That says the earliest of those value dates, and has a day for each
-    /// accrual from there to the day before, with the two balances that the lines give and the rate set of the accrual, and is what its days add up to.
+    /// accrual from there to the day before, with the two balances that the lines give and the rate set of the accrual, and is what its days add up to. What is
+    /// held of tax is written in <c>TaxBooks</c>.
     /// </summary>
-    /// <remarks>It reads the tables itself, in one SNAPSHOT transaction, and not through the code that it checks. It rounds by Primitives.</remarks>
-    public static async Task<IReadOnlyList<string>> Problems(TestDatabase database)
+    /// <remarks>It reads the tables itself, in one SNAPSHOT transaction, and not through the code that it checks. It rounds by Primitives, and asks the tax rule for the treatment and the tax.</remarks>
+    /// <param name="database">The test database.</param>
+    /// <param name="taxRule">The tax rule of the test. None is that of the hosts (PE4 R29).</param>
+    public static async Task<IReadOnlyList<string>> Problems(TestDatabase database, ITaxRule? taxRule = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         await using var connection = new SqlConnection(database.Core);
         await connection.OpenAsync();
         await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(IsolationLevel.Snapshot);
-        Task<List<T>> Rows<T>(string query, Func<SqlDataReader, T> read) => Read(query, read, connection, transaction);
+        var rows = new RowsOf(connection, transaction);
+        Task<List<T>> Rows<T>(string query, Func<SqlDataReader, T> read) => rows.Rows(query, read);
 
         var businessDate = (await Rows("SELECT MAX(BusinessDate) FROM core.BusinessDateChange", row => row.IsDBNull(0) ? DateOnly.MinValue : Date(row, 0))).Single();
         var products = await Rows(
@@ -107,6 +112,7 @@ public static class InterestBooks
             .. OfThePostings(postings, products, payments.SelectMany(its => its).Select(payment => payment.PostingId).ToHashSet()),
             .. products.GroupBy(product => product.Payable.Number, StringComparer.Ordinal).SelectMany(its => OfAnInterestPayable(
                 its.Key, held.GetValueOrDefault(its.Key), its.Select(product => product.Code).ToHashSet(StringComparer.Ordinal), accounts, interestRows)),
+            .. await TaxBooks.Problems(rows, businessDate, taxRule ?? new NewZealandTaxRule()),
         ];
     }
 
@@ -405,22 +411,26 @@ public static class InterestBooks
 
     private static decimal Rounded(decimal amount, Currency currency) => UnroundedAmount.FromCalculation(amount, currency).Round(RoundingMode.HalfAwayFromZero).Amount;
 
-    private static async Task<List<T>> Read<T>(string query, Func<SqlDataReader, T> read, SqlConnection connection, SqlTransaction transaction)
-    {
-        await using var command = new SqlCommand(query, connection, transaction);
-        await using var reader = await command.ExecuteReaderAsync();
-        var rows = new List<T>();
-        while (await reader.ReadAsync())
-        {
-            rows.Add(read(reader));
-        }
-
-        return rows;
-    }
-
     private static DateOnly Date(SqlDataReader row, int column) => row.GetFieldValue<DateOnly>(column);
 
     private static string Invariant(FormattableString text) => FormattableString.Invariant(text);
+
+    /// <summary>The rows as the one transaction of the check sees them.</summary>
+    private sealed class RowsOf(SqlConnection connection, SqlTransaction transaction) : IRows
+    {
+        public async Task<List<T>> Rows<T>(string query, Func<SqlDataReader, T> read)
+        {
+            await using var command = new SqlCommand(query, connection, transaction);
+            await using var reader = await command.ExecuteReaderAsync();
+            var rows = new List<T>();
+            while (await reader.ReadAsync())
+            {
+                rows.Add(read(reader));
+            }
+
+            return rows;
+        }
+    }
 
     private sealed record GlAccount(string Number, string Type);
 

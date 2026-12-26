@@ -109,6 +109,8 @@ public sealed class AccountsTests
                 ("GET", $"{Accounts}/99-0001-0500007-000/interest-adjustments/2027-03-01"),
                 ("GET", $"{Accounts}/99-0001-0500007-000/interest-adjustments/2027-03-02/days/2027-03-01"),
                 ("GET", $"{Accounts}/99-0001-0500007-000/interest-write-offs/0"), ("POST", "/operator/core/interest-write-offs"),
+                ("POST", $"{Customers}/C100001/tax-data"), ("GET", $"{Customers}/C100001/tax-data"),
+                ("GET", "/operator/core/tax-reports/NZD/2027-03/2027-03"), ("GET", "/operator/core/tax-reports/NZD/2027-03/2027-03/lines/0"),
             })
             {
                 using var request = new HttpRequestMessage(new HttpMethod(method), path);

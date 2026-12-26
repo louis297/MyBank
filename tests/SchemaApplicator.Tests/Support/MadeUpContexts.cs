@@ -152,3 +152,42 @@ public sealed class NoUsableConstructorContext(string name, int number) : DbCont
 
     public int Number { get; } = number;
 }
+
+/// <summary>A row of core.Withholding, in plain types (PE4 R3).</summary>
+public sealed class MadeUpWithholding
+{
+    public long InterestPaymentId { get; set; }
+
+    public long AccountId { get; set; }
+
+    public string Currency { get; set; } = string.Empty;
+
+    public string CustomerNumber { get; set; } = string.Empty;
+
+    public int? TaxDataNumber { get; set; }
+
+    public string Treatment { get; set; } = string.Empty;
+
+    public decimal? Rate { get; set; }
+
+    public decimal Amount { get; set; }
+
+    public long? PostingId { get; set; }
+}
+
+/// <summary>A context over core.Withholding as the table has it, but for its tax rate, which is mapped as the annual rate of a tier is.</summary>
+public sealed class TaxRateAsAnAnnualRateContext(DbContextOptions<TaxRateAsAnAnnualRateContext> options) : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+        modelBuilder.Entity<MadeUpWithholding>(withholding =>
+        {
+            withholding.ToTable("Withholding", "core");
+            withholding.HasKey(row => row.InterestPaymentId);
+            withholding.Property(row => row.InterestPaymentId).ValueGeneratedNever();
+            withholding.Property(row => row.Currency).HasColumnType("char(3)").HasMaxLength(3).IsFixedLength().IsUnicode(false).UseCollation(Columns.BinaryCollation);
+            withholding.Property(row => row.CustomerNumber).HasMaxLength(7).UseCollation(Columns.BinaryCollation);
+            withholding.Property(row => row.Treatment).HasMaxLength(12).UseCollation(Columns.BinaryCollation);
+            withholding.Property(row => row.Rate).HasPrecision(7, 4);
+            withholding.Property(row => row.Amount).HasPrecision(19, 4);
+        });
+}

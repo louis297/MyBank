@@ -21,6 +21,7 @@ internal static class RouteValues
     public const string PaysInterestField = "paysInterest";
     public const string InterestExpenseGlAccountNumberField = "interestExpenseGlAccountNumber";
     public const string InterestPayableGlAccountNumberField = "interestPayableGlAccountNumber";
+    public const string TaxPayableGlAccountNumberField = "taxPayableGlAccountNumber";
     public const string DayCountField = "dayCount";
     public const string TiersField = "tiers";
     public const string HoldsFromDateField = "holdsFromDate";

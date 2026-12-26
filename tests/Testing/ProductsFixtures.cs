@@ -35,6 +35,7 @@ public static class ProductsFixtures
     /// <param name="tiers">The tiers of its first rate set, when it is to pay interest.</param>
     /// <param name="interestGlAccounts">The GL accounts of its interest, when it is to pay interest. None are two that the fixture opens in the currency (PE2 R36).</param>
     /// <param name="clock">The system time. None is the real one.</param>
+    /// <param name="taxPayable">The GL account of its tax payable, when it is to pay interest. None is one that the fixture opens in the currency (PE4 R28).</param>
     public static async Task<ProductCode> OpenProduct(
         this TestDatabase database,
         Currency currency,
@@ -42,7 +43,8 @@ public static class ProductsFixtures
         DayCountWord? dayCount = null,
         Tiers? tiers = null,
         TimeProvider? clock = null,
-        InterestGlAccounts? interestGlAccounts = null)
+        InterestGlAccounts? interestGlAccounts = null,
+        GlAccountNumber? taxPayable = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         var time = clock ?? TimeProvider.System;
@@ -55,7 +57,8 @@ public static class ProductsFixtures
             paysInterest,
             dayCount,
             tiers,
-            paysInterest ? interestGlAccounts ?? await database.OpenInterestGlAccounts(currency, clock) : null);
+            paysInterest ? interestGlAccounts ?? await database.OpenInterestGlAccounts(currency, clock) : null,
+            paysInterest ? taxPayable ?? await database.OpenTaxPayable(currency, clock) : null);
         var opening = new ProductOpening(
             LedgerStore.Transactions(database.Core),
             new BusinessDateTaking(Calendar, time),
@@ -72,4 +75,8 @@ public static class ProductsFixtures
     public static async Task<InterestGlAccounts> OpenInterestGlAccounts(this TestDatabase database, Currency currency, TimeProvider? clock = null) => new(
         await database.OpenGlAccount(GlAccountType.Expense, currency, clock: clock),
         await database.OpenGlAccount(GlAccountType.Liability, currency, clock: clock));
+
+    /// <summary>Opens a GL account of the test's own for the tax on the interest of a product: a liability with no subledger (PE4 R28).</summary>
+    public static Task<GlAccountNumber> OpenTaxPayable(this TestDatabase database, Currency currency, TimeProvider? clock = null) =>
+        database.OpenGlAccount(GlAccountType.Liability, currency, clock: clock);
 }

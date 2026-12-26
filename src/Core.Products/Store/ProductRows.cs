@@ -18,11 +18,15 @@ internal static class ProductRows
             row.PaysInterest,
             row.DayCount is null ? null : DayCountWord.Of(row.DayCount),
             firstTiers.Count == 0 ? null : firstTiers.Tiers(),
-            row.InterestGlAccounts());
+            row.InterestGlAccounts(),
+            row.TaxPayable());
 
     /// <summary>The GL accounts of the interest of the product, or null when it names none: it pays no interest, or was opened before there was any (PE2 R8).</summary>
     public static InterestGlAccounts? InterestGlAccounts(this ProductRecord row) =>
         row is { InterestExpenseGlAccountNumber: { } expense, InterestPayableGlAccountNumber: { } payable } ? new(GlAccountNumber.Of(expense), GlAccountNumber.Of(payable)) : null;
+
+    /// <summary>The tax payable of the product, or null when it names none: it pays no interest, or was opened before tax was withheld (PE4 R4).</summary>
+    public static GlAccountNumber? TaxPayable(this ProductRecord row) => row.TaxPayableGlAccountNumber is { } number ? GlAccountNumber.Of(number) : null;
 
     /// <summary>The rows of the tiers of one rate set, as its tiers.</summary>
     public static Tiers Tiers(this IEnumerable<RateTierRecord> rows) =>

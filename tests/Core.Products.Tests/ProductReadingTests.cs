@@ -1,3 +1,4 @@
+using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Products.Domain;
 using MyBank.Core.Products.Openings;
 using MyBank.Core.Products.Reads;
@@ -17,7 +18,7 @@ public sealed class ProductReadingTests : ProductsFixture
 
         var read = await Read(code);
 
-        Assert.That(read.Product, Is.EqualTo(new Product(code, ProductName.Of("Savings account"), Nzd, deposits, true, Actual365, Interest(), Today, "local", Afternoon)));
+        Assert.That(read.Product, Is.EqualTo(new Product(code, ProductName.Of("Savings account"), Nzd, deposits, true, Actual365, Interest(), Tax(), Today, "local", Afternoon)));
         Assert.That(read.RateSets, Is.EqualTo(new[] { new RateSet(RateSetNumber.First, Today, new RateSetSpan.NothingEndsIt(), OneTier, Today, "local", Afternoon) }));
     }
 
@@ -30,7 +31,7 @@ public sealed class ProductReadingTests : ProductsFixture
 
         var read = await Read(code);
 
-        Assert.That(read.Product, Is.EqualTo(new Product(code, ProductName.Of("Corporate account"), Nzd, deposits, false, null, null, Today, "local", Afternoon)));
+        Assert.That(read.Product, Is.EqualTo(new Product(code, ProductName.Of("Corporate account"), Nzd, deposits, false, null, null, null, Today, "local", Afternoon)));
         Assert.That(read.RateSets, Is.Empty);
     }
 
@@ -48,9 +49,27 @@ public sealed class ProductReadingTests : ProductsFixture
         Assert.That(read.RateSets.Single().Tiers, Is.EqualTo(OneTier));
         Assert.That(await Products.Read(CancellationToken.None), Is.EqualTo(new[] { read.Product }));
         Assert.That(await RatesOn(code, First), Is.EqualTo(new ReadRatesOutcome.Found(
-            new ProductRates(code, Nzd, new InterestOnDate(Actual365, YearPart.Of(1, 365), RateSetNumber.First, First, OneTier, null)))));
+            new ProductRates(code, Nzd, new InterestOnDate(Actual365, YearPart.Of(1, 365), RateSetNumber.First, First, OneTier, null, null)))));
         Assert.That(await OpenProduct(code, Savings(deposits)), Is.InstanceOf<OpenProductOutcome.OpenOtherwise>()
             .With.Property(nameof(OpenProductOutcome.OpenOtherwise.Content)).Property(nameof(ProductContent.InterestGlAccounts)).Null);
+    }
+
+    /// <summary>PE4 R4: a product of PE2 keeps the GL accounts of its interest, and nothing gives it a tax payable.</summary>
+    [Test]
+    public async Task A_product_that_was_opened_before_tax_was_withheld_is_read_with_no_tax_payable()
+    {
+        await InFastForward();
+        var deposits = await Deposits();
+        var (code, after) = (await ProductOfPe2(deposits), await Product(Savings(deposits)));
+
+        var read = await Read(code);
+
+        Assert.That((read.Product.InterestGlAccounts, read.Product.TaxPayable), Is.EqualTo((Interest(), (GlAccountNumber?)null)));
+        Assert.That(await RatesOn(code, First), Is.EqualTo(new ReadRatesOutcome.Found(
+            new ProductRates(code, Nzd, new InterestOnDate(Actual365, YearPart.Of(1, 365), RateSetNumber.First, First, OneTier, Interest(), null)))));
+        Assert.That((await Read(after)).Product.TaxPayable, Is.EqualTo(Tax()), "one that is opened now names one");
+        Assert.That(await OpenProduct(code, Savings(deposits)), Is.InstanceOf<OpenProductOutcome.OpenOtherwise>()
+            .With.Property(nameof(OpenProductOutcome.OpenOtherwise.Content)).Property(nameof(ProductContent.TaxPayable)).Null);
     }
 
     [Test]

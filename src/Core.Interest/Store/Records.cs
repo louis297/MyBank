@@ -1,3 +1,4 @@
+using MyBank.Core.Interest.Tax.Domain;
 using MyBank.Platform;
 using MyBank.Primitives;
 
@@ -213,4 +214,70 @@ public sealed class InterestWriteOffRecord
     public required string WrittenOffBy { get; set; }
 
     public required DateTimeOffset WrittenOffAt { get; set; }
+}
+
+/// <summary>One row of <c>core.CustomerTaxData</c> (PE4 R12): a tax data record of one customer. Written once, and never changed.</summary>
+public sealed class CustomerTaxDataRecord
+{
+    public required string CustomerNumber { get; set; }
+
+    /// <summary>The number of the record among those of its customer, from 1.</summary>
+    public required int TaxDataNumber { get; set; }
+
+    /// <summary>The business date from which it holds. Not before the one on which it was set.</summary>
+    public required BusinessDate HoldsFrom { get; set; }
+
+    /// <summary>The tax number, as the tax rule read it, or null when none was given. It is personal data: no log entry holds it.</summary>
+    public required string? TaxNumber { get; set; }
+
+    /// <summary>The percentage of the chosen rate, or null when none was chosen.</summary>
+    public required decimal? ChosenRate { get; set; }
+
+    public required bool Exempt { get; set; }
+
+    /// <summary>The business date on which it was set.</summary>
+    public required BusinessDate SetOn { get; set; }
+
+    /// <summary>The name of who asked.</summary>
+    public required string SetBy { get; set; }
+
+    public required DateTimeOffset SetAt { get; set; }
+
+    /// <summary>The id of the request that set it. No other record of any customer has it.</summary>
+    public required string RequestId { get; set; }
+}
+
+/// <summary>One row of <c>core.Withholding</c> (PE4 R15): the tax of one interest payment. Written once, and never changed.</summary>
+public sealed class WithholdingRecord
+{
+    private decimal _amount;
+
+    /// <summary>The interest payment that it is of.</summary>
+    public required long InterestPaymentId { get; set; }
+
+    public required long AccountId { get; set; }
+
+    /// <summary>The currency of the amount, which a foreign key keeps the currency of the account.</summary>
+    public required Currency Currency { get; set; }
+
+    /// <summary>The customer of the account.</summary>
+    public required string CustomerNumber { get; set; }
+
+    /// <summary>The number of the tax data record of the customer that held, or null when none held.</summary>
+    public required int? TaxDataNumber { get; set; }
+
+    public required Treatment Treatment { get; set; }
+
+    /// <summary>The percentage of the tax rate, or null when the customer is exempt.</summary>
+    public required decimal? Rate { get; set; }
+
+    /// <summary>The tax. Zero or above.</summary>
+    public required Money Amount
+    {
+        get => Money.Of(_amount, Currency);
+        set => _amount = Columns.AmountOf(value, Currency);
+    }
+
+    /// <summary>Its posting, by the ledger's id, or null when the tax is zero.</summary>
+    public required long? PostingId { get; set; }
 }

@@ -271,9 +271,10 @@ public sealed class AccountPostingRulesTests
             AccountPosting.ReasonToRefuseAReversal(PostingKind.Movement, [new FoundAccount(First, first), new FoundAccount(Second, second)]);
     }
 
-    /// <summary>PE2 R12.</summary>
+    /// <summary>PE2 R12 and PE4 R6.</summary>
     [TestCase(PostingKind.Accrual)]
     [TestCase(PostingKind.Interest)]
+    [TestCase(PostingKind.Tax)]
     public void A_posting_of_another_kind_than_a_movement_is_not_reversed_whatever_its_accounts_are(PostingKind kind)
     {
         var reason = new AccountPostingRefusal.NotAMovement(kind);

@@ -63,6 +63,16 @@ public sealed class ModelTests
         Assert.That(failures, Some(failure => failure.Column == column));
     }
 
+    /// <summary>PE4 R3: a tax rate has two decimal places, and the annual rate of a tier four.</summary>
+    [Test]
+    public async Task A_tax_rate_that_is_mapped_with_four_decimal_places_is_a_failure_that_names_the_column()
+    {
+        var failures = await Check([new ContextUnderTest(typeof(TaxRateAsAnAnnualRateContext), "Core.Interest")]);
+
+        Assert.That(failures, Is.Not.Empty);
+        Assert.That(failures, All(failure => failure.Table == "core.Withholding" && failure.Column == "Rate"));
+    }
+
     [Test]
     public async Task A_table_the_database_lacks_is_a_failure()
     {

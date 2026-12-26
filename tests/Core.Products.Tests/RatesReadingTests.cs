@@ -118,7 +118,7 @@ public sealed class RatesReadingTests : ProductsFixture
         Assert.That(await RatesOn(BusinessDate.Of(2027, 2, 28)), Is.Empty);
 
         ProductRates Rates(string code, int number, BusinessDate holdsFrom, Tiers tiers) =>
-            new(ProductCode.Of(code), Nzd, new InterestOnDate(Actual365, OneDay, RateSetNumber.Of(number), holdsFrom, tiers, Interest()));
+            new(ProductCode.Of(code), Nzd, new InterestOnDate(Actual365, OneDay, RateSetNumber.Of(number), holdsFrom, tiers, Interest(), Tax()));
     }
 
     [Test]
@@ -135,5 +135,5 @@ public sealed class RatesReadingTests : ProductsFixture
     }
 
     private ReadRatesOutcome Paying(ProductCode code, YearPart part, int number, BusinessDate holdsFrom, Tiers tiers, DayCountWord? dayCount = null) =>
-        new ReadRatesOutcome.Found(new ProductRates(code, Nzd, new InterestOnDate(dayCount ?? Actual365, part, RateSetNumber.Of(number), holdsFrom, tiers, Interest())));
+        new ReadRatesOutcome.Found(new ProductRates(code, Nzd, new InterestOnDate(dayCount ?? Actual365, part, RateSetNumber.Of(number), holdsFrom, tiers, Interest(), Tax())));
 }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -14,6 +15,8 @@ using MyBank.Core.Interest.Comparisons;
 using MyBank.Core.Interest.Payments;
 using MyBank.Core.Interest.States;
 using MyBank.Core.Interest.Store;
+using MyBank.Core.Interest.Tax;
+using MyBank.Core.Interest.Tax.Domain;
 using MyBank.Core.Interest.WriteOffs;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Chart;
@@ -56,6 +59,7 @@ public abstract class InterestFixture
     private GlAccountNumber? _cash;
     private GlAccountNumber? _deposits;
     private InterestGlAccounts? _pair;
+    private GlAccountNumber? _taxPayable;
     private ProductCode? _snzd;
 
     protected TestDatabase Database => _database ?? throw new InvalidOperationException("The test made no database.");
@@ -71,6 +75,9 @@ public abstract class InterestFixture
 
     /// <summary>The GL accounts <c>5010-NZD</c> and <c>2020-NZD</c>: interest expense and interest payable.</summary>
     protected InterestGlAccounts Pair => _pair!;
+
+    /// <summary>The tax payable that the products of the test name (PE4 R4).</summary>
+    protected GlAccountNumber TaxPayable => _taxPayable!;
 
     /// <summary>The product that pays 3.65 on every balance.</summary>
     protected ProductCode Snzd => _snzd!;
@@ -88,6 +95,11 @@ public abstract class InterestFixture
     protected ListLogger<WritingOff> WritingOffLog { get; } = new();
 
     protected ListLogger<StateChanging> StateLog { get; } = new();
+
+    protected ListLogger<TaxDataSetting> TaxDataLog { get; } = new();
+
+    /// <summary>The tax rule of the core: that of the hosts, unless the test sets another before it starts.</summary>
+    protected ITaxRule TaxRule { get; set; } = new NewZealandTaxRule();
 
     /// <summary>The log of what Core.Accounts does to a state.</summary>
     protected ListLogger<AccountStateChanging> ChangingLog { get; } = new();
@@ -126,20 +138,22 @@ public abstract class InterestFixture
             Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
             Assert.That(await ProductBooks.Problems(database), Is.Empty);
             Assert.That(await EodRuns.Problems(database), Is.Empty);
-            Assert.That(await InterestBooks.Problems(database), Is.Empty);
+            Assert.That(await InterestBooks.Problems(database, TaxRule), Is.Empty);
         }
     }
 
     /// <summary>Makes the test's database, with the chart and the product.</summary>
     /// <param name="first">The first business date, when it is a later one than 2026-11-01. The clock of the test moves on to it.</param>
-    protected async Task Start(BusinessDate? first = null)
+    /// <param name="more">The currencies in which it keeps books beside NZD.</param>
+    protected async Task Start(BusinessDate? first = null, params Currency[] more)
     {
         var from = first ?? First;
         Clock.Advance(TimeSpan.FromDays(from.ToDateOnly().DayNumber - First.ToDateOnly().DayNumber));
-        _database = await TestRun.FreshDatabase(first: new FirstBusinessDate(from, CalendarMode.FastForward, Clock), currencies: [Nzd]);
+        _database = await TestRun.FreshDatabase(first: new FirstBusinessDate(from, CalendarMode.FastForward, Clock), currencies: [Nzd, .. more]);
         _cash = await Database.OpenGlAccount(GlAccountType.Asset, Nzd, clock: Clock);
         _deposits = await Database.OpenGlAccount(GlAccountType.Liability, Nzd, hasSubledger: true, clock: Clock);
         _pair = await Database.OpenInterestGlAccounts(Nzd, Clock);
+        _taxPayable = await Database.OpenTaxPayable(Nzd, Clock);
         _snzd = await Product(Rate(3.65m));
     }
 
@@ -157,7 +171,7 @@ public abstract class InterestFixture
 
     /// <summary>Opens a product of the test's own that pays interest by actual/365.</summary>
     protected Task<ProductCode> Product(Tiers tiers, InterestGlAccounts? interestGlAccounts = null) =>
-        Database.OpenProduct(Nzd, Deposits, Actual365, tiers, Clock, interestGlAccounts ?? Pair);
+        Database.OpenProduct(Nzd, Deposits, Actual365, tiers, Clock, interestGlAccounts ?? Pair, TaxPayable);
 
     /// <summary>Changes the rates of a product from a date on.</summary>
     protected async Task ChangeRates(ProductCode product, BusinessDate from, Tiers tiers) => Assert.That(
@@ -173,7 +187,8 @@ public abstract class InterestFixture
     {
         var opening = new ProductOpening(
             Transactions(), Taking, WithThatOfTheTests, new ChartReading(LedgerStore.Contexts(Database.Core)), Clock, NullLogger<ProductOpening>.Instance);
-        var (code, content) = (ProductsFixtures.ProductCode(), ProductContent.Of(ProductName.Of("Of the tests"), Nzd, Deposits, true, DayCountOfTheTests.Called, Rate(3.65m), Pair));
+        var (code, content) = (
+            ProductsFixtures.ProductCode(), ProductContent.Of(ProductName.Of("Of the tests"), Nzd, Deposits, true, DayCountOfTheTests.Called, Rate(3.65m), Pair, TaxPayable));
         Assert.That(await opening.Open(code, content, AskedBy.Of("local"), CancellationToken.None), Is.InstanceOf<OpenProductOutcome.Opened>());
         return code;
     }
@@ -195,6 +210,31 @@ public abstract class InterestFixture
         context.Add(new RateTierRecord { ProductCode = code.Value, RateSetNumber = 1, Place = 1, Currency = Nzd, FromAmount = NzdOf(0m), AnnualRate = 3.65m });
         await context.SaveChangesAsync();
         return code;
+    }
+
+    /// <summary>Writes a product past the use case that pays interest and names no tax payable, as one that was opened before there was tax (PE4 R4).</summary>
+    protected async Task<ProductCode> ProductOfPe2()
+    {
+        var (code, today, at) = (ProductsFixtures.ProductCode(), await Today(), Clock.GetUtcNow());
+        await using var context = ProductsStore.Contexts(Database.Core).Create();
+        context.Add(new ProductRecord
+        {
+            ProductCode = code.Value, Name = "Savings account", Currency = Nzd, GlAccountNumber = Deposits.Value, PaysInterest = true, DayCount = "actual365",
+            InterestExpenseGlAccountNumber = Pair.Expense.Value, InterestPayableGlAccountNumber = Pair.Payable.Value, InterestHasSubledger = false,
+            OpenedOn = today, OpenedBy = "local", OpenedAt = at,
+        });
+        context.Add(new RateSetRecord { ProductCode = code.Value, RateSetNumber = 1, Currency = Nzd, HoldsFrom = today, SetOn = today, SetBy = "local", SetAt = at });
+        context.Add(new RateTierRecord { ProductCode = code.Value, RateSetNumber = 1, Place = 1, Currency = Nzd, FromAmount = NzdOf(0m), AnnualRate = 3.65m });
+        await context.SaveChangesAsync();
+        return code;
+    }
+
+    /// <summary>Opens an account of this customer under a product, SNZD unless another is given, and credits it with this.</summary>
+    protected async Task<AccountNumber> AccountOf(CustomerNumber customer, decimal amount, ProductCode? product = null)
+    {
+        var account = await Database.OpenAccount(product ?? Snzd, customer, Clock);
+        await Credit(account, amount);
+        return account;
     }
 
     /// <summary>Opens an account under a product, SNZD unless another is given, and credits it with this when that is above zero.</summary>
@@ -225,6 +265,41 @@ public abstract class InterestFixture
         await context.SaveChangesAsync();
         return number;
     }
+
+    /// <summary>Opens a customer that has given the bank nothing for the tax office.</summary>
+    protected Task<CustomerNumber> CustomerWithNoTaxData(CustomerKind kind = CustomerKind.Person, string name = "Customer of a test") =>
+        Database.OpenCustomerWithNoTaxData(new CustomerContent(kind, CustomerName.Of(name)), Clock);
+
+    /// <summary>Opens a customer whose tax data is this from the business date on.</summary>
+    protected async Task<CustomerNumber> CustomerWith(TaxData taxData, CustomerKind kind = CustomerKind.Person, string name = "Customer of a test")
+    {
+        var customer = await CustomerWithNoTaxData(kind, name);
+        Assert.That(await SetTaxData(customer, await Today(), taxData), Is.InstanceOf<SetTaxDataOutcome.Set>());
+        return customer;
+    }
+
+    /// <summary>What a customer gave the bank: a tax number that the rule of the core reads or null, a chosen rate or null, and whether it is exempt.</summary>
+    protected TaxData Given(string? taxNumber, decimal? chosenRate = null, bool exempt = false)
+    {
+        var number = TaxRule.Read(taxNumber);
+        Assert.That(number?.Value, Is.EqualTo(taxNumber), "the rule reads the tax number");
+        return new TaxData(number, chosenRate is { } rate ? TaxRate.Of(rate) : null, exempt);
+    }
+
+    /// <summary>Sets the tax data of a customer, as the operator ana, under a new request id unless one is given.</summary>
+    protected Task<SetTaxDataOutcome> SetTaxData(
+        CustomerNumber customer, BusinessDate holdsFrom, TaxData taxData, TaxDataRequestId? request = null, TimeSpan? lockTimeout = null) =>
+        new TaxDataSetting(Transactions(lockTimeout), Taking, Customers, TaxRule, Clock, TaxDataLog).Set(
+            request ?? NewTaxDataRequest(), new TaxDataChange(customer, holdsFrom, taxData), AskedBy.Of("ana"), CancellationToken.None);
+
+    /// <summary>A request id that no other request has.</summary>
+    protected static TaxDataRequestId NewTaxDataRequest() => TaxDataRequestId.Of(AccountsFixtures.RequestId().Value);
+
+    /// <summary>The tax data of a customer, or null when no customer has the number.</summary>
+    protected Task<TaxDataOfACustomer?> TaxDataOf(CustomerNumber customer) => new TaxDataReading(
+        InterestStore.Contexts(Database.Core), Customers, new BusinessDateReading(LedgerStore.Contexts(Database.Core), Calendar, Clock), TaxRule).Read(customer, CancellationToken.None);
+
+    private CustomersReading Customers => new(AccountsStore.Contexts(Database.Core));
 
     /// <summary>Opens five accounts that each hold 1,000.00, which earns 0.10 a day.</summary>
     protected async Task<IReadOnlyList<AccountNumber>> FiveAccounts()
@@ -283,6 +358,10 @@ public abstract class InterestFixture
     protected async Task<PostingId> Credit(AccountNumber account, decimal amount, BusinessDate? valueDate = null) => Posted(
         await AccountPostings(null).Credit(LedgerFixtures.PostingReference(), account, NzdOf(amount), Cash, valueDate, null, AskedBy.Of("local"), CancellationToken.None));
 
+    /// <summary>Credits an account in any currency from a GL account.</summary>
+    protected async Task Credit(AccountNumber account, Money money, GlAccountNumber from) => Posted(
+        await AccountPostings(null).Credit(LedgerFixtures.PostingReference(), account, money, from, null, null, AskedBy.Of("local"), CancellationToken.None));
+
     /// <summary>Debits an account to cash.</summary>
     protected async Task<PostingId> Debit(AccountNumber account, decimal amount, BusinessDate? valueDate = null) => Posted(
         await AccountPostings(null).Debit(LedgerFixtures.PostingReference(), account, NzdOf(amount), Cash, valueDate, null, AskedBy.Of("local"), CancellationToken.None));
@@ -323,7 +402,7 @@ public abstract class InterestFixture
 
     /// <summary>Closes the business dates from the one on which the core stands to the day before this one, each by a run of EOD.</summary>
     protected async Task CloseUpTo(BusinessDate next) =>
-        await Database.MoveTheBusinessDateOn(next.ToDateOnly().DayNumber - (await Today()).ToDateOnly().DayNumber, Clock);
+        await Database.MoveTheBusinessDateOn(next.ToDateOnly().DayNumber - (await Today()).ToDateOnly().DayNumber, Clock, TaxRule);
 
     /// <summary>The business date.</summary>
     protected async Task<BusinessDate> Today() =>
@@ -370,12 +449,15 @@ public abstract class InterestFixture
             InterestStore.Contexts(Database.Core),
             Rates(dayCounts),
             new AccountsWithProductsReading(AccountsStore.Contexts(Database.Core)),
+            Assessing,
             BankPostings,
             Clock,
             Meter.Factory,
             logger ?? PayingLog) { AccountsInAPage = page ?? 500 };
 
     private BankPostings BankPostings => new(Taking, Engine, Postings);
+
+    private TaxAssessing Assessing => new(new HeldTaxDataReading(InterestStore.Contexts(Database.Core)), TaxRule);
 
     protected Task<PayOutcome> Pay(BusinessDate date, int? page = null) => Paying(page).Pay(date, CancellationToken.None, CancellationToken.None);
 
@@ -386,6 +468,8 @@ public abstract class InterestFixture
             Taking,
             new AccountReading(AccountsStore.Contexts(Database.Core)),
             new ProductReading(ProductsStore.Contexts(Database.Core)),
+            new AccountsWithProductsReading(AccountsStore.Contexts(Database.Core)),
+            Assessing,
             BankPostings,
             Clock,
             Meter.Factory,
@@ -513,6 +597,42 @@ public abstract class InterestFixture
     /// <summary>The interest payments of an account, each as its date, the accrued interest that it paid and the money.</summary>
     protected async Task<IReadOnlyList<(BusinessDate Date, string Accrued, decimal Amount)>> PaidTo(AccountNumber number) =>
         [.. (await PaymentsOf(number)).Select(row => (row.BusinessDate, row.AccruedInterest.ToString(), row.Amount.Amount))];
+
+    /// <summary>The withholdings of an account, in the order of their interest payments.</summary>
+    protected async Task<IReadOnlyList<WithholdingRecord>> WithholdingsOf(AccountNumber number)
+    {
+        var id = (await IdOf(number)).Value;
+        await using var context = InterestStore.Contexts(Database.Core).Create();
+        return await context.Withholdings.AsNoTracking().Where(row => row.AccountId == id).OrderBy(row => row.InterestPaymentId).ToListAsync();
+    }
+
+    /// <summary>The withholdings of an account, each as the tax data record that it names, the treatment, the rate and the tax.</summary>
+    protected async Task<IReadOnlyList<(int? TaxData, string Treatment, decimal? Rate, decimal Tax)>> WithheldFrom(AccountNumber number) =>
+        [.. (await WithholdingsOf(number)).Select(row => (row.TaxDataNumber, row.Treatment.Word(), row.Rate, row.Amount.Amount))];
+
+    /// <summary>The read of the tax report.</summary>
+    protected TaxReportReading TaxReports => new(
+        Transactions(),
+        new ChartReading(LedgerStore.Contexts(Database.Core)),
+        new BusinessDateReading(LedgerStore.Contexts(Database.Core), Calendar, Clock),
+        new ProductReading(ProductsStore.Contexts(Database.Core)),
+        new LinesOfAKindReading(LedgerStore.Contexts(Database.Core)));
+
+    /// <summary>The tax report of a month, or of a run of them, in NZD unless another currency is given.</summary>
+    protected async Task<TaxReport> ReportOf(string first, string? last = null, Currency? currency = null)
+    {
+        var report = await TaxReports.Read(currency ?? Nzd, Period(first, last ?? first), CancellationToken.None);
+        Assert.That(report, Is.Not.Null, "the core keeps books in the currency");
+        return report!;
+    }
+
+    /// <summary>The period from one month to another, each as <c>yyyy-MM</c>.</summary>
+    protected static TaxPeriod Period(string first, string last)
+    {
+        static BusinessDate In(string month) => BusinessDate.FromDateOnly(DateOnly.ParseExact($"{month}-01", "yyyy-MM-dd", CultureInfo.InvariantCulture));
+        Assert.That(TaxPeriod.TryOf(In(first), In(last), out var period), Is.True);
+        return period!;
+    }
 
     /// <summary>The interest write-offs of an account, in the order of their ids.</summary>
     protected async Task<IReadOnlyList<InterestWriteOffRecord>> WriteOffsOf(AccountNumber number)
