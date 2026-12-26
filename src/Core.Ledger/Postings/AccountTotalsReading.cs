@@ -7,7 +7,7 @@ using MyBank.Primitives;
 namespace MyBank.Core.Ledger.Postings;
 
 /// <summary>
-/// The read of the lines of every account, added up (CL6 R6, ADR 0001 point 20). It takes no lock and changes nothing. It does not ask
+/// The read of the lines of every account, added up (CL6 R6, PE5 R7, ADR 0001 point 20). It takes no lock and changes nothing. It does not ask
 /// whether an account exists, or which GL account it stands under.
 /// </summary>
 public sealed class AccountTotalsReading
@@ -26,7 +26,14 @@ public sealed class AccountTotalsReading
             from line in context.PostingLines
             where line.AccountId != null
             join account in context.GlAccounts on line.GlAccountId equals account.GlAccountId
-            group new { line.Side, Amount = EF.Property<decimal>(line, "_amount"), line.LineNumber } by new { line.AccountId, account.GlAccountNumber, account.Currency } into lines
+            join posting in context.Postings on line.PostingId equals posting.PostingId
+            group new
+            {
+                line.Side,
+                Amount = EF.Property<decimal>(line, "_amount"),
+                line.LineNumber,
+                MovedOn = posting.PostingKind == PostingKind.Movement && posting.ReversesPostingId == null ? (BusinessDate?)posting.BookingDate : null,
+            } by new { line.AccountId, account.GlAccountNumber, account.Currency } into lines
             orderby lines.Key.AccountId, lines.Key.GlAccountNumber
             select new
             {
@@ -35,6 +42,7 @@ public sealed class AccountTotalsReading
                 Credits = lines.Sum(line => line.Side == Side.Credit ? line.Amount : 0m),
                 Count = lines.LongCount(),
                 Last = lines.Max(line => line.LineNumber),
+                LastMovement = lines.Max(line => line.MovedOn),
             }).ToListAsync(cancellationToken);
         return totals.ConvertAll(its => new AccountTotal(
             AccountId.Of(its.Key.AccountId!.Value),
@@ -43,6 +51,6 @@ public sealed class AccountTotalsReading
             Money.Of(its.Credits, its.Key.Currency),
             its.Count,
             LineNumber.Of(its.Last!.Value),
-            LastMovementOn: null));
+            its.LastMovement));
     }
 }
