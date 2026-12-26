@@ -13,7 +13,8 @@ namespace MyBank.Testing;
 internal static class TaxBooks
 {
     /// <summary>
-    /// What is wrong with tax that the database does not refuse. A withholding is of an interest payment under a product that names its tax payable, a liability,
+    /// What is wrong with tax that the database does not refuse. An interest payment on the cycle under a product that names its tax payable has a withholding. A
+    /// withholding is of an interest payment under a product that names its tax payable, a liability,
     /// and says the account, the currency and the customer of that. It names the tax data record that held for the customer on that date, and has the treatment
     /// and the rate that the tax rule gives for it, and the tax that the rule gives for the money. A tax above zero has its own posting, no other posting is of
     /// the kind <c>tax</c>, and each tax payable holds by such postings what was withheld under it. The tax data records of a customer are numbered from 1 with
@@ -67,6 +68,8 @@ internal static class TaxBooks
         [
             .. products.Where(product => product.Type != "liability").Select(product => $"the product {product.Code}: the GL account {product.TaxPayable} of its tax payable is of the type {product.Type}."),
             .. records.SelectMany(its => OfTheRecords(its.Key, [.. its], businessDate)),
+            .. payments.Where(payment => !payment.OffCycle && !withholdings.ContainsKey(payment.Id) && payment.Product is { } code && payableOf.ContainsKey(code))
+                .Select(payment => Invariant($"the account {payment.AccountNumber}: its interest payment of {payment.Date:yyyy-MM-dd} has no withholding, and its product names a tax payable.")),
             .. taxed.SelectMany(its => OfAWithholding(
                 its.Its, its.Payment, its.Payment.Product is { } code ? payableOf.GetValueOrDefault(code) : null, records, its.Its.PostingId is { } id ? postings[id] : null, rule)
                 .Select(problem => Invariant($"the account {its.Payment.AccountNumber}: its interest payment of {its.Payment.Date:yyyy-MM-dd} {problem}"))),

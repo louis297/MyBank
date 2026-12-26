@@ -27,9 +27,17 @@ internal sealed record TaxToWithhold(CustomerNumber Customer, TaxDataNumber? Tax
 public sealed class TaxAssessing(HeldTaxDataReading taxData, ITaxRule rule)
 {
     /// <summary>What is to be withheld from each of these, in their order.</summary>
-    internal Task<IReadOnlyList<TaxToWithhold>> Assess(ModuleTransaction transaction, BusinessDate date, IReadOnlyList<InterestToTax> payments, CancellationToken cancellationToken)
+    internal async Task<IReadOnlyList<TaxToWithhold>> Assess(ModuleTransaction transaction, BusinessDate date, IReadOnlyList<InterestToTax> payments, CancellationToken cancellationToken)
     {
-        _ = (taxData, rule);
-        throw new NotImplementedException();
+        if (payments.Count == 0)
+        {
+            return [];
+        }
+
+        var held = await taxData.Read(transaction, [.. payments.Select(its => its.Customer).Distinct()], date, cancellationToken);
+        return [.. payments.Select(its => Assess(its, held.GetValueOrDefault(its.Customer), date))];
     }
+
+    private TaxToWithhold Assess(InterestToTax its, CustomerTaxData? held, BusinessDate date) =>
+        new(its.Customer, held?.Number, its.TaxPayable, Withheld.From(its.Money, its.Kind, held?.TaxData, date, rule));
 }

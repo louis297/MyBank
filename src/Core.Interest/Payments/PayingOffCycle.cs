@@ -132,13 +132,12 @@ public sealed class PayingOffCycle
             return new PayOffCycleOutcome.NothingToPay();
         }
 
-        var asked = PaymentWriting.PostingOf(businessDate, account.Id, money, await _products.InterestGlAccountsOf(account, cancellationToken));
-        switch (await _postings.Post(transaction, [asked], closing: null, askedBy, cancellationToken))
+        var toMake = new PaymentToMake(row, money, (await _products.InterestGlAccountsOf(account, cancellationToken)).Payable, Tax: null);
+        switch (await _postings.Post(transaction, [.. toMake.PostingsOn(businessDate)], closing: null, askedBy, cancellationToken))
         {
             case BankPostingsOutcome.Answered { Answers: [BankPostingAnswer.Posted posted] }:
-                var payment = context.Pay(row, money, posted, offCycle: true, askedBy, _time.GetUtcNow());
-                await context.SaveChangesAsync(cancellationToken);
-                return new PayOffCycleOutcome.Paid(InterestPayment.Of(payment));
+                var payments = await context.Write([new BookedPayment(toMake, posted, Tax: null)], offCycle: true, askedBy, _time.GetUtcNow(), cancellationToken);
+                return new PayOffCycleOutcome.Paid(InterestPayment.Of(payments.Single()));
             case BankPostingsOutcome.Answered { Answers: [BankPostingAnswer.AlreadyPosted] }:
                 return null;
             case BankPostingsOutcome.Answered { Answers: [BankPostingAnswer.Refused { Reason: BankPostingRefusal.AccountClosed }] }:

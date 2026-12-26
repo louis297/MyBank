@@ -6,6 +6,7 @@ using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Interest.Domain;
 using MyBank.Core.Interest.Store;
 using MyBank.Core.Interest.Tax;
+using MyBank.Core.Interest.Tax.Domain;
 using MyBank.Core.Ledger;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Products.Reads;
@@ -37,8 +38,8 @@ public abstract record PayOutcome
 
 /// <summary>
 /// Paying the interest of a business date (PE2 R23, ADR 0009 points 19 to 23): on the first day of a month, each account that earns interest is paid what it
-/// has accrued up to the close of the day before. It works in pages. A page is one module transaction, in which the postings, the interest payments and the
-/// interest rows are written. Only the pay step of EOD calls it, before the accruals of the date are made.
+/// has accrued up to the close of the day before, and the tax of it is withheld (PE4 R16). It works in pages. A page is one module transaction, in which the
+/// postings, the interest payments, the withholdings and the interest rows are written. Only the pay step of EOD calls it, before the accruals of the date are made.
 /// </summary>
 /// <remarks>It can be run again for the date any number of times: an account that was paid is found paid.</remarks>
 public sealed class Paying
@@ -47,9 +48,11 @@ public sealed class Paying
 
     private readonly ModuleContexts<InterestDbContext> _contexts;
     private readonly EarningPages _pages;
+    private readonly TaxAssessing _tax;
     private readonly BankPostings _postings;
     private readonly TimeProvider _time;
     private readonly Counter<long> _payments;
+    private readonly Counter<long> _withholdings;
     private readonly ILogger<Paying> _logger;
 
     public Paying(
@@ -64,9 +67,10 @@ public sealed class Paying
         ILogger<Paying> logger)
     {
         ArgumentNullException.ThrowIfNull(meters);
-        _ = tax;
-        (_contexts, _pages, _postings, _time, _logger) = (contexts, new EarningPages(transactions, rates, accounts), postings, time, logger);
-        _payments = meters.Create(LedgerMeter.Name).CreateCounter<long>(InterestMeter.Payments, description: "Interest payments that were made.");
+        (_contexts, _pages, _tax, _postings, _time, _logger) = (contexts, new EarningPages(transactions, rates, accounts), tax, postings, time, logger);
+        var meter = meters.Create(LedgerMeter.Name);
+        _payments = meter.CreateCounter<long>(InterestMeter.Payments, description: "Interest payments that were made.");
+        _withholdings = meter.CreateWithholdings();
     }
 
     /// <summary>How many accounts a page has at most.</summary>
@@ -83,7 +87,9 @@ public sealed class Paying
             return new PayOutcome.Paid(0);
         }
 
-        var pages = await _pages.GoThrough(date, AccountsInAPage, (transaction, earning, token) => Write(transaction, date, earning, token), PageDone, stopAsked, cancellationToken);
+        // What the page that is at work has withheld. A page may be run again, and is counted once it has committed.
+        IReadOnlyList<Treatment> withheld = [];
+        var pages = await _pages.GoThrough(date, AccountsInAPage, Page, PageDone, stopAsked, cancellationToken);
         return pages switch
         {
             PagesOutcome.Done => await Paid(date, cancellationToken),
@@ -92,8 +98,16 @@ public sealed class Paying
             _ => new PayOutcome.TryAgainLater(),
         };
 
+        async Task<int> Page(ModuleTransaction transaction, IReadOnlyList<EarningAccount> earning, CancellationToken token)
+        {
+            var written = await Write(transaction, date, earning, token);
+            withheld = [.. written.Select(its => its.Payment.Tax?.Withheld.Treatment).OfType<Treatment>()];
+            return written.Count;
+        }
+
         void PageDone(int written)
         {
+            _withholdings.Count(withheld);
             _payments.Add(written, new KeyValuePair<string, object?>(InterestMeter.Occasion, InterestMeter.Cycle));
             _logger.LogDebug("A page of the interest payments of the business date {BusinessDate} is done: {Count} were made.", date, written);
         }
@@ -107,41 +121,38 @@ public sealed class Paying
         return new PayOutcome.Paid(count);
     }
 
-    /// <summary>The work of a page: one bank posting for each of its accounts that has something to be paid, with its interest payment and its interest row.</summary>
-    private async Task<int> Write(ModuleTransaction transaction, BusinessDate date, IReadOnlyList<EarningAccount> earning, CancellationToken cancellationToken)
+    /// <summary>
+    /// The work of a page: for each of its accounts that has something to be paid, the bank posting of the interest and that of the tax, with the interest payment,
+    /// the withholding and the interest row.
+    /// </summary>
+    private async Task<IReadOnlyList<BookedPayment>> Write(ModuleTransaction transaction, BusinessDate date, IReadOnlyList<EarningAccount> earning, CancellationToken cancellationToken)
     {
         await using var context = transaction.InterestContext();
-        var toPay = await ToPay(context, date, earning, cancellationToken);
+        var toPay = await WithTheirTax(transaction, date, await ToPay(context, date, earning, cancellationToken), cancellationToken);
         if (toPay.Count == 0)
         {
-            return 0;
+            return [];
         }
 
-        var asked = toPay.ConvertAll(its => PaymentWriting.PostingOf(date, its.Account.Id, its.Money, its.Account.GlAccounts));
-        if (await _postings.Post(transaction, asked, closing: date, Eod, cancellationToken) is not BankPostingsOutcome.Answered { Answers: var answers })
+        if (await _postings.Post(transaction, [.. toPay.SelectMany(its => its.PostingsOn(date))], closing: date, Eod, cancellationToken) is not BankPostingsOutcome.Answered { Answers: var answers })
         {
             throw new InvalidOperationException($"The interest payments of the business date {date} were not booked, while it was closing.");
         }
 
-        var written = 0;
-        foreach (var ((_, row, money), answer) in toPay.Zip(answers))
-        {
-            switch (answer)
-            {
-                case BankPostingAnswer.Posted posted:
-                    context.Pay(row, money, posted, offCycle: false, Eod, _time.GetUtcNow());
-                    written++;
-                    break;
-                case BankPostingAnswer.AlreadyPosted:
-                    // Another run has paid the account since its interest row was read here.
-                    break;
-                default:
-                    throw new InvalidOperationException($"An interest payment of the business date {date} could not be booked: {answer}.");
-            }
-        }
+        var booked = PaymentWriting.Booked(toPay, answers);
+        await context.Write(booked, offCycle: false, Eod, _time.GetUtcNow(), cancellationToken);
+        return booked;
+    }
 
-        await context.SaveChangesAsync(cancellationToken);
-        return written;
+    /// <summary>The interest payments of these accounts, each with what is to be withheld from it when the product of its account names a tax payable.</summary>
+    private async Task<IReadOnlyList<PaymentToMake>> WithTheirTax(
+        ModuleTransaction transaction, BusinessDate date, IReadOnlyList<(EarningAccount Account, AccruedInterestRecord Row, Money Money)> toPay, CancellationToken cancellationToken)
+    {
+        var taxed = toPay.Where(its => its.Account.Interest.TaxPayable is not null).ToList();
+        var assessed = await _tax.Assess(
+            transaction, date, [.. taxed.Select(its => new InterestToTax(its.Account.Account.Customer, its.Account.Account.CustomerKind, its.Account.Interest.TaxPayable!, its.Money))], cancellationToken);
+        var taxOf = taxed.Zip(assessed).ToDictionary(its => its.First.Account.Id, its => its.Second);
+        return [.. toPay.Select(its => new PaymentToMake(its.Row, its.Money, its.Account.GlAccounts.Payable, taxOf.GetValueOrDefault(its.Account.Id)))];
     }
 
     /// <summary>

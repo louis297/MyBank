@@ -1,49 +1,95 @@
-using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Postings;
-using MyBank.Core.Interest.Domain;
 using MyBank.Core.Interest.Store;
 using MyBank.Core.Ledger.Domain;
-using MyBank.Core.Products.Domain;
 using MyBank.Primitives;
 
 namespace MyBank.Core.Interest.Payments;
 
-/// <summary>How any interest payment is made (PE2 R22): its bank posting, and what is written beside it in the same transaction.</summary>
+/// <summary>How any interest payment is written, once its bank postings were asked for in the same transaction (PE2 R22, PE4 R15).</summary>
 internal static class PaymentWriting
 {
-    /// <summary>The bank posting that pays an account: a credit of the account, against the interest payable of its product.</summary>
-    /// <param name="date">The business date on which it is booked.</param>
-    /// <param name="account">The account.</param>
-    /// <param name="money">What it pays: the accrued interest, rounded.</param>
-    /// <param name="ofItsProduct">The GL accounts of interest of the product of the account.</param>
-    public static BankPosting PostingOf(BusinessDate date, AccountId account, Money money, InterestGlAccounts ofItsProduct) =>
-        BankPosting.Of(InterestReferences.OfAPayment(date, account), PostingKind.Interest, account, Side.Credit, money, ofItsProduct.Payable);
+    /// <summary>
+    /// Those of the interest payments that are posted now. Left out are those that were posted before, by another run that has paid the account since its interest
+    /// row was read here. Throws for any other answer, and when the interest was answered in one way and its tax in another.
+    /// </summary>
+    /// <param name="asked">The interest payments, in the order in which their bank postings were asked for.</param>
+    /// <param name="answers">The answers to all of those bank postings, in their order.</param>
+    public static IReadOnlyList<BookedPayment> Booked(IEnumerable<PaymentToMake> asked, IReadOnlyList<BankPostingAnswer> answers)
+    {
+        var booked = new List<BookedPayment>();
+        var at = 0;
+        foreach (var payment in asked)
+        {
+            var interest = answers[at++];
+            var tax = payment.HasATaxToPost ? answers[at++] : null;
+            switch (interest, tax)
+            {
+                case (BankPostingAnswer.Posted posted, null or BankPostingAnswer.Posted):
+                    booked.Add(new BookedPayment(payment, posted, tax as BankPostingAnswer.Posted));
+                    break;
+                case (BankPostingAnswer.AlreadyPosted, null or BankPostingAnswer.AlreadyPosted):
+                    break;
+                default:
+                    throw new InvalidOperationException($"An interest payment of the account id {payment.Row.AccountId} could not be booked. Its interest: {interest}. Its tax: {tax}.");
+            }
+        }
 
-    /// <summary>Adds the interest payment of a bank posting that was posted, and takes the accrued interest of its interest row to zero. What the rounding left is dropped.</summary>
-    /// <param name="context">The context of the transaction in which it was posted.</param>
-    /// <param name="row">The interest row of the account, as it stood when the money was worked out.</param>
-    /// <param name="money">What was paid.</param>
-    /// <param name="posted">The posting.</param>
-    /// <param name="offCycle">Whether an operator asked for it.</param>
+        return booked;
+    }
+
+    /// <summary>
+    /// Writes the interest payments with their withholdings, and takes the accrued interest of each interest row to zero. What the rounding left is dropped.
+    /// </summary>
+    /// <param name="context">The context of the transaction in which they were posted.</param>
+    /// <param name="booked">The interest payments.</param>
+    /// <param name="offCycle">Whether an operator asked for them.</param>
     /// <param name="paidBy">Who asked.</param>
     /// <param name="paidAt">The system time.</param>
-    public static InterestPaymentRecord Pay(
-        this InterestDbContext context, AccruedInterestRecord row, Money money, BankPostingAnswer.Posted posted, bool offCycle, AskedBy paidBy, DateTimeOffset paidAt)
+    /// <param name="cancellationToken">Ends the work.</param>
+    public static async Task<IReadOnlyList<InterestPaymentRecord>> Write(
+        this InterestDbContext context, IReadOnlyList<BookedPayment> booked, bool offCycle, AskedBy paidBy, DateTimeOffset paidAt, CancellationToken cancellationToken)
     {
-        var payment = new InterestPaymentRecord
+        var payments = booked.Select(its => PaymentOf(its, offCycle, paidBy, paidAt)).ToList();
+        context.InterestPayments.AddRange(payments);
+        foreach (var (row, _, _, _) in booked.Select(its => its.Payment))
         {
-            AccountId = row.AccountId,
-            BusinessDate = posted.BookingDate,
-            Currency = row.Currency,
-            AccruedInterest = row.Amount,
-            Amount = money,
-            PostingId = posted.PostingId.Value,
-            OffCycle = offCycle,
-            PaidBy = paidBy.Name,
-            PaidAt = paidAt,
+            row.Amount = UnroundedAmount.Zero(row.Currency);
+        }
+
+        // The database gives an interest payment its id, which is the key of its withholding.
+        await context.SaveChangesAsync(cancellationToken);
+        context.Withholdings.AddRange(booked.Zip(payments).Where(its => its.First.Payment.Tax is not null).Select(its => WithholdingOf(its.First, its.Second)));
+        await context.SaveChangesAsync(cancellationToken);
+        return payments;
+    }
+
+    private static InterestPaymentRecord PaymentOf(BookedPayment booked, bool offCycle, AskedBy paidBy, DateTimeOffset paidAt) => new()
+    {
+        AccountId = booked.Payment.Row.AccountId,
+        BusinessDate = booked.Interest.BookingDate,
+        Currency = booked.Payment.Row.Currency,
+        AccruedInterest = booked.Payment.Row.Amount,
+        Amount = booked.Payment.Money,
+        PostingId = booked.Interest.PostingId.Value,
+        OffCycle = offCycle,
+        PaidBy = paidBy.Name,
+        PaidAt = paidAt,
+    };
+
+    private static WithholdingRecord WithholdingOf(BookedPayment booked, InterestPaymentRecord payment)
+    {
+        var tax = booked.Payment.Tax!;
+        return new WithholdingRecord
+        {
+            InterestPaymentId = payment.InterestPaymentId,
+            AccountId = payment.AccountId,
+            Currency = payment.Currency,
+            CustomerNumber = tax.Customer.Value,
+            TaxDataNumber = tax.TaxData?.Value,
+            Treatment = tax.Withheld.Treatment,
+            Rate = tax.Withheld.Rate?.Value,
+            Amount = tax.Withheld.Tax,
+            PostingId = booked.Tax?.PostingId.Value,
         };
-        context.InterestPayments.Add(payment);
-        row.Amount = UnroundedAmount.Zero(row.Currency);
-        return payment;
     }
 }

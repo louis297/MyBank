@@ -1,3 +1,6 @@
+using System.Diagnostics.Metrics;
+using MyBank.Core.Interest.Tax.Domain;
+
 namespace MyBank.Core.Interest;
 
 /// <summary>What Core.Interest counts on the meter of the new core (PE2 R32, PE6 R26, PE4 R24).</summary>
@@ -23,4 +26,16 @@ public static class InterestMeter
 
     public const string Cycle = "cycle";
     public const string OffCycle = "offCycle";
+
+    /// <summary>The counter of the withholdings, on the meter of the new core.</summary>
+    internal static Counter<long> CreateWithholdings(this Meter meter) => meter.CreateCounter<long>(Withholdings, description: "Withholdings of tax that were made.");
+
+    /// <summary>Counts these withholdings, each by its treatment.</summary>
+    internal static void Count(this Counter<long> withholdings, IEnumerable<Treatment> treatments)
+    {
+        foreach (var its in treatments.CountBy(treatment => treatment))
+        {
+            withholdings.Add(its.Value, new KeyValuePair<string, object?>(Treatment, its.Key.Word()));
+        }
+    }
 }
