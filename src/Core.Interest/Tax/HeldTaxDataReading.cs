@@ -38,7 +38,17 @@ public sealed class HeldTaxDataReading(ModuleContexts<InterestDbContext> context
     private static async Task<IReadOnlyDictionary<CustomerNumber, CustomerTaxData>> Read(
         InterestDbContext context, IReadOnlyCollection<CustomerNumber> customers, BusinessDate date, CancellationToken cancellationToken)
     {
-        await Task.CompletedTask;
-        return new Dictionary<CustomerNumber, CustomerTaxData>();
+        ArgumentNullException.ThrowIfNull(customers);
+        if (customers.Count is < 1 or > LargestList)
+        {
+            throw new ArgumentException($"A list has 1 to {LargestList} customers, not {customers.Count}.", nameof(customers));
+        }
+
+        // A customer has few records. Which of them holds is worked out in one place, and not a second time in a query.
+        var numbers = customers.Select(customer => customer.Value).ToList();
+        var rows = await context.CustomerTaxData.AsNoTracking().Where(row => numbers.Contains(row.CustomerNumber) && row.HoldsFrom <= date).ToListAsync(cancellationToken);
+        return rows.GroupBy(row => row.CustomerNumber).ToDictionary(
+            its => CustomerNumber.Of(its.Key),
+            its => its.Single(row => row.TaxDataNumber == TaxDataCalendar.HoldingOn(its.Starts(), date)!.Value).TaxDataRecord());
     }
 }

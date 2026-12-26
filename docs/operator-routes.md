@@ -70,6 +70,8 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `GET` | `/operator/core/products/{productCode}/rates/{businessDate}` | Reads what a product pays on a date: the rate set that holds, its tiers, the part of a year that the date counts as, and the GL accounts of its interest and of the tax on it. | [PE1](features/pe1-products.md) R13, [PE2](features/pe2-accrual-and-interest-payment.md) R9, [PE4](features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R4 |
 | `POST` | `/operator/core/customers` | Opens a customer of the new core, which gives it a customer number. Nothing of it ever changes. A repeat with the same request id is harmless: it answers `alreadyOpened`, with the same number. | [CL2](features/cl2-customers-and-accounts.md) R7 |
 | `GET` | `/operator/core/customers/{customerNumber}` | Reads one customer, with its accounts and the product of each, in the order in which they were opened. | [CL2](features/cl2-customers-and-accounts.md) R8 |
+| `POST` | `/operator/core/customers/{customerNumber}/tax-data` | Sets what a customer gave the bank for the tax office: a tax number, a tax rate that the customer chose, and whether the customer is exempt. It holds from the business date or from a later one, and is never changed: another from the same date replaces it. No tax that was withheld changes by it. What cannot be is `refused`, with the reason. A repeat with the same request id is harmless: it answers `alreadySet`, with the same number. | [PE4](features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R13 |
+| `GET` | `/operator/core/customers/{customerNumber}/tax-data` | Reads the tax data of a customer, every record of it, with how long each holds, and how an interest payment of today would be taxed. The answer holds a tax number, which is personal data. | [PE4](features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R14 |
 | `POST` | `/operator/core/accounts` | Opens an account for a customer of the new core under a product, which gives it its currency and the GL account that it stands under. The core gives it an account number. An account that cannot be is `refused`, with the reason. A repeat with the same request id is harmless: it answers `alreadyOpened`, with the same number. | [CL2](features/cl2-customers-and-accounts.md) R12, [PE1](features/pe1-products.md) R17 |
 | `GET` | `/operator/core/accounts/{accountNumber}` | Reads one account of the new core, with its product, its state, its balance, its amount on hold, its available balance, the line number of its last line, and its account freeze when it has one. | [CL2](features/cl2-customers-and-accounts.md) R13, [CL7](features/cl7-postings-to-an-account.md) R18, [CL5](features/cl5-holds-account-freezes-and-account-states.md) R18 |
 | `POST` | `/operator/core/credits` | Credits an account from a GL account that the operator names. It may be given a value date, which is not after the business date and not before the account was opened. A credit that cannot be is `refused`, with the reason and which kind it is of. A repeat with the same posting reference is harmless: it answers `alreadyPosted`. | [CL7](features/cl7-postings-to-an-account.md) R13 |
@@ -521,6 +523,26 @@ It is answered `opened`, with the `customerNumber`. The first customer of a new 
 curl -sS http://127.0.0.1:14412/operator/core/customers/C100001 \
   -H "Authorization: Bearer $OPERATOR_SECRET"
 ```
+
+#### Set the tax data of a customer
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/core/customers/C100001/tax-data \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"requestId": "2026-11-01-tax-1", "holdsFromDate": "2026-11-01", "taxNumber": "49091850", "chosenRate": "17.5", "exempt": false}'
+```
+
+It is answered `set`, with a `taxDataNumber`, which is 1 for the first of the customer. `taxNumber` and `chosenRate` may be left out: the customer has given no number, or has chosen no rate. The tax rule of the bank is `nzRwt`: a tax number is an IRD number of eight or nine digits, a person may choose 10.5, 17.5, 30, 33 or 39, and an organisation 28, 33 or 39. A customer who has given no IRD number is taxed at 45, one who has chosen no rate at 33 or, for an organisation, at 28, and one who is exempt not at all. It is answered `refused` for a customer who is not there (`unknownCustomer`), from a date before the business date (`beforeBusinessDate`), and when the tax rule does not allow it (`taxDataNotAllowed`), with the word of the rule in `ruleReason`: `rateWithoutTaxNumber`, `exemptWithoutTaxNumber` or `rateNotOffered`. A tax number that the rule does not read is answered `400`, `invalidRequest`, and the answer does not repeat it.
+
+#### Read the tax data of a customer
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/customers/C100001/tax-data \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+`holdsNow` is the number of the record that holds on the business date, and `treatment` and `rate` say how an interest payment of that date is taxed.
 
 #### Open an account
 

@@ -22,6 +22,11 @@ internal static class RouteValues
     public const string FromDateField = "fromDate";
     public const string AfterInterestPaymentIdField = "afterInterestPaymentId";
     public const string AfterInterestWriteOffIdField = "afterInterestWriteOffId";
+    public const string CustomerNumberField = "customerNumber";
+    public const string HoldsFromDateField = "holdsFromDate";
+    public const string TaxNumberField = "taxNumber";
+    public const string ChosenRateField = "chosenRate";
+    public const string ExemptField = "exempt";
 
     private const string DateForm = "yyyy-MM-dd";
 
@@ -57,12 +62,21 @@ internal static class RouteValues
         return number is null ? NoAccountNumber(InPath(AccountNumberField)) : null;
     }
 
+    /// <summary>What is wrong with the customer number of the path, or null and the number.</summary>
+    public static OperatorAnswer.Invalid? CustomerInPathProblem(OperatorRequest request, out CustomerNumber? number) =>
+        CustomerNumber.TryOf(request.Values[CustomerNumberField], out number) ? null : new($"{InPath(CustomerNumberField)} is no customer number: it is the letter C and six digits.");
+
     /// <summary>What is wrong with a date of the path, or null and the date.</summary>
-    public static OperatorAnswer.Invalid? DateInPathProblem(OperatorRequest request, string name, out BusinessDate date)
+    public static OperatorAnswer.Invalid? DateInPathProblem(OperatorRequest request, string name, out BusinessDate date) => DateProblem(request.Values[name], InPath(name), out date);
+
+    /// <summary>What is wrong with a date of the body, or null and the date.</summary>
+    public static OperatorAnswer.Invalid? DateProblem(OperatorRequest request, string name, out BusinessDate date) => DateProblem(TextOf(request, name), Field(name), out date);
+
+    private static OperatorAnswer.Invalid? DateProblem(string? text, string what, out BusinessDate date)
     {
-        var isDate = DateOnly.TryParseExact(request.Values[name], DateForm, CultureInfo.InvariantCulture, DateTimeStyles.None, out var calendarDate);
+        var isDate = DateOnly.TryParseExact(text, DateForm, CultureInfo.InvariantCulture, DateTimeStyles.None, out var calendarDate);
         date = BusinessDate.FromDateOnly(calendarDate);
-        return isDate ? null : new($"{InPath(name)} is no business date: it is a date of the calendar, written YYYY-MM-DD, in digits.");
+        return isDate ? null : new($"{what} is no business date: it is a date of the calendar, written YYYY-MM-DD, in digits.");
     }
 
     /// <summary>What is wrong with the id of the path to read after, or null and the number. Zero reads from the first.</summary>

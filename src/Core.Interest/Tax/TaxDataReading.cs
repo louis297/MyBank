@@ -27,8 +27,24 @@ public sealed class TaxDataReading(ModuleContexts<InterestDbContext> contexts, C
     /// <summary>The tax data of the customer, or null when no customer has the number.</summary>
     public async Task<TaxDataOfACustomer?> Read(CustomerNumber customer, CancellationToken cancellationToken)
     {
-        _ = (contexts, customers, dates, rule);
-        await Task.CompletedTask;
-        return null;
+        ArgumentNullException.ThrowIfNull(customer);
+        if ((await customers.Read([customer], cancellationToken)).SingleOrDefault() is not { } its)
+        {
+            return null;
+        }
+
+        var today = (await dates.Picture(cancellationToken)).Current?.Date;
+        await using var context = contexts.Create();
+        var rows = await context.CustomerTaxData.AsNoTracking().Where(row => row.CustomerNumber == customer.Value).OrderBy(row => row.TaxDataNumber).ToListAsync(cancellationToken);
+        var records = rows.ConvertAll(row => row.TaxDataRecord());
+        var spans = TaxDataCalendar.Spans(rows.Starts());
+        var holds = today is { } date ? TaxDataCalendar.HoldingOn(rows.Starts(), date) : null;
+        return new TaxDataOfACustomer(
+            customer,
+            its.Kind,
+            rule.Word,
+            records.ConvertAll(record => (record, spans[record.Number])),
+            holds,
+            today is { } now ? rule.Treat(its.Kind, records.SingleOrDefault(record => record.Number == holds)?.TaxData, now) : null);
     }
 }

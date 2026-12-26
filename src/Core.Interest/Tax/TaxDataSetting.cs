@@ -48,8 +48,80 @@ public sealed class TaxDataSetting(
     /// <param name="cancellationToken">Ends the use case.</param>
     public async Task<SetTaxDataOutcome> Set(TaxDataRequestId request, TaxDataChange change, AskedBy askedBy, CancellationToken cancellationToken)
     {
-        _ = (transactions, taking, customers, rule, time, logger);
-        await Task.CompletedTask;
-        return new SetTaxDataOutcome.TryAgainLater();
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(change);
+        ArgumentNullException.ThrowIfNull(askedBy);
+        var run = await transactions.RecordOnce((transaction, token) => Record(transaction, request, change, askedBy, token), cancellationToken);
+        if (run is not UseCaseOutcome<SetTaxDataOutcome>.Done { Value: var outcome })
+        {
+            return new SetTaxDataOutcome.TryAgainLater();
+        }
+
+        switch (outcome)
+        {
+            case SetTaxDataOutcome.Set set:
+                logger.LogInformation(
+                    "Set the tax data of the customer {CustomerNumber}: the record {TaxDataNumber} holds from {HoldsFrom}, for the request {RequestId}, which {AskedBy} sent. Tax number given: {TaxNumberGiven}. Rate chosen: {RateChosen}. Exempt: {Exempt}.",
+                    change.Customer.Value, set.Number.Value, change.HoldsFrom.ToString(), request.Value, askedBy.Name, change.TaxData.TaxNumber is not null, change.TaxData.ChosenRate is not null,
+                    change.TaxData.Exempt);
+                break;
+            case SetTaxDataOutcome.Refused refused:
+                logger.LogInformation("Refused to set the tax data of the customer {CustomerNumber}: {Reason}.", change.Customer.Value, refused.Reason.Word);
+                break;
+            case SetTaxDataOutcome.RequestIdReused:
+                logger.LogWarning("{AskedBy} sent the request id {RequestId} again, to set tax data. It set other tax data.", askedBy.Name, request.Value);
+                break;
+        }
+
+        return outcome;
+    }
+
+    private async Task<SetTaxDataOutcome> Record(ModuleTransaction transaction, TaxDataRequestId request, TaxDataChange change, AskedBy askedBy, CancellationToken cancellationToken)
+    {
+        var took = await taking.Take(transaction, cancellationToken);
+        await using var context = transaction.InterestContext();
+
+        // What the request set is told whatever the state of the business date.
+        if (await context.CustomerTaxData.AsNoTracking().SingleOrDefaultAsync(row => row.RequestId == request.Value, cancellationToken) is { } before)
+        {
+            return before.Change() == change ? new SetTaxDataOutcome.AlreadySet(TaxDataNumber.Of(before.TaxDataNumber)) : new SetTaxDataOutcome.RequestIdReused();
+        }
+
+        if (took is not TakeBusinessDateOutcome.Taken { Date: var businessDate })
+        {
+            return new SetTaxDataOutcome.TryAgainLater();
+        }
+
+        var customer = (await customers.Read([change.Customer], cancellationToken)).SingleOrDefault();
+        TaxDataRefusal? refusal = customer switch
+        {
+            null => new TaxDataRefusal.UnknownCustomer(),
+            _ when change.HoldsFrom < businessDate => new TaxDataRefusal.BeforeBusinessDate(businessDate),
+            _ when rule.ReasonToRefuse(customer.Kind, change.TaxData, change.HoldsFrom) is { } word => new TaxDataRefusal.NotAllowed(word),
+            _ => null,
+        };
+        if (refusal is not null)
+        {
+            return new SetTaxDataOutcome.Refused(refusal);
+        }
+
+        // No lock is taken on the customer: of two that take one number, the key refuses one, which is run once more.
+        var last = await context.CustomerTaxData.Where(row => row.CustomerNumber == change.Customer.Value).MaxAsync(row => (int?)row.TaxDataNumber, cancellationToken);
+        var number = TaxDataNumber.After(last is { } its ? TaxDataNumber.Of(its) : null);
+        context.CustomerTaxData.Add(new CustomerTaxDataRecord
+        {
+            CustomerNumber = change.Customer.Value,
+            TaxDataNumber = number.Value,
+            HoldsFrom = change.HoldsFrom,
+            TaxNumber = change.TaxData.TaxNumber?.Value,
+            ChosenRate = change.TaxData.ChosenRate?.Value,
+            Exempt = change.TaxData.Exempt,
+            SetOn = businessDate,
+            SetBy = askedBy.Name,
+            SetAt = time.GetUtcNow(),
+            RequestId = request.Value,
+        });
+        await context.SaveChangesAsync(cancellationToken);
+        return new SetTaxDataOutcome.Set(number);
     }
 }
