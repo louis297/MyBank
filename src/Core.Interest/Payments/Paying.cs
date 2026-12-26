@@ -5,6 +5,7 @@ using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Interest.Domain;
 using MyBank.Core.Interest.Store;
+using MyBank.Core.Interest.Tax;
 using MyBank.Core.Ledger;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Products.Reads;
@@ -56,12 +57,14 @@ public sealed class Paying
         ModuleContexts<InterestDbContext> contexts,
         RatesReading rates,
         AccountsWithProductsReading accounts,
+        TaxAssessing tax,
         BankPostings postings,
         TimeProvider time,
         IMeterFactory meters,
         ILogger<Paying> logger)
     {
         ArgumentNullException.ThrowIfNull(meters);
+        _ = tax;
         (_contexts, _pages, _postings, _time, _logger) = (contexts, new EarningPages(transactions, rates, accounts), postings, time, logger);
         _payments = meters.Create(LedgerMeter.Name).CreateCounter<long>(InterestMeter.Payments, description: "Interest payments that were made.");
     }

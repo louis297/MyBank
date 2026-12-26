@@ -12,6 +12,8 @@ using MyBank.Core.Interest.Accruals;
 using MyBank.Core.Interest.Adjustments;
 using MyBank.Core.Interest.Payments;
 using MyBank.Core.Interest.Store;
+using MyBank.Core.Interest.Tax;
+using MyBank.Core.Interest.Tax.Domain;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
@@ -66,7 +68,8 @@ public sealed class TestDatabase : IAsyncDisposable
     /// </summary>
     /// <param name="days">The number of days.</param>
     /// <param name="clock">The system time of the runs. None is the real one.</param>
-    public async Task MoveTheBusinessDateOn(int days, TimeProvider? clock = null)
+    /// <param name="taxRule">The tax rule of the core. None is that of the hosts (PE4 R28).</param>
+    public async Task MoveTheBusinessDateOn(int days, TimeProvider? clock = null, ITaxRule? taxRule = null)
     {
         if (_isShared)
         {
@@ -75,7 +78,7 @@ public sealed class TestDatabase : IAsyncDisposable
 
         var (calendar, time) = (new BankCalendar(FirstBusinessDate.Zone, EodStartTime.Midnight), clock ?? TimeProvider.System);
         using var meters = new Meters();
-        var running = Running(calendar, time, meters);
+        var running = Running(calendar, time, meters, taxRule ?? new NewZealandTaxRule());
         await using var connection = await EodStore.Contexts(Core).OpenConnection(CancellationToken.None);
         await using var held = await SessionLock.TryTake(connection, EodTick.LockName, CancellationToken.None)
             ?? throw new InvalidOperationException("Another EOD is at work on the test database.");
@@ -91,7 +94,7 @@ public sealed class TestDatabase : IAsyncDisposable
     }
 
     /// <summary>What makes a run, as the module login, with the list of steps that the hosts compose.</summary>
-    private EodRunning Running(BankCalendar calendar, TimeProvider time, Meters meters)
+    private EodRunning Running(BankCalendar calendar, TimeProvider time, Meters meters, ITaxRule taxRule)
     {
         var (transactions, taking) = (LedgerStore.Transactions(Core), new BusinessDateTaking(calendar, time));
         var trialBalances = new TrialBalanceReading(transactions);
@@ -107,7 +110,7 @@ public sealed class TestDatabase : IAsyncDisposable
         var rates = new RatesReading(ProductsStore.Contexts(Core), DayCounts.OfTheNewCore);
         var accounts = new AccountsWithProductsReading(AccountsStore.Contexts(Core));
         var bankPostings = new BankPostings(taking, engine, new PostingReading(LedgerStore.Contexts(Core)));
-        var paying = new Paying(transactions, interest, rates, accounts, bankPostings, time, meters, NullLogger<Paying>.Instance);
+        var paying = new Paying(transactions, interest, rates, accounts, new TaxAssessing(new HeldTaxDataReading(interest), taxRule), bankPostings, time, meters, NullLogger<Paying>.Instance);
         var accruing = new Accruing(transactions, interest, rates, accounts, engine, meters, NullLogger<Accruing>.Instance);
         var ledger = LedgerStore.Contexts(Core);
         var adjusting = new Adjusting(

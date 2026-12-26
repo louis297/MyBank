@@ -5,7 +5,7 @@ using static MyBank.Hosts.Tests.Support.NewCoreHosts;
 
 namespace MyBank.Hosts.Tests;
 
-/// <summary>PE2 R34 and R35, and PE6 R28: bank-worker accrues, pays and adjusts interest when it closes a business date, and bank-api serves the reads of it, pays off the cycle and writes off.</summary>
+/// <summary>PE2 R34 and R35, PE6 R28 and PE4 R26: bank-worker accrues, pays and adjusts interest when it closes a business date, and bank-api serves the reads of it, pays off the cycle and writes off.</summary>
 public sealed class InterestTests
 {
     private const string Runs = "/operator/core/eod-runs";
@@ -42,7 +42,7 @@ public sealed class InterestTests
         Assert.That(
             (Field(payment, "businessDate"), Amount(payment, "accruedInterest"), Amount(payment, "amount"), Field(payment, "occasion"), Field(payment, "paidBy")),
             Is.EqualTo(("2026-12-01", "5.82213000", "5.82", "cycle", "eod")));
-        Assert.That((await Accrued(listener, "2026-11-01"), await Accrued(listener, "2026-12-01")), Is.EqualTo(("0.19407100", "0.19465300")));
+        Assert.That((await Accrued(listener, "2026-11-01"), await Accrued(listener, "2026-12-01")), Is.EqualTo(("0.19407100", "0.19439100")), "the customer gave no tax number, and 2.62 was withheld from the 5.82");
 
         using var interest = JsonDocument.Parse(await Read(listener, $"{Accounts}/{Account1}/interest"));
         Assert.That(Field(interest.RootElement, "outcome"), Is.EqualTo("found"));
