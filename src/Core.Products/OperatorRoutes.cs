@@ -215,7 +215,7 @@ public static class OperatorRoutes
             return problem;
         }
 
-        return ProductContent.TryOf(name, currency, glAccount, paysInterest: true, dayCount, tiers, new(interestExpense, interestPayable), taxPayable, out content)
+        return ProductContent.TryOf(name, currency, glAccount, paysInterest: true, dayCount, tiers, new(interestExpense, interestPayable), taxPayable, dormancyPeriod: null, out content)
             ? null
             : new($"{RouteValues.Field(RouteValues.TiersField)} is in {tiers!.Currency.Code}: the tiers of a product are in its currency.");
     }

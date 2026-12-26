@@ -8,7 +8,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Testing.Tests;
 
-/// <summary>PE1 R23: the product codes, the products and the day counts that Testing gives a test.</summary>
+/// <summary>PE1 R23 and PE5 R20: the product codes, the products and the day counts that Testing gives a test.</summary>
 public sealed class ProductsFixturesTests
 {
     private static readonly Currency Nzd = Currency.FromCode("NZD");
@@ -69,6 +69,15 @@ public sealed class ProductsFixturesTests
             shared, await shared.OpenProduct(Nzd, null, Actual365, Tiers.Of(Tier.Of(Money.Zero(Nzd), AnnualRate.Of(3.65m))), interestGlAccounts: interest, taxPayable: tax));
 
         Assert.That((read?.Product.InterestGlAccounts, read?.Product.TaxPayable), Is.EqualTo((interest, tax)));
+    }
+
+    [Test]
+    public async Task A_product_that_it_opens_sets_no_dormancy_period_unless_the_test_gives_one()
+    {
+        var shared = await TestRun.SharedDatabase();
+
+        Assert.That((await Read(shared, await shared.OpenProduct(Nzd)))?.Product.DormancyPeriod, Is.Null);
+        Assert.That((await Read(shared, await shared.OpenProduct(Nzd, dormancyPeriod: DormancyPeriod.Of(3))))?.Product.DormancyPeriod, Is.EqualTo(DormancyPeriod.Of(3)));
     }
 
     [Test]
