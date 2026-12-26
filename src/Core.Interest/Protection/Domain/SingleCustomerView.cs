@@ -26,7 +26,7 @@ public sealed record SingleCustomerView
     private SingleCustomerView(CustomerNumber number, CustomerKind kind, CustomerName name, IReadOnlyList<AccountOfAView> accounts, int protectedDeposits, Money total, Money limit)
     {
         (Customer, CustomerKind, CustomerName, Accounts, ProtectedDeposits, Total) = (number, kind, name, accounts, protectedDeposits, total);
-        Cover = limit;
+        Cover = total <= limit ? total : limit;
     }
 
     public CustomerNumber Customer { get; }
@@ -48,7 +48,7 @@ public sealed record SingleCustomerView
     public Money Cover { get; }
 
     /// <summary>The part of the total above the limit.</summary>
-    public Money Excess => Total;
+    public Money Excess => Total - Cover;
 
     /// <summary>
     /// Asks the protection rule for the deposit of each account, and adds up. The rule is held to two things, whichever it is: a protected deposit is in the
@@ -59,6 +59,41 @@ public sealed record SingleCustomerView
     /// <param name="name">Its name.</param>
     /// <param name="accounts">Its accounts that are not closed.</param>
     /// <param name="rule">The protection rule.</param>
-    public static SingleCustomerView Of(CustomerNumber number, CustomerKind kind, CustomerName name, IEnumerable<AccountToView> accounts, IProtectionRule rule) =>
-        new(number, kind, name, [], -1, Money.Zero(rule.Limit.Currency), rule.Limit);
+    public static SingleCustomerView Of(CustomerNumber number, CustomerKind kind, CustomerName name, IEnumerable<AccountToView> accounts, IProtectionRule rule)
+    {
+        ArgumentNullException.ThrowIfNull(accounts);
+        ArgumentNullException.ThrowIfNull(rule);
+        var (limit, viewed) = (rule.Limit, new List<AccountOfAView>());
+        var (protectedDeposits, total) = (0, Money.Zero(limit.Currency));
+        foreach (var account in accounts)
+        {
+            if (account.State == AccountState.Closed)
+            {
+                throw new ArgumentException("A closed account is in no single customer view.", nameof(accounts));
+            }
+
+            var deposit = rule.DepositOf(account.Balance.Currency, account.Balance, account.Accrued);
+            if (deposit is DepositOfAnAccount.Protected its)
+            {
+                Hold(rule, its, limit.Currency);
+                (protectedDeposits, total) = (protectedDeposits + 1, total + its.Amount);
+            }
+
+            viewed.Add(new AccountOfAView(account, deposit));
+        }
+
+        return new SingleCustomerView(number, kind, name, viewed, protectedDeposits, total, limit);
+    }
+
+    /// <summary>Holds the rule to its bounds. The fault names the rule and nothing of the account, since it may be logged.</summary>
+    private static void Hold(IProtectionRule rule, DepositOfAnAccount.Protected deposit, Currency scheme)
+    {
+        foreach (var money in new[] { deposit.Principal, deposit.Interest })
+        {
+            if (!money.Currency.Equals(scheme) || money < Money.Zero(scheme))
+            {
+                throw new InvalidOperationException($"The protection rule {rule.Word} gave a protected deposit that is in another currency than its limit, or below zero.");
+            }
+        }
+    }
 }
