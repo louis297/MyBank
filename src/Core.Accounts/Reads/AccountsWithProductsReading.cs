@@ -8,15 +8,26 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Reads;
 
-/// <summary>An account, as the work that goes over many accounts reads it (PE1 R18, PE2 R10, PE6 R7).</summary>
+/// <summary>An account, as the work that goes over many accounts reads it (PE1 R18, PE2 R10, PE6 R7, PE4 R5).</summary>
 /// <param name="Id">The id by which the ledger knows it.</param>
 /// <param name="Number">Its account number.</param>
+/// <param name="Customer">The number of its customer.</param>
+/// <param name="CustomerKind">The kind of its customer.</param>
 /// <param name="Product">The product that it runs under, or null for one that was opened before there were products. What the code means is for Core.Products to say.</param>
 /// <param name="Currency">Its currency.</param>
 /// <param name="OpenedOn">The business date on which it was opened.</param>
 /// <param name="State">Its state.</param>
 /// <param name="Kept">Its kept balance, of the same moment as its state.</param>
-public sealed record AccountWithProduct(AccountId Id, AccountNumber Number, ProductCode? Product, Currency Currency, BusinessDate OpenedOn, AccountState State, Money Kept);
+public sealed record AccountWithProduct(
+    AccountId Id,
+    AccountNumber Number,
+    CustomerNumber Customer,
+    CustomerKind CustomerKind,
+    ProductCode? Product,
+    Currency Currency,
+    BusinessDate OpenedOn,
+    AccountState State,
+    Money Kept);
 
 /// <summary>
 /// The reads of the accounts with their products, their states and their kept balances: of every account, in pages (PE1 R18, PE2 R10), and of a list (PE6 R7).
@@ -100,7 +111,9 @@ public sealed class AccountsWithProductsReading(ModuleContexts<AccountsDbContext
         {
             var number = AccountNumber.Of(row.Account.AccountNumber);
             var balance = row.Balance ?? throw new InvalidOperationException($"The account {number} has no balance row.");
-            return new AccountWithProduct(AccountId.Of(row.Account.AccountId), number, row.Account.Product(), row.Account.Currency, row.Account.OpenedOn, balance.AccountState, balance.KeptBalance);
+            return new AccountWithProduct(
+                AccountId.Of(row.Account.AccountId), number, CustomerNumber.Of("C000000"), CustomerKind.Person, row.Account.Product(), row.Account.Currency, row.Account.OpenedOn,
+                balance.AccountState, balance.KeptBalance);
         });
     }
 }

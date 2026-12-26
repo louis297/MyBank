@@ -7,7 +7,7 @@ using MyBank.Core.Ledger.Domain;
 
 namespace MyBank.Core.Accounts.Tests;
 
-/// <summary>PE1 R18, PE2 R10 and PE6 R7: the accounts with their products, their states and their kept balances, in pages and of a list.</summary>
+/// <summary>PE1 R18, PE2 R10, PE6 R7 and PE4 R5: the accounts with their customers, their products, their states and their kept balances, in pages and of a list.</summary>
 public sealed class AccountsWithProductsReadingTests : RestraintFixture
 {
     [Test]
@@ -153,19 +153,23 @@ public sealed class AccountsWithProductsReadingTests : RestraintFixture
         Assert.That((inside.Single().Kept, outside.Single().Kept), Is.EqualTo((NzdOf(150m), NzdOf(100m))), "it sees what the transaction wrote");
     }
 
-    /// <summary>Five accounts under two products, and an account of CL as the sixth, each as the read is to give it.</summary>
+    /// <summary>Five accounts of a person and of an organisation under two products, and an account of CL as the sixth, each as the read is to give it.</summary>
     private async Task<IReadOnlyList<AccountWithProduct>> FiveAccountsAndOneOfCl()
     {
-        var (customer, savings, plain) = (await Customer(), await Savings(), await Product());
+        var (person, organisation, savings, plain) = (await Customer(Aroha), await Customer(Kauri), await Savings(), await Product());
         var accounts = new List<AccountWithProduct>();
-        foreach (var product in new[] { savings, plain, plain, savings, plain })
+        foreach (var (customer, kind, product) in new[]
+        {
+            (person, CustomerKind.Person, savings), (organisation, CustomerKind.Organisation, plain), (person, CustomerKind.Person, plain),
+            (organisation, CustomerKind.Organisation, savings), (person, CustomerKind.Person, plain),
+        })
         {
             var number = await Account(new AccountContent(customer, product));
-            accounts.Add(new AccountWithProduct(await IdOf(number), number, product, Nzd, First, AccountState.Open, NzdOf(0m)));
+            accounts.Add(new AccountWithProduct(await IdOf(number), number, customer, kind, product, Nzd, First, AccountState.Open, NzdOf(0m)));
         }
 
-        var old = await AnAccountOfCl(customer, await Deposits(), NewRequest());
-        accounts.Add(new AccountWithProduct(await IdOf(old), old, null, Nzd, First, AccountState.Open, NzdOf(0m)));
+        var old = await AnAccountOfCl(organisation, await Deposits(), NewRequest());
+        accounts.Add(new AccountWithProduct(await IdOf(old), old, organisation, CustomerKind.Organisation, null, Nzd, First, AccountState.Open, NzdOf(0m)));
         return accounts;
     }
 
