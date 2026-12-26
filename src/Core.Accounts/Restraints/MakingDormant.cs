@@ -85,7 +85,103 @@ public sealed class MakingDormant
     /// <param name="cancellationToken">Cuts off the page that is under way.</param>
     public async Task<MakeDormantOutcome> MakeDormant(BusinessDate date, CancellationToken stopAsked, CancellationToken cancellationToken)
     {
-        _ = (_transactions, _contexts, _products, _accounts, _time, _madeDormant, _logger, Eod);
-        return await Task.FromResult<MakeDormantOutcome>(new MakeDormantOutcome.TryAgainLater());
+        var periods = (await _products.Read(cancellationToken)).Where(its => its.DormancyPeriod is not null).ToDictionary(its => its.Code, its => its.DormancyPeriod!);
+        AccountId? after = null;
+        while (!stopAsked.IsCancellationRequested)
+        {
+            var from = after;
+            var run = await _transactions.RecordOnce((transaction, token) => Page(transaction, date, periods, from, token), cancellationToken);
+            if (run is not UseCaseOutcome<PageOutcome>.Done { Value: var outcome })
+            {
+                return new MakeDormantOutcome.TryAgainLater();
+            }
+
+            if (outcome is PageOutcome.NotClosing not)
+            {
+                return new MakeDormantOutcome.NotClosing(not.Reason);
+            }
+
+            var page = (PageOutcome.Worked)outcome;
+            _madeDormant.Add(page.MadeDormant);
+            _logger.LogDebug("A page of the accounts of the business date {BusinessDate} is done: {Count} were made dormant.", date, page.MadeDormant);
+            if (page.Last is null)
+            {
+                return await MadeDormant(date, cancellationToken);
+            }
+
+            after = page.Last;
+        }
+
+        return new MakeDormantOutcome.Stopped();
+    }
+
+    private async Task<MakeDormantOutcome> MadeDormant(BusinessDate date, CancellationToken cancellationToken)
+    {
+        await using var context = _contexts.Create();
+        var requests = Dormancy.RequestsOf(date);
+        var count = await context.AccountStateChanges.LongCountAsync(row => row.RequestId.StartsWith(requests), cancellationToken);
+        _logger.LogInformation("The unused accounts of the business date {BusinessDate} are dormant: EOD made {Count} so for it.", date, count);
+        return new MakeDormantOutcome.MadeDormant(count);
+    }
+
+    /// <summary>The work of a page, on the accounts after an account id, or on the first ones. It may be run again.</summary>
+    private async Task<PageOutcome> Page(
+        ModuleTransaction transaction, BusinessDate date, Dictionary<ProductCode, DormancyPeriod> periods, AccountId? after, CancellationToken cancellationToken)
+    {
+        if (await ClosingDateTaking.Take(transaction, date, cancellationToken) is TakeClosingDateOutcome.NotClosing not)
+        {
+            return new PageOutcome.NotClosing(not.Reason);
+        }
+
+        var read = await _accounts.Read(transaction, after, AccountsInAPage, cancellationToken);
+        var due = new Dictionary<AccountId, DormancyPeriod>();
+        foreach (var its in read)
+        {
+            if (its.Product is { } product && periods.GetValueOrDefault(product) is { } period && Dormancy.IsDue(its.State, Dormancy.DateOf(its.UnusedSince, period), date))
+            {
+                due.Add(its.Id, period);
+            }
+        }
+
+        var written = due.Count == 0 ? 0 : await Write(transaction, date, due, cancellationToken);
+        return new PageOutcome.Worked(written, read.Count < AccountsInAPage ? null : read[^1].Id);
+    }
+
+    /// <summary>Writes the change of state and the balance row of each account that is due and still open under its lock. It gives how many there were.</summary>
+    private async Task<int> Write(ModuleTransaction transaction, BusinessDate date, Dictionary<AccountId, DormancyPeriod> due, CancellationToken cancellationToken)
+    {
+        await using var context = transaction.AccountsContext();
+        var balances = await LockedBalances.Take(context, due.Keys, cancellationToken);
+
+        // Another run may have made one dormant since the page was read.
+        var open = due.Select(its => (Account: its.Key, Period: its.Value, Balance: balances.Of(its.Key))).Where(its => its.Balance.State == AccountState.Open).ToList();
+        if (open.Count == 0)
+        {
+            return 0;
+        }
+
+        var now = _time.GetUtcNow();
+        context.AccountStateChanges.AddRange(open.Select(its => new AccountStateChangeRecord
+        {
+            AccountId = its.Account.Value,
+            FromState = its.Balance.State,
+            ToState = AccountState.Dormant,
+            Reason = Dormancy.ReasonOf(its.Balance.UnusedSince, its.Period).Value,
+            ChangedOn = date,
+            ChangedBy = Eod.Name,
+            ChangedAt = now,
+            RequestId = Dormancy.RequestOf(date, its.Account).Value,
+        }));
+        await context.SaveChangesAsync(cancellationToken);
+        await balances.Become([.. open.Select(its => (its.Account, its.Balance.InState(AccountState.Dormant, date)))], cancellationToken);
+        return open.Count;
+    }
+
+    private abstract record PageOutcome
+    {
+        /// <summary>The page is done. It has no last account when no page comes after it.</summary>
+        public sealed record Worked(int MadeDormant, AccountId? Last) : PageOutcome;
+
+        public sealed record NotClosing(NotClosingReason Reason) : PageOutcome;
     }
 }

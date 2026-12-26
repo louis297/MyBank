@@ -23,7 +23,8 @@ public static class AccountsComposition
     /// Adds the store of Core.Accounts, over the module connection string of the new core; the account number rule of the new core; and the reads of a
     /// customer, of the customers of a list, of an account, with and without its dormancy date (PE5 R14), of the accounts with their products, of the lines
     /// of an account, of its balance on a value date, of its holds and of its changes of state (PE5 R14), the comparison of the subledger with the GL, the
-    /// reads of the last proof run and of the proof runs in pages, and the way in for the bank's own postings (PE2 R11). The host has checked its settings.
+    /// reads of the last proof run and of the proof runs in pages, the way in for the bank's own postings (PE2 R11), and the operation that makes dormant the
+    /// accounts of a business date (PE5 R10). The host has checked its settings.
     /// </summary>
     public static IServiceCollection AddAccounts(this IServiceCollection services, IConfiguration configuration) => services
         .AddSingleton(_ => AccountsStore.Contexts(configuration.GetConnectionString(LedgerStore.ConnectionStringName) ?? string.Empty))
@@ -40,7 +41,8 @@ public static class AccountsComposition
         .AddSingleton<SubledgerComparing>()
         .AddSingleton<LastProofRunReading>()
         .AddSingleton<ProofRunsReading>()
-        .AddSingleton<BankPostings>();
+        .AddSingleton<BankPostings>()
+        .AddSingleton<MakingDormant>();
 
     /// <summary>
     /// Adds the health check core:books (CL6 R14), beside <see cref="AddAccounts"/> and after the checks that the host added before: that of the

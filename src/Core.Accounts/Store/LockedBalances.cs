@@ -62,10 +62,17 @@ internal sealed class LockedBalances
         return _context.SaveChangesAsync(cancellationToken);
     }
 
-    /// <summary>Writes what one of the accounts is from now on, with whatever else the context was given to write.</summary>
-    public Task Becomes(AccountId account, AccountBalance balance, CancellationToken cancellationToken)
+    /// <summary>Writes what some of the accounts are from now on, with whatever else the context was given to write.</summary>
+    public Task Become(IReadOnlyCollection<(AccountId Account, AccountBalance Balance)> accounts, CancellationToken cancellationToken)
     {
-        _rows[account].Hold(balance);
+        foreach (var (account, balance) in accounts)
+        {
+            _rows[account].Hold(balance);
+        }
+
         return _context.SaveChangesAsync(cancellationToken);
     }
+
+    /// <summary>Writes what one of the accounts is from now on, with whatever else the context was given to write.</summary>
+    public Task Becomes(AccountId account, AccountBalance balance, CancellationToken cancellationToken) => Become([(account, balance)], cancellationToken);
 }

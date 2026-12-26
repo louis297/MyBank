@@ -28,8 +28,11 @@ public static class Dormancy
     public static RequestId RequestOf(BusinessDate date, AccountId account)
     {
         ArgumentNullException.ThrowIfNull(account);
-        return RequestId.Of($"{RequestId.PrefixOfEod}DOR-{date}-{account}");
+        return RequestId.Of($"{RequestsOf(date)}{account}");
     }
+
+    /// <summary>What the request id of every such change for a business date begins with, and that of no other change of state.</summary>
+    public static string RequestsOf(BusinessDate date) => $"{RequestId.PrefixOfEod}DOR-{date}-";
 
     /// <summary>The stated reason of that change: by which date and by which period the rule decided.</summary>
     public static StatedReason ReasonOf(BusinessDate unusedSince, DormancyPeriod period)
