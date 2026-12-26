@@ -14,6 +14,8 @@ using MyBank.Core.Interest.Comparisons;
 using MyBank.Core.Interest.Payments;
 using MyBank.Core.Interest.States;
 using MyBank.Core.Interest.Store;
+using MyBank.Core.Interest.Tax;
+using MyBank.Core.Interest.Tax.Domain;
 using MyBank.Core.Interest.WriteOffs;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Chart;
@@ -92,6 +94,11 @@ public abstract class InterestFixture
     protected ListLogger<WritingOff> WritingOffLog { get; } = new();
 
     protected ListLogger<StateChanging> StateLog { get; } = new();
+
+    protected ListLogger<TaxDataSetting> TaxDataLog { get; } = new();
+
+    /// <summary>The tax rule of the core: that of the hosts, unless the test sets another before it starts.</summary>
+    protected ITaxRule TaxRule { get; set; } = new NewZealandTaxRule();
 
     /// <summary>The log of what Core.Accounts does to a state.</summary>
     protected ListLogger<AccountStateChanging> ChangingLog { get; } = new();
@@ -231,6 +238,41 @@ public abstract class InterestFixture
         await context.SaveChangesAsync();
         return number;
     }
+
+    /// <summary>Opens a customer that has given the bank nothing for the tax office.</summary>
+    protected Task<CustomerNumber> CustomerWithNoTaxData(CustomerKind kind = CustomerKind.Person, string name = "Customer of a test") =>
+        Database.OpenCustomer(new CustomerContent(kind, CustomerName.Of(name)), Clock);
+
+    /// <summary>Opens a customer whose tax data is this from the business date on.</summary>
+    protected async Task<CustomerNumber> CustomerWith(TaxData taxData, CustomerKind kind = CustomerKind.Person, string name = "Customer of a test")
+    {
+        var customer = await CustomerWithNoTaxData(kind, name);
+        Assert.That(await SetTaxData(customer, await Today(), taxData), Is.InstanceOf<SetTaxDataOutcome.Set>());
+        return customer;
+    }
+
+    /// <summary>What a customer gave the bank: a tax number that the rule of the core reads or null, a chosen rate or null, and whether it is exempt.</summary>
+    protected TaxData Given(string? taxNumber, decimal? chosenRate = null, bool exempt = false)
+    {
+        var number = TaxRule.Read(taxNumber);
+        Assert.That(number?.Value, Is.EqualTo(taxNumber), "the rule reads the tax number");
+        return new TaxData(number, chosenRate is { } rate ? TaxRate.Of(rate) : null, exempt);
+    }
+
+    /// <summary>Sets the tax data of a customer, as the operator ana, under a new request id unless one is given.</summary>
+    protected Task<SetTaxDataOutcome> SetTaxData(
+        CustomerNumber customer, BusinessDate holdsFrom, TaxData taxData, TaxDataRequestId? request = null, TimeSpan? lockTimeout = null) =>
+        new TaxDataSetting(Transactions(lockTimeout), Taking, Customers, TaxRule, Clock, TaxDataLog).Set(
+            request ?? NewTaxDataRequest(), new TaxDataChange(customer, holdsFrom, taxData), AskedBy.Of("ana"), CancellationToken.None);
+
+    /// <summary>A request id that no other request has.</summary>
+    protected static TaxDataRequestId NewTaxDataRequest() => TaxDataRequestId.Of(AccountsFixtures.RequestId().Value);
+
+    /// <summary>The tax data of a customer, or null when no customer has the number.</summary>
+    protected Task<TaxDataOfACustomer?> TaxDataOf(CustomerNumber customer) => new TaxDataReading(
+        InterestStore.Contexts(Database.Core), Customers, new BusinessDateReading(LedgerStore.Contexts(Database.Core), Calendar, Clock), TaxRule).Read(customer, CancellationToken.None);
+
+    private CustomersReading Customers => new(AccountsStore.Contexts(Database.Core));
 
     /// <summary>Opens five accounts that each hold 1,000.00, which earns 0.10 a day.</summary>
     protected async Task<IReadOnlyList<AccountNumber>> FiveAccounts()
