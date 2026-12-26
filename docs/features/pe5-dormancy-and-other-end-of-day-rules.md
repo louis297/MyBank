@@ -1,6 +1,6 @@
 ---
 title: "PE5: Dormancy, and other end-of-day rules"
-status: draft
+status: accepted
 language: en
 created: 2026-12-26
 updated: 2026-12-26
@@ -39,7 +39,7 @@ related:
 
 The sixth item of the [PE roadmap](../roadmaps/pe-products-and-eod.md). It builds the rule that [CL5](cl5-holds-account-freezes-and-account-states.md) left: what makes an account dormant by itself. It relies on CL5 for the account states, for what a dormant account takes and refuses, and for the change of a state; on [ADR 0003](../adr/0003-clock-and-business-date.md) points 3 and 15 for a period that counts in business dates, and points 32 to 36 for what EOD does while a date is closing; on [ADR 0001](../adr/0001-modules-and-hosts.md) points 14 and 16 to 22 for the core projects and for domain code; on [ADR 0002](../adr/0002-database-and-schema-management.md) points 13, 17, 23 and 38 to 43 for scripts, locks and work in pages; on [ADR 0008](../adr/0008-postings-value-dates-and-balances.md) points 36, 37 and 40 for the balance row and the comparison of the subledger with the GL; on [PE3](pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) for a step, for taking the closing date and for the record of a run; on [PE1](pe1-products.md) for products and their parameters; on [CL7](cl7-postings-to-an-account.md) for account postings; on [CL6](cl6-the-subledger-against-the-gl-and-the-trial-balance.md) for the proof of the books; and on [PE2](pe2-accrual-and-interest-payment.md) for the bank posting and for the use case that changes a state.
 
-This spec was written on 2026-12-26, when PE4 had landed. It is a `draft`: it is not a build contract, and what it decides is a proposal until the user accepts it.
+This spec was written on 2026-12-26, when PE4 had landed, and was accepted on that day.
 
 ## Summary
 
