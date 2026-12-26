@@ -349,7 +349,7 @@ A spec is written when the item before it is close to landed. The PE1 spec was w
 | PE6 Interest after a back-dated posting | [pe6-interest-after-a-back-dated-posting.md](../features/pe6-interest-after-a-back-dated-posting.md), `accepted` | Landed |
 | PE4 RWT, and what is reported to Inland Revenue | [pe4-rwt-and-what-is-reported-to-inland-revenue.md](../features/pe4-rwt-and-what-is-reported-to-inland-revenue.md), `accepted` | Landed |
 | PE5 Dormancy, and other end-of-day rules | [pe5-dormancy-and-other-end-of-day-rules.md](../features/pe5-dormancy-and-other-end-of-day-rules.md), `accepted` | Landed |
-| PE7 The DCS single customer view (optional) | [pe7-the-dcs-single-customer-view.md](../features/pe7-the-dcs-single-customer-view.md), `accepted` | Spec accepted |
+| PE7 The DCS single customer view (optional) | [pe7-the-dcs-single-customer-view.md](../features/pe7-the-dcs-single-customer-view.md), `accepted` | Landed |
 
 States: not started, spec draft, spec accepted, landed.
 
