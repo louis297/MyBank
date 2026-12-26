@@ -1,4 +1,6 @@
+using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Accounts.Store;
 using MyBank.Platform;
 
 namespace MyBank.Core.Accounts.Reads;
@@ -26,8 +28,10 @@ public sealed class CustomersWithAccountsReading
     /// <param name="cancellationToken">Ends the read.</param>
     public async Task<CustomerWithAccounts?> Read(ModuleTransaction picture, CustomerNumber customer, CancellationToken cancellationToken)
     {
-        await Task.CompletedTask;
-        return null;
+        ArgumentNullException.ThrowIfNull(picture);
+        ArgumentNullException.ThrowIfNull(customer);
+        await using var context = picture.AccountsContext();
+        return (await WithAccounts(context, context.Customers.AsNoTracking().Where(row => row.CustomerNumber == customer.Value), cancellationToken)).SingleOrDefault();
     }
 
     /// <summary>The customers after a customer number, in the ascending order of the numbers. Fewer than the size means that there are no more.</summary>
@@ -37,7 +41,33 @@ public sealed class CustomersWithAccountsReading
     /// <param name="cancellationToken">Ends the read.</param>
     public async Task<IReadOnlyList<CustomerWithAccounts>> Read(ModuleTransaction picture, CustomerNumber after, int size, CancellationToken cancellationToken)
     {
-        await Task.CompletedTask;
-        return [];
+        ArgumentNullException.ThrowIfNull(picture);
+        ArgumentNullException.ThrowIfNull(after);
+        ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(size, LargestPage);
+        await using var context = picture.AccountsContext();
+        return await WithAccounts(
+            context,
+            context.Customers.AsNoTracking().Where(row => string.Compare(row.CustomerNumber, after.Value) > 0).OrderBy(row => row.CustomerNumber).Take(size),
+            cancellationToken);
+    }
+
+    /// <summary>These customers, in the order of their numbers, each with its accounts. The accounts are read by a second statement, which the picture makes one with the first.</summary>
+    private static async Task<IReadOnlyList<CustomerWithAccounts>> WithAccounts(AccountsDbContext context, IQueryable<CustomerRecord> customers, CancellationToken cancellationToken)
+    {
+        var rows = await customers.OrderBy(row => row.CustomerNumber).ToListAsync(cancellationToken);
+        if (rows.Count == 0)
+        {
+            return [];
+        }
+
+        var numbers = rows.ConvertAll(row => row.CustomerNumber);
+        var accounts = (await AccountsWithProductsReading.WithBalances(
+            context, context.Accounts.AsNoTracking().Where(row => numbers.Contains(row.CustomerNumber)), cancellationToken)).ToLookup(account => account.Customer);
+        return rows.ConvertAll(row =>
+        {
+            var number = CustomerNumber.Of(row.CustomerNumber);
+            return new CustomerWithAccounts(number, row.CustomerKind, CustomerName.Of(row.Name), [.. accounts[number]]);
+        });
     }
 }

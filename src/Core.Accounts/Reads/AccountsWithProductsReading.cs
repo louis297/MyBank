@@ -103,7 +103,7 @@ public sealed class AccountsWithProductsReading(ModuleContexts<AccountsDbContext
     }
 
     /// <summary>These accounts, in the order of their ids. It is one statement, so that the state and the balance of an account are of one moment. A foreign key gives each its customer.</summary>
-    private static async Task<IReadOnlyList<AccountWithProduct>> WithBalances(AccountsDbContext context, IQueryable<AccountRecord> accounts, CancellationToken cancellationToken)
+    internal static async Task<IReadOnlyList<AccountWithProduct>> WithBalances(AccountsDbContext context, IQueryable<AccountRecord> accounts, CancellationToken cancellationToken)
     {
         var rows = await accounts
             .Join(context.Customers.AsNoTracking(), account => account.CustomerNumber, customer => customer.CustomerNumber, (account, customer) => new { Account = account, customer.CustomerKind })
