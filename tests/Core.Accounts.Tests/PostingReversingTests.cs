@@ -42,6 +42,7 @@ public sealed class PostingReversingTests : AccountPostingFixture
 
     [TestCase(PostingKind.Interest)]
     [TestCase(PostingKind.Accrual)]
+    [TestCase(PostingKind.Tax)]
     public async Task A_posting_of_the_banks_own_is_not_reversed(PostingKind kind)
     {
         await InFastForward();

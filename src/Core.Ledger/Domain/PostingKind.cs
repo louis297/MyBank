@@ -14,4 +14,7 @@ public enum PostingKind
 
     /// <summary>An interest payment into an account (PE2 R14).</summary>
     Interest,
+
+    /// <summary>The tax that was withheld from an interest payment, from an account to a tax payable (PE4 R6).</summary>
+    Tax,
 }

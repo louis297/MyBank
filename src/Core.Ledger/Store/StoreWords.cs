@@ -28,7 +28,7 @@ public static class StoreWords
     private static readonly (Side Value, string Word)[] Sides = [(Side.Debit, "debit"), (Side.Credit, "credit")];
 
     private static readonly (PostingKind Value, string Word)[] PostingKinds =
-        [(PostingKind.Movement, "movement"), (PostingKind.Accrual, "accrual"), (PostingKind.Interest, "interest")];
+        [(PostingKind.Movement, "movement"), (PostingKind.Accrual, "accrual"), (PostingKind.Interest, "interest"), (PostingKind.Tax, "tax")];
 
     public static string Of(CalendarMode mode) => Word(CalendarModes, mode);
 
