@@ -1,6 +1,6 @@
 namespace MyBank.Core.Accounts.Domain;
 
-/// <summary>The words of the things by which an account differs (CL6 R8), as they are written on the wire.</summary>
+/// <summary>The words of the things by which an account differs (CL6 R8, PE5 R8), as they are written on the wire.</summary>
 public static class AccountDifferenceWords
 {
     public static string Word(this AccountDifference difference) => difference switch
@@ -13,6 +13,7 @@ public static class AccountDifferenceWords
         AccountDifference.AmountOnHold => "amountOnHold",
         AccountDifference.AccountState => "accountState",
         AccountDifference.AccountFreeze => "accountFreeze",
+        AccountDifference.UnusedSince => "unusedSince",
         _ => throw new ArgumentOutOfRangeException(nameof(difference), difference, "There is no such difference."),
     };
 }

@@ -41,6 +41,21 @@ public sealed class BooksHealthCheckTests : ProofFixture
         Assert.That(await Check(), Does.StartWith("Healthy books=agree"));
     }
 
+    /// <summary>PE5 R8.</summary>
+    [Test]
+    public async Task An_account_that_differs_by_the_date_since_which_it_is_unused_alone_degrades_it()
+    {
+        await ACore();
+        var account = await AccountWith(300m);
+        await WriteBalance(account, "UnusedSince = '2027-03-02'");
+
+        var differ = await Recorded(Prove());
+
+        Assert.That(differ.Found, Is.EqualTo(ProofFindings.Of(0, 0, 1)));
+        Assert.That(await Check(), Is.EqualTo($"Degraded books=differ proofRunId={differ.Id} runDate=2027-03-01 unbalancedCurrencies=0 differingGlAccounts=0 differingAccounts=1"));
+        await WriteBalance(account, "UnusedSince = '2027-03-01'");
+    }
+
     /// <summary>The server takes the connection and says nothing, so the check ends by its own limit.</summary>
     [Test]
     public async Task A_store_that_does_not_answer_is_unhealthy()

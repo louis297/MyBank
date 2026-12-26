@@ -4,12 +4,15 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Proofs;
 
-/// <summary>What the balance row of an account says, and what its records say (CL6 R8). Each is in the currency of the account.</summary>
+/// <summary>What the balance row of an account says, and what its records say (CL6 R8, PE5 R8). Each amount is in the currency of the account.</summary>
 /// <param name="KeptBalance">The kept balance, by the balance row.</param>
 /// <param name="LinesBalance">The credits less the debits of its lines.</param>
 /// <param name="AmountOnHold">The amount on hold, by the balance row.</param>
 /// <param name="HoldsInPlace">The sum of the money of its holds in place.</param>
-public sealed record ComparedFigures(Money KeptBalance, Money LinesBalance, Money AmountOnHold, Money HoldsInPlace);
+/// <param name="UnusedSince">The date since which it is unused, by the balance row.</param>
+/// <param name="RecordsUnusedSince">The same by its records: the latest of its opening, its last movement and its last change to open.</param>
+public sealed record ComparedFigures(
+    Money KeptBalance, Money LinesBalance, Money AmountOnHold, Money HoldsInPlace, BusinessDate UnusedSince, BusinessDate RecordsUnusedSince);
 
 /// <summary>An account that differs from its records, or an account id that lines name and no account has (CL6 R8).</summary>
 /// <param name="Id">The account id.</param>

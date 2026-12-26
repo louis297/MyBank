@@ -8,7 +8,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Tests;
 
-/// <summary>CL6 R7 and R8: the comparison of the subledger with the GL. Its two figures are added up from the tables of two projects.</summary>
+/// <summary>CL6 R7 and R8, and PE5 R8: the comparison of the subledger with the GL. Its two figures are added up from the tables of two projects.</summary>
 public sealed class SubledgerComparisonTests : ProofFixture
 {
     private static readonly GlAccountNumber Savings1 = GlAccountNumber.Of("2020-NZD");
@@ -271,6 +271,37 @@ public sealed class SubledgerComparisonTests : ProofFixture
         await WriteBalance(notNamed, $"AccountFreezeId = {first}, FreezeBlocks = N'debits'");
         await WriteBalance(lifted, "AccountFreezeId = NULL, FreezeBlocks = NULL");
         await Write($"DELETE FROM core.AccountFreeze WHERE AccountFreezeId > {third}");
+        await TheBooksAgree();
+    }
+
+    /// <summary>PE5 R8.</summary>
+    [Test]
+    public async Task A_date_since_which_an_account_is_unused_that_the_records_do_not_say_is_found()
+    {
+        await ACore();
+        var (never, used, opened) = (await NewAccount(Deposits1), await AccountWith(100m), await AccountWith(100m));
+        await Changed(AccountState.Open, AccountState.Dormant, ChangeState(opened, AccountState.Dormant));
+        await OnDay(2);
+        await Posted(Debit(used, NzdOf(10m), Cash1));
+        await OnDay(3);
+        await Changed(AccountState.Dormant, AccountState.Open, ChangeState(opened, AccountState.Open));
+        await Changed(AccountState.Open, AccountState.Dormant, ChangeState(opened, AccountState.Dormant));
+        await OnDay(4);
+        await TheBooksAgree();
+        foreach (var account in new[] { never, used, opened })
+        {
+            await WriteBalance(account, $"UnusedSince = '{Day(4)}'");
+        }
+
+        await DifferWithAGlAccountThatAgrees(
+            await Differs(never, "unusedSince", 0m, 0m), await Differs(used, "unusedSince", 90m, 90m), await Differs(opened, "unusedSince", 100m, 100m));
+        Assert.That(
+            (await Compare()).Accounts.Select(its => (its.Number, its.Figures!.UnusedSince, its.Figures.RecordsUnusedSince)),
+            Is.EqualTo(new[] { (never, Day(4), Day(1)), (used, Day(4), Day(2)), (opened, Day(4), Day(3)) }));
+
+        await WriteBalance(never, $"UnusedSince = '{Day(1)}'");
+        await WriteBalance(used, $"UnusedSince = '{Day(2)}'");
+        await WriteBalance(opened, $"UnusedSince = '{Day(3)}'");
         await TheBooksAgree();
     }
 

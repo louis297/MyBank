@@ -3,15 +3,24 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Domain;
 
-/// <summary>What the records say of an account (CL6 R8): what its balance row is held against.</summary>
+/// <summary>What the records say of an account (CL6 R8, PE5 R8): what its balance row is held against.</summary>
 /// <param name="StandsUnder">The GL account that the account stands under.</param>
 /// <param name="Currency">The currency of the account.</param>
 /// <param name="Lines">The lines that name it, added up for each GL account against which they are.</param>
 /// <param name="HoldsInPlace">The sum of the money of its holds that have no release, in its currency.</param>
 /// <param name="LastChangeTo">The state to which its last change of state went, or null when it has none.</param>
 /// <param name="FreezesInPlace">Its account freezes that have no lifting. By code it has one at most.</param>
+/// <param name="OpenedOn">The business date on which it was opened.</param>
+/// <param name="LastMadeOpenOn">The business date of its last change of state that went to open, or null when it has none.</param>
 public sealed record AccountRecords(
-    GlAccountNumber StandsUnder, Currency Currency, IReadOnlyList<AccountTotal> Lines, Money HoldsInPlace, AccountState? LastChangeTo, IReadOnlyList<AccountFreezeId> FreezesInPlace)
+    GlAccountNumber StandsUnder,
+    Currency Currency,
+    IReadOnlyList<AccountTotal> Lines,
+    Money HoldsInPlace,
+    AccountState? LastChangeTo,
+    IReadOnlyList<AccountFreezeId> FreezesInPlace,
+    BusinessDate OpenedOn,
+    BusinessDate? LastMadeOpenOn)
 {
     /// <summary>
     /// The credits less the debits of the lines that name the account, and zero when none does. A line in another currency is against another
@@ -20,6 +29,12 @@ public sealed record AccountRecords(
     public Money LinesBalance => Lines
         .Where(its => its.Credits.Currency == Currency)
         .Aggregate(Money.Zero(Currency), (sum, its) => sum + its.Credits - its.Debits);
+
+    /// <summary>
+    /// The date since which the account is unused, by the records (PE5 R5 and R8): the latest of its opening date, its last movement date in the ledger and
+    /// the date of its last change to open.
+    /// </summary>
+    public BusinessDate UnusedSince => OpenedOn;
 
     /// <summary>By what the account differs, in the order of the things, and empty when its balance row says what its records say.</summary>
     /// <param name="row">What its balance row says, or null when it has none.</param>

@@ -27,12 +27,12 @@ public sealed class ProofRouteTests : OperatorRouteFixture
         await Placed(PlaceHold(account, NzdOf(20m)));
         await Answers(Program.Get(Comparison), OfDeposits(1, "500.00", "500.00", "0.00", agrees: true, differing: 0, string.Empty));
 
-        await WriteBalance(account, "KeptBalance = 500.01, AmountOnHold = 30");
+        await WriteBalance(account, "KeptBalance = 500.01, AmountOnHold = 30, UnusedSince = '2027-03-09'");
         await Database.WritePosting(First, PostingLine.Of(Cash1, Side.Debit, NzdOf(25m)), PostingLine.Of(Deposits1, Side.Credit, NzdOf(25m), AccountId.Of(999), LineNumber.Of(1)));
 
         await Answers(Program.Get(Comparison), OfDeposits(
             1, "500.01", "525.00", "-24.99", agrees: false, differing: 2,
-            $$"""{"accountId":"{{await IdOf(account)}}","accountNumber":"{{account}}","glAccountNumber":"2010-NZD","differences":["keptBalance","amountOnHold"],"keptBalance":{{Amount("500.01")}},"linesBalance":{{Amount("500.00")}},"amountOnHold":{{Amount("30.00")}},"holdsInPlace":{{Amount("20.00")}}},{"accountId":"999","glAccountNumber":"2010-NZD","differences":["noAccount"]}"""));
+            $$"""{"accountId":"{{await IdOf(account)}}","accountNumber":"{{account}}","glAccountNumber":"2010-NZD","differences":["keptBalance","amountOnHold","unusedSince"],"keptBalance":{{Amount("500.01")}},"linesBalance":{{Amount("500.00")}},"amountOnHold":{{Amount("30.00")}},"holdsInPlace":{{Amount("20.00")}},"unusedSinceDate":"2027-03-09","recordsUnusedSinceDate":"2027-03-01"},{"accountId":"999","glAccountNumber":"2010-NZD","differences":["noAccount"]}"""));
     }
 
     [Test]

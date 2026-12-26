@@ -8,8 +8,12 @@ using MyBank.Primitives;
 namespace MyBank.Core.Accounts.Tests;
 
 /// <summary>PE5 R5: what is a use of an account, and the business date since which it is unused, on a core whose first business date is 2026-11-01.</summary>
-public sealed class UnusedSinceTests : RestraintFixture
+public sealed class UnusedSinceTests : ProofFixture
 {
+    /// <summary>After each test the comparison of the subledger with the GL agrees: the date by the balance row is the date by the records (PE5 R8).</summary>
+    [TearDown]
+    public async Task TheComparisonAgrees() => Assert.That((await Compare()).Agrees, Is.True);
+
     [Test]
     public async Task A_new_account_is_unused_since_its_opening_date()
     {
