@@ -39,10 +39,7 @@ public static class InterestComposition
         .AddSingleton<StateChanging>()
         .AddSingleton<TaxDataSetting>();
 
-    /// <summary>Adds the reads of the single customer views (PE7 R6 and R7), beside <see cref="AddInterest"/>.</summary>
-    public static IServiceCollection AddSingleCustomerViews(this IServiceCollection services) => services.AddSingleton<SingleCustomerViewReading>();
-
-    /// <summary>Adds the reads of interest (PE2 R27 to R30, PE6 R21 to R23) and of tax (PE4 R14, R21 and R22), beside <see cref="AddInterest"/>.</summary>
+    /// <summary>Adds the reads of interest (PE2 R27 to R30, PE6 R21 to R23), of tax (PE4 R14, R21 and R22) and of the single customer views (PE7 R6 and R7), beside <see cref="AddInterest"/>.</summary>
     public static IServiceCollection AddInterestReads(this IServiceCollection services) => services
         .AddSingleton<InterestReading>()
         .AddSingleton<AccrualsReading>()
@@ -53,5 +50,6 @@ public static class InterestComposition
         .AddSingleton<InterestComparing>()
         .AddSingleton<TaxDataReading>()
         .AddSingleton<TaxReportReading>()
-        .AddSingleton<TaxReportLinesReading>();
+        .AddSingleton<TaxReportLinesReading>()
+        .AddSingleton<SingleCustomerViewReading>();
 }
