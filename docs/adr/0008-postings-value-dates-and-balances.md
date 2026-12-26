@@ -32,6 +32,7 @@ related:
   - docs/features/pe1-products.md
   - docs/features/pe2-accrual-and-interest-payment.md
   - docs/features/pe6-interest-after-a-back-dated-posting.md
+  - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
 ---
 
 # Postings, value dates and balances

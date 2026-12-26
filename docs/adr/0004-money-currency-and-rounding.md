@@ -27,6 +27,7 @@ related:
   - docs/features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md
   - docs/features/pe1-products.md
   - docs/features/pe2-accrual-and-interest-payment.md
+  - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
 ---
 
 # Money, currency and rounding

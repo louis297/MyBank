@@ -28,6 +28,7 @@ related:
   - docs/features/pe2-accrual-and-interest-payment.md
   - docs/features/pe6-interest-after-a-back-dated-posting.md
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
+  - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
 ---
 
 # Accrual, interest payment and withholding tax
