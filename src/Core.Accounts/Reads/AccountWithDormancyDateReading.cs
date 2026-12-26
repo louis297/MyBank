@@ -20,7 +20,13 @@ public sealed class AccountWithDormancyDateReading(AccountReading accounts, Prod
     /// <param name="cancellationToken">Ends the read.</param>
     public async Task<AccountWithDormancyDate?> Read(AccountNumber number, CancellationToken cancellationToken)
     {
-        _ = products;
-        return await accounts.Read(number, cancellationToken) is { } account ? new AccountWithDormancyDate(account, null) : null;
+        if (await accounts.Read(number, cancellationToken) is not { } account)
+        {
+            return null;
+        }
+
+        // Asked for after the account was read: the period of a product never changes, so the two are right together at any moment.
+        var product = account is { Balance.State: AccountState.Open, Product: { } code } ? await products.Read(code, cancellationToken) : null;
+        return new AccountWithDormancyDate(account, Dormancy.DateOf(account.Balance.UnusedSince, product?.Product.DormancyPeriod));
     }
 }
