@@ -3,7 +3,7 @@ title: Money, currency and rounding
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-26
+updated: 2026-12-27
 related:
   - docs/README.md
   - docs/glossary.md
@@ -28,6 +28,7 @@ related:
   - docs/features/pe1-products.md
   - docs/features/pe2-accrual-and-interest-payment.md
   - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
+  - docs/features/pe7-the-dcs-single-customer-view.md
 ---
 
 # Money, currency and rounding
@@ -226,3 +227,4 @@ What is left open or is weaker than it looks:
 - **2026-12-26, points 15 and 40, as built** ([PE2](../features/pe2-accrual-and-interest-payment.md) R4). `Platform` maps an `UnroundedAmount` to a `decimal(23,8)` column, with its currency from a column of the same row. The column holds every unrounded amount, and nothing that is none, so nothing is checked when one is read. The test that compares each model with the database fails for one that is mapped to a column of another type.
 - **2026-12-26, points 24 and 30, and "What is left open"** ([PE4](../features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R11). Inland Revenue's rule was read: the guide IR283 of April 2025, the file specification V1.6 of February 2026, the Income Tax Act 2007 and the Tax Administration Act 1994. None of them names a rounding mode for RWT, and the file takes whole cents. So the tax of an interest payment is rounded half away from zero, which is the mode of point 23, and `Primitives` gets no second one. The tax rule names the mode itself: if a rule is found that names another, it is named there. A tax that rounds to zero is not booked.
 - **2026-12-26, point 10** ([PE4](../features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R8). A tax rate is a percentage from 0 to 100 with at most two decimal places, in a type of `Core.Interest`, stored in a `decimal(5,2)` column. Money times a tax rate, divided by one hundred, has at most eight decimal places, so it is an unrounded amount with nothing rounded away.
+- **2026-12-27, point 24** ([PE7](../features/pe7-the-dcs-single-customer-view.md) R4). The rule of New Zealand's Depositor Compensation Scheme was read: the Deposit Takers Act 2023 and the Deposit Takers Regulations 2025. Neither names a rounding mode for accrued interest. So the single customer view rounds the accrued interest of an account half away from zero, which is the mode of point 23 and what an interest payment would pay, and `Primitives` gets no second one. The protection rule names the mode itself. A draft guideline of the Reserve Bank, of October 2025, names bankers rounding for the amounts of a file that a later standard asks for. When the bank builds that file, its amounts are rounded as the rule that is then in force says.

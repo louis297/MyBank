@@ -3,7 +3,7 @@ title: Map of roadmaps
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-26
+updated: 2026-12-27
 related:
   - docs/README.md
   - docs/overview.md
@@ -125,7 +125,8 @@ Written: [pe-products-and-eod.md](pe-products-and-eod.md). Open since 2026-12-25
 - PE2 Accrual and interest payment.
 - PE3 The EOD batch: steps, rerun, catch-up.
 - PE4 RWT and the data reported to Inland Revenue.
-- PE5 Dormancy and other end-of-day rules; the DCS single customer view (optional).
+- PE5 Dormancy and other end-of-day rules.
+- PE7 The DCS single customer view (optional): for each customer, the deposits that the scheme protects, with their accrued interest, and the part of them within its limit. Its spec was accepted on 2026-12-27.
 
 ### MG: Migration
 
