@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -608,6 +609,30 @@ public abstract class InterestFixture
     /// <summary>The withholdings of an account, each as the tax data record that it names, the treatment, the rate and the tax.</summary>
     protected async Task<IReadOnlyList<(int? TaxData, string Treatment, decimal? Rate, decimal Tax)>> WithheldFrom(AccountNumber number) =>
         [.. (await WithholdingsOf(number)).Select(row => (row.TaxDataNumber, row.Treatment.Word(), row.Rate, row.Amount.Amount))];
+
+    /// <summary>The read of the tax report.</summary>
+    protected TaxReportReading TaxReports => new(
+        Transactions(),
+        new ChartReading(LedgerStore.Contexts(Database.Core)),
+        new BusinessDateReading(LedgerStore.Contexts(Database.Core), Calendar, Clock),
+        new ProductReading(ProductsStore.Contexts(Database.Core)),
+        new LinesOfAKindReading(LedgerStore.Contexts(Database.Core)));
+
+    /// <summary>The tax report of a month, or of a run of them, in NZD unless another currency is given.</summary>
+    protected async Task<TaxReport> ReportOf(string first, string? last = null, Currency? currency = null)
+    {
+        var report = await TaxReports.Read(currency ?? Nzd, Period(first, last ?? first), CancellationToken.None);
+        Assert.That(report, Is.Not.Null, "the core keeps books in the currency");
+        return report!;
+    }
+
+    /// <summary>The period from one month to another, each as <c>yyyy-MM</c>.</summary>
+    protected static TaxPeriod Period(string first, string last)
+    {
+        static BusinessDate In(string month) => BusinessDate.FromDateOnly(DateOnly.ParseExact($"{month}-01", "yyyy-MM-dd", CultureInfo.InvariantCulture));
+        Assert.That(TaxPeriod.TryOf(In(first), In(last), out var period), Is.True);
+        return period!;
+    }
 
     /// <summary>The interest write-offs of an account, in the order of their ids.</summary>
     protected async Task<IReadOnlyList<InterestWriteOffRecord>> WriteOffsOf(AccountNumber number)

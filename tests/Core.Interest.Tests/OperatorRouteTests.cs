@@ -345,7 +345,9 @@ public sealed class OperatorRouteTests : InterestFixture
             var path = route.Path.Replace("{accountNumber}", Nobodys.Value, StringComparison.Ordinal)
                 .Replace("{fromBusinessDate}", "2026-11-01", StringComparison.Ordinal).Replace("{afterInterestPaymentId}", "0", StringComparison.Ordinal)
                 .Replace("{businessDate}", "2026-11-02", StringComparison.Ordinal).Replace("{fromDate}", "2026-11-01", StringComparison.Ordinal)
-                .Replace("{afterInterestWriteOffId}", "0", StringComparison.Ordinal).Replace("{customerNumber}", "C100001", StringComparison.Ordinal);
+                .Replace("{afterInterestWriteOffId}", "0", StringComparison.Ordinal).Replace("{customerNumber}", "C100001", StringComparison.Ordinal)
+                .Replace("{currency}", "NZD", StringComparison.Ordinal).Replace("{firstMonth}", "2026-12", StringComparison.Ordinal).Replace("{lastMonth}", "2026-12", StringComparison.Ordinal)
+                .Replace("{afterLine}", "0", StringComparison.Ordinal);
             Assert.That(path, Does.Not.Contain("{"));
             var (status, _) = route.Method == "GET" ? await Program.Get(path) : await Program.Post(path, "{}");
             Assert.That(status, Is.EqualTo(HttpStatusCode.Unauthorized), path);
@@ -368,6 +370,8 @@ public sealed class OperatorRouteTests : InterestFixture
             $"POST {StateChanges}",
             "POST /operator/core/customers/{customerNumber}/tax-data",
             "GET /operator/core/customers/{customerNumber}/tax-data",
+            "GET /operator/core/tax-reports/{currency}/{firstMonth}/{lastMonth}",
+            "GET /operator/core/tax-reports/{currency}/{firstMonth}/{lastMonth}/lines/{afterLine}",
         }));
 
     private async Task Reads(string path, string answer) => Assert.That(await Program.Get($"{Accounts}/{path}"), Is.EqualTo((HttpStatusCode.OK, answer)), path);
