@@ -1,4 +1,5 @@
 using MyBank.Core.Accounts.Proofs;
+using MyBank.Core.Accounts.Restraints;
 using MyBank.Core.Eod.Domain;
 using MyBank.Core.Interest.Accruals;
 using MyBank.Core.Interest.Adjustments;
@@ -23,8 +24,11 @@ public sealed class EodSteps
     /// of the interest of earlier days comes after that (PE6 R15). A step that a later item adds, and that books to an account, comes before the accruals. The
     /// proof step is the last.
     /// </summary>
-    public static EodSteps OfTheBank(Paying paying, Accruing accruing, Adjusting adjusting, BooksProving proving) =>
-        new([new PayInterestStep(paying), new AccrueInterestStep(accruing), new AdjustInterestStep(adjusting), new ProofStep(proving)]);
+    public static EodSteps OfTheBank(Paying paying, Accruing accruing, Adjusting adjusting, MakingDormant makingDormant, BooksProving proving)
+    {
+        _ = makingDormant;
+        return new([new PayInterestStep(paying), new AccrueInterestStep(accruing), new AdjustInterestStep(adjusting), new ProofStep(proving)]);
+    }
 
     public IReadOnlyList<IEodStep> List { get; }
 

@@ -202,8 +202,11 @@ public abstract class AccountsFixture
 
     /// <summary>A savings product of the test's own in NZD, which pays 3.65 a year by actual/365.</summary>
     /// <param name="under">The liability that its accounts stand under. None is one of its own.</param>
-    protected Task<ProductCode> Savings(GlAccountNumber? under = null) =>
-        Database.OpenProduct(Nzd, under, DayCountWord.Of("actual365"), Tiers.Of(Tier.Of(Money.Zero(Nzd), AnnualRate.Of(3.65m))), Clock);
+    /// <param name="dormancyPeriod">The dormancy period that it sets, in days, or none.</param>
+    protected Task<ProductCode> Savings(GlAccountNumber? under = null, int? dormancyPeriod = null) =>
+        Database.OpenProduct(
+            Nzd, under, DayCountWord.Of("actual365"), Tiers.Of(Tier.Of(Money.Zero(Nzd), AnnualRate.Of(3.65m))), Clock,
+            dormancyPeriod: dormancyPeriod is { } days ? DormancyPeriod.Of(days) : null);
 
     /// <summary>What an opening of an account of a customer of the test's own under a plain product in NZD says.</summary>
     protected async Task<AccountContent> Content() => new(await Customer(), await Product());

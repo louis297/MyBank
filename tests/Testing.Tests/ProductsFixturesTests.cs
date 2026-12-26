@@ -1,3 +1,6 @@
+using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Accounts.Reads;
+using MyBank.Core.Accounts.Store;
 using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Store;
@@ -80,6 +83,23 @@ public sealed class ProductsFixturesTests
         Assert.That((await Read(shared, await shared.OpenProduct(Nzd, dormancyPeriod: DormancyPeriod.Of(3))))?.Product.DormancyPeriod, Is.EqualTo(DormancyPeriod.Of(3)));
     }
 
+    /// <summary>PE5 R20: the fixture closes a date with the steps of the hosts, the dormancy step among them.</summary>
+    [Test]
+    public async Task An_account_under_a_product_with_a_period_of_3_is_dormant_once_four_dates_have_closed_and_one_under_none_is_not()
+    {
+        await using var fresh = await TestRun.FreshDatabase(first: new FirstBusinessDate(BusinessDate.Of(2027, 3, 1), CalendarMode.FastForward), currencies: [Nzd]);
+        var quiet = await fresh.OpenAccount(await fresh.OpenProduct(Nzd, dormancyPeriod: DormancyPeriod.Of(3)));
+        var without = await fresh.OpenAccount(await fresh.OpenProduct(Nzd));
+
+        await fresh.MoveTheBusinessDateOn(3);
+        Assert.That((await StateOf(fresh, quiet), await StateOf(fresh, without)), Is.EqualTo((AccountState.Open, AccountState.Open)));
+        await fresh.MoveTheBusinessDateOn(1);
+
+        Assert.That((await StateOf(fresh, quiet), await StateOf(fresh, without)), Is.EqualTo((AccountState.Dormant, AccountState.Open)));
+        Assert.That(await SubledgerBooks.Problems(fresh), Is.Empty);
+        Assert.That(await EodRuns.Problems(fresh), Is.Empty);
+    }
+
     [Test]
     public async Task On_a_core_with_no_business_date_it_is_a_fault_of_the_test()
     {
@@ -88,6 +108,9 @@ public sealed class ProductsFixturesTests
         Assert.That(() => fresh.OpenProduct(Nzd), Throws.InvalidOperationException);
         Assert.That(() => fresh.OpenProduct(Nzd, GlAccountNumber.Of("2010-NZD")), Throws.InvalidOperationException);
     }
+
+    private static async Task<AccountState?> StateOf(TestDatabase database, AccountNumber account) =>
+        (await new AccountReading(AccountsStore.Contexts(database.Core)).Read(account, CancellationToken.None))?.Balance.State;
 
     private static async Task<(GlAccountType Type, Currency Currency, bool HasSubledger)?> Content(TestDatabase database, GlAccountNumber number) =>
         (await new ChartReading(LedgerStore.Contexts(database.Core)).Read(number, CancellationToken.None))?.Content is { } its ? (its.Type, its.Currency, its.HasSubledger) : null;

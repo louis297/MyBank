@@ -31,10 +31,10 @@ public sealed class InterestStepTests : EodFixture
 
         for (var date = First; date != april; date = date.AddDays(1))
         {
-            Assert.That(await RecordedOf(date), Is.EqualTo(FourSteps(paid: 0, accrued: 1)), date.ToString());
+            Assert.That(await RecordedOf(date), Is.EqualTo(FiveSteps(paid: 0, accrued: 1)), date.ToString());
         }
 
-        Assert.That(await RecordedOf(april), Is.EqualTo(FourSteps(paid: 1, accrued: 1)));
+        Assert.That(await RecordedOf(april), Is.EqualTo(FiveSteps(paid: 1, accrued: 1)));
         await using var context = Interest.Store.InterestStore.Contexts(Database.Core).Create();
         Assert.That(context.InterestPayments.Single().Amount, Is.EqualTo(Money.Of(3.10m, Nzd)));
         Assert.That(context.Accruals.Single(row => row.BusinessDate == april).Balance, Is.EqualTo(Money.Of(1003.10m, Nzd)));
@@ -58,9 +58,9 @@ public sealed class InterestStepTests : EodFixture
         Assert.That(await Run(second, OfTheHosts()), Is.EqualTo(Closed(second.AddDays(1))));
         await Database.MoveTheBusinessDateOn(1, Clock);
 
-        Assert.That(await RecordedOf(First), Is.EqualTo(FourSteps(accrued: 2)));
-        Assert.That(await RecordedOf(second), Is.EqualTo(FourSteps(accrued: 2, adjusted: 1)));
-        Assert.That(await RecordedOf(second.AddDays(1)), Is.EqualTo(FourSteps(accrued: 2)));
+        Assert.That(await RecordedOf(First), Is.EqualTo(FiveSteps(accrued: 2)));
+        Assert.That(await RecordedOf(second), Is.EqualTo(FiveSteps(accrued: 2, adjusted: 1)));
+        Assert.That(await RecordedOf(second.AddDays(1)), Is.EqualTo(FiveSteps(accrued: 2)));
     }
 
     [Test]

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Accounts.Proofs;
 using MyBank.Core.Accounts.Reads;
+using MyBank.Core.Accounts.Restraints;
 using MyBank.Core.Accounts.Store;
 using MyBank.Core.Eod;
 using MyBank.Core.Eod.Runs;
@@ -115,10 +116,12 @@ public sealed class TestDatabase : IAsyncDisposable
         var ledger = LedgerStore.Contexts(Core);
         var adjusting = new Adjusting(
             transactions, interest, rates, accounts, new BackDatedLinesReading(ledger), new ManyAccountSumsReading(ledger), engine, meters, NullLogger<Adjusting>.Instance);
+        var makingDormant = new MakingDormant(
+            transactions, AccountsStore.Contexts(Core), new ProductReading(ProductsStore.Contexts(Core)), accounts, time, meters, NullLogger<MakingDormant>.Instance);
         return new EodRunning(
             new BusinessDateClosing(transactions, calendar, time, NullLogger<BusinessDateClosing>.Instance),
             new RunRecord(transactions, EodStore.Contexts(Core), time),
-            EodSteps.OfTheBank(paying, accruing, adjusting, proving),
+            EodSteps.OfTheBank(paying, accruing, adjusting, makingDormant, proving),
             meters,
             NullLogger<EodRunning>.Instance);
     }

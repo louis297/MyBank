@@ -116,6 +116,24 @@ public sealed class MakingDormantTests : DormancyFixture
         Assert.That(await ChangesOf(account), Has.Count.EqualTo(1));
     }
 
+    /// <summary>With the steps of the hosts: a dormant account earns, is paid and is taxed as an open one is.</summary>
+    [Test]
+    public async Task An_account_that_EOD_made_dormant_goes_on_earning_interest()
+    {
+        await InNovember();
+        var savings = await Savings(dormancyPeriod: 3);
+        var account = await Account(new AccountContent(await Customer(), savings));
+        await Posted(Credit(account, NzdOf(1000m), await Cash()));
+
+        await OnDate(BusinessDate.Of(2026, 12, 2));
+
+        Assert.That(await ChangesOf(account), Is.EqualTo(new[] { "2026-11-04 Open Dormant eod" }));
+        Assert.That(await Scalar(Database.Core, "SELECT CONCAT(COUNT(*), ' ', SUM(Amount)) FROM core.Accrual WHERE BusinessDate <= '2026-11-30'"), Is.EqualTo("30 3.00000000"));
+        Assert.That(
+            (await Scalar(Database.Core, "SELECT COUNT(*) FROM core.InterestPayment"), await Scalar(Database.Core, "SELECT COUNT(*) FROM core.Withholding")), Is.EqualTo((1, 1)));
+        Assert.That((await BalanceRow(account))?.State, Is.EqualTo(AccountState.Dormant));
+    }
+
     [Test]
     public async Task It_answers_how_many_were_made_dormant_for_the_date_also_when_it_is_run_again()
     {
