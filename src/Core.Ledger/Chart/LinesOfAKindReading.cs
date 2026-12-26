@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Store;
 using MyBank.Platform;
@@ -22,14 +23,53 @@ public sealed class LinesOfAKindReading(ModuleContexts<LedgerDbContext> contexts
     /// <param name="kind">The kind of the postings whose lines are added up.</param>
     /// <param name="booked">The first and the last booking date of those postings, both included, or null for every one that has been recorded.</param>
     /// <param name="cancellationToken">Ends the read.</param>
-    public Task<LinesOfAKind?> Read(GlAccountNumber number, PostingKind kind, (BusinessDate First, BusinessDate Last)? booked, CancellationToken cancellationToken)
+    public async Task<LinesOfAKind?> Read(GlAccountNumber number, PostingKind kind, (BusinessDate First, BusinessDate Last)? booked, CancellationToken cancellationToken)
     {
-        _ = contexts;
-        return Task.FromResult<LinesOfAKind?>(null);
+        await using var context = contexts.Create();
+        return await Read(context, number, kind, booked, cancellationToken);
     }
 
     /// <summary>The same in a picture of the caller, as part of it.</summary>
-    public Task<LinesOfAKind?> Read(
-        ModuleTransaction picture, GlAccountNumber number, PostingKind kind, (BusinessDate First, BusinessDate Last)? booked, CancellationToken cancellationToken) =>
-        Task.FromResult<LinesOfAKind?>(null);
+    public async Task<LinesOfAKind?> Read(
+        ModuleTransaction picture, GlAccountNumber number, PostingKind kind, (BusinessDate First, BusinessDate Last)? booked, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(picture);
+        await using var context = picture.LedgerContext();
+        return await Read(context, number, kind, booked, cancellationToken);
+    }
+
+    /// <summary>The GL account with its sums, in one statement, so that all are of one moment.</summary>
+    private static async Task<LinesOfAKind?> Read(
+        LedgerDbContext context, GlAccountNumber number, PostingKind kind, (BusinessDate First, BusinessDate Last)? booked, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(number);
+        if (booked is { } dates && dates.First > dates.Last)
+        {
+            throw new ArgumentException("The first date is not after the last.", nameof(booked));
+        }
+
+        var postings = context.Postings.Where(posting => posting.PostingKind == kind);
+        if (booked is { First: var first, Last: var last })
+        {
+            postings = postings.Where(posting => posting.BookingDate >= first && posting.BookingDate <= last);
+        }
+
+        var lines = context.PostingLines.Where(line => postings.Any(posting => posting.PostingId == line.PostingId));
+        var its = await context.GlAccounts.AsNoTracking()
+            .Where(account => account.GlAccountNumber == number.Value)
+            .Select(account => new
+            {
+                Account = account,
+                Debits = lines.Where(line => line.GlAccountId == account.GlAccountId && line.Side == Side.Debit).Sum(line => EF.Property<decimal>(line, "_amount")),
+                Credits = lines.Where(line => line.GlAccountId == account.GlAccountId && line.Side == Side.Credit).Sum(line => EF.Property<decimal>(line, "_amount")),
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (its is null)
+        {
+            return null;
+        }
+
+        var glAccount = its.Account.GlAccount();
+        return new LinesOfAKind(glAccount, Money.Of(its.Debits, glAccount.Content.Currency), Money.Of(its.Credits, glAccount.Content.Currency));
+    }
 }

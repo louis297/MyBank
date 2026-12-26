@@ -40,6 +40,7 @@ public static class LedgerComposition
             .AddSingleton<ManyAccountSumsReading>()
             .AddSingleton<ChartReading>()
             .AddSingleton<GlAccountBalances>()
+            .AddSingleton<LinesOfAKindReading>()
             .AddSingleton<TrialBalanceReading>();
         services.AddHealthChecks().Add(new HealthCheckRegistration(
             BusinessDateHealthCheck.Name,
