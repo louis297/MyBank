@@ -18,6 +18,7 @@ related:
   - docs/features/pe1-products.md
   - docs/features/pe2-accrual-and-interest-payment.md
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
+  - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
   - docs/features/pe6-interest-after-a-back-dated-posting.md
 ---
 
@@ -279,26 +280,26 @@ A posting is never changed. A reversal is booked on the business date, with the 
 
 An account of the new core runs under a product, which says its currency, the GL account that it stands under, and whether it pays interest, by which day count, at which rates and to which GL accounts it and the tax on it are booked. A new core has no product. The local bank has five:
 
-| Product code | Name | GL account | Pays interest |
-|---|---|---|---|
-| `SNZD` | `Savings account (NZD)` | `2010-NZD` | 3.65% a year |
-| `SUSD` | `Savings account (USD)` | `2010-USD` | 1.825% a year |
-| `CNZD` | `Corporate account (NZD)` | `2010-NZD` | 1.825% a year |
-| `CUSD` | `Corporate account (USD)` | `2010-USD` | 0.73% a year |
-| `TNZD` | `Tiered savings account (NZD)` | `2010-NZD` | 1.825% a year on the part up to 10,000.00, 3.65% on the part from there to 50,000.00, and 5.475% on what is above |
+| Product code | Name | GL account | Pays interest | Dormancy period |
+|---|---|---|---|---|
+| `SNZD` | `Savings account (NZD)` | `2010-NZD` | 3.65% a year | 365 days |
+| `SUSD` | `Savings account (USD)` | `2010-USD` | 1.825% a year | 365 days |
+| `CNZD` | `Corporate account (NZD)` | `2010-NZD` | 1.825% a year | none |
+| `CUSD` | `Corporate account (USD)` | `2010-USD` | 0.73% a year | none |
+| `TNZD` | `Tiered savings account (NZD)` | `2010-NZD` | 1.825% a year on the part up to 10,000.00, 3.65% on the part from there to 50,000.00, and 5.475% on what is above | 365 days |
 
-The first four have the codes and the names of the legacy bank's, and the two savings products have its rates. The legacy bank's corporate products pay nothing. A product that pays interest names two GL accounts of it, `5010` and `2020` in its own currency, and one of the tax on it, `2030`. With `core` and `books` as above, and the chart made, this makes the five:
+The first four have the codes and the names of the legacy bank's, and the two savings products have its rates. The legacy bank's corporate products pay nothing. A product that pays interest names two GL accounts of it, `5010` and `2020` in its own currency, and one of the tax on it, `2030`. A product may set a dormancy period, as `dormancyPeriodDays`, from 1 to 9999: how many business dates an account goes unused before EOD makes it dormant ("An account that nobody uses" below). With `core` and `books` as above, and the chart made, this makes the five:
 
 ```sh
-core $books/products -d '{"productCode": "SNZD", "name": "Savings account (NZD)", "currency": "NZD", "glAccountNumber": "2010-NZD", "paysInterest": true, "interestExpenseGlAccountNumber": "5010-NZD", "interestPayableGlAccountNumber": "2020-NZD", "taxPayableGlAccountNumber": "2030-NZD", "dayCount": "actual365",
+core $books/products -d '{"productCode": "SNZD", "name": "Savings account (NZD)", "currency": "NZD", "glAccountNumber": "2010-NZD", "paysInterest": true, "interestExpenseGlAccountNumber": "5010-NZD", "interestPayableGlAccountNumber": "2020-NZD", "taxPayableGlAccountNumber": "2030-NZD", "dormancyPeriodDays": 365, "dayCount": "actual365",
   "tiers": [{"fromAmount": {"amount": "0.00", "currency": "NZD"}, "annualRate": "3.65"}]}'
-core $books/products -d '{"productCode": "SUSD", "name": "Savings account (USD)", "currency": "USD", "glAccountNumber": "2010-USD", "paysInterest": true, "interestExpenseGlAccountNumber": "5010-USD", "interestPayableGlAccountNumber": "2020-USD", "taxPayableGlAccountNumber": "2030-USD", "dayCount": "actual365",
+core $books/products -d '{"productCode": "SUSD", "name": "Savings account (USD)", "currency": "USD", "glAccountNumber": "2010-USD", "paysInterest": true, "interestExpenseGlAccountNumber": "5010-USD", "interestPayableGlAccountNumber": "2020-USD", "taxPayableGlAccountNumber": "2030-USD", "dormancyPeriodDays": 365, "dayCount": "actual365",
   "tiers": [{"fromAmount": {"amount": "0.00", "currency": "USD"}, "annualRate": "1.825"}]}'
 core $books/products -d '{"productCode": "CNZD", "name": "Corporate account (NZD)", "currency": "NZD", "glAccountNumber": "2010-NZD", "paysInterest": true, "interestExpenseGlAccountNumber": "5010-NZD", "interestPayableGlAccountNumber": "2020-NZD", "taxPayableGlAccountNumber": "2030-NZD", "dayCount": "actual365",
   "tiers": [{"fromAmount": {"amount": "0.00", "currency": "NZD"}, "annualRate": "1.825"}]}'
 core $books/products -d '{"productCode": "CUSD", "name": "Corporate account (USD)", "currency": "USD", "glAccountNumber": "2010-USD", "paysInterest": true, "interestExpenseGlAccountNumber": "5010-USD", "interestPayableGlAccountNumber": "2020-USD", "taxPayableGlAccountNumber": "2030-USD", "dayCount": "actual365",
   "tiers": [{"fromAmount": {"amount": "0.00", "currency": "USD"}, "annualRate": "0.73"}]}'
-core $books/products -d '{"productCode": "TNZD", "name": "Tiered savings account (NZD)", "currency": "NZD", "glAccountNumber": "2010-NZD", "paysInterest": true, "interestExpenseGlAccountNumber": "5010-NZD", "interestPayableGlAccountNumber": "2020-NZD", "taxPayableGlAccountNumber": "2030-NZD", "dayCount": "actual365",
+core $books/products -d '{"productCode": "TNZD", "name": "Tiered savings account (NZD)", "currency": "NZD", "glAccountNumber": "2010-NZD", "paysInterest": true, "interestExpenseGlAccountNumber": "5010-NZD", "interestPayableGlAccountNumber": "2020-NZD", "taxPayableGlAccountNumber": "2030-NZD", "dormancyPeriodDays": 365, "dayCount": "actual365",
   "tiers": [{"fromAmount": {"amount": "0.00", "currency": "NZD"}, "annualRate": "1.825"},
             {"fromAmount": {"amount": "10000.00", "currency": "NZD"}, "annualRate": "3.65"},
             {"fromAmount": {"amount": "50000.00", "currency": "NZD"}, "annualRate": "5.475"}]}'
@@ -430,12 +431,48 @@ The read of an account shows what it is: its `accountState`, its `balance`, its 
 
 - **A hold** is not of more than the available balance (`insufficientFunds`). It has no end date, and is released in whole.
 - **An account freeze** for `debits` stops what takes money from the account, and one for `allActivity` stops credits too: `accountFrozen`. An account has one at most (`alreadyFrozen`).
-- **A dormant account** takes credits, and no debit and no hold (`accountDormant`). Nothing makes an account dormant by itself, and no credit makes it open again.
+- **A dormant account** takes credits, and no debit and no hold (`accountDormant`). EOD makes an account dormant too, when nobody has used it for the dormancy period of its product ("An account that nobody uses" below). Only an operator makes it open again: no credit does.
 - **A closed account** takes nothing more (`accountClosed`), and is still read, with its lines. An account is closed when its balance is zero (`balanceNotZero`), nothing is on hold (`holdsInPlace`), it is not frozen (`accountFrozen`), its accrued interest rounds to zero (`accruedInterest`), and no posting with an earlier value date was booked to it on the business date (`backDatedToday`). How to close one that has earned interest is below.
 
 A posting that is refused for one of these can be sent again under the same reference once the account is free, and is then posted. A reversal goes through on an account that is frozen, dormant or has money on hold, and may take its balance below what is on hold. It does not on a closed account.
 
 A hold, an account freeze and a change of state are harmless to repeat by the `requestId`, as an opening is: `alreadyPlaced` or `alreadyChanged`. A release and a lifting are harmless by what they ask for: `alreadyReleased` and `alreadyLifted`. While the business date is closing, a new request is answered `503`.
+
+## An account that nobody uses
+
+An account whose product sets a dormancy period becomes dormant by itself, when no customer uses it for so many business dates. A use is a credit, a debit or a transfer, on the business date on which it is booked, whatever its value date. Interest, tax, a reversal, a hold and an account freeze are none. The read of an account shows `unusedSinceDate`, the business date of the last use, or of its opening, or of the day on which an operator made it open again, when that is later. While the account is open and its product sets a period, it also shows `dormancyDate`: the business date in whose close it becomes dormant if nothing happens before. With `core` and `books` as above:
+
+```sh
+# 1. Read the account: its unusedSinceDate and its dormancyDate.
+core $books/accounts/99-0001-0500007-000
+
+# 2. Close every business date up to its dormancy date, and read what the run of that date counted.
+core $books/closed-business-dates -d '{"businessDate": "2027-11-01"}'
+core $books/eod-runs/2027-11-01
+
+# 3. Read the changes of its state, 100 at a time, from the first: who made each, when and why.
+core $books/accounts/99-0001-0500007-000/state-changes/0
+
+# 4. Credit it. The credit is a use, and leaves the account dormant.
+core $books/credits -d '{"postingReference": "OP-credit-20", "accountNumber": "99-0001-0500007-000", "amount": {"amount": "50.00", "currency": "NZD"}, "glAccountNumber": "1010-NZD"}'
+
+# 5. Make it open again, once the customer was heard from.
+core $books/account-state-changes -d '{"requestId": "state-20", "accountNumber": "99-0001-0500007-000", "accountState": "open", "reason": "The customer came in"}'
+```
+
+The run has a step `makeDormant`, whose `counted` is how many accounts became dormant in the close of that date. The change of state is by `eod`, and its `reason` says by which date and which period: `Unused since 2026-11-01, for 365 business dates.` A dormant account goes on earning interest and is taxed as before, and its money stays in it for as long as nobody claims it. From the day on which it is made open again, a whole period starts anew. EOD makes its changes under request ids that begin with `EOD-`, so an operator's `requestId` that does is answered `400`.
+
+### Three accounts, by hand
+
+A customer has three accounts under `SNZD`, each opened on 2026-11-01. The first is credited 1,000.00 on that date and left alone. The second is credited 1,000.00 on that date and debited 100.00 on 2026-11-20. The third is never used.
+
+| The account | Unused since | Its dormancy date | What EOD does |
+|---|---|---|---|
+| The first | 2026-11-01, by the credit | 2027-11-01 | It pays twelve times interest, and none of the twelve is a use. The close of 2027-11-01 makes the account dormant. |
+| The second | 2026-11-20, by the debit | 2027-11-20 | The account is still open after the close of 2027-11-01. The close of 2027-11-20 makes it dormant. |
+| The third | 2026-11-01, by its opening | 2027-11-01 | The close of 2027-11-01 makes it dormant with the first, so `makeDormant` counts 2 for that date. |
+
+On 2027-11-02 a debit of the first is refused, `accountDormant`. A credit of 50.00 is posted, and the account then reads `unusedSinceDate` `2027-11-02` and is still dormant. An operator makes it open on the same date. Its dormancy date is then 2028-11-01, since 2028 has a 29 February, and the debit is posted when it is sent again.
 
 ## The interest of the new core's accounts
 
