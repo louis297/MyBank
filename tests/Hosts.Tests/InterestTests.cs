@@ -12,6 +12,7 @@ public sealed class InterestTests
     private const string Payments = "/operator/core/interest-payments";
     private const string WriteOffs = "/operator/core/interest-write-offs";
     private const string Comparison = "/operator/core/interest-comparison";
+    private const string TaxReports = "/operator/core/tax-reports";
     private const string Account1 = "99-0001-0500007-000";
 
     /// <summary>A month of accruals is paid by the close of the first of the next month.</summary>
@@ -42,17 +43,54 @@ public sealed class InterestTests
         Assert.That(
             (Field(payment, "businessDate"), Amount(payment, "accruedInterest"), Amount(payment, "amount"), Field(payment, "occasion"), Field(payment, "paidBy")),
             Is.EqualTo(("2026-12-01", "5.82213000", "5.82", "cycle", "eod")));
+        var tax = payment.GetProperty("tax");
+        Assert.That((Field(tax, "treatment"), Field(tax, "rate"), Amount(tax, "amount"), Amount(payment, "netAmount")), Is.EqualTo(("noTaxNumber", "45", "2.62", "3.20")));
         Assert.That((await Accrued(listener, "2026-11-01"), await Accrued(listener, "2026-12-01")), Is.EqualTo(("0.19407100", "0.19439100")), "the customer gave no tax number, and 2.62 was withheld from the 5.82");
 
         using var interest = JsonDocument.Parse(await Read(listener, $"{Accounts}/{Account1}/interest"));
         Assert.That(Field(interest.RootElement, "outcome"), Is.EqualTo("found"));
         Assert.That(Text(await Read(listener, Comparison), "interest"), Is.EqualTo("agree"));
 
+        using var report = JsonDocument.Parse(await Read(listener, $"{TaxReports}/NZD/2026-12/2026-12"));
+        Assert.That(
+            (Amount(report.RootElement, "interest"), Amount(report.RootElement, "taxWithheld"), Amount(report.RootElement, "taxInGl"), Field(report.RootElement, "tax")),
+            Is.EqualTo(("5.82", "2.62", "2.62", "agree")));
+        using var lines = JsonDocument.Parse(await Read(listener, $"{TaxReports}/NZD/2026-12/2026-12/lines/0"));
+        var line = lines.RootElement.GetProperty("lines").EnumerateArray().Single();
+        Assert.That((Field(line, "accountNumber"), Field(line, "customerName"), Amount(line, "taxWithheld")), Is.EqualTo((Account1, "Aroha Ngata", "2.62")));
+
         Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
         Assert.That(await EodRuns.Problems(database), Is.Empty);
         Assert.That(await InterestBooks.Problems(database), Is.Empty);
         Assert.That(await LedgerBooks.Problems(database), Is.Empty);
         Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
+    }
+
+    /// <summary>PE4 R26: bank-api sets the tax data of a customer, and reads it back.</summary>
+    [Test]
+    public async Task A_customer_is_given_tax_data_through_bank_api_and_the_tax_of_a_month_with_no_payment_is_zero()
+    {
+        await using var database = await TestRun.FreshDatabase();
+        var operatorPort = HostProcess.FreeLoopbackPort();
+        await using var api = StartApi(database, operatorPort);
+        Assert.That(await api.WaitUntilAlive(), Is.True, api.Output);
+        using var listener = Listener(operatorPort);
+        await OpenAnAccountThatHolds(listener, "1940.71");
+        const string Hana = $"{Customers}/C100002";
+        await Ask(listener, Customers, """{ "requestId": "customer-2", "customerKind": "person", "name": "Hana Moana" }""");
+
+        var set = await Ask(
+            listener, $"{Hana}/tax-data", """{ "requestId": "tax-1", "holdsFromDate": "2026-11-01", "taxNumber": "49098576", "chosenRate": "30", "exempt": false }""");
+
+        Assert.That(set, Is.EqualTo("""{"outcome":"set","taxDataNumber":1}"""));
+        using var taxData = JsonDocument.Parse(await Read(listener, $"{Hana}/tax-data"));
+        Assert.That((Field(taxData.RootElement, "taxRule"), Field(taxData.RootElement, "treatment"), Field(taxData.RootElement, "rate")), Is.EqualTo(("nzRwt", "chosenRate", "30")));
+        Assert.That(Field(taxData.RootElement.GetProperty("taxData")[0], "taxNumber"), Is.EqualTo("49098576"));
+        using var report = JsonDocument.Parse(await Read(listener, $"{TaxReports}/NZD/2026-11/2026-11"));
+        Assert.That(
+            (Amount(report.RootElement, "taxWithheld"), Field(report.RootElement.GetProperty("glAccounts")[0], "glAccountNumber"), Field(report.RootElement, "tax")),
+            Is.EqualTo(("0.00", "2030-NZD", "agree")));
+        Assert.That(api.Output, Does.Not.Contain("49098576"), "a tax number is personal data");
     }
 
     /// <summary>The first example of PE6: a credit on the 20th that counts from the 15th. The close of the 20th adjusts the interest of five days.</summary>
