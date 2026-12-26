@@ -13,9 +13,6 @@ namespace MyBank.Core.Accounts.Proofs;
 /// </summary>
 internal static class ProofRoutes
 {
-    /// <summary>What a request id of EOD's begins with (PE3 R20). A run proves the books under one that names its date, so no operator may take it first.</summary>
-    private const string EodPrefix = "EOD-";
-
     private const string AfterProofRunIdField = "afterProofRunId";
 
     /// <summary>How many digits a proof run id of a path has at most.</summary>
@@ -62,9 +59,10 @@ internal static class ProofRoutes
             return RouteValues.NoRequestId();
         }
 
-        if (id.Value.StartsWith(EodPrefix, StringComparison.Ordinal))
+        // PE3 R20: a run proves the books under one that names its date, so no operator may take it first.
+        if (id.IsOfEod)
         {
-            return new OperatorAnswer.Invalid($"{RouteValues.Field(RouteValues.RequestIdField)} begins with {EodPrefix}, as the request ids of EOD do. Another one is needed.");
+            return new OperatorAnswer.Invalid($"{RouteValues.Field(RouteValues.RequestIdField)} begins with {RequestId.PrefixOfEod}, as the request ids of EOD do. Another one is needed.");
         }
 
         return await request.Services.GetRequiredService<BooksProving>().Prove(id, AskedBy.Of(request.OperatorName), cancellationToken) switch

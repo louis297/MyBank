@@ -35,6 +35,12 @@ internal static class StateRoutes
             return RouteValues.NoRequestId();
         }
 
+        // PE5 R12: EOD makes an account dormant under a request id that names its date and the account, so no operator may take one first.
+        if (id.IsOfEod)
+        {
+            return RouteValues.RequestIdOfEod();
+        }
+
         if (RouteValues.AccountProblem(request, out var account) is { } problem)
         {
             return problem;
