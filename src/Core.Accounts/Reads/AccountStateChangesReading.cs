@@ -35,9 +35,22 @@ public sealed class AccountStateChangesReading(ModuleContexts<AccountsDbContext>
     /// <param name="number">An account number that the account number rule has read.</param>
     /// <param name="after">The id of a change of state to read after, or 0 to read from the first.</param>
     /// <param name="cancellationToken">Ends the read.</param>
-    public Task<AccountStateChangePage?> Read(AccountNumber number, long after, CancellationToken cancellationToken)
+    public async Task<AccountStateChangePage?> Read(AccountNumber number, long after, CancellationToken cancellationToken)
     {
-        _ = contexts;
-        return Task.FromResult<AccountStateChangePage?>(new AccountStateChangePage([], More: false));
+        ArgumentNullException.ThrowIfNull(number);
+        ArgumentOutOfRangeException.ThrowIfNegative(after);
+        await using var context = contexts.Create();
+        if (await context.Accounts.AsNoTracking().SingleOrDefaultAsync(row => row.AccountNumber == number.Value, cancellationToken) is not { AccountId: var id })
+        {
+            return null;
+        }
+
+        // One more than a page holds says whether there are more. An account and its changes are never taken away, so the two statements need no picture.
+        var rows = await context.AccountStateChanges.AsNoTracking()
+            .Where(row => row.AccountId == id && row.AccountStateChangeId > after)
+            .OrderBy(row => row.AccountStateChangeId)
+            .Take(AtMost + 1)
+            .ToListAsync(cancellationToken);
+        return new AccountStateChangePage([.. rows.Take(AtMost).Select(row => row.Change())], rows.Count > AtMost);
     }
 }

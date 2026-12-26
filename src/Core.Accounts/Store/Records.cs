@@ -286,6 +286,10 @@ public sealed class AccountStateChangeRecord
     /// <summary>The request id of the change.</summary>
     public required string RequestId { get; set; }
 
+    /// <summary>The change, as a read of the changes of an account gives it.</summary>
+    public Reads.AccountStateChange Change() =>
+        new(Domain.AccountStateChangeId.Of(AccountStateChangeId), FromState, ToState, StatedReason.Of(Reason), ChangedOn, ChangedBy, ChangedAt);
+
     /// <summary>What was asked for.</summary>
     public AccountStateChangeContent Content() => new(Ledger.Domain.AccountId.Of(AccountId), ToState, StatedReason.Of(Reason));
 }

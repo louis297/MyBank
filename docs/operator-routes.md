@@ -87,6 +87,7 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `POST` | `/operator/core/account-freezes` | Freezes an account, for debits or for all activity. An account has one account freeze at most. No freeze stands in the way of a reversal. A repeat with the same request id is harmless: it answers `alreadyPlaced`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R14 |
 | `POST` | `/operator/core/lifted-account-freezes` | Lifts an account freeze. A repeat is harmless: it answers `alreadyLifted`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R15 |
 | `POST` | `/operator/core/account-state-changes` | Makes an account dormant, makes it open again, or closes it. A closed account is never opened again. One that holds money, has a hold in place, is frozen or has accrued interest that does not round to zero is not closed, and neither is one to which a back-dated posting was booked on the business date. A repeat with the same request id is harmless: it answers `alreadyChanged`. | [CL5](features/cl5-holds-account-freezes-and-account-states.md) R17, [PE2](features/pe2-accrual-and-interest-payment.md) R26, [PE6](features/pe6-interest-after-a-back-dated-posting.md) R8 |
+| `GET` | `/operator/core/accounts/{accountNumber}/state-changes/{afterAccountStateChangeId}` | Reads the changes of the state of an account with a higher id than the one of the path, 100 at most: from which state to which, why, on which business date and who asked, which is `eod` when EOD made the account dormant. It says whether there are more. `0` reads from the first. | [PE5](features/pe5-dormancy-and-other-end-of-day-rules.md) R14 |
 | `GET` | `/operator/core/accounts/{accountNumber}/interest` | Reads the interest that an account has accrued since its last interest payment, with eight decimal places, what it rounds to, and the business date of its last accrual. | [PE2](features/pe2-accrual-and-interest-payment.md) R27 |
 | `GET` | `/operator/core/accounts/{accountNumber}/accruals/{fromBusinessDate}` | Reads the accruals of an account from a business date on, 100 at most: the interest of each day, the balance that it was worked out from and the rate set that held. It says whether there are more. | [PE2](features/pe2-accrual-and-interest-payment.md) R28 |
 | `GET` | `/operator/core/accounts/{accountNumber}/interest-payments/{afterInterestPaymentId}` | Reads the interest payments of an account with a higher interest payment id than the one of the path, 100 at most, each with the tax that was withheld from it, and says whether there are more. `0` reads from the first. | [PE2](features/pe2-accrual-and-interest-payment.md) R29, [PE4](features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R20 |
@@ -720,6 +721,15 @@ curl -sS -X POST http://127.0.0.1:14412/operator/core/account-state-changes \
 ```
 
 It is answered `changed`, with the `fromAccountState` and the `accountState`. A `requestId` that begins with `EOD-` is answered `400`: EOD makes its own changes of state under such ids. **Closed is for good.** An account is closed when its balance is zero, nothing is on hold and it is not frozen, and is answered `refused` until then, with `balanceNotZero`, `holdsInPlace` or `accountFrozen`. An account that has accrued interest is answered `refused`, with `accruedInterest` and what it rounds to: pay it off the cycle, as below, empty the account, and close it, all on one business date. One whose accrued interest is below zero has nothing to be paid: write it off, as below. An account to which a posting with an earlier value date was booked on the business date, or a reversal of an old one, is answered `refused`, with `backDatedToday` and the `businessDate`: what the posting changes of its interest is worked out when that date closes, and the account can be closed on the next one. A closed account is still read, with its lines.
+
+#### Read the changes of state of an account
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/accounts/99-0001-0500007-000/state-changes/0 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+It is answered with the `stateChanges`, in the order in which they were made, each with its `accountStateChangeId`, the `fromAccountState` and the `accountState`, the `reason`, the `changedDate` and who asked, in `changedBy`. When `more` is `true`, the account has more: read on after the last id that is given. An account whose state never changed has none.
 
 ### The interest of the new core's accounts
 
