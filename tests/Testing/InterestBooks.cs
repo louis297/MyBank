@@ -1,5 +1,6 @@
 using System.Data;
 using Microsoft.Data.SqlClient;
+using MyBank.Core.Interest.Tax.Domain;
 using MyBank.Primitives;
 
 namespace MyBank.Testing;
@@ -24,9 +25,12 @@ public static class InterestBooks
     /// accrual from there to the day before, with the two balances that the lines give and the rate set of the accrual, and is what its days add up to.
     /// </summary>
     /// <remarks>It reads the tables itself, in one SNAPSHOT transaction, and not through the code that it checks. It rounds by Primitives.</remarks>
-    public static async Task<IReadOnlyList<string>> Problems(TestDatabase database)
+    /// <param name="database">The test database.</param>
+    /// <param name="taxRule">The tax rule of the test. None is that of the hosts (PE4 R29).</param>
+    public static async Task<IReadOnlyList<string>> Problems(TestDatabase database, ITaxRule? taxRule = null)
     {
         ArgumentNullException.ThrowIfNull(database);
+        _ = taxRule;
         await using var connection = new SqlConnection(database.Core);
         await connection.OpenAsync();
         await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(IsolationLevel.Snapshot);

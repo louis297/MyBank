@@ -137,7 +137,7 @@ public abstract class InterestFixture
             Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
             Assert.That(await ProductBooks.Problems(database), Is.Empty);
             Assert.That(await EodRuns.Problems(database), Is.Empty);
-            Assert.That(await InterestBooks.Problems(database), Is.Empty);
+            Assert.That(await InterestBooks.Problems(database, TaxRule), Is.Empty);
         }
     }
 
@@ -241,7 +241,7 @@ public abstract class InterestFixture
 
     /// <summary>Opens a customer that has given the bank nothing for the tax office.</summary>
     protected Task<CustomerNumber> CustomerWithNoTaxData(CustomerKind kind = CustomerKind.Person, string name = "Customer of a test") =>
-        Database.OpenCustomer(new CustomerContent(kind, CustomerName.Of(name)), Clock);
+        Database.OpenCustomerWithNoTaxData(new CustomerContent(kind, CustomerName.Of(name)), Clock);
 
     /// <summary>Opens a customer whose tax data is this from the business date on.</summary>
     protected async Task<CustomerNumber> CustomerWith(TaxData taxData, CustomerKind kind = CustomerKind.Person, string name = "Customer of a test")

@@ -33,7 +33,14 @@ public static class AccountsFixtures
     /// <param name="database">The test database, which takes business.</param>
     /// <param name="content">Its kind and its name. None is a person of the fixture's.</param>
     /// <param name="clock">The system time. None is the real one.</param>
-    public static async Task<CustomerNumber> OpenCustomer(this TestDatabase database, CustomerContent? content = null, TimeProvider? clock = null)
+    public static Task<CustomerNumber> OpenCustomer(this TestDatabase database, CustomerContent? content = null, TimeProvider? clock = null) =>
+        database.OpenCustomerWithNoTaxData(content, clock);
+
+    /// <summary>Opens a customer of the test's own that has given the bank nothing for the tax office, and gives its number (PE4 R28).</summary>
+    /// <param name="database">The test database, which takes business.</param>
+    /// <param name="content">Its kind and its name. None is a person of the fixture's.</param>
+    /// <param name="clock">The system time. None is the real one.</param>
+    public static async Task<CustomerNumber> OpenCustomerWithNoTaxData(this TestDatabase database, CustomerContent? content = null, TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         var time = clock ?? TimeProvider.System;
