@@ -3,7 +3,7 @@ title: Using the bank
 status: note
 language: en
 created: 2026-12-24
-updated: 2026-12-26
+updated: 2026-12-27
 related:
   - docs/guides/local-run.md
   - docs/operator-routes.md
@@ -20,6 +20,7 @@ related:
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
   - docs/features/pe6-interest-after-a-back-dated-posting.md
+  - docs/features/pe7-the-dcs-single-customer-view.md
 ---
 
 # Using the bank
@@ -655,6 +656,59 @@ No tax that was withheld is changed or taken back, whatever is learned later. An
 - **The bank withheld too little.** Debit the account in the same way, when the customer agrees, or leave it to the customer and the tax office.
 
 Interest that is debited again, because it was paid wrongly, was taxed too: give the tax of it back by such a credit. Neither movement is in the tax report, whose figures are the taxes that were withheld, so the tax office is told of a correction by hand.
+
+## The single customer view
+
+New Zealand's Depositor Compensation Scheme, the **DCS**, protects what a depositor has at one bank, up to NZD 100,000. Two reads show what each customer has at the bank as the scheme looks at it. With `core` and `books` as above:
+
+```sh
+# 1. Read the view of one customer.
+core $books/customers/C100001/single-customer-view
+
+# 2. Read the views of all of them, 100 at a time, from the first.
+core $books/single-customer-views/C000000
+```
+
+The first is answered `found`, with the `limit` and every account of the customer that is not closed. An account in NZD is `protected`: its `principal` is its balance, its `interest` is its accrued interest rounded to the cent, before tax, and `protectedAmount` is the two together. A balance or accrued interest below zero counts as nothing, and is not set off against anything else. An account in another currency is not protected, says so with `foreignCurrency`, and adds nothing. `total` is the sum over the accounts, `cover` the part of it within the limit, and `excess` the part above. A number that no customer has is answered `unknownCustomer`.
+
+In the second, when `more` is `true`, ask again with the `customerNumber` of the last view in place of `C000000`. The views of one answer are of one moment, and those of two answers are not: a transfer that is made in between can be counted twice, or not at all. For figures of all customers that go together, read every page while nothing is posted.
+
+A hold, an account freeze and a dormant account change nothing in a view. It is as the books stand: the interest of the business date is in it once that date has closed, and `accruedThroughDate` says how far each account is.
+
+### Five customers, by hand
+
+The first business date is 2026-11-01. Each account is credited on that date and left alone, but for the last. Nine closes later, on 2026-11-10:
+
+| The customer | The account | Balance | Accrued interest | Principal | Interest | Amount |
+|---|---|---|---|---|---|---|
+| `C100001`, a person | Under `SNZD` | 60,000.00 | 54.00000000 | 60,000.00 | 54.00 | 60,054.00 |
+| | Under `SNZD` | 45,000.00 | 40.50000000 | 45,000.00 | 40.50 | 45,040.50 |
+| `C100002`, a person | Under `SNZD` | 1,825.00 | 1.64250000 | 1,825.00 | 1.64 | 1,826.64 |
+| | Under `SUSD` | USD 1,000.00 | 0.45000000 | Not protected | | |
+| `C100003`, an organisation | Under `CNZD` | 250,000.00 | 112.50000000 | 250,000.00 | 112.50 | 250,112.50 |
+| `C100004`, a person | Under `SNZD` | 500.00 | 0.45000000 | 500.00 | 0.45 | 500.45 |
+| | Under `SNZD` | −12.00 | 0.00000000 | 0.00 | 0.00 | 0.00 |
+| `C100005`, a person | None | | | | | |
+
+The second account of `C100004` was credited 12.00 and debited 12.00 on 2026-11-01, and the credit was reversed on 2026-11-10.
+
+| The customer | Protected deposits | Total | Cover | Excess |
+|---|---|---|---|---|
+| `C100001` | 2 | 105,094.50 | 100,000.00 | 5,094.50 |
+| `C100002` | 1 | 1,826.64 | 1,826.64 | 0.00 |
+| `C100003` | 1 | 250,112.50 | 100,000.00 | 150,112.50 |
+| `C100004` | 2 | 500.45 | 500.45 | 0.00 |
+| `C100005` | 0 | 0.00 | 0.00 | 0.00 |
+
+The 12.00 that `C100004` owes is not taken off its total.
+
+### What a view does not say
+
+A view is no entitlement. What a depositor is paid is for the Reserve Bank to work out, as at a time that it names, from what the bank gives it and from what it learns elsewhere. The bank takes each customer as one depositor who is eligible. An operator who uses a view has to know beside it what the bank does not hold:
+
+- **Whether the scheme leaves the customer out.** It does not protect every kind of depositor, and the bank keeps no mark for those that it leaves out.
+- **Whether two customers are one person.** Each has a view with a limit of its own.
+- **Whose money it is.** An account is its customer's in whole. A customer that holds the money of its clients has one view with one limit, and the bank does not know the clients.
 
 ## The proof of the new core's books
 
