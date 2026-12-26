@@ -5,6 +5,9 @@ using MyBank.Channels.Tests.Support;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Openings;
 using MyBank.Core.Accounts.Store;
+using MyBank.Core.Eod.Runs;
+using MyBank.Core.Eod.Steps;
+using MyBank.Core.Eod.Store;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
@@ -144,6 +147,19 @@ public abstract class AccountsFixture
         var picture = await new BusinessDateReading(LedgerStore.Contexts(Database.Core), Calendar, Clock).Picture(CancellationToken.None);
         await Database.MoveTheBusinessDateOn(date.ToDateOnly().DayNumber - picture.Current!.Date.ToDateOnly().DayNumber, Clock);
         _businessDate = date;
+    }
+
+    /// <summary>Closes every business date up to this one, each by a run of EOD with these steps and no other, and so moves the business date on to the one after it.</summary>
+    protected async Task RunUpTo(BusinessDate last, params IEodStep[] steps)
+    {
+        using var meters = new Meters();
+        var running = new EodRunning(
+            Closing(), new RunRecord(Transactions(), EodStore.Contexts(Database.Core), Clock), new EodSteps(steps), meters, NullLogger<EodRunning>.Instance);
+        for (var date = BusinessDateNow; date <= last; date = date.AddDays(1))
+        {
+            Assert.That(await running.Run(date, CancellationToken.None, CancellationToken.None), Is.InstanceOf<EodRunOutcome.Closed>(), $"the run of {date}");
+            _businessDate = date.AddDays(1);
+        }
     }
 
     protected BusinessDateClosing Closing(TimeSpan? lockTimeout = null) => new(Transactions(lockTimeout), Calendar, Clock, NullLogger<BusinessDateClosing>.Instance);
