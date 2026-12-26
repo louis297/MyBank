@@ -9,7 +9,7 @@ using MyBank.Platform.Operator;
 namespace MyBank.Core.Accounts.Restraints;
 
 /// <summary>
-/// The operator routes of holds and account freezes (CL5 R22), which are part of <see cref="OperatorRoutes.Table"/>. A POST that places a hold or
+/// The operator routes of holds, account freezes and the changes of state (CL5 R22, PE5 R17), which are part of <see cref="OperatorRoutes.Table"/>. A POST that places a hold or
 /// an account freeze has a request id and is harmless to repeat by it. One that releases a hold or lifts an account freeze is harmless by what it
 /// asks for. The route that changes the state of an account is in the table of Core.Interest (PE2 R33).
 /// </summary>
@@ -19,6 +19,10 @@ internal static class RestraintRoutes
     private const string HoldIdField = "holdId";
     private const string AccountFreezeIdField = "accountFreezeId";
     private const string BlocksField = "blocks";
+    private const string AfterAccountStateChangeIdField = "afterAccountStateChangeId";
+
+    /// <summary>How many digits the id of a change of state in a path has at most.</summary>
+    private const int LongestId = 18;
 
     public static IReadOnlyList<OperatorRoute> Table { get; } =
     [
@@ -56,6 +60,9 @@ internal static class RestraintRoutes
             "/operator/core/lifted-account-freezes",
             [new(AccountFreezeIdField, required: true, OperatorFieldType.String), new(ReasonField, required: true, OperatorFieldType.String)],
             LiftAccountFreeze),
+
+        // PE5 R14: reads how the state of an account has changed, in pages.
+        new("GET", $"/operator/core/accounts/{{accountNumber}}/state-changes/{{{AfterAccountStateChangeIdField}}}", [], ReadStateChanges),
     ];
 
     private static async Task<OperatorAnswer> PlaceHold(OperatorRequest request, CancellationToken cancellationToken)
@@ -185,6 +192,40 @@ internal static class RestraintRoutes
             LiftAccountFreezeOutcome.UnknownAccountFreeze => new OperatorAnswer.Result(new { outcome = "unknownAccountFreeze" }),
             _ => new OperatorAnswer.TryAgainLater(),
         };
+    }
+
+    private static async Task<OperatorAnswer> ReadStateChanges(OperatorRequest request, CancellationToken cancellationToken)
+    {
+        if (request.Services.GetRequiredService<IAccountNumberRule>().Read(request.Values[RouteValues.AccountNumberField]) is not { } number)
+        {
+            return RouteValues.NoAccountNumber(RouteValues.InPath(RouteValues.AccountNumberField));
+        }
+
+        var text = request.Values[AfterAccountStateChangeIdField];
+        if (text.Length > LongestId || !AccountsText.TryDigits(text, out var after))
+        {
+            return new OperatorAnswer.Invalid(
+                $"{RouteValues.InPath(AfterAccountStateChangeIdField)} is no id of a change of state to read after: it is a whole number from 0, of at most {LongestId} digits, with no zero before it.");
+        }
+
+        return await request.Services.GetRequiredService<AccountStateChangesReading>().Read(number, after, cancellationToken) is { } page
+            ? new OperatorAnswer.Result(new
+            {
+                outcome = "found",
+                accountNumber = number.Value,
+                stateChanges = page.Changes.Select(change => new
+                {
+                    accountStateChangeId = change.Id.ToString(),
+                    fromAccountState = change.From.Word(),
+                    accountState = change.To.Word(),
+                    reason = change.Reason.Value,
+                    changedDate = change.ChangedOn.ToString(),
+                    changedBy = change.ChangedBy,
+                    changedDateTime = InstantText.Of(change.ChangedAt),
+                }),
+                more = page.More,
+            })
+            : new OperatorAnswer.Result(new { outcome = "unknownAccount" });
     }
 
     /// <summary>What is wrong with the two fields that every request with a request id has, or null and their values.</summary>

@@ -5,6 +5,7 @@ using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Accounts.Proofs;
 using MyBank.Core.Accounts.Reads;
+using MyBank.Core.Accounts.Restraints;
 using MyBank.Core.Accounts.Store;
 using MyBank.Core.Eod.Domain;
 using MyBank.Core.Eod.Runs;
@@ -103,18 +104,23 @@ public abstract class EodFixture : PostingFixture
 
     private AccountsWithProductsReading Accounts => new(AccountsStore.Contexts(Database.Core));
 
+    /// <summary>What makes dormant the accounts of a date.</summary>
+    protected MakingDormant MakingDormant(TimeSpan? lockTimeout = null) => new(
+        Transactions(lockTimeout), AccountsStore.Contexts(Database.Core), new ProductReading(ProductsStore.Contexts(Database.Core)), Accounts, Clock, Meter.Factory,
+        NullLogger<MakingDormant>.Instance);
+
     /// <summary>The steps of the list that the hosts compose.</summary>
     protected IEodStep[] OfTheHosts(TimeSpan? lockTimeout = null) =>
-        [.. EodSteps.OfTheBank(Paying(lockTimeout), Accruing(lockTimeout), Adjusting(lockTimeout), Proving(lockTimeout)).List];
+        [.. EodSteps.OfTheBank(Paying(lockTimeout), Accruing(lockTimeout), Adjusting(lockTimeout), MakingDormant(lockTimeout), Proving(lockTimeout)).List];
 
     /// <summary>What the record has for a date that a run closed with the list of the hosts, by the counts of its steps.</summary>
-    protected static IReadOnlyList<(string Step, long? Counted)> FourSteps(long? paid = 0, long? accrued = 0, long? adjusted = 0, long? proved = 0) =>
-        [("payInterest", paid), ("accrueInterest", accrued), ("adjustInterest", adjusted), ("proveBooks", proved)];
+    protected static IReadOnlyList<(string Step, long? Counted)> FiveSteps(long? paid = 0, long? accrued = 0, long? adjusted = 0, long? dormant = 0, long? proved = 0) =>
+        [("payInterest", paid), ("accrueInterest", accrued), ("adjustInterest", adjusted), ("makeDormant", dormant), ("proveBooks", proved)];
 
-    /// <summary>Records that the three steps of interest of the hosts' list have ended for the date, so that its run stands at the proof step.</summary>
-    protected async Task EndTheStepsOfInterest(BusinessDate date)
+    /// <summary>Records that every step of the hosts' list before the proof step has ended for the date, so that its run stands there.</summary>
+    protected async Task EndTheStepsBeforeTheProof(BusinessDate date)
     {
-        foreach (var name in new[] { "payInterest", "accrueInterest", "adjustInterest" }.Select(StepName.Of))
+        foreach (var name in new[] { "payInterest", "accrueInterest", "adjustInterest", "makeDormant" }.Select(StepName.Of))
         {
             await RunRecord().Begin(date, name, CancellationToken.None);
             await RunRecord().End(date, name, StepCount.Of(0), CancellationToken.None);

@@ -5,7 +5,7 @@ using static MyBank.Hosts.Tests.Support.NewCoreHosts;
 
 namespace MyBank.Hosts.Tests;
 
-/// <summary>CL2 R17, and CL7 R22, CL4 R15, CL5 R23 and PE2 R34 for their paths: both hosts compose customers and accounts, and bank-api serves them at the operator listener.</summary>
+/// <summary>CL2 R17, and CL7 R22, CL4 R15, CL5 R23, PE2 R34 and PE5 R18 for their paths: both hosts compose customers and accounts, and bank-api serves them at the operator listener.</summary>
 public sealed class AccountsTests
 {
     private const string BusinessDate = "/operator/core/business-date";
@@ -101,6 +101,7 @@ public sealed class AccountsTests
                 ("GET", $"{Accounts}/99-0001-0500007-000/balances/2027-03-01"), ("GET", $"{Accounts}/99-0001-0500007-000/balances/2027-03-01/closed-business-dates/2027-03-01"),
                 ("POST", "/operator/core/holds"), ("POST", "/operator/core/released-holds"), ("GET", $"{Accounts}/99-0001-0500007-000/holds"),
                 ("POST", "/operator/core/account-freezes"), ("POST", "/operator/core/lifted-account-freezes"), ("POST", "/operator/core/account-state-changes"),
+                ("GET", $"{Accounts}/99-0001-0500007-000/state-changes/0"),
                 ("GET", "/operator/core/trial-balance"), ("GET", "/operator/core/trial-balance/closed-business-dates/2027-03-01"),
                 ("GET", "/operator/core/subledger-comparison"), ("POST", "/operator/core/proof-runs"), ("GET", "/operator/core/proof-runs/0"),
                 ("GET", "/operator/core/eod-runs/2027-03-01"), ("GET", $"{Accounts}/99-0001-0500007-000/interest"),

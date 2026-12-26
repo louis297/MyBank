@@ -34,7 +34,7 @@ public abstract record OpenProductOutcome
 }
 
 /// <summary>
-/// The use case that opens a product (PE1 R7, PE2 R8, PE4 R4), with its first rate set when it pays interest. It is harmless to repeat by what it asks for:
+/// The use case that opens a product (PE1 R7, PE2 R8, PE4 R4, PE5 R4), with its first rate set when it pays interest. It is harmless to repeat by what it asks for:
 /// that the bank has this product. A product never changes and is never removed, so one that was opened wrongly stays, and the right one gets
 /// another code.
 /// </summary>
@@ -102,6 +102,7 @@ public sealed class ProductOpening(
             InterestPayableGlAccountNumber = content.InterestGlAccounts?.Payable.Value,
             InterestHasSubledger = content.InterestGlAccounts is null ? null : false,
             TaxPayableGlAccountNumber = content.TaxPayable?.Value,
+            DormancyPeriodDays = content.DormancyPeriod?.Days,
             OpenedOn = businessDate,
             OpenedBy = askedBy.Name,
             OpenedAt = now,

@@ -35,7 +35,22 @@ public sealed class OperatorRouteTests : OperatorRouteFixture
         var id = (await AccountRows(inNzd)).Single().AccountId;
         await Answers(
             Program.Get($"{Accounts}/99-0001-0500007-000"),
-            $$$"""{"outcome":"found","accountNumber":"99-0001-0500007-000","accountId":"{{{id}}}","customerNumber":"C100001","productCode":"{{{savings}}}","currency":"NZD","glAccountNumber":"{{{deposits}}}","openedDate":"2027-03-01","openedBy":"ana","openedDateTime":"2027-03-01T02:00:00Z","accountState":"open","balance":{"amount":"0.00","currency":"NZD"},"amountOnHold":{"amount":"0.00","currency":"NZD"},"availableBalance":{"amount":"0.00","currency":"NZD"},"lastLineNumber":0}""");
+            $$$"""{"outcome":"found","accountNumber":"99-0001-0500007-000","accountId":"{{{id}}}","customerNumber":"C100001","productCode":"{{{savings}}}","currency":"NZD","glAccountNumber":"{{{deposits}}}","openedDate":"2027-03-01","openedBy":"ana","openedDateTime":"2027-03-01T02:00:00Z","accountState":"open","unusedSinceDate":"2027-03-01","balance":{"amount":"0.00","currency":"NZD"},"amountOnHold":{"amount":"0.00","currency":"NZD"},"availableBalance":{"amount":"0.00","currency":"NZD"},"lastLineNumber":0}""");
+    }
+
+    /// <summary>PE5 R17.</summary>
+    [Test]
+    public async Task An_open_account_whose_product_sets_a_dormancy_period_is_read_with_its_dormancy_date()
+    {
+        await InNovember();
+        await Start();
+        var account = await UnderAPeriodOf(365);
+
+        Assert.That((await Program.Get($"{Accounts}/{account}")).Body, Does.Contain("""accountState":"open","unusedSinceDate":"2026-11-01","dormancyDate":"2027-11-01","balance":"""));
+
+        await Changed(AccountState.Open, AccountState.Dormant, ChangeState(account, AccountState.Dormant));
+
+        Assert.That((await Program.Get($"{Accounts}/{account}")).Body, Does.Contain("""accountState":"dormant","unusedSinceDate":"2026-11-01","balance":"""));
     }
 
     /// <summary>PE1 R18.</summary>

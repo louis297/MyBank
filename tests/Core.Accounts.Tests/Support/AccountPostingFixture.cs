@@ -32,6 +32,9 @@ public abstract class AccountPostingFixture : AccountsFixture
     protected async Task<AccountNumber> NewAccount(GlAccountNumber? under = null, Currency? currency = null) =>
         await Account(new AccountContent(await Customer(), await Product(currency, under)));
 
+    /// <summary>Opens an account of the test's own, with no money, under a plain product of its own with a dormancy period of so many days.</summary>
+    protected async Task<AccountNumber> UnderAPeriodOf(int days) => await Account(new AccountContent(await Customer(), await Product(dormancyPeriod: days)));
+
     /// <summary>The account id of an account.</summary>
     protected async Task<AccountId> IdOf(AccountNumber number)
     {
@@ -230,5 +233,11 @@ public abstract class AccountPostingFixture : AccountsFixture
     }
 
     /// <summary>A balance row that holds this.</summary>
-    protected static AccountBalance Holds(Money kept, long lastLineNumber) => AccountBalance.Of(kept, lastLineNumber);
+    /// <param name="kept">The kept balance.</param>
+    /// <param name="lastLineNumber">The last line number.</param>
+    /// <param name="unusedSince">The date since which the account is unused (PE5 R5). None is the business date on which the test's database stands.</param>
+    protected AccountBalance Holds(Money kept, long lastLineNumber, BusinessDate? unusedSince = null) => AccountBalance.Of(kept, lastLineNumber, unusedSince ?? BusinessDateNow);
+
+    /// <summary>The balance row of an account that was just opened.</summary>
+    protected AccountBalance HoldsNothing(Currency? currency = null) => AccountBalance.OfANewAccount(currency ?? Nzd, BusinessDateNow);
 }

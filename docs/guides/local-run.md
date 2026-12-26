@@ -17,6 +17,7 @@ related:
   - docs/features/pe1-products.md
   - docs/features/pe2-accrual-and-interest-payment.md
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
+  - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
 ---
 
 # Run the bank locally
@@ -82,7 +83,7 @@ In fast-forward an operator moves the date on in two requests, a close and a rea
 
 ## The end of a business date
 
-`bank-worker` closes each business date by a run of EOD: the date starts closing, the steps of EOD work, one after the other, and the date is closed and the next one open. While a date is closing the new core takes no business, and an operator who asks for some is answered `503`. There are four steps: `payInterest`, which pays the accounts their interest when the date is the first of a month, and withholds the tax on it; `accrueInterest`, which writes down the interest of the day for each account that earns some; `adjustInterest`, which works out what the postings of the day with an earlier value date change of the interest of earlier days; and `proveBooks`, which proves the books. A request for many dates makes one run for each, in order.
+`bank-worker` closes each business date by a run of EOD: the date starts closing, the steps of EOD work, one after the other, and the date is closed and the next one open. While a date is closing the new core takes no business, and an operator who asks for some is answered `503`. There are five steps: `payInterest`, which pays the accounts their interest when the date is the first of a month, and withholds the tax on it; `accrueInterest`, which writes down the interest of the day for each account that earns some; `adjustInterest`, which works out what the postings of the day with an earlier value date change of the interest of earlier days; `makeDormant`, which makes dormant the accounts that nobody has used for the dormancy period of their product; and `proveBooks`, which proves the books. A request for many dates makes one run for each, in order.
 
 An operator reads the run of a date with a request in [using-the-bank.md](using-the-bank.md): whether it has begun, is under way or has ended, and when each step began and ended and what it counted. A date that was closed by a build that had no steps has a run that ended, with no step.
 
@@ -102,6 +103,10 @@ After a `--reset` the new core has no ledger currency and no GL account either, 
 
 After a `--reset` the new core has no product either. Once the chart is made, an operator opens the five products of the local bank by hand, with the requests in [using-the-bank.md](using-the-bank.md): `SNZD`, `SUSD`, `CNZD` and `CUSD`, which are the legacy bank's by their codes and names, and `TNZD`, which has tiers. The two savings products have the legacy bank's rates too. Its corporate products pay nothing, and `CNZD` and `CUSD` pay interest. Their rates can be changed from a business date that has not come, so a local bank in fast-forward shows a change by closing dates up to it.
 
+`SNZD`, `SUSD` and `TNZD` set a dormancy period of 365 days: an account under one of them that nobody uses for so many business dates is made dormant by EOD, and an operator makes it open again. `CNZD` and `CUSD` set none, so no account under them becomes dormant by itself. One request that closes a year of dates shows it, by the requests in [using-the-bank.md](using-the-bank.md).
+
+**A local bank from before dormancy periods has to be reset.** Its next start gives it the new columns. But its products set no period, and a product never changes, so none of its accounts becomes dormant by itself. The start also cannot tell when an account was last used: it takes the date from the opening of the account and its changes of state alone. For an account that was used since, the comparison of the subledger with the GL says `unusedSince`, and `core:books` is `degraded` from the next proof run on. A `--reset`, and then the requests of the guide, gives a bank whose products set their periods and whose books agree.
+
 ## The new core's interest
 
 A local bank pays interest once it has the GL accounts `5010`, `2020` and `2030` of a currency, a product that names them, and an account under that product with money on it. From then on each close of a business date accrues a day's interest, and the close of the first day of a month pays it. No setting turns it on. Close a month with one request and read the interest payments of the account, by the requests in [using-the-bank.md](using-the-bank.md).
@@ -120,11 +125,11 @@ The counters `mybank.core.interest.accruals` and `mybank.core.interest.payments`
 
 After a `--reset` the new core has no customer and no account, and no start of the bank makes one. They are not the legacy bank's: those stay in Fineract until a migration brings them. Once the products are made, an operator opens customers and accounts by hand, with the requests in [using-the-bank.md](using-the-bank.md). An account is opened under a product, and stands under the GL account of the product, `2010-NZD` or `2010-USD`. An account of a local bank that was started before there were products has none, and nothing gives it one: it goes on as before, and earns no interest. For accounts with products, reset the bank or open new ones. The new core issues the numbers itself: the first customer is `C100001`, and the first account is `99-0001-0500007-000`. Nothing of the outward contract reaches such an account.
 
-An account is opened with a balance of zero. It gets money by a credit from the settlement account of its currency, `1010-NZD` or `1010-USD`, and money leaves it by a debit against the same. Those requests, a transfer between two accounts and the reversal of a posting are in [using-the-bank.md](using-the-bank.md) too. A local bank that was started before accounts had a balance needs no reset: the next start gives each of its accounts a balance of zero.
+An account is opened with a balance of zero. It gets money by a credit from the settlement account of its currency, `1010-NZD` or `1010-USD`, and money leaves it by a debit against the same. Those requests, a transfer between two accounts and the reversal of a posting are in [using-the-bank.md](using-the-bank.md) too. A local bank that was started before accounts had a balance needs no reset for that: the next start gives each of its accounts a balance of zero.
 
 A posting can count from a day that has passed, when the bank has such a day. A local bank in fast-forward gets a past by closing business dates: open the accounts, close three dates, and there are three earlier days to post into. An account has no day before the one on which it was opened, so one that is opened after the closes cannot be posted to on those days.
 
-An operator can restrain an account of a local bank by a hold on some of its money, by an account freeze, and by its state, which is open, dormant or closed. The requests are in [using-the-bank.md](using-the-bank.md) as well. No close of a business date ends any of them: a hold is in place until it is released, and a freeze until it is lifted. A closed account is not opened again, so open another one to go on, or reset the bank. A local bank that was started before accounts could be restrained needs no reset: from the next start each of its accounts is open, with nothing on hold and no freeze.
+An operator can restrain an account of a local bank by a hold on some of its money, by an account freeze, and by its state, which is open, dormant or closed. The requests are in [using-the-bank.md](using-the-bank.md) as well. No close of a business date ends any of them: a hold is in place until it is released, and a freeze until it is lifted. A closed account is not opened again, so open another one to go on, or reset the bank. A local bank that was started before accounts could be restrained needs no reset for that: from the next start each of its accounts is open, with nothing on hold and no freeze.
 
 ## The proof of the new core's books
 

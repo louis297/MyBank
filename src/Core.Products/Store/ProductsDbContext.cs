@@ -5,7 +5,7 @@ using MyBank.Platform;
 namespace MyBank.Core.Products.Store;
 
 /// <summary>
-/// The context of the store of Core.Products (PE1 R5, PE2 R7): the three tables of <c>0020_products.sql</c> in the module schema <c>core</c>, and no
+/// The context of the store of Core.Products (PE1 R5, PE2 R7, PE5 R3): the three tables of <c>0020_products.sql</c> in the module schema <c>core</c>, and no
 /// other: none of the ledger, and none of the accounts. It is made through Platform, from <c>ConnectionStrings:Core</c>.
 /// </summary>
 public sealed class ProductsDbContext(DbContextOptions<ProductsDbContext> options) : DbContext(options)

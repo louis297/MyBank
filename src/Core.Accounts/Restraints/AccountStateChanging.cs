@@ -33,7 +33,7 @@ public abstract record ChangeAccountStateOutcome
 }
 
 /// <summary>
-/// Changing the state of an account (CL5 R17): it makes an account dormant, makes it open again, or closes it, for good. Only an account that holds nothing, has
+/// Changing the state of an account (CL5 R17): it makes an account dormant, makes it open again, from which date it is unused (PE5 R5), or closes it, for good. Only an account that holds nothing, has
 /// nothing on hold and is not frozen is closed, and none on a business date on which a back-dated posting was booked to it (PE6 R8). It is harmless to repeat by its request id, on any later day and whatever the state of the business date.
 /// </summary>
 /// <remarks>
@@ -97,7 +97,7 @@ public sealed class AccountStateChanging(BusinessDateTaking taking, BackDatedLin
             ChangedAt = time.GetUtcNow(),
             RequestId = request.Value,
         });
-        await account.Becomes(balance.InState(asked.State), cancellationToken);
+        await account.Becomes(balance.InState(asked.State, businessDate), cancellationToken);
         return new ChangeAccountStateOutcome.Changed(balance.State, asked.State);
     }
 

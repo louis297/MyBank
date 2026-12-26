@@ -22,7 +22,7 @@ public sealed class AccountLinesReadingTests : AccountPostingFixture
 
         var read = (await Read(account, 0))!;
 
-        Assert.That((read.Number, read.Currency, read.Balance), Is.EqualTo((account, Usd, AccountBalance.OfANewAccount(Usd))));
+        Assert.That((read.Number, read.Currency, read.Balance), Is.EqualTo((account, Usd, HoldsNothing(Usd))));
         Assert.That(read.Lines, Is.Empty);
     }
 

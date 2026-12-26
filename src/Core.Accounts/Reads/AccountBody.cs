@@ -1,10 +1,11 @@
 using System.Text.Json.Serialization;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Platform;
+using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Reads;
 
-/// <summary>An account on the wire (CL2 R16, CL7 R21, CL5 R22, PE1 R21), with no field that says nothing.</summary>
+/// <summary>An account on the wire (CL2 R16, CL7 R21, CL5 R22, PE1 R21, PE5 R17), with no field that says nothing.</summary>
 internal sealed record AccountBody(
     string Outcome,
     string AccountNumber,
@@ -17,13 +18,15 @@ internal sealed record AccountBody(
     string OpenedBy,
     string OpenedDateTime,
     string AccountState,
+    string UnusedSinceDate,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DormancyDate,
     AmountBody Balance,
     AmountBody AmountOnHold,
     AmountBody AvailableBalance,
     long LastLineNumber,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AccountFreezeBody? AccountFreeze)
 {
-    public static AccountBody Of(Account account) => new(
+    public static AccountBody Of(Account account, BusinessDate? dormancyDate) => new(
         "found",
         account.Number.Value,
         account.Id.ToString(),
@@ -35,6 +38,8 @@ internal sealed record AccountBody(
         account.OpenedBy,
         InstantText.Of(account.OpenedAt),
         account.Balance.State.Word(),
+        account.Balance.UnusedSince.ToString(),
+        dormancyDate?.ToString(),
         AmountBody.Of(account.Balance.Kept),
         AmountBody.Of(account.Balance.OnHold),
         AmountBody.Of(account.Balance.Available),

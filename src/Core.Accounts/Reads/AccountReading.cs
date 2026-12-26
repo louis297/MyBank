@@ -8,7 +8,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Reads;
 
-/// <summary>An account as it is now, with its balance (CL2 R11 and R13, CL7 R18, CL5 R18, PE1 R18). The request id of its opening is told to nobody.</summary>
+/// <summary>An account as it is now, with its balance (CL2 R11 and R13, CL7 R18, CL5 R18, PE1 R18, PE5 R14). The request id of its opening is told to nobody.</summary>
 /// <param name="Id">The id by which the ledger knows it.</param>
 /// <param name="Number">Its account number.</param>
 /// <param name="Customer">Its customer.</param>
@@ -18,7 +18,7 @@ namespace MyBank.Core.Accounts.Reads;
 /// <param name="OpenedOn">The business date on which it was opened.</param>
 /// <param name="OpenedBy">The name of who opened it.</param>
 /// <param name="OpenedAt">The system time at which it was opened.</param>
-/// <param name="Balance">Its balance, its amount on hold and its state, as the last use case that has committed left them.</param>
+/// <param name="Balance">Its balance, its amount on hold, its state and the date since which it is unused, as the last use case that has committed left them.</param>
 /// <param name="Freeze">Its account freeze in place, or null.</param>
 public sealed record Account(
     AccountId Id,

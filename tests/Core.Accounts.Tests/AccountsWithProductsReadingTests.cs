@@ -70,6 +70,21 @@ public sealed class AccountsWithProductsReadingTests : RestraintFixture
         }));
     }
 
+    /// <summary>PE5 R14.</summary>
+    [Test]
+    public async Task Each_account_has_the_date_since_which_it_is_unused_in_a_page_and_in_a_list()
+    {
+        await InFastForward();
+        var (used, unused) = (await AccountWith(NzdOf(100m)), await NewAccount());
+        await OnDay(3);
+        await Posted(Debit(used, NzdOf(10m), await Cash()));
+
+        var (page, list) = (await Read(null, 1_000), await These(await IdOf(unused), await IdOf(used)));
+
+        Assert.That(page.Select(account => (account.Number, account.UnusedSince)), Is.EqualTo(new[] { (used, Day(3)), (unused, First) }));
+        Assert.That(list, Is.EqualTo(page));
+    }
+
     [Test]
     public async Task In_the_transaction_of_the_caller_it_sees_what_that_wrote_and_on_its_own_it_does_not()
     {
@@ -165,11 +180,11 @@ public sealed class AccountsWithProductsReadingTests : RestraintFixture
         })
         {
             var number = await Account(new AccountContent(customer, product));
-            accounts.Add(new AccountWithProduct(await IdOf(number), number, customer, kind, product, Nzd, First, AccountState.Open, NzdOf(0m)));
+            accounts.Add(new AccountWithProduct(await IdOf(number), number, customer, kind, product, Nzd, First, AccountState.Open, NzdOf(0m), First));
         }
 
         var old = await AnAccountOfCl(organisation, await Deposits(), NewRequest());
-        accounts.Add(new AccountWithProduct(await IdOf(old), old, organisation, CustomerKind.Organisation, null, Nzd, First, AccountState.Open, NzdOf(0m)));
+        accounts.Add(new AccountWithProduct(await IdOf(old), old, organisation, CustomerKind.Organisation, null, Nzd, First, AccountState.Open, NzdOf(0m), First));
         return accounts;
     }
 

@@ -33,6 +33,7 @@ related:
   - docs/features/pe2-accrual-and-interest-payment.md
   - docs/features/pe6-interest-after-a-back-dated-posting.md
   - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
+  - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
 ---
 
 # Postings, value dates and balances
@@ -268,3 +269,5 @@ What is left open or is weaker than it looks:
 - **2026-12-26, point 10** ([PE4](../features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R6). The posting kind of a tax that was withheld is `tax`: a debit of the account and a credit of a tax payable. The operator's route does not reverse one.
 - **2026-12-26, point 15** ([PE4](../features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R15). One more form of a posting reference of interest: `INT-TAX-`, the business date and the account id, for the tax of an interest payment.
 - **2026-12-26, point 46** ([PE4](../features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R4). The GL account of tax is the tax payable of a product: a liability, in the product's currency and with no accounts under it, which is neither of the product's GL accounts of interest. A product that pays interest names it when it is opened, and is refused when the ledger says that it is unknown, in another currency, has accounts under it, or is no liability.
+- **2026-12-26, point 36** ([PE5](../features/pe5-dormancy-and-other-end-of-day-rules.md) R5). The balance row of an account holds one date beside its figures: the business date since which the account is unused. It is the latest of the opening date, the booking date of the last credit, debit or transfer that names the account, and the business date on which the account was last made open again. It is updated in place, under the lock on the account, in the transaction of the record that moves it. It holds nothing that the records do not say.
+- **2026-12-26, point 40** ([PE5](../features/pe5-dormancy-and-other-end-of-day-rules.md) R7 and R8). The comparison of the subledger with the GL holds that date to the records too. `Core.Accounts` wrote it on the balance row. The comparison works it out again from the ledger's lines, the opening date and the changes of state. An account whose two dates differ is one that differs, by the word `unusedSince`.

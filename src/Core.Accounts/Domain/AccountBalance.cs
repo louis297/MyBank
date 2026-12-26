@@ -4,12 +4,13 @@ using MyBank.Primitives;
 namespace MyBank.Core.Accounts.Domain;
 
 /// <summary>
-/// The balance of an account, and what else the account is now, as Core.Accounts keeps it beside the ledger (CL7 R8, CL5 R5). Whatever a
+/// The balance of an account, and what else the account is now, as Core.Accounts keeps it beside the ledger (CL7 R8, CL5 R5, PE5 R5). Whatever a
 /// posting, a hold, an account freeze or a change of state decides by is here.
 /// </summary>
 public sealed record AccountBalance
 {
-    private AccountBalance(Money kept, long lastLineNumber) => (Kept, LastLineNumber, OnHold) = (kept, lastLineNumber, Money.Zero(kept.Currency));
+    private AccountBalance(Money kept, long lastLineNumber, BusinessDate unusedSince) =>
+        (Kept, LastLineNumber, OnHold, UnusedSince) = (kept, lastLineNumber, Money.Zero(kept.Currency), unusedSince);
 
     /// <summary>The kept balance: the credits less the debits of every line that names the account. It may be below zero.</summary>
     public Money Kept { get; private init; }
@@ -25,19 +26,25 @@ public sealed record AccountBalance
     /// <summary>The account freeze in place, or null.</summary>
     public AccountFreezeInPlace? Freeze { get; private init; }
 
+    /// <summary>
+    /// The business date since which the account is unused (PE5 R5): the latest of its opening date, the booking date of its last credit, debit or
+    /// transfer, and the business date on which it was last made open again. It never moves back.
+    /// </summary>
+    public BusinessDate UnusedSince { get; private init; }
+
     /// <summary>What a debit and a hold are checked against (CL5 R5): the kept balance less the amount on hold. A reversal may leave it below zero.</summary>
     public Money Available => Kept - OnHold;
 
     /// <summary>The balance of an open account with nothing on hold and no account freeze.</summary>
-    public static AccountBalance Of(Money kept, long lastLineNumber)
+    public static AccountBalance Of(Money kept, long lastLineNumber, BusinessDate unusedSince)
     {
         ArgumentNullException.ThrowIfNull(kept);
         ArgumentOutOfRangeException.ThrowIfNegative(lastLineNumber);
-        return new AccountBalance(kept, lastLineNumber);
+        return new AccountBalance(kept, lastLineNumber, unusedSince);
     }
 
     /// <summary>What a balance row holds.</summary>
-    public static AccountBalance Of(Money kept, long lastLineNumber, Money onHold, AccountState state, AccountFreezeInPlace? freeze)
+    public static AccountBalance Of(Money kept, long lastLineNumber, Money onHold, AccountState state, AccountFreezeInPlace? freeze, BusinessDate unusedSince)
     {
         ArgumentNullException.ThrowIfNull(kept);
         ArgumentNullException.ThrowIfNull(onHold);
@@ -46,7 +53,7 @@ public sealed record AccountBalance
             throw new ArgumentException($"An amount on hold in {onHold.Currency} is not of a balance that is kept in {kept.Currency}.", nameof(onHold));
         }
 
-        return Of(kept, lastLineNumber) with { OnHold = NotBelowZero(onHold), State = state, Freeze = freeze };
+        return Of(kept, lastLineNumber, unusedSince) with { OnHold = NotBelowZero(onHold), State = state, Freeze = freeze };
     }
 
     /// <summary>With a hold more in place (CL5 R11): its money is on hold too.</summary>
@@ -73,9 +80,20 @@ public sealed record AccountBalance
     /// <summary>With its account freeze lifted (CL5 R15).</summary>
     public AccountBalance WithoutFreeze() => this with { Freeze = null };
 
-    /// <summary>In another state (CL5 R17). Throws when the state that it is in cannot be left for that one, which is a mistake of the caller.</summary>
-    public AccountBalance InState(AccountState state) =>
-        State.CanBecome(state) ? this with { State = state } : throw new ArgumentException($"An account that is {State.Word()} does not become {state.Word()}.", nameof(state));
+    /// <summary>
+    /// In another state from a business date on (CL5 R17). An account that is made open is unused since that date (PE5 R5). Throws when the state that it
+    /// is in cannot be left for that one, which is a mistake of the caller.
+    /// </summary>
+    public AccountBalance InState(AccountState state, BusinessDate on)
+    {
+        if (!State.CanBecome(state))
+        {
+            throw new ArgumentException($"An account that is {State.Word()} does not become {state.Word()}.", nameof(state));
+        }
+
+        var changed = this with { State = state };
+        return state == AccountState.Open ? changed.UnusedFrom(on) : changed;
+    }
 
     /// <summary>The balance on a value date (CL4 R12): the credits less the debits of the lines that count by then. It may be below zero.</summary>
     public static Money OnAValueDate(AccountSums sums)
@@ -84,8 +102,8 @@ public sealed record AccountBalance
         return sums.Credits - sums.Debits;
     }
 
-    /// <summary>The balance of an account that was just opened: no money, no line, open, with nothing on hold and no account freeze.</summary>
-    public static AccountBalance OfANewAccount(Currency currency) => Of(Money.Zero(currency), 0);
+    /// <summary>The balance of an account that was opened on this business date: no money, no line, open, with nothing on hold and no account freeze, and unused since that date.</summary>
+    public static AccountBalance OfANewAccount(Currency currency, BusinessDate openedOn) => Of(Money.Zero(currency), 0, openedOn);
 
     /// <summary>Whether the account covers a debit of this money (R14): it is no more than what is available. The money is in the currency of the account.</summary>
     public bool Covers(Money debit)
@@ -129,6 +147,18 @@ public sealed record AccountBalance
                 LastLineNumber = line.LineNumber!.Value,
             });
     }
+
+    /// <summary>
+    /// The balance after a use of the account (PE5 R5), a credit, a debit or a transfer that was booked on this date: the account is unused since that
+    /// date. Throws for a date before the one that it holds, which is a mistake of the caller.
+    /// </summary>
+    public AccountBalance UsedOn(BusinessDate bookingDate) => UnusedFrom(bookingDate);
+
+    /// <summary>With this as the date since which it is unused, which never moves back.</summary>
+    private AccountBalance UnusedFrom(BusinessDate date) =>
+        date >= UnusedSince
+            ? this with { UnusedSince = date }
+            : throw new ArgumentOutOfRangeException(nameof(date), date, $"The account is unused since {UnusedSince}, and that date does not move back.");
 
     private static Money NotBelowZero(Money onHold) =>
         onHold >= Money.Zero(onHold.Currency) ? onHold : throw new ArgumentOutOfRangeException(nameof(onHold), onHold, "An amount on hold is zero or above.");

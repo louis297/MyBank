@@ -4,7 +4,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Tests;
 
-/// <summary>CL6 R7 to R9: the things by which an account differs from its records, and by which a GL account does not agree, and what a proof run says of them, with no database.</summary>
+/// <summary>CL6 R7 to R9, and PE5 R8: the things by which an account differs from its records, and by which a GL account does not agree, and what a proof run says of them, with no database.</summary>
 public sealed class AccountDifferenceTests
 {
     private static readonly Currency Nzd = Currency.FromCode("NZD");
@@ -13,10 +13,10 @@ public sealed class AccountDifferenceTests
 
     private static Money NzdOf(decimal amount) => Money.Of(amount, Nzd);
 
-    private static AccountTotal Lines(decimal credits, decimal debits, long lines, long last, GlAccountNumber? against = null, string currency = "NZD") =>
-        new(AccountId.Of(7), against ?? Deposits, Money.Of(debits, Currency.FromCode(currency)), Money.Of(credits, Currency.FromCode(currency)), lines, LineNumber.Of(last));
+    private static AccountTotal Lines(decimal credits, decimal debits, long lines, long last, GlAccountNumber? against = null, string currency = "NZD", BusinessDate? lastMovement = null) =>
+        new(AccountId.Of(7), against ?? Deposits, Money.Of(debits, Currency.FromCode(currency)), Money.Of(credits, Currency.FromCode(currency)), lines, LineNumber.Of(last), lastMovement);
 
-    private static AccountRecords Records(params AccountTotal[] lines) => new(Deposits, Nzd, lines, NzdOf(0m), LastChangeTo: null, FreezesInPlace: []);
+    private static AccountRecords Records(params AccountTotal[] lines) => new(Deposits, Nzd, lines, NzdOf(0m), LastChangeTo: null, FreezesInPlace: [], OpenedOn, LastMadeOpenOn: null);
 
     /// <summary>The records of an account that holds 100.00 by one line, and what its holds, its account freezes and its changes of state say.</summary>
     private static AccountRecords Restrained(decimal holds = 0m, AccountState? lastChangeTo = null, params long[] freezes) =>
@@ -24,11 +24,14 @@ public sealed class AccountDifferenceTests
 
     private static IReadOnlyList<string> Words(AccountBalance? row, AccountRecords? records) => [.. AccountRecords.Differences(row, records).Select(its => its.Word())];
 
-    private static AccountBalance Row(decimal kept, long lastLineNumber) => AccountBalance.Of(NzdOf(kept), lastLineNumber);
+    private static readonly BusinessDate OpenedOn = BusinessDate.Of(2026, 11, 1);
+
+    private static AccountBalance Row(decimal kept, long lastLineNumber) => AccountBalance.Of(NzdOf(kept), lastLineNumber, OpenedOn);
 
     /// <summary>The balance row of an account that holds 100.00 by one line.</summary>
-    private static AccountBalance Row(decimal kept = 100m, decimal onHold = 0m, AccountState state = AccountState.Open, long? freeze = null) =>
-        AccountBalance.Of(NzdOf(kept), 1, NzdOf(onHold), state, freeze is { } id ? new AccountFreezeInPlace(AccountFreezeId.Of(id), FreezeBlocks.Debits) : null);
+    private static AccountBalance Row(
+        decimal kept = 100m, decimal onHold = 0m, AccountState state = AccountState.Open, long? freeze = null, BusinessDate? unusedSince = null) =>
+        AccountBalance.Of(NzdOf(kept), 1, NzdOf(onHold), state, freeze is { } id ? new AccountFreezeInPlace(AccountFreezeId.Of(id), FreezeBlocks.Debits) : null, unusedSince ?? OpenedOn);
 
     [Test]
     public void A_balance_row_that_says_what_the_records_say_differs_by_nothing()
@@ -106,9 +109,41 @@ public sealed class AccountDifferenceTests
     public void An_account_freeze_that_is_not_the_one_in_place_differs(long? named, long[] inPlace) =>
         Assert.That(Words(Row(freeze: named), Restrained(freezes: inPlace)), Is.EqualTo(new[] { "accountFreeze" }));
 
+    /// <summary>PE5 R8. A date is the day of November 2026, and none is no movement, or no change to open. The account was opened on the first.</summary>
+    [TestCase(null, null, 1)]
+    [TestCase(9, null, 9)]
+    [TestCase(null, 7, 7)]
+    [TestCase(9, 7, 9)]
+    [TestCase(5, 7, 7)]
+    [TestCase(1, null, 1)]
+    public void The_date_by_the_records_is_the_latest_of_the_three(int? lastMovement, int? madeOpen, int since)
+    {
+        static BusinessDate? November(int? day) => day is { } its ? BusinessDate.Of(2026, 11, its) : null;
+        var records = Records(Lines(100m, 0m, 1, 1, lastMovement: November(lastMovement))) with { LastMadeOpenOn = November(madeOpen) };
+        var byTheRecords = November(since)!.Value;
+
+        Assert.That(records.UnusedSince, Is.EqualTo(byTheRecords));
+        Assert.That(Words(Row(unusedSince: byTheRecords), records), Is.Empty);
+        foreach (var other in new[] { byTheRecords.AddDays(-1), byTheRecords.AddDays(1) })
+        {
+            Assert.That(Words(Row(unusedSince: other), records), Is.EqualTo(new[] { "unusedSince" }), $"{other}");
+        }
+    }
+
+    [Test]
+    public void The_last_movement_is_the_latest_of_the_lines_against_every_GL_account()
+    {
+        var (early, late) = (OpenedOn.AddDays(2), OpenedOn.AddDays(8));
+
+        Assert.That(Records(Lines(1m, 0m, 1, 1, lastMovement: late), Lines(1m, 0m, 1, 2, Savings, lastMovement: early)).UnusedSince, Is.EqualTo(late));
+        Assert.That(Records().UnusedSince, Is.EqualTo(OpenedOn), "no line names it");
+    }
+
     [Test]
     public void What_the_row_says_of_the_account_comes_after_the_kept_balance() =>
-        Assert.That(Words(Row(100.01m, 30m, AccountState.Dormant, 4), Restrained(20m)), Is.EqualTo(new[] { "keptBalance", "amountOnHold", "accountState", "accountFreeze" }));
+        Assert.That(
+            Words(Row(100.01m, 30m, AccountState.Dormant, 4, OpenedOn.AddDays(1)), Restrained(20m)),
+            Is.EqualTo(new[] { "keptBalance", "amountOnHold", "accountState", "accountFreeze", "unusedSince" }));
 
     [TestCase(0, 0, 0, ProvedBooks.Agree)]
     [TestCase(1, 0, 0, ProvedBooks.Differ)]

@@ -8,7 +8,7 @@ using MyBank.Testing;
 
 namespace MyBank.Core.Products.Tests;
 
-/// <summary>PE1 R21, PE2 R33 and PE4 R25: the five operator routes of products and their rates, in the operator frame. Ana is the operator.</summary>
+/// <summary>PE1 R21, PE2 R33, PE4 R25 and PE5 R17: the five operator routes of products and their rates, in the operator frame. Ana is the operator.</summary>
 public sealed class OperatorRouteTests : ProductsFixture
 {
     private const string Path = "/operator/core/products";
@@ -67,6 +67,32 @@ public sealed class OperatorRouteTests : ProductsFixture
             $$"""{"outcome":"openOtherwise","name":"Corporate account","currency":"NZD","glAccountNumber":"{{deposits}}","paysInterest":false}""");
     }
 
+    /// <summary>PE5 R17: a product that sets a dormancy period has it on the wire, wherever a product is written, and one that sets none has no such field.</summary>
+    [Test]
+    public async Task A_dormancy_period_is_taken_and_is_written_after_the_day_count()
+    {
+        await InFastForward();
+        await Start();
+        var deposits = await Deposits();
+        var (savings, plain) = (ProductCode.Of("SNZD"), ProductCode.Of("CNZD"));
+        var opening = Opening(savings, deposits, more: $$"""{{Paying}}, "dormancyPeriodDays": 365 """);
+
+        await Answers(Program.Post(Path, opening), """{"outcome":"opened"}""");
+        await Answers(Program.Post(Path, opening), """{"outcome":"alreadyOpen"}""");
+        await Answers(
+            Program.Post(Path, Opening(plain, deposits, "Corporate account", """ "paysInterest": false, "dormancyPeriodDays": 9999 """)), """{"outcome":"opened"}""");
+
+        await Answers(
+            Program.Post(Path, Opening(savings, deposits)),
+            $$"""{"outcome":"openOtherwise","name":"Savings account","currency":"NZD","glAccountNumber":"{{deposits}}","paysInterest":true,{{TheThree}},"dayCount":"actual365","dormancyPeriodDays":365,"tiers":{{OneOnTheWire}}}""");
+        await Answers(
+            Program.Get(Path),
+            $$"""{"products":[{"productCode":"CNZD","name":"Corporate account","currency":"NZD","glAccountNumber":"{{deposits}}","paysInterest":false,"dormancyPeriodDays":9999,"openedDate":"2027-03-01","openedBy":"ana","openedDateTime":"2027-03-01T02:00:00Z"},{"productCode":"SNZD","name":"Savings account","currency":"NZD","glAccountNumber":"{{deposits}}","paysInterest":true,{{TheThree}},"dayCount":"actual365","dormancyPeriodDays":365,"openedDate":"2027-03-01","openedBy":"ana","openedDateTime":"2027-03-01T02:00:00Z"}]}""");
+        await Answers(
+            Program.Get($"{Path}/CNZD"),
+            $$"""{"outcome":"found","productCode":"CNZD","name":"Corporate account","currency":"NZD","glAccountNumber":"{{deposits}}","paysInterest":false,"dormancyPeriodDays":9999,"openedDate":"2027-03-01","openedBy":"ana","openedDateTime":"2027-03-01T02:00:00Z","rateSets":[]}""");
+    }
+
     [Test]
     public async Task Each_refusal_of_a_product_is_a_result_with_its_reason()
     {
@@ -119,6 +145,12 @@ public sealed class OperatorRouteTests : ProductsFixture
     [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "*", "paysInterest": true, "interestExpenseGlAccountNumber": "5010-NZD", "interestPayableGlAccountNumber": "2020-NZD", "taxPayableGlAccountNumber": "5010-NZD", "dayCount": "actual365", "tiers": @ """, "taxPayableGlAccountNumber")]
     [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "*", "paysInterest": false, "taxPayableGlAccountNumber": "2030-NZD" """, "taxPayableGlAccountNumber")]
     [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "*", "paysInterest": false, "holdsFromDate": "2030-01-01" """, "holdsFromDate")]
+    [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "*", "paysInterest": false, "dormancyPeriodDays": 0 """, "dormancyPeriodDays")]
+    [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "*", "paysInterest": false, "dormancyPeriodDays": -1 """, "dormancyPeriodDays")]
+    [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "*", "paysInterest": false, "dormancyPeriodDays": 10000 """, "dormancyPeriodDays")]
+    [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "*", "paysInterest": false, "dormancyPeriodDays": 1.5 """, "dormancyPeriodDays")]
+    [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "*", "paysInterest": false, "dormancyPeriodDays": "365" """, "dormancyPeriodDays")]
+    [TestCase(""" "productCode": "S", "name": "S", "currency": "NZD", "glAccountNumber": "*", "paysInterest": true, +, "dayCount": "actual365", "tiers": @, "dormancyPeriodDays": 0 """, "dormancyPeriodDays")]
     public async Task A_product_outside_its_form_answers_400_and_none_is_opened(string members, string named)
     {
         await InFastForward();

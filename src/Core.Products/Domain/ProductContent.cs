@@ -5,13 +5,16 @@ using MyBank.Primitives;
 namespace MyBank.Core.Products.Domain;
 
 /// <summary>
-/// What an operator says of a product when it is opened (PE1 R6 and R7, PE2 R8, PE4 R4). None of it ever changes: the rates that change later are rate sets
+/// What an operator says of a product when it is opened (PE1 R6 and R7, PE2 R8, PE4 R4, PE5 R4). None of it ever changes: the rates that change later are rate sets
 /// beside the first. Two are the same when all of it is.
 /// </summary>
 public sealed record ProductContent
 {
-    private ProductContent(ProductName name, Currency currency, GlAccountNumber glAccount, bool paysInterest, DayCountWord? dayCount, Tiers? tiers, InterestGlAccounts? interestGlAccounts, GlAccountNumber? taxPayable) =>
-        (Name, Currency, GlAccount, PaysInterest, DayCount, Tiers, InterestGlAccounts, TaxPayable) = (name, currency, glAccount, paysInterest, dayCount, tiers, interestGlAccounts, taxPayable);
+    private ProductContent(
+        ProductName name, Currency currency, GlAccountNumber glAccount, bool paysInterest, DayCountWord? dayCount, Tiers? tiers, InterestGlAccounts? interestGlAccounts,
+        GlAccountNumber? taxPayable, DormancyPeriod? dormancyPeriod) =>
+        (Name, Currency, GlAccount, PaysInterest, DayCount, Tiers, InterestGlAccounts, TaxPayable, DormancyPeriod) =
+            (name, currency, glAccount, paysInterest, dayCount, tiers, interestGlAccounts, taxPayable, dormancyPeriod);
 
     public ProductName Name { get; }
 
@@ -39,12 +42,18 @@ public sealed record ProductContent
     public GlAccountNumber? TaxPayable { get; }
 
     /// <summary>
+    /// After how long an account of it that no customer has used becomes dormant (PE5 R4), or null when it sets none. Whether it pays interest does not
+    /// matter to it.
+    /// </summary>
+    public DormancyPeriod? DormancyPeriod { get; }
+
+    /// <summary>
     /// The content, or false when it is none: one that pays interest has a day count, tiers in its own currency, the GL accounts of its interest and a tax
-    /// payable that is neither of the two, and one that pays none has none of them.
+    /// payable that is neither of the two, and one that pays none has none of them. Either sets a dormancy period or none.
     /// </summary>
     public static bool TryOf(
         ProductName name, Currency currency, GlAccountNumber glAccount, bool paysInterest, DayCountWord? dayCount, Tiers? tiers, InterestGlAccounts? interestGlAccounts,
-        GlAccountNumber? taxPayable, [NotNullWhen(true)] out ProductContent? content)
+        GlAccountNumber? taxPayable, DormancyPeriod? dormancyPeriod, [NotNullWhen(true)] out ProductContent? content)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(currency);
@@ -53,15 +62,15 @@ public sealed record ProductContent
             ? dayCount is not null && tiers?.Currency == currency && interestGlAccounts is not null && taxPayable is not null
                 && taxPayable != interestGlAccounts.Expense && taxPayable != interestGlAccounts.Payable
             : dayCount is null && tiers is null && interestGlAccounts is null && taxPayable is null;
-        content = isWhole ? new ProductContent(name, currency, glAccount, paysInterest, dayCount, tiers, interestGlAccounts, taxPayable) : null;
+        content = isWhole ? new ProductContent(name, currency, glAccount, paysInterest, dayCount, tiers, interestGlAccounts, taxPayable, dormancyPeriod) : null;
         return content is not null;
     }
 
     /// <summary>The content. Throws when it is none.</summary>
     public static ProductContent Of(
         ProductName name, Currency currency, GlAccountNumber glAccount, bool paysInterest, DayCountWord? dayCount = null, Tiers? tiers = null, InterestGlAccounts? interestGlAccounts = null,
-        GlAccountNumber? taxPayable = null) =>
-        TryOf(name, currency, glAccount, paysInterest, dayCount, tiers, interestGlAccounts, taxPayable, out var content)
+        GlAccountNumber? taxPayable = null, DormancyPeriod? dormancyPeriod = null) =>
+        TryOf(name, currency, glAccount, paysInterest, dayCount, tiers, interestGlAccounts, taxPayable, dormancyPeriod, out var content)
             ? content
             : throw new ArgumentException(
                 "A product that pays interest has a day count, tiers in its currency, GL accounts of interest and another as its tax payable, and one that pays none has none of them.",
@@ -73,8 +82,8 @@ public sealed record ProductContent
     /// </summary>
     internal static ProductContent OfTheBank(
         ProductName name, Currency currency, GlAccountNumber glAccount, bool paysInterest, DayCountWord? dayCount, Tiers? tiers, InterestGlAccounts? interestGlAccounts,
-        GlAccountNumber? taxPayable) =>
+        GlAccountNumber? taxPayable, DormancyPeriod? dormancyPeriod) =>
         paysInterest && taxPayable is null
-            ? new ProductContent(name, currency, glAccount, paysInterest, dayCount, tiers, interestGlAccounts, null)
-            : Of(name, currency, glAccount, paysInterest, dayCount, tiers, interestGlAccounts, taxPayable);
+            ? new ProductContent(name, currency, glAccount, paysInterest, dayCount, tiers, interestGlAccounts, null, dormancyPeriod)
+            : Of(name, currency, glAccount, paysInterest, dayCount, tiers, interestGlAccounts, taxPayable, dormancyPeriod);
 }

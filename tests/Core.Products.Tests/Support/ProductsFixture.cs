@@ -150,14 +150,14 @@ public abstract class ProductsFixture
     /// </summary>
     protected ProductContent Savings(
         GlAccountNumber deposits, Tiers? tiers = null, string name = "Savings account", DayCountWord? dayCount = null, InterestGlAccounts? interest = null,
-        GlAccountNumber? tax = null) =>
+        GlAccountNumber? tax = null, DormancyPeriod? period = null) =>
         ProductContent.Of(
             ProductName.Of(name), (tiers ?? OneTier).Currency, deposits, true, dayCount ?? Actual365, tiers ?? OneTier, interest ?? Interest((tiers ?? OneTier).Currency),
-            tax ?? Tax((tiers ?? OneTier).Currency));
+            tax ?? Tax((tiers ?? OneTier).Currency), period);
 
     /// <summary>A plain product: it pays none.</summary>
-    protected static ProductContent Plain(GlAccountNumber deposits, Currency? currency = null) =>
-        ProductContent.Of(ProductName.Of("Corporate account"), currency ?? Nzd, deposits, false);
+    protected static ProductContent Plain(GlAccountNumber deposits, Currency? currency = null, DormancyPeriod? period = null) =>
+        ProductContent.Of(ProductName.Of("Corporate account"), currency ?? Nzd, deposits, false, dormancyPeriod: period);
 
     protected Task<OpenProductOutcome> OpenProduct(ProductCode code, ProductContent content, string askedBy = "local", TimeSpan? lockTimeout = null, TimeProvider? time = null) =>
         new ProductOpening(Transactions(lockTimeout), Taking, DayCounts, new ChartReading(LedgerStore.Contexts(Database.Core)), time ?? Clock, OpeningLog)

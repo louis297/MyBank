@@ -85,7 +85,7 @@ public sealed class CreditTests : AccountPostingFixture
         await Refuses(new AccountPostingRefusal.UnknownAccount(nobodys), reference => Credit(nobodys, NzdOf(1m), GlAccountNumber.Of("NOBODY"), reference));
         await Refuses(new AccountPostingRefusal.WrongCurrency(account, Nzd), reference => Credit(account, Money.Of(1m, Usd), cash, reference));
 
-        Assert.That(await BalanceRow(account), Is.EqualTo(AccountBalance.OfANewAccount(Nzd)));
+        Assert.That(await BalanceRow(account), Is.EqualTo(HoldsNothing()));
 
         async Task Refuses(AccountPostingRefusal reason, Func<PostingReference, Task<AccountPostingOutcome>> asked)
         {
@@ -110,7 +110,7 @@ public sealed class CreditTests : AccountPostingFixture
         Assert.That(await Credit(account, NzdOf(1m), deposits, reference), Is.EqualTo(RefusedByTheLedger(new RefusalReason.MissingAccount(1))));
 
         Assert.That(await Postings.Read(reference, CancellationToken.None), Is.Null);
-        Assert.That(await BalanceRow(account), Is.EqualTo(AccountBalance.OfANewAccount(Nzd)));
+        Assert.That(await BalanceRow(account), Is.EqualTo(HoldsNothing()));
         Assert.That(PostingLog.Entries.Select(entry => (entry.Level, entry.Message)), Is.EqualTo(new[] { "unknownGlAccount", "wrongCurrency", "missingAccount" }.Select(word =>
             (LogLevel.Information, $"Refused the credit {reference}: {word}."))));
 
@@ -142,7 +142,7 @@ public sealed class CreditTests : AccountPostingFixture
         Assert.That(await Credit(account, NzdOf(1m), cash, reference), Is.EqualTo(new AccountPostingOutcome.TryAgainLater()));
 
         Assert.That(await Postings.Read(reference, CancellationToken.None), Is.Null);
-        Assert.That(await BalanceRow(account), Is.EqualTo(AccountBalance.OfANewAccount(Nzd)));
+        Assert.That(await BalanceRow(account), Is.EqualTo(HoldsNothing()));
         Assert.That(PostingLog.Entries, Is.Empty);
     }
 
@@ -201,7 +201,7 @@ public sealed class CreditTests : AccountPostingFixture
         }
 
         Assert.That(await Postings.Read(reference, CancellationToken.None), Is.Null);
-        Assert.That(await BalanceRow(account), Is.EqualTo(AccountBalance.OfANewAccount(Nzd)));
+        Assert.That(await BalanceRow(account), Is.EqualTo(HoldsNothing()));
     }
 
     [Test]

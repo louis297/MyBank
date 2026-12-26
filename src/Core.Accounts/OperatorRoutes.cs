@@ -135,8 +135,8 @@ public static class OperatorRoutes
             return RouteValues.NoAccountNumber(RouteValues.InPath(RouteValues.AccountNumberField));
         }
 
-        return await request.Services.GetRequiredService<AccountReading>().Read(number, cancellationToken) is { } account
-            ? new OperatorAnswer.Result(AccountBody.Of(account))
+        return await request.Services.GetRequiredService<AccountWithDormancyDateReading>().Read(number, cancellationToken) is { } read
+            ? new OperatorAnswer.Result(AccountBody.Of(read.Account, read.DormancyDate))
             : new OperatorAnswer.Result(new { outcome = "unknownAccount" });
     }
 

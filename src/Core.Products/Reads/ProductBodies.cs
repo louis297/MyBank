@@ -29,6 +29,7 @@ internal sealed record ProductBody(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InterestPayableGlAccountNumber,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TaxPayableGlAccountNumber,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DayCount,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DormancyPeriodDays,
     string OpenedDate,
     string OpenedBy,
     string OpenedDateTime,
@@ -46,6 +47,7 @@ internal sealed record ProductBody(
         product.InterestGlAccounts?.Payable.Value,
         product.TaxPayable?.Value,
         product.DayCount?.Value,
+        product.DormancyPeriod?.Days,
         product.OpenedOn.ToString(),
         product.OpenedBy,
         InstantText.Of(product.OpenedAt),
@@ -88,6 +90,7 @@ internal sealed record OpenOtherwiseBody(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InterestPayableGlAccountNumber,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TaxPayableGlAccountNumber,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DayCount,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DormancyPeriodDays,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TierBody>? Tiers)
 {
     public static OpenOtherwiseBody Of(ProductContent content) => new(
@@ -100,6 +103,7 @@ internal sealed record OpenOtherwiseBody(
         content.InterestGlAccounts?.Payable.Value,
         content.TaxPayable?.Value,
         content.DayCount?.Value,
+        content.DormancyPeriod?.Days,
         content.Tiers is { } tiers ? TierBody.Of(tiers) : null);
 }
 

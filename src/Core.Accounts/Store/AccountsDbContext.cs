@@ -97,6 +97,7 @@ public sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> option
         balance.Amount(nameof(AccountBalanceRecord.AmountOnHold), "_amountOnHold", nameof(AccountBalanceRecord.Currency));
         State(balance.Property(row => row.AccountState));
         Text(balance.Property(row => row.FreezeBlocks).HasConversion(blocks => StoreWords.Of(blocks!.Value), word => StoreWords.FreezeBlocksOf(word)), 11);
+        balance.Property(row => row.UnusedSince).AsBusinessDate();
     }
 
     private static void Hold(EntityTypeBuilder<HoldRecord> hold)

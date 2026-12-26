@@ -333,6 +333,26 @@ public sealed class OperatorRouteTests : InterestFixture
         AnswersInvalid(await Program.Post(StateChanges, body.ToJsonString()), field);
     }
 
+    /// <summary>PE5 R12: EOD makes an account dormant under a request id that names its date and the account, so no operator may take one first.</summary>
+    [Test]
+    public async Task A_change_of_state_under_a_request_id_of_EODs_answers_400_and_writes_nothing()
+    {
+        await Start();
+        var account = await AccountThatHolds(0m);
+        await StartTheProgram();
+        var body = OfAChange(account, "dormant");
+
+        foreach (var request in new[] { "EOD-DOR-2026-11-04-1", "EOD-1" })
+        {
+            body["requestId"] = request;
+            AnswersInvalid(await Program.Post(StateChanges, body.ToJsonString()), "requestId");
+        }
+
+        Assert.That(await Scalar(Database.Core, "SELECT COUNT(*) FROM core.AccountStateChange"), Is.EqualTo(0));
+        body["requestId"] = "eod-1";
+        await Answers(StateChanges, body, """{"outcome":"changed","fromAccountState":"open","accountState":"dormant"}""");
+    }
+
     [Test]
     public async Task With_no_good_credential_each_answers_401()
     {
@@ -395,7 +415,7 @@ public sealed class OperatorRouteTests : InterestFixture
     private static string? Kind(string body)
     {
         using var error = JsonDocument.Parse(body);
-        return error.RootElement.GetProperty("kind").GetString();
+        return error.RootElement.TryGetProperty("kind", out var kind) ? kind.GetString() : null;
     }
 
     private static string OfAWriteOff(AccountNumber account) => $$"""{ "accountNumber": "{{account}}", "reason": "Booked in error" }""";

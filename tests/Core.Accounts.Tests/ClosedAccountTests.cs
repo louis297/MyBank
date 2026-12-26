@@ -42,7 +42,7 @@ public sealed class ClosedAccountTests : RestraintFixture
         }
 
         Assert.That(((await Holds(account)).Count, (await Freezes(account)).Count, (await Changes(account)).Count), Is.EqualTo((0, 0, 1)));
-        Assert.That(await BalanceRow(account), Is.EqualTo(Holds(NzdOf(0m), 2).InState(AccountState.Closed)));
+        Assert.That(await BalanceRow(account), Is.EqualTo(Holds(NzdOf(0m), 2).InState(AccountState.Closed, BusinessDateNow)));
     }
 
     [Test]

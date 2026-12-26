@@ -39,6 +39,11 @@
     <Compile Include="../Core.Products.Tests/Support/HeldProduct.cs" Link="Support/Core.Products/HeldProduct.cs" />
   </ItemGroup>
 
+  <!-- A logger that does something once so many pages of an operation of EOD have committed. -->
+  <ItemGroup>
+    <Compile Include="../Core.Interest.Tests/Support/AfterPages.cs" Link="Support/Core.Interest/AfterPages.cs" />
+  </ItemGroup>
+
   <!-- What SQL Server says of an application lock. -->
   <ItemGroup>
     <Compile Include="../Platform.Tests/Support/Locks.cs" Link="Support/Platform/Locks.cs" />

@@ -6,7 +6,7 @@ using MyBank.Core.Products.Tests.Support;
 
 namespace MyBank.Core.Products.Tests;
 
-/// <summary>PE1 R8: reading products.</summary>
+/// <summary>PE1 R8 and PE5 R4: reading products.</summary>
 public sealed class ProductReadingTests : ProductsFixture
 {
     [Test]
@@ -18,7 +18,7 @@ public sealed class ProductReadingTests : ProductsFixture
 
         var read = await Read(code);
 
-        Assert.That(read.Product, Is.EqualTo(new Product(code, ProductName.Of("Savings account"), Nzd, deposits, true, Actual365, Interest(), Tax(), Today, "local", Afternoon)));
+        Assert.That(read.Product, Is.EqualTo(new Product(code, ProductName.Of("Savings account"), Nzd, deposits, true, Actual365, Interest(), Tax(), null, Today, "local", Afternoon)));
         Assert.That(read.RateSets, Is.EqualTo(new[] { new RateSet(RateSetNumber.First, Today, new RateSetSpan.NothingEndsIt(), OneTier, Today, "local", Afternoon) }));
     }
 
@@ -31,7 +31,7 @@ public sealed class ProductReadingTests : ProductsFixture
 
         var read = await Read(code);
 
-        Assert.That(read.Product, Is.EqualTo(new Product(code, ProductName.Of("Corporate account"), Nzd, deposits, false, null, null, null, Today, "local", Afternoon)));
+        Assert.That(read.Product, Is.EqualTo(new Product(code, ProductName.Of("Corporate account"), Nzd, deposits, false, null, null, null, null, Today, "local", Afternoon)));
         Assert.That(read.RateSets, Is.Empty);
     }
 
@@ -70,6 +70,23 @@ public sealed class ProductReadingTests : ProductsFixture
         Assert.That((await Read(after)).Product.TaxPayable, Is.EqualTo(Tax()), "one that is opened now names one");
         Assert.That(await OpenProduct(code, Savings(deposits)), Is.InstanceOf<OpenProductOutcome.OpenOtherwise>()
             .With.Property(nameof(OpenProductOutcome.OpenOtherwise.Content)).Property(nameof(ProductContent.TaxPayable)).Null);
+    }
+
+    /// <summary>PE5 R4: nothing gives a product that was opened with no dormancy period one.</summary>
+    [Test]
+    public async Task A_product_that_was_opened_before_there_was_a_dormancy_period_is_read_with_none()
+    {
+        await InFastForward();
+        var deposits = await Deposits();
+        var (code, after) = (await ProductOfPe2(deposits), await Product(Savings(deposits, period: DormancyPeriod.Of(365))));
+
+        Assert.That((await Read(code)).Product.DormancyPeriod, Is.Null);
+        Assert.That((await Read(after)).Product.DormancyPeriod, Is.EqualTo(DormancyPeriod.Of(365)));
+        Assert.That(
+            (await Products.Read(CancellationToken.None)).ToDictionary(product => product.Code, product => product.DormancyPeriod),
+            Is.EquivalentTo(new Dictionary<ProductCode, DormancyPeriod?> { [code] = null, [after] = DormancyPeriod.Of(365) }));
+        Assert.That(await OpenProduct(code, Savings(deposits, period: DormancyPeriod.Of(365))), Is.InstanceOf<OpenProductOutcome.OpenOtherwise>()
+            .With.Property(nameof(OpenProductOutcome.OpenOtherwise.Content)).Property(nameof(ProductContent.DormancyPeriod)).Null);
     }
 
     [Test]

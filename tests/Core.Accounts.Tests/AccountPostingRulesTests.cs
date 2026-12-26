@@ -16,7 +16,7 @@ public sealed class AccountPostingRulesTests
 
     private static Money NzdOf(decimal amount) => Money.Of(amount, Nzd);
 
-    private static AccountBalance Balance(decimal kept, long last = 0) => AccountBalance.Of(NzdOf(kept), last);
+    private static AccountBalance Balance(decimal kept, long last = 0) => AccountBalance.Of(NzdOf(kept), last, First.OpenedOn);
 
     private static Dictionary<AccountNumber, FoundAccount> Found(params (PostingAccount Account, AccountBalance Balance)[] accounts) =>
         accounts.ToDictionary(its => its.Account.Number, its => new FoundAccount(its.Account, its.Balance));
@@ -129,7 +129,7 @@ public sealed class AccountPostingRulesTests
         Assert.That(inUsd.ReasonToRefuse(Found((First, Balance(100m)), (Second, Balance(0m)))), Is.EqualTo(new AccountPostingRefusal.WrongCurrency(First.Number, Nzd)));
         var tooMuch = AccountPosting.Transfer(First.Number, Second.Number, NzdOf(100.01m));
         Assert.That(
-            tooMuch.ReasonToRefuse(Found((First, Balance(100m)), (dollars, AccountBalance.OfANewAccount(Usd)))),
+            tooMuch.ReasonToRefuse(Found((First, Balance(100m)), (dollars, AccountBalance.OfANewAccount(Usd, First.OpenedOn)))),
             Is.EqualTo(new AccountPostingRefusal.WrongCurrency(Second.Number, Usd)));
         Assert.That(tooMuch.ReasonToRefuse(Found((First, Balance(100m)), (Second, Balance(0m)))), Is.EqualTo(new AccountPostingRefusal.InsufficientFunds(NzdOf(100m))));
         Assert.That(AccountPosting.Transfer(First.Number, Second.Number, NzdOf(100m)).ReasonToRefuse(Found((First, Balance(100m)), (Second, Balance(-5m)))), Is.Null);
@@ -156,10 +156,10 @@ public sealed class AccountPostingRulesTests
         Assert.That(both.ReasonToRefuse(Found((First, Balance(100m)))), Is.EqualTo(new AccountPostingRefusal.UnknownAccount(Second.Number)));
         Assert.That(toItself.ReasonToRefuse(found), Is.EqualTo(new AccountPostingRefusal.SameAccount()));
         Assert.That(
-            both.ReasonToRefuse(Found((First with { Currency = Usd }, AccountBalance.OfANewAccount(Usd)), (Second, Balance(0m)))),
+            both.ReasonToRefuse(Found((First with { Currency = Usd }, AccountBalance.OfANewAccount(Usd, First.OpenedOn)), (Second, Balance(0m)))),
             Is.EqualTo(new AccountPostingRefusal.WrongCurrency(First.Number, Usd)));
         Assert.That(
-            both.ReasonToRefuse(Found((First, Balance(100m)), (Second with { Currency = Usd }, AccountBalance.OfANewAccount(Usd)))),
+            both.ReasonToRefuse(Found((First, Balance(100m)), (Second with { Currency = Usd }, AccountBalance.OfANewAccount(Usd, First.OpenedOn)))),
             Is.EqualTo(new AccountPostingRefusal.WrongCurrency(Second.Number, Usd)));
         Assert.That(both.ReasonToRefuse(found), Is.EqualTo(new AccountPostingRefusal.ValueDateBeforeOpening(First.Number, First.OpenedOn)));
         Assert.That(
@@ -208,7 +208,7 @@ public sealed class AccountPostingRulesTests
     public void A_closed_account_is_a_reason_after_the_value_date_and_before_a_freeze()
     {
         var transfer = AccountPosting.Transfer(First.Number, Second.Number, NzdOf(10m));
-        var closed = Balance(0m).InState(AccountState.Closed);
+        var closed = Balance(0m).InState(AccountState.Closed, First.OpenedOn);
 
         Assert.That(
             (transfer with { ValueDate = BusinessDate.Of(2027, 3, 1) }).ReasonToRefuse(Found((First, closed), (Second, closed))),
@@ -218,10 +218,10 @@ public sealed class AccountPostingRulesTests
         Assert.That(
             transfer.ReasonToRefuse(Found((First, Frozen(100m, 7, FreezeBlocks.Debits)), (Second, closed))), Is.EqualTo(new AccountPostingRefusal.AccountClosed(Second.Number)));
         Assert.That(
-            transfer.ReasonToRefuse(Found((First, Balance(100m).InState(AccountState.Dormant)), (Second, closed))),
+            transfer.ReasonToRefuse(Found((First, Balance(100m).InState(AccountState.Dormant, First.OpenedOn)), (Second, closed))),
             Is.EqualTo(new AccountPostingRefusal.AccountClosed(Second.Number)));
         Assert.That(
-            transfer.ReasonToRefuse(Found((First, Frozen(0m, 7, FreezeBlocks.Debits).InState(AccountState.Closed)), (Second, Balance(0m)))),
+            transfer.ReasonToRefuse(Found((First, Frozen(0m, 7, FreezeBlocks.Debits).InState(AccountState.Closed, First.OpenedOn)), (Second, Balance(0m)))),
             Is.EqualTo(new AccountPostingRefusal.AccountClosed(First.Number)));
         Assert.That(AccountPosting.Credit(First.Number, NzdOf(1m), Cash).ReasonToRefuse(Found((First, closed))), Is.EqualTo(new AccountPostingRefusal.AccountClosed(First.Number)));
     }
@@ -230,12 +230,12 @@ public sealed class AccountPostingRulesTests
     public void A_dormant_account_is_a_reason_when_money_leaves_it_after_a_freeze_and_before_the_money()
     {
         var transfer = AccountPosting.Transfer(First.Number, Second.Number, NzdOf(200m));
-        var dormant = Balance(100m).InState(AccountState.Dormant);
+        var dormant = Balance(100m).InState(AccountState.Dormant, First.OpenedOn);
 
         Assert.That(transfer.ReasonToRefuse(Found((First, dormant), (Second, Balance(0m)))), Is.EqualTo(new AccountPostingRefusal.AccountDormant(First.Number)));
         Assert.That(transfer.ReasonToRefuse(Found((First, Balance(200m)), (Second, dormant))), Is.Null, "money comes into a dormant account");
         Assert.That(
-            transfer.ReasonToRefuse(Found((First, Frozen(100m, 7, FreezeBlocks.Debits).InState(AccountState.Dormant)), (Second, Balance(0m)))),
+            transfer.ReasonToRefuse(Found((First, Frozen(100m, 7, FreezeBlocks.Debits).InState(AccountState.Dormant, First.OpenedOn)), (Second, Balance(0m)))),
             Is.EqualTo(Because(First, 7, FreezeBlocks.Debits)));
         Assert.That(AccountPosting.Debit(First.Number, NzdOf(1m), Cash).ReasonToRefuse(Found((First, dormant))), Is.EqualTo(new AccountPostingRefusal.AccountDormant(First.Number)));
         Assert.That(AccountPosting.Credit(First.Number, NzdOf(1m), Cash).ReasonToRefuse(Found((First, dormant))), Is.Null);
@@ -247,11 +247,11 @@ public sealed class AccountPostingRulesTests
         var debit = AccountPosting.Debit(First.Number, NzdOf(500m), Cash) with { ValueDate = First.OpenedOn.AddDays(-1) };
         var before = new AccountPostingRefusal.ValueDateBeforeOpening(First.Number, First.OpenedOn);
 
-        Assert.That(debit.ReasonToRefuse(Found((First, Balance(100m).InState(AccountState.Dormant)))), Is.EqualTo(before));
-        Assert.That(debit.ReasonToRefuse(Found((First, Balance(0m).InState(AccountState.Closed)))), Is.EqualTo(before));
+        Assert.That(debit.ReasonToRefuse(Found((First, Balance(100m).InState(AccountState.Dormant, First.OpenedOn)))), Is.EqualTo(before));
+        Assert.That(debit.ReasonToRefuse(Found((First, Balance(0m).InState(AccountState.Closed, First.OpenedOn)))), Is.EqualTo(before));
         Assert.That(debit.ReasonToRefuse(Found((First, Frozen(100m, 7, FreezeBlocks.AllActivity)))), Is.EqualTo(before));
         Assert.That(
-            (debit with { ValueDate = First.OpenedOn }).ReasonToRefuse(Found((First, Balance(100m).InState(AccountState.Dormant)))),
+            (debit with { ValueDate = First.OpenedOn }).ReasonToRefuse(Found((First, Balance(100m).InState(AccountState.Dormant, First.OpenedOn)))),
             Is.EqualTo(new AccountPostingRefusal.AccountDormant(First.Number)),
             "on the opening date the state is the reason");
     }
@@ -259,12 +259,12 @@ public sealed class AccountPostingRulesTests
     [Test]
     public void The_first_closed_account_that_a_posting_names_is_the_reason_to_refuse_its_reversal_and_nothing_else_is()
     {
-        var closed = Balance(0m).InState(AccountState.Closed);
+        var closed = Balance(0m).InState(AccountState.Closed, First.OpenedOn);
 
         Assert.That(Reason(Balance(0m), Balance(100m)), Is.Null);
         Assert.That(Reason(Balance(0m), closed), Is.EqualTo(new AccountPostingRefusal.AccountClosed(Second.Number)));
         Assert.That(Reason(closed, closed), Is.EqualTo(new AccountPostingRefusal.AccountClosed(First.Number)));
-        Assert.That(Reason(Frozen(0m, 7, FreezeBlocks.AllActivity), Balance(0m).InState(AccountState.Dormant)), Is.Null);
+        Assert.That(Reason(Frozen(0m, 7, FreezeBlocks.AllActivity), Balance(0m).InState(AccountState.Dormant, First.OpenedOn)), Is.Null);
         Assert.That(AccountPosting.ReasonToRefuseAReversal(PostingKind.Movement, []), Is.Null, "a GL posting names no account");
 
         static AccountPostingRefusal? Reason(AccountBalance first, AccountBalance second) =>
@@ -281,7 +281,7 @@ public sealed class AccountPostingRulesTests
 
         Assert.That(AccountPosting.ReasonToRefuseAReversal(kind, []), Is.EqualTo(reason));
         Assert.That(AccountPosting.ReasonToRefuseAReversal(kind, [new FoundAccount(First, Balance(100m))]), Is.EqualTo(reason));
-        Assert.That(AccountPosting.ReasonToRefuseAReversal(kind, [new FoundAccount(First, Balance(0m).InState(AccountState.Closed))]), Is.EqualTo(reason), "before accountClosed");
+        Assert.That(AccountPosting.ReasonToRefuseAReversal(kind, [new FoundAccount(First, Balance(0m).InState(AccountState.Closed, First.OpenedOn))]), Is.EqualTo(reason), "before accountClosed");
     }
 
     [TestCase("70.01", false)]

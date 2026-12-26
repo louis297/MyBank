@@ -8,7 +8,7 @@ using MyBank.Testing.Tests.Support;
 namespace MyBank.Testing.Tests;
 
 /// <summary>
-/// PE3 R30: the check finds each way in which the record of the runs is not whole. The tests write the wrong rows themselves, as the owner login,
+/// PE3 R30 and PE5 R21: the check finds each way in which the record of the runs is not whole. The tests write the wrong rows themselves, as the owner login,
 /// into a database of their own: a run would write none of them.
 /// </summary>
 [Parallelizable(ParallelScope.Children)]
@@ -96,6 +96,34 @@ public sealed class EodRunsTests
         }
 
         Assert.That(await EodRuns.Problems(database), Is.EqualTo(new[] { expected }));
+    }
+
+    /// <summary>PE5 R21: the dormancy step counts the changes of state that EOD made for its date.</summary>
+    [Test]
+    public async Task A_dormancy_step_that_did_not_count_the_changes_of_state_of_EOD_is_found()
+    {
+        await using var database = await TestRun.FreshDatabase(first: First, currencies: [Currency.FromCode("NZD")]);
+        var account = await database.OpenAccount(Currency.FromCode("NZD"));
+        await Closing(database).Start(First.Date, CancellationToken.None);
+        await Closing(database).Finish(First.Date, CancellationToken.None);
+        foreach (var statement in new[]
+        {
+            Begun("makeDormant"), Ended("makeDormant", 2), Change("open", "dormant", "2027-03-01", "local"), Change("dormant", "open", "2027-03-01", "local"),
+            Change("open", "dormant", "2027-03-01", "eod"), Change("dormant", "open", "2027-03-02", "eod"),
+        })
+        {
+            await Sql.Scalar(database.Owner, statement);
+        }
+
+        Assert.That(await EodRuns.Problems(database), Is.EqualTo(new[] { "the step makeDormant of 2027-03-01: it counted 2, and eod asked for 1 of the changes of state of that date." }));
+
+        await Sql.Scalar(database.Owner, "UPDATE core.EodStepEnded SET Counted = 1");
+
+        Assert.That(await EodRuns.Problems(database), Is.Empty);
+
+        string Change(string from, string to, string on, string by) =>
+            "INSERT INTO core.AccountStateChange (AccountId, FromState, ToState, Reason, ChangedOn, ChangedBy, ChangedAt, RequestId) " +
+            $"SELECT AccountId, N'{from}', N'{to}', N'Test change', '{on}', N'{by}', {At}, CONVERT(nvarchar(35), ABS(CHECKSUM(NEWID()))) FROM core.Account WHERE AccountNumber = N'{account}'";
     }
 
     private static string Begun(string step) => $"INSERT INTO core.EodStepBegun (BusinessDate, Step, DateState, BegunAt) VALUES ('2027-03-01', N'{step}', N'closing', {At})";

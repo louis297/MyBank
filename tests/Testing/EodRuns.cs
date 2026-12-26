@@ -5,7 +5,7 @@ using Microsoft.Data.SqlClient;
 namespace MyBank.Testing;
 
 /// <summary>
-/// The check of the runs of EOD (PE3 R30), written once. A test that makes a run, or that moves a business date on by the fixture, runs it on its
+/// The check of the runs of EOD (PE3 R30, PE5 R21), written once. A test that makes a run, or that moves a business date on by the fixture, runs it on its
 /// database after its own assertions, beside the check of the history (<see cref="BusinessDateHistory"/>), that of the ledger
 /// (<see cref="LedgerBooks"/>) and that of the subledger (<see cref="SubledgerBooks"/>).
 /// </summary>
@@ -14,14 +14,17 @@ public static class EodRuns
     /// <summary>The name of the proof step (PE3 R19).</summary>
     private const string ProofStep = "proveBooks";
 
+    /// <summary>The name of the dormancy step (PE5 R11).</summary>
+    private const string DormancyStep = "makeDormant";
+
     /// <summary>How the request id of a proof run of EOD's begins. The business date follows, as yyyy-MM-dd.</summary>
     private const string ProofRequest = "EOD-PROOF-";
 
     /// <summary>
     /// What is wrong with the record of the runs that the database does not refuse, each as one line that names a business date and a step, or
     /// nothing. Each step that began for a date that is closed has ended. The proof step is the last of its date that began. One that ended has the
-    /// proof run of its date, made on that date, asked for by <c>eod</c>, with as many things that differ as the step counted. And every proof run
-    /// of EOD's belongs to a proof step.
+    /// proof run of its date, made on that date, asked for by <c>eod</c>, with as many things that differ as the step counted. Every proof run
+    /// of EOD's belongs to a proof step. And a dormancy step that ended counted the changes of state that <c>eod</c> asked for on its date.
     /// </summary>
     /// <remarks>It reads the tables itself, in one SNAPSHOT transaction, and not through the code that it checks.</remarks>
     public static async Task<IReadOnlyList<string>> Problems(TestDatabase database)
@@ -44,12 +47,20 @@ public static class EodRuns
             connection,
             transaction);
 
+        var madeDormant = (await Rows(
+            "SELECT ChangedOn, COUNT_BIG(*) FROM core.AccountStateChange WHERE ChangedBy = N'eod' GROUP BY ChangedOn",
+            row => (On: row.GetFieldValue<DateOnly>(0), Count: row.GetInt64(1)),
+            connection,
+            transaction)).ToDictionary(its => its.On, its => its.Count);
+
         var ofRequest = proofRuns.ToDictionary(run => run.Request, StringComparer.Ordinal);
         var proved = steps.Where(step => step.Name == ProofStep).Select(step => step.Date).ToHashSet();
         return
         [
             .. steps.GroupBy(step => step.Date).SelectMany(ofADate => OfADate([.. ofADate], ofRequest)),
             .. proofRuns.SelectMany(run => OfAProofRun(run, proved)),
+            .. steps.Where(step => step is { Name: DormancyStep, Counted: not null } && step.Counted != madeDormant.GetValueOrDefault(step.Date))
+                .Select(step => $"{step.At}: it counted {step.Counted}, and eod asked for {madeDormant.GetValueOrDefault(step.Date)} of the changes of state of that date."),
         ];
     }
 

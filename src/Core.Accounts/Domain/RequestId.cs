@@ -8,11 +8,17 @@ namespace MyBank.Core.Accounts.Domain;
 /// </summary>
 public sealed record RequestId
 {
+    /// <summary>What a request id of EOD's begins with (PE3 R20, PE5 R12).</summary>
+    public const string PrefixOfEod = "EOD-";
+
     private const int Longest = 35;
 
     private RequestId(string value) => Value = value;
 
     public string Value { get; }
+
+    /// <summary>Whether it is one of EOD's own (PE5 R12): it begins with <c>EOD-</c>. No operator's request takes one.</summary>
+    public bool IsOfEod => Value.StartsWith(PrefixOfEod, StringComparison.Ordinal);
 
     /// <summary>The id, or false when the text is none.</summary>
     public static bool TryOf(string? text, [NotNullWhen(true)] out RequestId? id)

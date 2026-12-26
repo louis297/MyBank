@@ -10,7 +10,7 @@ using MyBank.Primitives;
 namespace MyBank.Core.Accounts.Proofs;
 
 /// <summary>
-/// The comparison of the subledger with the GL (CL6 R7 and R8, ADR 0008 points 36 and 40). It takes no lock and changes nothing, and is
+/// The comparison of the subledger with the GL (CL6 R7 and R8, PE5 R8, ADR 0008 points 36 and 40). It takes no lock and changes nothing, and is
 /// answered whatever the state of the business date. It is of the books as they stand: there is no kept balance for a past date. What it
 /// needs of the ledger it reads through the ledger, in the same picture as its own tables.
 /// </summary>
@@ -37,6 +37,11 @@ public sealed class SubledgerComparing(ModuleTransactions transactions, TrialBal
         var changes = await context.AccountStateChanges
             .Where(row => !context.AccountStateChanges.Any(later => later.AccountId == row.AccountId && later.AccountStateChangeId > row.AccountStateChangeId))
             .ToDictionaryAsync(row => row.AccountId, row => row.ToState, cancellationToken);
+        var openings = await context.AccountStateChanges
+            .Where(row => row.ToState == AccountState.Open)
+            .Where(row => !context.AccountStateChanges.Any(
+                later => later.AccountId == row.AccountId && later.ToState == AccountState.Open && later.AccountStateChangeId > row.AccountStateChangeId))
+            .ToDictionaryAsync(row => row.AccountId, row => row.ChangedOn, cancellationToken);
         var freezes = (await context.AccountFreezes
                 .Where(row => !context.AccountFreezeLifts.Any(lift => lift.AccountFreezeId == row.AccountFreezeId))
                 .Select(row => new { row.AccountId, row.AccountFreezeId })
@@ -71,7 +76,9 @@ public sealed class SubledgerComparing(ModuleTransactions transactions, TrialBal
             [.. lines[account.Id]],
             holds[account.Id.Value].Aggregate(Money.Zero(account.Currency), (sum, money) => sum + money),
             changes.TryGetValue(account.Id.Value, out var state) ? state : null,
-            [.. freezes[account.Id.Value]]);
+            [.. freezes[account.Id.Value]],
+            account.OpenedOn,
+            openings.TryGetValue(account.Id.Value, out var madeOpen) ? madeOpen : null);
     }
 
     private static DifferingAccount Compared(PostingAccount account, AccountBalance? balance, AccountRecords records) => new(
@@ -79,7 +86,7 @@ public sealed class SubledgerComparing(ModuleTransactions transactions, TrialBal
         account.Number,
         account.GlAccount,
         AccountRecords.Differences(balance, records),
-        balance is null ? null : new ComparedFigures(balance.Kept, records.LinesBalance, balance.OnHold, records.HoldsInPlace));
+        balance is null ? null : new ComparedFigures(balance.Kept, records.LinesBalance, balance.OnHold, records.HoldsInPlace, balance.UnusedSince, records.UnusedSince));
 
     /// <summary>An account id that lines name and no account has.</summary>
     private static DifferingAccount OfNoAccount(AccountId id, IReadOnlyList<AccountTotal> lines) =>

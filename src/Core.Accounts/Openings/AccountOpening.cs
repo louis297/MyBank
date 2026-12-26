@@ -121,7 +121,7 @@ public sealed class AccountOpening(
         await context.SaveChangesAsync(cancellationToken);
 
         // The database has given the account its id.
-        context.AccountBalances.Add(AccountBalanceRecord.Of(account, AccountBalance.OfANewAccount(account.Currency)));
+        context.AccountBalances.Add(AccountBalanceRecord.Of(account, AccountBalance.OfANewAccount(account.Currency, businessDate)));
         await context.SaveChangesAsync(cancellationToken);
         return new(new OpenAccountOutcome.Opened(next.Number), product.Currency);
     }

@@ -10,7 +10,7 @@ using MyBank.Testing;
 
 namespace MyBank.Core.Products.Tests;
 
-/// <summary>PE1 R7, R19 and R20, PE2 R8, and PE4 R4: opening a product.</summary>
+/// <summary>PE1 R7, R19 and R20, PE2 R8, PE4 R4, and PE5 R4: opening a product.</summary>
 public sealed class ProductOpeningTests : ProductsFixture
 {
     private static readonly OpenProductOutcome Opened = new OpenProductOutcome.Opened();
@@ -120,6 +120,29 @@ public sealed class ProductOpeningTests : ProductsFixture
         Assert.That((await ProductRow(code))?.Name, Is.EqualTo("Savings account"));
         Assert.That(await RateSetRows(code), Has.Count.EqualTo(1));
         Assert.That(OpeningLog.Entries, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>PE5 R4: whether a product pays interest does not matter to its dormancy period, and the period is content.</summary>
+    [Test]
+    public async Task A_dormancy_period_is_kept_with_a_product_and_another_one_or_none_is_open_otherwise()
+    {
+        await OnTheSharedDatabase();
+        var deposits = await Deposits();
+
+        foreach (var of in new Func<DormancyPeriod?, ProductContent>[] { period => Savings(deposits, period: period), period => Plain(deposits, period: period) })
+        {
+            var (with, without) = (NewCode(), NewCode());
+            var its = of(DormancyPeriod.Of(365));
+            Assert.That(await OpenProduct(with, its), Is.EqualTo(Opened));
+            Assert.That(await OpenProduct(without, of(null)), Is.EqualTo(Opened));
+
+            Assert.That((await Read(with)).Product.DormancyPeriod, Is.EqualTo(DormancyPeriod.Of(365)));
+            Assert.That((await Read(without)).Product.DormancyPeriod, Is.Null);
+            Assert.That(await OpenProduct(with, its), Is.EqualTo(AlreadyOpen));
+            Assert.That(await OpenProduct(with, of(DormancyPeriod.Of(366))), Is.EqualTo(new OpenProductOutcome.OpenOtherwise(its)), "another period");
+            Assert.That(await OpenProduct(with, of(null)), Is.EqualTo(new OpenProductOutcome.OpenOtherwise(its)), "no period, where the product sets one");
+            Assert.That(await OpenProduct(without, its), Is.EqualTo(new OpenProductOutcome.OpenOtherwise(of(null))), "a period, where the product sets none");
+        }
     }
 
     [Test]

@@ -21,7 +21,7 @@ public sealed class AccountStateTests : RestraintFixture
         var row = (await Changes(account)).Single();
         Assert.That((row.FromState, row.ToState, row.Reason, row.ChangedOn), Is.EqualTo((AccountState.Open, AccountState.Dormant, "No activity since 2024", Today)));
         Assert.That((row.ChangedBy, row.ChangedAt, row.RequestId), Is.EqualTo(("local", Afternoon, request.Value)));
-        Assert.That(await BalanceRow(account), Is.EqualTo(Holds(NzdOf(100m), 1).InState(AccountState.Dormant)));
+        Assert.That(await BalanceRow(account), Is.EqualTo(Holds(NzdOf(100m), 1).InState(AccountState.Dormant, BusinessDateNow)));
         Assert.That(await StateOf(account), Is.EqualTo(AccountState.Dormant));
     }
 
@@ -109,7 +109,7 @@ public sealed class AccountStateTests : RestraintFixture
 
         await Changed(from, AccountState.Closed, ChangeState(account, AccountState.Closed));
 
-        Assert.That(await BalanceRow(account), Is.EqualTo(AccountBalance.OfANewAccount(Nzd).InState(AccountState.Closed)));
+        Assert.That(await BalanceRow(account), Is.EqualTo(HoldsNothing().InState(AccountState.Closed, BusinessDateNow)));
     }
 
     [Test]

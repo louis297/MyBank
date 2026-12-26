@@ -5,6 +5,9 @@ using MyBank.Channels.Tests.Support;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Openings;
 using MyBank.Core.Accounts.Store;
+using MyBank.Core.Eod.Runs;
+using MyBank.Core.Eod.Steps;
+using MyBank.Core.Eod.Store;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
@@ -17,6 +20,7 @@ using MyBank.Testing;
 using static MyBank.Core.Ledger.Tests.Support.Statements;
 using AnnualRate = MyBank.Core.Products.Domain.AnnualRate;
 using DayCountWord = MyBank.Core.Products.Domain.DayCountWord;
+using DormancyPeriod = MyBank.Core.Products.Domain.DormancyPeriod;
 using ProductCode = MyBank.Core.Products.Domain.ProductCode;
 using StoreWords = MyBank.Core.Accounts.Store.StoreWords;
 using Tier = MyBank.Core.Products.Domain.Tier;
@@ -52,8 +56,12 @@ public abstract class AccountsFixture
     protected static readonly TimeSpan Brief = TimeSpan.FromMilliseconds(200);
 
     private TestDatabase? _database;
+    private BusinessDate? _businessDate;
 
     protected TestDatabase Database => _database ?? throw new InvalidOperationException("The test made no database.");
+
+    /// <summary>The business date on which the test's database stands, as the fixture set it or moved it on.</summary>
+    protected BusinessDate BusinessDateNow => _businessDate ?? throw new InvalidOperationException("The test's database has no business date.");
 
     protected FakeTimeProvider Clock { get; } = new(Afternoon);
 
@@ -102,11 +110,27 @@ public abstract class AccountsFixture
     protected async Task Empty() => _database = await TestRun.FreshDatabase();
 
     /// <summary>Makes the test's database, a core in fast-forward that keeps its books in NZD, and in these currencies.</summary>
-    protected async Task InFastForward(params Currency[] others) =>
-        _database = await TestRun.FreshDatabase(first: new FirstBusinessDate(First, CalendarMode.FastForward, Clock), currencies: [Nzd, .. others]);
+    protected Task InFastForward(params Currency[] others) => InFastForwardFrom(First, others);
+
+    /// <summary>The same, with this first business date.</summary>
+    protected async Task InFastForwardFrom(BusinessDate first, params Currency[] others)
+    {
+        _database = await TestRun.FreshDatabase(first: new FirstBusinessDate(first, CalendarMode.FastForward, Clock), currencies: [Nzd, .. others]);
+        _businessDate = first;
+    }
+
+    /// <summary>Makes the test's database, a core in fast-forward whose first business date is 2026-11-01, as the examples of PE5 have it.</summary>
+    protected Task InNovember() => InFastForwardFrom(November(1));
+
+    /// <summary>A day of November 2026.</summary>
+    protected static BusinessDate November(int day) => BusinessDate.Of(2026, 11, day);
 
     /// <summary>Takes the shared test database, for a test that closes no date and asserts no number that the core issued.</summary>
-    protected async Task OnTheSharedDatabase() => _database = await TestRun.SharedDatabase();
+    protected async Task OnTheSharedDatabase()
+    {
+        _database = await TestRun.SharedDatabase();
+        _businessDate = Today;
+    }
 
     /// <summary>Starts the close of the business date, and does not finish it: the core takes no business.</summary>
     protected async Task StartAlone() => Assert.That(await Closing().Start(First, CancellationToken.None), Is.InstanceOf<StartCloseOutcome.Started>());
@@ -115,10 +139,27 @@ public abstract class AccountsFixture
     protected static BusinessDate Day(int day) => First.AddDays(day - 1);
 
     /// <summary>Moves the business date on to a day of a core in fast-forward, by runs of EOD (PE3 R29).</summary>
-    protected async Task OnDay(int day)
+    protected Task OnDay(int day) => OnDate(Day(day));
+
+    /// <summary>Moves the business date on to this one, by runs of EOD (PE3 R29).</summary>
+    protected async Task OnDate(BusinessDate date)
     {
         var picture = await new BusinessDateReading(LedgerStore.Contexts(Database.Core), Calendar, Clock).Picture(CancellationToken.None);
-        await Database.MoveTheBusinessDateOn(Day(day).ToDateOnly().DayNumber - picture.Current!.Date.ToDateOnly().DayNumber, Clock);
+        await Database.MoveTheBusinessDateOn(date.ToDateOnly().DayNumber - picture.Current!.Date.ToDateOnly().DayNumber, Clock);
+        _businessDate = date;
+    }
+
+    /// <summary>Closes every business date up to this one, each by a run of EOD with these steps and no other, and so moves the business date on to the one after it.</summary>
+    protected async Task RunUpTo(BusinessDate last, params IEodStep[] steps)
+    {
+        using var meters = new Meters();
+        var running = new EodRunning(
+            Closing(), new RunRecord(Transactions(), EodStore.Contexts(Database.Core), Clock), new EodSteps(steps), meters, NullLogger<EodRunning>.Instance);
+        for (var date = BusinessDateNow; date <= last; date = date.AddDays(1))
+        {
+            Assert.That(await running.Run(date, CancellationToken.None, CancellationToken.None), Is.InstanceOf<EodRunOutcome.Closed>(), $"the run of {date}");
+            _businessDate = date.AddDays(1);
+        }
     }
 
     protected BusinessDateClosing Closing(TimeSpan? lockTimeout = null) => new(Transactions(lockTimeout), Calendar, Clock, NullLogger<BusinessDateClosing>.Instance);
@@ -155,12 +196,17 @@ public abstract class AccountsFixture
     /// <summary>A plain product of the test's own, which pays no interest.</summary>
     /// <param name="currency">Its currency. None is NZD.</param>
     /// <param name="under">The liability that its accounts stand under. None is one of its own.</param>
-    protected Task<ProductCode> Product(Currency? currency = null, GlAccountNumber? under = null) => Database.OpenProduct(currency ?? Nzd, under, clock: Clock);
+    /// <param name="dormancyPeriod">The dormancy period that it sets, in days, or none.</param>
+    protected Task<ProductCode> Product(Currency? currency = null, GlAccountNumber? under = null, int? dormancyPeriod = null) =>
+        Database.OpenProduct(currency ?? Nzd, under, clock: Clock, dormancyPeriod: dormancyPeriod is { } days ? DormancyPeriod.Of(days) : null);
 
     /// <summary>A savings product of the test's own in NZD, which pays 3.65 a year by actual/365.</summary>
     /// <param name="under">The liability that its accounts stand under. None is one of its own.</param>
-    protected Task<ProductCode> Savings(GlAccountNumber? under = null) =>
-        Database.OpenProduct(Nzd, under, DayCountWord.Of("actual365"), Tiers.Of(Tier.Of(Money.Zero(Nzd), AnnualRate.Of(3.65m))), Clock);
+    /// <param name="dormancyPeriod">The dormancy period that it sets, in days, or none.</param>
+    protected Task<ProductCode> Savings(GlAccountNumber? under = null, int? dormancyPeriod = null) =>
+        Database.OpenProduct(
+            Nzd, under, DayCountWord.Of("actual365"), Tiers.Of(Tier.Of(Money.Zero(Nzd), AnnualRate.Of(3.65m))), Clock,
+            dormancyPeriod: dormancyPeriod is { } days ? DormancyPeriod.Of(days) : null);
 
     /// <summary>What an opening of an account of a customer of the test's own under a plain product in NZD says.</summary>
     protected async Task<AccountContent> Content() => new(await Customer(), await Product());
@@ -193,7 +239,7 @@ public abstract class AccountsFixture
         };
         context.Add(account);
         await context.SaveChangesAsync();
-        context.Add(AccountBalanceRecord.Of(account, AccountBalance.OfANewAccount(Nzd)));
+        context.Add(AccountBalanceRecord.Of(account, AccountBalance.OfANewAccount(Nzd, First)));
         await context.SaveChangesAsync();
         return number;
     }

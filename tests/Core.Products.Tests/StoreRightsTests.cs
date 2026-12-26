@@ -7,7 +7,7 @@ using static MyBank.Core.Ledger.Tests.Support.Statements;
 namespace MyBank.Core.Products.Tests;
 
 /// <summary>
-/// PE1 R2 to R5, PE2 R5 and R6, and PE4 R1 and R2: what the database keeps of products, rate sets and tiers, whatever the code does. Each test is connected as the module
+/// PE1 R2 to R5, PE2 R5 and R6, PE4 R1 and R2, and PE5 R1 and R2: what the database keeps of products, rate sets and tiers, whatever the code does. Each test is connected as the module
 /// login and writes its rows itself, in a database of its own.
 /// </summary>
 public sealed class StoreRightsTests
@@ -162,6 +162,20 @@ public sealed class StoreRightsTests
     }
 
     [Test]
+    public async Task The_dormancy_period_of_a_product_and_what_it_cannot_be()
+    {
+        await Succeeds(Dormancy("SNZD", "365"));
+        await Succeeds(Dormancy("P-1", "1"), "the shortest");
+        await Succeeds(Dormancy("P-2", "9999"), "the longest");
+        await Succeeds(Dormancy("CNZD", "NULL"), "a product that sets none");
+
+        await IsRefused(Dormancy("P-3", "0"), ConstraintBroken, "a period of 0");
+        await IsRefused(Dormancy("P-3", "-1"), ConstraintBroken, "a period of -1");
+        await IsRefused(Dormancy("P-3", "10000"), ConstraintBroken, "a period of 10,000");
+        await IsRefused("UPDATE core.Product SET DormancyPeriodDays = 365 WHERE ProductCode = N'CNZD'", PermissionDenied, "a period for a product that was opened with none");
+    }
+
+    [Test]
     public async Task The_rate_sets_of_a_product_and_what_a_rate_set_does_not_take()
     {
         await TheProducts();
@@ -295,6 +309,9 @@ public sealed class StoreRightsTests
         string code, string? tax, string? expense = "5010-NZD", string? payable = "2090-NZD", bool? hasSubledger = false, bool paysInterest = true) =>
         Interest(code, expense, payable, hasSubledger, paysInterest)
             .Replace("InterestHasSubledger)", "InterestHasSubledger, TaxPayableGlAccountNumber)", StringComparison.Ordinal)[..^1] + $", {TextOrNull(tax)})";
+
+    private static string Dormancy(string code, string days) =>
+        Product(code).Replace("OpenedAt)", "OpenedAt, DormancyPeriodDays)", StringComparison.Ordinal)[..^1] + $", {days})";
 
     private static string RateSet(
         string product, int number, string currency = "NZD", string holdsFrom = "2027-03-01", string? requestId = null, bool paysInterest = true, string setBy = "local") =>

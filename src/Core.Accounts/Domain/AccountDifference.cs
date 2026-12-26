@@ -1,6 +1,6 @@
 namespace MyBank.Core.Accounts.Domain;
 
-/// <summary>A thing by which an account differs from its records (CL6 R8), in the order in which they are given.</summary>
+/// <summary>A thing by which an account differs from its records (CL6 R8, PE5 R8), in the order in which they are given.</summary>
 public enum AccountDifference
 {
     /// <summary>Lines name the account id, and no account has it. No other is given with it.</summary>
@@ -26,4 +26,7 @@ public enum AccountDifference
 
     /// <summary>The balance row names no account freeze while one is in place, or names one that is not in place, or more than one is in place.</summary>
     AccountFreeze,
+
+    /// <summary>The date since which the account is unused is not the latest of the three dates of its records.</summary>
+    UnusedSince,
 }

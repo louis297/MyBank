@@ -67,7 +67,7 @@ public sealed class AccountOpeningTests : AccountsFixture
 
             var balance = await BalanceRow(number);
 
-            Assert.That(balance, Is.EqualTo(AccountBalance.Of(Money.Zero(currency), 0)));
+            Assert.That(balance, Is.EqualTo(AccountBalance.Of(Money.Zero(currency), 0, Today)));
             Assert.That((balance!.Kept.ToString(), balance.OnHold.ToString(), balance.State, balance.Freeze), Is.EqualTo((text, text, AccountState.Open, (AccountFreezeInPlace?)null)));
         }
     }

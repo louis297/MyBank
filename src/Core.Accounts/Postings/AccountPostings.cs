@@ -48,7 +48,7 @@ public abstract record AccountPostingOutcome
 
 /// <summary>
 /// The use cases that post to accounts (CL7 R13, CL4 R8), and with the reversal the only way to post to one. Each is one module transaction, in
-/// which the posting is written and the balance of each account that it names is moved.
+/// which the posting is written and the balance of each account that it names is moved. Each is a use of the accounts that it names (PE5 R5).
 /// </summary>
 /// <remarks>
 /// A request under the reference of a posting is answered from that posting, whatever the state of the business date, whatever the account
@@ -154,9 +154,9 @@ public sealed class AccountPostings(
 
         var lines = posting.Lines(found);
         var answer = await engine.Post(transaction, new PostingAsked(reference, PostingKind.Movement, posting.ValueDate, askedBy, narrative, lines), cancellationToken);
-        if (answer is PostingOutcome.Posted)
+        if (answer is PostingOutcome.Posted posted)
         {
-            await balances.Move(lines, cancellationToken);
+            await balances.MoveByAUse(lines, posted.BookingDate, cancellationToken);
         }
 
         return AccountPostingOutcome.Of(answer);

@@ -2,7 +2,7 @@ using MyBank.Core.Products.Domain;
 
 namespace MyBank.Core.Products.Tests;
 
-/// <summary>PE1 R6 and R9: the forms of a product code, of the name of a product, and of an annual rate.</summary>
+/// <summary>PE1 R6 and R9, and PE5 R4: the forms of a product code, of the name of a product, of an annual rate, and of a dormancy period.</summary>
 public sealed class ProductFormTests
 {
     [TestCase("SNZD")]
@@ -131,6 +131,31 @@ public sealed class ProductFormTests
         Assert.That(one!.GetHashCode(), Is.EqualTo(other!.GetHashCode()));
         Assert.That(one, Is.Not.EqualTo(AnnualRate.Of(3.66m)));
     }
+
+    [TestCase(1, "1")]
+    [TestCase(365, "365")]
+    [TestCase(9999, "9999")]
+    public void A_whole_number_from_1_to_9999_is_a_dormancy_period_and_is_written_as_digits(int days, string written)
+    {
+        Assert.That(DormancyPeriod.TryOf(days, out var period), Is.True);
+        Assert.That((period?.Days, period?.ToString()), Is.EqualTo((days, written)));
+        Assert.That(DormancyPeriod.Of(days), Is.EqualTo(period));
+    }
+
+    [TestCase(0)]
+    [TestCase(-1)]
+    [TestCase(10000)]
+    [TestCase(int.MinValue)]
+    public void Any_other_whole_number_is_no_dormancy_period(int days)
+    {
+        Assert.That(DormancyPeriod.TryOf(days, out var period), Is.False);
+        Assert.That(period, Is.Null);
+        Assert.That(() => DormancyPeriod.Of(days), Throws.InstanceOf<ArgumentException>());
+    }
+
+    [Test]
+    public void A_whole_number_that_an_int_does_not_hold_is_no_dormancy_period() =>
+        Assert.That(DormancyPeriod.TryOf((1L << 32) + 365, out _), Is.False);
 
     private static decimal Number(string text) => decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
 }
