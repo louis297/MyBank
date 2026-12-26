@@ -10,10 +10,24 @@ public sealed class DepositorCompensationScheme : IProtectionRule
 {
     private static readonly Currency Nzd = Currency.FromCode("NZD");
 
-    public string Word => "dcs";
+    public string Word => "nzDcs";
 
     /// <summary>What the scheme covers for one depositor at one deposit taker.</summary>
-    public Money Limit { get; } = Money.Of(1m, Nzd);
+    public Money Limit { get; } = Money.Of(100_000m, Nzd);
 
-    public DepositOfAnAccount DepositOf(Currency currency, Money balance, UnroundedAmount accrued) => new DepositOfAnAccount.NotProtected("unknown");
+    /// <summary>
+    /// An account in NZD counts with its balance and with its accrued interest before tax, each when it is above zero: nothing is set off. The accrued interest
+    /// is rounded to the minor unit, half away from zero, as an interest payment would round it. Neither the Act nor the regulations name a mode (R4).
+    /// </summary>
+    public DepositOfAnAccount DepositOf(Currency currency, Money balance, UnroundedAmount accrued)
+    {
+        ArgumentNullException.ThrowIfNull(currency);
+        ArgumentNullException.ThrowIfNull(balance);
+        ArgumentNullException.ThrowIfNull(accrued);
+        return currency.Equals(Nzd)
+            ? new DepositOfAnAccount.Protected(WhenAboveZero(balance), WhenAboveZero(accrued.Round(RoundingMode.HalfAwayFromZero)))
+            : new DepositOfAnAccount.NotProtected("foreignCurrency");
+    }
+
+    private static Money WhenAboveZero(Money money) => money > Money.Zero(Nzd) ? money : Money.Zero(Nzd);
 }
