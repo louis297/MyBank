@@ -5,7 +5,6 @@ using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Accounts.Restraints;
 using MyBank.Core.Accounts.Store;
-using MyBank.Core.Eod.Domain;
 using MyBank.Core.Eod.Steps;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
@@ -43,7 +42,7 @@ public abstract class DormancyFixture : RestraintFixture
         Making(page).MakeDormant(date, CancellationToken.None, CancellationToken.None);
 
     /// <summary>Closes every business date up to this one, each by a run with the dormancy step alone.</summary>
-    protected Task CloseUpTo(BusinessDate date) => RunUpTo(date, new Step(Making()));
+    protected Task CloseUpTo(BusinessDate date) => RunUpTo(date, new MakeDormantStep(Making()));
 
     protected async Task StartTheClose(BusinessDate date) => Assert.That(await Closing().Start(date, CancellationToken.None), Is.InstanceOf<StartCloseOutcome.Started>());
 
@@ -70,15 +69,5 @@ public abstract class DormancyFixture : RestraintFixture
     {
         await using var context = LedgerStore.Contexts(Database.Core).Create();
         return await context.Postings.CountAsync();
-    }
-
-    private sealed class Step(MakingDormant making) : IEodStep
-    {
-        public StepName Name { get; } = StepName.Of("makeDormant");
-
-        public async Task<StepOutcome> Run(BusinessDate date, CancellationToken stopAsked, CancellationToken cancellationToken) =>
-            await making.MakeDormant(date, stopAsked, cancellationToken) is MakeDormantOutcome.MadeDormant made
-                ? new StepOutcome.Ended(StepCount.Of(made.Count))
-                : new StepOutcome.TryAgainLater();
     }
 }

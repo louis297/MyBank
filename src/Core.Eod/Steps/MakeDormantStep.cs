@@ -16,9 +16,12 @@ public sealed class MakeDormantStep(MakingDormant making) : IEodStep
 
     public StepName Name => Called;
 
-    public Task<StepOutcome> Run(BusinessDate date, CancellationToken stopAsked, CancellationToken cancellationToken)
-    {
-        _ = making;
-        return Task.FromResult<StepOutcome>(new StepOutcome.Ended(StepCount.Of(0)));
-    }
+    public async Task<StepOutcome> Run(BusinessDate date, CancellationToken stopAsked, CancellationToken cancellationToken) =>
+        await making.MakeDormant(date, stopAsked, cancellationToken) switch
+        {
+            MakeDormantOutcome.MadeDormant made => new StepOutcome.Ended(StepCount.Of(made.Count)),
+            MakeDormantOutcome.Stopped => new StepOutcome.StopAsked(),
+            MakeDormantOutcome.TryAgainLater => new StepOutcome.TryAgainLater(),
+            var other => throw new InvalidOperationException($"The unused accounts could not be made dormant for the close of {date}: {other}."),
+        };
 }
