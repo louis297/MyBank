@@ -139,9 +139,5 @@ public sealed class UnusedSinceTests : ProofFixture
         Assert.That(await BalanceRow(account), Is.EqualTo(Holds(NzdOf(110m), 3, November(4))));
     }
 
-    private static BusinessDate November(int day) => BusinessDate.Of(2026, 11, day);
-
-    private Task InNovember() => InFastForwardFrom(November(1));
-
     private async Task<BusinessDate?> UnusedSince(AccountNumber account) => (await BalanceRow(account))?.UnusedSince;
 }

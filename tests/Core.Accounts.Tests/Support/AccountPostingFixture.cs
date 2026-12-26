@@ -32,6 +32,9 @@ public abstract class AccountPostingFixture : AccountsFixture
     protected async Task<AccountNumber> NewAccount(GlAccountNumber? under = null, Currency? currency = null) =>
         await Account(new AccountContent(await Customer(), await Product(currency, under)));
 
+    /// <summary>Opens an account of the test's own, with no money, under a plain product of its own with a dormancy period of so many days.</summary>
+    protected async Task<AccountNumber> UnderAPeriodOf(int days) => await Account(new AccountContent(await Customer(), await Product(dormancyPeriod: days)));
+
     /// <summary>The account id of an account.</summary>
     protected async Task<AccountId> IdOf(AccountNumber number)
     {

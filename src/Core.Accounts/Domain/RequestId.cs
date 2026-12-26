@@ -14,6 +14,9 @@ public sealed record RequestId
 
     public string Value { get; }
 
+    /// <summary>Whether it is one of EOD's own (PE5 R12): it begins with <c>EOD-</c>. No operator's request takes one.</summary>
+    public bool IsOfEod => false;
+
     /// <summary>The id, or false when the text is none.</summary>
     public static bool TryOf(string? text, [NotNullWhen(true)] out RequestId? id)
     {

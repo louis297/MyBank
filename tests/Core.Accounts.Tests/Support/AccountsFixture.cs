@@ -17,6 +17,7 @@ using MyBank.Testing;
 using static MyBank.Core.Ledger.Tests.Support.Statements;
 using AnnualRate = MyBank.Core.Products.Domain.AnnualRate;
 using DayCountWord = MyBank.Core.Products.Domain.DayCountWord;
+using DormancyPeriod = MyBank.Core.Products.Domain.DormancyPeriod;
 using ProductCode = MyBank.Core.Products.Domain.ProductCode;
 using StoreWords = MyBank.Core.Accounts.Store.StoreWords;
 using Tier = MyBank.Core.Products.Domain.Tier;
@@ -115,6 +116,12 @@ public abstract class AccountsFixture
         _businessDate = first;
     }
 
+    /// <summary>Makes the test's database, a core in fast-forward whose first business date is 2026-11-01, as the examples of PE5 have it.</summary>
+    protected Task InNovember() => InFastForwardFrom(November(1));
+
+    /// <summary>A day of November 2026.</summary>
+    protected static BusinessDate November(int day) => BusinessDate.Of(2026, 11, day);
+
     /// <summary>Takes the shared test database, for a test that closes no date and asserts no number that the core issued.</summary>
     protected async Task OnTheSharedDatabase()
     {
@@ -173,7 +180,9 @@ public abstract class AccountsFixture
     /// <summary>A plain product of the test's own, which pays no interest.</summary>
     /// <param name="currency">Its currency. None is NZD.</param>
     /// <param name="under">The liability that its accounts stand under. None is one of its own.</param>
-    protected Task<ProductCode> Product(Currency? currency = null, GlAccountNumber? under = null) => Database.OpenProduct(currency ?? Nzd, under, clock: Clock);
+    /// <param name="dormancyPeriod">The dormancy period that it sets, in days, or none.</param>
+    protected Task<ProductCode> Product(Currency? currency = null, GlAccountNumber? under = null, int? dormancyPeriod = null) =>
+        Database.OpenProduct(currency ?? Nzd, under, clock: Clock, dormancyPeriod: dormancyPeriod is { } days ? DormancyPeriod.Of(days) : null);
 
     /// <summary>A savings product of the test's own in NZD, which pays 3.65 a year by actual/365.</summary>
     /// <param name="under">The liability that its accounts stand under. None is one of its own.</param>
