@@ -457,7 +457,7 @@ In `Contract.Tests`: every contract test passes as it did. In `Architecture.Test
 
 ### R13, R14 The fixture, and two months from a seed
 
-In `Core.Interest.Tests`: the test of R14. Beside the accounts of the seed the core has two accounts in USD, which hold money from the first business date on, so that the rule `flat` protects something. After the last close of the two months, every view of every page is held to the test's own figures, the sum of the principals to the sum of the kept balances above zero of the accounts in NZD that are not closed, and the number of the views to the number of the customers. The same is done once more with the rule `flat`.
+In `Core.Interest.Tests`: the test of R14. Beside the accounts of the seed the core has three that earn nothing and hold money from the first business date on: two in USD, so that the rule `flat` protects something, and one in NZD, which takes its customer above the limit of `nzDcs`. After the last close of the two months, every view of every page is held to the test's own figures, the sum of the principals to the sum of the kept balances above zero of the accounts in NZD that are not closed, and the number of the views to the number of the customers. The same is done once more with the rule `flat`.
 
 ### R15, R16
 
