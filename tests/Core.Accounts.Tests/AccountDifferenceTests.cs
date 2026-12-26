@@ -14,7 +14,7 @@ public sealed class AccountDifferenceTests
     private static Money NzdOf(decimal amount) => Money.Of(amount, Nzd);
 
     private static AccountTotal Lines(decimal credits, decimal debits, long lines, long last, GlAccountNumber? against = null, string currency = "NZD") =>
-        new(AccountId.Of(7), against ?? Deposits, Money.Of(debits, Currency.FromCode(currency)), Money.Of(credits, Currency.FromCode(currency)), lines, LineNumber.Of(last));
+        new(AccountId.Of(7), against ?? Deposits, Money.Of(debits, Currency.FromCode(currency)), Money.Of(credits, Currency.FromCode(currency)), lines, LineNumber.Of(last), OpenedOn);
 
     private static AccountRecords Records(params AccountTotal[] lines) => new(Deposits, Nzd, lines, NzdOf(0m), LastChangeTo: null, FreezesInPlace: []);
 

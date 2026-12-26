@@ -42,6 +42,7 @@ public sealed class AccountTotalsReading
             Money.Of(its.Debits, its.Key.Currency),
             Money.Of(its.Credits, its.Key.Currency),
             its.Count,
-            LineNumber.Of(its.Last!.Value)));
+            LineNumber.Of(its.Last!.Value),
+            LastMovementOn: null));
     }
 }
