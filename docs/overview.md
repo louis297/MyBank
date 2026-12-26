@@ -3,7 +3,7 @@ title: Overview
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-26
+updated: 2026-12-27
 related:
   - docs/README.md
   - docs/glossary.md
@@ -106,10 +106,10 @@ About four fifths of the kernel does not depend on a country: ledger, GL, produc
 | Account number | IBAN and BIC, mod-97 check | `BB-bbbb-AAAAAAA-SSS`, with a check algorithm that depends on the bank number |
 | Domestic payments | SEPA, ISO 20022 end to end, instant payments | Batch clearing with a few settlement windows a day; bulk corporate payments mostly in each bank's own file format |
 | Tax on interest | Usually not withheld | RWT, withheld at the customer's rate and reported to Inland Revenue |
-| Deposit protection | Varies | DCS: NZD 100,000 per depositor per institution, needs a single customer view |
+| Deposit protection | Varies | DCS: NZD 100,000 per depositor per institution. The new core has a protection rule for it, and gives a single customer view of each customer, with accrued interest |
 | Currency | Many | Mostly NZD, plus foreign-currency accounts |
 
-- The kernel is generic: calendar, day count, tax and account number rules can each be replaced.
+- The kernel is generic: calendar, day count, tax, deposit protection and account number rules can each be replaced.
 - Only New Zealand is implemented at the edge, to begin with.
 - A second market (Australia's NPP, or SEPA) may be added later to test whether the kernel really is generic.
 

@@ -3,7 +3,7 @@ title: Modules and hosts
 status: accepted
 language: en
 created: 2026-12-16
-updated: 2026-12-26
+updated: 2026-12-27
 related:
   - docs/README.md
   - docs/glossary.md
@@ -30,6 +30,7 @@ related:
   - docs/features/pe6-interest-after-a-back-dated-posting.md
   - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
+  - docs/features/pe7-the-dcs-single-customer-view.md
 ---
 
 # Modules and hosts
@@ -278,3 +279,5 @@ What is left open or is weaker than it looks:
 - **2026-12-26, point 20, the lines of a GL account of one posting kind** ([PE4](../features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R7). The ledger has one read more: of one GL account and one posting kind, the sum of the debit lines and the sum of the credit lines, of all time or of a run of booking dates. The tax report of `Core.Interest` holds the withholdings to it. The caller may give its module transaction. The ledger keeps no figure for it.
 - **2026-12-26, point 20, the last movement date of an account** ([PE5](../features/pe5-dormancy-and-other-end-of-day-rules.md) R7). The read of the lines of every account, added up, gives one thing more for each entry: the latest booking date among its lines whose posting has the kind `movement` and reverses no posting, or none. The ledger gives a date of its own lines, by a kind and by whether a posting is a reversal, and does not know what the date is for. `Core.Accounts` works out from it since when an account is unused.
 - **2026-12-26, point 22** (PE roadmap, section 7, row 2; [PE5](../features/pe5-dormancy-and-other-end-of-day-rules.md) R6, R10 and R11). The rule of dormancy gets no project. It is `Core.Accounts`', which holds the account states and the date that the rule reads, and asks `Core.Products` for the dormancy period of each product. `Core.Eod` has a step that calls one operation of it.
+- **2026-12-27, points 5 and 22** (PE roadmap, section 7, rows 2 and 30; [PE7](../features/pe7-the-dcs-single-customer-view.md) R2 and R6). The single customer view gets no project. `Core.Interest` holds it beside interest and tax, apart by the namespace `MyBank.Core.Interest.Protection`: the protection rule, which is an interface, with New Zealand's as the first; the view, as domain code; and its two reads. It is there because the view needs the accrued interest, which only `Core.Interest` reads. The table of point 5 does not change.
+- **2026-12-27, point 20, the customers with their accounts** ([PE7](../features/pe7-the-dcs-single-customer-view.md) R1). `Core.Accounts` has one read more, in two forms: of one customer, and of the customers after a customer number, 1 to 100 of them. Of each customer it gives the number, the kind, the name, and every account with what the read of the accounts with their products gives. The caller gives its picture, so the customers and the balances are of one moment. It is for `Core.Interest`. `Core.Accounts` learns nothing of a deposit protection scheme by it.

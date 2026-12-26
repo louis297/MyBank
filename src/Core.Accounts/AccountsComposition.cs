@@ -21,7 +21,7 @@ public static class AccountsComposition
 {
     /// <summary>
     /// Adds the store of Core.Accounts, over the module connection string of the new core; the account number rule of the new core; and the reads of a
-    /// customer, of the customers of a list, of an account, with and without its dormancy date (PE5 R14), of the accounts with their products, of the lines
+    /// customer, of the customers of a list, of the customers with their accounts (PE7 R1), of an account, with and without its dormancy date (PE5 R14), of the accounts with their products, of the lines
     /// of an account, of its balance on a value date, of its holds and of its changes of state (PE5 R14), the comparison of the subledger with the GL, the
     /// reads of the last proof run and of the proof runs in pages, the way in for the bank's own postings (PE2 R11), and the operation that makes dormant the
     /// accounts of a business date (PE5 R10). The host has checked its settings.
@@ -31,6 +31,7 @@ public static class AccountsComposition
         .AddSingleton<IAccountNumberRule>(NewZealandAccountNumberRule.OfTheNewCore)
         .AddSingleton<CustomerReading>()
         .AddSingleton<CustomersReading>()
+        .AddSingleton<CustomersWithAccountsReading>()
         .AddSingleton<AccountReading>()
         .AddSingleton<AccountWithDormancyDateReading>()
         .AddSingleton<AccountsWithProductsReading>()

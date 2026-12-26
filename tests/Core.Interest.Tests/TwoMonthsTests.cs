@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Postings;
@@ -5,6 +6,7 @@ using MyBank.Core.Accounts.Restraints;
 using MyBank.Core.Interest.Accruals;
 using MyBank.Core.Interest.Adjustments;
 using MyBank.Core.Interest.Payments;
+using MyBank.Core.Interest.Protection.Domain;
 using MyBank.Core.Interest.Store;
 using MyBank.Core.Interest.Tax;
 using MyBank.Core.Interest.Tax.Domain;
@@ -18,9 +20,10 @@ using static MyBank.Core.Interest.Tests.Support.WholeNumbers;
 namespace MyBank.Core.Interest.Tests;
 
 /// <summary>
-/// PE6 R16 and R32, PE4 R30 and PE5 R22: two months of business from a seed, with postings into the past, customers whose tax data changes, and accounts that
+/// PE6 R16 and R32, PE4 R30, PE5 R22 and PE7 R14: two months of business from a seed, with postings into the past, customers whose tax data changes, and accounts that
 /// become dormant. After every close the accrual and the adjusted days of each past day add up to the day's interest by the books as they stand, each account has
 /// its state and the date since which it is unused, and every interest payment has its tax, by a calculation that shares nothing with the code of the bank.
+/// After the last close the single customer view of every customer is held to such a calculation too.
 /// </summary>
 public sealed class TwoMonthsTests : InterestFixture
 {
@@ -43,6 +46,8 @@ public sealed class TwoMonthsTests : InterestFixture
     private const int OfTheTests = 2;
     private const int Quiet = 3;
 
+    private static readonly Currency Usd = Currency.FromCode("USD");
+
     private readonly List<Held> _accounts = [];
 
     private int _refusedDebits;
@@ -51,7 +56,7 @@ public sealed class TwoMonthsTests : InterestFixture
     [TestCase(20261101)]
     public async Task After_every_close_the_interest_of_each_past_day_is_by_the_books_as_they_stand(int seed)
     {
-        await Start();
+        await Start(more: Usd);
         var (random, ofTheTax, ofTheQuiet) = (new Random(seed), new Random(seed + 1), new Random(seed + 2));
         var products = new[]
         {
@@ -65,6 +70,14 @@ public sealed class TwoMonthsTests : InterestFixture
             var customer = await CustomerWithNoTaxData(kind);
             _accounts.Add(new Held(await Database.OpenAccount(products[product], customer, Clock), product, customer, kind));
         }
+
+        // Three of the customers have one account more, which earns nothing and is left alone. Two are in USD: a protection rule of another currency has something
+        // to protect. One is in NZD, and takes its customer above the limit of the hosts' rule.
+        var dollars = await Database.OpenProduct(Usd, clock: Clock);
+        var cashInUsd = await Database.OpenGlAccount(GlAccountType.Asset, Usd, clock: Clock);
+        await Credit(await Database.OpenAccount(dollars, _accounts[0].Customer, Clock), Money.Of(300m, Usd), cashInUsd);
+        await Credit(await Database.OpenAccount(dollars, _accounts[1].Customer, Clock), Money.Of(750m, Usd), cashInUsd);
+        await Credit(await Database.OpenAccount(await Database.OpenProduct(Nzd, clock: Clock), _accounts[2].Customer, Clock), 120_000m);
 
         for (var date = 1; date <= Dates + 1; date++)
         {
@@ -109,8 +122,14 @@ public sealed class TwoMonthsTests : InterestFixture
         }
 
         Assert.That((await Compare()).Agrees, Is.True);
+        var views = await TheViewsAreThoseOfTheTest(null, new OwnViews.Scheme("NZD", 10_000_000, InterestCounts: true, "foreignCurrency"));
+        var byFlat = await TheViewsAreThoseOfTheTest(new FlatProtectionRule(), new OwnViews.Scheme("USD", 50_000, InterestCounts: false, "notUsd"));
 
         // What the seed drew has what the rules are about.
+        Assert.That(views.Count(view => view.Excess > NzdOf(0m)), Is.EqualTo(1), "a customer above the limit");
+        Assert.That(views.Count(view => view.Excess == NzdOf(0m) && view.Total > NzdOf(0m)), Is.GreaterThanOrEqualTo(1), "a customer within the limit");
+        Assert.That(views.SelectMany(view => view.Accounts).Count(its => its.Account.State == AccountState.Dormant), Is.GreaterThanOrEqualTo(1), "a dormant account in a view");
+        Assert.That(byFlat.Select(view => view.Excess.Amount).Where(excess => excess > 0m), Is.EqualTo(new[] { 250m }));
         Assert.That(_accounts.Sum(account => account.TimesMadeDormant), Is.GreaterThanOrEqualTo(6));
         Assert.That(_accounts.Sum(account => account.TimesOpenedAgain), Is.GreaterThanOrEqualTo(3));
         Assert.That((_refusedDebits, _creditsOfTheDormant), Is.GreaterThanOrEqualTo((1, 1)));
@@ -120,6 +139,32 @@ public sealed class TwoMonthsTests : InterestFixture
         Assert.That(_accounts.Count(account => account.Withheld.Select(its => its.TaxData).Distinct().Count() > 1), Is.GreaterThanOrEqualTo(2), "customers whose tax data changed between two interest payments");
         Assert.That(_accounts.SelectMany(account => account.Postings).Count(posting => posting.Reverses), Is.GreaterThanOrEqualTo(10));
         Assert.That(_accounts.SelectMany(account => account.Postings).Count(posting => posting.Value < posting.Booked && posting.Cents < 0), Is.GreaterThanOrEqualTo(10));
+    }
+
+    /// <summary>Holds the view of every customer by a protection rule to that of the test's own, and the sum of the principals to what the bank owes on its accounts in the currency of the scheme.</summary>
+    /// <param name="rule">The protection rule. None is that of the hosts.</param>
+    /// <param name="scheme">What the test says of the scheme.</param>
+    private async Task<IReadOnlyList<SingleCustomerView>> TheViewsAreThoseOfTheTest(IProtectionRule? rule, OwnViews.Scheme scheme)
+    {
+        var (views, after) = (new List<SingleCustomerView>(), CustomerNumber.Of("C000000"));
+        for (var more = true; more;)
+        {
+            var page = await Database.SingleCustomerViews(rule).ReadAfter(after, CancellationToken.None);
+            views.AddRange(page.Views);
+            (more, after) = (page.More, page.Views[^1].Customer);
+        }
+
+        Assert.That(views.Select(OwnViews.Of), Is.EqualTo(await OwnViews.Of(Database, scheme)), $"by the rule of the limit {scheme.Limit} {scheme.Currency}");
+        var principals = views.SelectMany(view => view.Accounts).Select(its => its.Deposit).OfType<DepositOfAnAccount.Protected>().Sum(deposit => deposit.Principal.Amount);
+        await using var connection = new SqlConnection(Database.Core);
+        await connection.OpenAsync();
+        await using var command = new SqlCommand(
+            "SELECT COALESCE(SUM(KeptBalance), 0), (SELECT COUNT(*) FROM core.Customer) FROM core.AccountBalance WHERE Currency = @currency AND AccountState <> N'closed' AND KeptBalance > 0", connection);
+        command.Parameters.AddWithValue("@currency", scheme.Currency);
+        await using var reader = await command.ExecuteReaderAsync();
+        Assert.That(await reader.ReadAsync(), Is.True);
+        Assert.That((principals, views.Count), Is.EqualTo((reader.GetDecimal(0), reader.GetInt32(1))));
+        return views;
     }
 
     /// <summary>Draws so many postings to some of the accounts on a business date, and makes them.</summary>

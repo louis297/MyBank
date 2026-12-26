@@ -93,6 +93,12 @@ public sealed class OperatorRouteTests : EodFixture
         Assert.That(
             all.SelectMany(route => route.Fields).Select(field => field.Name).Where(name => name.Contains("tax", StringComparison.OrdinalIgnoreCase)).Distinct(),
             Is.EquivalentTo(new[] { "taxPayableGlAccountNumber", "taxNumber" }), "no request names the amount of a tax (PE4 R25)");
+        foreach (var word in new[] { "limit", "protect", "scheme", "dcs", "flat" })
+        {
+            Assert.That(
+                all.SelectMany(route => route.Fields.Select(field => field.Name).Append(route.Path)), Has.None.Contains(word).IgnoreCase,
+                "no request names a limit or a protection rule (PE7 R10)");
+        }
     }
 
     private static async Task Answers(OperatorRouteProgram program, string date, string body) => Assert.That(await program.Get($"{Runs}/{date}"), Is.EqualTo((HttpStatusCode.OK, body)));

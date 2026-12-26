@@ -8,7 +8,7 @@ using static MyBank.Core.Ledger.Tests.Support.Statements;
 
 namespace MyBank.Core.Interest.Tests;
 
-/// <summary>PE2 R33, PE6 R27 and PE4 R25: the operator routes of interest, in the operator frame. Ana is the operator.</summary>
+/// <summary>PE2 R33, PE6 R27, PE4 R25 and PE7 R10: the operator routes of interest, in the operator frame. Ana is the operator.</summary>
 public sealed class OperatorRouteTests : InterestFixture
 {
     private const string Accounts = "/operator/core/accounts";
@@ -367,7 +367,7 @@ public sealed class OperatorRouteTests : InterestFixture
                 .Replace("{businessDate}", "2026-11-02", StringComparison.Ordinal).Replace("{fromDate}", "2026-11-01", StringComparison.Ordinal)
                 .Replace("{afterInterestWriteOffId}", "0", StringComparison.Ordinal).Replace("{customerNumber}", "C100001", StringComparison.Ordinal)
                 .Replace("{currency}", "NZD", StringComparison.Ordinal).Replace("{firstMonth}", "2026-12", StringComparison.Ordinal).Replace("{lastMonth}", "2026-12", StringComparison.Ordinal)
-                .Replace("{afterLine}", "0", StringComparison.Ordinal);
+                .Replace("{afterLine}", "0", StringComparison.Ordinal).Replace("{afterCustomerNumber}", "C000000", StringComparison.Ordinal);
             Assert.That(path, Does.Not.Contain("{"));
             var (status, _) = route.Method == "GET" ? await Program.Get(path) : await Program.Post(path, "{}");
             Assert.That(status, Is.EqualTo(HttpStatusCode.Unauthorized), path);
@@ -392,6 +392,8 @@ public sealed class OperatorRouteTests : InterestFixture
             "GET /operator/core/customers/{customerNumber}/tax-data",
             "GET /operator/core/tax-reports/{currency}/{firstMonth}/{lastMonth}",
             "GET /operator/core/tax-reports/{currency}/{firstMonth}/{lastMonth}/lines/{afterLine}",
+            "GET /operator/core/customers/{customerNumber}/single-customer-view",
+            "GET /operator/core/single-customer-views/{afterCustomerNumber}",
         }));
 
     private async Task Reads(string path, string answer) => Assert.That(await Program.Get($"{Accounts}/{path}"), Is.EqualTo((HttpStatusCode.OK, answer)), path);

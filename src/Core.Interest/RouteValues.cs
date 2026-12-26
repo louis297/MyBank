@@ -32,6 +32,7 @@ internal static class RouteValues
     public const string FirstMonthField = "firstMonth";
     public const string LastMonthField = "lastMonth";
     public const string AfterLineField = "afterLine";
+    public const string AfterCustomerNumberField = "afterCustomerNumber";
 
     private const string DateForm = "yyyy-MM-dd";
     private const string MonthForm = "yyyy-MM";
@@ -73,9 +74,12 @@ internal static class RouteValues
         return number is null ? NoAccountNumber(InPath(AccountNumberField)) : null;
     }
 
-    /// <summary>What is wrong with the customer number of the path, or null and the number.</summary>
-    public static OperatorAnswer.Invalid? CustomerInPathProblem(OperatorRequest request, out CustomerNumber? number) =>
-        CustomerNumber.TryOf(request.Values[CustomerNumberField], out number) ? null : new($"{InPath(CustomerNumberField)} is no customer number: it is the letter C and six digits.");
+    /// <summary>What is wrong with a customer number of the path, or null and the number.</summary>
+    /// <param name="request">The request.</param>
+    /// <param name="number">The number.</param>
+    /// <param name="name">The name of the value in the path.</param>
+    public static OperatorAnswer.Invalid? CustomerInPathProblem(OperatorRequest request, out CustomerNumber? number, string name = CustomerNumberField) =>
+        CustomerNumber.TryOf(request.Values[name], out number) ? null : new($"{InPath(name)} is no customer number: it is the letter C and six digits.");
 
     /// <summary>What is wrong with a date of the path, or null and the date.</summary>
     public static OperatorAnswer.Invalid? DateInPathProblem(OperatorRequest request, string name, out BusinessDate date) => DateProblem(request.Values[name], InPath(name), out date);

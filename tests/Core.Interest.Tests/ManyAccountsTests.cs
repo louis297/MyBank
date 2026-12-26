@@ -6,20 +6,22 @@ using MyBank.Core.Interest.Adjustments;
 using MyBank.Core.Interest.Store;
 using MyBank.Core.Interest.Tests.Support;
 using MyBank.Core.Ledger.Domain;
+using MyBank.Primitives;
 using MyBank.Testing;
 
 namespace MyBank.Core.Interest.Tests;
 
-/// <summary>PE2 R38: one close of a bank with 10,000 accounts that earn interest. PE6 R32: one with 1,000 back-dated postings.</summary>
+/// <summary>PE2 R38 and PE7 R14: one close of a bank with 10,000 accounts that earn interest, and the single customer views of its 5,000 customers. PE6 R32: one close with 1,000 back-dated postings.</summary>
 public sealed class ManyAccountsTests : InterestFixture
 {
     private const int Accounts = 10_000;
+    private const int Customers = 5_000;
 
     [Test]
-    public async Task One_close_makes_ten_thousand_accruals_in_twenty_pages()
+    public async Task One_close_makes_ten_thousand_accruals_in_twenty_pages_and_five_thousand_customers_are_viewed_in_fifty()
     {
         await Start();
-        await OpenAccounts(Accounts);
+        await OpenAccounts(Accounts, Customers);
 
         var watch = Stopwatch.StartNew();
         await CloseUpTo(Day(2));
@@ -29,6 +31,20 @@ public sealed class ManyAccountsTests : InterestFixture
         await using var context = InterestStore.Contexts(Database.Core).Create();
         Assert.That(await context.Accruals.CountAsync(row => row.BusinessDate == Day(1)), Is.EqualTo(Accounts));
         Assert.That(await PostingsOf(PostingKind.Accrual), Has.Count.EqualTo(20), "one for each page of 500");
+
+        var (reading, after, pages, totals) = (Database.SingleCustomerViews(), CustomerNumber.Of("C000000"), 0, new List<Money>());
+        watch.Restart();
+        for (var more = true; more; pages++)
+        {
+            var page = await reading.ReadAfter(after, CancellationToken.None);
+            totals.AddRange(page.Views.Select(view => view.Total));
+            (more, after) = (page.More, page.Views[^1].Customer);
+        }
+
+        watch.Stop();
+        await TestContext.Out.WriteLineAsync($"The single customer views of {Customers} customers with {Accounts} accounts took {watch.ElapsedMilliseconds} ms, in {pages} pages.");
+        Assert.That((pages, totals.Count), Is.EqualTo((50, Customers)));
+        Assert.That(totals, Is.All.EqualTo(NzdOf(2000.20m)), "two accounts of 1,000.00, each with the interest of a day");
     }
 
     [Test]
@@ -54,14 +70,16 @@ public sealed class ManyAccountsTests : InterestFixture
         await EndTheClose(Day(31));
     }
 
-    /// <summary>Opens accounts that each hold 1,000.00.</summary>
-    private async Task<IReadOnlyCollection<AccountNumber>> OpenAccounts(int count)
+    /// <summary>Opens accounts that each hold 1,000.00, as many of each customer as of any other.</summary>
+    private async Task<IReadOnlyCollection<AccountNumber>> OpenAccounts(int count, int customers = 1)
     {
-        var customer = await Database.OpenCustomer(clock: Clock);
+        var opened = new ConcurrentBag<CustomerNumber>();
+        await AtOnce(Enumerable.Range(0, customers), async _ => opened.Add(await Database.OpenCustomer(clock: Clock)));
+        var all = opened.ToList();
         var accounts = new ConcurrentBag<AccountNumber>();
-        await AtOnce(Enumerable.Range(0, count), async _ =>
+        await AtOnce(Enumerable.Range(0, count), async place =>
         {
-            var account = await Database.OpenAccount(Snzd, customer, Clock);
+            var account = await Database.OpenAccount(Snzd, all[place % customers], Clock);
             await Credit(account, 1000m);
             accounts.Add(account);
         });
