@@ -82,7 +82,7 @@ In fast-forward an operator moves the date on in two requests, a close and a rea
 
 ## The end of a business date
 
-`bank-worker` closes each business date by a run of EOD: the date starts closing, the steps of EOD work, one after the other, and the date is closed and the next one open. While a date is closing the new core takes no business, and an operator who asks for some is answered `503`. There are four steps: `payInterest`, which pays the accounts their interest when the date is the first of a month; `accrueInterest`, which writes down the interest of the day for each account that earns some; `adjustInterest`, which works out what the postings of the day with an earlier value date change of the interest of earlier days; and `proveBooks`, which proves the books. A request for many dates makes one run for each, in order.
+`bank-worker` closes each business date by a run of EOD: the date starts closing, the steps of EOD work, one after the other, and the date is closed and the next one open. While a date is closing the new core takes no business, and an operator who asks for some is answered `503`. There are four steps: `payInterest`, which pays the accounts their interest when the date is the first of a month, and withholds the tax on it; `accrueInterest`, which writes down the interest of the day for each account that earns some; `adjustInterest`, which works out what the postings of the day with an earlier value date change of the interest of earlier days; and `proveBooks`, which proves the books. A request for many dates makes one run for each, in order.
 
 An operator reads the run of a date with a request in [using-the-bank.md](using-the-bank.md): whether it has begun, is under way or has ended, and when each step began and ended and what it counted. A date that was closed by a build that had no steps has a run that ended, with no step.
 
@@ -96,17 +96,23 @@ Two `bank-worker`s on one database do not disturb each other: one has the EOD lo
 
 ## The new core's chart
 
-After a `--reset` the new core has no ledger currency and no GL account either, and no start of the bank makes one. Once the first business date is set, an operator makes the chart by hand: the currencies NZD and USD, and for each of them a settlement account, customer deposits, capital, interest expense and interest payable. The requests are in [using-the-bank.md](using-the-bank.md), with a posting to try. Until then every posting is refused, and nothing else of the bank is in the way: nothing uses the new core's books yet.
+After a `--reset` the new core has no ledger currency and no GL account either, and no start of the bank makes one. Once the first business date is set, an operator makes the chart by hand: the currencies NZD and USD, and for each of them a settlement account, customer deposits, capital, interest expense, interest payable and withholding tax payable. The requests are in [using-the-bank.md](using-the-bank.md), with a posting to try. Until then every posting is refused, and nothing else of the bank is in the way: nothing uses the new core's books yet.
 
 ## The new core's products
 
-After a `--reset` the new core has no product either. Once the chart is made, an operator opens the five products of the local bank by hand, with the requests in [using-the-bank.md](using-the-bank.md): `SNZD`, `SUSD`, `CNZD` and `CUSD`, which are the legacy bank's by their codes, names and rates, and `TNZD`, which has tiers. Their rates can be changed from a business date that has not come, so a local bank in fast-forward shows a change by closing dates up to it.
+After a `--reset` the new core has no product either. Once the chart is made, an operator opens the five products of the local bank by hand, with the requests in [using-the-bank.md](using-the-bank.md): `SNZD`, `SUSD`, `CNZD` and `CUSD`, which are the legacy bank's by their codes and names, and `TNZD`, which has tiers. The two savings products have the legacy bank's rates too. Its corporate products pay nothing, and `CNZD` and `CUSD` pay interest. Their rates can be changed from a business date that has not come, so a local bank in fast-forward shows a change by closing dates up to it.
 
 ## The new core's interest
 
-A local bank pays interest once it has the GL accounts `5010` and `2020` of a currency, a product that names them, and an account under that product with money on it. From then on each close of a business date accrues a day's interest, and the close of the first day of a month pays it. No setting turns it on. Close a month with one request and read the interest payments of the account, by the requests in [using-the-bank.md](using-the-bank.md).
+A local bank pays interest once it has the GL accounts `5010`, `2020` and `2030` of a currency, a product that names them, and an account under that product with money on it. From then on each close of a business date accrues a day's interest, and the close of the first day of a month pays it. No setting turns it on. Close a month with one request and read the interest payments of the account, by the requests in [using-the-bank.md](using-the-bank.md).
 
-**A local bank from before interest has to be reset.** Its next start gives it the new tables and changes nothing that it holds. But its products that pay interest were opened without the two GL accounts, and a product never changes: their accounts earn nothing, also in later months. A `--reset`, and then the chart, the products, the customers and the accounts by the requests of the guide, gives a bank that pays interest. To keep the old one, open products under other codes that name the two GL accounts, and accounts under them.
+**A local bank from before interest has to be reset.** Its next start gives it the new tables and changes nothing that it holds. But its products that pay interest were opened without the two GL accounts, and a product never changes: their accounts earn nothing, also in later months. A `--reset`, and then the chart, the products, the customers and the accounts by the requests of the guide, gives a bank that pays interest. To keep the old one, open products under other codes that name the GL accounts, and accounts under them.
+
+## The tax on the new core's interest
+
+A local bank withholds tax from each interest payment under a product that names `2030` of its currency as its GL account of tax. No setting turns it on. What is withheld depends on the customer: one with no tax data is taxed at 45%, and an operator sets its tax data with a request of [using-the-bank.md](using-the-bank.md), from the business date or a later one.
+
+**A local bank from before this tax has to be reset too.** Its next start gives it the new tables and changes nothing that it holds. But its products were opened without `2030`, and a product never changes: their accounts are paid their interest in full, for good. A `--reset`, and then the requests of the guide, gives a bank that withholds. To keep the old one, open products under other codes that name `2030`, and accounts under them.
 
 The counters `mybank.core.interest.accruals` and `mybank.core.interest.payments` go up with each accrual and each interest payment, the second with the attribute `occasion`, which is `cycle` or `offCycle`. A step of interest that fails shows in `core:eod`, as any step does.
 
