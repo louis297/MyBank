@@ -1,6 +1,6 @@
 ---
 title: "PE4: RWT, and what is reported to Inland Revenue"
-status: draft
+status: accepted
 language: en
 created: 2026-12-26
 updated: 2026-12-26
@@ -40,7 +40,7 @@ related:
 
 The fifth item of the [PE roadmap](../roadmaps/pe-products-and-eod.md). It builds points 36 to 39 of [ADR 0009](../adr/0009-accrual-interest-payment-and-withholding-tax.md), which say how tax follows an interest payment. It relies on [ADR 0004](../adr/0004-money-currency-and-rounding.md) points 23 to 25 and 29 to 32 for rounding and for a tax amount that is worked out from money; on [ADR 0001](../adr/0001-modules-and-hosts.md) points 14 and 16 to 22 for the core projects and for domain code; on [ADR 0002](../adr/0002-database-and-schema-management.md) points 13, 17 and 38 to 43 for tables that are written once, locks, and work in pages; on [ADR 0008](../adr/0008-postings-value-dates-and-balances.md) points 10, 15, 37 and 46 for the posting kind, the posting reference and the GL accounts of a posting to an account; on [PE2](pe2-accrual-and-interest-payment.md) for the interest payment, the bank posting, the pay step and rounding; on [PE6](pe6-interest-after-a-back-dated-posting.md) for what a back-dated posting changes of interest; on [PE1](pe1-products.md) for products and for a parameter that holds from a business date; and on [CL2](cl2-customers-and-accounts.md) for customers, the customer kind, and a rule that is replaceable.
 
-This spec is a `draft`. It was written on 2026-12-26, when PE6 had landed. It is not a build contract. One of its choices was the user's to make before it is accepted, and the user made it on 2026-12-26: a product whose accounts a first consumer uses pays interest, with two entries, the interest and the tax (PE roadmap, section 7, row 27; "The choices the roadmap and ADR 0009 left").
+This spec was written on 2026-12-26, when PE6 had landed, and was accepted on that day. One of its choices was the user's to make first, and the user made it on the same day: a product whose accounts a first consumer uses pays interest, with two entries, the interest and the tax (PE roadmap, section 7, row 27; "The choices the roadmap and ADR 0009 left").
 
 ## Summary
 
