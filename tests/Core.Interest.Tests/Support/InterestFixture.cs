@@ -169,9 +169,9 @@ public abstract class InterestFixture
 
     protected static Tiers TiersOf(params (decimal From, decimal Rate)[] tiers) => Tiers.Of(tiers.Select(its => Tier.Of(NzdOf(its.From), AnnualRate.Of(its.Rate))));
 
-    /// <summary>Opens a product of the test's own that pays interest by actual/365.</summary>
-    protected Task<ProductCode> Product(Tiers tiers, InterestGlAccounts? interestGlAccounts = null) =>
-        Database.OpenProduct(Nzd, Deposits, Actual365, tiers, Clock, interestGlAccounts ?? Pair, TaxPayable);
+    /// <summary>Opens a product of the test's own that pays interest by actual/365, and that sets a dormancy period when one is given.</summary>
+    protected Task<ProductCode> Product(Tiers tiers, InterestGlAccounts? interestGlAccounts = null, DormancyPeriod? dormancyPeriod = null) =>
+        Database.OpenProduct(Nzd, Deposits, Actual365, tiers, Clock, interestGlAccounts ?? Pair, TaxPayable, dormancyPeriod);
 
     /// <summary>Changes the rates of a product from a date on.</summary>
     protected async Task ChangeRates(ProductCode product, BusinessDate from, Tiers tiers) => Assert.That(
@@ -363,8 +363,11 @@ public abstract class InterestFixture
         await AccountPostings(null).Credit(LedgerFixtures.PostingReference(), account, money, from, null, null, AskedBy.Of("local"), CancellationToken.None));
 
     /// <summary>Debits an account to cash.</summary>
-    protected async Task<PostingId> Debit(AccountNumber account, decimal amount, BusinessDate? valueDate = null) => Posted(
-        await AccountPostings(null).Debit(LedgerFixtures.PostingReference(), account, NzdOf(amount), Cash, valueDate, null, AskedBy.Of("local"), CancellationToken.None));
+    protected async Task<PostingId> Debit(AccountNumber account, decimal amount, BusinessDate? valueDate = null) => Posted(await AskForADebit(account, amount, valueDate));
+
+    /// <summary>Asks for a debit of an account to cash, which may be refused.</summary>
+    protected Task<AccountPostingOutcome> AskForADebit(AccountNumber account, decimal amount, BusinessDate? valueDate = null) =>
+        AccountPostings(null).Debit(LedgerFixtures.PostingReference(), account, NzdOf(amount), Cash, valueDate, null, AskedBy.Of("local"), CancellationToken.None);
 
     /// <summary>Moves money from one account to another.</summary>
     protected async Task<PostingId> Transfer(AccountNumber from, AccountNumber to, decimal amount, BusinessDate? valueDate = null) => Posted(
@@ -459,6 +462,16 @@ public abstract class InterestFixture
 
     private TaxAssessing Assessing => new(new HeldTaxDataReading(InterestStore.Contexts(Database.Core)), TaxRule);
 
+    /// <summary>Makes dormant the accounts that are due on a date.</summary>
+    protected Task<MakeDormantOutcome> MakeDormant(BusinessDate date) => new MakingDormant(
+        Transactions(),
+        AccountsStore.Contexts(Database.Core),
+        new ProductReading(ProductsStore.Contexts(Database.Core)),
+        new AccountsWithProductsReading(AccountsStore.Contexts(Database.Core)),
+        Clock,
+        Meter.Factory,
+        NullLogger<MakingDormant>.Instance).MakeDormant(date, CancellationToken.None, CancellationToken.None);
+
     protected Task<PayOutcome> Pay(BusinessDate date, int? page = null) => Paying(page).Pay(date, CancellationToken.None, CancellationToken.None);
 
     /// <summary>Asks for an interest payment off the cycle, as the operator ana.</summary>
@@ -544,6 +557,9 @@ public abstract class InterestFixture
     protected async Task<decimal> Kept(AccountNumber number) => (await BalanceOf(number)).Kept.Amount;
 
     protected async Task<AccountState> StateOf(AccountNumber number) => (await BalanceOf(number)).State;
+
+    /// <summary>The date since which an account is unused.</summary>
+    protected async Task<BusinessDate> UnusedSinceOf(AccountNumber number) => (await BalanceOf(number)).UnusedSince;
 
     private async Task<AccountBalance> BalanceOf(AccountNumber number) => (await new AccountReading(AccountsStore.Contexts(Database.Core)).Read(number, CancellationToken.None))!.Balance;
 
