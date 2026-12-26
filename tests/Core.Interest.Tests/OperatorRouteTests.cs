@@ -137,7 +137,7 @@ public sealed class OperatorRouteTests : InterestFixture
     public async Task The_interest_of_an_account_its_accruals_and_its_interest_payments_are_read()
     {
         await Start();
-        var (account, ofCl) = (await AccountThatHolds(1940.71m), await AccountOfCl());
+        var (account, ofCl) = (await AccountOf(await CustomerWithNoTaxData(), 1940.71m), await AccountOfCl());
         await CloseUpTo(Day(10));
         await StartTheProgram();
 
@@ -154,10 +154,10 @@ public sealed class OperatorRouteTests : InterestFixture
 
         await PayOffCycle(account);
 
-        var row = (await PaymentsOf(account)).Single();
+        var (row, tax) = ((await PaymentsOf(account)).Single(), (await WithholdingsOf(account)).Single());
         await Reads(
             $"{account}/interest-payments/0",
-            $$$"""{"outcome":"found","accountNumber":"{{{account}}}","interestPayments":[{"interestPaymentId":"{{{row.InterestPaymentId}}}","businessDate":"2026-11-10","accruedInterest":{"amount":"1.74663900","currency":"NZD"},"amount":{"amount":"1.75","currency":"NZD"},"postingId":"{{{row.PostingId}}}","occasion":"offCycle","paidBy":"ana","paidDateTime":"2026-11-01T02:00:00Z"}],"more":false}""");
+            $$$"""{"outcome":"found","accountNumber":"{{{account}}}","interestPayments":[{"interestPaymentId":"{{{row.InterestPaymentId}}}","businessDate":"2026-11-10","accruedInterest":{"amount":"1.74663900","currency":"NZD"},"amount":{"amount":"1.75","currency":"NZD"},"postingId":"{{{row.PostingId}}}","occasion":"offCycle","paidBy":"ana","paidDateTime":"2026-11-01T02:00:00Z","tax":{"treatment":"noTaxNumber","rate":"45","amount":{"amount":"0.79","currency":"NZD"},"postingId":"{{{tax.PostingId}}}"},"netAmount":{"amount":"0.96","currency":"NZD"}}],"more":false}""");
         await Reads($"{account}/interest-payments/{row.InterestPaymentId}", $$"""{"outcome":"found","accountNumber":"{{account}}","interestPayments":[],"more":false}""");
         foreach (var read in new[] { "interest", "accruals/2026-11-09", "interest-payments/0" })
         {

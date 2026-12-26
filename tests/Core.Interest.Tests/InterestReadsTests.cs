@@ -5,13 +5,15 @@ using MyBank.Core.Interest.Domain;
 using MyBank.Core.Interest.Payments;
 using MyBank.Core.Interest.Reads;
 using MyBank.Core.Interest.Store;
+using MyBank.Core.Interest.Tax;
+using MyBank.Core.Interest.Tax.Domain;
 using MyBank.Core.Interest.Tests.Support;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Products.Domain;
 
 namespace MyBank.Core.Interest.Tests;
 
-/// <summary>PE2 R27 to R29: the reads of the interest of an account, of its accruals and of its interest payments.</summary>
+/// <summary>PE2 R27 to R29, and PE4 R20: the reads of the interest of an account, of its accruals and of its interest payments.</summary>
 public sealed class InterestReadsTests : InterestFixture
 {
     private static readonly AccountNumber Nobodys = AccountNumber.Of("99-0001-0989981-001");
@@ -109,7 +111,7 @@ public sealed class InterestReadsTests : InterestFixture
         var page = await PaymentsOf(account, 0);
 
         var rows = await PaymentsOf(account);
-        Assert.That(page.Payments, Is.EqualTo(rows.Select(row => InterestPayment.Of(row, withholding: null))));
+        Assert.That(page.Payments, Is.EqualTo(rows.Zip(await WithholdingsOf(account), InterestPayment.Of)));
         Assert.That(
             page.Payments.Select(payment => (payment.Date, payment.AccruedInterest, payment.Amount, payment.OffCycle, payment.PaidBy)),
             Is.EqualTo(new[] { (Day(30), Unrounded(0.194071m), NzdOf(0.19m), true, "ana"), (Day(31), Unrounded(0.19409m), NzdOf(0.19m), false, "eod") }));
@@ -118,6 +120,26 @@ public sealed class InterestReadsTests : InterestFixture
         Assert.That((await PaymentsOf(account, page.Payments[1].Id.Value)).Payments, Is.Empty);
         Assert.That((await PaymentsOf(another, 0)).Payments, Has.Count.EqualTo(1));
         Assert.That((await PaymentsOf(await AccountThatHolds(0m), 0)).Payments, Is.Empty, "an account that was never paid");
+    }
+
+    /// <summary>PE4 R20: with a rate and a posting; exempt, with neither; of zero, with a rate and no posting; and one of a product that names no tax payable.</summary>
+    [Test]
+    public async Task Each_interest_payment_is_read_with_the_tax_that_was_withheld_from_it()
+    {
+        await Start(Day(30));
+        var taxed = await AccountOf(await CustomerWith(Given("49091850", 17.5m)), 1940.71m);
+        var exempt = await AccountOf(await CustomerWith(Given("49091850", exempt: true)), 1940.71m);
+        var ofLittle = await AccountOf(await CustomerWith(Given("49091850", 17.5m)), 150m);
+        var ofPe2 = await AccountOf(await CustomerWithNoTaxData(), 1940.71m, await ProductOfPe2());
+
+        await CloseUpTo(Day(32));
+
+        var posting = (await PostingsOf(PostingKind.Tax)).Single().Id;
+        Assert.That(await TaxOf(taxed), Is.EqualTo((NzdOf(0.19m), new Withholding(Treatment.ChosenRate, TaxRate.Of(17.5m), NzdOf(0.03m), posting, TaxDataNumber.Of(1)), NzdOf(0.16m))));
+        Assert.That(await TaxOf(exempt), Is.EqualTo((NzdOf(0.19m), new Withholding(Treatment.Exempt, null, NzdOf(0m), null, TaxDataNumber.Of(1)), NzdOf(0.19m))));
+        Assert.That(
+            await TaxOf(ofLittle), Is.EqualTo((NzdOf(0.02m), new Withholding(Treatment.ChosenRate, TaxRate.Of(17.5m), NzdOf(0m), null, TaxDataNumber.Of(1)), NzdOf(0.02m))));
+        Assert.That(await TaxOf(ofPe2), Is.EqualTo((NzdOf(0.19m), (Withholding?)null, NzdOf(0.19m))));
     }
 
     [Test]
@@ -144,6 +166,12 @@ public sealed class InterestReadsTests : InterestFixture
         Assert.That(await InterestOf(Nobodys), Is.Null);
         Assert.That(await new AccrualsReading(InterestStore.Contexts(Database.Core), Accounts).Read(Nobodys, First, CancellationToken.None), Is.Null);
         Assert.That(await new InterestPaymentsReading(InterestStore.Contexts(Database.Core), Accounts).Read(Nobodys, 0, CancellationToken.None), Is.Null);
+    }
+
+    private async Task<(Primitives.Money Amount, Withholding? Withholding, Primitives.Money Net)> TaxOf(AccountNumber account)
+    {
+        var its = (await PaymentsOf(account, 0)).Payments.Single();
+        return (its.Amount, its.Withholding, its.NetAmount);
     }
 
     private Task<AccountInterest?> InterestOf(AccountNumber account) => new InterestReading(InterestStore.Contexts(Database.Core), Accounts).Read(account, CancellationToken.None);
