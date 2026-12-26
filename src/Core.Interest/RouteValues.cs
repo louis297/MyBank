@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Interest.Tax.Domain;
 using MyBank.Platform.Operator;
 using MyBank.Primitives;
 
@@ -27,11 +28,19 @@ internal static class RouteValues
     public const string TaxNumberField = "taxNumber";
     public const string ChosenRateField = "chosenRate";
     public const string ExemptField = "exempt";
+    public const string CurrencyField = "currency";
+    public const string FirstMonthField = "firstMonth";
+    public const string LastMonthField = "lastMonth";
+    public const string AfterLineField = "afterLine";
 
     private const string DateForm = "yyyy-MM-dd";
+    private const string MonthForm = "yyyy-MM";
 
     /// <summary>The digits of an id at most (PE2 R33, PE6 R27).</summary>
     private const int LongestId = 18;
+
+    /// <summary>The digits of a number of lines at most (PE4 R25).</summary>
+    private const int LongestLine = 9;
 
     /// <summary>A field of the body, as a detail names it.</summary>
     public static string Field(string name) => $"The field '{name}'";
@@ -86,12 +95,52 @@ internal static class RouteValues
     /// <param name="after">The number.</param>
     public static OperatorAnswer.Invalid? IdInPathProblem(OperatorRequest request, string name, string ofWhat, out long after)
     {
-        var text = request.Values[name];
-        after = 0;
-        var isId = text.Length <= LongestId && (text == "0" || !text.StartsWith('0')) && long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out after);
-        return isId
+        return NumberProblem(request.Values[name], LongestId, $"{InPath(name)} is no {ofWhat} id to read after", out after);
+    }
+
+    /// <summary>What is wrong with the number of lines of the path to read after, or null and the number. Zero reads from the first.</summary>
+    public static OperatorAnswer.Invalid? LineInPathProblem(OperatorRequest request, out int after)
+    {
+        var problem = NumberProblem(request.Values[AfterLineField], LongestLine, $"{InPath(AfterLineField)} is no line to read after", out var number);
+        after = (int)number;
+        return problem;
+    }
+
+    private static OperatorAnswer.Invalid? NumberProblem(string text, int longest, string problem, out long number)
+    {
+        number = 0;
+        var isNumber = text.Length <= longest && (text == "0" || !text.StartsWith('0')) && long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out number);
+        return isNumber ? null : new($"{problem}: it is a whole number from 0, of at most {longest} digits, with no zero before it.");
+    }
+
+    /// <summary>What is wrong with the currency of the path, or null and the currency.</summary>
+    public static OperatorAnswer.Invalid? CurrencyInPathProblem(OperatorRequest request, out Currency? currency) =>
+        Currency.TryFromCode(request.Values[CurrencyField], out currency) ? null : new($"{InPath(CurrencyField)} is no currency that the bank has.");
+
+    /// <summary>What is wrong with the two months of the path, or null and the period from the first to the last.</summary>
+    public static OperatorAnswer.Invalid? PeriodInPathProblem(OperatorRequest request, out TaxPeriod? period)
+    {
+        period = null;
+        if (MonthProblem(request, FirstMonthField, out var first) is { } ofTheFirst)
+        {
+            return ofTheFirst;
+        }
+
+        if (MonthProblem(request, LastMonthField, out var last) is { } ofTheLast)
+        {
+            return ofTheLast;
+        }
+
+        return TaxPeriod.TryOf(first, last, out period)
             ? null
-            : new($"{InPath(name)} is no {ofWhat} id to read after: it is a whole number from 0, of at most {LongestId} digits, with no zero before it.");
+            : new($"{InPath(FirstMonthField)} is after '{LastMonthField}', or the two are too far apart: a tax report is of 1 to {TaxPeriod.LongestInMonths} months.");
+    }
+
+    private static OperatorAnswer.Invalid? MonthProblem(OperatorRequest request, string name, out BusinessDate firstDay)
+    {
+        var isMonth = DateOnly.TryParseExact(request.Values[name], MonthForm, CultureInfo.InvariantCulture, DateTimeStyles.None, out var month);
+        firstDay = BusinessDate.FromDateOnly(month);
+        return isMonth ? null : new($"{InPath(name)} is no month of the calendar: it is written YYYY-MM, in digits.");
     }
 
     /// <summary>The text of a field of the body, or null when it is none: an escape such as \ud800 with no second half is JSON, and is no text.</summary>

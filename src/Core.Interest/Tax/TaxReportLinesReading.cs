@@ -1,8 +1,10 @@
+using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Interest.Store;
 using MyBank.Core.Interest.Tax.Domain;
 using MyBank.Core.Ledger.Chart;
+using MyBank.Core.Ledger.Domain;
 using MyBank.Platform;
 using MyBank.Primitives;
 
@@ -50,8 +52,64 @@ public sealed class TaxReportLinesReading(ModuleContexts<InterestDbContext> cont
     /// <summary>The lines after the first <paramref name="after"/>, 100 at most, or null when the core keeps no books in the currency.</summary>
     public async Task<TaxReportPage?> Read(Currency currency, TaxPeriod period, int after, CancellationToken cancellationToken)
     {
-        _ = (contexts, chart, accounts, customers, AtMost);
-        await Task.CompletedTask;
-        return null;
+        ArgumentNullException.ThrowIfNull(period);
+        ArgumentOutOfRangeException.ThrowIfNegative(after);
+        if (!await chart.KeepsBooksIn(currency, cancellationToken))
+        {
+            return null;
+        }
+
+        // One more than a page holds says whether there are more.
+        await using var context = contexts.Create();
+        var rows = await context.CountedIn(currency, period)
+            .GroupBy(row => row.AccountId)
+            .Select(its => new
+            {
+                AccountId = its.Key,
+                Interest = its.Sum(row => row.Exempt ? 0m : row.Interest),
+                Tax = its.Sum(row => row.Tax),
+                ExemptInterest = its.Sum(row => row.Exempt ? row.Interest : 0m),
+                Payments = its.Count(),
+                Last = its.Max(row => row.InterestPaymentId),
+                LastTaxed = its.Max(row => row.Exempt ? null : (long?)row.InterestPaymentId),
+            })
+            .OrderBy(row => row.AccountId)
+            .Skip(after)
+            .Take(AtMost + 1)
+            .Join(context.InterestPayments, its => its.Last, payment => payment.InterestPaymentId, (its, payment) => new { Of = its, PaidOn = payment.BusinessDate })
+            .Join(context.Withholdings, its => its.Of.Last, tax => tax.InterestPaymentId, (its, tax) => new { its.Of, its.PaidOn, tax.CustomerNumber, tax.TaxDataNumber, tax.Treatment })
+            .LeftJoin(
+                context.Withholdings, its => its.Of.LastTaxed, tax => tax.InterestPaymentId, (its, tax) => new { its.Of, its.PaidOn, its.CustomerNumber, its.TaxDataNumber, its.Treatment, tax!.Rate })
+            .LeftJoin(
+                context.CustomerTaxData,
+                its => new { its.CustomerNumber, its.TaxDataNumber },
+                data => new { data.CustomerNumber, TaxDataNumber = (int?)data.TaxDataNumber },
+                (its, data) => new { its.Of, its.PaidOn, its.Treatment, its.Rate, data!.TaxNumber })
+            .OrderBy(its => its.Of.AccountId)
+            .ToListAsync(cancellationToken);
+        var page = rows.Take(AtMost).ToList();
+        if (page.Count == 0)
+        {
+            return new TaxReportPage([], More: false);
+        }
+
+        var accountOf = (await accounts.Read([.. page.Select(its => AccountId.Of(its.Of.AccountId))], cancellationToken)).ToDictionary(its => its.Id.Value);
+        var customerOf = (await customers.Read([.. accountOf.Values.Select(its => its.Customer).Distinct()], cancellationToken)).ToDictionary(its => its.Number);
+        return new TaxReportPage(
+            [
+                .. page.Select((its, i) => new TaxReportLine(
+                    after + i + 1,
+                    accountOf[its.Of.AccountId].Number,
+                    customerOf[accountOf[its.Of.AccountId].Customer],
+                    its.TaxNumber is { } number ? TaxNumber.Of(number) : null,
+                    Money.Of(its.Of.Interest, currency),
+                    Money.Of(its.Of.Tax, currency),
+                    Money.Of(its.Of.ExemptInterest, currency),
+                    its.Of.Payments,
+                    its.PaidOn,
+                    its.Treatment,
+                    its.Rate is { } rate ? TaxRate.Of(rate) : null)),
+            ],
+            rows.Count > AtMost);
     }
 }

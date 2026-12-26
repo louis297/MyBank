@@ -53,6 +53,7 @@ public sealed class OperatorRouteProgram : IAsyncDisposable
             builder.Services.AddMetrics();
             builder.Services.AddInterest(builder.Configuration);
             builder.Services.AddInterestReads();
+            builder.Services.AddTaxReports();
             builder.Services.AddInterestOperatorUseCases();
             builder.AddOperatorFrame(OperatorRoutes.Table);
             var app = builder.Build();

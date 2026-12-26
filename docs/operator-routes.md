@@ -95,6 +95,8 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `POST` | `/operator/core/interest-payments` | Pays an account the interest that it has accrued, on a day on which none is due: what an operator does before an account is closed. It is given no amount and no date. The tax is withheld from it, and the answer has it. An account that is closed is `refused`. A repeat on the same business date is harmless: it answers `alreadyPaid`, with the same interest payment. | [PE2](features/pe2-accrual-and-interest-payment.md) R25, [PE4](features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R17 |
 | `POST` | `/operator/core/interest-write-offs` | Writes off the interest that an account has accrued below zero: the bank gives up what it paid the account too much. It is given a reason, and no amount and no date. No money of the account moves. An account that is closed is `refused`. A repeat on the same business date is harmless: it answers `alreadyWrittenOff`, with the same write-off. | [PE6](features/pe6-interest-after-a-back-dated-posting.md) R20 |
 | `GET` | `/operator/core/interest-comparison` | Compares the interest that the GL owes with the interest that the accounts have accrued: for each interest payable that a product names, its balance from the posting lines against the sum of the rounded accrued interest of its accounts. It gives the accounts whose accrued interest is not the sum of their accruals and interest adjustments, 100 at most, with the number of all. | [PE2](features/pe2-accrual-and-interest-payment.md) R30 |
+| `GET` | `/operator/core/tax-reports/{currency}/{firstMonth}/{lastMonth}` | Reads what the bank paid as interest and withheld as tax in 1 to 12 calendar months, in one currency, against the tax that the GL has booked in them: the figures that the bank would report to the tax office. It says whether the period has closed; the figures of one that has never change. A difference is a result. | [PE4](features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R21 |
+| `GET` | `/operator/core/tax-reports/{currency}/{firstMonth}/{lastMonth}/lines/{afterLine}` | Reads the same report by account, 100 lines at most, after the number of lines that the path gives, and says whether there are more: its customer, its tax number, its interest, its tax, and how it was last taxed. `0` reads from the first. The answer holds tax numbers, which are personal data. | [PE4](features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R22 |
 | `GET` | `/operator/core/subledger-comparison` | Compares the subledger with the GL: for each GL account that has a subledger, the sum of the kept balances of its accounts against its balance from the posting lines. It gives the accounts whose balance row is not what their records say, 100 at most, with the number of all. | [CL6](features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R7 and R8 |
 | `POST` | `/operator/core/proof-runs` | Proves the books: it makes the trial balance and the comparison at one moment, and records whether they agree. `core:books` in `/health` says what the last proof run found. Books that differ are a result, and stop nothing. A repeat with the same request id is harmless: it answers `alreadyRecorded`, and proves nothing again. A request id that begins with `EOD-` is refused: EOD proves the books under those, at the end of the close of each business date. | [CL6](features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R10, [PE3](features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R20 |
 | `GET` | `/operator/core/proof-runs/{afterProofRunId}` | Reads the proof runs with a higher proof run id than the one of the path, 100 at most, and says whether there are more. `0` reads from the first. | [PE3](features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R21 |
@@ -802,6 +804,24 @@ curl -sS http://127.0.0.1:14412/operator/core/interest-comparison \
 ```
 
 It is answered with `interest`, which is `agree` or `differ`, at any moment, also while EOD pays or accrues. Each GL account of `glAccounts` is an interest payable that a product names. Its `glBalance` is what the bank owes by its books, and its `accruedInterest` what its accounts have accrued, each rounded by itself. A difference is a result, and stops nothing: a GL posting of an operator to that GL account makes one.
+
+#### Read a tax report
+
+The figures of one month are those that the bank would report to the tax office for it, in each currency by itself. The request names the first month and the last, 12 at most:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/tax-reports/NZD/2026-12/2026-12 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+`interest` and `taxWithheld` are those of the customers who are taxed, and `exemptInterest` is beside them. `tax` is `agree` when the tax that was withheld is what the GL accounts of tax were credited with in the period. `periodClosed` says whether the last date of it has closed: until then more may be paid in it. A currency that the core keeps no books in is answered `unknownCurrency`. The report by account, from its first line:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/core/tax-reports/NZD/2026-12/2026-12/lines/0 \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+`more` says that there are more than the 100 lines of an answer. The next request names the `line` of the last one.
 
 ### The two proofs of the new core's books
 

@@ -24,8 +24,11 @@ public sealed record TaxPeriod
     /// <param name="period">The period.</param>
     public static bool TryOf(BusinessDate inFirstMonth, BusinessDate inLastMonth, [NotNullWhen(true)] out TaxPeriod? period)
     {
-        _ = (inFirstMonth, inLastMonth);
-        period = new TaxPeriod(inFirstMonth, inLastMonth);
-        return true;
+        var (first, last) = (inFirstMonth.ToDateOnly(), inLastMonth.ToDateOnly());
+        var months = ((last.Year - first.Year) * 12) + last.Month - first.Month + 1;
+        period = months is >= 1 and <= LongestInMonths
+            ? new TaxPeriod(BusinessDate.Of(first.Year, first.Month, 1), BusinessDate.Of(last.Year, last.Month, DateTime.DaysInMonth(last.Year, last.Month)))
+            : null;
+        return period is not null;
     }
 }

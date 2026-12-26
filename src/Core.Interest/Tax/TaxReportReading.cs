@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Interest.Store;
 using MyBank.Core.Interest.Tax.Domain;
 using MyBank.Core.Ledger.BusinessDates;
@@ -55,8 +56,60 @@ public sealed class TaxReportReading(ModuleTransactions transactions, ChartReadi
     /// <summary>The report, or null when the core keeps no books in the currency.</summary>
     public async Task<TaxReport?> Read(Currency currency, TaxPeriod period, CancellationToken cancellationToken)
     {
-        _ = (transactions, chart, dates, products, lines);
-        await Task.CompletedTask;
-        return null;
+        ArgumentNullException.ThrowIfNull(period);
+
+        // Both are read before the picture is taken, and what they say still holds in it: a ledger currency stays one, and the business date only moves on.
+        if (!await chart.KeepsBooksIn(currency, cancellationToken))
+        {
+            return null;
+        }
+
+        var closed = (await dates.Picture(cancellationToken)).Current is { Date: var today } && period.Last < today;
+        return await transactions.Picture((picture, token) => Read(picture, currency, period, closed, token), cancellationToken);
+    }
+
+    private async Task<TaxReport> Read(ModuleTransaction picture, Currency currency, TaxPeriod period, bool closed, CancellationToken cancellationToken)
+    {
+        await using var context = picture.InterestContext();
+        var sums = await context.CountedIn(currency, period)
+            .GroupBy(_ => 1)
+            .Select(its => new
+            {
+                Interest = its.Sum(row => row.Exempt ? 0m : row.Interest),
+                Tax = its.Sum(row => row.Tax),
+                ExemptInterest = its.Sum(row => row.Exempt ? row.Interest : 0m),
+                Payments = its.Count(),
+                Accounts = its.Select(row => row.AccountId).Distinct().Count(),
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+        return new TaxReport(
+            currency,
+            period,
+            closed,
+            Money.Of(sums?.Interest ?? 0m, currency),
+            Money.Of(sums?.Tax ?? 0m, currency),
+            Money.Of(sums?.ExemptInterest ?? 0m, currency),
+            sums?.Payments ?? 0,
+            sums?.Accounts ?? 0,
+            await InTheGl(picture, currency, period, cancellationToken));
+    }
+
+    /// <summary>What the ledger has booked of the kind <c>tax</c> in the period, for each GL account that a product of the currency names as its tax payable.</summary>
+    private async Task<IReadOnlyList<TaxOfAGlAccount>> InTheGl(ModuleTransaction picture, Currency currency, TaxPeriod period, CancellationToken cancellationToken)
+    {
+        var payables = (await products.Read(picture, cancellationToken))
+            .Where(product => product.Currency == currency && product.TaxPayable is not null)
+            .Select(product => product.TaxPayable!)
+            .Distinct()
+            .OrderBy(payable => payable.Value, StringComparer.Ordinal);
+        var booked = new List<TaxOfAGlAccount>();
+        foreach (var payable in payables)
+        {
+            var its = await lines.Read(picture, payable, PostingKind.Tax, (period.First, period.Last), cancellationToken)
+                ?? throw new InvalidOperationException($"A product names the tax payable {payable}, and the chart does not have it.");
+            booked.Add(new TaxOfAGlAccount(payable, its.Credits, its.Debits));
+        }
+
+        return booked;
     }
 }

@@ -18,5 +18,6 @@ public static class OperatorRoutes
     public static IReadOnlyList<OperatorRoute> Table { get; } = 
     [
         .. ReadRoutes.Table, .. PaymentRoutes.Table, .. WriteOffRoutes.Table, .. ComparisonRoutes.Table, .. StateRoutes.Table, .. TaxDataRoutes.Table,
+        .. TaxReportRoutes.Table,
     ];
 }
