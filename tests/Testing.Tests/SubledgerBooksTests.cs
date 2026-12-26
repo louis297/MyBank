@@ -6,13 +6,14 @@ using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Postings;
 using MyBank.Core.Ledger.Store;
+using MyBank.Core.Products.Domain;
 using MyBank.Primitives;
 using MyBank.Testing.Tests.Support;
 
 namespace MyBank.Testing.Tests;
 
 /// <summary>
-/// CL7 R24, CL4 R16 and CL5 R25: the check finds each way in which the subledger is not whole. The tests write the postings and move the balance rows
+/// CL7 R24, CL4 R16, CL5 R25 and PE5 R21: the check finds each way in which the subledger is not whole. The tests write the postings and move the balance rows
 /// themselves, as the owner login, into a database of their own: the use cases would write none of the wrong ones.
 /// </summary>
 [Parallelizable(ParallelScope.Children)]
@@ -211,11 +212,11 @@ public sealed class SubledgerBooksTests
         var names = new Dictionary<string, string> { ["cash"] = cash.Value, ["deposits"] = deposits.Value, ["first"] = account };
         await Write(database, names, "P-1", Paid);
         await Write(database, names, "P-2", "100: deposits first 2 > cash", bookingDate: "2027-03-03");
-        await Run(database, account, Now("LastLineNumber = 2, AccountState = N'closed'"), Change("open", "closed", day: 2));
+        await Run(database, account, Now("LastLineNumber = 2, AccountState = N'closed', UnusedSince = '2027-03-03'"), Change("open", "closed", day: 2));
 
         Assert.That(await SubledgerBooks.Problems(database), Is.EqualTo(new[] { $"the account {account}: its line 2 was booked on 2027-03-03, and it was closed on 2027-03-02." }));
 
-        await Run(database, account, "UPDATE core.Posting SET BookingDate = '2027-03-02' WHERE PostingReference = N'P-2'");
+        await Run(database, account, "UPDATE core.Posting SET BookingDate = '2027-03-02' WHERE PostingReference = N'P-2'", Now("UnusedSince = '2027-03-02'"));
 
         Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
     }
@@ -239,6 +240,139 @@ public sealed class SubledgerBooksTests
         await Run(database, accounts[4], Hold(150m), Now("KeptBalance = 100, LastLineNumber = 1, AmountOnHold = 150"));
 
         Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
+    }
+
+    /// <summary>
+    /// The dormancy of an account, by statements that the test runs as the owner login, and every line that the check gives (PE5 R21). The account was
+    /// opened on 2027-03-01 under a product with a dormancy period of 3, and nobody has used it: its dormancy date is 2027-03-04. The ledger alone has
+    /// closed the dates up to 2027-03-09, so no step has begun for one but by a statement of the test.
+    /// </summary>
+    private static IEnumerable<TestCaseData> Dormancy()
+    {
+        yield return Dormant(
+            "Made dormant by EOD, open again by an operator, and made dormant by EOD again",
+            [EodChange(4, since: 1), DormancyStep(4), Change("dormant", "open", day: 6), DormancyStep(6), EodChange(9, since: 6), DormancyStep(9), Now("AccountState = N'dormant', UnusedSince = '2027-03-06'")]);
+        yield return Dormant("Due on a date that closed with no dormancy step", [DormancyStep(3)]);
+        yield return Dormant(
+            "Made dormant on a later date than its dormancy date, as after one with no step", [EodChange(5, since: 1), DormancyStep(5), Now("AccountState = N'dormant'")]);
+        yield return Dormant(
+            "Made dormant and closed by an operator, whether or not it is due",
+            [Change("open", "dormant", day: 2), Change("dormant", "closed", day: 5), DormancyStep(5), Now("AccountState = N'closed'")]);
+        yield return Dormant(
+            "A date on the balance row that the records do not say",
+            [Now("UnusedSince = '2027-03-02'")],
+            "its balance row says that it is unused since 2027-03-02, and its records say 2027-03-01.");
+        yield return Dormant(
+            "A date on the balance row that is not that of the last change to open",
+            [Change("open", "dormant", day: 2), Change("dormant", "open", day: 3)],
+            "its balance row says that it is unused since 2027-03-01, and its records say 2027-03-03.");
+        yield return Dormant(
+            "Made open by eod",
+            [Change("open", "dormant", day: 2), EodChange(5, since: 1, from: "dormant", to: "open"), Now("UnusedSince = '2027-03-05'")],
+            "its change of state 2 is EOD's, and is from dormant to open, asked for by eod under EOD-DOR-2027-03-05-{id}, and not from open to dormant, asked for by eod under EOD-DOR-2027-03-05-{id}.");
+        yield return Dormant(
+            "A request id of EOD's that an operator took",
+            [EodChange(4, since: 1, by: "local"), Now("AccountState = N'dormant'")],
+            "its change of state 1 is EOD's, and is from open to dormant, asked for by local under EOD-DOR-2027-03-04-{id}, and not from open to dormant, asked for by eod under EOD-DOR-2027-03-04-{id}.");
+        yield return Dormant(
+            "A change by eod under the request id of another date",
+            [EodChange(5, since: 1, request: "EOD-DOR-2027-03-04-"), Now("AccountState = N'dormant'")],
+            "its change of state 1 is EOD's, and is from open to dormant, asked for by eod under EOD-DOR-2027-03-04-{id}, and not from open to dormant, asked for by eod under EOD-DOR-2027-03-05-{id}.");
+        yield return Dormant(
+            "Made dormant by EOD under a product that sets no period",
+            ["UPDATE core.Product SET DormancyPeriodDays = NULL", EodChange(4, since: 1), Now("AccountState = N'dormant'")],
+            "its change of state 1 is EOD's, and its product sets no dormancy period.");
+        yield return Dormant(
+            "Made dormant by EOD with no product",
+            ["UPDATE core.Account SET ProductCode = NULL", EodChange(4, since: 1), Now("AccountState = N'dormant'")],
+            "its change of state 1 is EOD's, and it has no product.");
+        yield return Dormant(
+            "Made dormant by EOD before its dormancy date",
+            [EodChange(3, since: 1), Now("AccountState = N'dormant'")],
+            "its change of state 1 is EOD's, and was made on 2027-03-03, before its dormancy date 2027-03-04.");
+        yield return Dormant(
+            "Made dormant by EOD again before the dormancy date that its opening gave it",
+            [EodChange(4, since: 1), Change("dormant", "open", day: 6), EodChange(8, since: 6), Now("AccountState = N'dormant', UnusedSince = '2027-03-06'")],
+            "its change of state 3 is EOD's, and was made on 2027-03-08, before its dormancy date 2027-03-09.");
+        yield return Dormant(
+            "Made dormant by EOD for another date than the one since which it was unused",
+            [EodChange(5, since: 2), Now("AccountState = N'dormant'")],
+            "its change of state 1 is EOD's, and gives the reason 'Unused since 2027-03-02, for 3 business dates.' and not 'Unused since 2027-03-01, for 3 business dates.'.");
+        yield return Dormant(
+            "Made dormant by EOD for another period than that of its product",
+            [EodChange(4, since: 1, days: 2), Now("AccountState = N'dormant'")],
+            "its change of state 1 is EOD's, and gives the reason 'Unused since 2027-03-01, for 2 business dates.' and not 'Unused since 2027-03-01, for 3 business dates.'.");
+        yield return Dormant(
+            "Open after the dormancy step of its dormancy date",
+            [DormancyStep(3), DormancyStep(4)],
+            "it is open, its dormancy date is 2027-03-04, and the dormancy step ended for 2027-03-04.");
+        yield return Dormant(
+            "Open after the dormancy step of a date that is later than its dormancy date",
+            [DormancyStep(6)],
+            "it is open, its dormancy date is 2027-03-04, and the dormancy step ended for 2027-03-06.");
+    }
+
+    private static TestCaseData Dormant(string name, string[] statements, params string[] expected) => new TestCaseData(statements, expected).SetName(name);
+
+    [TestCaseSource(nameof(Dormancy))]
+    public async Task The_check_names_an_account_whose_dormancy_is_not_as_the_rule_says(string[] statements, string[] expected)
+    {
+        await using var database = await OfTwoCurrencies();
+        var account = (await database.OpenAccount(await database.OpenProduct(Nzd, dormancyPeriod: DormancyPeriod.Of(3)))).Value;
+        await CloseAlone(database, 9);
+
+        await Run(database, account, statements);
+
+        var id = await Sql.Scalar(database.Owner, "SELECT AccountId FROM core.Account");
+        Assert.That(await SubledgerBooks.Problems(database), Is.EqualTo(expected.Select(line => $"the account {account}: {line.Replace("{id}", $"{id}", StringComparison.Ordinal)}")));
+    }
+
+    /// <summary>PE5 R5 and R21: a credit counts, by its booking date, and neither an interest payment nor a reversal does.</summary>
+    [Test]
+    public async Task The_date_since_which_an_account_is_unused_is_held_to_its_movements_that_are_no_reversal()
+    {
+        await using var database = await OfTwoCurrencies();
+        var (cash, deposits) = (await database.OpenGlAccount(GlAccountType.Asset, Nzd), await database.OpenGlAccount(GlAccountType.Liability, Nzd, hasSubledger: true));
+        var account = (await database.OpenAccount(await database.OpenProduct(Nzd, deposits, dormancyPeriod: DormancyPeriod.Of(3)))).Value;
+        var names = new Dictionary<string, string> { ["cash"] = cash.Value, ["deposits"] = deposits.Value, ["first"] = account };
+        await CloseAlone(database, 9);
+        await Write(database, names, "P-1", Paid, bookingDate: "2027-03-02");
+        await Write(database, names, "P-2", "7: cash > deposits first 2", bookingDate: "2027-03-03");
+        await Write(database, names, "P-3", "100 1: cash < deposits first 3", bookingDate: "2027-03-04");
+        await Run(database, account, "UPDATE core.Posting SET PostingKind = N'interest' WHERE PostingReference = N'P-2'", Now("KeptBalance = 7, LastLineNumber = 3, UnusedSince = '2027-03-04'"));
+
+        Assert.That(
+            await SubledgerBooks.Problems(database),
+            Is.EqualTo(new[] { $"the account {account}: its balance row says that it is unused since 2027-03-04, and its records say 2027-03-02." }));
+
+        // A credit after EOD made it dormant is a use, and nothing of what EOD decided by.
+        await Write(database, names, "P-4", "1: cash > deposits first 4", bookingDate: "2027-03-07");
+        await Run(database, account, EodChange(5, since: 2), DormancyStep(5), Now("KeptBalance = 8, LastLineNumber = 4, AccountState = N'dormant', UnusedSince = '2027-03-07'"));
+
+        Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
+    }
+
+    /// <summary>A change of state as EOD makes one, but for what the test gives otherwise.</summary>
+    private static string EodChange(int day, int since, int days = 3, string from = "open", string to = "dormant", string by = "eod", string? request = null) =>
+        "INSERT INTO core.AccountStateChange (AccountId, FromState, ToState, Reason, ChangedOn, ChangedBy, ChangedAt, RequestId) " +
+        $"VALUES ({Its}, N'{from}', N'{to}', N'Unused since 2027-03-0{since}, for {days} business dates.', '2027-03-0{day}', N'{by}', {At}, " +
+        $"CONCAT(N'{request ?? $"EOD-DOR-2027-03-0{day}-"}', {Its}))";
+
+    /// <summary>The dormancy step of a date, which began and ended.</summary>
+    private static string DormancyStep(int day) =>
+        $"INSERT INTO core.EodStepBegun (BusinessDate, Step, DateState, BegunAt) VALUES ('2027-03-0{day}', N'makeDormant', N'closing', {At}); " +
+        $"INSERT INTO core.EodStepEnded (EodStepId, Counted, EndedAt) VALUES (SCOPE_IDENTITY(), 0, {At})";
+
+    /// <summary>Closes so many business dates by the ledger alone, with no step.</summary>
+    private static async Task CloseAlone(TestDatabase database, int dates)
+    {
+        var closing = new BusinessDateClosing(
+            LedgerStore.Transactions(database.Core), new BankCalendar(FirstBusinessDate.Zone, EodStartTime.Midnight), TimeProvider.System, NullLogger<BusinessDateClosing>.Instance);
+        for (var date = BusinessDate.Of(2027, 3, 1); date < BusinessDate.Of(2027, 3, 1).AddDays(dates); date = date.AddDays(1))
+        {
+            await closing.Start(date, CancellationToken.None);
+            Assert.That(await closing.Finish(date, CancellationToken.None), Is.InstanceOf<FinishCloseOutcome.Closed>());
+        }
     }
 
     private const string Its = "(SELECT AccountId FROM core.Account WHERE AccountNumber = N'{account}')";
