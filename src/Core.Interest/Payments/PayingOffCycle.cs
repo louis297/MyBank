@@ -13,6 +13,7 @@ using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Products.Domain;
 using MyBank.Core.Products.Reads;
 using MyBank.Platform;
+using MyBank.Primitives;
 
 namespace MyBank.Core.Interest.Payments;
 
@@ -45,7 +46,7 @@ public abstract record PayOffCycleOutcome
 /// <summary>
 /// The use case of an interest payment off the cycle (PE2 R25, ADR 0009 point 24): an operator has an account paid what it has accrued, on a day that is
 /// not the first of a month, before the account is closed. It is given no amount and no date, and has no request id: it names a state, "what this account has
-/// accrued is paid", so it is harmless to repeat.
+/// accrued is paid", so it is harmless to repeat. The tax of it is withheld by what the customer has given the bank at that moment (PE4 R17).
 /// </summary>
 public sealed class PayingOffCycle
 {
@@ -53,9 +54,12 @@ public sealed class PayingOffCycle
     private readonly BusinessDateTaking _taking;
     private readonly AccountReading _accounts;
     private readonly ProductReading _products;
+    private readonly AccountsWithProductsReading _withCustomers;
+    private readonly TaxAssessing _tax;
     private readonly BankPostings _postings;
     private readonly TimeProvider _time;
     private readonly Counter<long> _payments;
+    private readonly Counter<long> _withholdings;
     private readonly ILogger<PayingOffCycle> _logger;
 
     public PayingOffCycle(
@@ -71,9 +75,11 @@ public sealed class PayingOffCycle
         ILogger<PayingOffCycle> logger)
     {
         ArgumentNullException.ThrowIfNull(meters);
-        _ = (withCustomers, tax);
         (_transactions, _taking, _accounts, _products, _postings, _time, _logger) = (transactions, taking, accounts, products, postings, time, logger);
-        _payments = meters.Create(LedgerMeter.Name).CreateCounter<long>(InterestMeter.Payments, description: "Interest payments that were made.");
+        (_withCustomers, _tax) = (withCustomers, tax);
+        var meter = meters.Create(LedgerMeter.Name);
+        _payments = meter.CreateCounter<long>(InterestMeter.Payments, description: "Interest payments that were made.");
+        _withholdings = meter.CreateWithholdings();
     }
 
     /// <summary>Pays an account what it has accrued.</summary>
@@ -92,6 +98,11 @@ public sealed class PayingOffCycle
         if (outcome is PayOffCycleOutcome.Paid { Payment: var payment })
         {
             _payments.Add(1, new KeyValuePair<string, object?>(InterestMeter.Occasion, InterestMeter.OffCycle));
+            if (payment.Withholding is { } withholding)
+            {
+                _withholdings.Count([withholding.Treatment]);
+            }
+
             _logger.LogInformation(
                 "Paid the interest of the account {AccountNumber}, off the cycle, by the interest payment {InterestPaymentId}, which {AskedBy} asked for.",
                 account.Value, payment.Id, askedBy.Name);
@@ -117,7 +128,7 @@ public sealed class PayingOffCycle
         await using var context = transaction.InterestContext();
         if (await PaidOn(context, account.Id, took, cancellationToken) is { } paid)
         {
-            return new PayOffCycleOutcome.AlreadyPaid(InterestPayment.Of(paid, withholding: null));
+            return new PayOffCycleOutcome.AlreadyPaid(await WithItsWithholding(context, paid, cancellationToken));
         }
 
         if (took is not TakeBusinessDateOutcome.Taken { Date: var businessDate })
@@ -136,15 +147,18 @@ public sealed class PayingOffCycle
             return new PayOffCycleOutcome.NothingToPay();
         }
 
-        var toMake = new PaymentToMake(row, money, (await _products.InterestGlAccountsOf(account, cancellationToken)).Payable, Tax: null);
+        var toMake = await WithItsTax(transaction, businessDate, account, row, money, cancellationToken);
         switch (await _postings.Post(transaction, [.. toMake.PostingsOn(businessDate)], closing: null, askedBy, cancellationToken))
         {
-            case BankPostingsOutcome.Answered { Answers: [BankPostingAnswer.Posted posted] }:
-                var payments = await context.Write([new BookedPayment(toMake, posted, Tax: null)], offCycle: true, askedBy, _time.GetUtcNow(), cancellationToken);
-                return new PayOffCycleOutcome.Paid(InterestPayment.Of(payments.Single(), withholding: null));
-            case BankPostingsOutcome.Answered { Answers: [BankPostingAnswer.AlreadyPosted] }:
-                return null;
-            case BankPostingsOutcome.Answered { Answers: [BankPostingAnswer.Refused { Reason: BankPostingRefusal.AccountClosed }] }:
+            case BankPostingsOutcome.Answered { Answers: [not BankPostingAnswer.Refused, ..] and var answers }:
+                if (PaymentWriting.Booked([toMake], answers) is not [var booked])
+                {
+                    return null;
+                }
+
+                var payments = await context.Write([booked], offCycle: true, askedBy, _time.GetUtcNow(), cancellationToken);
+                return new PayOffCycleOutcome.Paid(await WithItsWithholding(context, payments.Single(), cancellationToken));
+            case BankPostingsOutcome.Answered { Answers: [BankPostingAnswer.Refused { Reason: BankPostingRefusal.AccountClosed }, ..] }:
                 return new PayOffCycleOutcome.AccountClosed();
             case BankPostingsOutcome.NotTakingBusiness:
                 // The business date came to its end by the clock since it was taken.
@@ -153,6 +167,24 @@ public sealed class PayingOffCycle
                 throw new InvalidOperationException($"The interest of the account {number} could not be booked: {other}.");
         }
     }
+
+    /// <summary>The interest payment that is to be made, with its tax when the product of the account names a tax payable.</summary>
+    private async Task<PaymentToMake> WithItsTax(
+        ModuleTransaction transaction, BusinessDate date, Account account, AccruedInterestRecord row, Money money, CancellationToken cancellationToken)
+    {
+        var product = await _products.ProductThatPays(account, cancellationToken);
+        TaxToWithhold? tax = null;
+        if (product.TaxPayable is { } taxPayable)
+        {
+            var customer = (await _withCustomers.Read(transaction, [account.Id], cancellationToken)).Single();
+            tax = (await _tax.Assess(transaction, date, [new InterestToTax(customer.Customer, customer.CustomerKind, taxPayable, money)], cancellationToken)).Single();
+        }
+
+        return new PaymentToMake(row, money, product.InterestGlAccounts!.Payable, tax);
+    }
+
+    private static async Task<InterestPayment> WithItsWithholding(InterestDbContext context, InterestPaymentRecord payment, CancellationToken cancellationToken) =>
+        InterestPayment.Of(payment, await context.Withholdings.AsNoTracking().SingleOrDefaultAsync(row => row.InterestPaymentId == payment.InterestPaymentId, cancellationToken));
 
     /// <summary>The interest payment of the account that is booked on the business date, whatever the state of that date, or null.</summary>
     private static async Task<InterestPaymentRecord?> PaidOn(InterestDbContext context, AccountId account, TakeBusinessDateOutcome took, CancellationToken cancellationToken)

@@ -153,7 +153,10 @@ public sealed class InterestBooksAdjustmentTests
                 "the account {1}: it has an interest payment and an interest write-off of 2027-04-03.",
             ],
             "INSERT INTO core.InterestPayment (AccountId, BusinessDate, Currency, AccruedInterest, Amount, PostingId, OffCycle, PaidBy, PaidAt) " +
-            $"VALUES (1, '2027-04-03', 'NZD', 0.1, 0.1, (SELECT MIN(PostingId) FROM core.Posting), 1, N'ana', {At})");
+            $"VALUES (1, '2027-04-03', 'NZD', 0.1, 0.1, (SELECT MIN(PostingId) FROM core.Posting), 1, N'ana', {At})",
+            "INSERT INTO core.Withholding (InterestPaymentId, AccountId, Currency, CustomerNumber, TaxDataNumber, Treatment, Rate, Amount, PostingId) " +
+            "SELECT payment.InterestPaymentId, payment.AccountId, 'NZD', account.CustomerNumber, 1, N'exempt', NULL, 0, NULL " +
+            "FROM core.InterestPayment AS payment JOIN core.Account AS account ON account.AccountId = payment.AccountId WHERE payment.AccountId = 1 AND payment.BusinessDate = '2027-04-03'");
         yield return Case(
             "A closed account with a back-dated line",
             ["the account {4}: a line with an earlier value date was booked to it on 2027-04-03, and it was closed on 2027-04-03."],
