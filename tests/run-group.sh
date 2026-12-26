@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs the tests of one group, for CI, which gives each group a runner of its own (SK1 R11).
 #
-#   tests/run-group.sh <contract|hosts|payments|rest>
+#   tests/run-group.sh <contract|hosts|interest|payments|rest>
 #
 # A group names its test projects, and `rest` is every project under tests/*.Tests that no other group names, with
 # the legacy tooling's tests. So a new test project is run without a change here. The groups are kept about
@@ -13,6 +13,7 @@ set -euo pipefail
 
 contract=(Contract Core.Accounts)
 hosts=(Hosts Architecture SchemaApplicator)
+interest=(Core.Interest)
 payments=(Payments Core.Ledger)
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -20,17 +21,18 @@ group="${1:-}"
 case "$group" in
   contract) projects=("${contract[@]}") ;;
   hosts) projects=("${hosts[@]}") ;;
+  interest) projects=("${interest[@]}") ;;
   payments) projects=("${payments[@]}") ;;
   rest)
     projects=()
-    named=" ${contract[*]} ${hosts[*]} ${payments[*]} "
+    named=" ${contract[*]} ${hosts[*]} ${interest[*]} ${payments[*]} "
     for folder in tests/*.Tests; do
       project="$(basename "$folder" .Tests)"
       [[ "$named" == *" $project "* ]] || projects+=("$project")
     done
     ;;
   *)
-    echo "usage: tests/run-group.sh <contract|hosts|payments|rest>" >&2
+    echo "usage: tests/run-group.sh <contract|hosts|interest|payments|rest>" >&2
     exit 2
     ;;
 esac
