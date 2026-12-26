@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 
 namespace MyBank.Core.Interest.Tax.Domain;
 
@@ -23,7 +24,7 @@ public sealed record TaxRate
     /// <summary>The rate of the percentage, or false when it is none.</summary>
     public static bool TryOf(decimal value, [NotNullWhen(true)] out TaxRate? rate)
     {
-        rate = new TaxRate(value);
+        rate = value is >= 0m and <= Highest && value % Finest == 0m ? new TaxRate(value) : null;
         return rate is not null;
     }
 
@@ -38,9 +39,19 @@ public sealed record TaxRate
     public static bool TryRead(string? text, [NotNullWhen(true)] out TaxRate? rate)
     {
         rate = null;
-        return false;
+        return text is not null && HasTheForm(text)
+            && decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value)
+            && TryOf(value, out rate);
     }
 
     /// <summary>The text of the rate, with no zero at the end, and no point with nothing behind it.</summary>
-    public override string ToString() => $"{Finest}{Value}";
+    public override string ToString() => Value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private static bool HasTheForm(string text)
+    {
+        var point = text.IndexOf('.', StringComparison.Ordinal);
+        var whole = point < 0 ? text : text[..point];
+        return whole.Length > 0 && whole.All(char.IsAsciiDigit) && (whole == "0" || whole[0] != '0')
+            && (point < 0 || (text[(point + 1)..] is { Length: >= 1 and <= MostDecimalPlaces } places && places.All(char.IsAsciiDigit)));
+    }
 }

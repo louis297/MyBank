@@ -29,6 +29,20 @@ public sealed record Withheld
     {
         ArgumentNullException.ThrowIfNull(interest);
         ArgumentNullException.ThrowIfNull(rule);
-        return new Withheld(TaxTreatment.Exempt, Money.Zero(interest.Currency));
+        if (interest <= Money.Zero(interest.Currency))
+        {
+            throw new ArgumentException("Tax is withheld from interest above zero.", nameof(interest));
+        }
+
+        var its = rule.Treat(kind, taxData, date);
+        if (its.Rate is not { } rate)
+        {
+            return new Withheld(its, Money.Zero(interest.Currency));
+        }
+
+        var tax = rule.TaxOf(interest, rate);
+        return tax.Currency.Equals(interest.Currency) && tax >= Money.Zero(interest.Currency) && tax <= interest
+            ? new Withheld(its, tax)
+            : throw new InvalidOperationException($"The tax rule {rule.Word} gave a tax that is in another currency than the interest, below zero, or more than the interest.");
     }
 }

@@ -18,7 +18,7 @@ public sealed record TaxNumber
     /// <summary>The number, or false when the text has not the form of any.</summary>
     public static bool TryOf(string? text, [NotNullWhen(true)] out TaxNumber? number)
     {
-        number = text is not null ? new TaxNumber(text) : null;
+        number = text is { Length: >= 1 and <= Longest } && text.All(letter => char.IsAsciiLetterUpper(letter) || char.IsAsciiDigit(letter)) ? new TaxNumber(text) : null;
         return number is not null;
     }
 
@@ -26,5 +26,5 @@ public sealed record TaxNumber
     public static TaxNumber Of(string text) =>
         TryOf(text, out var number) ? number : throw new ArgumentException($"A tax number is 1 to {Longest} capital letters and digits.", nameof(text));
 
-    public override string ToString() => Value;
+    public override string ToString() => "(a tax number)";
 }

@@ -32,7 +32,7 @@ public static class InterestReferences
     /// <summary>The reference of the tax of an interest payment. Throws as that of an interest payment does.</summary>
     /// <param name="date">The business date on which it is booked.</param>
     /// <param name="account">The account that is taxed.</param>
-    public static PostingReference OfATax(BusinessDate date, AccountId account) => OfAPayment(date, account);
+    public static PostingReference OfATax(BusinessDate date, AccountId account) => Of("INT-TAX", date, account);
 
     private static PostingReference Of(string form, BusinessDate date, AccountId account) => PostingReference.Of($"{form}-{date}-{account}");
 }
