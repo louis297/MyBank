@@ -127,7 +127,9 @@ internal static class ProofRoutes
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AmountBody? KeptBalance,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AmountBody? LinesBalance,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AmountBody? AmountOnHold,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AmountBody? HoldsInPlace)
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AmountBody? HoldsInPlace,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? UnusedSinceDate,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RecordsUnusedSinceDate)
     {
         public static DifferingAccountBody Of(DifferingAccount account) => new(
             account.Id.ToString(),
@@ -137,6 +139,8 @@ internal static class ProofRoutes
             account.Figures is { } figures ? AmountBody.Of(figures.KeptBalance) : null,
             account.Figures is { } lines ? AmountBody.Of(lines.LinesBalance) : null,
             account.Figures is { } onHold ? AmountBody.Of(onHold.AmountOnHold) : null,
-            account.Figures is { } holds ? AmountBody.Of(holds.HoldsInPlace) : null);
+            account.Figures is { } holds ? AmountBody.Of(holds.HoldsInPlace) : null,
+            account.Figures?.UnusedSince.ToString(),
+            account.Figures?.RecordsUnusedSince.ToString());
     }
 }
