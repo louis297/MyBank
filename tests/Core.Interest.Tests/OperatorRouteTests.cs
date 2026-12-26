@@ -36,15 +36,16 @@ public sealed class OperatorRouteTests : InterestFixture
     public async Task An_interest_payment_off_the_cycle_is_paid_and_then_already_paid()
     {
         await Start();
-        var account = await AccountThatHolds(1940.71m);
+        var account = await AccountOf(await CustomerWith(Given("49091850", 17.5m)), 1940.71m);
         await CloseUpTo(Day(10));
         await StartTheProgram();
 
         var paid = await Program.Post(Payments, Asking(account));
 
         var row = (await PaymentsOf(account)).Single();
+        var tax = $$"""{"treatment":"chosenRate","rate":"17.5","amount":{"amount":"0.31","currency":"NZD"},"postingId":"{{(await WithholdingsOf(account)).SingleOrDefault()?.PostingId}}","taxDataNumber":1}""";
         var payment =
-            $$"""{"interestPaymentId":"{{row.InterestPaymentId}}","businessDate":"2026-11-10","accruedInterest":{"amount":"1.74663900","currency":"NZD"},"amount":{"amount":"1.75","currency":"NZD"},"postingId":"{{row.PostingId}}","occasion":"offCycle","paidBy":"ana","paidDateTime":"2026-11-01T02:00:00Z"}""";
+            $$$"""{"interestPaymentId":"{{{row.InterestPaymentId}}}","businessDate":"2026-11-10","accruedInterest":{"amount":"1.74663900","currency":"NZD"},"amount":{"amount":"1.75","currency":"NZD"},"postingId":"{{{row.PostingId}}}","occasion":"offCycle","paidBy":"ana","paidDateTime":"2026-11-01T02:00:00Z","tax":{{{tax}}},"netAmount":{"amount":"1.44","currency":"NZD"}}""";
         Assert.That(paid, Is.EqualTo((HttpStatusCode.OK, $$"""{"outcome":"paid","interestPayment":{{payment}}}""")));
         Assert.That(await Program.Post(Payments, Asking(account)), Is.EqualTo((HttpStatusCode.OK, $$"""{"outcome":"alreadyPaid","interestPayment":{{payment}}}""")));
     }

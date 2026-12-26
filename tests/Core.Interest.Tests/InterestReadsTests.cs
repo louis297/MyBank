@@ -109,7 +109,7 @@ public sealed class InterestReadsTests : InterestFixture
         var page = await PaymentsOf(account, 0);
 
         var rows = await PaymentsOf(account);
-        Assert.That(page.Payments, Is.EqualTo(rows.Select(InterestPayment.Of)));
+        Assert.That(page.Payments, Is.EqualTo(rows.Select(row => InterestPayment.Of(row, withholding: null))));
         Assert.That(
             page.Payments.Select(payment => (payment.Date, payment.AccruedInterest, payment.Amount, payment.OffCycle, payment.PaidBy)),
             Is.EqualTo(new[] { (Day(30), Unrounded(0.194071m), NzdOf(0.19m), true, "ana"), (Day(31), Unrounded(0.19409m), NzdOf(0.19m), false, "eod") }));

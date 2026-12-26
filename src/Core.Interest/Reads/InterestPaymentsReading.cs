@@ -41,6 +41,6 @@ public sealed class InterestPaymentsReading(ModuleContexts<InterestDbContext> co
             .OrderBy(row => row.InterestPaymentId)
             .Take(AtMost + 1)
             .ToListAsync(cancellationToken);
-        return new InterestPaymentPage(account, [.. rows.Take(AtMost).Select(InterestPayment.Of)], rows.Count > AtMost);
+        return new InterestPaymentPage(account, [.. rows.Take(AtMost).Select(row => InterestPayment.Of(row, withholding: null))], rows.Count > AtMost);
     }
 }

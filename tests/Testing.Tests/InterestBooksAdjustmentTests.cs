@@ -4,6 +4,9 @@ using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Accounts.Store;
 using MyBank.Core.Interest.Payments;
+using MyBank.Core.Interest.Store;
+using MyBank.Core.Interest.Tax;
+using MyBank.Core.Interest.Tax.Domain;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Postings;
@@ -286,6 +289,8 @@ public sealed class InterestBooksAdjustmentTests
                 Taking,
                 new AccountReading(AccountsStore.Contexts(database.Core)),
                 new ProductReading(ProductsStore.Contexts(database.Core)),
+                new AccountsWithProductsReading(AccountsStore.Contexts(database.Core)),
+                new TaxAssessing(new HeldTaxDataReading(InterestStore.Contexts(database.Core)), new NewZealandTaxRule()),
                 new BankPostings(Taking, Engine, Postings(database)),
                 TimeProvider.System,
                 meters,

@@ -118,7 +118,8 @@ public sealed class InterestTests
         Assert.That(Text(await Close("close-1"), "reason"), Is.EqualTo("accruedInterest"));
         var paid = await Ask(listener, Payments, $$"""{ "accountNumber": "{{Account1}}" }""");
         Assert.That(Text(paid, "outcome"), Is.EqualTo("paid"), paid);
-        await Post(listener, "debits", "OP-debit-2", "0.19");
+        Assert.That(paid, Does.Contain("\"netAmount\":{\"amount\":\"0.10\",\"currency\":\"NZD\"}"), "the customer gave no tax number, and 0.09 was withheld from the 0.19");
+        await Post(listener, "debits", "OP-debit-2", "0.10");
         Assert.That(Text(await Close("close-2"), "outcome"), Is.EqualTo("changed"));
 
         Assert.That(Text(await Read(listener, $"{Accounts}/{Account1}"), "accountState"), Is.EqualTo("closed"));

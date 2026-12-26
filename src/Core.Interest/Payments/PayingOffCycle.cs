@@ -6,6 +6,7 @@ using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Interest.Domain;
 using MyBank.Core.Interest.Store;
+using MyBank.Core.Interest.Tax;
 using MyBank.Core.Ledger;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
@@ -62,12 +63,15 @@ public sealed class PayingOffCycle
         BusinessDateTaking taking,
         AccountReading accounts,
         ProductReading products,
+        AccountsWithProductsReading withCustomers,
+        TaxAssessing tax,
         BankPostings postings,
         TimeProvider time,
         IMeterFactory meters,
         ILogger<PayingOffCycle> logger)
     {
         ArgumentNullException.ThrowIfNull(meters);
+        _ = (withCustomers, tax);
         (_transactions, _taking, _accounts, _products, _postings, _time, _logger) = (transactions, taking, accounts, products, postings, time, logger);
         _payments = meters.Create(LedgerMeter.Name).CreateCounter<long>(InterestMeter.Payments, description: "Interest payments that were made.");
     }
@@ -113,7 +117,7 @@ public sealed class PayingOffCycle
         await using var context = transaction.InterestContext();
         if (await PaidOn(context, account.Id, took, cancellationToken) is { } paid)
         {
-            return new PayOffCycleOutcome.AlreadyPaid(InterestPayment.Of(paid));
+            return new PayOffCycleOutcome.AlreadyPaid(InterestPayment.Of(paid, withholding: null));
         }
 
         if (took is not TakeBusinessDateOutcome.Taken { Date: var businessDate })
@@ -137,7 +141,7 @@ public sealed class PayingOffCycle
         {
             case BankPostingsOutcome.Answered { Answers: [BankPostingAnswer.Posted posted] }:
                 var payments = await context.Write([new BookedPayment(toMake, posted, Tax: null)], offCycle: true, askedBy, _time.GetUtcNow(), cancellationToken);
-                return new PayOffCycleOutcome.Paid(InterestPayment.Of(payments.Single()));
+                return new PayOffCycleOutcome.Paid(InterestPayment.Of(payments.Single(), withholding: null));
             case BankPostingsOutcome.Answered { Answers: [BankPostingAnswer.AlreadyPosted] }:
                 return null;
             case BankPostingsOutcome.Answered { Answers: [BankPostingAnswer.Refused { Reason: BankPostingRefusal.AccountClosed }] }:

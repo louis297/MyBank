@@ -24,7 +24,7 @@ public sealed class PayingOffCycleTests : InterestFixture
         Assert.That(
             (paid.Payment.Date, paid.Payment.AccruedInterest, paid.Payment.Amount, paid.Payment.OffCycle, paid.Payment.PaidBy, paid.Payment.PaidAt),
             Is.EqualTo((Day(10), Unrounded(1.746639m), NzdOf(1.75m), true, "ana", Clock.GetUtcNow())));
-        Assert.That(paid.Payment, Is.EqualTo(InterestPayment.Of(row)));
+        Assert.That(paid.Payment, Is.EqualTo(InterestPayment.Of(row, (await WithholdingsOf(account)).SingleOrDefault())));
         var posting = (await PostingsOf(PostingKind.Interest)).Single();
         Assert.That(
             (posting.Id, posting.Reference.Value, posting.BookingDate, posting.ValueDate, posting.AskedBy, posting.Narrative),

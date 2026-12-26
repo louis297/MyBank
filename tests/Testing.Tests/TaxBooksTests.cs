@@ -64,6 +64,10 @@ public sealed class TaxBooksTests
             [$"{Of3} has no withholding, and its product names a tax payable."],
             "DELETE FROM core.Withholding WHERE InterestPaymentId = 3");
         yield return Case(
+            "An interest payment off the cycle with no withholding",
+            [$"{Of3} has no withholding, and its product names a tax payable."],
+            "DELETE FROM core.Withholding WHERE InterestPaymentId = 3", "UPDATE core.InterestPayment SET OffCycle = 1 WHERE InterestPaymentId = 3");
+        yield return Case(
             "A withholding that says another account",
             [$"{Of3} has a withholding that says another account or another currency."],
             "UPDATE core.Withholding SET AccountId = 4 WHERE InterestPaymentId = 3");

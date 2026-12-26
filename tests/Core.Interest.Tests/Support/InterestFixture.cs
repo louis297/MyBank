@@ -467,6 +467,8 @@ public abstract class InterestFixture
             Taking,
             new AccountReading(AccountsStore.Contexts(Database.Core)),
             new ProductReading(ProductsStore.Contexts(Database.Core)),
+            new AccountsWithProductsReading(AccountsStore.Contexts(Database.Core)),
+            Assessing,
             BankPostings,
             Clock,
             Meter.Factory,
