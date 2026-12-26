@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Products.Domain;
 using MyBank.Core.Products.Store;
 using MyBank.Platform;
@@ -13,7 +14,9 @@ namespace MyBank.Core.Products.Reads;
 /// <param name="HoldsFrom">The business date from which that rate set holds.</param>
 /// <param name="Tiers">Its tiers.</param>
 /// <param name="GlAccounts">The GL accounts that the interest is booked to. None for a product that was opened before there was interest, whose accounts earn none (PE2 R8).</param>
-public sealed record InterestOnDate(DayCountWord DayCount, YearPart YearPart, RateSetNumber RateSet, BusinessDate HoldsFrom, Tiers Tiers, InterestGlAccounts? GlAccounts);
+/// <param name="TaxPayable">The GL account that the tax on the interest is booked to. None for a product that was opened before tax was withheld, whose interest is paid in full (PE4 R4).</param>
+public sealed record InterestOnDate(
+    DayCountWord DayCount, YearPart YearPart, RateSetNumber RateSet, BusinessDate HoldsFrom, Tiers Tiers, InterestGlAccounts? GlAccounts, GlAccountNumber? TaxPayable);
 
 /// <summary>What a product pays on a date (PE1 R13).</summary>
 /// <param name="Product">Its product code.</param>
@@ -153,7 +156,7 @@ public sealed class RatesReading(ModuleContexts<ProductsDbContext> contexts, Day
     {
         var (dayCount, starts) = (DayCountOf(product), StartsOf(rateSets));
         var holding = HoldingOn(product, starts, date);
-        return new InterestOnDate(dayCount.Word, dayCount.On(date), holding, starts.Single(start => start.Number == holding).HoldsFrom, tiersOf(holding), product.InterestGlAccounts());
+        return new InterestOnDate(dayCount.Word, dayCount.On(date), holding, starts.Single(start => start.Number == holding).HoldsFrom, tiersOf(holding), product.InterestGlAccounts(), null);
     }
 
     private IDayCount DayCountOf(ProductRecord product)

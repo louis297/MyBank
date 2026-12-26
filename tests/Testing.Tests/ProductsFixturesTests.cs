@@ -35,7 +35,7 @@ public sealed class ProductsFixturesTests
 
         Assert.That((read?.Product.Currency, read?.Product.PaysInterest, read?.Product.DayCount, read?.Product.OpenedBy), Is.EqualTo((Usd, false, (DayCountWord?)null, "test-fixture")));
         Assert.That(read?.RateSets, Is.Empty);
-        Assert.That(read?.Product.InterestGlAccounts, Is.Null);
+        Assert.That((read?.Product.InterestGlAccounts, read?.Product.TaxPayable), Is.EqualTo(((InterestGlAccounts?)null, (GlAccountNumber?)null)));
         Assert.That(await Content(shared, read!.Product.GlAccount), Is.EqualTo((GlAccountType.Liability, Usd, true)));
     }
 
@@ -54,17 +54,21 @@ public sealed class ProductsFixturesTests
         Assert.That(interest, Is.Not.Null, "it names two GL accounts of interest");
         Assert.That(await Content(shared, interest!.Expense), Is.EqualTo((GlAccountType.Expense, Nzd, false)));
         Assert.That(await Content(shared, interest.Payable), Is.EqualTo((GlAccountType.Liability, Nzd, false)));
+        var tax = read?.Product.TaxPayable;
+        Assert.That(tax, Is.Not.Null.And.Not.EqualTo(interest.Payable), "it names a tax payable too");
+        Assert.That(await Content(shared, tax!), Is.EqualTo((GlAccountType.Liability, Nzd, false)));
     }
 
     [Test]
-    public async Task A_product_that_it_opens_names_the_GL_accounts_of_interest_that_the_test_gives()
+    public async Task A_product_that_it_opens_names_the_GL_accounts_of_interest_and_of_tax_that_the_test_gives()
     {
         var shared = await TestRun.SharedDatabase();
-        var interest = await shared.OpenInterestGlAccounts(Nzd);
+        var (interest, tax) = (await shared.OpenInterestGlAccounts(Nzd), await shared.OpenTaxPayable(Nzd));
 
-        var read = await Read(shared, await shared.OpenProduct(Nzd, null, Actual365, Tiers.Of(Tier.Of(Money.Zero(Nzd), AnnualRate.Of(3.65m))), interestGlAccounts: interest));
+        var read = await Read(
+            shared, await shared.OpenProduct(Nzd, null, Actual365, Tiers.Of(Tier.Of(Money.Zero(Nzd), AnnualRate.Of(3.65m))), interestGlAccounts: interest, taxPayable: tax));
 
-        Assert.That(read?.Product.InterestGlAccounts, Is.EqualTo(interest));
+        Assert.That((read?.Product.InterestGlAccounts, read?.Product.TaxPayable), Is.EqualTo((interest, tax)));
     }
 
     [Test]

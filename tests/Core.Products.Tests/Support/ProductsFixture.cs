@@ -46,6 +46,7 @@ public abstract class ProductsFixture
     protected static readonly TimeSpan Brief = TimeSpan.FromMilliseconds(200);
 
     private readonly Dictionary<Currency, InterestGlAccounts> _interest = [];
+    private readonly Dictionary<Currency, GlAccountNumber> _tax = [];
 
     private TestDatabase? _database;
 
@@ -99,11 +100,15 @@ public abstract class ProductsFixture
     protected InterestGlAccounts Interest(Currency? currency = null) =>
         _interest.GetValueOrDefault(currency ?? Nzd) ?? new InterestGlAccounts(GlAccountNumber.Of($"5010-{(currency ?? Nzd).Code}"), GlAccountNumber.Of($"2020-{(currency ?? Nzd).Code}"));
 
+    /// <summary>The tax payable that the test opened in a currency; in a core where none can be opened, a number that the chart does not have.</summary>
+    protected GlAccountNumber Tax(Currency? currency = null) => _tax.GetValueOrDefault(currency ?? Nzd) ?? GlAccountNumber.Of($"2030-{(currency ?? Nzd).Code}");
+
     private async Task OpenInterest(params Currency[] currencies)
     {
         foreach (var currency in currencies)
         {
             _interest[currency] = await Database.OpenInterestGlAccounts(currency, Clock);
+            _tax[currency] = await Database.OpenTaxPayable(currency, Clock);
         }
     }
 
@@ -140,13 +145,15 @@ public abstract class ProductsFixture
     protected Task<GlAccountNumber> Deposits(Currency? currency = null) => Database.OpenGlAccount(GlAccountType.Liability, currency ?? Nzd, hasSubledger: true, clock: Clock);
 
     /// <summary>
-    /// A savings product: it pays interest in NZD, by actual/365, with one tier at 3.65 and with the GL accounts of interest that the test opened in its
-    /// currency, unless the test says otherwise.
+    /// A savings product: it pays interest in NZD, by actual/365, with one tier at 3.65 and with the GL accounts of interest and of tax that the test
+    /// opened in its currency, unless the test says otherwise.
     /// </summary>
     protected ProductContent Savings(
-        GlAccountNumber deposits, Tiers? tiers = null, string name = "Savings account", DayCountWord? dayCount = null, InterestGlAccounts? interest = null) =>
+        GlAccountNumber deposits, Tiers? tiers = null, string name = "Savings account", DayCountWord? dayCount = null, InterestGlAccounts? interest = null,
+        GlAccountNumber? tax = null) =>
         ProductContent.Of(
-            ProductName.Of(name), (tiers ?? OneTier).Currency, deposits, true, dayCount ?? Actual365, tiers ?? OneTier, interest ?? Interest((tiers ?? OneTier).Currency));
+            ProductName.Of(name), (tiers ?? OneTier).Currency, deposits, true, dayCount ?? Actual365, tiers ?? OneTier, interest ?? Interest((tiers ?? OneTier).Currency),
+            tax ?? Tax((tiers ?? OneTier).Currency));
 
     /// <summary>A plain product: it pays none.</summary>
     protected static ProductContent Plain(GlAccountNumber deposits, Currency? currency = null) =>
@@ -196,14 +203,22 @@ public abstract class ProductsFixture
     /// A product as the bank opened one before there was interest (PE2 R8): it pays interest, and names no GL accounts of it. No use case opens one
     /// any more, so the test writes its rows itself, into a database of its own.
     /// </summary>
-    protected async Task<ProductCode> OldProduct(GlAccountNumber deposits)
+    protected Task<ProductCode> OldProduct(GlAccountNumber deposits) => OldProduct(deposits, null);
+
+    /// <summary>
+    /// A product of PE2 (PE4 R4), as the bank opened one before tax was withheld: it names the GL accounts of interest of the test, and no tax payable.
+    /// </summary>
+    protected Task<ProductCode> ProductOfPe2(GlAccountNumber deposits) => OldProduct(deposits, Interest());
+
+    private async Task<ProductCode> OldProduct(GlAccountNumber deposits, InterestGlAccounts? interest)
     {
         var code = NewCode();
         await using var context = ProductsStore.Contexts(Database.Core).Create();
         context.Add(new ProductRecord
         {
             ProductCode = code.Value, Name = "Savings account", Currency = Nzd, GlAccountNumber = deposits.Value, PaysInterest = true, DayCount = "actual365", OpenedOn = First,
-            OpenedBy = "local", OpenedAt = Afternoon,
+            OpenedBy = "local", OpenedAt = Afternoon, InterestExpenseGlAccountNumber = interest?.Expense.Value, InterestPayableGlAccountNumber = interest?.Payable.Value,
+            InterestHasSubledger = interest is null ? null : false,
         });
         context.Add(new RateSetRecord { ProductCode = code.Value, RateSetNumber = 1, Currency = Nzd, HoldsFrom = First, SetOn = First, SetBy = "local", SetAt = Afternoon });
         context.Add(new RateTierRecord { ProductCode = code.Value, RateSetNumber = 1, Place = 1, Currency = Nzd, FromAmount = Money.Zero(Nzd), AnnualRate = 3.65m });

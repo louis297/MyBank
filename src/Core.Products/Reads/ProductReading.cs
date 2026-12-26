@@ -15,6 +15,7 @@ namespace MyBank.Core.Products.Reads;
 /// <param name="PaysInterest">Whether it pays interest.</param>
 /// <param name="DayCount">The word of its day count, when it pays interest.</param>
 /// <param name="InterestGlAccounts">The GL accounts of its interest, when it pays interest. A product that was opened before there was interest names none (PE2 R8).</param>
+/// <param name="TaxPayable">The GL account of its tax payable, when it pays interest. A product that was opened before tax was withheld names none (PE4 R4).</param>
 /// <param name="OpenedOn">The business date on which it was opened.</param>
 /// <param name="OpenedBy">The name of who opened it.</param>
 /// <param name="OpenedAt">The system time at which it was opened.</param>
@@ -26,6 +27,7 @@ public sealed record Product(
     bool PaysInterest,
     DayCountWord? DayCount,
     InterestGlAccounts? InterestGlAccounts,
+    GlAccountNumber? TaxPayable,
     BusinessDate OpenedOn,
     string OpenedBy,
     DateTimeOffset OpenedAt);
@@ -93,6 +95,7 @@ public sealed class ProductReading(ModuleContexts<ProductsDbContext> contexts)
         row.PaysInterest,
         row.DayCount is null ? null : DayCountWord.Of(row.DayCount),
         row.InterestGlAccounts(),
+        null,
         row.OpenedOn,
         row.OpenedBy,
         row.OpenedAt);

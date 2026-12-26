@@ -68,7 +68,7 @@ internal static class NewCoreHosts
         return document.RootElement.TryGetProperty(field, out var value) ? value.GetString() : null;
     }
 
-    /// <summary>Starts the new core on a date in fast-forward, with NZD and USD, and in each with deposits, interest expense and interest payable.</summary>
+    /// <summary>Starts the new core on a date in fast-forward, with NZD and USD, and in each with deposits, interest expense, interest payable and tax payable.</summary>
     public static async Task StartTheCore(HttpClient listener, string first = "2027-03-01")
     {
         await Ask(listener, "/operator/core/first-business-date", $$"""{ "firstBusinessDate": "{{first}}", "calendarMode": "fastForward" }""");
@@ -78,6 +78,7 @@ internal static class NewCoreHosts
             foreach (var (number, name, type, hasSubledger) in new[]
             {
                 ("2010", "Customer deposits", "liability", "true"), ("5010", "Interest expense", "expense", "false"), ("2020", "Interest payable", "liability", "false"),
+                ("2030", "Withholding tax payable", "liability", "false"),
             })
             {
                 var opened = await Ask(
@@ -118,12 +119,12 @@ internal static class NewCoreHosts
     public static string Plain(string code, string name, string currency) =>
         $$"""{ "productCode": "{{code}}", "name": "{{name}}", "currency": "{{currency}}", "glAccountNumber": "2010-{{currency}}", "paysInterest": false }""";
 
-    /// <summary>The request that opens a product that pays interest, under the deposits, the interest expense and the interest payable of its currency.</summary>
+    /// <summary>The request that opens a product that pays interest, under the deposits of its currency, with its interest expense, interest payable and tax payable.</summary>
     public static string Interest(string code, string name, string currency, params (string From, string Rate)[] tiers)
     {
         var written = tiers.Select(tier => $$"""{ "fromAmount": { "amount": "{{tier.From}}", "currency": "{{currency}}" }, "annualRate": "{{tier.Rate}}" }""");
         return $$"""
-            { "productCode": "{{code}}", "name": "{{name}}", "currency": "{{currency}}", "glAccountNumber": "2010-{{currency}}", "paysInterest": true, "interestExpenseGlAccountNumber": "5010-{{currency}}", "interestPayableGlAccountNumber": "2020-{{currency}}", "dayCount": "actual365", "tiers": [{{string.Join(", ", written)}}] }
+            { "productCode": "{{code}}", "name": "{{name}}", "currency": "{{currency}}", "glAccountNumber": "2010-{{currency}}", "paysInterest": true, "interestExpenseGlAccountNumber": "5010-{{currency}}", "interestPayableGlAccountNumber": "2020-{{currency}}", "taxPayableGlAccountNumber": "2030-{{currency}}", "dayCount": "actual365", "tiers": [{{string.Join(", ", written)}}] }
             """;
     }
 

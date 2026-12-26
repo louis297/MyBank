@@ -4,13 +4,14 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Products.Tests;
 
-/// <summary>PE1 R7 and PE2 R8: what makes the content of a product.</summary>
+/// <summary>PE1 R7, PE2 R8 and PE4 R4: what makes the content of a product.</summary>
 public sealed class ProductContentTests
 {
     private static readonly Currency Nzd = Currency.FromCode("NZD");
     private static readonly Currency Usd = Currency.FromCode("USD");
     private static readonly DayCountWord Actual365 = DayCountWord.Of("actual365");
     private static readonly InterestGlAccounts Interest = new(GlAccountNumber.Of("5010-NZD"), GlAccountNumber.Of("2020-NZD"));
+    private static readonly GlAccountNumber Tax = GlAccountNumber.Of("2030-NZD");
 
     [Test]
     public void One_that_pays_interest_has_a_day_count_tiers_in_its_currency_and_GL_accounts_of_interest_and_one_that_pays_none_has_none_of_them()
@@ -28,16 +29,32 @@ public sealed class ProductContentTests
     }
 
     [Test]
-    public void One_that_makes_none_throws() =>
-        Assert.That(() => ProductContent.Of(ProductName.Of("Savings account"), Nzd, GlAccountNumber.Of("2010-NZD"), true, Actual365, OneTier(Nzd)), Throws.ArgumentException);
-
-    private static bool Makes(bool paysInterest, DayCountWord? dayCount, Tiers? tiers, InterestGlAccounts? interest)
+    public void One_that_pays_interest_has_a_tax_payable_that_is_neither_of_its_GL_accounts_of_interest_and_one_that_pays_none_has_none()
     {
-        var isOne = ProductContent.TryOf(ProductName.Of("Savings account"), Nzd, GlAccountNumber.Of("2010-NZD"), paysInterest, dayCount, tiers, interest, out var content);
+        Assert.That(MakesWithTax(true, Actual365, OneTier(Nzd), Interest, Tax), Is.True);
+
+        Assert.That(MakesWithTax(true, Actual365, OneTier(Nzd), Interest, null), Is.False, "interest with no tax payable");
+        Assert.That(MakesWithTax(true, Actual365, OneTier(Nzd), Interest, Interest.Payable), Is.False, "the interest payable as the tax payable");
+        Assert.That(MakesWithTax(true, Actual365, OneTier(Nzd), Interest, Interest.Expense), Is.False, "the interest expense as the tax payable");
+        Assert.That(MakesWithTax(false, null, null, null, Tax), Is.False, "none with a tax payable");
+    }
+
+    [Test]
+    public void One_that_makes_none_throws() =>
+        Assert.That(() => ProductContent.Of(ProductName.Of("Savings account"), Nzd, GlAccountNumber.Of("2010-NZD"), true, Actual365, OneTier(Nzd), Interest), Throws.ArgumentException);
+
+    /// <summary>Whether it makes a content, with a tax payable when it pays interest.</summary>
+    private static bool Makes(bool paysInterest, DayCountWord? dayCount, Tiers? tiers, InterestGlAccounts? interest) =>
+        MakesWithTax(paysInterest, dayCount, tiers, interest, paysInterest ? Tax : null);
+
+    private static bool MakesWithTax(bool paysInterest, DayCountWord? dayCount, Tiers? tiers, InterestGlAccounts? interest, GlAccountNumber? tax)
+    {
+        var isOne = ProductContent.TryOf(ProductName.Of("Savings account"), Nzd, GlAccountNumber.Of("2010-NZD"), paysInterest, dayCount, tiers, interest, tax, out var content);
         Assert.That(content is not null, Is.EqualTo(isOne));
         if (content is not null)
         {
-            Assert.That((content.PaysInterest, content.DayCount, content.Tiers, content.InterestGlAccounts), Is.EqualTo((paysInterest, dayCount, tiers, interest)));
+            Assert.That(
+                (content.PaysInterest, content.DayCount, content.Tiers, content.InterestGlAccounts, content.TaxPayable), Is.EqualTo((paysInterest, dayCount, tiers, interest, tax)));
         }
 
         return isOne;

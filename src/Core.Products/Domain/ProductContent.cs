@@ -5,7 +5,7 @@ using MyBank.Primitives;
 namespace MyBank.Core.Products.Domain;
 
 /// <summary>
-/// What an operator says of a product when it is opened (PE1 R6 and R7, PE2 R8). None of it ever changes: the rates that change later are rate sets
+/// What an operator says of a product when it is opened (PE1 R6 and R7, PE2 R8, PE4 R4). None of it ever changes: the rates that change later are rate sets
 /// beside the first. Two are the same when all of it is.
 /// </summary>
 public sealed record ProductContent
@@ -33,12 +33,18 @@ public sealed record ProductContent
     public InterestGlAccounts? InterestGlAccounts { get; }
 
     /// <summary>
+    /// The GL account of its tax payable (PE4 R4): it holds the tax that was withheld from the interest of its accounts. There when the product pays
+    /// interest, but for one that was opened before tax was withheld.
+    /// </summary>
+    public GlAccountNumber? TaxPayable { get; }
+
+    /// <summary>
     /// The content, or false when it is none: one that pays interest has a day count, tiers in its own currency and the GL accounts of its interest,
     /// and one that pays none has none of them.
     /// </summary>
     public static bool TryOf(
         ProductName name, Currency currency, GlAccountNumber glAccount, bool paysInterest, DayCountWord? dayCount, Tiers? tiers, InterestGlAccounts? interestGlAccounts,
-        [NotNullWhen(true)] out ProductContent? content)
+        GlAccountNumber? taxPayable, [NotNullWhen(true)] out ProductContent? content)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(currency);
@@ -52,8 +58,9 @@ public sealed record ProductContent
 
     /// <summary>The content. Throws when it is none.</summary>
     public static ProductContent Of(
-        ProductName name, Currency currency, GlAccountNumber glAccount, bool paysInterest, DayCountWord? dayCount = null, Tiers? tiers = null, InterestGlAccounts? interestGlAccounts = null) =>
-        TryOf(name, currency, glAccount, paysInterest, dayCount, tiers, interestGlAccounts, out var content)
+        ProductName name, Currency currency, GlAccountNumber glAccount, bool paysInterest, DayCountWord? dayCount = null, Tiers? tiers = null, InterestGlAccounts? interestGlAccounts = null,
+        GlAccountNumber? taxPayable = null) =>
+        TryOf(name, currency, glAccount, paysInterest, dayCount, tiers, interestGlAccounts, taxPayable, out var content)
             ? content
             : throw new ArgumentException("A product that pays interest has a day count, tiers in its currency and GL accounts of interest, and one that pays none has none of them.", nameof(paysInterest));
 

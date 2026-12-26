@@ -26,6 +26,9 @@ public abstract record ProductRefusal
     /// <summary>A GL account that the product was to name for its interest cannot be one of its two (PE2 R8).</summary>
     public sealed record InterestGlAccount(GlAccountNumber GlAccount, InterestGlAccountFault Found) : ProductRefusal("interestGlAccount");
 
+    /// <summary>The GL account that the product was to name for the tax on its interest cannot be its tax payable (PE4 R4).</summary>
+    public sealed record TaxGlAccount(GlAccountNumber GlAccount, InterestGlAccountFault Found) : ProductRefusal("taxGlAccount");
+
     /// <summary>No product has the product code.</summary>
     public sealed record UnknownProduct() : ProductRefusal("unknownProduct");
 

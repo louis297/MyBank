@@ -7,7 +7,7 @@ using static MyBank.Core.Ledger.Tests.Support.Statements;
 namespace MyBank.Core.Products.Tests;
 
 /// <summary>
-/// PE1 R2 to R5 and PE2 R5 and R6: what the database keeps of products, rate sets and tiers, whatever the code does. Each test is connected as the module
+/// PE1 R2 to R5, PE2 R5 and R6, and PE4 R1 and R2: what the database keeps of products, rate sets and tiers, whatever the code does. Each test is connected as the module
 /// login and writes its rows itself, in a database of its own.
 /// </summary>
 public sealed class StoreRightsTests
@@ -139,6 +139,28 @@ public sealed class StoreRightsTests
             "GL accounts of interest for a product that was opened without them");
     }
 
+    /// <summary>PE4 R2. That the tax payable is a liability, and that a product which is opened from now on names one, code keeps and not the database.</summary>
+    [Test]
+    public async Task The_tax_payable_of_a_product_and_what_it_cannot_be()
+    {
+        await Succeeds(GlAccount("2030-NZD", "liability", "NZD", hasSubledger: false));
+        await Succeeds(GlAccount("2030-USD", "liability", "USD", hasSubledger: false));
+
+        await Succeeds(Tax("SNZD", "2030-NZD"));
+        await Succeeds(Tax("TNZD", "2030-NZD"), "two products with the same one");
+        await Succeeds(Tax("PNZD", null), "a product that pays interest with none, as one that was opened before tax was withheld");
+        await Succeeds(Tax("CNZD", null, null, null, null, paysInterest: false), "a product that pays none, with none");
+
+        await IsRefused(Tax("P-1", "2030-USD"), ConstraintBroken, "a tax payable in another currency");
+        await IsRefused(Tax("P-1", "9999-NZD"), ConstraintBroken, "a tax payable that the chart does not have");
+        await IsRefused(Tax("P-1", "2010-NZD"), ConstraintBroken, "a tax payable that has a subledger");
+        await IsRefused(Tax("P-1", "2030-NZD", null, null, null, paysInterest: false), ConstraintBroken, "a product that pays none, with one");
+        await IsRefused(Tax("P-1", "2030-NZD", null, null, null), ConstraintBroken, "a product with no GL accounts of interest, with one");
+        await IsRefused(Tax("P-1", "2090-NZD"), ConstraintBroken, "the interest payable as the tax payable");
+        await IsRefused(Tax("P-1", "5010-NZD"), ConstraintBroken, "the interest expense as the tax payable");
+        await IsRefused("UPDATE core.Product SET TaxPayableGlAccountNumber = N'2030-NZD' WHERE ProductCode = N'PNZD'", PermissionDenied, "a tax payable for a product that was opened without one");
+    }
+
     [Test]
     public async Task The_rate_sets_of_a_product_and_what_a_rate_set_does_not_take()
     {
@@ -268,6 +290,11 @@ public sealed class StoreRightsTests
         "InterestExpenseGlAccountNumber, InterestPayableGlAccountNumber, InterestHasSubledger) " +
         $"VALUES (N'{code}', N'A name', 'NZD', N'2010-NZD', 1, {Bit(paysInterest)}, {TextOrNull(paysInterest ? "actual365" : null)}, '2027-03-01', N'local', {At}, " +
         $"{TextOrNull(expense)}, {TextOrNull(payable)}, {(hasSubledger is { } has ? Bit(has).ToString(System.Globalization.CultureInfo.InvariantCulture) : "NULL")})";
+
+    private static string Tax(
+        string code, string? tax, string? expense = "5010-NZD", string? payable = "2090-NZD", bool? hasSubledger = false, bool paysInterest = true) =>
+        Interest(code, expense, payable, hasSubledger, paysInterest)
+            .Replace("InterestHasSubledger)", "InterestHasSubledger, TaxPayableGlAccountNumber)", StringComparison.Ordinal)[..^1] + $", {TextOrNull(tax)})";
 
     private static string RateSet(
         string product, int number, string currency = "NZD", string holdsFrom = "2027-03-01", string? requestId = null, bool paysInterest = true, string setBy = "local") =>

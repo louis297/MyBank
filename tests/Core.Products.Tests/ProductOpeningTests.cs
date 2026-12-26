@@ -10,7 +10,7 @@ using MyBank.Testing;
 
 namespace MyBank.Core.Products.Tests;
 
-/// <summary>PE1 R7, R19 and R20, and PE2 R8: opening a product.</summary>
+/// <summary>PE1 R7, R19 and R20, PE2 R8, and PE4 R4: opening a product.</summary>
 public sealed class ProductOpeningTests : ProductsFixture
 {
     private static readonly OpenProductOutcome Opened = new OpenProductOutcome.Opened();
@@ -29,7 +29,7 @@ public sealed class ProductOpeningTests : ProductsFixture
         Assert.That(
             (row?.ProductCode, row?.Name, row?.Currency, row?.GlAccountNumber, row?.PaysInterest, row?.DayCount),
             Is.EqualTo((code.Value, "Savings account", Nzd, deposits.Value, true, "actual365")));
-        Assert.That((await Read(code)).Product.InterestGlAccounts, Is.EqualTo(Interest()));
+        Assert.That(((await Read(code)).Product.InterestGlAccounts, (await Read(code)).Product.TaxPayable), Is.EqualTo((Interest(), Tax())));
         Assert.That((row?.OpenedOn, row?.OpenedBy, row?.OpenedAt), Is.EqualTo((Today, "local", Afternoon)));
         var rateSet = (await RateSetRows(code)).Single();
         Assert.That(
@@ -48,7 +48,7 @@ public sealed class ProductOpeningTests : ProductsFixture
 
         var row = await ProductRow(code);
         Assert.That((row?.Name, row?.PaysInterest, row?.DayCount), Is.EqualTo(("Corporate account", false, (string?)null)));
-        Assert.That((await Read(code)).Product.InterestGlAccounts, Is.Null);
+        Assert.That(((await Read(code)).Product.InterestGlAccounts, (await Read(code)).Product.TaxPayable), Is.EqualTo(((InterestGlAccounts?)null, (GlAccountNumber?)null)));
         Assert.That(await RateSetRows(code), Is.Empty);
     }
 
@@ -111,6 +111,7 @@ public sealed class ProductOpeningTests : ProductsFixture
             (Savings(await Deposits()), "another GL account"),
             (Savings(deposits, interest: Interest() with { Payable = another.Payable }), "another interest payable"),
             (Savings(deposits, interest: Interest() with { Expense = another.Expense }), "another interest expense"),
+            (Savings(deposits, tax: another.Payable), "another tax payable"),
         })
         {
             Assert.That(await OpenProduct(code, other), Is.EqualTo(new OpenProductOutcome.OpenOtherwise(its)), what);
@@ -188,6 +189,34 @@ public sealed class ProductOpeningTests : ProductsFixture
 
         Assert.That(
             await OpenProduct(code, Savings(await Deposits(Usd), interest: good with { Expense = unknown })), Is.EqualTo(new OpenProductOutcome.Refused(new ProductRefusal.WrongCurrency(Usd))));
+        Assert.That(await OpenProduct(code, Savings(deposits)), Is.EqualTo(Opened));
+    }
+
+    /// <summary>PE4 R4: the tax payable is looked at last, after the GL accounts of interest.</summary>
+    [Test]
+    public async Task A_GL_account_that_the_tax_of_a_product_cannot_be_booked_to_is_refused_with_what_was_found()
+    {
+        await OnTheSharedDatabase();
+        var (code, deposits, unknown) = (NewCode(), await Deposits(), LedgerFixtures.GlAccountNumber());
+        var (asset, expense) = (await Database.OpenGlAccount(GlAccountType.Asset, Nzd, clock: Clock), await Database.OpenGlAccount(GlAccountType.Expense, Nzd, clock: Clock));
+
+        foreach (var (tax, found) in new[]
+        {
+            (unknown, InterestGlAccountFault.Unknown),
+            (Tax(Usd), InterestGlAccountFault.WrongCurrency),
+            (deposits, InterestGlAccountFault.HasSubledger),
+            (asset, InterestGlAccountFault.WrongType),
+            (expense, InterestGlAccountFault.WrongType),
+        })
+        {
+            Assert.That(await OpenProduct(code, Savings(deposits, tax: tax)), Is.EqualTo(new OpenProductOutcome.Refused(new ProductRefusal.TaxGlAccount(tax, found))), $"{found}");
+            Assert.That(await ProductRow(code), Is.Null);
+            Assert.That(OpeningLog.Entries[^1].Message, Is.EqualTo($"Refused to open the product {code}: taxGlAccount."));
+        }
+
+        Assert.That(
+            await OpenProduct(code, Savings(deposits, interest: Interest() with { Payable = asset }, tax: unknown)),
+            Is.EqualTo(new OpenProductOutcome.Refused(new ProductRefusal.InterestGlAccount(asset, InterestGlAccountFault.WrongType))));
         Assert.That(await OpenProduct(code, Savings(deposits)), Is.EqualTo(Opened));
     }
 

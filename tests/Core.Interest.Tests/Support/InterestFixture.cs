@@ -56,6 +56,7 @@ public abstract class InterestFixture
     private GlAccountNumber? _cash;
     private GlAccountNumber? _deposits;
     private InterestGlAccounts? _pair;
+    private GlAccountNumber? _taxPayable;
     private ProductCode? _snzd;
 
     protected TestDatabase Database => _database ?? throw new InvalidOperationException("The test made no database.");
@@ -71,6 +72,9 @@ public abstract class InterestFixture
 
     /// <summary>The GL accounts <c>5010-NZD</c> and <c>2020-NZD</c>: interest expense and interest payable.</summary>
     protected InterestGlAccounts Pair => _pair!;
+
+    /// <summary>The tax payable that the products of the test name (PE4 R4).</summary>
+    protected GlAccountNumber TaxPayable => _taxPayable!;
 
     /// <summary>The product that pays 3.65 on every balance.</summary>
     protected ProductCode Snzd => _snzd!;
@@ -140,6 +144,7 @@ public abstract class InterestFixture
         _cash = await Database.OpenGlAccount(GlAccountType.Asset, Nzd, clock: Clock);
         _deposits = await Database.OpenGlAccount(GlAccountType.Liability, Nzd, hasSubledger: true, clock: Clock);
         _pair = await Database.OpenInterestGlAccounts(Nzd, Clock);
+        _taxPayable = await Database.OpenTaxPayable(Nzd, Clock);
         _snzd = await Product(Rate(3.65m));
     }
 
@@ -157,7 +162,7 @@ public abstract class InterestFixture
 
     /// <summary>Opens a product of the test's own that pays interest by actual/365.</summary>
     protected Task<ProductCode> Product(Tiers tiers, InterestGlAccounts? interestGlAccounts = null) =>
-        Database.OpenProduct(Nzd, Deposits, Actual365, tiers, Clock, interestGlAccounts ?? Pair);
+        Database.OpenProduct(Nzd, Deposits, Actual365, tiers, Clock, interestGlAccounts ?? Pair, TaxPayable);
 
     /// <summary>Changes the rates of a product from a date on.</summary>
     protected async Task ChangeRates(ProductCode product, BusinessDate from, Tiers tiers) => Assert.That(
@@ -173,7 +178,8 @@ public abstract class InterestFixture
     {
         var opening = new ProductOpening(
             Transactions(), Taking, WithThatOfTheTests, new ChartReading(LedgerStore.Contexts(Database.Core)), Clock, NullLogger<ProductOpening>.Instance);
-        var (code, content) = (ProductsFixtures.ProductCode(), ProductContent.Of(ProductName.Of("Of the tests"), Nzd, Deposits, true, DayCountOfTheTests.Called, Rate(3.65m), Pair));
+        var (code, content) = (
+            ProductsFixtures.ProductCode(), ProductContent.Of(ProductName.Of("Of the tests"), Nzd, Deposits, true, DayCountOfTheTests.Called, Rate(3.65m), Pair, TaxPayable));
         Assert.That(await opening.Open(code, content, AskedBy.Of("local"), CancellationToken.None), Is.InstanceOf<OpenProductOutcome.Opened>());
         return code;
     }
