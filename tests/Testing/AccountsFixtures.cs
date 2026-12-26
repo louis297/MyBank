@@ -3,6 +3,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Openings;
 using MyBank.Core.Accounts.Postings;
+using MyBank.Core.Accounts.Reads;
+using MyBank.Core.Accounts.Store;
+using MyBank.Core.Interest.Tax;
+using MyBank.Core.Interest.Tax.Domain;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Postings;
@@ -24,17 +28,35 @@ public static class AccountsFixtures
 {
     private static readonly BankCalendar Calendar = new(FirstBusinessDate.Zone, EodStartTime.Midnight);
     private static readonly AskedBy Fixture = AskedBy.Of(FirstBusinessDate.SetBy);
+    private static readonly NewZealandTaxRule TheTaxRule = new();
+    private static readonly TaxData Exempt = new(TheTaxRule.Read("49091850"), ChosenRate: null, Exempt: true);
     private static readonly CustomerContent Someone = new(CustomerKind.Person, CustomerName.Of("Customer of a test"));
 
     /// <summary>A request id that no other test has.</summary>
     public static RequestId RequestId() => Core.Accounts.Domain.RequestId.Of($"T-{Convert.ToHexString(RandomNumberGenerator.GetBytes(8))}");
 
-    /// <summary>Opens a customer of the test's own, and gives its number.</summary>
+    /// <summary>
+    /// Opens a customer of the test's own, and gives its number. The customer has tax data from the business date on: a tax number, no chosen rate, and exempt
+    /// (PE4 R28). So an account of it is paid its interest whole, with a withholding of zero.
+    /// </summary>
     /// <param name="database">The test database, which takes business.</param>
     /// <param name="content">Its kind and its name. None is a person of the fixture's.</param>
     /// <param name="clock">The system time. None is the real one.</param>
-    public static Task<CustomerNumber> OpenCustomer(this TestDatabase database, CustomerContent? content = null, TimeProvider? clock = null) =>
-        database.OpenCustomerWithNoTaxData(content, clock);
+    public static async Task<CustomerNumber> OpenCustomer(this TestDatabase database, CustomerContent? content = null, TimeProvider? clock = null)
+    {
+        var customer = await database.OpenCustomerWithNoTaxData(content, clock);
+        var time = clock ?? TimeProvider.System;
+        var today = (await new BusinessDateReading(LedgerStore.Contexts(database.Core), Calendar, time).Picture(CancellationToken.None)).Current!.Date;
+        var setting = new TaxDataSetting(
+            LedgerStore.Transactions(database.Core),
+            new BusinessDateTaking(Calendar, time),
+            new CustomersReading(AccountsStore.Contexts(database.Core)),
+            TheTaxRule,
+            time,
+            NullLogger<TaxDataSetting>.Instance);
+        var outcome = await setting.Set(TaxDataRequestId.Of(RequestId().Value), new TaxDataChange(customer, today, Exempt), Fixture, CancellationToken.None);
+        return outcome is SetTaxDataOutcome.Set ? customer : throw new InvalidOperationException($"The tax data of the customer {customer} was not set: {outcome}.");
+    }
 
     /// <summary>Opens a customer of the test's own that has given the bank nothing for the tax office, and gives its number (PE4 R28).</summary>
     /// <param name="database">The test database, which takes business.</param>
