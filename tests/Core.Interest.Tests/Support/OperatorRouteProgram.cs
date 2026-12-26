@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using MyBank.Core.Accounts;
 using MyBank.Core.Ledger;
 using MyBank.Core.Products;
@@ -29,7 +30,11 @@ public sealed class OperatorRouteProgram : IAsyncDisposable
     /// <summary>A client of the operator listener, with the credential of the operator ana.</summary>
     public HttpClient Client { get; }
 
-    public static async Task<OperatorRouteProgram> Start(string core, TimeProvider time)
+    /// <summary>Starts the program.</summary>
+    /// <param name="core">The connection string of the test's core.</param>
+    /// <param name="time">The clock of the test.</param>
+    /// <param name="logs">What keeps everything that the program logs, when the test reads it.</param>
+    public static async Task<OperatorRouteProgram> Start(string core, TimeProvider time, ILoggerProvider? logs = null)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -45,6 +50,11 @@ public sealed class OperatorRouteProgram : IAsyncDisposable
             });
             builder.WebHost.UseKestrelCore().UseUrls(builder.Configuration["ASPNETCORE_URLS"]!);
             builder.Services.AddRoutingCore();
+            if (logs is not null)
+            {
+                builder.Logging.SetMinimumLevel(LogLevel.Trace).AddProvider(logs);
+            }
+
             builder.Services.AddSingleton(time);
             builder.Services.AddLedger(builder.Configuration);
             builder.Services.AddProducts(builder.Configuration);
