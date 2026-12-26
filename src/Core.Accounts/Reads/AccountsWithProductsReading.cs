@@ -30,7 +30,7 @@ public sealed record AccountWithProduct(
     Money Kept);
 
 /// <summary>
-/// The reads of the accounts with their products, their states and their kept balances: of every account, in pages (PE1 R18, PE2 R10), and of a list (PE6 R7).
+/// The reads of the accounts with their customers, their products, their states and their kept balances: of every account, in pages (PE1 R18, PE2 R10), and of a list (PE6 R7).
 /// They take no lock and change nothing, and are answered whatever the state of the business date.
 /// </summary>
 public sealed class AccountsWithProductsReading(ModuleContexts<AccountsDbContext> contexts)
@@ -100,11 +100,13 @@ public sealed class AccountsWithProductsReading(ModuleContexts<AccountsDbContext
         return await WithBalances(context, context.Accounts.AsNoTracking().Where(row => row.AccountId > above).OrderBy(row => row.AccountId).Take(size), cancellationToken);
     }
 
-    /// <summary>These accounts, in the order of their ids. It is one statement, so that the state and the balance of an account are of one moment.</summary>
+    /// <summary>These accounts, in the order of their ids. It is one statement, so that the state and the balance of an account are of one moment. A foreign key gives each its customer.</summary>
     private static async Task<IReadOnlyList<AccountWithProduct>> WithBalances(AccountsDbContext context, IQueryable<AccountRecord> accounts, CancellationToken cancellationToken)
     {
         var rows = await accounts
-            .LeftJoin(context.AccountBalances.AsNoTracking(), account => account.AccountId, balance => balance.AccountId, (account, balance) => new { Account = account, Balance = balance })
+            .Join(context.Customers.AsNoTracking(), account => account.CustomerNumber, customer => customer.CustomerNumber, (account, customer) => new { Account = account, customer.CustomerKind })
+            .LeftJoin(
+                context.AccountBalances.AsNoTracking(), its => its.Account.AccountId, balance => balance.AccountId, (its, balance) => new { its.Account, its.CustomerKind, Balance = balance })
             .OrderBy(row => row.Account.AccountId)
             .ToListAsync(cancellationToken);
         return rows.ConvertAll(row =>
@@ -112,8 +114,8 @@ public sealed class AccountsWithProductsReading(ModuleContexts<AccountsDbContext
             var number = AccountNumber.Of(row.Account.AccountNumber);
             var balance = row.Balance ?? throw new InvalidOperationException($"The account {number} has no balance row.");
             return new AccountWithProduct(
-                AccountId.Of(row.Account.AccountId), number, CustomerNumber.Of("C000000"), CustomerKind.Person, row.Account.Product(), row.Account.Currency, row.Account.OpenedOn,
-                balance.AccountState, balance.KeptBalance);
+                AccountId.Of(row.Account.AccountId), number, CustomerNumber.Of(row.Account.CustomerNumber), row.CustomerKind, row.Account.Product(), row.Account.Currency,
+                row.Account.OpenedOn, balance.AccountState, balance.KeptBalance);
         });
     }
 }

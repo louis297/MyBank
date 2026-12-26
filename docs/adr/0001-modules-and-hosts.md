@@ -28,6 +28,7 @@ related:
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
   - docs/features/pe2-accrual-and-interest-payment.md
   - docs/features/pe6-interest-after-a-back-dated-posting.md
+  - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
 ---
 
 # Modules and hosts
@@ -272,3 +273,4 @@ What is left open or is weaker than it looks:
 - **2026-12-26, point 20, the work that goes over every account, with the balances** ([PE2](../features/pe2-accrual-and-interest-payment.md) R10). The accounts with their products, in pages, are given with the account state and the kept balance of each, read in one statement. The caller may give its module transaction: a page of a step of EOD reads in its own, after it has taken the closing date.
 - **2026-12-26, point 19, the way in for the bank's own postings** ([PE2](../features/pe2-accrual-and-interest-payment.md) R11, [ADR 0009](0009-accrual-interest-payment-and-withholding-tax.md) point 26). `Core.Accounts` has one operation by which the bank's own postings reach accounts, for `Core.Interest` alone. It runs in the module transaction of its caller, takes up to 1,000 of them at once, and takes the lock on each account before the first is made. No hold, no account freeze, no dormant state and no lack of money refuses one; a closed account does.
 - **2026-12-26, point 20, the reads of the ledger over many accounts** ([PE6](../features/pe6-interest-after-a-back-dated-posting.md) R4 and R5). The ledger has two reads over many accounts for the work that a back-dated posting makes. One gives, for a business date, the accounts that its back-dated lines name, a page at a time, each with its debits and its credits of each earlier value date. The same can be asked of one account. The other gives, for up to 1,000 accounts, the sums up to a value date and those of each later value date, as the books stand. The caller of each may give its module transaction.
+- **2026-12-26, point 20, the customer of an account and the customers of a list** ([PE4](../features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R5). The accounts with their products, by a page and by a list, are also given with the customer number and the customer kind of the customer of each, read in the same statement. `Core.Accounts` has one read more: for 1 to 1,000 customer numbers it gives the number, the kind and the name of each customer that there is. Both are for `Core.Interest`, which withholds tax by the customer. `Core.Accounts` learns nothing of tax by them.

@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Store;
 using MyBank.Platform;
@@ -19,9 +20,17 @@ public sealed class CustomersReading(ModuleContexts<AccountsDbContext> contexts)
     /// <summary>The customers that have one of these numbers, in the ascending order of the numbers. A number that no customer has gives nothing.</summary>
     /// <param name="customers">From 1 to <see cref="LargestList"/> customer numbers.</param>
     /// <param name="cancellationToken">Ends the read.</param>
-    public Task<IReadOnlyList<CustomerOfAList>> Read(IReadOnlyCollection<CustomerNumber> customers, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<CustomerOfAList>> Read(IReadOnlyCollection<CustomerNumber> customers, CancellationToken cancellationToken)
     {
-        _ = contexts;
-        return Task.FromResult<IReadOnlyList<CustomerOfAList>>([]);
+        ArgumentNullException.ThrowIfNull(customers);
+        if (customers.Count is < 1 or > LargestList)
+        {
+            throw new ArgumentException($"A list has 1 to {LargestList} customers, not {customers.Count}.", nameof(customers));
+        }
+
+        var numbers = customers.Select(its => its.Value).ToList();
+        await using var context = contexts.Create();
+        var rows = await context.Customers.AsNoTracking().Where(row => numbers.Contains(row.CustomerNumber)).OrderBy(row => row.CustomerNumber).ToListAsync(cancellationToken);
+        return rows.ConvertAll(row => new CustomerOfAList(CustomerNumber.Of(row.CustomerNumber), row.CustomerKind, CustomerName.Of(row.Name)));
     }
 }
