@@ -18,6 +18,7 @@ related:
   - docs/features/pe1-products.md
   - docs/features/pe2-accrual-and-interest-payment.md
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
+  - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
   - docs/features/pe6-interest-after-a-back-dated-posting.md
   - docs/features/pe7-the-dcs-single-customer-view.md
@@ -220,7 +221,7 @@ On the real calendar a request names the business date itself, and any later dat
 
 ## The books of the new core
 
-The new core keeps its books in GL accounts, which an operator opens, each in a currency that an operator added. A new core has neither, and it takes neither before its first business date is set. The chart of the local bank is two currencies and, for each of them, five GL accounts:
+The new core keeps its books in GL accounts, which an operator opens, each in a currency that an operator added. A new core has neither, and it takes neither before its first business date is set. The chart of the local bank is two currencies and, for each of them, six GL accounts:
 
 | GL account number | Name | Type | Accounts stand under it |
 |---|---|---|---|
@@ -567,7 +568,7 @@ core $books/interest-write-offs -d '{"accountNumber": "99-0001-0500015-000", "re
 core $books/accounts/99-0001-0500015-000/interest-write-offs/0
 ```
 
-The second is answered `writtenOff`, with the write-off: 3.00, for −2.99925900. It is a debit of `5010` and a credit of `2020`, and the balance of the account does not move: it keeps the 2.47 that was left of the 3.00, and the tax stays withheld. The accrued interest starts again from zero. Sent again on the same business date the request is answered `alreadyWrittenOff`. It is answered `nothingToWriteOff` when the accrued interest does not round to an amount below zero, and `refused` when there is no such account (`unknownAccount`) or it is closed (`accountClosed`). While the business date is closing it is answered `503`.
+The second is answered `writtenOff`, with the write-off: 3.00, for −2.99925900. It is a debit of `5010` and a credit of `2020`, and the balance of the account does not move: it keeps the 2.47 that was left of the 3.00, and the tax stays withheld. The accrued interest starts again from zero. Sent again on the same business date the request is answered `alreadyWrittenOff`. It is answered `nothingToWriteOff` when the accrued interest does not round to an amount below zero, and `refused` when there is no such account (`unknownAccount`) or it is closed (`accountClosed`). While the business date is closing it is answered `503`, but a request that is sent again is still answered `alreadyWrittenOff`.
 
 ### Close an account that has earned interest
 
@@ -587,7 +588,7 @@ core $books/debits -d '{"postingReference": "OP-close-1", "accountNumber": "99-0
 core $books/account-state-changes -d '{"requestId": "close-1", "accountNumber": "99-0001-0500007-000", "accountState": "closed", "reason": "Closed at the request of the customer"}'
 ```
 
-The second is answered `paid`, with the interest payment and its tax. Sent again on the same business date it is answered `alreadyPaid`, and pays nothing more. It is answered `nothingToPay` when the accrued interest rounds to zero, and `refused` when there is no such account (`unknownAccount`) or it is closed (`accountClosed`). While the business date is closing it is answered `503`.
+The second is answered `paid`, with the interest payment and its tax. Sent again on the same business date it is answered `alreadyPaid`, and pays nothing more. It is answered `nothingToPay` when the accrued interest rounds to zero, and `refused` when there is no such account (`unknownAccount`) or it is closed (`accountClosed`). While the business date is closing it is answered `503`, but a request that is sent again is still answered `alreadyPaid`.
 
 An account is not closed on a business date on which a posting with an earlier value date was booked to it, a reversal of an old one among them. The request is `refused`, with `backDatedToday` and the `businessDate`: what the posting changes of the interest is known only after the close. Close the date, pay or write off what the account has accrued then, and close the account on the next one.
 
@@ -652,10 +653,10 @@ With the five customers above, the first reads an `interest` of 32.46, a `taxWit
 No tax that was withheld is changed or taken back, whatever is learned later. An operator does one of three things:
 
 - **The customer gave its tax data late, or changed it.** Set the new tax data, from the business date or a later one. The next interest payment is taxed by it. What was withheld before was right at the time, and the customer gets it back from the tax office.
-- **The bank withheld too much by its own mistake.** Credit the account, with `2030` of its currency as the other GL account: `core $books/credits`, with `"glAccountNumber": "2030-NZD"`.
+- **The bank withheld too much by its own mistake.** Credit the account, with `2030` of its currency as the other GL account: `core $books/credits`, with `"glAccountNumber": "2030-NZD"`. A closed account takes no credit: give the tax back by a GL posting, `core $books/postings`, that debits `2030-NZD` and credits `1010-NZD`, with a narrative that says whose tax it was.
 - **The bank withheld too little.** Debit the account in the same way, when the customer agrees, or leave it to the customer and the tax office.
 
-Interest that is debited again, because it was paid wrongly, was taxed too: give the tax of it back by such a credit. Neither movement is in the tax report, whose figures are the taxes that were withheld, so the tax office is told of a correction by hand.
+Interest that is debited again, because it was paid wrongly, was taxed too: give the tax of it back by such a credit. Neither movement is in the tax report, whose figures are the taxes that were withheld, so the tax office is told of a correction by hand. Such a credit or debit counts as a use of the account: its `unusedSinceDate` moves to the business date of the correction, and its dormancy date with it.
 
 ## The single customer view
 

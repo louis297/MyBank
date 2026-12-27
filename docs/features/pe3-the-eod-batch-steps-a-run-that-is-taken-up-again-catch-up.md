@@ -3,7 +3,7 @@ title: "PE3: The EOD batch: steps, a run that is taken up again, catch-up"
 status: accepted
 language: en
 created: 2026-12-25
-updated: 2026-12-26
+updated: 2026-12-27
 related:
   - docs/README.md
   - docs/glossary.md
@@ -140,7 +140,7 @@ The words of CL1, CL3 and CL6 hold here: the business date, the history, taking 
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R1 | **`Core.Eod`.** A new project, `src/Core.Eod/MyBank.Core.Eod.csproj`, in the solution, with the test project `tests/Core.Eod.Tests`. It holds the new core's EOD: the steps, their order, the record of a run, and what runs EOD in `bank-worker`. Its tables are in the `core` module schema. It may reference `Core.Accounts`, `Core.Products`, `Core.Ledger`, `Primitives` and `Platform`, and no other project; in PE3 it references the four that it uses, and not `Core.Products`. No core project references it. So the core projects are, from the bottom: `Core.Ledger`, `Core.Products`, `Core.Accounts`, `Core.Eod`. "Any project above the hosts" means eleven rows, with `Core.Eod` among them, so both hosts and `Migration` may reference it. The row of `Backends.NewCore` does not change. `Core.*` now has four projects, and ADR 0001 point 7 holds for each. The table of ADR 0001 point 5 gets the row by an amendment, in the same change as the table that the architecture test holds. Every check of the architecture test that reads the projects above the hosts reads `Core.Eod` too (SK4 R3 to R8; CH2 R14 and R15), and the model check of the script tests reads its `DbContext` (CH2 R13). | PE roadmap, section 7, row 2; ADR 0001 points 5, 6, 17, 22 and 44 to 46; SK1 R1, R2 and R7 | Architecture test |
+| R1 | **`Core.Eod`.** A new project, `src/Core.Eod/MyBank.Core.Eod.csproj`, in the solution, with the test project `tests/Core.Eod.Tests`. It holds the new core's EOD: the steps, their order, the record of a run, and what runs EOD in `bank-worker`. Its tables are in the `core` module schema. It may reference `Core.Accounts`, `Core.Products`, `Core.Ledger`, `Primitives` and `Platform`, and no other project; in PE3 it references the four that it uses, and not `Core.Products`. Since [PE2](pe2-accrual-and-interest-payment.md) (R1) it may reference `Core.Interest` too, and does, and `Core.Interest` stands between `Core.Accounts` and `Core.Eod`. No core project references it. So the core projects are, from the bottom: `Core.Ledger`, `Core.Products`, `Core.Accounts`, `Core.Eod`. "Any project above the hosts" means eleven rows, with `Core.Eod` among them, so both hosts and `Migration` may reference it. The row of `Backends.NewCore` does not change. `Core.*` now has four projects, and ADR 0001 point 7 holds for each. The table of ADR 0001 point 5 gets the row by an amendment, in the same change as the table that the architecture test holds. Every check of the architecture test that reads the projects above the hosts reads `Core.Eod` too (SK4 R3 to R8; CH2 R14 and R15), and the model check of the script tests reads its `DbContext` (CH2 R13). | PE roadmap, section 7, row 2; ADR 0001 points 5, 6, 17, 22 and 44 to 46; SK1 R1, R2 and R7 | Architecture test |
 
 ### The database
 
@@ -244,6 +244,7 @@ What these rules do not see:
 - **A build that changes the list while a date is closing.** A step that a new build puts before one that has ended for that date is run after it, for that date. A step that a new build takes out is not run for that date, though the build before it had begun it. Whoever deploys does so while no date is closing.
 - **A step name that is reused.** A step that is given the name of one that was taken out would find that name ended for no date, and nothing else would go wrong; but the record would say one name for two kinds of work.
 - **A failure that goes on.** A step that fails at every tick writes an entry of level `Error` every interval, for as long as nobody puts it right, and the core takes no business all that time. Nothing calls anyone.
+- **What the exception of a failed step says.** R24 says that no entry holds an account, and R15 has the entry of a failed step hold the exception. The message of an exception may name an account id, or the values of a key that was refused. The tests of a failed step (R15) have it throw an exception that names neither. Which of the two rules gives way is not decided.
 - **A request for many dates that was wrong.** A close request is not taken back (ADR 0007 point 37). A request for a year closes a year, unless `bank-worker` is stopped, and then it goes on when `bank-worker` starts. The way back from dates that closed is a reset.
 - **The EOD lock's connection.** A tick holds one connection idle for its whole length, which for a year of dates is minutes. When that connection is lost the tick is not told, and works on without the lock (R16).
 - **A read that is not one picture.** What R23 says of a transaction that is seen whole holds for a read that is one statement or one picture. A reader that makes two requests sees two moments.
@@ -383,6 +384,34 @@ GET /operator/core/eod-runs/2026-11-03
   "closedDateTime": "2026-12-25T03:10:13Z",
   "steps": [
     {
+      "step": "payInterest",
+      "state": "ended",
+      "begunDateTime": "2026-12-25T03:10:12Z",
+      "endedDateTime": "2026-12-25T03:10:12Z",
+      "counted": 0
+    },
+    {
+      "step": "accrueInterest",
+      "state": "ended",
+      "begunDateTime": "2026-12-25T03:10:12Z",
+      "endedDateTime": "2026-12-25T03:10:12Z",
+      "counted": 2
+    },
+    {
+      "step": "adjustInterest",
+      "state": "ended",
+      "begunDateTime": "2026-12-25T03:10:12Z",
+      "endedDateTime": "2026-12-25T03:10:12Z",
+      "counted": 0
+    },
+    {
+      "step": "makeDormant",
+      "state": "ended",
+      "begunDateTime": "2026-12-25T03:10:12Z",
+      "endedDateTime": "2026-12-25T03:10:12Z",
+      "counted": 0
+    },
+    {
       "step": "proveBooks",
       "state": "ended",
       "begunDateTime": "2026-12-25T03:10:12Z",
@@ -466,14 +495,14 @@ The tests have four steps of their own, types of `Core.Eod.Tests`. **The countin
 
 ### R1 The project
 
-- `Core.Eod` may reference `Core.Accounts`, `Core.Products`, `Core.Ledger`, `Primitives` and `Platform`, and nothing else: read from the table.
+- `Core.Eod` may reference `Core.Accounts`, `Core.Products`, `Core.Ledger`, `Primitives` and `Platform`, and since [PE2](pe2-accrual-and-interest-payment.md) (R1) `Core.Interest`, and nothing else: read from the table.
 - `Core.Ledger`, `Core.Products` and `Core.Accounts` may not reference `Core.Eod`, and neither may `Channels`, `Payments`, `Backends.Port` and `Backends.Fineract`. `Core.Eod` may reference none of those four.
 - The hosts may reference `Core.Eod`.
 - The checks of code read `Core.Eod`: a type in `MyBank.Core.Eod.Domain` that names `EodDbContext` fails, and so does a read of `DateTime.UtcNow` anywhere in the project.
 
 ### R2 to R4 The script, the rights and the model
 
-In `SchemaApplicator.Tests`: a script with the owner `Core.Eod` passes, and one with the owner `Core.Interest` fails. A script of `Core.Eod` that names an object in `channels` fails. A foreign key from a table of `Core.Eod` to a table of `Core.Ledger` passes, and one from a table of `Core.Accounts` to a table of `Core.Eod` fails. The carried set builds a database and changes nothing when it is applied again. The model of `EodDbContext` agrees with the database, and its project owns the two tables.
+In `SchemaApplicator.Tests`: a script with the owner `Core.Eod` passes, and one with an owner that is not in the list fails. With PE3 `Core.Interest` was such an owner, and since [PE2](pe2-accrual-and-interest-payment.md) (R5) it is in the list. A script of `Core.Eod` that names an object in `channels` fails. A foreign key from a table of `Core.Eod` to a table of `Core.Ledger` passes, and one from a table of `Core.Accounts` to a table of `Core.Eod` fails. The carried set builds a database and changes nothing when it is applied again. The model of `EodDbContext` agrees with the database, and its project owns the two tables.
 
 In `Core.Eod.Tests`, as `mybank_core`, on a fresh database whose history the test wrote through the ledger:
 
@@ -654,7 +683,7 @@ In `Testing.Tests`:
 
 ### R31 to R33
 
-No automated test of their own but the year of R17. Shown by hand, once, on a developer's machine, with no Fineract running:
+No automated test of their own but the year of R17. Shown by hand, once, on a developer's machine, with no Fineract running, when PE3 landed: the step list then held `proveBooks` alone.
 
 1. `dotnet run --project src/AppHost -- --reset` starts the bank. `/health` of both hosts has `core:eod`, `healthy`, with `run` `none`.
 2. The first business date `2026-11-01` is set in fast-forward, and the chart of CL3 R29 is made. `core:eod` reads `notUnderWay`.

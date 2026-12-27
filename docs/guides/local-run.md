@@ -3,7 +3,7 @@ title: Run the bank locally
 status: note
 language: en
 created: 2026-12-24
-updated: 2026-12-26
+updated: 2026-12-27
 related:
   - docs/guides/using-the-bank.md
   - docs/guides/host-configuration.md
@@ -17,6 +17,8 @@ related:
   - docs/features/pe1-products.md
   - docs/features/pe2-accrual-and-interest-payment.md
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
+  - docs/features/pe6-interest-after-a-back-dated-posting.md
+  - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
 ---
 

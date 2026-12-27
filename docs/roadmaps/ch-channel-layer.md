@@ -3,7 +3,7 @@ title: "CH: Channel layer"
 status: note
 language: en
 created: 2026-12-21
-updated: 2026-12-24
+updated: 2026-12-27
 related:
   - docs/README.md
   - docs/glossary.md
@@ -294,7 +294,7 @@ CH does not wait for this item. What is not done of it when CH closes is taken o
 | A push to a consumer | Never on this contract (ADR 0006 point 29). A later candidate as a contract of its own. |
 | A real clearing house, New Zealand's file formats, Confirmation of Payee | Later candidates ([../overview.md](../overview.md), section 7). |
 | Foreign exchange | Out of scope. A payment is in the currency of its account. |
-| Interest and tax on a corporate customer's account under RWT | PE ([README.md](README.md), section 7, question 5). The corporate products of the legacy bank pay no interest. Where Fineract posts interest or tax to an account that has a feed, CH shows what Fineract booked. |
+| Interest and tax on a corporate customer's account under RWT | PE ([README.md](README.md), section 7, question 5), where the user decided on 2026-12-26 for two entries, the interest and the tax. The corporate products of the legacy bank pay no interest. Where Fineract posts interest or tax to an account that has a feed, CH shows what Fineract booked. |
 | Internal events and the outbox | The first item that needs one (ADR 0001 point 41). None in CH is expected to: `Channels` calls `Payments`, and both call the port. |
 | Dirty data, and undone or back-dated transactions in the baseline | MG6. CH's tests make their own as canned activity, and the closing demo makes two by hand. |
 | A change to the legacy tooling | None but the debt of section 7, row 5, and a rule added to LG6 with its check (principle 6). |

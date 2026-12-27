@@ -3,7 +3,7 @@ title: "CH3: The statement feed"
 status: accepted
 language: en
 created: 2026-12-22
-updated: 2026-12-24
+updated: 2026-12-27
 related:
   - docs/README.md
   - docs/glossary.md
@@ -107,7 +107,7 @@ The CH roadmap left these to this spec (item CH3, and section 7, rows 4, 6, 18 a
 - **An instant on the wire has whole seconds** (ADR 0006 point 54), and the store keeps more. The page gives the time of the check cut down to the second, never rounded up: a time that has not come yet is never given (R25).
 - **The names of ISO's elements were held against the schema of `camt.053.001.08`, as others copy it.** ISO's own site answers an automated request with `403`, so ISO's file itself was not read. Three copies of it, kept in three repositories, have one structure, down to every type and every limit. In them each path of the contract change exists, and none had to be corrected. A related party is a choice of a party or an agent, so the name of a counterparty is at `Debtor/Party/Name`, as the draft believed. The greatest lengths are the contract's: 35 for the two references, 140 for a name and for a remittance text, 34 for an account, 4 for a return reason's code. The credit and debit indicator has the codes `CRDT` and `DBIT` and no other. A schema has only ISO's short tags. The names in words were read from copies of the messages `camt.052`, `camt.053` and `camt.054`, version `001.08`, whose annotations give them, and which share these types: every name is as written here. Those copies are of a usage guideline that leaves some elements out, and in them the account servicer reference is named among a transaction's references, not on the entry itself. An entry has an entry reference, an account servicer reference and a reversal indicator.
 - **Two ISO elements could carry the entry id**: an entry's `EntryReference` and its `AccountServicerReference`. The second is the reference by which the bank that keeps the account names the entry without doubt, which is what an entry id is, so the entry id takes it. What CH8 writes as the first is CH8's.
-- **Interest and tax on a corporate customer's feed do not arise in CH.** The corporate products of the legacy bank pay no interest (LG2 R7). The kind `tax` is in the contract so that the entry has a name on the day a product pays interest with tax withheld. Whether such a product pays net in one entry is still PE's to decide ([../roadmaps/README.md](../roadmaps/README.md), section 7, question 5).
+- **Interest and tax on a corporate customer's feed do not arise in CH.** The corporate products of the legacy bank pay no interest (LG2 R7). The kind `tax` is in the contract so that the entry has a name on the day a product pays interest with tax withheld. Whether such a product pays net in one entry was left to PE. The user decided on 2026-12-26 for two entries, the interest and the tax ([../roadmaps/README.md](../roadmaps/README.md), section 7, question 5).
 
 ## Rules
 

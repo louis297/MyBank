@@ -3,7 +3,7 @@ title: Clock and business date
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-25
+updated: 2026-12-27
 related:
   - docs/README.md
   - docs/glossary.md
@@ -221,3 +221,4 @@ What is left open or is weaker than it looks:
 - **2026-12-25, point 34 and "What is left open"** ([PE3](../features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R23). Three things hold for a read while a date is closing. A read as the books stood at the close of an earlier business date is not touched by the run. What one transaction of a step wrote is seen whole or not at all, by a read that is one statement or one picture. A read as the books stand is of its moment, and may hold the work of some pages of a step and not of others. No read of the books says under which business date and state it was made: a reader asks for the business date, or for the run. The first reader that cannot ask twice, the new-core adapter of MG1, puts both on the read that it needs.
 - **2026-12-25, point 41** ([PE3](../features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R25). Each host reports a run by a health check of its own, `core:eod`, which is `degraded` while a date is closing and says since when, and at which step the run stands.
 - **2026-12-26, point 3, the first period that a product sets** ([PE5](../features/pe5-dormancy-and-other-end-of-day-rules.md) R4 and R6). The dormancy period of a product counts in business dates: a whole number from 1 to 9,999. Every calendar day is a business date (point 15), so the dormancy date of an account is the date since which it is unused plus that many days, and no weekend and no public holiday is left out.
+- **2026-12-27, point 21** ([CL1](../features/cl1-business-date-and-clock.md) R15 to R17; [PE3](../features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R10 and R13). What closes the date and opens the next calendar day, in one transaction, is the finish of a close, and no step of EOD. A step is a named piece of the work between the start and the finish. A run makes the finish when every step has ended, and the last step is the one that proves the books. The rest of the point stands.

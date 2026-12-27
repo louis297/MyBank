@@ -119,14 +119,14 @@ Written: [cl-core-ledger.md](cl-core-ledger.md). Closed on 2026-12-25. The list 
 
 ### PE: Products and EOD
 
-Written: [pe-products-and-eod.md](pe-products-and-eod.md). Open since 2026-12-25. It was written on the same day, one step before CL closed. The list below is from before it was written; where the two differ, the roadmap file holds. It has two items more: PE6, interest after a back-dated posting, cut from PE2; and PE7, the DCS single customer view, cut from PE5 and optional. Whether PE1 builds a calendar of working days is a question there (section 7, row 10). Its order is PE1, PE3, PE2, PE6, PE4, PE5, PE7.
+Written: [pe-products-and-eod.md](pe-products-and-eod.md). Open since 2026-12-25. It was written on the same day, one step before CL closed. The list below is from before it was written; where the two differ, the roadmap file holds. It has two items more: PE6, interest after a back-dated posting, cut from PE2; and PE7, the DCS single customer view, cut from PE5 and optional. PE1 builds no calendar of working days (section 7, row 10). Its order is PE1, PE3, PE2, PE6, PE4, PE5, PE7.
 
 - PE1 Product parameters: rates, tiers, day count, calendar.
 - PE2 Accrual and interest payment.
 - PE3 The EOD batch: steps, rerun, catch-up.
 - PE4 RWT and the data reported to Inland Revenue.
 - PE5 Dormancy and other end-of-day rules.
-- PE7 The DCS single customer view (optional): for each customer, the deposits that the scheme protects, with their accrued interest, and the part of them within its limit. Its spec was accepted on 2026-12-27.
+- PE7 The DCS single customer view (optional): for each customer, the deposits that the scheme protects, with their accrued interest, and the part of them within its limit. Its spec was accepted on 2026-12-27, and it has landed.
 
 ### MG: Migration
 

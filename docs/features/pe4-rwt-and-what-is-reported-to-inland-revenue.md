@@ -297,6 +297,8 @@ What these rules do not see:
 - **A person's income.** A person who chooses 10.5 is taxed at 10.5. The law has the person expect an income that fits the rate, and the bank need not ask.
 - **Tax data that is set after an interest payment of the same business date.** A record that holds from today may be written after an interest payment off the cycle was made today by the record before it. What holds on that date, as it is read later, is then not what that payment was taxed by. The withholding names its record, and the check of R29 allows this one case.
 - **A tax that an operator put right by hand** (R19). It is a movement, and neither the withholdings nor the tax report know it. Two operators could put one mistake right twice.
+- **A mistake that is found when the account is closed** (R19). A closed account takes no credit and no debit (CL5 R7), and is never opened again. What the bank withheld too much is then given back by a GL posting, which debits the tax payable and credits the settlement account that the money leaves from (CL3 R20). It names no account, and its narrative is all that says whose tax it was.
+- **A correction counts as a use.** The credit and the debit of R19 are account postings, so each moves the date since which the account is unused to its business date ([PE5](pe5-dormancy-and-other-end-of-day-rules.md) R5), though no customer asked for it. The account becomes dormant a dormancy period after the correction. An account that is dormant already takes the credit and stays dormant, and refuses the debit.
 - **Tax that was withheld from interest which a back-dated posting later took back** (R19; PE6 R18). Nothing tells an operator that there is such tax.
 - **A posting of the kind `tax` by hand.** An operator's GL posting has the kind `movement` (CL3 R20), and no route makes a posting of the kind `tax`. A GL posting may name a tax payable: the tax report is not moved by it, and the balance of the GL account is.
 - **What the bank owes Inland Revenue now.** It is the balance of each tax payable, which an operator reads from the GL. Nothing pays it over, and nothing says when it is due.
@@ -815,7 +817,7 @@ In `Hosts.Tests`:
 - **End to end, in fast-forward.** The test of PE2 R34, with `2030-NZD` in the chart and in `SNZD`. Its customer has no tax data. After the close of 2026-12-01 the account's interest payments read one, of 5.82, with a tax of 2.62 at 45 and the treatment `noTaxNumber`; its accrual of 2026-12-01 is `0.19439100`; the tax report of 2026-12 reads a tax withheld of 2.62 and `agree`; and the comparison of interest reads `agree`.
 - A second customer is given tax data by the route, and reads it back.
 - `bank-api` serves the four routes of R25, and at the contract's address each of the new paths answers `404` with no body.
-- `/health` of each host has the checks that it had, in their order, and the step list is the four steps of PE6.
+- `/health` of each host has the checks that it had, in their order, and the step list is the four steps of PE6 (five since [PE5](pe5-dormancy-and-other-end-of-day-rules.md) R11).
 
 In `Contract.Tests`: every contract test passes as it did. In `Architecture.Tests`, by the tests that are there: the code of `Core.Interest` keeps SK4 and CH2 R14 and R15, with the tax rule in it: a call of `Math.Round` in the namespace `Tax` fails.
 
