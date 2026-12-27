@@ -90,7 +90,7 @@ The PE roadmap left rows 7 to 11 of its section 7 to this spec, and proposed row
 |---|---|---|
 | The project, and the direction of its references (row 2) | As the roadmap proposes: `Core.Products`, below accounts. It references `Core.Ledger`, and `Core.Accounts` references it, because an account names its product. No core project above it exists yet. | R1 |
 | What names a product | A product code, which the operator who opens the product gives: 1 to 20 capital letters, digits and hyphens, the form of a GL account number. The legacy bank's `shortName`, such as `SNZD`, is one. | R6 |
-| What a product holds, and what of it changes | Its code, its name, its currency, the GL account that its accounts stand under, whether it pays interest, and its day count. None of them ever changes, and the database refuses the module login an update. Only the rates change, and each change is a new record. | R3, R6 |
+| What a product holds, and what of it changes | Its code, its name, its currency, the GL account that its accounts stand under, whether it pays interest, and its day count; and since [PE2](pe2-accrual-and-interest-payment.md), [PE4](pe4-rwt-and-what-is-reported-to-inland-revenue.md) and [PE5](pe5-dormancy-and-other-end-of-day-rules.md) its GL accounts of interest, its tax payable and its dormancy period. None of them ever changes, and the database refuses the module login an update. Only the rates change, and each change is a new record. | R3, R6 |
 | Under which GL account | The product names it: a liability with a subledger, in the product's currency. Several products may stand under one GL account. The database keeps the product to a GL account of its own currency, by the foreign key that an account has had since CL2. | R4, R6 |
 | Whether a request names the currency, when the GL account has one | Yes, as CL2 chose for an account: a product in USD under `2010-NZD` is refused, and is not made in NZD. | R7 |
 | Whether a product pays interest | A product says so, for good. One that pays none has no day count and no rate, and a change of its rates is refused. This is not a rate of zero: PE2 makes no accrual for such a product, and no later change can put an interest entry on its accounts. A rate of zero is still a rate, for a product that pays interest (row 8). | R6, R9 |
@@ -104,12 +104,12 @@ The PE roadmap left rows 7 to 11 of its section 7 to this spec, and proposed row
 | How an account gets a product (row 7) | As suggested: at its opening, and for good. The request names the product in place of the GL account and the currency. The product is a column of the account's row, which is still written once, and a foreign key keeps the account in the currency and under the GL account of its product. | R4, R16, R17 |
 | What the accounts of CL get (row 7) | No product. Such an account earns nothing, and no rule of a product applies to it. No schema script gives one a product, and nothing can later: the row of an account is never updated. | R16 |
 | Whether an account may change its product (ADR 0008, "What is left open") | No. ADR 0008 point 3 stands. | R16 |
-| The local bank's products (row 11) | The four of the legacy bank, by its codes, its names and its rates, and `TNZD`, with three tiers. The two corporate products pay no interest, where the legacy bank gives them a rate of 0: Fineract wants a rate of every product. All stand under `2010-NZD` or `2010-USD`. An operator makes them, by five requests. | R25 |
+| The local bank's products (row 11) | The four of the legacy bank, by its codes and its names, and `TNZD`, with three tiers. The two savings products have the legacy bank's rates. The two corporate products paid no interest with PE1, where the legacy bank gives them a rate of 0: Fineract wants a rate of every product. Since [PE4](pe4-rwt-and-what-is-reported-to-inland-revenue.md) (R31) they pay interest, at rates of their own. All stand under `2010-NZD` or `2010-USD`. An operator makes them, by five requests. | R25 |
 | The reads that later items need | The rates of every product on a business date, with each product's day count; and the accounts with their products, in pages by the account id. | R13, R18 |
 | How the two use cases are made harmless to repeat | Opening a product names a state, "the bank has this product", as opening a GL account does (CL3 R9). Changing the rates asks for an event, and has a request id. | R7, R12 |
 | The request id | A type of `Core.Products`' own, in the form of CL2 R7. `Core.Products` is below `Core.Accounts` and cannot use its type. | R12 |
 
-Two of these differ from what the roadmap suggests. Row 8 says of a rate of zero that "the corporate products have it": here they pay no interest, and have no rate. And row 8 has one record for a date: here a later record for the same date replaces an earlier one.
+Two of these differ from what the roadmap suggests. Row 8 says of a rate of zero that "the corporate products have it": with PE1 they paid no interest and had no rate, and since [PE4](pe4-rwt-and-what-is-reported-to-inland-revenue.md) (R31) they pay interest, at rates above zero. And row 8 has one record for a date: here a later record for the same date replaces an earlier one.
 
 ### What was found while this spec was written
 
@@ -290,15 +290,15 @@ In the namespace `MyBank.Core.Products.Domain`. They are given values and give v
 | The day count | Its word, and its one question | R14: given a calendar date, the part of a year that the date counts as. An interface. |
 | actual/365 | Nothing | R14: the word `actual365`, and 1 day of 365 for every date. It is a day count. |
 | The day counts of a core | The day counts that it is composed with | R14: the one of a word, or none. Two with one word make none. |
-| The content of a product | A name, a currency, a GL account number, whether it pays interest, and for one that pays interest the word of a day count and the tiers | R7: one that pays interest has a day count and tiers, in the currency that it names, and one that pays none has neither. Whether a request has the content of the product that holds its code. |
+| The content of a product | A name, a currency, a GL account number, whether it pays interest, and for one that pays interest the word of a day count and the tiers, and since [PE2](pe2-accrual-and-interest-payment.md) (R8) the two GL accounts of its interest and since [PE4](pe4-rwt-and-what-is-reported-to-inland-revenue.md) (R4) its tax payable; and for any product, since [PE5](pe5-dormancy-and-other-end-of-day-rules.md) (R4), a dormancy period or none | R7: one that pays interest has a day count, tiers in the currency that it names, two GL accounts of interest and a tax payable that is neither of the two, and one that pays none has none of these. Whether a request has the content of the product that holds its code. |
 | The number of a rate set | A whole number | R10: from 1. |
 | Which rate set holds | The numbers and the dates of a product's rate sets, and a date | R11: the number of the rate set that holds on the date, or none. |
 | The span of a rate set | The numbers and the dates of a product's rate sets | R11: for each, the last date on which it holds, or that nothing ends it yet, or the number of the rate set that replaced it. |
 | The request id | A text | R12: 1 to 35 letters, digits and hyphens. |
 | The content of a change | A product code, a date and tiers | R12: whether a request has the content of the rate set that holds its request id. |
-| The reason of a refusal | `unknownDayCount`, `unknownGlAccount`, `noSubledger`, `wrongCurrency` with a currency, `unknownProduct`, `paysNoInterest`, or `notAfterBusinessDate` with a date | Written as these words (R7, R12). |
+| The reason of a refusal | `unknownDayCount`, `unknownGlAccount`, `noSubledger`, `wrongCurrency` with a currency, `interestGlAccount` and `taxGlAccount`, each with a GL account number and what was found of it, `unknownProduct`, `paysNoInterest`, or `notAfterBusinessDate` with a date | Written as these words (R7, R12). |
 
-The answers of the two use cases and of the four reads are public types of `Core.Products`, and so are the types of this table that a caller gives or is given. The use cases and the reads reach the database and are not domain code: each is tested against a database (ADR 0001 point 15). The day count is an interface because it has more than one implementation: actual/365, and the one of the tests.
+The answers of the two use cases and of the five reads, of which [PE6](pe6-interest-after-a-back-dated-posting.md) (R6) added the fifth, are public types of `Core.Products`, and so are the types of this table that a caller gives or is given. The use cases and the reads reach the database and are not domain code: each is tested against a database (ADR 0001 point 15). The day count is an interface because it has more than one implementation: actual/365, and the one of the tests.
 
 ### In `Core.Accounts`
 
@@ -767,7 +767,7 @@ The route has no field `currency` and no field `glAccountNumber` any more. Its a
 
 Tests are in these projects.
 
-- `Core.Products.Tests`, which is new: the domain code, with no database; the two use cases and the four reads, each against a database; and the operator routes, with the table of `Core.Products` in the operator frame.
+- `Core.Products.Tests`, which is new: the domain code, with no database; the two use cases and the reads, four with PE1 and five since [PE6](pe6-interest-after-a-back-dated-posting.md) (R6), each against a database; and the operator routes, with the table of `Core.Products` in the operator frame.
 - `Core.Accounts.Tests`: the opening of an account under a product, the reads, and the changed route.
 - `SchemaApplicator.Tests`, `Architecture.Tests`: the script checks, the scripts and the models; the references.
 - `Testing.Tests`: the fixture, and the check of the products.
