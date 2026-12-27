@@ -221,8 +221,10 @@ public sealed class TaxBooksTests
 
     private static TestCaseData Case(string name, string[] expected, params string[] statements) => new TestCaseData(expected, statements).SetName(name);
 
-    /// <summary>Has the last accrual of the account 1 say what its lines add up to, once the test has changed one of them.</summary>
-    private static string Balance(string balance) => $"UPDATE core.Accrual SET Balance = {balance} WHERE AccountId = 1 AND BusinessDate = '2027-04-01'";
+    /// <summary>Has the last accrual of the account 1 say what its lines add up to, once the test has changed one of them, and what that earns in a day at 3.65.</summary>
+    private static string Balance(string balance) =>
+        $"UPDATE core.Accrual SET Balance = {balance}, Amount = {balance} * 0.0001 WHERE AccountId = 1 AND BusinessDate = '2027-04-01'; " +
+        $"UPDATE core.AccruedInterest SET Amount = {balance} * 0.0001 WHERE AccountId = 1";
 
     private static string TaxData(string customer, int number, string holdsFrom, string setOn, decimal? chosenRate = null, bool exempt = false) =>
         "INSERT INTO core.CustomerTaxData (CustomerNumber, TaxDataNumber, HoldsFrom, TaxNumber, ChosenRate, Exempt, SetOn, SetBy, SetAt, RequestId) " +
@@ -269,7 +271,7 @@ public sealed class TaxBooksTests
 
         /// <summary>
         /// The tax data of the four customers, and the withholdings of the three interest payments with their postings, as the pay step writes them. The accrual of
-        /// that date is of the balance after the tax.
+        /// that date is of the balance after the tax, which earns a ten-thousandth of itself in a day.
         /// </summary>
         private const string Rows =
             """
@@ -300,8 +302,9 @@ public sealed class TaxBooksTests
                 FROM core.InterestPayment AS payment
                 LEFT JOIN @books AS books ON books.AccountId = payment.AccountId
                 LEFT JOIN core.Posting AS posting ON posting.PostingReference = CONCAT(N'INT-TAX-2027-04-01-', payment.AccountId);
-            UPDATE accrual SET Balance = accrual.Balance - books.Tax FROM core.Accrual AS accrual
+            UPDATE accrual SET Balance = accrual.Balance - books.Tax, Amount = accrual.Amount - books.Tax * 0.0001 FROM core.Accrual AS accrual
                 INNER JOIN @books AS books ON books.AccountId = accrual.AccountId WHERE accrual.BusinessDate = '2027-04-01';
+            UPDATE interest SET Amount = interest.Amount - books.Tax * 0.0001 FROM core.AccruedInterest AS interest INNER JOIN @books AS books ON books.AccountId = interest.AccountId;
             """;
 
         /// <summary>The text, with what the fixture made in place of the names.</summary>
