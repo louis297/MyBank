@@ -6,7 +6,9 @@ using MyBank.Core.Interest.Tests.Support;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Tests.Support;
+using MyBank.Core.Products.Domain;
 using MyBank.Primitives;
+using MyBank.Testing;
 
 namespace MyBank.Core.Interest.Tests;
 
@@ -113,6 +115,49 @@ public sealed class PayingTests : InterestFixture
 
         Assert.That(await AccruedOf(closed), Is.EqualTo("0.00400000"));
         Assert.That(await AccrualsOf(closed), Has.Count.EqualTo(1));
+    }
+
+    /// <summary>
+    /// The accounts of every currency stand in one order, so a page has those of two. By hand: a day of 100,000.00 is 10.00 in NZD and 5.00 in USD, and one of
+    /// 1,000.00 is 0.10 and 0.05. The customer gave no tax number, so 45 of each hundred is withheld: 4.50, 2.25, 0.045 and 0.0225.
+    /// </summary>
+    [Test]
+    public async Task A_page_with_accounts_in_two_currencies_pays_and_taxes_each_in_its_own()
+    {
+        var usd = Currency.FromCode("USD");
+        await Start(Eve, usd);
+        var (cash, pair, taxPayable) = (
+            await Database.OpenGlAccount(GlAccountType.Asset, usd, clock: Clock), await Database.OpenInterestGlAccounts(usd, Clock), await Database.OpenTaxPayable(usd, Clock));
+        var susd = await Database.OpenProduct(
+            usd, dayCount: DayCountWord.Of("actual365"), tiers: Tiers.Of(Tier.Of(Money.Zero(usd), AnnualRate.Of(1.825m))), clock: Clock, interestGlAccounts: pair, taxPayable: taxPayable);
+        var customer = await CustomerWithNoTaxData();
+        var accounts = new[] { await AccountOf(customer, 100_000m), await DollarsOf(100_000m), await AccountOf(customer, 1000m), await DollarsOf(1000m) };
+        await CloseUpTo(Due);
+        await StartTheClose(Due);
+
+        Assert.That(await Pay(Due), Is.EqualTo(new PayOutcome.Paid(4)));
+
+        var paid = new List<(Money, Money, decimal)>();
+        foreach (var account in accounts)
+        {
+            paid.Add(((await PaymentsOf(account)).Single().Amount, (await WithholdingsOf(account)).Single().Amount, await Kept(account)));
+        }
+
+        Assert.That(paid, Is.EqualTo(new[]
+        {
+            (NzdOf(10m), NzdOf(4.50m), 100_005.50m), (Dollars(5m), Dollars(2.25m), 100_002.75m), (NzdOf(0.10m), NzdOf(0.05m), 1000.05m), (Dollars(0.05m), Dollars(0.02m), 1000.03m),
+        }));
+        Assert.That((await BalanceOf(Pair.Payable), await BalanceOf(pair.Payable)), Is.EqualTo((0m, 0m)), "all that had accrued is paid, in both");
+        Assert.That((await BalanceOf(TaxPayable), await BalanceOf(taxPayable)), Is.EqualTo((4.55m, 2.27m)));
+
+        Money Dollars(decimal amount) => Money.Of(amount, usd);
+
+        async Task<AccountNumber> DollarsOf(decimal amount)
+        {
+            var account = await Database.OpenAccount(susd, customer, Clock);
+            await Credit(account, Dollars(amount), cash);
+            return account;
+        }
     }
 
     [Test]
