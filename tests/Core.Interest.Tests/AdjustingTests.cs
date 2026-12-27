@@ -515,7 +515,7 @@ public sealed class AdjustingTests : InterestFixture
         await CloseUpTo(Day(2));
         await Credit(account, 1000m, valueDate: First);
         await CloseAsFarAsTheAdjustments(Day(2));
-        WroteWrongRows = true;
+        WroteWrongInterest = true;
         await AsTheOwner($"UPDATE core.Accrual SET RateSetNumber = 2 WHERE AccountId = {await IdOf(account)} AND BusinessDate = '2026-11-01'");
 
         Assert.That(() => Adjust(Day(2)), Throws.InvalidOperationException);

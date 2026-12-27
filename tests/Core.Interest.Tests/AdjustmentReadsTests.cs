@@ -44,7 +44,7 @@ public sealed class AdjustmentReadsTests : InterestFixture
     public async Task A_page_has_a_hundred_interest_adjustments_and_says_whether_there_are_more()
     {
         await Start();
-        WroteWrongRows = true;
+        WroteWrongInterest = true;
         var account = await AccountThatHolds(0m);
         await WriteAdjustments((await IdOf(account)).Value, [.. Enumerable.Range(2, 130).Select(Day)]);
 
@@ -80,7 +80,7 @@ public sealed class AdjustmentReadsTests : InterestFixture
     public async Task A_page_has_a_hundred_days_and_says_whether_there_are_more()
     {
         await Start();
-        WroteWrongRows = true;
+        WroteWrongInterest = true;
         var account = await AccountThatHolds(0m);
         await WriteAdjustments((await IdOf(account)).Value, [Day(131)], days: 130);
 
@@ -119,7 +119,7 @@ public sealed class AdjustmentReadsTests : InterestFixture
     public async Task A_page_has_a_hundred_interest_write_offs_and_says_whether_there_are_more()
     {
         await Start();
-        WroteWrongRows = true;
+        WroteWrongInterest = true;
         var account = await AccountThatHolds(0m);
         await Write101WriteOffs((await IdOf(account)).Value);
 

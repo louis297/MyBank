@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using MyBank.Channels.Tests.Support;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Interest.Tests.Support;
 using MyBank.Testing;
@@ -22,6 +23,7 @@ public sealed class TaxDataRouteTests : InterestFixture
         if (_program is not null)
         {
             await _program.DisposeAsync();
+            _program = null;
         }
     }
 
@@ -148,6 +150,42 @@ public sealed class TaxDataRouteTests : InterestFixture
         }
     }
 
+    /// <summary>R24: of a request that sets tax data, of one that the tax rule refuses, of one that uses a request id again, and of one with a tax number that is none.</summary>
+    [Test]
+    public async Task No_log_entry_and_no_trace_holds_a_tax_number()
+    {
+        const string NoNumber = "136410133";
+        using var logs = new ListLoggerProvider();
+        var customer = await ACustomerAndTheProgram(logs);
+        var (set, refused, again, outside) = (Asking(), Asking(), Asking(), Asking());
+        refused["chosenRate"] = "28";
+        (again["requestId"], again["chosenRate"]) = (set["requestId"]!.DeepClone(), "33");
+        outside["taxNumber"] = NoNumber;
+
+        var traced = await OwnTrace.Of(async () =>
+        {
+            foreach (var (body, status) in new[]
+            {
+                (set, HttpStatusCode.OK), (refused, HttpStatusCode.OK), (again, HttpStatusCode.Conflict), (outside, HttpStatusCode.BadRequest),
+            })
+            {
+                var answer = await Program.Post(Of(customer), body.ToJsonString());
+                Assert.That(answer.Status, Is.EqualTo(status), answer.Body);
+            }
+
+            Assert.That((await Program.Get(Of(customer))).Body, Does.Contain(Aroha), "the read gives the tax number that was set");
+            await EndTheProgram();
+        });
+
+        var logged = logs.Entries.Select(entry => entry.Message).ToList();
+        Assert.That(logged, Has.Some.Contains($"Set the tax data of the customer {customer}").And.Some.Contains("tax-data"), "the use case and the operator frame log");
+        Assert.That(traced, Has.Some.Contains("tax-data"), "the requests are traced");
+        foreach (var number in new[] { Aroha, NoNumber })
+        {
+            Assert.That(logged.Concat(traced), Has.None.Contains(number), number);
+        }
+    }
+
     private static string Of(CustomerNumber customer) => $"/operator/core/customers/{customer}/tax-data";
 
     private static JsonObject Asking() => new()
@@ -166,11 +204,11 @@ public sealed class TaxDataRouteTests : InterestFixture
         return error.RootElement.TryGetProperty(name, out var its) ? its.GetString() : null;
     }
 
-    private async Task<CustomerNumber> ACustomerAndTheProgram()
+    private async Task<CustomerNumber> ACustomerAndTheProgram(ListLoggerProvider? logs = null)
     {
         await Start();
         var customer = await CustomerWithNoTaxData();
-        _program = await OperatorRouteProgram.Start(Database.Core, Clock);
+        _program = await OperatorRouteProgram.Start(Database.Core, Clock, logs);
         return customer;
     }
 }

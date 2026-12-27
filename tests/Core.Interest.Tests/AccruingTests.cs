@@ -199,6 +199,48 @@ public sealed class AccruingTests : InterestFixture
         Assert.That(lines.Select(line => line.Amount.Amount), Is.EquivalentTo(new[] { 0.10m, 0.10m, 0.20m, 0.20m }));
     }
 
+    /// <summary>
+    /// The accounts of every currency stand in one order, so a page has those of two. By hand: 0.194071 and 0.1 in NZD, booked as 0.19 and 0.10, and 0.05 and
+    /// 0.061728 in USD, booked as 0.05 and 0.06.
+    /// </summary>
+    [Test]
+    public async Task A_page_with_accounts_in_two_currencies_accrues_and_books_each_in_its_own()
+    {
+        var usd = Currency.FromCode("USD");
+        await Start(more: usd);
+        var (cash, pair) = (await Database.OpenGlAccount(GlAccountType.Asset, usd, clock: Clock), await Database.OpenInterestGlAccounts(usd, Clock));
+        var susd = await Database.OpenProduct(
+            usd, dayCount: DayCountWord.Of("actual365"), tiers: Tiers.Of(Tier.Of(Money.Zero(usd), AnnualRate.Of(1.825m))), clock: Clock, interestGlAccounts: pair);
+        var accounts = new[] { await AccountThatHolds(1940.71m), await DollarsOf(1000m), await AccountThatHolds(1000m), await DollarsOf(1234.56m) };
+
+        await CloseUpTo(Day(2));
+
+        var accruals = new List<(string, Money)>();
+        foreach (var account in accounts)
+        {
+            var its = (await AccrualsOf(account)).Single();
+            accruals.Add(($"{its.Amount} {its.Amount.Currency.Code}", its.Balance));
+        }
+
+        Assert.That(accruals, Is.EqualTo(new[]
+        {
+            ("0.19407100 NZD", NzdOf(1940.71m)), ("0.05000000 USD", Money.Of(1000m, usd)), ("0.10000000 NZD", NzdOf(1000m)), ("0.06172800 USD", Money.Of(1234.56m, usd)),
+        }));
+        var lines = (await PostingsOf(PostingKind.Accrual)).Single().Lines;
+        Assert.That(lines, Is.EquivalentTo(new[]
+        {
+            PostingLine.Of(Pair.Expense, Side.Debit, NzdOf(0.29m)), PostingLine.Of(Pair.Payable, Side.Credit, NzdOf(0.29m)),
+            PostingLine.Of(pair.Expense, Side.Debit, Money.Of(0.11m, usd)), PostingLine.Of(pair.Payable, Side.Credit, Money.Of(0.11m, usd)),
+        }));
+
+        async Task<AccountNumber> DollarsOf(decimal amount)
+        {
+            var account = await Database.OpenAccount(susd, clock: Clock);
+            await Credit(account, Money.Of(amount, usd), cash);
+            return account;
+        }
+    }
+
     /// <summary>Where the work is cut off: before a page, or inside it, and there after its accruals or after its posting.</summary>
     public enum Place
     {

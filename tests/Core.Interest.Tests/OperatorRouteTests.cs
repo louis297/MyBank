@@ -213,7 +213,7 @@ public sealed class OperatorRouteTests : InterestFixture
 
         await Compares("agree", "0.10", "0.00", "true", 0, string.Empty);
 
-        WroteWrongRows = true;
+        WroteWrongInterest = true;
         await PostToTheGl(Pair.Payable, Cash, 0.30m);
         await AsTheOwner("UPDATE core.AccruedInterest SET Amount = 0.101");
         await Compares("differ", "-0.20", "-0.30", "false", 1, $"\"{account}\"");

@@ -65,7 +65,7 @@ public sealed class StateChangingTests : InterestFixture
     public async Task An_account_whose_accrued_interest_is_below_zero_is_not_closed()
     {
         await Start();
-        WroteWrongRows = true;
+        WroteWrongInterest = true;
         var account = await AccountThatHolds(0m);
         await CloseUpTo(Day(2));
         await AsTheOwner("UPDATE core.AccruedInterest SET Amount = -0.02");

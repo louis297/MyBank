@@ -1,5 +1,3 @@
-using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using MyBank.Channels.Tests.Support;
@@ -31,6 +29,7 @@ public sealed class SingleCustomerViewRouteTests : InterestFixture
         if (_program is not null)
         {
             await _program.DisposeAsync();
+            _program = null;
         }
     }
 
@@ -119,30 +118,17 @@ public sealed class SingleCustomerViewRouteTests : InterestFixture
         using var logs = new ListLoggerProvider();
         await StartTheProgram(logs);
 
-        // Other tests run beside this one, so the test keeps the activities of its own trace alone.
-        using var source = new ActivitySource($"Test {Guid.NewGuid()}");
-        var stopped = new ConcurrentQueue<Activity>();
-        using var listener = new ActivityListener
+        var traced = await OwnTrace.Of(async () =>
         {
-            ShouldListenTo = _ => true, Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded, ActivityStopped = stopped.Enqueue,
-        };
-        ActivitySource.AddActivityListener(listener);
-        var trace = default(ActivityTraceId);
-        using (var own = source.StartActivity("The requests of the test"))
-        {
-            trace = own!.TraceId;
             foreach (var path in new[] { Of(customer), $"{Views}/C000000" })
             {
                 var (status, body) = await Program.Get(path);
                 Assert.That(status, Is.EqualTo(HttpStatusCode.OK), body);
                 Assert.That(body, Does.Contain("Wiremu Parata").And.Contain(account.Value).And.Contain("1826.64").And.Contain("1.6425"));
             }
-        }
 
-        await Program.DisposeAsync();
-        _program = null;
-        var traced = stopped.Where(activity => activity.TraceId == trace)
-            .SelectMany(activity => activity.TagObjects.Select(tag => $"{tag.Key}={tag.Value}").Concat(activity.Events.Select(its => its.Name)).Append(activity.DisplayName)).ToList();
+            await EndTheProgram();
+        });
         var logged = logs.Entries.Select(entry => entry.Message).ToList();
         Assert.That(logged, Has.Some.Contains("single-customer-view"), "the operator frame logs the request");
         Assert.That(traced, Has.Some.Contains("single-customer-view"), "the requests are traced");

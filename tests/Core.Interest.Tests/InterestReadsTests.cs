@@ -87,7 +87,7 @@ public sealed class InterestReadsTests : InterestFixture
     public async Task A_page_has_a_hundred_accruals_and_says_whether_there_are_more()
     {
         await Start();
-        WroteWrongRows = true;
+        WroteWrongInterest = true;
         var account = await AccountThatHolds(0m);
         await Write130Accruals((await IdOf(account)).Value);
 
@@ -146,7 +146,7 @@ public sealed class InterestReadsTests : InterestFixture
     public async Task A_page_has_a_hundred_interest_payments_and_says_whether_there_are_more()
     {
         await Start();
-        WroteWrongRows = true;
+        WroteWrongInterest = true;
         var account = await AccountThatHolds(0m);
         await Write101Payments((await IdOf(account)).Value);
 

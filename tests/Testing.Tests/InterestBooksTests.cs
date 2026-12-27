@@ -64,7 +64,10 @@ public sealed class InterestBooksTests
             Accrual(3, "2027-03-31"), "INSERT INTO core.AccruedInterest (AccountId, Currency, Amount, AccruedThrough) VALUES (3, 'NZD', 0, '2027-03-31')");
         yield return Case(
             "An accrual from before the account was opened",
-            ["the account {1}: it has an accrual of 2027-03-30, and was opened on 2027-03-31."],
+            [
+                "the account {1}: it has an accrual of 2027-03-30, and was opened on 2027-03-31.",
+                "the account {1}: its accrual of 2027-03-30 is by the rate set 1, and no rate set of its product held on that date.",
+            ],
             Accrual(1, "2027-03-30"));
         yield return Case(
             "An accrual of the date on which the account was closed",
@@ -78,8 +81,33 @@ public sealed class InterestBooksTests
             Accrual(2, "2027-04-03"), "UPDATE core.AccruedInterest SET AccruedThrough = '2027-04-03' WHERE AccountId = 2");
         yield return Case(
             "An accrual by another balance",
-            ["the account {1}: its accrual of 2027-03-31 was worked out from 999, and its lines up to that date add up to 1000."],
+            [
+                "the account {1}: its accrual of 2027-03-31 was worked out from 999, and its lines up to that date add up to 1000.",
+                "the account {1}: its accrual of 2027-03-31 is of 0.1, and by the rate set 1 a balance of 999 earns 0.0999.",
+            ],
             "UPDATE core.Accrual SET Balance = 999 WHERE AccountId = 1 AND BusinessDate = '2027-03-31'");
+        yield return Case(
+            "An accrual of another amount",
+            ["the account {1}: its accrual of 2027-04-01 is of 0.10002, and by the rate set 1 a balance of 1000.1 earns 0.10001."],
+            "UPDATE core.Accrual SET Amount = 0.10002 WHERE AccountId = 1 AND BusinessDate = '2027-04-01'", "UPDATE core.AccruedInterest SET Amount = 0.10002 WHERE AccountId = 1");
+        yield return Case(
+            "Accruals that pass over a tier",
+            [
+                "the account {1}: its accrual of 2027-03-31 is of 0.1, and by the rate set 1 a balance of 1000 earns 0.15.",
+                "the account {1}: its accrual of 2027-04-01 is of 0.10001, and by the rate set 1 a balance of 1000.1 earns 0.15002.",
+            ],
+            "INSERT INTO core.RateTier (ProductCode, RateSetNumber, Place, Currency, FromAmount, AnnualRate) VALUES (N'{product}', 1, 2, 'NZD', 500, 7.3)");
+        yield return Case(
+            "Accruals by a rate set that another had taken the place of",
+            [
+                "the account {1}: its accrual of 2027-04-01 is by the rate set 1, and the rate set 3 held on that date.",
+                "the account {2}: its accrual of 2027-04-01 is by the rate set 1, and the rate set 3 held on that date.",
+            ],
+            RateSet(2, "2027-04-01"), RateSet(3, "2027-04-01"), RateSet(4, "2027-04-02"));
+        yield return Case(
+            "An accrual by a rate set that is not there",
+            ["the account {1}: its accrual of 2027-03-31 is by the rate set 2, and the rate set 1 held on that date."],
+            "UPDATE core.Accrual SET RateSetNumber = 2 WHERE AccountId = 1 AND BusinessDate = '2027-03-31'");
         yield return Case(
             "A date with no accrual",
             ["the account {2}: it has no accrual of 2027-03-31, whose accrual step ended."],
@@ -168,6 +196,12 @@ public sealed class InterestBooksTests
     /// <summary>A zero accrual of an account that holds nothing.</summary>
     private static string Accrual(int account, string date) =>
         $"INSERT INTO core.Accrual (AccountId, BusinessDate, Currency, Amount, Balance, RateSetNumber) VALUES ({account}, '{date}', 'NZD', 0, 0, 1)";
+
+    /// <summary>A later rate set of the product, which pays 7.3 on every balance and was set on 2027-03-31.</summary>
+    private static string RateSet(int number, string holdsFrom) =>
+        "INSERT INTO core.RateSet (ProductCode, RateSetNumber, Currency, PaysInterest, HoldsFrom, SetOn, SetBy, SetAt, RequestId) " +
+        $"VALUES (N'{{product}}', {number}, 'NZD', 1, '{holdsFrom}', '2027-03-31', N'local', {At}, N'rates-{number}'); " +
+        $"INSERT INTO core.RateTier (ProductCode, RateSetNumber, Place, Currency, FromAmount, AnnualRate) VALUES (N'{{product}}', {number}, 1, 'NZD', 0, 7.3)";
 
     /// <summary>A core that has closed 2027-03-31 and 2027-04-01, with an account that earns interest, one that holds nothing, and one whose product pays none.</summary>
     private sealed record Interest(TestDatabase Database, IReadOnlyDictionary<string, string> Names) : IAsyncDisposable

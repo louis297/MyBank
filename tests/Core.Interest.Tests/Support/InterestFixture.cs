@@ -104,8 +104,8 @@ public abstract class InterestFixture
     /// <summary>The log of what Core.Accounts does to a state.</summary>
     protected ListLogger<AccountStateChanging> ChangingLog { get; } = new();
 
-    /// <summary>Whether the test wrote rows past the code that no check would pass.</summary>
-    protected bool WroteWrongRows { get; set; }
+    /// <summary>Whether the test wrote rows of interest or of tax past the code that the check of interest would not pass. Every other check is made all the same.</summary>
+    protected bool WroteWrongInterest { get; set; }
 
     /// <summary>After each test the history, the books, the subledger and the products are whole.</summary>
     [TearDown]
@@ -128,17 +128,15 @@ public abstract class InterestFixture
         {
             await using var database = _database;
             _database = null;
-            if (WroteWrongRows)
-            {
-                return;
-            }
-
             Assert.That(await BusinessDateHistory.Problems(database), Is.Empty);
             Assert.That(await LedgerBooks.Problems(database), Is.Empty);
             Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
             Assert.That(await ProductBooks.Problems(database), Is.Empty);
             Assert.That(await EodRuns.Problems(database), Is.Empty);
-            Assert.That(await InterestBooks.Problems(database, TaxRule), Is.Empty);
+            if (!WroteWrongInterest)
+            {
+                Assert.That(await InterestBooks.Problems(database, TaxRule, WithThatOfTheTests), Is.Empty);
+            }
         }
     }
 

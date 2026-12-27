@@ -153,7 +153,7 @@ public sealed class WritingOffTests : InterestFixture
             Assert.That(await WriteOff(account), Is.EqualTo(new WriteOffOutcome.NothingToWriteOff()));
         }
 
-        WroteWrongRows = true;
+        WroteWrongInterest = true;
         await AsTheOwner($"UPDATE core.AccruedInterest SET Amount = -0.004 WHERE AccountId = {await IdOf(above)}");
         Assert.That(await WriteOff(above), Is.EqualTo(new WriteOffOutcome.NothingToWriteOff()));
         Assert.That((await WriteOffsOf(above), await AccruedOf(above)), Is.EqualTo((Array.Empty<object>(), "-0.00400000")));
