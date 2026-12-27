@@ -61,7 +61,7 @@ public sealed class TaxReportRouteTests : InterestFixture
         await Start();
         await AccountOf(await CustomerWithNoTaxData(), 1940.71m);
         await CloseUpTo(Day(32));
-        WroteWrongRows = true;
+        WroteWrongInterest = true;
         await AsTheOwner("UPDATE core.Withholding SET Amount = 2.60");
         await StartTheProgram();
 

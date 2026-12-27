@@ -106,7 +106,7 @@ public sealed class InterestComparingTests : InterestFixture
     public async Task It_finds_an_account_whose_interest_adjustment_did_not_move_its_accrued_interest()
     {
         await Start();
-        WroteWrongRows = true;
+        WroteWrongInterest = true;
         var account = await AccountThatHolds(1000m);
         await CloseUpTo(Day(2));
         await Credit(account, 20m, valueDate: First);
@@ -127,7 +127,7 @@ public sealed class InterestComparingTests : InterestFixture
         await Start();
         await AccountThatHolds(1000m);
         await CloseUpTo(Day(2));
-        WroteWrongRows = true;
+        WroteWrongInterest = true;
 
         await PostToTheGl(Cash, Pair.Payable, 7m);
 
@@ -141,7 +141,7 @@ public sealed class InterestComparingTests : InterestFixture
     public async Task It_finds_an_account_whose_accrued_interest_is_not_the_sum_of_its_accruals()
     {
         await Start();
-        WroteWrongRows = true;
+        WroteWrongInterest = true;
         var (account, _, small) = (await AccountThatHolds(1000m), await AccountThatHolds(1000m), await AccountThatHolds(5m));
         await CloseUpTo(Day(2));
 
@@ -159,7 +159,7 @@ public sealed class InterestComparingTests : InterestFixture
     public async Task What_is_left_on_a_closed_account_is_not_looked_at()
     {
         await Start();
-        WroteWrongRows = true;
+        WroteWrongInterest = true;
         var account = await AccountThatHolds(40m);
         await CloseUpTo(Day(2));
         await Debit(account, 40m);
@@ -174,7 +174,7 @@ public sealed class InterestComparingTests : InterestFixture
     public async Task It_names_a_hundred_accounts_and_counts_them_all()
     {
         await Start();
-        WroteWrongRows = true;
+        WroteWrongInterest = true;
         var accounts = new List<AccountNumber>();
         for (var at = 0; at < 101; at++)
         {

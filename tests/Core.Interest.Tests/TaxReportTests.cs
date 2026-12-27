@@ -137,7 +137,7 @@ public sealed class TaxReportTests : InterestFixture
         await Start();
         var account = await AccountOf(await CustomerWithNoTaxData(), 1940.71m);
         await CloseUpTo(Day(32));
-        WroteWrongRows = true;
+        WroteWrongInterest = true;
         var payment = (await PaymentsOf(account)).Single().InterestPaymentId;
         await AsTheOwner($"UPDATE core.Withholding SET Amount = 2.60 WHERE InterestPaymentId = {payment}");
 
@@ -201,7 +201,7 @@ public sealed class TaxReportTests : InterestFixture
     public async Task A_page_has_a_hundred_lines_and_says_whether_there_are_more()
     {
         await Start();
-        WroteWrongRows = true;
+        WroteWrongInterest = true;
         var customer = await CustomerWithNoTaxData();
         var accounts = new List<AccountNumber>();
         for (var i = 0; i < 130; i++)

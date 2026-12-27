@@ -29,7 +29,7 @@ public sealed class TaxRightsTests : InterestFixture
     public async Task TwoCustomersAndTwoInterestPayments()
     {
         await Start();
-        WroteWrongRows = true;
+        WroteWrongInterest = true;
         _account = (await IdOf(await AccountThatHolds(1000m))).Value;
         await AccountThatHolds(5m);
         _posting = (long)(await Scalar(Database.Core, "SELECT MIN(PostingId) FROM core.Posting"))!;

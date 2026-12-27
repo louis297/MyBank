@@ -23,7 +23,7 @@ public sealed class AdjustmentRightsTests : InterestFixture
     public async Task AnAccountWithTwoAccruals()
     {
         await Start();
-        WroteWrongRows = true;
+        WroteWrongInterest = true;
         _account = (await IdOf(await AccountThatHolds(1000m))).Value;
         _posting = (long)(await Scalar(Database.Core, "SELECT PostingId FROM core.Posting"))!;
         foreach (var day in new[] { 1, 2 })

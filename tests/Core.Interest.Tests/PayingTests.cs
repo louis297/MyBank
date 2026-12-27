@@ -166,7 +166,7 @@ public sealed class PayingTests : InterestFixture
         await Start(Eve);
         var account = await AccountThatHolds(1000m);
         await CloseUpTo(Due);
-        WroteWrongRows = true;
+        WroteWrongInterest = true;
         await AsTheOwner($"UPDATE core.AccruedInterest SET Amount = -0.02 WHERE AccountId = {await IdOf(account)}");
         await PostToTheGl(Pair.Payable, Cash, 0.12m);
         await StartTheClose(Due);
