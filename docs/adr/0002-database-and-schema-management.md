@@ -3,7 +3,7 @@ title: Database and schema management
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-26
+updated: 2026-12-27
 related:
   - docs/README.md
   - docs/glossary.md
@@ -253,3 +253,4 @@ What is left open or is weaker than it looks:
 - **2026-12-26, point 43** ([PE2](../features/pe2-accrual-and-interest-payment.md) R20 and R23). The keys that let a page of interest be run again: an accrual has its account and its business date, an interest payment the same and its posting, and every posting of interest its reference. A page that committed is found done by them, and one that did not wrote nothing.
 - **2026-12-26, point 13** ([PE6](../features/pe6-interest-after-a-back-dated-posting.md) R2). Three more tables of `core` are written once: `core.InterestAdjustment`, `core.InterestAdjustmentDay` and `core.InterestWriteOff`. `core_module` is denied `UPDATE` and `DELETE` on each. What a back-dated posting changes of interest is a row of its own, and no accrual and no interest payment of the past is touched for it.
 - **2026-12-26, point 13, two more tables that are written once** ([PE4](../features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R2). `core.CustomerTaxData` and `core.Withholding` are denied `UPDATE` and `DELETE` to `core_module`. A change of a customer's tax data is a new record, and tax that was withheld is never made anew.
+- **2026-12-27, Consequences, the memory that a run of the tests needs** ([PE2](../features/pe2-accrual-and-interest-payment.md) R38; PE roadmap, section 7, row 31). It was looked at on 2026-12-26, with the tests of PE2. The test server on tmpfs held 12.4 GB at the peak of a full run, of which 3.0 GB were the files of the test databases. That is more than the 3 to 6 GB that were expected, and below the limit of 16 GB that point 26 has since 2026-12-25. But the server had been up for a day and held 10.9 GB before the run began, so the figure is what a server comes to hold over many runs. What one run needs, on a server that was just started, is still not measured.
