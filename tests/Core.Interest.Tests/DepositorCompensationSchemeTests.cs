@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
 using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Interest.Domain;
 using MyBank.Core.Interest.Protection.Domain;
 using MyBank.Core.Interest.Tests.Support;
 using MyBank.Primitives;
@@ -34,6 +35,17 @@ public sealed class DepositorCompensationSchemeTests
 
         Assert.That(deposit, Is.EqualTo(new DepositOfAnAccount.Protected(MoneyOf(principal), MoneyOf(interest))));
         Assert.That(((DepositOfAnAccount.Protected)deposit).Amount, Is.EqualTo(MoneyOf(amount)));
+    }
+
+    /// <summary>R4: the rule names its mode of rounding itself, and it is that of an interest payment. From -0.03 to 0.03, by a thousandth of a cent.</summary>
+    [Test]
+    public void The_interest_that_counts_is_what_an_interest_payment_would_pay()
+    {
+        var nothing = MoneyOf("NZD 0.00");
+        var accrued = Enumerable.Range(-3000, 6001).Select(at => UnroundedAmount.FromCalculation(at / 100_000m, nothing.Currency));
+
+        Assert.That(
+            accrued.Where(its => ((DepositOfAnAccount.Protected)Dcs.DepositOf(its.Currency, nothing, its)).Interest != (AccruedMoney.ToPay(its) ?? nothing)), Is.Empty);
     }
 
     [TestCase("USD 1000.00", "0.45")]

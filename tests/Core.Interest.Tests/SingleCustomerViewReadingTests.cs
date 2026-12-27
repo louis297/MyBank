@@ -201,6 +201,29 @@ public sealed class SingleCustomerViewReadingTests : InterestFixture
         Assert.That(view.Total, Is.EqualTo(NzdOf(1830.66m)));
     }
 
+    /// <summary>
+    /// R4. In a day 50.00 earns 0.005, 250.00 earns 0.025 and 5.00 earns 0.0005: the first two end in half a cent, which another mode of rounding would take down.
+    /// </summary>
+    [Test]
+    public async Task The_interest_of_an_account_in_the_view_is_what_an_interest_payment_then_pays()
+    {
+        await Start();
+        var customer = await Customer("Aroha Ngata");
+        var accounts = new[] { await AccountOf(customer, 50m), await AccountOf(customer, 250m), await AccountOf(customer, 5m) };
+        await CloseUpTo(Day(2));
+
+        var viewed = (await ViewOf(customer)).Accounts.Select(its => ((DepositOfAnAccount.Protected)its.Deposit).Interest).ToList();
+        var paid = new List<Money>();
+        foreach (var account in accounts)
+        {
+            await PayOffCycle(account);
+            paid.Add((await PaymentsOf(account)).SingleOrDefault()?.Amount ?? NzdOf(0m));
+        }
+
+        Assert.That(viewed, Is.EqualTo(new[] { NzdOf(0.01m), NzdOf(0.03m), NzdOf(0m) }));
+        Assert.That(paid, Is.EqualTo(viewed));
+    }
+
     [Test]
     public async Task While_a_date_is_closing_the_date_of_each_account_says_how_far_it_is_accrued()
     {
