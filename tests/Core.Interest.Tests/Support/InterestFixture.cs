@@ -135,7 +135,7 @@ public abstract class InterestFixture
             Assert.That(await EodRuns.Problems(database), Is.Empty);
             if (!WroteWrongInterest)
             {
-                Assert.That(await InterestBooks.Problems(database, TaxRule), Is.Empty);
+                Assert.That(await InterestBooks.Problems(database, TaxRule, WithThatOfTheTests), Is.Empty);
             }
         }
     }

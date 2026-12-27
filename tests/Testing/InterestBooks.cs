@@ -1,6 +1,7 @@
 using System.Data;
 using Microsoft.Data.SqlClient;
 using MyBank.Core.Interest.Tax.Domain;
+using MyBank.Core.Products.Domain;
 using MyBank.Primitives;
 
 namespace MyBank.Testing;
@@ -16,19 +17,23 @@ public static class InterestBooks
     /// <summary>
     /// What is wrong with the interest that the database does not refuse, each as one line that names an account, a posting, a product or a GL account, or
     /// nothing. Only an account whose product names its GL accounts of interest has accruals, each of a date on which it was open and that is not to come, worked
-    /// out from what its lines up to that date add up to; and it has one for each date whose accrual step ended. Its interest row says the date of its last
-    /// accrual and, unless it is closed, the sum of its accruals and of its interest adjustments since it last started again, at an interest payment or at a
-    /// write-off. Each of the two is of what had accrued before it, rounded, and has its own posting. No other posting is of the kind <c>interest</c>, and one of
-    /// the kind <c>accrual</c> has lines against GL accounts of interest alone. Each interest payable holds the rounded accrued interest of the accounts whose
-    /// products name it, and is a liability, as each interest expense is an expense. An account that earns interest has an interest adjustment for each date whose
-    /// adjustment step ended and on which a line with an earlier value date was booked to it. That says the earliest of those value dates, and has a day for each
-    /// accrual from there to the day before, with the two balances that the lines give and the rate set of the accrual, and is what its days add up to. What is
-    /// held of tax is written in <c>TaxBooks</c>.
+    /// out from what its lines up to that date add up to, by the rate set that held on it, and of what that balance earns by it in a day (PE2 R15); and it has one
+    /// for each date whose accrual step ended. Its interest row says the date of its last accrual and, unless it is closed, the sum of its accruals and of its
+    /// interest adjustments since it last started again, at an interest payment or at a write-off. Each of the two is of what had accrued before it, rounded, and
+    /// has its own posting. No other posting is of the kind <c>interest</c>, and one of the kind <c>accrual</c> has lines against GL accounts of interest alone.
+    /// Each interest payable holds the rounded accrued interest of the accounts whose products name it, and is a liability, as each interest expense is an
+    /// expense. An account that earns interest has an interest adjustment for each date whose adjustment step ended and on which a line with an earlier value date
+    /// was booked to it. That says the earliest of those value dates, and has a day for each accrual from there to the day before, with the two balances that the
+    /// lines give and the rate set of the accrual, and is what its days add up to. What is held of tax is written in <c>TaxBooks</c>.
     /// </summary>
-    /// <remarks>It reads the tables itself, in one SNAPSHOT transaction, and not through the code that it checks. It rounds by Primitives, and asks the tax rule for the treatment and the tax.</remarks>
+    /// <remarks>
+    /// It reads the tables itself, in one SNAPSHOT transaction, and not through the code that it checks. It works out a day's interest by an arithmetic of its own,
+    /// rounds by Primitives, and asks the day count for the part of a year and the tax rule for the treatment and the tax.
+    /// </remarks>
     /// <param name="database">The test database.</param>
     /// <param name="taxRule">The tax rule of the test. None is that of the hosts (PE4 R29).</param>
-    public static async Task<IReadOnlyList<string>> Problems(TestDatabase database, ITaxRule? taxRule = null)
+    /// <param name="dayCounts">The day counts of the test. None are those of the hosts.</param>
+    public static async Task<IReadOnlyList<string>> Problems(TestDatabase database, ITaxRule? taxRule = null, DayCounts? dayCounts = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         await using var connection = new SqlConnection(database.Core);
@@ -38,11 +43,19 @@ public static class InterestBooks
         Task<List<T>> Rows<T>(string query, Func<SqlDataReader, T> read) => rows.Rows(query, read);
 
         var businessDate = (await Rows("SELECT MAX(BusinessDate) FROM core.BusinessDateChange", row => row.IsDBNull(0) ? DateOnly.MinValue : Date(row, 0))).Single();
+        var tiers = (await Rows(
+            "SELECT ProductCode, RateSetNumber, FromAmount, AnnualRate FROM core.RateTier ORDER BY ProductCode, RateSetNumber, Place",
+            row => (Of: (row.GetString(0), row.GetInt32(1)), Its: new Tier(row.GetDecimal(2), row.GetDecimal(3))))).ToLookup(row => row.Of, row => row.Its);
+        var rateSets = (await Rows(
+            "SELECT ProductCode, RateSetNumber, HoldsFrom FROM core.RateSet",
+            row => (Code: row.GetString(0), Its: new RateSet(row.GetInt32(1), Date(row, 2), [.. tiers[(row.GetString(0), row.GetInt32(1))]])))).ToLookup(row => row.Code, row => row.Its);
         var products = await Rows(
-            "SELECT product.ProductCode, expense.GlAccountNumber, expense.GlAccountType, payable.GlAccountNumber, payable.GlAccountType FROM core.Product AS product " +
+            "SELECT product.ProductCode, expense.GlAccountNumber, expense.GlAccountType, payable.GlAccountNumber, payable.GlAccountType, product.DayCount FROM core.Product AS product " +
             "INNER JOIN core.GlAccount AS expense ON expense.GlAccountNumber = product.InterestExpenseGlAccountNumber " +
             "INNER JOIN core.GlAccount AS payable ON payable.GlAccountNumber = product.InterestPayableGlAccountNumber WHERE product.PaysInterest = 1 ORDER BY product.ProductCode",
-            row => new Product(row.GetString(0), new GlAccount(row.GetString(1), row.GetString(2)), new GlAccount(row.GetString(3), row.GetString(4))));
+            row => new Product(
+                row.GetString(0), new GlAccount(row.GetString(1), row.GetString(2)), new GlAccount(row.GetString(3), row.GetString(4)), DayCountWord.Of(row.GetString(5)),
+                [.. rateSets[row.GetString(0)]]));
         var accounts = await Rows(
             "SELECT account.AccountId, account.AccountNumber, account.Currency, account.ProductCode, account.OpenedOn, " +
             "(SELECT MAX(change.ChangedOn) FROM core.AccountStateChange AS change WHERE change.AccountId = account.AccountId AND change.ToState = N'closed') " +
@@ -108,7 +121,8 @@ public static class InterestBooks
                     [.. movements[account.Id]]),
                 businessDate,
                 ended,
-                postingOf).Select(problem => $"the account {account.Number}: {problem}")),
+                postingOf,
+                dayCounts ?? DayCounts.OfTheNewCore).Select(problem => $"the account {account.Number}: {problem}")),
             .. OfThePostings(postings, products, payments.SelectMany(its => its).Select(payment => payment.PostingId).ToHashSet()),
             .. products.GroupBy(product => product.Payable.Number, StringComparer.Ordinal).SelectMany(its => OfAnInterestPayable(
                 its.Key, held.GetValueOrDefault(its.Key), its.Select(product => product.Code).ToHashSet(StringComparer.Ordinal), accounts, interestRows)),
@@ -131,7 +145,8 @@ public static class InterestBooks
     /// <param name="businessDate">The business date.</param>
     /// <param name="ended">The dates whose accrual step ended, and those whose adjustment step ended, by the name of the step.</param>
     /// <param name="postings">The postings of interest, by id.</param>
-    private static IEnumerable<string> OfAnAccount(Interest its, DateOnly businessDate, ILookup<string, DateOnly> ended, Dictionary<long, Posting> postings)
+    /// <param name="dayCounts">The day counts of the core.</param>
+    private static IEnumerable<string> OfAnAccount(Interest its, DateOnly businessDate, ILookup<string, DateOnly> ended, Dictionary<long, Posting> postings, DayCounts dayCounts)
     {
         var (account, product, accruals, row, payments, _, writeOffs, _) = its;
         if (accruals.Count > 0 && product is null)
@@ -139,7 +154,7 @@ public static class InterestBooks
             yield return "it has accruals, and no product that names the GL accounts of its interest.";
         }
 
-        foreach (var problem in accruals.SelectMany(accrual => OfAnAccrual(accrual, its, businessDate)))
+        foreach (var problem in accruals.SelectMany(accrual => OfAnAccrual(accrual, its, businessDate).Concat(product is null ? [] : OfItsAmount(accrual, account, product, dayCounts))))
         {
             yield return problem;
         }
@@ -314,6 +329,40 @@ public static class InterestBooks
         }
     }
 
+    /// <summary>The amount of an accrual is held to the balance and the rate set that it names itself, so that a wrong one of these is told once.</summary>
+    /// <param name="accrual">The accrual.</param>
+    /// <param name="account">Its account.</param>
+    /// <param name="product">The product of the account.</param>
+    /// <param name="dayCounts">The day counts of the core.</param>
+    private static IEnumerable<string> OfItsAmount(Accrual accrual, Account account, Product product, DayCounts dayCounts)
+    {
+        var held = product.RateSets.Where(rateSet => rateSet.HoldsFrom <= accrual.Date).MaxBy(rateSet => (rateSet.HoldsFrom, rateSet.Number));
+        if (accrual.RateSet != held?.Number)
+        {
+            var which = held is null ? "no rate set of its product" : Invariant($"the rate set {held.Number}");
+            yield return Invariant($"its accrual of {accrual.Date:yyyy-MM-dd} is by the rate set {accrual.RateSet}, and {which} held on that date.");
+        }
+
+        if (product.RateSets.SingleOrDefault(rateSet => rateSet.Number == accrual.RateSet) is { } named)
+        {
+            var dayCount = dayCounts.Find(product.DayCount) ?? throw new InvalidOperationException($"The check was given no day count {product.DayCount}, by which the product {product.Code} pays.");
+            var earned = OfADay(accrual.Balance, named.Tiers, dayCount.On(BusinessDate.FromDateOnly(accrual.Date)), account.Currency);
+            if (accrual.Amount != earned)
+            {
+                yield return Invariant(
+                    $"its accrual of {accrual.Date:yyyy-MM-dd} is of {accrual.Amount:0.########}, and by the rate set {named.Number} a balance of {accrual.Balance:0.####} earns {earned:0.########}.");
+            }
+        }
+    }
+
+    /// <summary>A day's interest (PE2 R15): each tier earns its rate on what of the balance lies between where it begins and where the next one does.</summary>
+    private static decimal OfADay(decimal balance, IReadOnlyList<Tier> tiers, YearPart part, Currency currency)
+    {
+        var ends = tiers.Skip(1).Select(tier => tier.From).Append(decimal.MaxValue);
+        var ofAYear = tiers.Zip(ends, (tier, end) => Math.Max(Math.Min(balance, end) - tier.From, 0m) * tier.Rate).Sum();
+        return UnroundedAmount.FromCalculation(ofAYear * part.Days / (100m * part.DaysInYear), currency).Amount;
+    }
+
     /// <param name="payment">The interest payment.</param>
     /// <param name="its">Its account.</param>
     /// <param name="before">What had accrued when its business date began.</param>
@@ -435,7 +484,16 @@ public static class InterestBooks
     private sealed record GlAccount(string Number, string Type);
 
     /// <summary>A product that names its GL accounts of interest.</summary>
-    private sealed record Product(string Code, GlAccount Expense, GlAccount Payable);
+    private sealed record Product(string Code, GlAccount Expense, GlAccount Payable, DayCountWord DayCount, IReadOnlyList<RateSet> RateSets);
+
+    /// <param name="Number">Its number.</param>
+    /// <param name="HoldsFrom">The date from which it holds.</param>
+    /// <param name="Tiers">Its tiers, in their order.</param>
+    private sealed record RateSet(int Number, DateOnly HoldsFrom, IReadOnlyList<Tier> Tiers);
+
+    /// <param name="From">The balance from which it begins.</param>
+    /// <param name="Rate">Its annual rate.</param>
+    private sealed record Tier(decimal From, decimal Rate);
 
     private sealed record Account(long Id, string Number, Currency Currency, string? ProductCode, DateOnly OpenedOn, DateOnly? ClosedOn);
 

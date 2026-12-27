@@ -3,7 +3,7 @@ title: "PE4: RWT, and what is reported to Inland Revenue"
 status: accepted
 language: en
 created: 2026-12-26
-updated: 2026-12-27
+updated: 2026-12-28
 related:
   - docs/README.md
   - docs/glossary.md
