@@ -39,6 +39,12 @@ public abstract record PayOffCycleOutcome
     /// <summary>The account is closed. What is left of its accrued interest is never paid.</summary>
     public sealed record AccountClosed : PayOffCycleOutcome;
 
+    /// <summary>
+    /// A posting with an earlier value date was booked to the account on the business date. What it changes of the interest is worked out when the date closes, and the
+    /// account can be paid on the next one.
+    /// </summary>
+    public sealed record BackDatedToday(BusinessDate BusinessDate) : PayOffCycleOutcome;
+
     /// <summary>The core is not taking business, or the store did not grant its locks. The same may be asked again.</summary>
     public sealed record TryAgainLater : PayOffCycleOutcome;
 }

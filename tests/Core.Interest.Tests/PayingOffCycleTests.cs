@@ -80,6 +80,45 @@ public sealed class PayingOffCycleTests : InterestFixture
         Assert.That(await PayOffCycle(closed), Is.EqualTo(new PayOffCycleOutcome.AccountClosed()));
     }
 
+    /// <summary>The reversal takes back all that had accrued, and the credit adds two days of 0.05 each. Neither is known before the close.</summary>
+    [Test]
+    public async Task On_the_day_of_a_back_dated_posting_an_account_is_not_paid_and_on_the_next_it_is()
+    {
+        await Start();
+        var (reversed, credited, another) = (await AccountThatHolds(0m), await AccountThatHolds(1000m), await AccountThatHolds(1000m));
+        var credit = await Credit(reversed, 1000m);
+        await CloseUpTo(Day(3));
+        await Reverse(credit);
+        await Credit(credited, 500m, valueDate: First);
+
+        foreach (var account in new[] { reversed, credited })
+        {
+            Assert.That(await PayOffCycle(account), Is.EqualTo(new PayOffCycleOutcome.BackDatedToday(Day(3))));
+            Assert.That((await PaymentsOf(account), await AccruedOf(account)), Is.EqualTo((Array.Empty<object>(), "0.20000000")));
+        }
+
+        Assert.That(await PayOffCycle(another), Is.InstanceOf<PayOffCycleOutcome.Paid>(), "nothing was booked back to it");
+        await CloseUpTo(Day(4));
+
+        Assert.That(await PayOffCycle(reversed), Is.EqualTo(new PayOffCycleOutcome.NothingToPay()));
+        Assert.That(await PayOffCycle(credited), Is.InstanceOf<PayOffCycleOutcome.Paid>());
+        Assert.That(await PaidTo(credited), Is.EqualTo(new[] { (Day(4), "0.45000000", 0.45m) }));
+    }
+
+    [Test]
+    public async Task What_was_paid_before_a_back_dated_posting_is_still_answered_and_so_is_that_there_is_nothing_to_pay()
+    {
+        await Start();
+        var (account, none) = (await AccountThatHolds(1000m), await AccountThatHolds(0m));
+        await CloseUpTo(Day(2));
+        var paid = ((PayOffCycleOutcome.Paid)await PayOffCycle(account)).Payment;
+        await Credit(account, 500m, valueDate: First);
+        await Credit(none, 500m, valueDate: First);
+
+        Assert.That(await PayOffCycle(account), Is.EqualTo(new PayOffCycleOutcome.AlreadyPaid(paid)));
+        Assert.That(await PayOffCycle(none), Is.EqualTo(new PayOffCycleOutcome.NothingToPay()));
+    }
+
     [Test]
     public async Task While_the_date_is_closing_and_while_a_lock_is_held_it_is_told_to_try_again_later()
     {

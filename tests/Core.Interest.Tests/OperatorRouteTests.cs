@@ -68,6 +68,20 @@ public sealed class OperatorRouteTests : InterestFixture
         Assert.That((status, Kind(body)), Is.EqualTo((HttpStatusCode.ServiceUnavailable, "unavailable")));
     }
 
+    [Test]
+    public async Task An_interest_payment_on_the_day_of_a_back_dated_posting_is_refused_with_that_business_date()
+    {
+        await Start();
+        var account = await AccountThatHolds(1000m);
+        await CloseUpTo(Day(2));
+        await Credit(account, 100m, valueDate: Day(1));
+        await StartTheProgram();
+
+        Assert.That(
+            await Program.Post(Payments, Asking(account)),
+            Is.EqualTo((HttpStatusCode.OK, """{"outcome":"refused","reason":"backDatedToday","businessDate":"2026-11-02"}""")));
+    }
+
     [TestCase("""{ "accountNumber": "99-0001-1-000" }""", "accountNumber")]
     [TestCase("""{ "accountNumber": "99-0001-0000045-000", "amount": { "amount": "1.00", "currency": "NZD" } }""", "amount")]
     [TestCase("""{ "accountNumber": "99-0001-0000045-000", "businessDate": "2026-11-01" }""", "businessDate")]
