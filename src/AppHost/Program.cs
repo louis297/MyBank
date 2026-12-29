@@ -6,9 +6,17 @@ using Aspire.Hosting.ApplicationModel;
 // SK3 R17: with --reset, one step drops the database and builds it again, in place of provisioning and applying.
 var reset = args.Contains("--reset", StringComparer.Ordinal);
 
-// CH9 R40: with --fineract, the hosts have the Fineract of the legacy bank as their backend. Without it they have none.
+// CH9 R40 and MG1 R37: with --fineract, the hosts have the Fineract of the legacy bank as their backend, and with --newcore the bank's new core. With neither
+// they have none.
 var fineract = args.Contains("--fineract", StringComparer.Ordinal);
-var builder = DistributedApplication.CreateBuilder([.. args.Where(arg => arg is not ("--reset" or "--fineract"))]);
+var newCore = args.Contains("--newcore", StringComparer.Ordinal);
+if (fineract && newCore)
+{
+    Console.Error.WriteLine("A bank has one backend: give --fineract or --newcore, and not both.");
+    return 2;
+}
+
+var builder = DistributedApplication.CreateBuilder([.. args.Where(arg => arg is not ("--reset" or "--fineract" or "--newcore"))]);
 
 // SK3 R19: the ports of the local run, written here once. The dashboard's three are in Properties/launchSettings.json.
 const int SqlServerPort = 14433;
@@ -130,4 +138,16 @@ if (fineract)
     }
 }
 
+// MG1 R37: the settlement accounts of the local bank's chart, which an operator makes once the bank runs (CL3 R29).
+if (newCore)
+{
+    foreach (var host in new[] { bankApi, bankWorker })
+    {
+        host.WithEnvironment("Backend__Name", "newcore")
+            .WithEnvironment("NewCore__SettlementAccounts__NZD", "1010-NZD")
+            .WithEnvironment("NewCore__SettlementAccounts__USD", "1010-USD");
+    }
+}
+
 builder.Build().Run();
+return 0;

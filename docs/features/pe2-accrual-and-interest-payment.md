@@ -3,7 +3,7 @@ title: "PE2: Accrual and interest payment"
 status: accepted
 language: en
 created: 2026-12-26
-updated: 2026-12-29
+updated: 2026-12-30
 related:
   - docs/README.md
   - docs/glossary.md
@@ -39,6 +39,7 @@ related:
   - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
   - docs/features/pe7-the-dcs-single-customer-view.md
+  - docs/features/mg1-the-new-core-as-the-second-backend.md
 ---
 
 # PE2: Accrual and interest payment
@@ -86,7 +87,7 @@ It leaves these to later items:
 - another cycle than monthly, and a product that says when it pays: the item that gives the bank such a product (R16);
 - a product of PE1 that gets its GL accounts of interest later: not planned. A local database is reset (R8);
 - the accrued interest of a migrated account, and its level of the migration reconciliation: MG4 and MG5;
-- interest and tax as statement entries, and the new-core adapter: MG1;
+- interest and tax as statement entries, and the new-core adapter: [MG1](mg1-the-new-core-as-the-second-backend.md) R10 and R38;
 - the year of the closing demo, as a table by hand: the guide that says how the demo is run, when PE4 has landed (PE roadmap, section 7, row 6). PE2 has the examples of its own rules.
 
 ### The choices the roadmap left

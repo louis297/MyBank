@@ -3,7 +3,7 @@ title: Overview
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-27
+updated: 2026-12-30
 related:
   - docs/README.md
   - docs/glossary.md
@@ -15,6 +15,7 @@ related:
   - docs/adr/0005-the-channel-layer-owns-its-store.md
   - docs/adr/0008-postings-value-dates-and-balances.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
+  - docs/features/mg1-the-new-core-as-the-second-backend.md
 ---
 
 # Overview
@@ -167,6 +168,7 @@ The order:
 3. Migrate: replace the backend with the new core.
 
 - The channel layer is the long-lived integration layer; later connections are added there.
+- The bank can have either core as its backend, by its configuration, since [MG1](../features/mg1-the-new-core-as-the-second-backend.md): the same contract tests pass against both. That is a bank that starts on the new core with an empty database. Moving a bank that has customers from one to the other is what remains.
 - The migration becomes "change the backend", and the goal is that a connected consumer does not notice. That is what a real bank wants from a core replacement.
 - The Fineract adapter is thrown away after cutover. A strangler's adapter is temporary by design, and connecting to a system one does not control is itself the practice.
 

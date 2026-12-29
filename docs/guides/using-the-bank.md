@@ -3,7 +3,7 @@ title: Using the bank
 status: note
 language: en
 created: 2026-12-24
-updated: 2026-12-29
+updated: 2026-12-30
 related:
   - docs/guides/local-run.md
   - docs/operator-routes.md
@@ -22,6 +22,7 @@ related:
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
   - docs/features/pe6-interest-after-a-back-dated-posting.md
   - docs/features/pe7-the-dcs-single-customer-view.md
+  - docs/features/mg1-the-new-core-as-the-second-backend.md
 ---
 
 # Using the bank
@@ -114,7 +115,7 @@ There are two answers, both with the status `200`:
 
 None of them is about the payee. The bank rejects such an instruction once, and does not answer `unavailable` for it. An answer is for good, also when the block is taken off or money comes in: a new instruction needs a new `instructionId`. The same request sent again gets the same answer, with the same payment id, and debits nothing more. The same `instructionId` with other content answers `409` `instructionIdReused`.
 
-`503` `unavailable` is no answer. The instruction may have been recorded, and may have been debited: send the same request again until it is answered. If nobody does, `bank-worker` brings the instruction to its answer itself, a minute later or once Fineract is back. A `bank-api` with no backend answers `unavailable` to every instruction, and records none.
+`503` `unavailable` is no answer. The instruction may have been recorded, and may have been debited: send the same request again until it is answered. If nobody does, `bank-worker` brings the instruction to its answer itself, a minute later, once Fineract is back, or once the new core has closed its business date. A `bank-api` with no backend answers `unavailable` to every instruction, and records none.
 
 ## Return instructions
 
@@ -158,11 +159,11 @@ curl -i -X POST http://127.0.0.1:14412/operator/payments/settlement-windows \
 curl -i http://127.0.0.1:14412/operator/payments/settlement-windows/1 -H "Authorization: Bearer $operator_secret"
 ```
 
-A window is `requested`, then `settling`, and `settled` once every credit of its batch has ended, booked or refused. While Fineract is stopped a window stays `settling`, and `bank-worker` goes on with it once Fineract is back. A payment can come back once, and only after a window has sent it: before that the second request answers `notSent`. Its credit names the debit entry in `returnOf`, and has the `returnReason`.
+A window is `requested`, then `settling`, and `settled` once every credit of its batch has ended, booked or refused. While Fineract is stopped, or while the new core is closing its business date, a window stays `settling`, and `bank-worker` goes on with it afterwards. A payment can come back once, and only after a window has sent it: before that the second request answers `notSent`. Its credit names the debit entry in `returnOf`, and has the `returnReason`.
 
 ## Refused credits
 
-Fineract may refuse a credit: the account is closed, blocked, unknown to it, or in another currency. Such a credit ends as refused, for good. No entry ever comes for it, the read of the window counts it in `bookingsRefused`, and `bank-worker` logs it at level `Error`. An operator reads the refused credits, with the reason of each, at `/operator/payments/refused-credits`. When one is the credit of an outward payment that came back, the bank still holds the customer's money, and the read gives the sum. The work that still waits for Fineract, with what Fineract last said of each booking, is at `/operator/payments/waiting-work`.
+The backend may refuse a credit: the account is closed, blocked, unknown to it, or in another currency. Such a credit ends as refused, for good. No entry ever comes for it, the read of the window counts it in `bookingsRefused`, and `bank-worker` logs it at level `Error`. An operator reads the refused credits, with the reason of each, at `/operator/payments/refused-credits`. When one is the credit of an outward payment that came back, the bank still holds the customer's money, and the read gives the sum. The work that still waits for the backend, with what the backend last said of each booking, is at `/operator/payments/waiting-work`.
 
 ## Recalls
 
@@ -174,7 +175,7 @@ curl -i -X POST http://127.0.0.1:14412/operator/payments/recalls \
   -d '{"requestId": "recall-1", "inwardPaymentId": "7c1e9a4b2d6f4c08b5a3e1f09d8c7b6a"}'
 ```
 
-The bank does not ask its customer, only whether the account holds the money. `recalled` means that the account has been debited: within a minute the feed has the debit, with the credit entry in `returnOf`, the `returnReason` `FOCR`, and no `endToEndId`. `notCovered` means that the account does not hold the money, and `refused` that Fineract does not make the debit for another reason, which the answer gives; in both nothing was booked. Each of the three is for good, and the same request sent again is told the same. The other answers record nothing: `notArrived` before a window has booked the payment, `alreadyReturned` when the customer has sent it back, `alreadyRecalled` when another request recalled it, and `unknownInwardPayment`. `503` `unavailable` is no outcome: send the same request again, or leave it to `bank-worker`, which brings the recall to its outcome as it does an instruction.
+The bank does not ask its customer, only whether the account holds the money. `recalled` means that the account has been debited: within a minute the feed has the debit, with the credit entry in `returnOf`, the `returnReason` `FOCR`, and no `endToEndId`. `notCovered` means that the account does not hold the money, and `refused` that the backend does not make the debit for another reason, which the answer gives; in both nothing was booked. Each of the three is for good, and the same request sent again is told the same. The other answers record nothing: `notArrived` before a window has booked the payment, `alreadyReturned` when the customer has sent it back, `alreadyRecalled` when another request recalled it, and `unknownInwardPayment`. `503` `unavailable` is no outcome: send the same request again, or leave it to `bank-worker`, which brings the recall to its outcome as it does an instruction.
 
 Neither a return instruction nor a recall waits for a settlement window: each is a debit, and is booked when it is asked for.
 
@@ -182,7 +183,7 @@ A `bank-worker` with no backend carries no window out: a window that is asked fo
 
 ## The business date of the new core
 
-The new core has a business date of its own, which no route of the outward contract reads yet. There are five requests. `$operator_secret` is the operator's secret, as under "Operator routes" in [local-run.md](local-run.md). None has a request id: each is harmless to send again by what it asks for.
+The new core has a business date of its own. When the new core is the bank's backend, it is the date by which entries are booked and statements are made. There are five requests. `$operator_secret` is the operator's secret, as under "Operator routes" in [local-run.md](local-run.md). None has a request id: each is harmless to send again by what it asks for.
 
 ```sh
 # 1. Set the first business date, once, with the calendar mode. Neither ever changes.
@@ -716,6 +717,62 @@ A view is no entitlement. What a depositor is paid is for the Reserve Bank to wo
 - **Whether the scheme leaves the customer out.** It does not protect every kind of depositor, and the bank keeps no mark for those that it leaves out.
 - **Whether two customers are one person.** Each has a view with a limit of its own.
 - **Whose money it is.** An account is its customer's in whole. A customer that holds the money of its clients has one view with one limit, and the bank does not know the clients.
+
+## The bank on its new core
+
+A local bank that was started with `--newcore` ([local-run.md](local-run.md)) serves the accounts of the new core. This is one way through it, from an empty database, with `core` and `books` as above and the business date at `2026-11-01`. First the chart and the products, by the requests above. Then a corporate customer of the bank with two accounts, and money on them:
+
+```sh
+core $books/customers -d '{"requestId": "customer-1", "customerKind": "organisation", "name": "Kauri Timber Limited"}'
+core $books/accounts -d '{"requestId": "account-1", "customerNumber": "C100001", "productCode": "CNZD"}'
+core $books/accounts -d '{"requestId": "account-2", "customerNumber": "C100001", "productCode": "CUSD"}'
+core $books/credits -d '{"postingReference": "OP-credit-1", "accountNumber": "99-0001-0500007-000", "amount": {"amount": "10000.00", "currency": "NZD"}, "glAccountNumber": "1010-NZD"}'
+core $books/credits -d '{"postingReference": "OP-credit-2", "accountNumber": "99-0001-0500015-000", "amount": {"amount": "50000.00", "currency": "USD"}, "glAccountNumber": "1010-USD"}'
+```
+
+Let a client in, by the four steps under "Credentials", for both accounts. Within a minute the feed of the first account has a credit of 10,000.00, and that of the second one of 50,000.00.
+
+**Payments.** Every request under "Payment instructions", "Return instructions" and "Simulated clearing" works as it does with Fineract, on the account `99-0001-0500007-000`. An inward payment of 250.00, an instruction to pay 600.00, a window, the return of the 600.00 by the other bank, a second window, and a return instruction for the 250.00 give five entries in all, with the first credit:
+
+| Entry | Amount | What it is |
+|---|---|---|
+| 1 | 10,000.00 credit | The credit that the operator made. |
+| 2 | 600.00 debit | The payment, with its `endToEndId`. It was debited at once, so it is before the inward payment, which waited for the window. |
+| 3 | 250.00 credit | The inward payment, with its payer. |
+| 4 | 600.00 credit | The payment that came back: `returnOf` entry 2, `returnReason` `AC04`. |
+| 5 | 250.00 debit | The inward payment that went back: `returnOf` entry 3, `returnReason` `MS02`. |
+
+The balance is 10,000.00 again, and so is that of the settlement account `1010-NZD`: it holds what came in less what went out.
+
+**A month end.** Close every date up to the first of December, on which interest is paid, and confirm the date at which the bank is then held, because it moved on by more than five days:
+
+```sh
+core $books/closed-business-dates -d '{"businessDate": "2026-12-01"}'
+
+# Once the business date is 2026-12-02, and /health shows it as the heldBusinessDate of channels:feeds:
+core http://127.0.0.1:14412/operator/channels/confirmed-business-dates -d '{"businessDate": "2026-12-02"}'
+```
+
+Within a minute each feed has two entries more, and the statement of `2026-12-01` of each account holds the two and nothing else:
+
+| Account | Balance of each day | Interest, `kind` `interest` | Tax, `kind` `tax` | Closing balance |
+|---|---|---|---|---|
+| `99-0001-0500007-000` | 10,000.00 NZD at 1.825%, which is 0.50 a day | 15.00 for 30 days, a credit | 6.75, a debit | 10,008.25 |
+| `99-0001-0500015-000` | 50,000.00 USD at 0.73%, which is 1.00 a day | 30.00 for 30 days, a credit | 13.50, a debit | 50,016.50 |
+
+The customer has given no tax data, so 45% is withheld.
+
+**A reversal, and a dormant account.** On `2026-12-02` an operator reverses the first credit, credits 500.00, and makes the account dormant:
+
+```sh
+core $books/reversals -d '{"postingReference": "OP-credit-1-undo", "reversesPostingId": "1"}'
+core $books/credits -d '{"postingReference": "OP-credit-3", "accountNumber": "99-0001-0500007-000", "amount": {"amount": "500.00", "currency": "NZD"}, "glAccountNumber": "1010-NZD"}'
+core $books/account-state-changes -d '{"requestId": "state-1", "accountNumber": "99-0001-0500007-000", "accountState": "dormant", "reason": "No activity for two years"}'
+```
+
+The reversal is a new entry at the end of the feed: a debit of 10,000.00 with `returnOf` entry 1, booked on `2026-12-02` with the value date `2026-11-01`. No earlier entry and no earlier statement changes, and the statement of `2026-12-02` marks it as a reversal. A payment instruction out of the dormant account is rejected with `AC06`. That answer is for good: made open again, the account is debited by a new instruction, and not by the same one.
+
+This was gone through by hand on 2026-12-30, with these figures.
 
 ## The proof of the new core's books
 
