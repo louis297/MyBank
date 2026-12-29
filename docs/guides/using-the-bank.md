@@ -3,7 +3,7 @@ title: Using the bank
 status: note
 language: en
 created: 2026-12-24
-updated: 2026-12-27
+updated: 2026-12-29
 related:
   - docs/guides/local-run.md
   - docs/operator-routes.md
@@ -549,6 +549,8 @@ By hand, with a day's interest as before:
 
 The four accruals to 2026-12-04 are 0.93411200, that of 2026-12-05 is by the balance with the credit in it, 0.33352800, and the interest adjustment is 2.50000000: together 3.76764000. The 5.29 of 2026-12-01 stays as it is, and so does its tax. The close of 2027-01-01 pays 12.44, for 12.43936800, and withholds 2.18 from it. The account was then paid 17.73 in all, and the customer kept 14.62. If the credit had been booked on its value date the account would have been paid 7.39 and then 10.34, the same in all, with taxes of 1.29 and 1.81: the customer would have kept 14.63. In another month the interest too may differ by a cent, because a larger first payment earns interest itself. Nothing books such a difference.
 
+A posting that is booked on the first of a month and takes from a past day, such as a debit with an earlier value date or the reversal of an old credit, holds up the interest payment of that close: the account is not paid interest that the books already say it did not earn. What is left after the close is paid a month later, or off the cycle from the next business date on. A credit that comes late holds up nothing.
+
 An account that the posting names and that earns no interest has no interest adjustment. The day of the posting itself needs none: its accrual is made at the close, by the balance with the posting in it.
 
 ### Accrued interest below zero
@@ -588,7 +590,7 @@ core $books/debits -d '{"postingReference": "OP-close-1", "accountNumber": "99-0
 core $books/account-state-changes -d '{"requestId": "close-1", "accountNumber": "99-0001-0500007-000", "accountState": "closed", "reason": "Closed at the request of the customer"}'
 ```
 
-The second is answered `paid`, with the interest payment and its tax. Sent again on the same business date it is answered `alreadyPaid`, and pays nothing more. It is answered `nothingToPay` when the accrued interest rounds to zero, and `refused` when there is no such account (`unknownAccount`) or it is closed (`accountClosed`). While the business date is closing it is answered `503`, but a request that is sent again is still answered `alreadyPaid`.
+The second is answered `paid`, with the interest payment and its tax. Sent again on the same business date it is answered `alreadyPaid`, and pays nothing more. It is answered `nothingToPay` when the accrued interest rounds to zero, and `refused` when there is no such account (`unknownAccount`), when it is closed (`accountClosed`), or when a posting with an earlier value date was booked to it on that business date (`backDatedToday`, with the `businessDate`). While the business date is closing it is answered `503`, but a request that is sent again is still answered `alreadyPaid`.
 
 An account is not closed on a business date on which a posting with an earlier value date was booked to it, a reversal of an old one among them. The request is `refused`, with `backDatedToday` and the `businessDate`: what the posting changes of the interest is known only after the close. Close the date, pay or write off what the account has accrued then, and close the account on the next one.
 

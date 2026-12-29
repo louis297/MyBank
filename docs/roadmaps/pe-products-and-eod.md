@@ -3,7 +3,7 @@ title: "PE: Products and EOD"
 status: note
 language: en
 created: 2026-12-25
-updated: 2026-12-27
+updated: 2026-12-29
 related:
   - docs/README.md
   - docs/glossary.md
@@ -235,7 +235,7 @@ PE1 to PE5 keep the numbers and the subjects that the ADRs and the specs of CL n
 - A difference that falls before an interest payment already made is paid, or taken, with the next one.
 - Accrued interest below zero: no interest payment is made while it is, and an operator can have the bank write it off (section 7, row 23). An account is not closed on the business date of a back-dated posting to it.
 - How far back a value date may lie once interest has been paid: there is no limit, and the cost is measured (section 7, row 24).
-- What is proved: after the step, for every past day of every account, the accrual and what was adjusted of it add up to the day's interest by the balance of that day as the books stand. When no interest payment and no interest write-off lies between the value date and the booking, the account has accrued what it would have if the posting had been made on its value date. Otherwise it differs from that by the rounding of each interest payment, by the interest on the interest that came late, and by what a write-off gave up, and the spec says how (R16).
+- What is proved: after the step, for every past day of every account, the accrual and what was adjusted of it add up to the day's interest by the balance of that day as the books stand. When no interest payment and no interest write-off lies between the value date and the booking, the account has accrued what it would have if the posting had been made on its value date. Otherwise it differs from that by the rounding of each interest payment, by the interest on the interest that came late, by what a write-off gave up, and by an interest payment that the close of the booking date did not make because the posting took from a past day (PE2 R23), and the spec says how (R16).
 
 ### PE4 RWT, and what is reported to Inland Revenue
 
