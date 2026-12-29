@@ -1,14 +1,19 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using MyBank.Channels.Tests.Support;
+using MyBank.Core.Accounts;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Accounts.Restraints;
 using MyBank.Core.Accounts.Store;
+using MyBank.Core.Eod;
+using MyBank.Core.Eod.Steps;
 using MyBank.Core.Interest.Accruals;
 using MyBank.Core.Interest.Adjustments;
 using MyBank.Core.Interest.Comparisons;
@@ -18,11 +23,13 @@ using MyBank.Core.Interest.Store;
 using MyBank.Core.Interest.Tax;
 using MyBank.Core.Interest.Tax.Domain;
 using MyBank.Core.Interest.WriteOffs;
+using MyBank.Core.Ledger;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Postings;
 using MyBank.Core.Ledger.Store;
+using MyBank.Core.Products;
 using MyBank.Core.Products.Domain;
 using MyBank.Core.Products.Openings;
 using MyBank.Core.Products.Rates;
@@ -156,7 +163,7 @@ public abstract class InterestFixture
     }
 
     /// <summary>The business date so many days after the first.</summary>
-    protected static BusinessDate Day(int day) => First.AddDays(day - 1);
+    protected internal static BusinessDate Day(int day) => First.AddDays(day - 1);
 
     protected static Money NzdOf(decimal amount) => Money.Of(amount, Nzd);
 
@@ -170,6 +177,9 @@ public abstract class InterestFixture
     /// <summary>Opens a product of the test's own that pays interest by actual/365, and that sets a dormancy period when one is given.</summary>
     protected Task<ProductCode> Product(Tiers tiers, InterestGlAccounts? interestGlAccounts = null, DormancyPeriod? dormancyPeriod = null) =>
         Database.OpenProduct(Nzd, Deposits, Actual365, tiers, Clock, interestGlAccounts ?? Pair, TaxPayable, dormancyPeriod);
+
+    /// <summary>Rates as the calculation of a test has them: from how many cents each holds, and thousandths of a percent.</summary>
+    protected static Tiers TiersInMoney((long From, long Rate)[] tiers) => TiersOf([.. tiers.Select(tier => (tier.From / 100m, tier.Rate / 1000m))]);
 
     /// <summary>Changes the rates of a product from a date on.</summary>
     protected async Task ChangeRates(ProductCode product, BusinessDate from, Tiers tiers) => Assert.That(
@@ -290,6 +300,26 @@ public abstract class InterestFixture
         new TaxDataSetting(Transactions(lockTimeout), Taking, Customers, TaxRule, time ?? Clock, TaxDataLog).Set(
             request ?? NewTaxDataRequest(), new TaxDataChange(customer, holdsFrom, taxData), AskedBy.Of("ana"), CancellationToken.None);
 
+    /// <summary>Draws other tax data of a customer, and sets it on a business date, from that date or from one of the two weeks after it.</summary>
+    private protected async Task GiveOtherTaxData(Random random, OwnCustomer customer, int date)
+    {
+        var from = date + random.Next(0, 15);
+        long[] offered = customer.Kind == CustomerKind.Person ? [1_050, 1_750, 3_000, 3_300, 3_900] : [2_800, 3_300, 3_900];
+        var chosen = offered[random.Next(offered.Length)];
+
+        // How each is taxed is written down here, and not asked of the tax rule.
+        var (taxData, treatment, rate) = random.Next(5) switch
+        {
+            0 => (TaxData.Nothing, "noTaxNumber", (long?)4_500),
+            1 => (Given("49091850", exempt: true), "exempt", null),
+            2 => (Given("49091850"), "defaultRate", customer.Kind == CustomerKind.Person ? 3_300 : 2_800),
+            _ => (Given("49091850", chosen / 100m), "chosenRate", chosen),
+        };
+        Assert.That(
+            await SetTaxData(customer.Number, Day(from), taxData), Is.EqualTo(new SetTaxDataOutcome.Set(TaxDataNumber.Of(customer.TaxData.Count + 1))));
+        customer.TaxData.Add((from, treatment, rate));
+    }
+
     /// <summary>A request id that no other request has.</summary>
     protected static TaxDataRequestId NewTaxDataRequest() => TaxDataRequestId.Of(AccountsFixtures.RequestId().Value);
 
@@ -367,6 +397,10 @@ public abstract class InterestFixture
     protected Task<AccountPostingOutcome> AskForADebit(AccountNumber account, decimal amount, BusinessDate? valueDate = null) =>
         AccountPostings(null).Debit(LedgerFixtures.PostingReference(), account, NzdOf(amount), Cash, valueDate, null, AskedBy.Of("local"), CancellationToken.None);
 
+    /// <summary>Asks for a credit of 0.01 to an account from cash, which is to be refused.</summary>
+    private protected Task<AccountPostingOutcome> AskForACredit(OwnAccount account) => AccountPostings(null).Credit(
+        LedgerFixtures.PostingReference(), account.Number, NzdOf(0.01m), Cash, null, null, AskedBy.Of("local"), CancellationToken.None);
+
     /// <summary>Moves money from one account to another.</summary>
     protected async Task<PostingId> Transfer(AccountNumber from, AccountNumber to, decimal amount, BusinessDate? valueDate = null) => Posted(
         await AccountPostings(null).Transfer(LedgerFixtures.PostingReference(), from, to, NzdOf(amount), valueDate, null, AskedBy.Of("local"), CancellationToken.None));
@@ -404,6 +438,28 @@ public abstract class InterestFixture
     /// <summary>Closes the business dates from the one on which the core stands to the day before this one, each by a run of EOD.</summary>
     protected async Task CloseUpTo(BusinessDate next) =>
         await Database.MoveTheBusinessDateOn(next.ToDateOnly().DayNumber - (await Today()).ToDateOnly().DayNumber, Clock, TaxRule);
+
+    /// <summary>The services of the two hosts by which a business date is closed: what records a close request, and the tick of EOD, as the hosts compose both (PE3 R17).</summary>
+    /// <param name="steps">The step list, when it is not that of the hosts as they compose it.</param>
+    protected ServiceProvider HostsWithEod(Func<IServiceProvider, EodSteps>? steps = null)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:Core"] = Database.Core, ["Bank:TimeZone"] = "Pacific/Auckland" })
+            .Build();
+        var services = new ServiceCollection()
+            .AddLogging()
+            .AddMetrics()
+            .AddSingleton<TimeProvider>(Clock)
+            .AddLedger(configuration)
+            .AddLedgerOperatorUseCases()
+            .AddProducts(configuration)
+            .AddAccounts(configuration)
+            .AddBooksProving()
+            .AddInterest(configuration)
+            .AddEod(configuration)
+            .AddEodWork(configuration);
+        return (steps is null ? services : services.AddSingleton(steps)).BuildServiceProvider();
+    }
 
     /// <summary>The business date.</summary>
     protected async Task<BusinessDate> Today() =>
@@ -461,15 +517,19 @@ public abstract class InterestFixture
 
     private TaxAssessing Assessing => new(new HeldTaxDataReading(InterestStore.Contexts(Database.Core)), TaxRule);
 
+    /// <summary>What makes dormant the accounts of a date. The parameters are those of <see cref="Accruing"/>.</summary>
+    protected MakingDormant MakingDormant(int? page = null, ILogger<MakingDormant>? logger = null) =>
+        new(
+            Transactions(),
+            AccountsStore.Contexts(Database.Core),
+            new ProductReading(ProductsStore.Contexts(Database.Core)),
+            new AccountsWithProductsReading(AccountsStore.Contexts(Database.Core)),
+            Clock,
+            Meter.Factory,
+            logger ?? NullLogger<MakingDormant>.Instance) { AccountsInAPage = page ?? 500 };
+
     /// <summary>Makes dormant the accounts that are due on a date.</summary>
-    protected Task<MakeDormantOutcome> MakeDormant(BusinessDate date) => new MakingDormant(
-        Transactions(),
-        AccountsStore.Contexts(Database.Core),
-        new ProductReading(ProductsStore.Contexts(Database.Core)),
-        new AccountsWithProductsReading(AccountsStore.Contexts(Database.Core)),
-        Clock,
-        Meter.Factory,
-        NullLogger<MakingDormant>.Instance).MakeDormant(date, CancellationToken.None, CancellationToken.None);
+    protected Task<MakeDormantOutcome> MakeDormant(BusinessDate date) => MakingDormant().MakeDormant(date, CancellationToken.None, CancellationToken.None);
 
     protected Task<PayOutcome> Pay(BusinessDate date, int? page = null) => Paying(page).Pay(date, CancellationToken.None, CancellationToken.None);
 
@@ -570,6 +630,25 @@ public abstract class InterestFixture
         var id = (await IdOf(number)).Value;
         await using var context = InterestStore.Contexts(Database.Core).Create();
         return await context.Accruals.AsNoTracking().Where(row => row.AccountId == id).OrderBy(row => row.BusinessDate).ToListAsync();
+    }
+
+    /// <summary>The accrual of each of these accounts for each date, in their order, with the adjusted days of that date added to it.</summary>
+    private protected async Task<IReadOnlyList<(AccountNumber Account, int Day, string Interest)>> PastDaysOf(IEnumerable<OwnAccount> accounts)
+    {
+        await using var context = InterestStore.Contexts(Database.Core).Create();
+        var accruals = (await context.Accruals.AsNoTracking().ToListAsync()).ToLookup(row => row.AccountId);
+        var adjusted = (await context.InterestAdjustmentDays.AsNoTracking().ToListAsync()).ToLookup(row => (row.AccountId, row.AccrualDate), row => row.Amount);
+        var all = new List<(AccountNumber Account, int Day, string Interest)>();
+        foreach (var account in accounts)
+        {
+            var id = (await IdOf(account.Number)).Value;
+            all.AddRange(
+                from row in accruals[id]
+                orderby row.BusinessDate
+                select (account.Number, row.BusinessDate.ToDateOnly().DayNumber - First.ToDateOnly().DayNumber + 1, adjusted[(id, row.BusinessDate)].Aggregate(row.Amount, (sum, its) => sum + its).ToString()));
+        }
+
+        return all;
     }
 
     /// <summary>The accrual of an account for a business date, as its text, or null when it has none.</summary>
