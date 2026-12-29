@@ -9,6 +9,7 @@ using MyBank.Core.Interest.Tax;
 using MyBank.Core.Interest.Tax.Domain;
 using MyBank.Core.Ledger;
 using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Postings;
 using MyBank.Core.Products.Reads;
 using MyBank.Platform;
 using MyBank.Primitives;
@@ -50,6 +51,7 @@ public sealed class Paying
     private readonly EarningPages _pages;
     private readonly TaxAssessing _tax;
     private readonly BankPostings _postings;
+    private readonly BackDatedLinesReading _backDated;
     private readonly TimeProvider _time;
     private readonly Counter<long> _payments;
     private readonly Counter<long> _withholdings;
@@ -62,12 +64,14 @@ public sealed class Paying
         AccountsWithProductsReading accounts,
         TaxAssessing tax,
         BankPostings postings,
+        BackDatedLinesReading backDated,
         TimeProvider time,
         IMeterFactory meters,
         ILogger<Paying> logger)
     {
         ArgumentNullException.ThrowIfNull(meters);
         (_contexts, _pages, _tax, _postings, _time, _logger) = (contexts, new EarningPages(transactions, rates, accounts), tax, postings, time, logger);
+        _backDated = backDated;
         var meter = meters.Create(LedgerMeter.Name);
         _payments = meter.CreateCounter<long>(InterestMeter.Payments, description: "Interest payments that were made.");
         _withholdings = meter.CreateWithholdings();
@@ -128,7 +132,7 @@ public sealed class Paying
     private async Task<IReadOnlyList<BookedPayment>> Write(ModuleTransaction transaction, BusinessDate date, IReadOnlyList<EarningAccount> earning, CancellationToken cancellationToken)
     {
         await using var context = transaction.InterestContext();
-        var toPay = await WithTheirTax(transaction, date, await ToPay(context, date, earning, cancellationToken), cancellationToken);
+        var toPay = await WithTheirTax(transaction, date, await ToPay(transaction, context, date, earning, cancellationToken), cancellationToken);
         if (toPay.Count == 0)
         {
             return [];
@@ -157,10 +161,10 @@ public sealed class Paying
 
     /// <summary>
     /// The accounts of the page that are to be paid, each with its interest row and the money. Left out are those with nothing to pay, those that were paid on
-    /// the date, and those that have their accrual of the date: their payment step is over.
+    /// the date, those that have their accrual of the date, since their payment step is over, and those that the back-dated lines of the date took from.
     /// </summary>
-    private static async Task<List<(EarningAccount Account, AccruedInterestRecord Row, Money Money)>> ToPay(
-        InterestDbContext context, BusinessDate date, IReadOnlyList<EarningAccount> earning, CancellationToken cancellationToken)
+    private async Task<List<(EarningAccount Account, AccruedInterestRecord Row, Money Money)>> ToPay(
+        ModuleTransaction transaction, InterestDbContext context, BusinessDate date, IReadOnlyList<EarningAccount> earning, CancellationToken cancellationToken)
     {
         var ids = earning.Select(its => its.Id.Value).ToList();
         var rows = await context.AccruedInterest
@@ -168,7 +172,7 @@ public sealed class Paying
                 && !context.InterestPayments.Any(payment => payment.AccountId == row.AccountId && payment.BusinessDate == date)
                 && !context.Accruals.Any(accrual => accrual.AccountId == row.AccountId && accrual.BusinessDate == date))
             .ToDictionaryAsync(row => row.AccountId, cancellationToken);
-        var toPay = new List<(EarningAccount, AccruedInterestRecord, Money)>();
+        var toPay = new List<(EarningAccount Account, AccruedInterestRecord Row, Money Money)>();
         foreach (var account in earning)
         {
             if (rows.GetValueOrDefault(account.Id.Value) is { } row && AccruedMoney.ToPay(row.Amount) is { } money)
@@ -177,6 +181,14 @@ public sealed class Paying
             }
         }
 
-        return toPay;
+        if (toPay.Count == 0)
+        {
+            return toPay;
+        }
+
+        // The adjustment step of the close takes back what these accounts have accrued and not earned (PE6 R14). What is left waits for the next interest payment.
+        var tookFrom = (await _backDated.ReadOf(transaction, date, toPay.ConvertAll(its => its.Account.Id), cancellationToken))
+            .Where(DayBalances.AnyIsLower).Select(its => its.Account).ToHashSet();
+        return toPay.FindAll(its => !tookFrom.Contains(its.Account.Id));
     }
 }

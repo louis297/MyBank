@@ -323,15 +323,15 @@ public sealed class AdjustingTests : InterestFixture
         Assert.That(await ReferencesOfAdjustments(), Is.Empty);
     }
 
-    /// <summary>What had accrued up to the last close is paid, off the cycle, on the day of the credit. The close of that day adjusts two days by 0.10 each.</summary>
+    /// <summary>What had accrued up to the last close is paid, off the cycle, and the credit comes after it on that day. The close of the day adjusts two days by 0.10 each.</summary>
     [Test]
     public async Task An_interest_payment_off_the_cycle_holds_no_adjustment_of_its_date()
     {
         await Start();
         var account = await AccountThatHolds(1000m);
         await CloseUpTo(Day(5));
-        await Credit(account, 1000m, valueDate: Day(3));
         Assert.That(await PayOffCycle(account), Is.InstanceOf<PayOffCycleOutcome.Paid>());
+        await Credit(account, 1000m, valueDate: Day(3));
 
         await CloseUpTo(Day(6));
 

@@ -3,7 +3,7 @@ title: Run the bank locally
 status: note
 language: en
 created: 2026-12-24
-updated: 2026-12-27
+updated: 2026-12-29
 related:
   - docs/guides/using-the-bank.md
   - docs/guides/host-configuration.md
@@ -61,7 +61,7 @@ The dashboard is at <http://localhost:14400>. To sign in, open the link with a t
 |---|---|
 | `core:business-date` | `state`: `none` while the new core has no first business date, and then there is no other field; otherwise `open` or `closing`. `businessDate` and `calendarMode`, which is `fastForward` or `realCalendar`. On the real calendar also `due`, which is `true` once the date can close, and `daysBehind`, how many days the business date is behind the New Zealand date. |
 | `core:books` | `books`: what the last proof run found, `agree` or `differ`, however long ago it was. It is `notProved` while there is no proof run, and then there is no other field. `proofRunId` and `runDate`, the business date of that proof run. `unbalancedCurrencies`, `differingGlAccounts` and `differingAccounts`: how many of each did not hold. |
-| `core:eod` | `run`: `none` while the new core has no first business date, `notUnderWay` while its business date is open, and `underWay` while it is closing. Only the last has other fields: `businessDate`; `closingSinceDateTime`; and, until every step has ended, `step`, the step at which the run stands, and `stepBegun`, which is `true` once that step has begun. |
+| `core:eod` | `run`: `none` while the new core has no first business date, `notUnderWay` while its business date is open, and `underWay` while it is closing. Only the last has other fields: `businessDate`; `closingSinceDateTime`; and, until every step has ended, `step`, the step at which the run stands, and `stepBegun`, which is `true` once that step has begun. A step that began and that this build does not have is named before any other. |
 | `channels:feeds` | `feeds`, `stopped` and `unchecked`: how many feeds there are, how many are stopped, and how many were never compared with the backend and found equal. A withdrawn feed is in none of the three. `oldestCheckedDateTime`: the earliest of the feeds' last checks that agreed. A feed that is far behind shows here before anything stops. `heldBusinessDate`: the business date at which the bank is held, while it is. |
 | `channels:backend` | `businessDate` and `answeredDateTime`: what the backend last answered this host, and when. `unreachableSinceDateTime`: since when it has not answered, while it does not. |
 | `payments:waiting` | `instructions`, `recalls` and `clearingBookings`: how many of each wait too long. `waitingSinceDateTime`: since when the oldest of them waits. |
@@ -93,6 +93,7 @@ An operator reads the run of a date with a request in [using-the-bank.md](using-
 
 - **`bank-worker` was stopped, or died.** Start it again. The run goes on at the first step that has not ended, and no step that has ended works again.
 - **A step fails.** The log of `bank-worker` has an entry of level `Error` that names the step and the date, with the reason. The date stays closing, and each tick, every ten seconds, takes the step up again. Put right what the entry says, and the run goes on by itself. No request passes over a step, and none takes a close back.
+- **The step list is another one.** The log has an entry of level `Error` that says that the step list of this build does not go with the steps that began for the date, and names the step that is in the way. A build was put in place while the date was closing, and it lacks a step that began, or has a new step before one that began. No step is run and the date stays closing. Run a `bank-worker` whose list goes with the record: the build that began the step, with what made the step fail put right. Going back to a build from before the step does not close the date.
 - **The store did not grant a lock.** The log has a warning, and the next tick tries again.
 
 Two `bank-worker`s on one database do not disturb each other: one has the EOD lock and does the work, and a tick of the other does nothing.

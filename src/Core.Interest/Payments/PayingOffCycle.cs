@@ -10,6 +10,7 @@ using MyBank.Core.Interest.Tax;
 using MyBank.Core.Ledger;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Postings;
 using MyBank.Core.Products.Domain;
 using MyBank.Core.Products.Reads;
 using MyBank.Platform;
@@ -39,6 +40,12 @@ public abstract record PayOffCycleOutcome
     /// <summary>The account is closed. What is left of its accrued interest is never paid.</summary>
     public sealed record AccountClosed : PayOffCycleOutcome;
 
+    /// <summary>
+    /// A posting with an earlier value date was booked to the account on the business date. What it changes of the interest is worked out when the date closes, and the
+    /// account can be paid on the next one.
+    /// </summary>
+    public sealed record BackDatedToday(BusinessDate BusinessDate) : PayOffCycleOutcome;
+
     /// <summary>The core is not taking business, or the store did not grant its locks. The same may be asked again.</summary>
     public sealed record TryAgainLater : PayOffCycleOutcome;
 }
@@ -57,6 +64,7 @@ public sealed class PayingOffCycle
     private readonly AccountsWithProductsReading _withCustomers;
     private readonly TaxAssessing _tax;
     private readonly BankPostings _postings;
+    private readonly BackDatedLinesReading _backDated;
     private readonly TimeProvider _time;
     private readonly Counter<long> _payments;
     private readonly Counter<long> _withholdings;
@@ -70,13 +78,14 @@ public sealed class PayingOffCycle
         AccountsWithProductsReading withCustomers,
         TaxAssessing tax,
         BankPostings postings,
+        BackDatedLinesReading backDated,
         TimeProvider time,
         IMeterFactory meters,
         ILogger<PayingOffCycle> logger)
     {
         ArgumentNullException.ThrowIfNull(meters);
         (_transactions, _taking, _accounts, _products, _postings, _time, _logger) = (transactions, taking, accounts, products, postings, time, logger);
-        (_withCustomers, _tax) = (withCustomers, tax);
+        (_withCustomers, _tax, _backDated) = (withCustomers, tax, backDated);
         var meter = meters.Create(LedgerMeter.Name);
         _payments = meter.CreateCounter<long>(InterestMeter.Payments, description: "Interest payments that were made.");
         _withholdings = meter.CreateWithholdings();
@@ -145,6 +154,12 @@ public sealed class PayingOffCycle
         if (row is null || AccruedMoney.ToPay(row.Amount) is not { } money)
         {
             return new PayOffCycleOutcome.NothingToPay();
+        }
+
+        // Read with no lock on the account: a back-dated posting that comes right after it is like one that comes after the interest payment.
+        if (await _backDated.Any(transaction, businessDate, account.Id, cancellationToken))
+        {
+            return new PayOffCycleOutcome.BackDatedToday(businessDate);
         }
 
         var toMake = await WithItsTax(transaction, businessDate, account, row, money, cancellationToken);

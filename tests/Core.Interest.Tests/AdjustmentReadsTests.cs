@@ -101,10 +101,10 @@ public sealed class AdjustmentReadsTests : InterestFixture
         await CloseUpTo(Day(33));
         await Reverse(one);
         await CloseUpTo(Day(34));
-        await WriteOff(account);
+        await WriteOff(account, expected: NzdOf(2.70m));
         await Reverse(two);
         await CloseUpTo(Day(35));
-        await WriteOff(account);
+        await WriteOff(account, expected: NzdOf(3.30m));
 
         var page = await WriteOffPageOf(account, 0);
 

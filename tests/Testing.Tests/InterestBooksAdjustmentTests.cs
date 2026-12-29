@@ -295,6 +295,7 @@ public sealed class InterestBooksAdjustmentTests
                 new AccountsWithProductsReading(AccountsStore.Contexts(database.Core)),
                 new TaxAssessing(new HeldTaxDataReading(InterestStore.Contexts(database.Core)), new NewZealandTaxRule()),
                 new BankPostings(Taking, Engine, Postings(database)),
+                new BackDatedLinesReading(LedgerStore.Contexts(database.Core)),
                 TimeProvider.System,
                 meters,
                 NullLogger<PayingOffCycle>.Instance);

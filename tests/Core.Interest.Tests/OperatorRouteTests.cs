@@ -68,6 +68,20 @@ public sealed class OperatorRouteTests : InterestFixture
         Assert.That((status, Kind(body)), Is.EqualTo((HttpStatusCode.ServiceUnavailable, "unavailable")));
     }
 
+    [Test]
+    public async Task An_interest_payment_on_the_day_of_a_back_dated_posting_is_refused_with_that_business_date()
+    {
+        await Start();
+        var account = await AccountThatHolds(1000m);
+        await CloseUpTo(Day(2));
+        await Credit(account, 100m, valueDate: Day(1));
+        await StartTheProgram();
+
+        Assert.That(
+            await Program.Post(Payments, Asking(account)),
+            Is.EqualTo((HttpStatusCode.OK, """{"outcome":"refused","reason":"backDatedToday","businessDate":"2026-11-02"}""")));
+    }
+
     [TestCase("""{ "accountNumber": "99-0001-1-000" }""", "accountNumber")]
     [TestCase("""{ "accountNumber": "99-0001-0000045-000", "amount": { "amount": "1.00", "currency": "NZD" } }""", "amount")]
     [TestCase("""{ "accountNumber": "99-0001-0000045-000", "businessDate": "2026-11-01" }""", "businessDate")]
@@ -96,6 +110,33 @@ public sealed class OperatorRouteTests : InterestFixture
     }
 
     [Test]
+    public async Task A_write_off_of_another_amount_than_the_expected_one_is_refused_with_what_there_is()
+    {
+        await Start();
+        var account = await AccountThatWasPaidTooMuch();
+        await StartTheProgram();
+
+        Assert.That(
+            await Program.Post(WriteOffs, OfAWriteOff(account, "2.99")),
+            Is.EqualTo((
+                HttpStatusCode.OK,
+                """{"outcome":"refused","reason":"notTheExpectedAmount","accruedInterest":{"amount":"-2.99910000","currency":"NZD"},"amount":{"amount":"3.00","currency":"NZD"}}""")));
+    }
+
+    [Test]
+    public async Task A_write_off_on_the_day_of_a_back_dated_posting_is_refused_with_that_business_date()
+    {
+        await Start();
+        var account = await AccountThatWasPaidTooMuch();
+        await Credit(account, 100m, valueDate: Day(33));
+        await StartTheProgram();
+
+        Assert.That(
+            await Program.Post(WriteOffs, OfAWriteOff(account)),
+            Is.EqualTo((HttpStatusCode.OK, """{"outcome":"refused","reason":"backDatedToday","businessDate":"2026-12-04"}""")));
+    }
+
+    [Test]
     public async Task A_write_off_that_is_not_made_says_why()
     {
         await Start();
@@ -112,7 +153,27 @@ public sealed class OperatorRouteTests : InterestFixture
         Assert.That((status, Kind(body)), Is.EqualTo((HttpStatusCode.ServiceUnavailable, "unavailable")));
     }
 
+    [TestCase("""{ "amount": "0.00", "currency": "NZD" }""", "expectedAmount.amount")]
+    [TestCase("""{ "amount": "-3.00", "currency": "NZD" }""", "expectedAmount.amount")]
+    [TestCase("""{ "amount": "3.001", "currency": "NZD" }""", "expectedAmount.amount")]
+    [TestCase("""{ "amount": 3.00, "currency": "NZD" }""", "expectedAmount.amount")]
+    [TestCase("""{ "currency": "NZD" }""", "expectedAmount.amount")]
+    [TestCase("""{ "amount": "3.00" }""", "expectedAmount.currency")]
+    [TestCase("""{ "amount": "3.00", "currency": "XYZ" }""", "expectedAmount.currency")]
+    [TestCase("""{ "amount": "3.00", "currency": "NZD", "sign": "-" }""", "expectedAmount.sign")]
+    public async Task An_expected_amount_outside_its_form_answers_400(string value, string named)
+    {
+        await Start();
+        await StartTheProgram();
+        var body = JsonNode.Parse(OfAWriteOff(Nobodys))!.AsObject();
+        body["expectedAmount"] = JsonNode.Parse(value);
+
+        AnswersInvalid(await Program.Post(WriteOffs, body.ToJsonString()), named);
+    }
+
     [TestCase("accountNumber", "\"99-0001-1-000\"")]
+    [TestCase("expectedAmount", null)]
+    [TestCase("expectedAmount", "\"3.00\"")]
     [TestCase("reason", null)]
     [TestCase("reason", "\"\"")]
     [TestCase("reason", "TooLong")]
@@ -420,7 +481,8 @@ public sealed class OperatorRouteTests : InterestFixture
         return error.RootElement.TryGetProperty("kind", out var kind) ? kind.GetString() : null;
     }
 
-    private static string OfAWriteOff(AccountNumber account) => $$"""{ "accountNumber": "{{account}}", "reason": "Booked in error" }""";
+    private static string OfAWriteOff(AccountNumber account, string expected = "3.00") =>
+        $$$"""{ "accountNumber": "{{{account}}}", "expectedAmount": { "amount": "{{{expected}}}", "currency": "NZD" }, "reason": "Booked in error" }""";
 
     private static string Asking(AccountNumber account) => $$"""{ "accountNumber": "{{account}}" }""";
 

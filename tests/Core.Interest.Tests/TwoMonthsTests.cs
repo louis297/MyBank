@@ -135,6 +135,7 @@ public sealed class TwoMonthsTests : InterestFixture
         Assert.That((_refusedDebits, _creditsOfTheDormant), Is.GreaterThanOrEqualTo((1, 1)));
         Assert.That(_accounts.Any(account => account is { TimesMadeDormant: > 0, Paid.Count: > 0 }), Is.True, "a dormant account earns");
         Assert.That(_accounts.Sum(account => account.Paid.Count), Is.GreaterThanOrEqualTo(8));
+        Assert.That(_accounts.Sum(account => account.TimesPassedOver), Is.GreaterThanOrEqualTo(1), "an account that a posting of a first of a month took from");
         Assert.That(_accounts.SelectMany(account => account.Withheld).Select(its => its.Treatment).Distinct().Count(), Is.EqualTo(4), "each treatment");
         Assert.That(_accounts.Count(account => account.Withheld.Select(its => its.TaxData).Distinct().Count() > 1), Is.GreaterThanOrEqualTo(2), "customers whose tax data changed between two interest payments");
         Assert.That(_accounts.SelectMany(account => account.Postings).Count(posting => posting.Reverses), Is.GreaterThanOrEqualTo(10));
@@ -341,6 +342,9 @@ public sealed class TwoMonthsTests : InterestFixture
 
         public int TimesOpenedAgain { get; private set; }
 
+        /// <summary>How often it was not paid on a first of a month, because of what was booked back on it.</summary>
+        public int TimesPassedOver { get; private set; }
+
         /// <summary>The interest payments that it is to have had, each as its date, the accrued interest and the money.</summary>
         public List<(BusinessDate Date, string Accrued, decimal Amount)> Paid { get; } = [];
 
@@ -369,9 +373,18 @@ public sealed class TwoMonthsTests : InterestFixture
         public IEnumerable<(AccountNumber Account, int Day, string Interest)> DaysAsTheBooksStand(int close) =>
             Enumerable.Range(1, close).Select(day => (number, day, Text(InterestOf(day, close))));
 
-        /// <summary>Pays on a first of a month what had accrued up to the close of the day before, when it comes to half a cent, and withholds the tax of it.</summary>
+        /// <summary>
+        /// Pays on a first of a month what had accrued up to the close of the day before, when it comes to half a cent, and withholds the tax of it. Nothing is paid
+        /// when the postings of the day have made the balance of a day before it lower than it was.
+        /// </summary>
         public void IsPaid(int day)
         {
+            if (Enumerable.Range(1, day - 1).Any(past => Postings.Where(posting => posting.Booked == day && posting.Value <= past).Sum(posting => posting.Cents) < 0))
+            {
+                TimesPassedOver++;
+                return;
+            }
+
             var accrued = Accrued(day - 1);
             if (accrued < HalfACent)
             {

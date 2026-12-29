@@ -42,4 +42,7 @@ public enum StoppedReason
 
     /// <summary>The step threw.</summary>
     Failed,
+
+    /// <summary>The step list does not go with what began for the date: another build was at work on it (R11). No step is run, and the step is the one that is in the way.</summary>
+    RecordDiffers,
 }

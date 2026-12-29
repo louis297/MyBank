@@ -21,6 +21,11 @@ public sealed class BackDatedLinesTests : PostingFixture
     private async Task<IReadOnlyList<string>> Read(BusinessDate date, long? after = null, int size = 1_000) =>
         Text(await Lines.Read(date, after is { } id ? AccountId.Of(id) : null, size, CancellationToken.None));
 
+    /// <summary>What the read of a list of accounts gives, written out in the same way.</summary>
+    private async Task<IReadOnlyList<string>> ReadOf(BusinessDate date, params long[] accounts) =>
+        Done(await Transactions().RecordOnce(
+            async (transaction, token) => Text(await Lines.ReadOf(transaction, date, [.. accounts.Select(AccountId.Of)], token)), CancellationToken.None));
+
     private static IReadOnlyList<string> Text(IReadOnlyList<BackDatedLines> read) =>
         [.. read.Select(its => $"{its.Account}: {string.Join(", ", its.ByValueDate.Select(day => $"{day.ValueDate} -{day.Sums.Debits} +{day.Sums.Credits}"))}")];
 
@@ -138,6 +143,26 @@ public sealed class BackDatedLinesTests : PostingFixture
         static string Its(long account) => $"{account}: {On(1, 0m, 1m)}, {On(2, 0m, 2m)}";
     }
 
+    [Test]
+    public async Task Those_of_a_list_of_accounts_are_given()
+    {
+        await TheStory();
+
+        Assert.That(await ReadOf(Day(20), 7004, B, A), Is.EqualTo(new[] { $"{A}: {On(12, 20m, 0m)}, {On(15, 30m, 100m)}, {On(18, 0m, 50m)}" }));
+        Assert.That(await ReadOf(Day(20), C, A), Is.EqualTo(await Read(Day(20))));
+        Assert.That(await ReadOf(Day(19), A, C), Is.EqualTo(new[] { $"{A}: {On(15, 0m, 1m)}" }), "another date has its own");
+        Assert.That(await ReadOf(Day(20)), Is.Empty, "no account was asked for");
+    }
+
+    [Test]
+    public async Task A_list_has_1000_accounts_at_most()
+    {
+        await OnTheSharedDatabase();
+
+        Assert.That(await ReadOf(Today, [.. Enumerable.Range(1, 1_000)]), Is.Empty);
+        Assert.That(() => ReadOf(Today, [.. Enumerable.Range(1, 1_001)]), NUnit.Framework.Throws.InstanceOf<ArgumentOutOfRangeException>());
+    }
+
     [TestCase(0)]
     [TestCase(1_001)]
     public async Task A_page_is_1_to_1000_accounts(int size)
@@ -154,17 +179,18 @@ public sealed class BackDatedLinesTests : PostingFixture
         var (cash, deposits) = (await Cash(), await Deposits());
         await OnDay(3);
         var asked = Asked(Debit(cash, 5m), CreditOf(deposits, 5m, A, 1)) with { ValueDate = Day(2) };
-        await using var held = new HeldUseCase<(IReadOnlyList<string> Page, bool Any)>(
+        await using var held = new HeldUseCase<(IReadOnlyList<string> Page, IReadOnlyList<string> Listed, bool Any)>(
             Transactions(),
             async (transaction, token) =>
             {
                 Assert.That(await Engine().Post(transaction, asked, token), Is.InstanceOf<PostingOutcome.Posted>());
-                return (Text(await Lines.Read(transaction, Day(3), null, 1, token)), await Lines.Any(transaction, Day(3), AccountId.Of(A), token));
+                return (Text(await Lines.Read(transaction, Day(3), null, 1, token)), Text(await Lines.ReadOf(transaction, Day(3), [AccountId.Of(A)], token)), await Lines.Any(transaction, Day(3), AccountId.Of(A), token));
             });
 
-        var (page, any) = await held.Gave();
+        var (page, listed, any) = await held.Gave();
 
         Assert.That(page, Is.EqualTo(new[] { $"{A}: {On(2, 0m, 5m)}" }));
+        Assert.That(listed, Is.EqualTo(page));
         Assert.That(any, Is.True);
         Assert.That(await Read(Day(3)), Is.Empty, "it is not committed");
         Assert.That(await Any(Day(3), A), Is.False);

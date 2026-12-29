@@ -57,12 +57,17 @@ public sealed class RunReading(ModuleTransactions transactions, BusinessDateRead
         transactions.Picture((picture, token) => Read(picture, date, token), cancellationToken);
 
     /// <summary>
-    /// The first step of the list that has not ended, which is where the run of a date that is closing stands, or null when only the finish is
-    /// left.
+    /// Where the run of a date that is closing stands: at the step that began, has not ended and is not in the list, when there is one, since another build began it and
+    /// this one cannot go on; and otherwise at the first step of the list that has not ended. It is null when only the finish is left.
     /// </summary>
     public StepReport? StandsAt(RunReport run)
     {
         ArgumentNullException.ThrowIfNull(run);
+        if (run.Steps.FirstOrDefault(step => step.State == StepState.Begun && !steps.Names.Contains(step.Step)) is { } unknown)
+        {
+            return unknown;
+        }
+
         var next = StepOrder.Next(steps.Names, run.Steps.Where(step => step.State == StepState.Ended).Select(step => step.Step).ToHashSet());
         return next is null ? null : run.Steps.Single(step => step.Step == next);
     }

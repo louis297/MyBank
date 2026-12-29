@@ -49,6 +49,28 @@ public sealed record DayBalances(BusinessDate Day, Money Before, Money After)
         return days;
     }
 
+    /// <summary>
+    /// Whether the balance as it is of any day is lower than the balance as it was (PE2 R23): on one of the value dates the back-dated lines up to it take more than
+    /// they give. An account of which that is so has not earned all that it has accrued.
+    /// </summary>
+    /// <param name="backDated">The lines of the account that were booked on the business date with an earlier value date.</param>
+    public static bool AnyIsLower(BackDatedLines backDated)
+    {
+        ArgumentNullException.ThrowIfNull(backDated);
+        var none = Money.Zero(backDated.ByValueDate[0].Sums.Debits.Currency);
+        var changed = none;
+        foreach (var its in backDated.ByValueDate)
+        {
+            changed += AccountBalance.OnAValueDate(its.Sums);
+            if (changed < none)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Takes the value dates up to the day off the queue, and gives what their lines raise the balance by.</summary>
     private static Money UpTo(BusinessDate day, Queue<ValueDateSums> byValueDate, Currency currency)
     {

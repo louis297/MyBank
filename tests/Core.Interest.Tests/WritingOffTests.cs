@@ -128,16 +128,96 @@ public sealed class WritingOffTests : InterestFixture
         await CloseUpTo(Day(33));
         await Reverse(one);
         await CloseUpTo(Day(34));
-        Assert.That(await WriteOff(account), Is.InstanceOf<WriteOffOutcome.WrittenOff>());
+        Assert.That(await WriteOff(account, expected: NzdOf(2.70m)), Is.InstanceOf<WriteOffOutcome.WrittenOff>());
         await Reverse(two);
         await CloseUpTo(Day(35));
 
-        Assert.That(await WriteOff(account), Is.InstanceOf<WriteOffOutcome.WrittenOff>());
+        Assert.That(await WriteOff(account, expected: NzdOf(3.30m)), Is.InstanceOf<WriteOffOutcome.WrittenOff>());
 
         Assert.That(
             (await WriteOffsOf(account)).Select(row => (row.BusinessDate, row.AccruedInterest.ToString(), row.Amount.Amount)),
             Is.EqualTo(new[] { (Day(34), "-2.69820000", 2.70m), (Day(35), "-3.29940000", 3.30m) }));
         Assert.That((await Compare()).Agrees, Is.True);
+    }
+
+    [TestCase(2.99, "NZD")]
+    [TestCase(3.01, "NZD")]
+    [TestCase(3.00, "USD")]
+    public async Task Another_amount_than_the_expected_one_is_not_written_off(decimal expected, string currency)
+    {
+        await Start();
+        var account = await AccountThatWasPaidTooMuch();
+
+        Assert.That(
+            await WriteOff(account, expected: Money.Of(expected, Currency.FromCode(currency))),
+            Is.EqualTo(new WriteOffOutcome.NotTheExpectedAmount(Unrounded(-2.9991m), NzdOf(3m))));
+
+        Assert.That((await WriteOffsOf(account), await AccruedOf(account)), Is.EqualTo((Array.Empty<object>(), "-2.99910000")));
+        Assert.That(await BalanceOf(Pair.Payable), Is.EqualTo(-3m));
+    }
+
+    /// <summary>The answer to the first request was lost, and the account has gone below zero again by the time that it is sent again.</summary>
+    [Test]
+    public async Task Sent_again_on_a_later_date_a_request_does_not_write_off_what_came_since()
+    {
+        await Start();
+        var account = await AccountThatHolds(0m);
+        var (one, two) = (await Credit(account, 1000m), await Credit(account, 1000m));
+        await CloseUpTo(Day(33));
+        await Reverse(one);
+        await CloseUpTo(Day(34));
+        Assert.That(await WriteOff(account, expected: NzdOf(2.70m)), Is.InstanceOf<WriteOffOutcome.WrittenOff>());
+        await Reverse(two);
+        await CloseUpTo(Day(35));
+
+        Assert.That(await WriteOff(account, expected: NzdOf(2.70m)), Is.EqualTo(new WriteOffOutcome.NotTheExpectedAmount(Unrounded(-3.2994m), NzdOf(3.30m))));
+
+        Assert.That(await WriteOffsOf(account), Has.Count.EqualTo(1));
+        Assert.That(await AccruedOf(account), Is.EqualTo("-3.29940000"));
+    }
+
+    [Test]
+    public async Task Sent_again_on_a_later_date_with_nothing_below_zero_it_finds_nothing_to_write_off()
+    {
+        await Start();
+        var account = await AccountThatWasPaidTooMuch();
+        await WriteOff(account);
+        await CloseUpTo(Day(35));
+
+        Assert.That(await WriteOff(account), Is.EqualTo(new WriteOffOutcome.NothingToWriteOff()));
+    }
+
+    /// <summary>The credit that comes late gives back 0.10 for each of ten days. Until the close nothing says so.</summary>
+    [Test]
+    public async Task On_the_day_of_a_back_dated_posting_nothing_is_written_off_and_on_the_next_what_is_left_is()
+    {
+        await Start();
+        var account = await AccountThatWasPaidTooMuch();
+        await Credit(account, 1000m, valueDate: Day(24));
+
+        Assert.That(await WriteOff(account, expected: NzdOf(2.99m)), Is.EqualTo(new WriteOffOutcome.NotTheExpectedAmount(Unrounded(-2.9991m), NzdOf(3m))), "looked at first");
+        Assert.That(await WriteOff(account), Is.EqualTo(new WriteOffOutcome.BackDatedToday(Day(34))));
+        Assert.That((await WriteOffsOf(account), await AccruedOf(account)), Is.EqualTo((Array.Empty<object>(), "-2.99910000")));
+
+        await CloseUpTo(Day(35));
+
+        Assert.That(await AccruedOf(account), Is.EqualTo("-1.89880000"));
+        Assert.That(await WriteOff(account, expected: NzdOf(1.90m)), Is.InstanceOf<WriteOffOutcome.WrittenOff>());
+        Assert.That((await Compare()).Agrees, Is.True);
+    }
+
+    [Test]
+    public async Task What_was_written_off_before_a_back_dated_posting_is_still_answered_and_so_is_that_there_is_nothing_to_write_off()
+    {
+        await Start();
+        var none = await AccountThatHolds(0m);
+        var account = await AccountThatWasPaidTooMuch();
+        var writeOff = ((WriteOffOutcome.WrittenOff)await WriteOff(account)).WriteOff;
+        await Credit(account, 1000m, valueDate: Day(33));
+        await Credit(none, 1000m, valueDate: Day(33));
+
+        Assert.That(await WriteOff(account), Is.EqualTo(new WriteOffOutcome.AlreadyWrittenOff(writeOff)));
+        Assert.That(await WriteOff(none), Is.EqualTo(new WriteOffOutcome.NothingToWriteOff()));
     }
 
     [Test]
