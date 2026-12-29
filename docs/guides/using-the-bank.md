@@ -326,6 +326,8 @@ core $books/products/SNZD/rates/2026-11-03
 
 A change is answered `changed`, with the `rateSetNumber`, and `alreadyChanged` with the same number when it is sent again. It is `refused` when there is no such product (`unknownProduct`), when the product pays none (`paysNoInterest`), when its tiers are in another currency (`wrongCurrency`), and when its date is the business date or before it (`notAfterBusinessDate`). The rates of a date that has come never change. A change that was wrong is put right before its date by another from the same date, which replaces it: the read of the product then shows the wrong one with `replacedBy`. To take a change back, send one from its date with the rates from before it.
 
+**A change that was taken back stays in the way.** The one that took it back holds from its date like any other. Say that a change to 4.38 from 2026-12-01 was taken back by one to 3.65 from the same date. A change to 4.00 from 2026-11-20 that is decided afterwards then holds up to 2026-11-30 only: on 2026-12-01 the rate is 3.65 again, and nothing says so. Send the new rates from 2026-12-01 too, before that date has come. The read of the product shows every change that is still to come, so look at it after each change.
+
 Each day earns by the rates that hold on it. What an account earns, and when it is paid, is under "The interest of the new core's accounts" below.
 
 ## The customers and accounts of the new core

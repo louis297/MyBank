@@ -496,7 +496,7 @@ curl -sS -X POST http://127.0.0.1:14412/operator/core/products/SNZD/rate-sets \
   -d '{"requestId": "2026-12-25-rates-1", "holdsFromDate": "2026-11-20", "tiers": [{"fromAmount": {"amount": "0.00", "currency": "NZD"}, "annualRate": "4.38"}]}'
 ```
 
-It is answered `changed`, with the `rateSetNumber`. The request id is made up by the operator, new for each change. Sent again, the same request is answered `alreadyChanged`, with the same number, and the same request id with anything else in the request is answered `409`, `requestIdReused`. The new rates hold from `holdsFromDate`, which is after the business date, until the next date from which others hold. A change that was wrong is put right before its date by another one from the same date, which replaces it.
+It is answered `changed`, with the `rateSetNumber`. The request id is made up by the operator, new for each change. Sent again, the same request is answered `alreadyChanged`, with the same number, and the same request id with anything else in the request is answered `409`, `requestIdReused`. The new rates hold from `holdsFromDate`, which is after the business date, until the next date from which others hold. A change that was wrong is put right before its date by another one from the same date, which replaces it. The one that replaces it holds from that date on, also over a change that is made later for an earlier date: make that change from the later date too.
 
 It is answered `refused` when there is no such product (`unknownProduct`), when the product pays no interest (`paysNoInterest`), when the tiers are in another currency than the product, which is given (`wrongCurrency`), and when the date is not after the business date, which is given (`notAfterBusinessDate`).
 
