@@ -52,14 +52,22 @@ public sealed class EodWorker(
 
     private async Task SayWhereTheCoreStands(CancellationToken cancellationToken)
     {
-        if ((await reading.Picture(cancellationToken)).Current is not { } current)
+        var current = (await reading.Picture(cancellationToken)).Current;
+        RunReport? run = null;
+        while (current is { State: BusinessDateState.Closing } && (run = await runs.Read(current.Date, cancellationToken)) is not { State: RunState.UnderWay })
+        {
+            // The date has closed since the picture was read. Its run stands nowhere then, and another date is open.
+            (current, run) = ((await reading.Picture(cancellationToken)).Current, null);
+        }
+
+        if (current is null)
         {
             logger.LogInformation("The new core has no business date.");
             return;
         }
 
         var (state, mode) = (StoreWords.Of(current.State), StoreWords.Of(current.First.Mode));
-        if (current.State != BusinessDateState.Closing || await runs.Read(current.Date, cancellationToken) is not { } run)
+        if (run is null)
         {
             logger.LogInformation("The new core's business date is {BusinessDate}, {State}, with the calendar mode {CalendarMode}.", current.Date, state, mode);
         }
