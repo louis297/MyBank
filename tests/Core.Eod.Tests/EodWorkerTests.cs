@@ -7,6 +7,7 @@ using MyBank.Core.Eod.Runs;
 using MyBank.Core.Eod.Steps;
 using MyBank.Core.Eod.Store;
 using MyBank.Core.Eod.Tests.Support;
+using MyBank.Core.Interest.Tests.Support;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Store;
@@ -174,6 +175,28 @@ public sealed class EodWorkerTests : EodFixture
         await IsClosing(First);
     }
 
+    /// <summary>A bank-worker with another list, which had begun the date, closes it while this one starts.</summary>
+    [Test]
+    public async Task Started_while_another_run_closes_the_date_it_says_where_the_core_stands_after_that()
+    {
+        await OnTheRealCalendar();
+        Clock.SetUtcNow(DueAt);
+        var (counting, failing) = (new CountingStep(), new FailingStep());
+        Assert.That(await Run(First, counting, failing), Is.EqualTo(Stopped("fail", StoppedReason.Failed)));
+        failing.Passes = true;
+
+        // The worker reads the clock for the first time when it has read that the date is closing, and before it reads the run.
+        var overtaken = new OvertakenClock(Clock, times: 1, async () => Assert.That(await Run(First, counting, failing), Is.EqualTo(Closed(Second))));
+        using var host = await Start(overtaken, counting, new CountingStep("another"));
+        await UntilTicks(1);
+        await host.StopAsync();
+
+        Assert.That(_logs.Entries.Where(entry => entry.Level == LogLevel.Error).Select(entry => entry.Message), Is.Empty);
+        Assert.That(
+            _logs.Entries.Where(entry => entry.Message.StartsWith("The new core", StringComparison.Ordinal)).Select(entry => (entry.Level, entry.Message)),
+            Is.EqualTo(new[] { (LogLevel.Information, "The new core's business date is 2027-03-02, open, with the calendar mode realCalendar.") }));
+    }
+
     [Test]
     public async Task Asked_to_stop_in_a_step_the_host_stops_and_the_next_one_goes_on()
     {
@@ -265,12 +288,14 @@ public sealed class EodWorkerTests : EodFixture
 
     private int Ticks => _logs.Entries.Count(entry => entry.Message.Contains("for its next tick", StringComparison.Ordinal));
 
-    private async Task<IHost> Start(params IEodStep[] steps)
+    private Task<IHost> Start(params IEodStep[] steps) => Start(Clock, steps);
+
+    private async Task<IHost> Start(TimeProvider clock, params IEodStep[] steps)
     {
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
         builder.Logging.SetMinimumLevel(LogLevel.Debug).AddFilter("Microsoft", LogLevel.None).AddProvider(_logs);
         builder.Services
-            .AddSingleton<TimeProvider>(Clock)
+            .AddSingleton(clock)
             .AddSingleton(Calendar)
             .AddSingleton(_ => LedgerStore.Contexts(Database.Core))
             .AddSingleton(_ => Transactions(TimeSpan.FromSeconds(30)))
