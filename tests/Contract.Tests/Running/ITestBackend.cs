@@ -37,6 +37,12 @@ public interface ITestBackend : IAsyncDisposable
     /// <summary>The environment variables that make a host use this backend.</summary>
     IReadOnlyDictionary<string, string> Settings { get; }
 
+    /// <summary>
+    /// Tells it that bank-api of its bank is alive, before any test uses the bank, and again whenever bank-api was started anew (MG1 R29).
+    /// </summary>
+    /// <param name="operatorRoutes">A client of the operator listener, with the operator credential of the bank under test.</param>
+    Task BankApiIsAlive(HttpClient operatorRoutes);
+
     /// <summary>The backend's business date.</summary>
     Task<DateOnly> BusinessDate();
 

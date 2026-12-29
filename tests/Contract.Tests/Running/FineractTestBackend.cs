@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using MyBank.FineractStandIn;
+using MyBank.Testing;
 
 namespace MyBank.Contract.Tests;
 
@@ -32,7 +33,8 @@ internal sealed partial class FineractTestBackend : ITestBackend
         _standIn.BusinessDate = new DateOnly(2026, 12, 7);
     }
 
-    public static async Task<ITestBackend> Start()
+    /// <param name="_">The database of the bank under test, in which Fineract keeps nothing.</param>
+    public static async Task<ITestBackend> Start(TestDatabase _)
     {
         var password = RandomNumberGenerator.GetString("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789", 32);
         return new FineractTestBackend(await StandIn.Start(Tenant, User, password), password);
@@ -46,6 +48,9 @@ internal sealed partial class FineractTestBackend : ITestBackend
         ["Fineract__User"] = User,
         ["Fineract__Password"] = _password,
     };
+
+    /// <summary>The stand-in needs nothing of the bank.</summary>
+    public Task BankApiIsAlive(HttpClient operatorRoutes) => Task.CompletedTask;
 
     public Task<DateOnly> BusinessDate() => Task.FromResult(_standIn.BusinessDate!.Value);
 

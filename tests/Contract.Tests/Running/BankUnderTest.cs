@@ -92,7 +92,8 @@ public sealed class BankUnderTest : IAsyncDisposable
     /// <summary>A bank under test of the caller's own, with the corporate customers <see cref="First"/> and <see cref="Second"/>.</summary>
     public static async Task<BankUnderTest> Start(string backend)
     {
-        var bank = new BankUnderTest(await TestRun.FreshDatabase(), await Backends.Start(backend));
+        var database = await TestRun.FreshDatabase();
+        var bank = new BankUnderTest(database, await Backends.Start(backend, database));
         try
         {
             await bank.StartHosts();
@@ -125,6 +126,7 @@ public sealed class BankUnderTest : IAsyncDisposable
         _operator.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _operatorSecret);
         _api = HostProcess.Start("bank-api", HostProcess.FreeLoopbackPort(), variables);
         await IsAlive("bank-api", _api);
+        await Backend.BankApiIsAlive(_operator);
     }
 
     /// <summary>Starts bank-worker, at a new port, and waits until it is alive.</summary>

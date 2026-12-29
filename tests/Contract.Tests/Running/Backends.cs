@@ -1,3 +1,5 @@
+using MyBank.Testing;
+
 namespace MyBank.Contract.Tests;
 
 /// <summary>
@@ -6,9 +8,10 @@ namespace MyBank.Contract.Tests;
 /// </summary>
 public static class Backends
 {
-    private static readonly Dictionary<string, (Func<Task<ITestBackend>> Start, BackendStates States)> TestBackends = new()
+    private static readonly Dictionary<string, (Func<TestDatabase, Task<ITestBackend>> Start, BackendStates States)> TestBackends = new()
     {
         ["fineract"] = (FineractTestBackend.Start, FineractTestBackend.States),
+        ["newcore"] = (NewCoreTestBackend.Start, NewCoreTestBackend.States),
     };
 
     public static IEnumerable<string> All => TestBackends.Keys;
@@ -21,7 +24,9 @@ public static class Backends
 
     public static IEnumerable<string> ThatTakeALaterValueDate => ThatHave(BackendStates.LaterValueDate);
 
-    public static Task<ITestBackend> Start(string backend) => TestBackends[backend].Start();
+    /// <param name="backend">The name of the backend.</param>
+    /// <param name="database">The database of its bank under test.</param>
+    public static Task<ITestBackend> Start(string backend, TestDatabase database) => TestBackends[backend].Start(database);
 
     private static IEnumerable<string> ThatHave(BackendStates state) => TestBackends.Where(its => its.Value.States.HasFlag(state)).Select(its => its.Key);
 }
