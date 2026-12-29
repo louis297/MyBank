@@ -42,6 +42,14 @@ public sealed class BackDatedLinesReading(ModuleContexts<LedgerDbContext> contex
         return await Read(context, date, after, size, cancellationToken);
     }
 
+    /// <summary>Those of the accounts that a back-dated line of the date names, in the ascending order of their ids, each with those lines added up.</summary>
+    /// <param name="transaction">The module transaction of the caller, whose own writes it sees.</param>
+    /// <param name="date">The business date on which the lines were booked.</param>
+    /// <param name="accounts">The accounts, <see cref="LargestPage"/> at most. An id that no account has is named by none.</param>
+    /// <param name="cancellationToken">Ends the read.</param>
+    public Task<IReadOnlyList<BackDatedLines>> ReadOf(ModuleTransaction transaction, BusinessDate date, IReadOnlyCollection<AccountId> accounts, CancellationToken cancellationToken) =>
+        throw new NotImplementedException();
+
     /// <summary>Whether a back-dated line of the date names the account.</summary>
     /// <param name="date">The business date on which the line was booked.</param>
     /// <param name="account">The account. An id that no account has is named by none.</param>
