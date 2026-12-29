@@ -55,6 +55,42 @@ public sealed class StepTests
     }
 
     [Test]
+    public void A_list_goes_with_the_record_when_the_steps_that_began_are_its_first_ones()
+    {
+        Assert.That(InTheWay(), Is.Null, "none has begun");
+        Assert.That(InTheWay("one"), Is.Null, "it began");
+        Assert.That(InTheWay("one.", "two"), Is.Null);
+        Assert.That(InTheWay("one.", "two.", "three."), Is.Null, "only the finish is left");
+        Assert.That(InTheWay("one.", "another.", "two"), Is.Null, "a step that ended and is not in the list");
+        Assert.That(InTheWay("another."), Is.Null);
+    }
+
+    [Test]
+    public void A_step_that_began_is_in_the_way_when_the_list_does_not_have_it_and_it_has_not_ended()
+    {
+        Assert.That(InTheWay("another"), Is.EqualTo(NotInTheList("another")));
+        Assert.That(InTheWay("one.", "two.", "three.", "another"), Is.EqualTo(NotInTheList("another")), "all of the list has ended");
+        Assert.That(InTheWay("two.", "another"), Is.EqualTo(NotInTheList("another")), "it is named before one that was passed over");
+
+        static StepInTheWay NotInTheList(string step) => new(StepName.Of(step), false);
+    }
+
+    [Test]
+    public void A_step_of_the_list_is_in_the_way_when_one_after_it_began_before_it()
+    {
+        Assert.That(InTheWay("two"), Is.EqualTo(PassedOver("one")));
+        Assert.That(InTheWay("one.", "three."), Is.EqualTo(PassedOver("two")));
+        Assert.That(InTheWay("two.", "one"), Is.EqualTo(PassedOver("one")), "in another order");
+        Assert.That(InTheWay("one.", "three.", "two."), Is.EqualTo(PassedOver("two")), "also when all have ended");
+
+        static StepInTheWay PassedOver(string step) => new(StepName.Of(step), true);
+    }
+
+    /// <summary>What is in the way of the list when these steps began, in this order. A full stop says that the step ended.</summary>
+    private static StepInTheWay? InTheWay(params string[] begun) =>
+        StepOrder.InTheWay(List, [.. begun.Select(step => new BegunStep(StepName.Of(step.TrimEnd('.')), step.EndsWith('.')))]);
+
+    [Test]
     public void A_list_keeps_its_order_and_has_no_name_twice()
     {
         Assert.That(new EodSteps([new CountingStep("one"), new CountingStep("two")]).Names.Select(name => name.Value), Is.EqualTo(new[] { "one", "two" }));

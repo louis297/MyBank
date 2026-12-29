@@ -166,6 +166,82 @@ public sealed class RunTests : EodFixture
         Assert.That(await Run(First, counting, posting, failing), Is.EqualTo(Closed(Second)));
     }
 
+    /// <summary>The build that began the step was replaced by one that does not have it, as when a build is rolled back.</summary>
+    [Test]
+    public async Task A_step_that_another_build_left_halfway_keeps_the_date_closing()
+    {
+        await InFastForward();
+        var (counting, failing) = (new CountingStep(), new FailingStep());
+        Assert.That(await Run(First, counting, failing), Is.EqualTo(Stopped("fail", StoppedReason.Failed)));
+
+        Assert.That(await Run(First, counting), Is.EqualTo(Stopped("fail", StoppedReason.RecordDiffers)));
+        Assert.That(await Run(First, counting), Is.EqualTo(Stopped("fail", StoppedReason.RecordDiffers)), "and the next tick finds the same");
+
+        await IsClosing(First);
+        Assert.That(await RecordedOf(First), Is.EqualTo(new[] { ("count", (long?)7), ("fail", null) }));
+        Assert.That(RunLog.At(LogLevel.Error).Skip(1).Select(entry => entry.Message), Is.EqualTo(Enumerable.Repeat(
+            "The run of the business date 2027-03-01 does not go on: the step fail began for it, has not ended, and is not in the step list of this build. " +
+            "The date stays closing until a build that has the step has ended it.", 2)));
+        Assert.That(Meter.StepsOf(EodRunning.FailuresCounter), Is.EqualTo(new[] { "fail" }), "the failure of the step alone");
+
+        failing.Passes = true;
+        Assert.That(await Run(First, counting, failing), Is.EqualTo(Closed(Second)));
+        Assert.That(counting.Runs, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task A_step_that_a_build_puts_before_one_that_began_is_not_run_after_it()
+    {
+        await InFastForward("NZD");
+        var (counting, posting, failing) = (new CountingStep(), await Posting(), new FailingStep());
+        Assert.That(await Run(First, posting, failing), Is.EqualTo(Stopped("fail", StoppedReason.Failed)));
+
+        Assert.That(await Run(First, counting, posting, failing), Is.EqualTo(Stopped("count", StoppedReason.RecordDiffers)));
+        Assert.That(await Run(First, posting, counting, failing), Is.EqualTo(Stopped("count", StoppedReason.RecordDiffers)));
+        Assert.That(await Run(First, failing, posting), Is.EqualTo(Stopped("fail", StoppedReason.RecordDiffers)), "the same steps in another order");
+
+        await IsClosing(First);
+        Assert.That(counting.Runs, Is.Empty);
+        Assert.That(await RecordedOf(First), Is.EqualTo(new[] { ("post", (long?)3), ("fail", null) }));
+        Assert.That(RunLog.At(LogLevel.Error)[1].Message, Is.EqualTo(
+            "The run of the business date 2027-03-01 does not go on: the step count is in the step list of this build before a step that began for the date, and did not begin before that one. " +
+            "The date stays closing until a build whose step list goes with the record closes it."));
+
+        failing.Passes = true;
+        Assert.That(await Run(First, posting, failing), Is.EqualTo(Closed(Second)));
+    }
+
+    [Test]
+    public async Task A_build_without_a_step_that_ended_and_one_with_a_step_after_those_that_began_close_the_date()
+    {
+        await InFastForward("NZD");
+        var (counting, posting, failing) = (new CountingStep(), await Posting(), new FailingStep());
+        await Run(First, counting, posting, failing);
+        failing.Passes = true;
+
+        Assert.That(await Run(First, counting, failing), Is.EqualTo(Closed(Second)), "the step that is gone had ended");
+
+        failing.Passes = false;
+        await Run(Second, counting, failing);
+        failing.Passes = true;
+        Assert.That(await Run(Second, counting, failing, posting), Is.EqualTo(Closed(Second.AddDays(1))), "the new step has its turn after those that began");
+        Assert.That(await RecordedOf(Second), Is.EqualTo(new[] { ("count", (long?)7), ("fail", 0), ("post", 3) }));
+    }
+
+    /// <summary>The other build no longer has the EOD lock, or this one has not.</summary>
+    [Test]
+    public async Task A_step_that_another_build_begins_meanwhile_holds_up_the_finish()
+    {
+        await InFastForward();
+        var counting = new CountingStep();
+        counting.Meanwhile = async () => await RunRecord().Begin(First, StepName.Of("other"), CancellationToken.None);
+
+        Assert.That(await Run(First, counting), Is.EqualTo(Stopped("other", StoppedReason.RecordDiffers)));
+
+        await IsClosing(First);
+        Assert.That(await RecordedOf(First), Is.EqualTo(new[] { ("count", (long?)7), ("other", null) }));
+    }
+
     [Test]
     public async Task A_run_that_another_has_overtaken_books_nothing_on_the_day_after()
     {
