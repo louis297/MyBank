@@ -6,7 +6,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Ledger.Tests;
 
-/// <summary>CL7 R7, and CL4 R5: the lines of an account, by the account id alone. The accounts are of the test's own making.</summary>
+/// <summary>CL7 R7, CL4 R5 and MG1 R9: the lines of an account, by the account id alone. The accounts are of the test's own making.</summary>
 public sealed class AccountLinesTests : PostingFixture
 {
     private static readonly AccountId Account = AccountId.Of(7001);
@@ -43,7 +43,7 @@ public sealed class AccountLinesTests : PostingFixture
         await InFastForwardWithMadeUpAccounts();
         var postings = await ThreePostings();
         AccountLine Line(int at, long number, Side side, decimal amount, DateTimeOffset recordedAt) => new(
-            LineNumber.Of(number), side, Money.Of(amount, Nzd), postings[at].Posted.PostingId, postings[at].Asked.Reference, postings[at].Asked.Kind, First, First, recordedAt, postings[at].Asked.Narrative, null);
+            LineNumber.Of(number), side, Money.Of(amount, Nzd), postings[at].Posted.PostingId, side == Side.Credit ? 2 : 1, postings[at].Asked.Reference, postings[at].Asked.Kind, First, First, recordedAt, postings[at].Asked.Narrative, null);
 
         Assert.That(await Read(Account, 0), Is.EqualTo(new[]
         {
@@ -97,7 +97,7 @@ public sealed class AccountLinesTests : PostingFixture
         Assert.That(after.Skip(3), Is.EqualTo(new[]
         {
             new AccountLine(
-                LineNumber.Of(4), Side.Credit, Money.Of(30m, Nzd), reversed.PostingId, asked.Reference, PostingKind.Movement, First.AddDays(1), First, Clock.GetUtcNow(), null, second.Posted.PostingId),
+                LineNumber.Of(4), Side.Credit, Money.Of(30m, Nzd), reversed.PostingId, 1, asked.Reference, PostingKind.Movement, First.AddDays(1), First, Clock.GetUtcNow(), null, second.Posted.PostingId),
         }));
     }
 
