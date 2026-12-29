@@ -63,6 +63,21 @@ public sealed class LineItemTests
             LineItem.Of(Line(kind, side, place, reverses: 8790)),
             Is.EqualTo(Undoing.Of(Source($"8812.{place}"), Source($"8790.{place}"), Booked, Earlier)));
 
+    [Test]
+    public void A_movement_carries_its_posting_reference_as_the_booking_reference_when_it_has_the_form_of_one()
+    {
+        const string text = "MB-0123456789abcdef0123456789abcdef";
+
+        Assert.That(((Movement)LineItem.Of(Line(reference: text))).BookingReference, Is.EqualTo(BookingReference.Of(text)));
+    }
+
+    [TestCase("OP-1")]
+    [TestCase("MB-0123456789ABCDEF0123456789ABCDEF")]
+    [TestCase("MB-0123456789abcdef")]
+    [TestCase("mb-0123456789abcdef0123456789abcdef")]
+    public void A_movement_of_any_other_posting_reference_carries_none(string text) =>
+        Assert.That(((Movement)LineItem.Of(Line(reference: text))).BookingReference, Is.Null);
+
     [TestCase(PostingKind.Accrual, "Accrual")]
     [TestCase((PostingKind)99, "99")]
     public void A_line_of_a_kind_that_the_adapter_does_not_know_is_unreadable_with_its_source_reference_and_the_kind_in_the_reason(PostingKind kind, string name)

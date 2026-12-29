@@ -2,7 +2,9 @@ using System.Collections.Concurrent;
 using Microsoft.Data.SqlClient;
 using MyBank.Backends.Port.Domain;
 using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Accounts.Reads;
+using MyBank.Core.Accounts.Store;
 using MyBank.Core.Accounts.Tests.Support;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Postings;
@@ -31,8 +33,24 @@ public abstract class AdapterFixture : RestraintFixture
     /// <summary>The connection string of a database that the test server does not have.</summary>
     private string NoStore => new SqlConnectionStringBuilder(Database.Core) { InitialCatalog = "MyBankTest_NotThere", ConnectTimeout = 5 }.ConnectionString;
 
-    private NewCoreBackend Over(string core) => new(
-        new AccountLinesReading(LedgerStore.Transactions(core), new AccountLines()), Rule, new BusinessDateReading(LedgerStore.Contexts(core), Calendar, Clock), ErrorLines.Enqueue);
+    /// <summary>The settlement account of each currency, by the last part of its setting. A test that books names one that is there.</summary>
+    protected Dictionary<string, string?> SettlementAccounts { get; } = new() { ["NZD"] = "NOT-IN-THE-CHART" };
+
+    /// <summary>The adapter over the core of the test, which waits no longer than this for a lock.</summary>
+    protected NewCoreBackend WaitingFor(TimeSpan lockTimeout) => Over(Database.Core, lockTimeout);
+
+    private NewCoreBackend Over(string core, TimeSpan? lockTimeout = null)
+    {
+        var (transactions, ledger) = (LedgerStore.Transactions(core, lockTimeout), LedgerStore.Contexts(core));
+        return new(
+            new AccountLinesReading(transactions, new AccountLines()),
+            new AccountReading(AccountsStore.Contexts(core)),
+            new AccountPostings(transactions, Taking, new PostingEngine(Taking, Clock), new PostingReading(ledger), PostingLog),
+            Rule,
+            new BusinessDateReading(ledger, Calendar, Clock),
+            NewCoreSettings.From(_ => SettlementAccounts),
+            ErrorLines.Enqueue);
+    }
 
     protected static PortAccountNumber OnThePort(AccountNumber number) => PortAccountNumber.Of(number.Value);
 
