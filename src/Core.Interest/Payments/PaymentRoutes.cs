@@ -30,6 +30,7 @@ internal static class PaymentRoutes
             PayOffCycleOutcome.NothingToPay => new OperatorAnswer.Result(new { outcome = "nothingToPay" }),
             PayOffCycleOutcome.UnknownAccount => Refused("unknownAccount"),
             PayOffCycleOutcome.AccountClosed => Refused("accountClosed"),
+            PayOffCycleOutcome.BackDatedToday its => new OperatorAnswer.Result(new { outcome = "refused", reason = "backDatedToday", businessDate = its.BusinessDate.ToString() }),
             _ => new OperatorAnswer.TryAgainLater(),
         };
     }

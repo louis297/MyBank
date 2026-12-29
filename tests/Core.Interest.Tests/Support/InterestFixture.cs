@@ -482,6 +482,7 @@ public abstract class InterestFixture
             new AccountsWithProductsReading(AccountsStore.Contexts(Database.Core)),
             Assessing,
             BankPostings,
+            BackDated,
             Clock,
             Meter.Factory,
             OffCycleLog).Pay(account, AskedBy.Of("ana"), CancellationToken.None);
