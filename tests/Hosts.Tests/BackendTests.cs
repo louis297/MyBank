@@ -1,13 +1,18 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.Extensions.Logging.Abstractions;
+using MyBank.Core.Ledger.BusinessDates;
+using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Store;
 using MyBank.Hosts.Tests.Support;
+using MyBank.Primitives;
 using MyBank.Testing;
 using MyBank.TestSupport.Otlp;
 
 namespace MyBank.Hosts.Tests;
 
-/// <summary>CH9 R4, and CH7 R26 and R29: a host with Fineract as its backend. The Fineract is a stand-in.</summary>
+/// <summary>CH9 R4, CH7 R26 and R29, and MG1 R6, R7 and R21: a host with Fineract as its backend, which is a stand-in, and one with the new core.</summary>
 [TestFixture("bank-api")]
 [TestFixture("bank-worker")]
 public sealed partial class BackendTests(string host)
@@ -78,6 +83,27 @@ public sealed partial class BackendTests(string host)
         standIn.ComeBack();
         var (_, back) = await process.HealthOnce(IsBackend("healthy", "2026-12-06"));
         Assert.That(Backend(back), Does.Contain("\"healthy\"").And.Not.Contain("unreachableSince"), process.Output);
+    }
+
+    /// <summary>MG1 R7 and R21: no condition for a host to start, and the check follows the core.</summary>
+    [Test]
+    public async Task A_host_with_the_new_core_starts_before_the_core_has_a_date_and_the_check_has_the_cores_date_once_it_has()
+    {
+        await using var database = await TestRun.FreshDatabase();
+        await using var process = HostProcess.Start(host, HostProcess.FreeLoopbackPort(), Watching(database).WithTheNewCore(("NZD", "1010-NZD")));
+
+        Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
+        var (status, body) = await process.HealthOnce(IsBackend("degraded", null));
+        Assert.That(status, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(Backend(body), Does.StartWith("{\"name\":\"channels:backend\",\"status\":\"degraded\""), process.Output);
+
+        await new FirstBusinessDateSetting(LedgerStore.Transactions(database.Core), FirstBusinessDate.Zone, TimeProvider.System, NullLogger<FirstBusinessDateSetting>.Instance)
+            .Set(BusinessDate.Of(2027, 3, 1), CalendarMode.FastForward, "a-test", CancellationToken.None);
+        (status, body) = await process.HealthOnce(IsBackend("healthy", "2027-03-01"));
+
+        Assert.That((status, Backend(body)), Is.EqualTo((HttpStatusCode.OK, "{\"name\":\"channels:backend\",\"status\":\"healthy\",\"businessDate\":\"2027-03-01\",\"answeredDateTime\":\"at\"}")), process.Output);
+        Assert.That(process.Output.Split('\n'), Has.Exactly(1).Contains($"{host} has the backend newcore").And.Contains("1010-NZD for NZD"), process.Output);
+        Assert.That(process.Output, Does.Not.Contain("There is no backend"));
     }
 
     /// <summary>CH7 R29: intake reports each feed, and so bank-worker does and bank-api does not.</summary>

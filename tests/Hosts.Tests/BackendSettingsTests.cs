@@ -3,7 +3,7 @@ using MyBank.Hosts.Tests.Support;
 namespace MyBank.Hosts.Tests;
 
 /// <summary>
-/// CH9 R1 to R3: which backend a host is given, and the four settings of Fineract. In every test the database server
+/// CH9 R1 to R3 and MG1 R4 and R5: which backend a host is given, the four settings of Fineract, and the settlement accounts of the new core. In every test the database server
 /// does not exist and nothing listens at Fineract's address: a problem is found before anything is connected, and
 /// where there is none the host ends with 1, for the database.
 /// </summary>
@@ -13,15 +13,15 @@ public sealed class BackendSettingsTests(string host)
 {
     private const string Address = "http://127.0.0.1:9/fineract-provider/api/v1";
 
-    [TestCase("newcore")]
+    [TestCase("newCore")]
     [TestCase("Fineract")]
     [TestCase(" fineract")]
-    public async Task Another_backend_than_fineract_is_a_problem(string name)
+    public async Task A_backend_that_the_bank_does_not_have_is_a_problem_that_lists_those_it_has(string name)
     {
         var variables = Variables.Nowhere().WithFineract(Address);
         variables["Backend__Name"] = name;
 
-        await AssertProblems(variables, "Backend__Name");
+        Assert.That(await AssertProblems(variables, "Backend__Name"), Does.Contain("fineract, newcore"));
     }
 
     [TestCase("Fineract__BaseUrl")]
@@ -75,6 +75,35 @@ public sealed class BackendSettingsTests(string host)
         var output = await AssertNoProblem(Variables.Nowhere().WithFineract(address));
 
         Assert.That(output, Does.Contain($"the backend fineract at {address.TrimEnd('/')}").IgnoreCase);
+    }
+
+    [Test]
+    public async Task With_the_new_core_the_settlement_accounts_are_no_problem_and_the_settings_of_Fineract_are_not_read()
+    {
+        var variables = Variables.Nowhere().WithFineract("127.0.0.1").WithTheNewCore(("NZD", "1010-NZD"), ("USD", "1010-USD"));
+
+        var output = await AssertNoProblem(variables);
+
+        Assert.That(output, Does.Contain($"{host} has the backend newcore with the settlement accounts 1010-NZD for NZD, 1010-USD for USD."));
+    }
+
+    [Test]
+    public async Task The_new_core_with_no_settlement_account_is_a_problem() =>
+        await AssertProblems(Variables.Nowhere().WithTheNewCore(), "NewCore__SettlementAccounts");
+
+    [Test]
+    public async Task Each_settlement_account_that_is_wrong_is_a_problem() => await AssertProblems(
+        Variables.Nowhere().WithTheNewCore(("NZD", "1010-NZD"), ("XXX", "1010-NZD"), ("USD", "1010 USD")),
+        "NewCore__SettlementAccounts__USD",
+        "NewCore__SettlementAccounts__XXX");
+
+    [Test]
+    public async Task With_another_backend_or_with_none_the_settlement_accounts_are_not_read([Values("fineract", "")] string name)
+    {
+        var variables = Variables.Nowhere().WithTheNewCore(("XXX", "1010 NZD")).WithFineract(Address);
+        variables["Backend__Name"] = name;
+
+        await AssertNoProblem(variables);
     }
 
     [TestCase(null)]
@@ -136,7 +165,7 @@ public sealed class BackendSettingsTests(string host)
         await using var process = HostProcess.Start(host, HostProcess.FreeLoopbackPort(), variables);
 
         Assert.That(await process.WaitForExit(), Is.EqualTo(1), process.Output);
-        Assert.That(process.Output, Does.Not.Contain("Backend__").And.Not.Contain("Fineract__"));
+        Assert.That(process.Output, Does.Not.Contain("Backend__").And.Not.Contain("Fineract__").And.Not.Contain("NewCore__"));
         AssertClean(process);
         return process.Output;
     }
