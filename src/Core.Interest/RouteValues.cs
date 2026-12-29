@@ -18,6 +18,7 @@ internal static class RouteValues
     public const string AccountNumberField = "accountNumber";
     public const string AccountStateField = "accountState";
     public const string ExpectedAmountField = "expectedAmount";
+    private const string AmountField = "amount";
     public const string ReasonField = "reason";
     public const string FromBusinessDateField = "fromBusinessDate";
     public const string BusinessDateField = "businessDate";
@@ -79,7 +80,39 @@ internal static class RouteValues
     /// What is wrong with the expected amount of the body, or null and the money: an object with an amount and a currency and nothing else (ADR 0006 point 55), of money
     /// above zero that is no finer than its currency.
     /// </summary>
-    public static OperatorAnswer.Invalid? ExpectedAmountProblem(OperatorRequest request, out Money? money) => throw new NotImplementedException();
+    public static OperatorAnswer.Invalid? ExpectedAmountProblem(OperatorRequest request, out Money? money)
+    {
+        money = null;
+        var value = request.Fields[ExpectedAmountField];
+        string[] members = [AmountField, CurrencyField];
+        static string Of(string member) => Field($"{ExpectedAmountField}.{member}");
+        foreach (var member in value.EnumerateObject())
+        {
+            if (!members.Any(member.NameEquals))
+            {
+                return new($"{Of(member.Name)} is not a field of this route.");
+            }
+
+            if (member.Value.ValueKind != JsonValueKind.String)
+            {
+                return new($"{Of(member.Name)} is a string.");
+            }
+        }
+
+        if (members.FirstOrDefault(member => !value.TryGetProperty(member, out _)) is { } missing)
+        {
+            return new($"{Of(missing)} must be there.");
+        }
+
+        if (!Currency.TryFromCode(TextOf(value.GetProperty(CurrencyField)), out var currency))
+        {
+            return new($"{Of(CurrencyField)} is no currency that the bank has.");
+        }
+
+        return Money.TryRead(TextOf(value.GetProperty(AmountField)), currency, out money) && money > Money.Zero(currency)
+            ? null
+            : new($"{Of(AmountField)} is no amount above zero in {currency.Code}, with at most {currency.DecimalPlaces} decimal places.");
+    }
 
     /// <summary>What is wrong with a customer number of the path, or null and the number.</summary>
     /// <param name="request">The request.</param>
@@ -156,12 +189,15 @@ internal static class RouteValues
         return isMonth ? null : new($"{InPath(name)} is no month of the calendar: it is written YYYY-MM, in digits.");
     }
 
-    /// <summary>The text of a field of the body, or null when it is none: an escape such as \ud800 with no second half is JSON, and is no text.</summary>
-    public static string? TextOf(OperatorRequest request, string field)
+    /// <summary>The text of a field of the body, or null when it is none.</summary>
+    public static string? TextOf(OperatorRequest request, string field) => TextOf(request.Fields[field]);
+
+    /// <summary>The text of a string, or null when it is none: an escape such as \ud800 with no second half is JSON, and is no text.</summary>
+    private static string? TextOf(JsonElement value)
     {
         try
         {
-            return request.Fields[field].GetString();
+            return value.GetString();
         }
         catch (InvalidOperationException)
         {

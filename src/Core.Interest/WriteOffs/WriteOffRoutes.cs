@@ -6,8 +6,8 @@ using MyBank.Platform.Operator;
 namespace MyBank.Core.Interest.WriteOffs;
 
 /// <summary>
-/// The operator route that writes accrued interest off (PE6 R27), which is part of <see cref="OperatorRoutes.Table"/>. It has no request id, no amount and no
-/// date: it is harmless to repeat by what it asks for.
+/// The operator route that writes accrued interest off (PE6 R27), which is part of <see cref="OperatorRoutes.Table"/>. It has no request id and no date, and its
+/// amount is only compared with what there is to write off: it is harmless to repeat by what it asks for.
 /// </summary>
 internal static class WriteOffRoutes
 {
@@ -49,6 +49,8 @@ internal static class WriteOffRoutes
             WriteOffOutcome.NothingToWriteOff => new OperatorAnswer.Result(new { outcome = "nothingToWriteOff" }),
             WriteOffOutcome.UnknownAccount => Refused("unknownAccount"),
             WriteOffOutcome.AccountClosed => Refused("accountClosed"),
+            WriteOffOutcome.NotTheExpectedAmount its => new OperatorAnswer.Result(
+                new { outcome = "refused", reason = "notTheExpectedAmount", accruedInterest = AmountBody.Of(its.AccruedInterest), amount = AmountBody.Of(its.Amount) }),
             _ => new OperatorAnswer.TryAgainLater(),
         };
     }

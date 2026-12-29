@@ -46,8 +46,8 @@ public abstract record WriteOffOutcome
 
 /// <summary>
 /// The use case that writes accrued interest off (PE6 R20, ADR 0009 point 33): an operator has the bank give up what an account has accrued below zero, before the
-/// account is closed, or because it earns too little to earn that back. It is given no amount and no date, and has no request id: it names a state, "what this
-/// account has accrued below zero is given up", so it is harmless to repeat. No money of the customer moves, and it takes no lock on the account.
+/// account is closed, or because it earns too little to earn that back. It is given no date, and has no request id: it names a state, "what this account has accrued
+/// below zero is given up", and the amount that the operator expects that to be, so it is harmless to repeat on any date. No money of the customer moves, and it takes no lock on the account.
 /// </summary>
 public sealed class WritingOff(
     ModuleTransactions transactions,
@@ -72,8 +72,8 @@ public sealed class WritingOff(
         ArgumentNullException.ThrowIfNull(askedBy);
 
         // Another request that wrote off at the same moment has committed: run once more, the use case finds its write-off.
-        var outcome = await RunOnce(account, reason, askedBy, cancellationToken)
-            ?? await RunOnce(account, reason, askedBy, cancellationToken)
+        var outcome = await RunOnce(account, expected, reason, askedBy, cancellationToken)
+            ?? await RunOnce(account, expected, reason, askedBy, cancellationToken)
             ?? throw new InvalidOperationException($"A write-off of the account {account} is posted on the business date, and no write-off of it is there.");
         if (outcome is WriteOffOutcome.WrittenOff { WriteOff: var writeOff })
         {
@@ -86,12 +86,13 @@ public sealed class WritingOff(
     }
 
     /// <summary>One run of the use case. It gives null when the posting of the write-off is there, and the write-off was not.</summary>
-    private async Task<WriteOffOutcome?> RunOnce(AccountNumber account, StatedReason reason, AskedBy askedBy, CancellationToken cancellationToken) =>
-        await transactions.RecordOnce((transaction, token) => Record(transaction, account, reason, askedBy, token), cancellationToken) is UseCaseOutcome<WriteOffOutcome?>.Done { Value: var outcome }
+    private async Task<WriteOffOutcome?> RunOnce(AccountNumber account, Money expected, StatedReason reason, AskedBy askedBy, CancellationToken cancellationToken) =>
+        await transactions.RecordOnce((transaction, token) => Record(transaction, account, expected, reason, askedBy, token), cancellationToken) is UseCaseOutcome<WriteOffOutcome?>.Done { Value: var outcome }
             ? outcome
             : new WriteOffOutcome.TryAgainLater();
 
-    private async Task<WriteOffOutcome?> Record(ModuleTransaction transaction, AccountNumber number, StatedReason reason, AskedBy askedBy, CancellationToken cancellationToken)
+    private async Task<WriteOffOutcome?> Record(
+        ModuleTransaction transaction, AccountNumber number, Money expected, StatedReason reason, AskedBy askedBy, CancellationToken cancellationToken)
     {
         var took = await taking.Take(transaction, cancellationToken);
         if (await accounts.Read(transaction, number, cancellationToken) is not { } account)
@@ -120,6 +121,11 @@ public sealed class WritingOff(
         if (row is null || AccruedMoney.ToWriteOff(row.Amount) is not { } money)
         {
             return new WriteOffOutcome.NothingToWriteOff();
+        }
+
+        if (money != expected)
+        {
+            return new WriteOffOutcome.NotTheExpectedAmount(row.Amount, money);
         }
 
         var ofItsProduct = await products.InterestGlAccountsOf(account, cancellationToken);
