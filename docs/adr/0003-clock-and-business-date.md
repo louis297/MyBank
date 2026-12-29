@@ -3,7 +3,7 @@ title: Clock and business date
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-27
+updated: 2026-12-29
 related:
   - docs/README.md
   - docs/glossary.md
@@ -222,3 +222,4 @@ What is left open or is weaker than it looks:
 - **2026-12-25, point 41** ([PE3](../features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R25). Each host reports a run by a health check of its own, `core:eod`, which is `degraded` while a date is closing and says since when, and at which step the run stands.
 - **2026-12-26, point 3, the first period that a product sets** ([PE5](../features/pe5-dormancy-and-other-end-of-day-rules.md) R4 and R6). The dormancy period of a product counts in business dates: a whole number from 1 to 9,999. Every calendar day is a business date (point 15), so the dormancy date of an account is the date since which it is unused plus that many days, and no weekend and no public holiday is left out.
 - **2026-12-27, point 21** ([CL1](../features/cl1-business-date-and-clock.md) R15 to R17; [PE3](../features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R10 and R13). What closes the date and opens the next calendar day, in one transaction, is the finish of a close, and no step of EOD. A step is a named piece of the work between the start and the finish. A run makes the finish when every step has ended, and the last step is the one that proves the books. The rest of the point stands.
+- **2026-12-29, points 36 and 38** ([PE3](../features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R11, R13 and R14). A run that goes on with a date holds its step list against the record of that date, before its first step and before the finish. It stops, and the date stays closing, when a step that began for the date has not ended and is not in the list, or when the steps that began are not the first ones of the list in its order. So a build that lacks a step cannot close a date that the step left halfway, and a build with a new step cannot run it after the steps that it comes before. A date on which a step fails is closed by a build that has the step, and not by going back to one that does not.
