@@ -123,7 +123,9 @@ public sealed class InterestTests
         Assert.That(
             await Read(listener, $"{Accounts}/{Account1}/interest-write-offs/0"),
             Is.EqualTo($$"""{"outcome":"found","accountNumber":"{{Account1}}","interestWriteOffs":[],"more":false}"""));
-        Assert.That(await Ask(listener, WriteOffs, $$"""{ "accountNumber": "{{Account1}}", "reason": "Nothing" }"""), Is.EqualTo("""{"outcome":"nothingToWriteOff"}"""));
+        Assert.That(
+            await Ask(listener, WriteOffs, $$$"""{ "accountNumber": "{{{Account1}}}", "expectedAmount": { "amount": "1.00", "currency": "NZD" }, "reason": "Nothing" }"""),
+            Is.EqualTo("""{"outcome":"nothingToWriteOff"}"""));
         Assert.That(Text(await Read(listener, Comparison), "interest"), Is.EqualTo("agree"));
 
         Assert.That(await EodRuns.Problems(database), Is.Empty);
