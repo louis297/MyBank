@@ -40,19 +40,21 @@ public sealed class TaxReportRouteTests : InterestFixture
             $$$""","glAccounts":[{"glAccountNumber":"{{{TaxPayable}}}","taxCredits":{"amount":"1.02","currency":"NZD"},"taxDebits":{"amount":"0.00","currency":"NZD"}}]""" +
             ""","taxInGl":{"amount":"1.02","currency":"NZD"},"difference":{"amount":"0.00","currency":"NZD"},"tax":"agree"}""")));
         var ofTheFirst =
-            $$$"""{"line":1,"accountNumber":"{{{first}}}","customerNumber":"{{{aroha}}}","customerKind":"person","customerName":"Aroha Ngata","taxNumber":"49091850"}""".TrimEnd('}') +
+            $$$"""{"accountNumber":"{{{first}}}","customerNumber":"{{{aroha}}}","customerKind":"person","customerName":"Aroha Ngata","taxNumber":"49091850"}""".TrimEnd('}') +
             ""","interest":{"amount":"5.82","currency":"NZD"},"taxWithheld":{"amount":"1.02","currency":"NZD"},"exemptInterest":{"amount":"0.00","currency":"NZD"}""" +
             ""","interestPayments":1,"lastPaidDate":"2026-12-01","treatment":"chosenRate","rate":"17.5"}""";
         var ofTheSecond =
-            $$$"""{"line":2,"accountNumber":"{{{second}}}","customerNumber":"{{{kauri}}}","customerKind":"organisation","customerName":"Kauri Holdings","taxNumber":"35901981"}""".TrimEnd('}') +
+            $$$"""{"accountNumber":"{{{second}}}","customerNumber":"{{{kauri}}}","customerKind":"organisation","customerName":"Kauri Holdings","taxNumber":"35901981"}""".TrimEnd('}') +
             ""","interest":{"amount":"0.00","currency":"NZD"},"taxWithheld":{"amount":"0.00","currency":"NZD"},"exemptInterest":{"amount":"5.82","currency":"NZD"}""" +
             ""","interestPayments":1,"lastPaidDate":"2026-12-01","treatment":"exempt"}""";
         Assert.That(
             await Program.Get($"{Reports}/NZD/2026-12/2026-12/lines/0"),
             Is.EqualTo((HttpStatusCode.OK, $$$"""{"outcome":"found",{{{December}}},"lines":[{{{ofTheFirst}}},{{{ofTheSecond}}}],"more":false}""")));
         Assert.That(
-            await Program.Get($"{Reports}/NZD/2026-12/2026-12/lines/1"),
+            await Program.Get($"{Reports}/NZD/2026-12/2026-12/lines/{first}"),
             Is.EqualTo((HttpStatusCode.OK, $$$"""{"outcome":"found",{{{December}}},"lines":[{{{ofTheSecond}}}],"more":false}""")));
+        Assert.That(
+            await Program.Get($"{Reports}/NZD/2026-12/2026-12/lines/99-0001-0989981-001"), Is.EqualTo((HttpStatusCode.OK, """{"outcome":"unknownAccount"}""")));
     }
 
     [Test]
@@ -94,9 +96,9 @@ public sealed class TaxReportRouteTests : InterestFixture
     [TestCase("NZD/2027-01/2026-12", "firstMonth")]
     [TestCase("NZD/2026-12/2027-12", "firstMonth")]
     [TestCase("NZD/2026-13/2026-12/lines/0", "firstMonth")]
-    [TestCase("NZD/2026-12/2026-12/lines/-1", "afterLine")]
-    [TestCase("NZD/2026-12/2026-12/lines/01", "afterLine")]
-    [TestCase("NZD/2026-12/2026-12/lines/1000000000", "afterLine")]
+    [TestCase("NZD/2026-12/2026-12/lines/00", "afterAccountNumber")]
+    [TestCase("NZD/2026-12/2026-12/lines/100", "afterAccountNumber")]
+    [TestCase("NZD/2026-12/2026-12/lines/99-0001-0500008-000", "afterAccountNumber")]
     public async Task A_path_outside_its_form_answers_400(string path, string value)
     {
         await Start();

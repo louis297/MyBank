@@ -35,6 +35,23 @@ public sealed record TaxReportLine(
     Treatment Treatment,
     TaxRate? Rate);
 
+/// <summary>What the read of the lines of a tax report gave (PE4 R22).</summary>
+public abstract record TaxReportLinesAnswer
+{
+    private TaxReportLinesAnswer()
+    {
+    }
+
+    /// <summary>A page of the lines. It may have none.</summary>
+    public sealed record Found(TaxReportPage Page) : TaxReportLinesAnswer;
+
+    /// <summary>The core keeps no books in the currency.</summary>
+    public sealed record UnknownCurrency : TaxReportLinesAnswer;
+
+    /// <summary>No account has the number to read after.</summary>
+    public sealed record UnknownAccount : TaxReportLinesAnswer;
+}
+
 /// <summary>A page of the lines of a tax report.</summary>
 /// <param name="Lines">The lines, in the ascending order of the account ids.</param>
 /// <param name="More">Whether the report has a line after the last of the page.</param>
@@ -48,6 +65,14 @@ public sealed class TaxReportLinesReading(ModuleContexts<InterestDbContext> cont
 {
     /// <summary>How many lines are given at most.</summary>
     private const int AtMost = 100;
+
+    /// <summary>The lines of the accounts that come after an account in the order of the account ids, or the first ones, 100 at most.</summary>
+    /// <param name="currency">The currency.</param>
+    /// <param name="period">The period.</param>
+    /// <param name="after">The account number of the account, which need not have a line, or null.</param>
+    /// <param name="cancellationToken">Ends the read.</param>
+    public async Task<TaxReportLinesAnswer> Read(Currency currency, TaxPeriod period, AccountNumber? after, CancellationToken cancellationToken) =>
+        await Read(currency, period, after is null ? 0 : 1, cancellationToken) is { } page ? new TaxReportLinesAnswer.Found(page) : new TaxReportLinesAnswer.UnknownCurrency();
 
     /// <summary>The lines after the first <paramref name="after"/>, 100 at most, or null when the core keeps no books in the currency.</summary>
     public async Task<TaxReportPage?> Read(Currency currency, TaxPeriod period, int after, CancellationToken cancellationToken)

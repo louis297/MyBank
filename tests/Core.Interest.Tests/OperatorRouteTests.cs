@@ -443,7 +443,7 @@ public sealed class OperatorRouteTests : InterestFixture
                 .Replace("{businessDate}", "2026-11-02", StringComparison.Ordinal).Replace("{fromDate}", "2026-11-01", StringComparison.Ordinal)
                 .Replace("{afterInterestWriteOffId}", "0", StringComparison.Ordinal).Replace("{customerNumber}", "C100001", StringComparison.Ordinal)
                 .Replace("{currency}", "NZD", StringComparison.Ordinal).Replace("{firstMonth}", "2026-12", StringComparison.Ordinal).Replace("{lastMonth}", "2026-12", StringComparison.Ordinal)
-                .Replace("{afterLine}", "0", StringComparison.Ordinal).Replace("{afterCustomerNumber}", "C000000", StringComparison.Ordinal);
+                .Replace("{afterAccountNumber}", "0", StringComparison.Ordinal).Replace("{afterCustomerNumber}", "C000000", StringComparison.Ordinal);
             Assert.That(path, Does.Not.Contain("{"));
             var (status, _) = route.Method == "GET" ? await Program.Get(path) : await Program.Post(path, "{}");
             Assert.That(status, Is.EqualTo(HttpStatusCode.Unauthorized), path);
@@ -467,7 +467,7 @@ public sealed class OperatorRouteTests : InterestFixture
             "POST /operator/core/customers/{customerNumber}/tax-data",
             "GET /operator/core/customers/{customerNumber}/tax-data",
             "GET /operator/core/tax-reports/{currency}/{firstMonth}/{lastMonth}",
-            "GET /operator/core/tax-reports/{currency}/{firstMonth}/{lastMonth}/lines/{afterLine}",
+            "GET /operator/core/tax-reports/{currency}/{firstMonth}/{lastMonth}/lines/{afterAccountNumber}",
             "GET /operator/core/customers/{customerNumber}/single-customer-view",
             "GET /operator/core/single-customer-views/{afterCustomerNumber}",
         }));
