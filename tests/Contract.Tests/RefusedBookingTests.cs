@@ -16,8 +16,7 @@ public sealed class RefusedBookingTests(string backend)
     public async Task Out_of_a_closed_account_an_instruction_is_rejected_for_good_and_its_feed_is_still_served()
     {
         var bank = await BankUnderTest.Shared(backend);
-        var (account, consumer) = await Funded(bank);
-        await consumer.PullUntil(_ => consumer.Entries.Count == 1);
+        var (account, consumer) = await Emptied(bank);
         await account.Close();
         var instruction = Instruction();
 
@@ -32,7 +31,7 @@ public sealed class RefusedBookingTests(string backend)
         Assert.That(await account.MovementsAskedFor(), Is.Zero);
         var pulled = await consumer.Pull();
         Assert.That((pulled.Status, pulled.Page?.Entries.Count), Is.EqualTo((HttpStatusCode.OK, 0)), pulled.ToString());
-        Assert.That(consumer.Entries, Has.Count.EqualTo(1));
+        Assert.That(consumer.Entries, Has.Count.EqualTo(2));
     }
 
     [Test]
@@ -115,8 +114,7 @@ public sealed class RefusedBookingTests(string backend)
     public async Task An_inward_payment_that_the_books_refuse_never_shows()
     {
         await using var bank = await BankUnderTest.Start(backend);
-        var (account, consumer) = await Funded(bank);
-        await consumer.PullUntil(_ => consumer.Entries.Count == 1);
+        var (account, consumer) = await Emptied(bank);
         await bank.Inject(account);
         await account.Close();
 
@@ -128,6 +126,15 @@ public sealed class RefusedBookingTests(string backend)
         var pulled = await consumer.Pull();
         Assert.That((pulled.Status, pulled.Page?.Entries.Count), Is.EqualTo((HttpStatusCode.OK, 0)), pulled.ToString());
         Assert.That(await account.MovementsAskedFor(), Is.Zero);
+    }
+
+    /// <summary>A served account out of which its money was taken, as a bank has it before it closes one, and its consumer, which has both entries.</summary>
+    private static async Task<(ITestAccount Account, ReferenceConsumer Consumer)> Emptied(BankUnderTest bank)
+    {
+        var (account, consumer) = await Funded(bank);
+        await account.Debit(1000m);
+        await consumer.PullUntil(_ => consumer.Entries.Count == 2);
+        return (account, consumer);
     }
 
     private static async Task<ConsumerAnswer> Rejected(ReferenceConsumer consumer, ConsumerSending instruction, string reason)

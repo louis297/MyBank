@@ -1,37 +1,12 @@
 namespace MyBank.Contract.Tests;
 
 /// <summary>
-/// CH3 R24 and R29: the statement feed while the backend is out of reach or a host is stopped. Each test has a bank under
-/// test of its own.
+/// CH3 R24 and R29: the statement feed while a host is stopped. Each test has a bank under test of its own. The feed while the backend is out of reach is in
+/// <see cref="OutOfReachTests"/>.
 /// </summary>
 [TestFixtureSource(typeof(Backends), nameof(Backends.All))]
 public sealed class StatementFeedWithoutThemTests(string backend)
 {
-    [Test]
-    public async Task While_the_backend_is_away_the_feed_is_served_as_it_is_stored()
-    {
-        await using var bank = await BankUnderTest.Start(backend);
-        var account = await bank.ServedAccount();
-        await account.Credit(100m);
-        await account.Debit(30m);
-        var consumer = await StatementFeedTests.PulledToTheEnd(bank, account, entries: 2);
-
-        await bank.Backend.GoAway();
-        await BankUnderTest.WaitForHealth(bank.Worker, "channels:backend", "degraded");
-        await consumer.AskAgainForAll();
-        var first = (await consumer.Pull()).Page!;
-        await Task.Delay(TimeSpan.FromSeconds(3));
-        var second = (await consumer.Pull()).Page!;
-        Assert.That((first.Entries.Count, second.Entries.Count), Is.EqualTo((0, 0)));
-        Assert.That(second.CheckedDateTime, Is.EqualTo(first.CheckedDateTime), "no check was made");
-
-        await bank.Backend.ComeBack();
-        await account.Credit(5m);
-        var pulled = await consumer.PullUntil(_ => consumer.Entries.Count > 2);
-        Assert.That(pulled.Page!.Entries.Select(entry => entry.Amount), Is.EqualTo(new[] { "5.00" }));
-        Assert.That(string.CompareOrdinal(pulled.Page.CheckedDateTime, first.CheckedDateTime), Is.GreaterThan(0));
-    }
-
     [Test]
     public async Task While_bank_worker_is_stopped_the_feed_is_served_as_before()
     {
@@ -54,8 +29,11 @@ public sealed class StatementFeedWithoutThemTests(string backend)
         var account = await bank.ServedAccount();
         await account.Credit(100m);
         var consumer = await StatementFeedTests.PulledToTheEnd(bank, account, entries: 1);
-        await Task.WhenAll(bank.StopApi(), bank.StopWorker());
+
+        // The debit is booked once intake has stopped, and before bank-api has: a backend may be asked through it.
+        await bank.StopWorker();
         await account.Debit(30m);
+        await bank.StopApi();
 
         // bank-api first: until bank-worker runs, nothing new can be there.
         await bank.StartApi();

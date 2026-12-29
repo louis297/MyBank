@@ -16,8 +16,8 @@ public sealed class StatementFeedTests(string backend)
     public async Task The_history_comes_page_by_page_with_none_left_out()
     {
         var bank = await BankUnderTest.Shared(backend);
-        var account = await bank.Backend.NewAccount();
-        var today = bank.Backend.BusinessDate;
+        var account = await bank.Backend.NewAccount(oldEnough: true);
+        var today = await bank.Backend.BusinessDate();
         var booked = new List<(string Direction, decimal Amount, DateOnly ValueDate)>();
         for (var n = 1; n <= 12; n++)
         {
@@ -93,8 +93,8 @@ public sealed class StatementFeedTests(string backend)
     public async Task A_movement_dated_in_the_past_is_a_new_last_entry()
     {
         var bank = await BankUnderTest.Shared(backend);
-        var today = bank.Backend.BusinessDate;
-        var account = await bank.ServedAccount();
+        var today = await bank.Backend.BusinessDate();
+        var account = await bank.ServedAccount(oldEnough: true);
         await account.Credit(10m);
         var consumer = await PulledToTheEnd(bank, account, entries: 1);
 
@@ -104,17 +104,20 @@ public sealed class StatementFeedTests(string backend)
         Assert.That((consumer.Entries[1].ValueDate, consumer.Entries[1].BookingDate), Is.EqualTo(($"{today.AddDays(-3):yyyy-MM-dd}", $"{today:yyyy-MM-dd}")));
     }
 
+    /// <summary>It has a bank of its own: the business date may move on when a backend pays interest.</summary>
     [Test]
     public async Task Interest_and_tax_have_their_kinds()
     {
-        var bank = await BankUnderTest.Shared(backend);
-        var account = await bank.ServedAccount();
-        await account.Credit(1.23m, sort: MovementSort.Interest);
-        await account.Debit(0.35m, sort: MovementSort.Tax);
+        await using var bank = await BankUnderTest.Start(backend);
+        var account = await bank.ServedAccount(paysInterest: true);
+        await account.Credit(1000m);
+        var paid = await account.PayInterest();
 
-        var consumer = await PulledToTheEnd(bank, account, entries: 2);
+        var consumer = await PulledToTheEnd(bank, account, entries: 3);
 
-        Assert.That(consumer.Entries.Select(entry => (entry.Direction, entry.Amount, entry.Kind)), Is.EqualTo(new[] { ("CRDT", "1.23", "interest"), ("DBIT", "0.35", "tax") }));
+        Assert.That(
+            consumer.Entries.Select(entry => (entry.Direction, ConsumerPage.Number(entry.Amount), entry.Kind)),
+            Is.EqualTo(new[] { ("CRDT", 1000m, "ordinary"), ("CRDT", paid.Interest, "interest"), ("DBIT", paid.Tax, "tax") }));
     }
 
     [Test]

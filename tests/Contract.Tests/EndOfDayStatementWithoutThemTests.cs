@@ -4,31 +4,12 @@ using static MyBank.Contract.Tests.StatementFeedTests;
 namespace MyBank.Contract.Tests;
 
 /// <summary>
-/// CH8 R26 and R28: the end-of-day statements while the backend is out of reach or a host is stopped. Each test has a bank
-/// under test of its own.
+/// CH8 R26 and R28: the end-of-day statements while a host is stopped. Each test has a bank under test of its own. The statements while the backend is out
+/// of reach are in <see cref="OutOfReachTests"/>.
 /// </summary>
 [TestFixtureSource(typeof(Backends), nameof(Backends.All))]
 public sealed class EndOfDayStatementWithoutThemTests(string backend)
 {
-    [Test]
-    public async Task While_the_backend_is_away_the_statements_are_given_and_the_date_that_ended_meanwhile_comes_after()
-    {
-        await using var bank = await BankUnderTest.Start(backend);
-        var (account, consumer, made) = await WithTwoStatements(bank);
-        await account.Credit(5m);
-        await consumer.PullUntil(_ => consumer.Entries.Count == 3);
-
-        await bank.Backend.GoAway();
-        await BankUnderTest.WaitForHealth(bank.Worker, "channels:backend", "degraded");
-        await AssertTheSame(consumer, made);
-        AssertNotMade(await consumer.AskStatement(Text(bank.Backend.BusinessDate)), "statementNotReady");
-
-        var date = await EndTheDate(bank);
-        await bank.Backend.ComeBack();
-        Assert.That((await StatementOf(consumer, date)).Entries.Select(stated => stated.Entry.Amount), Is.EqualTo(new[] { "5.00" }));
-        await AssertTheSame(consumer, made);
-    }
-
     [Test]
     public async Task While_bank_worker_is_stopped_the_statements_are_given_as_before()
     {
@@ -53,7 +34,7 @@ public sealed class EndOfDayStatementWithoutThemTests(string backend)
     }
 
     /// <summary>An account with a statement for each of two dates that have ended, and what the consumer got for them.</summary>
-    private static async Task<(ITestAccount Account, ReferenceConsumer Consumer, IReadOnlyDictionary<string, Stated> Made)> WithTwoStatements(BankUnderTest bank)
+    internal static async Task<(ITestAccount Account, ReferenceConsumer Consumer, IReadOnlyDictionary<string, Stated> Made)> WithTwoStatements(BankUnderTest bank)
     {
         var account = await bank.ServedAccount();
         await account.Credit(100m);
@@ -69,7 +50,7 @@ public sealed class EndOfDayStatementWithoutThemTests(string backend)
         });
     }
 
-    private static async Task AssertTheSame(ReferenceConsumer consumer, IReadOnlyDictionary<string, Stated> made)
+    internal static async Task AssertTheSame(ReferenceConsumer consumer, IReadOnlyDictionary<string, Stated> made)
     {
         foreach (var (date, stated) in made)
         {

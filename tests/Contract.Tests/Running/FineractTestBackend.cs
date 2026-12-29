@@ -15,6 +15,10 @@ internal sealed partial class FineractTestBackend : ITestBackend
     private const string User = "mifos";
     private const long ControlAccount = 3;
 
+    /// <summary>The states that not every backend has. The stand-in has them all.</summary>
+    public const BackendStates States =
+        BackendStates.OutOfReach | BackendStates.AnswerLost | BackendStates.BlockedForCreditsAlone | BackendStates.LaterValueDate;
+
     private readonly StandIn _standIn;
     private readonly string _password;
     private readonly Lock _gate = new();
@@ -43,7 +47,7 @@ internal sealed partial class FineractTestBackend : ITestBackend
         ["Fineract__Password"] = _password,
     };
 
-    public DateOnly BusinessDate => _standIn.BusinessDate!.Value;
+    public Task<DateOnly> BusinessDate() => Task.FromResult(_standIn.BusinessDate!.Value);
 
     public Task SetBusinessDate(DateOnly date)
     {
@@ -51,7 +55,8 @@ internal sealed partial class FineractTestBackend : ITestBackend
         return Task.CompletedTask;
     }
 
-    public Task<ITestAccount> NewAccount(string currency = "NZD")
+    /// <summary>Any account of the stand-in is old enough, and is paid interest when the test says so.</summary>
+    public Task<ITestAccount> NewAccount(string currency, bool oldEnough, bool paysInterest)
     {
         lock (_gate)
         {
@@ -66,9 +71,10 @@ internal sealed partial class FineractTestBackend : ITestBackend
         }
     }
 
-    public Task StopTakingBookings() => throw new NotImplementedException();
+    /// <summary>Fineract has no state in which it is read and takes no booking: out of reach it takes none.</summary>
+    public Task StopTakingBookings() => GoAway();
 
-    public Task TakeBookingsAgain() => throw new NotImplementedException();
+    public Task TakeBookingsAgain() => ComeBack();
 
     public Task GoAway()
     {
@@ -98,21 +104,17 @@ internal sealed partial class FineractTestBackend : ITestBackend
 
         public string Currency => account.Currency;
 
-        public Task<BookedMovement> Credit(decimal amount, DateOnly? valueDate, MovementSort sort) => Booked(sort switch
-        {
-            MovementSort.Ordinary => account.Deposit(amount, valueDate),
-            MovementSort.Interest => account.PostInterest(amount, valueDate),
-            _ => throw new ArgumentException($"Fineract books no credit of the sort {sort}.", nameof(sort)),
-        });
+        public Task<BookedMovement> Credit(decimal amount, DateOnly? valueDate) => Booked(account.Deposit(amount, valueDate));
 
-        public Task<BookedMovement> Debit(decimal amount, DateOnly? valueDate, MovementSort sort) => Booked(sort switch
-        {
-            MovementSort.Ordinary => account.Withdraw(amount, valueDate),
-            MovementSort.Tax => account.WithholdTax(amount, valueDate),
-            _ => throw new ArgumentException($"Fineract books no debit of the sort {sort}.", nameof(sort)),
-        });
+        public Task<BookedMovement> Debit(decimal amount, DateOnly? valueDate) => Booked(account.Withdraw(amount, valueDate));
 
-        public Task<InterestAndTax> PayInterest() => throw new NotImplementedException();
+        public Task<InterestAndTax> PayInterest()
+        {
+            var paid = new InterestAndTax(1.23m, 0.35m);
+            account.PostInterest(paid.Interest);
+            account.WithholdTax(paid.Tax);
+            return Task.FromResult(paid);
+        }
 
         public Task Undo(BookedMovement movement)
         {

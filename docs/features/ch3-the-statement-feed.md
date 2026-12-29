@@ -3,7 +3,7 @@ title: "CH3: The statement feed"
 status: accepted
 language: en
 created: 2026-12-22
-updated: 2026-12-27
+updated: 2026-12-30
 related:
   - docs/README.md
   - docs/glossary.md
@@ -29,6 +29,7 @@ related:
   - docs/features/ch6-return-of-an-inward-payment-and-recalls.md
   - docs/features/ch8-the-end-of-day-statement-as-camt-053.md
   - docs/features/ch11-work-that-holds-up-other-work-and-small-corrections.md
+  - docs/features/mg1-the-new-core-as-the-second-backend.md
 ---
 
 # CH3: The statement feed
@@ -178,7 +179,7 @@ The words of CH1 and CH2 hold here: a contract path, the frame, the route table,
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
 | R29 | **The bank under test** is `bank-api` and `bank-worker`, each started as a process of its own, as `Hosts.Tests` starts a host, on one test database that no other bank under test uses, with the test backend as their backend. `bank-api` has an operator listener and one operator credential. It has the corporate customers `first` and `second`, each with a credential that was issued to it (CH7 R37), and a test that issues or withdraws a credential has a corporate customer of its own. Intake and the backend watch run every second. One bank under test serves all the contract tests of a backend that can share it: each such test uses accounts that no other test uses. A test that takes the backend out of reach, or stops a host, starts a bank under test of its own. This is in place of the lone `bank-api` of CH1 R27, and changes nothing else of that rule. | ADR 0006 point 67; ADR 0002 point 28; CH1 R27 | Contract tests |
-| R30 | **The test backend** is an interface in `Contract.Tests`: what a contract test asks of a backend, in the bank's words and in none of a backend's. The table "The test backend", below, lists it. Each backend that exists has one implementation, which also gives the settings that make the hosts use it. For Fineract the implementation holds a Fineract stand-in (CH9 R31), in the test's process, and `Contract.Tests` references `FineractStandIn`. No contract test names the stand-in, or anything of Fineract, outside that one implementation. MG1 writes the second. | ADR 0006 points 32 and 67; CH9 R31 to R33; CH roadmap, item CH3 | Contract tests; review |
+| R30 | **The test backend** is an interface in `Contract.Tests`: what a contract test asks of a backend, in the bank's words and in none of a backend's. The table "The test backend", below, lists it. Each backend that exists has one implementation, which also gives the settings that make the hosts use it. For Fineract the implementation holds a Fineract stand-in (CH9 R31), in the test's process, and `Contract.Tests` references `FineractStandIn`. No contract test names the stand-in, or anything of Fineract, outside that one implementation. A test backend says which states it can be put into, and a test that needs a state that not every backend has runs for the backends that have it ([MG1](mg1-the-new-core-as-the-second-backend.md) R30). | ADR 0006 points 32 and 67; CH9 R31 to R33; CH roadmap, item CH3 | Contract tests; review |
 | R31 | **Set up through operator routes, seen through HTTP.** A contract test makes its corporate customers, issues their credentials, starts its feeds and gives its accounts through the operator routes, at the operator listener. It never writes to the database and never reads it. What it knows of the bank it knows from a response: of the contract, of an operator route, or of `/health`. | ADR 0006 points 67 and 68; ADR 0007 point 1 | Review |
 | R32 | **Waiting like a client.** A test does not know when intake has run. It pulls until what it waits for is there, at most 30 seconds, with a short pause between two pulls, and fails with what it last got. | ADR 0005 point 35 | Contract tests |
 | R33 | **The body of every result is checked.** The check of CH1 R27 gets what that rule left to a later item: a response with the status `200` has a body that is valid, in the closed reading, under the schema that the description gives for the `200` of the route that was called. When the description gives a document for that `200`, the body is held to the form of one, to ISO's schema of its message and to the paths that the description lists ([CH8](ch8-the-end-of-day-statement-as-camt-053.md) R31). The check is told which operation a request was for. It is proved against results that a test builds: a page with a field the description does not have; an entry without `kind`; a kind the description does not list; an amount as a JSON number; a `null`. | ADR 0006 points 25 and 67; CH1 R27 | Contract tests |
@@ -192,14 +193,16 @@ The test backend (R30):
 | What a test asks of it | What the bank then sees, through the port |
 |---|---|
 | A new account, in a currency | An account with no activity and a balance of zero, under an account number that no other test has. |
-| A credit or a debit on an account, with an amount and a value date. A kind may be given: interest or tax | One more movement at the end of the account's activity, booked on the backend's business date. The test gets a handle of it. |
+| A credit or a debit on an account, with an amount and a value date. An earlier value date needs an account that is old enough, which a test asks for as it asks for the account | One more movement at the end of the account's activity, booked on the backend's business date. The test gets a handle of it. |
+| Interest and tax on an account, as one thing, without the amounts | Two more movements at the end of the activity, one of the kind `interest` and one of the kind `tax`. The test is told the two amounts. The business date may be a later one afterwards. |
 | The undoing of a movement, by its handle | One more item at the end of the activity: the undoing of that movement. |
-| A new business date | The backend's business date. |
+| A later business date | The backend's business date. |
 | The account's balance | Nothing changes. The test is told the balance that the backend gives for the account, to hold a statement balance against. |
 | **Hook:** the account's balance differs from its activity by an amount; and the same put right | The balance of the last page is off by that amount, so the backend balance check does not agree and the feed stops (CH2 R44). Put right, the next check agrees. |
-| **Hook:** the backend goes out of reach; and comes back | Every read is unreachable (CH2 R25), for every account, until it comes back. |
+| **Hook:** the backend takes no booking for a while; and takes bookings again | Every booking is answered "try again later" (CH4 R32), for every account, until it takes bookings again. |
+| **Hook:** the backend goes out of reach; and comes back. Not every backend has it | Every read is unreachable (CH2 R25), for every account, until it comes back. |
 
-For Fineract: an account is an account of the stand-in under a product of its currency; a credit is a deposit, an interest posting or, for a debit, a withdrawal or a tax; the undoing is the stand-in's undo; the two hooks are those of CH9 R33.
+For Fineract: an account is an account of the stand-in under a product of its currency; a credit is a deposit and a debit is a withdrawal; interest and tax are an interest posting and a tax of the stand-in, of amounts of its own; any account is old enough; the undoing is the stand-in's undo; the hooks of the balance and of being out of reach are those of CH9 R33, and while it is to take no booking the stand-in is out of reach.
 
 ### The local run and the documents
 

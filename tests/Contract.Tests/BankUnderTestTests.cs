@@ -38,17 +38,16 @@ public sealed class BankUnderTestTests(string backend)
     [Test]
     public async Task The_balance_it_tells_is_what_was_booked()
     {
-        var account = await _bank.Backend.NewAccount();
+        var account = await _bank.Backend.NewAccount(paysInterest: true);
         Assert.That(await account.Balance(), Is.Zero);
 
-        await account.Credit(100m);
+        await account.Credit(1000m);
         var debit = await account.Debit(30.5m);
-        await account.Credit(1m, sort: MovementSort.Interest);
-        await account.Debit(0.25m, sort: MovementSort.Tax);
-        Assert.That(await account.Balance(), Is.EqualTo(70.25m));
+        var paid = await account.PayInterest();
+        Assert.That(await account.Balance(), Is.EqualTo(969.5m + paid.Interest - paid.Tax));
 
         await account.Undo(debit);
-        Assert.That(await account.Balance(), Is.EqualTo(100.75m));
+        Assert.That(await account.Balance(), Is.EqualTo(1000m + paid.Interest - paid.Tax));
     }
 
     [Test]
@@ -68,7 +67,7 @@ public sealed class BankUnderTestTests(string backend)
     [Test]
     public async Task A_new_business_date_is_the_one_that_the_bank_reads()
     {
-        var next = _bank.Backend.BusinessDate.AddDays(1);
+        var next = (await _bank.Backend.BusinessDate()).AddDays(1);
 
         await _bank.Backend.SetBusinessDate(next);
 
@@ -76,18 +75,6 @@ public sealed class BankUnderTestTests(string backend)
             health => BankUnderTest.HealthCheck(health, BackendCheck)?.TryGetProperty("businessDate", out var date) == true && date.GetString() == $"{next:yyyy-MM-dd}",
             Waiting.Limit);
         Assert.That(body, Does.Contain($"\"businessDate\":\"{next:yyyy-MM-dd}\""));
-    }
-
-    [Test]
-    public async Task The_backend_goes_out_of_reach_and_comes_back()
-    {
-        await _bank.Backend.GoAway();
-        await BankUnderTest.WaitForHealth(_bank.Api, BackendCheck, "degraded");
-        await BankUnderTest.WaitForHealth(_bank.Worker, BackendCheck, "degraded");
-
-        await _bank.Backend.ComeBack();
-        await BankUnderTest.WaitForHealth(_bank.Api, BackendCheck, "healthy");
-        await BankUnderTest.WaitForHealth(_bank.Worker, BackendCheck, "healthy");
     }
 }
 

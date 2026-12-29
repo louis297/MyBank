@@ -281,9 +281,9 @@ public sealed class BankUnderTest : IAsyncDisposable
     public async Task SettleAWindow(TimeSpan? within = null) => await WindowOnceItIs("settled", await AskForWindow(), within);
 
     /// <summary>A new account of the backend with a feed, given to a corporate customer.</summary>
-    public async Task<ITestAccount> ServedAccount(string currency = "NZD", string customer = First)
+    public async Task<ITestAccount> ServedAccount(string currency = "NZD", string customer = First, bool oldEnough = false, bool paysInterest = false)
     {
-        var account = await Backend.NewAccount(currency);
+        var account = await Backend.NewAccount(currency, oldEnough, paysInterest);
         await StartFeed(account);
         await Give(account, customer);
         return account;

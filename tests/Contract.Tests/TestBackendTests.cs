@@ -3,8 +3,9 @@ using System.Net;
 namespace MyBank.Contract.Tests;
 
 /// <summary>
-/// CH3 R30, CH4 R52 and CH10 R9: the test backend does what its table says, seen through the feed. What /health shows of it is in
-/// <see cref="BankUnderTestTests"/>, and the feed while the backend is away in <see cref="StatementFeedWithoutThemTests"/>.
+/// CH3 R30, CH4 R52, CH10 R9 and MG1 R30: the test backend does what its table says, seen through the feed. What /health shows of it is in
+/// <see cref="BankUnderTestTests"/>, and the states that not every backend has are in <see cref="OutOfReachTests"/>, <see cref="AnswerLostTests"/>,
+/// <see cref="BlockedForCreditsAloneTests"/> and <see cref="LaterValueDateTests"/>.
 /// </summary>
 [TestFixtureSource(typeof(Backends), nameof(Backends.All))]
 public sealed class TestBackendTests(string backend)
@@ -62,20 +63,19 @@ public sealed class TestBackendTests(string backend)
 
         await account.Block(BlockedBookings.Both);
         Assert.That(await Sent(consumer), Is.EqualTo("AC06"));
-        await account.Block(BlockedBookings.Credits);
-        Assert.That(await Sent(consumer), Is.EqualTo("accepted"));
         await account.Block(BlockedBookings.Debits);
         Assert.That(await Sent(consumer), Is.EqualTo("AC06"));
         await account.Unblock();
         Assert.That(await Sent(consumer), Is.EqualTo("accepted"));
+        await account.Debit(999m);
         await account.Close();
         Assert.That(await Sent(consumer), Is.EqualTo("AC04"));
 
-        Assert.That(await account.MovementsAskedFor(), Is.EqualTo(2));
+        Assert.That(await account.MovementsAskedFor(), Is.EqualTo(1));
     }
 
     /// <summary>The answer to a new instruction for a small amount: accepted, or the reason of its rejection.</summary>
-    private static async Task<string?> Sent(ReferenceConsumer consumer)
+    internal static async Task<string?> Sent(ReferenceConsumer consumer)
     {
         var sent = await consumer.Send(PaymentInstructionTests.Instruction(amount: "1.00"));
         return sent.Answer?.RejectionReason ?? sent.Answer?.Answer ?? sent.Kind;
@@ -86,7 +86,7 @@ public sealed class TestBackendTests(string backend)
     public async Task The_interest_and_the_tax_that_it_tells_are_what_it_booked()
     {
         await using var bank = await BankUnderTest.Start(backend);
-        var account = await bank.ServedAccount();
+        var account = await bank.ServedAccount(paysInterest: true);
         await account.Credit(1000m);
 
         var paid = await account.PayInterest();
@@ -112,20 +112,6 @@ public sealed class TestBackendTests(string backend)
 
         await bank.Backend.TakeBookingsAgain();
         Assert.That((await consumer.SendUntilAnswered(instruction)).Answer?.Answer, Is.EqualTo("accepted"));
-        Assert.That(await account.MovementsAskedFor(), Is.EqualTo(1));
-    }
-
-    [Test]
-    public async Task With_its_hook_a_booking_is_made_and_its_answer_is_lost()
-    {
-        await using var bank = await BankUnderTest.Start(backend);
-        var (account, consumer) = await PaymentInstructionTests.Funded(bank);
-        await bank.StopWorker();
-        await bank.Backend.LoseTheNextAnswer();
-
-        var sent = await consumer.Send(PaymentInstructionTests.Instruction());
-
-        Assert.That((sent.Status, sent.Kind), Is.EqualTo((HttpStatusCode.ServiceUnavailable, "unavailable")));
         Assert.That(await account.MovementsAskedFor(), Is.EqualTo(1));
     }
 }
