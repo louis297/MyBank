@@ -3,7 +3,7 @@ title: "PE4: RWT, and what is reported to Inland Revenue"
 status: accepted
 language: en
 created: 2026-12-26
-updated: 2026-12-28
+updated: 2026-12-29
 related:
   - docs/README.md
   - docs/glossary.md
@@ -157,7 +157,7 @@ The words of CL1, CL2, CL3, CL7, PE1, PE3, PE2 and PE6 hold here: the business d
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R4 | **The tax payable of a product.** A product that pays interest holds one thing more (PE2 R8): the GL account number of its **tax payable**, the GL account that holds the tax that was withheld from the interest of its accounts and has not been paid over. It is a GL account of the chart, in the product's currency, with no subledger, and a liability. It is neither the interest expense nor the interest payable of the product. Several products may name the same one, and it never changes. A product that pays no interest has none. The opening of a product (PE1 R7; PE2 R8) is given it for a product that pays interest, and not for one that pays none: a request that does otherwise is outside its form. It is content: a product of the code that names another tax payable answers **open otherwise**, and it is given with what that product holds. At step 3 the use case has one reason more, looked for after `interestGlAccount`: `taxGlAccount`, with the GL account number and one of the four words of PE2 R8. `unknown`: the chart has no GL account of that number. `wrongCurrency`: it is in another currency than the product. `hasSubledger`: accounts stand under it. `wrongType`: it is no liability. A request whose tax payable is one of its two GL accounts of interest is outside its form. **A product of PE2** is one that pays interest, names its GL accounts of interest and names no tax payable: it was opened before PE4. Its accounts earn interest and are paid it in full, with no tax and no withholding, as before PE4, and nothing gives it a tax payable: the row of a product is never updated. Such products are in local databases only, which can be reset (ADR 0002 point 37). After PE4 no use case opens a product that pays interest without a tax payable. The two reads of a product (PE1 R8) and the reads of the rates on a date (PE1 R13) give the tax payable of a product that names one, beside its GL accounts of interest: so the pay step learns it from the read that it makes already (PE2 R9). This changes PE1 R4, R6 to R8 and R13, and PE2 R8 and R9. | ADR 0009 point 36; ADR 0008 point 46; PE roadmap, items, PE4, section 7, row 11, and closing demo, step 1; PE2 R8 and R9; CL3 R8 and R10 | The database; tests |
+| R4 | **The tax payable of a product.** A product that pays interest holds one thing more (PE2 R8): the GL account number of its **tax payable**, the GL account that holds the tax that was withheld from the interest of its accounts and has not been paid over. It is a GL account of the chart, in the product's currency, with no subledger, and a liability. It is neither the interest expense nor the interest payable of the product. Several products may name the same one, and it never changes. A product that pays no interest has none. The opening of a product (PE1 R7; PE2 R8) is given it for a product that pays interest, and not for one that pays none: a request that does otherwise is outside its form. It is content: a product of the code that names another tax payable answers **open otherwise**, and it is given with what that product holds. At step 3 the use case has one reason more, looked for after `interestGlAccount`: `taxGlAccount`, with the GL account number and one of the four words of PE2 R8. `unknown`: the chart has no GL account of that number. `wrongCurrency`: it is in another currency than the product. `hasSubledger`: accounts stand under it. `wrongType`: it is no liability. Since 2026-12-29 there is a fifth: `otherRole`, when it is the interest payable of another product (PE1 R7). A request whose tax payable is one of its two GL accounts of interest is outside its form. **A product of PE2** is one that pays interest, names its GL accounts of interest and names no tax payable: it was opened before PE4. Its accounts earn interest and are paid it in full, with no tax and no withholding, as before PE4, and nothing gives it a tax payable: the row of a product is never updated. Such products are in local databases only, which can be reset (ADR 0002 point 37). After PE4 no use case opens a product that pays interest without a tax payable. The two reads of a product (PE1 R8) and the reads of the rates on a date (PE1 R13) give the tax payable of a product that names one, beside its GL accounts of interest: so the pay step learns it from the read that it makes already (PE2 R9). This changes PE1 R4, R6 to R8 and R13, and PE2 R8 and R9. | ADR 0009 point 36; ADR 0008 point 46; PE roadmap, items, PE4, section 7, row 11, and closing demo, step 1; PE2 R8 and R9; CL3 R8 and R10 | The database; tests |
 
 ### Accounts and customers, for tax
 
@@ -344,7 +344,7 @@ The answers of the use case of R13 and of the reads of R14, R21 and R22 are publ
 | Type or calculation | Changes |
 |---|---|
 | The content of a product | It has the GL account number of its tax payable, for a product that pays interest (R4). One that pays interest has all three GL accounts of PE2 R8 and of R4, each another, and one that pays none has none of them. |
-| The reason of a refusal, of `Core.Products` | `taxGlAccount` is added, with a GL account number and one of `unknown`, `wrongCurrency`, `hasSubledger` and `wrongType` (R4). |
+| The reason of a refusal, of `Core.Products` | `taxGlAccount` is added, with a GL account number and one of `unknown`, `wrongCurrency`, `hasSubledger`, `wrongType` and `otherRole` (R4). |
 | An account with its product, of `Core.Accounts` | It has the customer number and the customer kind of its customer (R5). |
 | A customer of a list | New (R5): the customer number, the kind and the name. |
 | The posting kind, of `Core.Ledger` | `tax` is added (R6). |
@@ -688,7 +688,7 @@ GET /operator/core/tax-reports/NZD/2026-12/2026-12/lines/0
 |---|---|
 | `taxPayableGlAccountNumber` | A string: a GL account number. It must be there when `paysInterest` is `true`, and must not be when it is `false`. It is neither of the two GL accounts of interest. |
 
-`refused` has one reason more: `{ "outcome": "refused", "reason": "taxGlAccount", "glAccountNumber": "2030-USD", "found": "wrongCurrency" }`, where `found` is `unknown`, `wrongCurrency`, `hasSubledger` or `wrongType`. `openOtherwise`, the two reads of a product and the read of the rates on a date write the field for a product that names a tax payable, and leave it out for one that names none.
+`refused` has one reason more: `{ "outcome": "refused", "reason": "taxGlAccount", "glAccountNumber": "2030-USD", "found": "wrongCurrency" }`, where `found` is `unknown`, `wrongCurrency`, `hasSubledger`, `wrongType` or `otherRole`. `openOtherwise`, the two reads of a product and the read of the rates on a date write the field for a product that names a tax payable, and leave it out for one that names none.
 
 ## Test list
 
