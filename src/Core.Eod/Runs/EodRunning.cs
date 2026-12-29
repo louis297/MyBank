@@ -158,6 +158,12 @@ public sealed class EodRunning
             return new EodRunOutcome.Stopped(step.Name, StoppedReason.StopAsked);
         }
 
+        if (outcome is StepOutcome.DateClosed)
+        {
+            _logger.LogInformation("The step {Step} found the business date {BusinessDate} closed. Another run has closed it, and this one ends.", step.Name, date);
+            return new EodRunOutcome.AlreadyClosed();
+        }
+
         if (outcome is not StepOutcome.Ended { Count: var count })
         {
             return NotNow(step.Name, date);

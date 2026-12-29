@@ -1,5 +1,6 @@
 using MyBank.Core.Eod.Domain;
 using MyBank.Core.Interest.Payments;
+using MyBank.Core.Ledger.Domain;
 using MyBank.Primitives;
 
 namespace MyBank.Core.Eod.Steps;
@@ -21,6 +22,7 @@ public sealed class PayInterestStep(Paying paying) : IEodStep
             PayOutcome.Paid paid => new StepOutcome.Ended(StepCount.Of(paid.Count)),
             PayOutcome.Stopped => new StepOutcome.StopAsked(),
             PayOutcome.TryAgainLater => new StepOutcome.TryAgainLater(),
+            PayOutcome.NotClosing { Reason: NotClosingReason.Closed } => new StepOutcome.DateClosed(),
             var other => throw new InvalidOperationException($"The interest of {date} could not be paid for its close: {other}."),
         };
 }
