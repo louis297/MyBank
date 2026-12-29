@@ -310,7 +310,7 @@ core $books/products        # read every product
 core $books/products/TNZD   # read one, with its rate sets
 ```
 
-Each is answered `opened`, and `alreadyOpen` when it is sent again. Nothing of a product changes but its rates, and no product is ever removed: one that was opened wrongly stays, and the right one gets another code. A code that another product has is answered `openOtherwise`, with what that one was opened with. A product that cannot be is `refused`, and the answer says why: `unknownDayCount`, `unknownGlAccount`, `noSubledger` or `wrongCurrency`, or `interestGlAccount` when one of its two GL accounts of interest cannot be that, and `taxGlAccount` when its GL account of tax cannot, each with what was `found`.
+Each is answered `opened`, and `alreadyOpen` when it is sent again. Nothing of a product changes but its rates, and no product is ever removed: one that was opened wrongly stays, and the right one gets another code. A code that another product has is answered `openOtherwise`, with what that one was opened with. A product that cannot be is `refused`, and the answer says why: `unknownDayCount`, `unknownGlAccount`, `noSubledger` or `wrongCurrency`, or `interestGlAccount` when one of its two GL accounts of interest cannot be that, and `taxGlAccount` when its GL account of tax cannot, each with what was `found`. `otherRole` says that another product has the GL account in the other role: one that holds interest payable for one product holds withholding tax payable for none.
 
 Rates are changed from a business date that has not come. With the business date at `2026-11-01`:
 
