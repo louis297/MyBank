@@ -61,6 +61,23 @@ public sealed class DayBalancesTests
     }
 
     [Test]
+    public void A_day_is_lower_when_the_lines_up_to_it_take_more_than_they_give()
+    {
+        Assert.That(DayBalances.AnyIsLower(BackDated(On(11, 10, 0.01m, 0m))), Is.True, "a debit");
+        Assert.That(DayBalances.AnyIsLower(BackDated(On(11, 10, 100m, 99.99m))), Is.True, "a debit above a credit of its value date");
+        Assert.That(DayBalances.AnyIsLower(BackDated(On(11, 10, 100m, 0m), On(11, 12, 0m, 500m))), Is.True, "the two days before the credit");
+        Assert.That(DayBalances.AnyIsLower(BackDated(On(11, 10, 0m, 100m), On(11, 12, 100.01m, 0m))), Is.True, "from the second value date on");
+    }
+
+    [Test]
+    public void No_day_is_lower_when_the_lines_up_to_each_give_what_they_take_or_more()
+    {
+        Assert.That(DayBalances.AnyIsLower(BackDated(On(11, 10, 0m, 100m))), Is.False, "a credit");
+        Assert.That(DayBalances.AnyIsLower(BackDated(On(11, 10, 100m, 100m))), Is.False, "a credit that was reversed");
+        Assert.That(DayBalances.AnyIsLower(BackDated(On(11, 10, 0m, 100m), On(11, 12, 100m, 0m))), Is.False, "a credit from an earlier day than the debit");
+    }
+
+    [Test]
     public void Two_accounts_two_currencies_and_a_run_that_ends_before_it_begins_are_mistakes_of_the_caller()
     {
         var sums = new AccountSumsByValueDate(Account, Sums(0m, 100m), []);

@@ -227,6 +227,72 @@ public sealed class PayingTests : InterestFixture
         Assert.That(await BalanceOf(Pair.Payable), Is.Zero);
     }
 
+    /// <summary>Each held 1,000.00 for three days, and has accrued 0.30. What the postings of the due date take back of it is known when the date has closed.</summary>
+    [Test]
+    public async Task An_account_whose_balance_of_a_past_day_a_posting_of_the_date_lowered_is_passed_over()
+    {
+        await Start(Day(28));
+        var (reversed, debited, lowerForADay) = (await AccountThatHolds(0m), await AccountThatHolds(1000m), await AccountThatHolds(1000m));
+        var credit = await Credit(reversed, 1000m);
+        await CloseUpTo(Due);
+        await Reverse(credit);
+        await Debit(debited, 600m, valueDate: Day(29));
+        await Debit(lowerForADay, 100m, valueDate: Day(29));
+        await Credit(lowerForADay, 100m, valueDate: Eve);
+
+        await CloseUpTo(Due.AddDays(1));
+
+        foreach (var account in new[] { reversed, debited, lowerForADay })
+        {
+            Assert.That(await PaymentsOf(account), Is.Empty);
+            Assert.That(await WithheldFrom(account), Is.Empty);
+        }
+
+        Assert.That(await PostingsOf(PostingKind.Interest), Is.Empty);
+        Assert.That(
+            (await AccruedOf(reversed), await AccruedOf(debited), await AccruedOf(lowerForADay)),
+            Is.EqualTo(("0.00000000", "0.22000000", "0.39000000")), "what is left of it, and the accrual of the date");
+        Assert.That(await PayOffCycle(debited), Is.InstanceOf<PayOffCycleOutcome.Paid>());
+        Assert.That(await PaidTo(debited), Is.EqualTo(new[] { (Due.AddDays(1), "0.22000000", 0.22m) }));
+        Assert.That((await Compare()).Agrees, Is.True);
+    }
+
+    [Test]
+    public async Task An_account_whose_past_balances_the_postings_of_the_date_did_not_lower_is_paid()
+    {
+        await Start(Day(28));
+        var (late, reversedAtOnce, debitedLater) = (await AccountThatHolds(1000m), await AccountThatHolds(1000m), await AccountThatHolds(1000m));
+        await CloseUpTo(Due);
+        await Credit(late, 1000m, valueDate: Day(29));
+        await Reverse(await Credit(reversedAtOnce, 500m, valueDate: Day(29)));
+        await Credit(debitedLater, 500m, valueDate: Day(29));
+        await Debit(debitedLater, 500m, valueDate: Eve);
+
+        await CloseUpTo(Due.AddDays(1));
+
+        foreach (var account in new[] { late, reversedAtOnce, debitedLater })
+        {
+            Assert.That(await PaidTo(account), Is.EqualTo(new[] { (Due, "0.30000000", 0.30m) }));
+        }
+    }
+
+    [Test]
+    public async Task Stopped_and_run_again_it_passes_over_the_same_accounts([Values(2, 3)] int page)
+    {
+        await Start(Eve);
+        var accounts = await FiveAccounts();
+        await CloseUpTo(Due);
+        await Debit(accounts[1], 400m, valueDate: Eve);
+        await Debit(accounts[2], 400m, valueDate: Eve);
+        await StartTheClose(Due);
+        Assert.That(await StoppedBefore(page), Is.EqualTo(new PayOutcome.Stopped()));
+
+        Assert.That(await Pay(Due, page: 2), Is.EqualTo(new PayOutcome.Paid(3)));
+
+        Assert.That(await Balances(accounts), Is.EqualTo(new[] { 1000.10m, 600m, 600m, 1000.10m, 1000.10m }));
+        Assert.That(await PostingsOf(PostingKind.Interest), Has.Count.EqualTo(3));
+    }
+
     [Test]
     public async Task For_a_date_that_is_not_closing_it_writes_nothing()
     {
