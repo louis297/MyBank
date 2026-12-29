@@ -9,6 +9,7 @@
     <Project Path="src/Core.Eod/MyBank.Core.Eod.csproj" />
     <Project Path="src/Backends.Port/MyBank.Backends.Port.csproj" />
     <Project Path="src/Backends.Fineract/MyBank.Backends.Fineract.csproj" />
+    <Project Path="src/Backends.NewCore/MyBank.Backends.NewCore.csproj" />
     <Project Path="src/Payments/MyBank.Payments.csproj" />
     <Project Path="src/Channels/MyBank.Channels.csproj" />
     <Project Path="src/SchemaApplicator/MyBank.SchemaApplicator.csproj" />
@@ -36,6 +37,7 @@
     <Project Path="tests/Platform.Tests/MyBank.Platform.Tests.csproj" />
     <Project Path="tests/Backends.Port.Tests/MyBank.Backends.Port.Tests.csproj" />
     <Project Path="tests/Backends.Fineract.Tests/MyBank.Backends.Fineract.Tests.csproj" />
+    <Project Path="tests/Backends.NewCore.Tests/MyBank.Backends.NewCore.Tests.csproj" />
     <Project Path="tests/FineractStandIn/MyBank.FineractStandIn.csproj" />
     <Project Path="tests/FineractStandIn.Tests/MyBank.FineractStandIn.Tests.csproj" />
   </Folder>

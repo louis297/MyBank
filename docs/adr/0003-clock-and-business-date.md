@@ -3,7 +3,7 @@ title: Clock and business date
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-29
+updated: 2026-12-30
 related:
   - docs/README.md
   - docs/glossary.md
@@ -13,6 +13,7 @@ related:
   - docs/adr/0002-database-and-schema-management.md
   - docs/adr/0006-form-of-the-outward-contract.md
   - docs/adr/0008-postings-value-dates-and-balances.md
+  - docs/adr/0010-what-a-migration-brings-into-the-new-core.md
   - docs/features/lg4-advancing-the-business-date.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
@@ -25,6 +26,7 @@ related:
   - docs/features/pe1-products.md
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
+  - docs/features/mg1-the-new-core-as-the-second-backend.md
 ---
 
 # Clock and business date
@@ -223,3 +225,8 @@ What is left open or is weaker than it looks:
 - **2026-12-26, point 3, the first period that a product sets** ([PE5](../features/pe5-dormancy-and-other-end-of-day-rules.md) R4 and R6). The dormancy period of a product counts in business dates: a whole number from 1 to 9,999. Every calendar day is a business date (point 15), so the dormancy date of an account is the date since which it is unused plus that many days, and no weekend and no public holiday is left out.
 - **2026-12-27, point 21** ([CL1](../features/cl1-business-date-and-clock.md) R15 to R17; [PE3](../features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R10 and R13). What closes the date and opens the next calendar day, in one transaction, is the finish of a close, and no step of EOD. A step is a named piece of the work between the start and the finish. A run makes the finish when every step has ended, and the last step is the one that proves the books. The rest of the point stands.
 - **2026-12-29, points 36 and 38** ([PE3](../features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R11, R13 and R14). A run that goes on with a date holds its step list against the record of that date, before its first step and before the finish. It stops, and the date stays closing, when a step that began for the date has not ended and is not in the list, or when the steps that began are not the first ones of the list in its order. So a build that lacks a step cannot close a date that the step left halfway, and a build with a new step cannot run it after the steps that it comes before. A date on which a step fails is closed by a build that has the step, and not by going back to one that does not.
+- **2026-12-30, point 24 and Consequences, the first business date of a core that is loaded** ([ADR 0010](0010-what-a-migration-brings-into-the-new-core.md) points 12 to 16). What was left to MG5 and CO3 is settled as a direction. A batch brings what the legacy bank holds as at the business date `D` that it last closed, and is loaded on the business date after `D`, and on no other. A core that has no business date yet gets the day after `D` as its first business date, by the step of this point, before anything is loaded. A core that already has a business date is loaded on that date, and only when it is the day after `D`. A batch is loaded whole on one business date, and that date is not closed before the load has ended and the migration reconciliation has passed. Nothing in the new core holds a close back for a load: whoever runs the load keeps the order. A load is business, so on the real calendar it cannot go on once its date is due (point 33). The check that both cores have the same business date at cutover is still CO3's.
+- **2026-12-30, point 34 and "What is left open", the read of the new-core adapter** ([MG1](../features/mg1-the-new-core-as-the-second-backend.md) R19 and R20). The amendment of 2026-12-25 expected that the new-core adapter would need the business date and its state on the read of the lines. It does not. Intake asks for the business date before it reads, and ends only the dates before the one that it was given. The core books a posting on its business date, and EOD on the date that it is closing and on no other. So once the core has given a date, nothing is booked on a date before it, however long ago it was asked. No read of the books carries a business date, and none is built.
+- **2026-12-30, point 35** ([MG1](../features/mg1-the-new-core-as-the-second-backend.md) R25). A core whose date is closing or due, or that has none, is "try again later" on the backend port, as is a lock that was not granted. The port gives no state of a business date: nothing above it decides by one.
+- **2026-12-30, point 41** ([MG1](../features/mg1-the-new-core-as-the-second-backend.md) R21). With the new core as the backend, `channels:backend` gives its business date, `core:business-date` the state, the calendar mode and the days behind, and `core:eod` whether a date is closing and at which step. No check and no field is added.
+- **2026-12-30, point 12, a settlement window** ([MG1](../features/mg1-the-new-core-as-the-second-backend.md) R27; MG roadmap, section 7, row 10). The user decided that MG builds no settlement window at a time of day. It comes with CO1, with the calendar of working days that it needs. Until then a window is an operator's request with either backend.

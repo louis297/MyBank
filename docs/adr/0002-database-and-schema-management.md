@@ -3,7 +3,7 @@ title: Database and schema management
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-27
+updated: 2026-12-30
 related:
   - docs/README.md
   - docs/glossary.md
@@ -14,6 +14,7 @@ related:
   - docs/adr/0004-money-currency-and-rounding.md
   - docs/adr/0005-the-channel-layer-owns-its-store.md
   - docs/adr/0006-form-of-the-outward-contract.md
+  - docs/adr/0010-what-a-migration-brings-into-the-new-core.md
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
   - docs/features/cl1-business-date-and-clock.md
   - docs/features/cl3-the-gl-and-the-posting-engine.md
@@ -254,3 +255,4 @@ What is left open or is weaker than it looks:
 - **2026-12-26, point 13** ([PE6](../features/pe6-interest-after-a-back-dated-posting.md) R2). Three more tables of `core` are written once: `core.InterestAdjustment`, `core.InterestAdjustmentDay` and `core.InterestWriteOff`. `core_module` is denied `UPDATE` and `DELETE` on each. What a back-dated posting changes of interest is a row of its own, and no accrual and no interest payment of the past is touched for it.
 - **2026-12-26, point 13, two more tables that are written once** ([PE4](../features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R2). `core.CustomerTaxData` and `core.Withholding` are denied `UPDATE` and `DELETE` to `core_module`. A change of a customer's tax data is a new record, and tax that was withheld is never made anew.
 - **2026-12-27, Consequences, the memory that a run of the tests needs** ([PE2](../features/pe2-accrual-and-interest-payment.md) R38; PE roadmap, section 7, row 31). It was looked at on 2026-12-26, with the tests of PE2. The test server on tmpfs held 12.4 GB at the peak of a full run, of which 3.0 GB were the files of the test databases. That is more than the 3 to 6 GB that were expected, and below the limit of 16 GB that point 26 has since 2026-12-25. But the server had been up for a day and held 10.9 GB before the run began, so the figure is what a server comes to hold over many runs. What one run needs, on a server that was just started, is still not measured.
+- **2026-12-30, Consequences, how a load records a batch** ([ADR 0010](0010-what-a-migration-brings-into-the-new-core.md) points 42 to 44). What was left to the MG roadmap is settled as a direction. A batch is one package, with a batch number, and a batch number loads once. That a batch was begun is a record in the database that it is loaded into, written in the transaction of the first thing that the batch writes. So the record and what was loaded are backed up, restored and reset together (points 36 and 37). A load that stopped is run again with the same package and goes on: a page that was written is found by keys that the new core already has (point 43). The same batch number with another package is refused. Which table holds the record, and in which module schema, is MG5's to say.

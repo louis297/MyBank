@@ -39,6 +39,7 @@ public sealed class AccountLines
             row.Line.Side,
             row.Line.Amount,
             PostingId.Of(row.Posting.PostingId),
+            row.Line.Place,
             PostingReference.Of(row.Posting.PostingReference),
             row.Posting.PostingKind,
             row.Posting.BookingDate,

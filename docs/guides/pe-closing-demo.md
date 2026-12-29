@@ -662,7 +662,7 @@ git log --oneline 86c42eb..HEAD -- docs/contracts src/Channels src/Payments src/
 
 ## What is measured on the way
 
-Two figures are still to be taken when the demo is shown.
+The demo was shown on 2026-12-29, and these two figures were not taken then. They can still be taken, by whoever shows it again.
 
 **What a close costs with the accounts of the demo.** After step 8, from the record of the runs: how long the year took, from the start of its first close to the end of its last.
 
@@ -687,4 +687,4 @@ It goes into the same row, and into the consequences of [ADR 0002](../adr/0002-d
 
 ## When it has been shown
 
-PE closes by a change of its own to [../README.md](../README.md), "Current work", to the [map of the roadmaps](../roadmaps/README.md) and to the roadmap's tracking table.
+The demo was shown on 2026-12-29, and PE closed on that day, by a change of its own to [../README.md](../README.md), "Current work", to the [map of the roadmaps](../roadmaps/README.md) and to the roadmap's tracking table.

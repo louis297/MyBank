@@ -3,7 +3,7 @@ title: Map of roadmaps
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-27
+updated: 2026-12-29
 related:
   - docs/README.md
   - docs/overview.md
@@ -15,6 +15,7 @@ related:
   - docs/roadmaps/ch-channel-layer.md
   - docs/roadmaps/cl-core-ledger.md
   - docs/roadmaps/pe-products-and-eod.md
+  - docs/roadmaps/mg-migration.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
 ---
 
@@ -119,7 +120,7 @@ Written: [cl-core-ledger.md](cl-core-ledger.md). Closed on 2026-12-25. The list 
 
 ### PE: Products and EOD
 
-Written: [pe-products-and-eod.md](pe-products-and-eod.md). Open since 2026-12-25. It was written on the same day, one step before CL closed. The list below is from before it was written; where the two differ, the roadmap file holds. It has two items more: PE6, interest after a back-dated posting, cut from PE2; and PE7, the DCS single customer view, cut from PE5 and optional. PE1 builds no calendar of working days (section 7, row 10). Its order is PE1, PE3, PE2, PE6, PE4, PE5, PE7.
+Written: [pe-products-and-eod.md](pe-products-and-eod.md). Closed on 2026-12-29. The list below is from before it was written; where the two differ, the roadmap file holds. It has two items more: PE6, interest after a back-dated posting, cut from PE2; and PE7, the DCS single customer view, cut from PE5 and optional. PE1 builds no calendar of working days (section 7, row 10). Its order is PE1, PE3, PE2, PE6, PE4, PE5, PE7.
 
 - PE1 Product parameters: rates, tiers, day count, calendar.
 - PE2 Accrual and interest payment.
@@ -129,6 +130,8 @@ Written: [pe-products-and-eod.md](pe-products-and-eod.md). Open since 2026-12-25
 - PE7 The DCS single customer view (optional): for each customer, the deposits that the scheme protects, with their accrued interest, and the part of them within its limit. Its spec was accepted on 2026-12-27, and it has landed.
 
 ### MG: Migration
+
+Written: [mg-migration.md](mg-migration.md). Open since 2026-12-29. It was written on the same day, one step before PE closed. The list below is from before it was written; where the two differ, the roadmap file holds. It has one item more: MG9, transform and package, cut from MG4. MG3 is no longer two decisions: the decisions are made by an ADR or by the user (section 7, row 3), and MG3 builds the load path in the new core, cut from MG5. MG6 makes the dirty data, and the cleansing rules are stated in MG2 and built in MG9. Its order is MG1, MG6, MG4, MG2, MG3, MG9, MG5, MG7, MG8.
 
 - MG1 The new core as the channel layer's second backend. The CH contract tests pass against both.
 - MG2 Data profiling and the mapping spec.

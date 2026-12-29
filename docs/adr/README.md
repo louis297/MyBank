@@ -3,13 +3,14 @@ title: Architecture decision records
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-26
+updated: 2026-12-30
 related:
   - docs/README.md
   - docs/overview.md
   - docs/roadmaps/ch-channel-layer.md
   - docs/roadmaps/cl-core-ledger.md
   - docs/roadmaps/pe-products-and-eod.md
+  - docs/roadmaps/mg-migration.md
   - docs/features/pe1-products.md
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
   - docs/features/pe2-accrual-and-interest-payment.md
@@ -39,16 +40,17 @@ The index of ADRs, and the list of those still to be written. What an ADR is and
 | 0007 | Operator routes | `accepted` | [0007-operator-routes.md](0007-operator-routes.md) |
 | 0008 | Postings, value dates and balances | `accepted` | [0008-postings-value-dates-and-balances.md](0008-postings-value-dates-and-balances.md) |
 | 0009 | Accrual, interest payment and withholding tax | `accepted` | [0009-accrual-interest-payment-and-withholding-tax.md](0009-accrual-interest-payment-and-withholding-tax.md) |
+| 0010 | What a migration brings into the new core | `accepted` | [0010-what-a-migration-brings-into-the-new-core.md](0010-what-a-migration-brings-into-the-new-core.md) |
 
 A row gets its file link and its status when the ADR is first committed.
 
 ## Still to be written
 
-None. [ADR 0009](0009-accrual-interest-payment-and-withholding-tax.md), on accrual, interest payment and withholding tax, was the one the PE roadmap asked for ([../roadmaps/pe-products-and-eod.md](../roadmaps/pe-products-and-eod.md), section 7, row 3). It was accepted on 2026-12-26, before the PE2 spec was. Before it, [ADR 0008](0008-postings-value-dates-and-balances.md), on postings, value dates and balances, was the one the CL roadmap asked for ([../roadmaps/cl-core-ledger.md](../roadmaps/cl-core-ledger.md), section 7, row 2). It was accepted on 2026-12-24, before the CL3 spec was written. Before it, [ADR 0007](0007-operator-routes.md), on operator routes, was the one the CH roadmap asked for ([../roadmaps/ch-channel-layer.md](../roadmaps/ch-channel-layer.md), section 7, row 2). It was accepted on 2026-12-22, before the first spec that adds an operator route.
+None. [ADR 0010](0010-what-a-migration-brings-into-the-new-core.md), on what a migration brings into the new core and by which path, was the one the MG roadmap asked for ([../roadmaps/mg-migration.md](../roadmaps/mg-migration.md), section 7, row 3). It was accepted on 2026-12-30, before the MG2 spec was written. Before it, [ADR 0009](0009-accrual-interest-payment-and-withholding-tax.md), on accrual, interest payment and withholding tax, was the one the PE roadmap asked for ([../roadmaps/pe-products-and-eod.md](../roadmaps/pe-products-and-eod.md), section 7, row 3). It was accepted on 2026-12-26, before the PE2 spec was. Before it, [ADR 0008](0008-postings-value-dates-and-balances.md), on postings, value dates and balances, was the one the CL roadmap asked for ([../roadmaps/cl-core-ledger.md](../roadmaps/cl-core-ledger.md), section 7, row 2). It was accepted on 2026-12-24, before the CL3 spec was written. Before it, [ADR 0007](0007-operator-routes.md), on operator routes, was the one the CH roadmap asked for ([../roadmaps/ch-channel-layer.md](../roadmaps/ch-channel-layer.md), section 7, row 2). It was accepted on 2026-12-22, before the first spec that adds an operator route.
 
 An ADR is written when a roadmap meets a direction or a rule that more than one roadmap relies on.
 
-No change is expected as an amendment. The projects that ADR 0001 left to a later amendment (point 22) are there: the [PE roadmap](../roadmaps/pe-products-and-eod.md) (section 7, row 2) drew them, and each was added by the item that creates it: `Core.Products` by [PE1](../features/pe1-products.md) and `Core.Eod` by [PE3](../features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md), both on 2026-12-25, and `Core.Interest`, for accrual, interest payment and tax, by [PE2](../features/pe2-accrual-and-interest-payment.md), on 2026-12-26.
+When ADR 0010 was accepted, ADR 0002, ADR 0003, ADR 0008 and ADR 0009 were amended, as its point 48 lists. The items of MG amend ADR 0001 for the projects that they create: `Backends.NewCore` with [MG1](../features/mg1-the-new-core-as-the-second-backend.md), on 2026-12-30, and `Migration` and its extract part with MG4 (MG roadmap, section 7, row 5). With the MG1 spec, ADR 0003, ADR 0005, ADR 0006 and ADR 0008 were amended too, for what the new core is as a backend. The projects that ADR 0001 left to a later amendment (point 22) are there: the [PE roadmap](../roadmaps/pe-products-and-eod.md) (section 7, row 2) drew them, and each was added by the item that creates it: `Core.Products` by [PE1](../features/pe1-products.md) and `Core.Eod` by [PE3](../features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md), both on 2026-12-25, and `Core.Interest`, for accrual, interest payment and tax, by [PE2](../features/pe2-accrual-and-interest-payment.md), on 2026-12-26.
 
 ## Foundation ADRs: what each settles
 

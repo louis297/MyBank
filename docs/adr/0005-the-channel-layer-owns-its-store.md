@@ -3,7 +3,7 @@ title: The channel layer owns its store
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-24
+updated: 2026-12-30
 related:
   - docs/README.md
   - docs/glossary.md
@@ -20,6 +20,7 @@ related:
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
   - docs/features/ch8-the-end-of-day-statement-as-camt-053.md
   - docs/features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md
+  - docs/features/mg1-the-new-core-as-the-second-backend.md
 ---
 
 # The channel layer owns its store
@@ -271,3 +272,5 @@ What is left open or is weaker than it looks:
 - **2026-12-23, points 27 to 30** ([CH10](../features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R31 to R33). While the bank is held at a jump of the backend's business date, a check that agrees moves the serving limit as before, and ends no date. So every entry is served, and no end-of-day statement is made, until an operator has confirmed the date or the backend's date is within the limit again. No feed is stopped by it.
 - **2026-12-23, points 48 and 50** ([CH10](../features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R10 to R16). An instruction is rejected for each reason that the port can give, and no longer waits for ever on an account that will take no booking. A clearing booking has a second last state: a credit that the backend refuses ends `refused`, with the reason, and is never asked for again. For an inward payment that means that it has not arrived. For an outward payment that came back it means that the bank holds the money for its customer, and reports it for as long as that is so. The payments module also keeps, for a booking that a backend has not made, how often and with what words the backend put it off. Nothing decides by that.
 - **2026-12-24, points 17, 30 and 48** ([CH11](../features/ch11-work-that-holds-up-other-work-and-small-corrections.md) R1 to R9 and R16). Point 17: a feed has a pace of its own. A tick of intake asks for a run for each feed and waits for none, and passes over a feed whose run has not ended, so a feed that is slow makes no other late while a slot is free. Point 30: an alert is told once by each `bank-worker` that finds the feed stopped, and not only by the run that stopped it. A worker that dies between the stop and its alert is made up for by the next run, and one that starts tells of every feed that is stopped. What a worker has told of is in its memory alone. Point 48: `bank-worker` takes up the work that waits for the backend in rounds, a hundred pieces at a tick, and each tick goes on where the one before it ended. A hundred that never end keep nothing else from being taken up.
+- **2026-12-30, points 18, 22 and 28, as the new-core adapter keeps them** ([MG1](../features/mg1-the-new-core-as-the-second-backend.md) R9 to R17). The activity of an account is its posting lines, in the order of their line numbers. Point 18: the intake position is the number of its form and a line number, such as `1:57`, and one can be made for any line without a read of the core. Point 22: a line of a reversal is an undoing, and names the line at the same place of the posting that is reversed. Every other line is a movement. Point 28: the lines and the kept balance are one read of the core, which is one picture.
+- **2026-12-30, point 47, as the new-core adapter keeps it** ([MG1](../features/mg1-the-new-core-as-the-second-backend.md) R22 and R24). The booking reference is the posting reference, unchanged. The core makes one posting under it, and answers a repeat from the posting that exists. A reference that the core holds for another booking is never answered as booked.

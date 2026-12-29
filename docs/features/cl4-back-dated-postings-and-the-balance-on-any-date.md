@@ -3,7 +3,7 @@ title: "CL4: Back-dated postings, and the balance on any date"
 status: accepted
 language: en
 created: 2026-12-25
-updated: 2026-12-26
+updated: 2026-12-30
 related:
   - docs/README.md
   - docs/glossary.md
@@ -27,6 +27,7 @@ related:
   - docs/features/cl5-holds-account-freezes-and-account-states.md
   - docs/features/pe2-accrual-and-interest-payment.md
   - docs/features/pe6-interest-after-a-back-dated-posting.md
+  - docs/features/mg1-the-new-core-as-the-second-backend.md
 ---
 
 # CL4: Back-dated postings, and the balance on any date
@@ -55,7 +56,7 @@ It leaves these to later items:
 - the reads over many accounts at once. They are named below for PE2, which needs neither as it is built, and are left to PE6;
 - holds, account freezes and the states of an account, and what each does to a back-dated posting: CL5. In CL4 the available balance is still the kept balance (R10);
 - the trial balance, and which date it is by: CL6. No balance of a GL account is read by value date (R5);
-- how the new-core adapter gives a back-dated posting as activity: MG1;
+- how the new-core adapter gives a back-dated posting as activity: [MG1](mg1-the-new-core-as-the-second-backend.md) R11;
 - the opening date of a migrated account, and what a value date before the first business date would mean: MG5 (ADR 0008, "What is left open");
 - a value date in the future, and a value date for each line: not built (ADR 0008 points 28 and 29).
 
@@ -203,7 +204,7 @@ What these rules do not see:
 - **The read trusts the history.** As the books stood at a close, a sum leaves out the postings that were booked after it. That no posting gets a booking date that has closed is kept by the engine and the business date lock (ADR 0003 point 22), and looked for by the check of the ledger.
 - **A business date before the account was opened.** As the books stood at the close of such a date, no value date is answered: one before the opening date is "before the opening", and one from it on is after that business date.
 - **The opening date of a migrated account.** An account that the legacy bank opened before the new core's first business date is older than the books. MG5 says what its opening date is (ADR 0008, "What is left open").
-- **The statement of a day that has closed.** The new core is behind no port before MG1. How the new-core adapter gives a back-dated posting as activity, and what the end-of-day statement of a closed date then holds, is MG1's: the line number and the booking date are what it will read by (CL roadmap, principle 5).
+- **The statement of a day that has closed.** The new core was behind no port when CL4 was built. The new-core adapter gives a back-dated posting as an item at the end of the activity, with its booking date and its earlier value date ([MG1](mg1-the-new-core-as-the-second-backend.md) R11). So it is in the statement of the date on which it was booked, and no statement of a closed date changes.
 - **No balance of a GL account by value date.** The ledger answers a GL account by booking date alone. A trial balance by value date is not built (CL roadmap, section 7, row 24).
 - **A sum past fifteen digits.** A sum that a `Money` cannot hold fails as a fault (ADR 0004 point 9).
 

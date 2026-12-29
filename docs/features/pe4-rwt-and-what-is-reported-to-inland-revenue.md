@@ -3,7 +3,7 @@ title: "PE4: RWT, and what is reported to Inland Revenue"
 status: accepted
 language: en
 created: 2026-12-26
-updated: 2026-12-29
+updated: 2026-12-30
 related:
   - docs/README.md
   - docs/glossary.md
@@ -35,6 +35,7 @@ related:
   - docs/features/pe2-accrual-and-interest-payment.md
   - docs/features/pe6-interest-after-a-back-dated-posting.md
   - docs/features/pe7-the-dcs-single-customer-view.md
+  - docs/features/mg1-the-new-core-as-the-second-backend.md
 ---
 
 # PE4: RWT, and what is reported to Inland Revenue
@@ -77,7 +78,7 @@ It leaves these to later items:
 - a net form of interest, in one posting: not built. The user decided for two entries (ADR 0009, "Alternatives considered"; PE roadmap, section 7, row 27);
 - interest on the corporate products of the legacy bank: not planned. They have a rate of 0 (LG2 R7), and those of the new core do not (R18). What a migration does about the difference is MG's to say;
 - a product of PE2 that gets its tax payable later: not planned. A local database is reset (R4);
-- interest and tax as statement entries, and the new-core adapter: MG1. The comparison of the new core's tax with Fineract's, which rounds a half to even (LG6 R16): MG8. PE4 says what the new core does;
+- interest and tax as statement entries, and the new-core adapter: [MG1](mg1-the-new-core-as-the-second-backend.md) R10 and R38. The comparison of the new core's tax with Fineract's, which rounds a half to even (LG6 R16): MG8. PE4 says what the new core does;
 - the year of the closing demo, as a table by hand: the guide that says how the demo is run (PE roadmap, section 7, row 6). PE4 has the examples of its own rules, and a test that holds a year of tax to a calculation of its own (R30).
 
 ### The choices the roadmap and ADR 0009 left

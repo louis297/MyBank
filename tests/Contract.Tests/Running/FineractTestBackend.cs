@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using MyBank.FineractStandIn;
+using MyBank.Testing;
 
 namespace MyBank.Contract.Tests;
 
@@ -14,6 +15,10 @@ internal sealed partial class FineractTestBackend : ITestBackend
     private const string Tenant = "default";
     private const string User = "mifos";
     private const long ControlAccount = 3;
+
+    /// <summary>The states that not every backend has. The stand-in has all but one: Fineract knows no business date that is closing.</summary>
+    public const BackendStates States =
+        BackendStates.OutOfReach | BackendStates.AnswerLost | BackendStates.BlockedForCreditsAlone | BackendStates.LaterValueDate;
 
     private readonly StandIn _standIn;
     private readonly string _password;
@@ -28,7 +33,8 @@ internal sealed partial class FineractTestBackend : ITestBackend
         _standIn.BusinessDate = new DateOnly(2026, 12, 7);
     }
 
-    public static async Task<ITestBackend> Start()
+    /// <param name="_">The database of the bank under test, in which Fineract keeps nothing.</param>
+    public static async Task<ITestBackend> Start(TestDatabase _)
     {
         var password = RandomNumberGenerator.GetString("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789", 32);
         return new FineractTestBackend(await StandIn.Start(Tenant, User, password), password);
@@ -43,7 +49,10 @@ internal sealed partial class FineractTestBackend : ITestBackend
         ["Fineract__Password"] = _password,
     };
 
-    public DateOnly BusinessDate => _standIn.BusinessDate!.Value;
+    /// <summary>The stand-in needs nothing of the bank.</summary>
+    public Task BankApiIsAlive(HttpClient operatorRoutes) => Task.CompletedTask;
+
+    public Task<DateOnly> BusinessDate() => Task.FromResult(_standIn.BusinessDate!.Value);
 
     public Task SetBusinessDate(DateOnly date)
     {
@@ -51,7 +60,8 @@ internal sealed partial class FineractTestBackend : ITestBackend
         return Task.CompletedTask;
     }
 
-    public Task<ITestAccount> NewAccount(string currency = "NZD")
+    /// <summary>Any account of the stand-in is old enough, and is paid interest when the test says so.</summary>
+    public Task<ITestAccount> NewAccount(string currency, bool oldEnough, bool paysInterest)
     {
         lock (_gate)
         {
@@ -65,6 +75,11 @@ internal sealed partial class FineractTestBackend : ITestBackend
             return Task.FromResult<ITestAccount>(new Account(account));
         }
     }
+
+    /// <summary>Fineract has no state in which it is read and takes no booking: out of reach it takes none.</summary>
+    public Task StopTakingBookings() => GoAway();
+
+    public Task TakeBookingsAgain() => ComeBack();
 
     public Task GoAway()
     {
@@ -94,19 +109,17 @@ internal sealed partial class FineractTestBackend : ITestBackend
 
         public string Currency => account.Currency;
 
-        public Task<BookedMovement> Credit(decimal amount, DateOnly? valueDate, MovementSort sort) => Booked(sort switch
-        {
-            MovementSort.Ordinary => account.Deposit(amount, valueDate),
-            MovementSort.Interest => account.PostInterest(amount, valueDate),
-            _ => throw new ArgumentException($"Fineract books no credit of the sort {sort}.", nameof(sort)),
-        });
+        public Task<BookedMovement> Credit(decimal amount, DateOnly? valueDate) => Booked(account.Deposit(amount, valueDate));
 
-        public Task<BookedMovement> Debit(decimal amount, DateOnly? valueDate, MovementSort sort) => Booked(sort switch
+        public Task<BookedMovement> Debit(decimal amount, DateOnly? valueDate) => Booked(account.Withdraw(amount, valueDate));
+
+        public Task<InterestAndTax> PayInterest()
         {
-            MovementSort.Ordinary => account.Withdraw(amount, valueDate),
-            MovementSort.Tax => account.WithholdTax(amount, valueDate),
-            _ => throw new ArgumentException($"Fineract books no debit of the sort {sort}.", nameof(sort)),
-        });
+            var paid = new InterestAndTax(1.23m, 0.35m);
+            account.PostInterest(paid.Interest);
+            account.WithholdTax(paid.Tax);
+            return Task.FromResult(paid);
+        }
 
         public Task Undo(BookedMovement movement)
         {

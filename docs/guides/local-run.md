@@ -3,7 +3,7 @@ title: Run the bank locally
 status: note
 language: en
 created: 2026-12-24
-updated: 2026-12-29
+updated: 2026-12-30
 related:
   - docs/guides/using-the-bank.md
   - docs/guides/host-configuration.md
@@ -21,6 +21,7 @@ related:
   - docs/features/pe6-interest-after-a-back-dated-posting.md
   - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
+  - docs/features/mg1-the-new-core-as-the-second-backend.md
 ---
 
 # Run the bank locally
@@ -33,6 +34,7 @@ You need the .NET SDK and Docker. The AppHost (`src/AppHost`) is an Aspire AppHo
 dotnet run --project src/AppHost               # start the bank
 dotnet run --project src/AppHost -- --reset    # start it with the database dropped and built again
 dotnet run --project src/AppHost -- --fineract # start it beside the legacy bank (see below)
+dotnet run --project src/AppHost -- --newcore  # start it on its new core (see below)
 ```
 
 The AppHost starts, in order: `sqlserver`, a SQL Server container with the volume `mybank-sqlserver-data`; `schema-provision` and `schema-apply`, the schema applicator; then `bank-api` and `bank-worker`, once the schema steps have exited with `0`. When a step fails, nothing after it starts. Stopping the AppHost (Ctrl+C) removes the container and keeps the volume.
@@ -86,7 +88,7 @@ The new core's are under the meter `MyBank.Core`, from `bank-worker` alone, once
 
 ## The new core's business date
 
-The new core stands beside the backend: nothing of the outward contract uses it yet, with `--fineract` or without. It has a business date of its own, which is not Fineract's. After a `--reset` it has none, and both hosts start and do all their other work. An operator sets the first business date once, with a request in [`docs/operator-routes.md`](../operator-routes.md), and with it the calendar mode:
+The new core runs in both hosts, whichever backend the bank has. With `--newcore` it is the backend, and what it holds is what a client sees ("On the new core" below). With `--fineract`, or with no backend, it stands beside: nothing of the outward contract uses it. It has a business date of its own, which is not Fineract's. After a `--reset` it has none, and both hosts start and do all their other work. An operator sets the first business date once, with a request in [`docs/operator-routes.md`](../operator-routes.md), and with it the calendar mode:
 
 - **`fastForward`**, for a local run: the business date closes when an operator asks, and at no other time.
 - **`realCalendar`**: a business date closes when it is due, once the next day has begun in New Zealand. `bank-worker` looks every ten seconds, and closes each date that was missed while it was down, in order. A request to close a date that is not due is refused. Choose it to practise that catch-up, or when a real consumer is connected.
@@ -112,7 +114,7 @@ Two `bank-worker`s on one database do not disturb each other: one has the EOD lo
 
 ## The new core's chart
 
-After a `--reset` the new core has no ledger currency and no GL account either, and no start of the bank makes one. Once the first business date is set, an operator makes the chart by hand: the currencies NZD and USD, and for each of them a settlement account, customer deposits, capital, interest expense, interest payable and withholding tax payable. The requests are in [using-the-bank.md](using-the-bank.md), with a posting to try. Until then every posting is refused, and nothing else of the bank is in the way: nothing uses the new core's books yet.
+After a `--reset` the new core has no ledger currency and no GL account either, and no start of the bank makes one. Once the first business date is set, an operator makes the chart by hand: the currencies NZD and USD, and for each of them a settlement account, customer deposits, capital, interest expense, interest payable and withholding tax payable. The requests are in [using-the-bank.md](using-the-bank.md), with a posting to try. Until then every posting is refused. With `--newcore` the payments of the bank are postings too, against `1010-NZD` and `1010-USD`, so a payment waits until the chart is there.
 
 ## The new core's products
 
@@ -138,7 +140,7 @@ The counters `mybank.core.interest.accruals` and `mybank.core.interest.payments`
 
 ## The new core's customers and accounts
 
-After a `--reset` the new core has no customer and no account, and no start of the bank makes one. They are not the legacy bank's: those stay in Fineract until a migration brings them. Once the products are made, an operator opens customers and accounts by hand, with the requests in [using-the-bank.md](using-the-bank.md). An account is opened under a product, and stands under the GL account of the product, `2010-NZD` or `2010-USD`. An account of a local bank that was started before there were products has none, and nothing gives it one: it goes on as before, and earns no interest. For accounts with products, reset the bank or open new ones. The new core issues the numbers itself: the first customer is `C100001`, and the first account is `99-0001-0500007-000`. Nothing of the outward contract reaches such an account.
+After a `--reset` the new core has no customer and no account, and no start of the bank makes one. They are not the legacy bank's: those stay in Fineract until a migration brings them. Once the products are made, an operator opens customers and accounts by hand, with the requests in [using-the-bank.md](using-the-bank.md). An account is opened under a product, and stands under the GL account of the product, `2010-NZD` or `2010-USD`. An account of a local bank that was started before there were products has none, and nothing gives it one: it goes on as before, and earns no interest. For accounts with products, reset the bank or open new ones. The new core issues the numbers itself: the first customer is `C100001`, and the first account is `99-0001-0500007-000`. With `--newcore` such an account can have a feed, and be paid from. With another backend nothing of the outward contract reaches it.
 
 An account is opened with a balance of zero. It gets money by a credit from the settlement account of its currency, `1010-NZD` or `1010-USD`, and money leaves it by a debit against the same. Those requests, a transfer between two accounts and the reversal of a posting are in [using-the-bank.md](using-the-bank.md) too. A local bank that was started before accounts had a balance needs no reset for that: the next start gives each of its accounts a balance of zero.
 
@@ -156,7 +158,24 @@ A local bank that was started before there were proof runs needs no reset: `core
 
 ## Intake
 
-`bank-worker` takes each feed's activity in from a backend, at every tick. Without `--fineract` the bank has no backend: `bank-worker` runs neither intake nor completion nor clearing, `bank-api` takes no payment instruction and no return instruction and recalls nothing, and each says so once in its log, at level `Warning`.
+`bank-worker` takes each feed's activity in from a backend, at every tick. Without `--fineract` and without `--newcore` the bank has no backend: `bank-worker` runs neither intake nor completion nor clearing, `bank-api` takes no payment instruction and no return instruction and recalls nothing, and each says so once in its log, at level `Warning`.
+
+## On the new core
+
+With `--newcore` both hosts have the bank's own new core as their backend. It needs no legacy bank and no parameter:
+
+```sh
+dotnet run --project src/AppHost -- --reset --newcore   # the first time, or after another backend
+dotnet run --project src/AppHost -- --newcore           # from then on
+```
+
+After a reset the new core is empty, and both hosts start all the same. `channels:backend` in `/health` is `degraded` until the core has a business date, and then has that date. Before the first feed can start an operator makes, in this order: the first business date, the chart, the products, a customer, and an account for it. The hosts are told by the AppHost that `1010-NZD` and `1010-USD` are the settlement accounts, so the chart has to have these two. The requests are in [using-the-bank.md](using-the-bank.md), and so is what comes after them, under "The bank on its new core": a feed, payments, and a month end with interest and tax.
+
+- **While a business date is closing** a client's payment instruction is answered `503` `unavailable`, and has its answer once the date has closed. The feed and the statements are served meanwhile.
+- **Many dates in one request.** The bank does not follow a business date that moves on by more than five days at once ("A business date that jumps" below), and a request that closes a month moves it by thirty. The entries come, and no statement is made until an operator confirms the date.
+- **A booking that waits for ever.** When a payment gets no answer and no date is closing, look for an entry of level `Error` in the log of the hosts: it names a settlement account that the chart does not have, or that no payment can be booked against.
+
+**One database, one backend.** A database whose feeds were filled from Fineract is not that of a bank on the new core, and the other way round. Whoever changes the backend of a local bank starts it with `--reset`. Nothing enforces this: without the reset, feeds stop. With `--fineract` and `--newcore` together the AppHost ends with an error, before it starts anything.
 
 ## Beside the legacy bank
 
@@ -175,13 +194,13 @@ Each host then has one more check in `/health`, `channels:backend`, with Finerac
 
 ## A business date that jumps
 
-Fineract's business date moves on by a day at a time, and each date that passes ends for good: its statements never change. So the bank does not follow a date that moves on by more than five days at once. It is held there: `/health` of both hosts shows `channels:feeds` as `degraded`, with the date in `heldBusinessDate`, and `bank-worker` logs one entry at level `Error`. Entries are still taken in and served, and no statement is made:
+The backend's business date moves on by a day at a time, and each date that passes ends for good: its statements never change. So the bank does not follow a date that moves on by more than five days at once. It is held there: `/health` of both hosts shows `channels:feeds` as `degraded`, with the date in `heldBusinessDate`, and `bank-worker` logs one entry at level `Error`. Entries are still taken in and served, and no statement is made:
 
 ```json
 { "name": "channels:feeds", "status": "degraded", "feeds": "2", "stopped": "0", "unchecked": "0", "oldestCheckedDateTime": "2026-12-23T01:02:03Z", "heldBusinessDate": "2027-01-01" }
 ```
 
-When the date is wrong, put it right in the backend, and the bank goes on by itself. When it is right, an operator confirms it, with a request under "Confirm a business date that jumped" in [`docs/operator-routes.md`](../operator-routes.md), and the statements of every date before it are made. In the local run this happens when `advance` was used six times or more since the bank last asked for the date, for example while it was stopped. The limit is the setting `Channels__Intake__BusinessDateJumpLimit` ([host-configuration.md](host-configuration.md)).
+When the date is wrong, put it right in the backend, and the bank goes on by itself. When it is right, an operator confirms it, with a request under "Confirm a business date that jumped" in [`docs/operator-routes.md`](../operator-routes.md), and the statements of every date before it are made. In the local run beside the legacy bank this happens when `advance` was used six times or more since the bank last asked for the date, for example while it was stopped. On the new core it happens when six business dates or more are closed within a minute, which one request can ask for. The limit is the setting `Channels__Intake__BusinessDateJumpLimit` ([host-configuration.md](host-configuration.md)).
 
 ## One legacy bank, one database
 

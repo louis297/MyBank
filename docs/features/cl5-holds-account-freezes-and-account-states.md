@@ -3,7 +3,7 @@ title: "CL5: Holds, account freezes and account states"
 status: accepted
 language: en
 created: 2026-12-25
-updated: 2026-12-29
+updated: 2026-12-30
 related:
   - docs/README.md
   - docs/glossary.md
@@ -33,6 +33,7 @@ related:
   - docs/features/pe2-accrual-and-interest-payment.md
   - docs/features/pe6-interest-after-a-back-dated-posting.md
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
+  - docs/features/mg1-the-new-core-as-the-second-backend.md
 ---
 
 # CL5: Holds, account freezes and account states
@@ -62,7 +63,7 @@ It leaves these to later items:
 - an account freeze that blocks credits alone, and more than one account freeze on an account at a time: not built (R13);
 - opening a closed account again: never (R16);
 - interest on a dormant account, and what a hold or an account freeze means for interest: PE2. Neither changes a balance, so neither changes what interest is worked out from;
-- how the new-core adapter gives these refusals on the backend port: MG1. CL5 tells them apart so that the adapter does not have to guess (R7);
+- how the new-core adapter gives these refusals on the backend port: [MG1](mg1-the-new-core-as-the-second-backend.md) R23. CL5 tells them apart so that the adapter does not have to guess (R7);
 - the trial balance and the comparison of the subledger with the GL as reads: CL6. Its random test covers holds and closed accounts (CL roadmap, section 8);
 - a read of the holds that were released, of the account freezes that were lifted, and of the earlier changes of state: the item that needs one. They are in the store, and on no route (R20);
 - a second person who confirms a hold, an account freeze or a closing: not planned (ADR 0007 point 19).
@@ -90,7 +91,7 @@ Rows 22 and 23 of the CL roadmap's section 7 are open, with a suggestion each, a
 | What closing needs (row 22) | As suggested, and one thing more: a balance of zero, no hold in place, and no account freeze in place. | R17 |
 | Whether a closed account can be opened again (ADR 0008, "What is left open") | No. Closed is for good, as a closed business date is. | R16 |
 | How a wrong posting is put right that is found after its account was closed (ADR 0008, "What is left open") | By a new posting that does not name the closed account: a GL posting, or a credit of another account of the customer. The wrong posting and the correction both stay in the books. | R8 |
-| The reasons that CL5 adds to a posting, and how they are told apart (row 22; ADR 0008 point 48) | Three words: `accountClosed`, `accountFrozen` and `accountDormant`, each with the account number. The adapter of MG1 can give the first as `accountClosed` and the other two as `accountBlocked` (CH10 R5) without a guess. | R7 |
+| The reasons that CL5 adds to a posting, and how they are told apart (row 22; ADR 0008 point 48) | Three words: `accountClosed`, `accountFrozen` and `accountDormant`, each with the account number. The new-core adapter gives the first as `accountClosed` and the other two as `accountBlocked` (CH10 R5; [MG1](mg1-the-new-core-as-the-second-backend.md) R23) without a guess. | R7 |
 | Their place in the order of the reasons | After `valueDateBeforeOpening` and before `insufficientFunds`, in the order closed, frozen, dormant: what an account is for good, then what an operator has made of it, then what it holds. | R7 |
 | Whether a state or an account freeze is looked at as it was on a value date | No. A back-dated posting is held against what the account is now, as a back-dated debit is held against what it holds now (CL4 R10). | R7 |
 | What makes each request harmless to repeat (ADR 0007 point 31) | Placing a hold, placing an account freeze and changing a state ask for an event that could come again: each has a request id, which is a column of the row that it wrote (CL2 R7). Releasing a hold and lifting an account freeze name a state that is reached once and for good: each is harmless by what it asks for. | R11, R12, R14, R15, R17 |

@@ -10,6 +10,7 @@ namespace MyBank.Core.Ledger.Domain;
 /// <param name="Side">Whether it is a debit or a credit.</param>
 /// <param name="Amount">Its money.</param>
 /// <param name="PostingId">The posting that it is a line of.</param>
+/// <param name="Place">Its place among the lines of that posting, from 1. With the posting id it names the line (MG1 R9).</param>
 /// <param name="Reference">The reference that the caller gave the posting.</param>
 /// <param name="Kind">What the posting says it is.</param>
 /// <param name="BookingDate">The business date on which the posting was recorded.</param>
@@ -22,6 +23,7 @@ public sealed record AccountLine(
     Side Side,
     Money Amount,
     PostingId PostingId,
+    int Place,
     PostingReference Reference,
     PostingKind Kind,
     BusinessDate BookingDate,

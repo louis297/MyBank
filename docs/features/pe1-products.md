@@ -3,7 +3,7 @@ title: "PE1: Products"
 status: accepted
 language: en
 created: 2026-12-25
-updated: 2026-12-29
+updated: 2026-12-30
 related:
   - docs/README.md
   - docs/glossary.md
@@ -34,6 +34,7 @@ related:
   - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
   - docs/features/pe7-the-dcs-single-customer-view.md
+  - docs/features/mg1-the-new-core-as-the-second-backend.md
 ---
 
 # PE1: Products
@@ -80,7 +81,7 @@ It leaves these to later items:
 - a second day count in the code of `src/`: the item that gives the bank a product that needs one (R14);
 - the products of a migrated bank, the product of a migrated account, and what a migrated account's rates were before the new core's first business date: MG4 and MG5;
 - the read of the products of given accounts, by their ids: the item that needs it. PE1 builds the read in pages (R18);
-- the new-core adapter, and whether `Backends.NewCore` may reference `Core.Products`: MG1.
+- the new-core adapter, and whether `Backends.NewCore` may reference `Core.Products`: [MG1](mg1-the-new-core-as-the-second-backend.md) R1, which says that it does not.
 
 ### The choices the roadmap left
 

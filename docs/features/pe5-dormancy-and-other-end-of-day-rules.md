@@ -3,7 +3,7 @@ title: "PE5: Dormancy, and other end-of-day rules"
 status: accepted
 language: en
 created: 2026-12-26
-updated: 2026-12-29
+updated: 2026-12-30
 related:
   - docs/README.md
   - docs/glossary.md
@@ -33,6 +33,7 @@ related:
   - docs/features/pe2-accrual-and-interest-payment.md
   - docs/features/pe6-interest-after-a-back-dated-posting.md
   - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
+  - docs/features/mg1-the-new-core-as-the-second-backend.md
 ---
 
 # PE5: Dormancy, and other end-of-day rules
@@ -72,7 +73,7 @@ It leaves these to later items:
 - telling who made a credit: not built. The core does not know whether money that came in was sent by the customer (R5);
 - a customer's contact with the bank that is no posting, such as a visit, a letter or a sign-in: not built. The core has no record of one. An operator who knows of such a contact makes the account open again (R12);
 - a list of the dormant accounts, or of those that are about to become dormant: not built. The read of an account gives its dormancy date (R14);
-- what a payment instruction is told when its account is dormant, and dormant accounts in a migration: MG1 and MG6. The legacy bank tracks no dormancy (LG2 R8);
+- what a payment instruction is told when its account is dormant ([MG1](mg1-the-new-core-as-the-second-backend.md) R23), and dormant accounts in a migration (MG6). The legacy bank tracks no dormancy (LG2 R8);
 - the DCS single customer view: PE7, which is optional;
 - any other end-of-day rule. The roadmap kept a place for one that the earlier items might turn up. None did ("What was found while this spec was written").
 
@@ -242,7 +243,7 @@ What these rules do not see:
 - **An account that was opened and never used.** It becomes dormant by its opening date, with a balance of zero. Nothing closes it.
 - **A period that was chosen wrongly.** It never changes. The accounts of the product stay under it: an account does not change its product (PE1 R16).
 - **A product with a period of a few days.** The rule takes it. A debit of such an account is refused soon after the customer stopped using it.
-- **What a dormant account of a corporate customer does to a payment.** No corporate product of the local bank sets a period. An operator still makes such an account dormant by hand, and a product of another bank may set one. What a payment instruction is then told is MG1's.
+- **What a dormant account of a corporate customer does to a payment.** No corporate product of the local bank sets a period. An operator still makes such an account dormant by hand, and a product of another bank may set one. A payment instruction is then rejected with the reason of a blocked account, `AC06` ([MG1](mg1-the-new-core-as-the-second-backend.md) R23).
 - **How long an account has been dormant.** It is read from its changes of state. Nothing counts the years, and nothing happens after five of them (R13).
 - **A notice to the customer.** Nothing tells a customer that an account is about to become dormant, or has.
 - **A business date that closed with no dormancy step.** Only a date from before PE5, and a date that a test closed with a step list of its own, has none. An account that was due on such a date is made dormant in the next close that has the step (R6).

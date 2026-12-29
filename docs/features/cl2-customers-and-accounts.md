@@ -3,7 +3,7 @@ title: "CL2: Customers and accounts"
 status: accepted
 language: en
 created: 2026-12-24
-updated: 2026-12-27
+updated: 2026-12-30
 related:
   - docs/README.md
   - docs/glossary.md
@@ -35,6 +35,7 @@ related:
   - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
   - docs/features/pe7-the-dcs-single-customer-view.md
+  - docs/features/mg1-the-new-core-as-the-second-backend.md
 ---
 
 # CL2: Customers and accounts
@@ -77,7 +78,7 @@ It leaves these to later items:
 - a customer's tax data: PE4. Customer due diligence, joint accounts and signatories are not planned (CL roadmap, section 6);
 - one person who is a customer twice: MG6;
 - customers and accounts that a migration brings, with the numbers that they keep, and whether the legacy bank has left the new core's serials free: MG2 and MG5 (R6, R10);
-- the account number on the backend port, and the way from it to an account of the new core: MG1;
+- the account number on the backend port, and the way from it to an account of the new core: [MG1](mg1-the-new-core-as-the-second-backend.md) R8;
 - a list of customers or of accounts, and a read over many accounts at once: the item that needs one (ADR 0001 point 20);
 - a second account number rule, and a record that says which rule a core has: the item that gives the bank a second market, if one comes (R9).
 
@@ -161,7 +162,7 @@ The words of CL1 and CL3 hold here: the business date, taking the business date,
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
 | R9 | **An account number, and its rule.** To every part of `Core.Accounts` but one, an account number is a text of 1 to 34 characters, each a capital letter `A` to `Z`, a digit or a hyphen, matched exactly: wide enough for an IBAN. Which of those texts are account numbers of the bank, and which the core gives a new account, is said by an **account number rule**, and by nothing else. A rule answers two questions. **Reading**: given a text, it gives the account number that the text spells, or none. **Issuing**: given a whole number `k` from 0, which is the count of the series `account`, it gives the account number of its `k`-th serial; or says that this serial gives none; or says that it has no serial left. A rule is domain code: it reads nothing and keeps nothing. What it issues, it reads. No use case, route, read or table of `Core.Accounts` knows the parts of an account number, its length, a bank, a branch or a check: each asks the rule, or holds the text. A core has one rule, which is the one that it is composed with (R17). An account number that the rule does not read never reaches a use case: a route refuses it with `invalidRequest` (R16). The tests have a second rule, of another form, and open and read accounts by it. | CL roadmap, item CL2 and section 7, row 16; [../overview.md](../overview.md), section 4.2; ADR 0001 points 14 and 15 | Tests |
-| R10 | **New Zealand's rule.** An account number is sixteen digits in four parts: the bank number (two digits), the branch number (four), the base (seven) and the suffix (three). As text it is `BB-bbbb-AAAAAAA-SSS`: nineteen characters, with a hyphen after the second, the sixth and the thirteenth digit. The rule reads no other spelling. The bank number is `99` and the branch number is `0001`: a text with another is no account number of this bank. The base is below `0990000`. Each of the sixteen digits is multiplied by its weight, and the products are added up; the weights, in the order of the digits, are `0 0`, `6 3 7 9`, `0 10 5 8 4 2 1` and `0 0 0`; and the number passes when the sum divides by 11. The suffix is any three digits. So the rule reads every account number of the legacy bank (LG2 R20 to R22), and a migrated account keeps its number. **Issuing.** The rule is made with a first and a last serial, and its `k`-th serial is the first plus `k`. A serial is six digits. Its account number has the base of those six digits and the one digit that lets the number pass, and the suffix `000`. For one serial in eleven that digit would have to be ten, and the serial gives no number. The new core's rule has the serials `050000` to `098999`, which give 44,546 numbers, from `99-0001-0500007-000` to `99-0001-0989981-000`. The legacy bank numbers from the serial `000000` up, and no serial from `050000` up is its (CL roadmap, section 7, row 16). The bank number, the branch number and the two serials are written once, in the code of `Core.Accounts`, and a second branch is added by a change to this rule. The rule is `Core.Accounts`' own code. It shares none with the legacy tooling (ADR 0001 point 48) or with `Backends.Port`, whose `AccountNumber` is a spelling (CH2 R17). | LG2 R20 to R23; LG3 R9; CL roadmap, section 7, row 16; ADR 0001 points 7, 14 and 48 | Tests; review, for "not a real bank" (LG2, "What these rules do not see") |
+| R10 | **New Zealand's rule.** An account number is sixteen digits in four parts: the bank number (two digits), the branch number (four), the base (seven) and the suffix (three). As text it is `BB-bbbb-AAAAAAA-SSS`: nineteen characters, with a hyphen after the second, the sixth and the thirteenth digit. The rule reads no other spelling. The bank number is `99` and the branch number is `0001`: a text with another is no account number of this bank. The base is below `0990000`. Each of the sixteen digits is multiplied by its weight, and the products are added up; the weights, in the order of the digits, are `0 0`, `6 3 7 9`, `0 10 5 8 4 2 1` and `0 0 0`; and the number passes when the sum divides by 11. The suffix is any three digits. So the rule reads every account number of the legacy bank (LG2 R20 to R22), and a migrated account keeps its number. **Issuing.** The rule is made with a first and a last serial, and its `k`-th serial is the first plus `k`. A serial is six digits. Its account number has the base of those six digits and the one digit that lets the number pass, and the suffix `000`. For one serial in eleven that digit would have to be ten, and the serial gives no number. The new core's rule has the serials `050000` to `098999`, which give 44,546 numbers, from `99-0001-0500007-000` to `99-0001-0989981-000`. The legacy bank numbers from the serial `000000` up, and no serial from `050000` up is its (CL roadmap, section 7, row 16). The bank number, the branch number and the two serials are written once, in the code of `Core.Accounts`, and a second branch is added by a change to this rule. The rule is `Core.Accounts`' own code. It shares none with the legacy tooling (ADR 0001 point 48) or with `Backends.Port`, whose `AccountNumber` is a spelling (CH2 R17): the new-core adapter gives the text of one to the rule ([MG1](mg1-the-new-core-as-the-second-backend.md) R8). | LG2 R20 to R23; LG3 R9; CL roadmap, section 7, row 16; ADR 0001 points 7, 14 and 48 | Tests; review, for "not a real bank" (LG2, "What these rules do not see") |
 
 ### Accounts
 

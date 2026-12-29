@@ -3,7 +3,7 @@ title: Form of the outward contract
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-24
+updated: 2026-12-30
 related:
   - docs/README.md
   - docs/glossary.md
@@ -21,6 +21,7 @@ related:
   - docs/adr/0007-operator-routes.md
   - docs/features/ch8-the-end-of-day-statement-as-camt-053.md
   - docs/features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md
+  - docs/features/mg1-the-new-core-as-the-second-backend.md
 ---
 
 # Form of the outward contract
@@ -387,3 +388,4 @@ The [CH10 spec](../features/ch10-what-a-backend-refuses-and-what-an-operator-can
 - **Point 49.** Four more codes of a rejection, from version `0.8.0`, from ISO 20022's external code set for status reasons: `AC04`, the account is closed; `AC06`, the account is blocked; `AC01`, the backend has no account with this number; and `AM03`, the backend keeps the account in another currency. Each is about the account in the path, for a payment instruction and for a return instruction alike (CH10 R3).
 - **"What is left open": a check for breaking changes.** Built by CH10, as a check of `Contract.Tests` that needs no bank. It compares the description with the landed description, and gives a finding, with its place, for each difference that point 17 calls breaking and that a shape can show. Below `1.0.0` it reports. From a landed version of `1.0.0` on it fails. It also fails, at every version, when a description has changed and its version has not, or when the described version is below the landed one. A change of meaning is still for a person to judge (CH10 R35 to R38).
 - **2026-12-24, points 19 and 30** ([CH11](../features/ch11-work-that-holds-up-other-work-and-small-corrections.md) R11 to R14 and R17). Point 19 is used for the first time for what the bank served and the description never had: an amount of more than 21 characters, a path parameter that is encoded twice, a path with an empty segment, and a method in another letter case. The code comes to the description, each of the four is refused, and there is no new version. Point 30: a path is matched whole, an empty segment counted as one, and the value of a path parameter is decoded once. The methods of a route are `GET` and `POST`, in those letters.
+- **2026-12-30, point 67, the hooks of a test backend** ([MG1](../features/mg1-the-new-core-as-the-second-backend.md) R30 to R32). Each backend has the hooks of the states that it can be in, and not of every state that a backend can be in. A backend in another process can be out of reach, and can lose an answer. The new core is in the process of the hosts and can do neither, and a date of it can stay closing. A contract test that needs a state runs against the backends that have it. The two hooks of the new core reach the database of the bank under test, because no route can make either state. A contract test itself still reaches it by nothing but HTTP.

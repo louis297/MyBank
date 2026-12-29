@@ -3,13 +3,14 @@ title: Configuration of a host
 status: note
 language: en
 created: 2026-12-24
-updated: 2026-12-29
+updated: 2026-12-30
 related:
   - docs/guides/local-run.md
   - docs/adr/0001-modules-and-hosts.md
   - docs/features/sk3-hosts-and-the-local-run.md
   - docs/features/cl1-business-date-and-clock.md
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
+  - docs/features/mg1-the-new-core-as-the-second-backend.md
 ---
 
 # Configuration of a host
@@ -33,10 +34,11 @@ A host starts from its configuration alone: environment variables, command-line 
 | `Payments__Completion__Interval` (`bank-worker` only, optional) | The wait between two ticks of completion, which brings a payment instruction or a return instruction that has no answer yet to one, and a recall to its outcome, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. Each is taken up no sooner than one such wait after it was recorded. Without it, one minute. |
 | `Payments__Clearing__Interval` (`bank-worker` only, optional) | The wait between two ticks of clearing, which carries out the settlement windows that an operator asked for, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. Without it, 10 seconds. |
 | `Payments__Waiting__Limit` (optional) | How long a payment instruction, a return instruction, a recall or a credit of clearing may wait for the backend before `payments:waiting` counts it, as `hh:mm:ss`, from `00:00:01` to `1.00:00:00`, which is one day. Without it, five minutes. |
-| `Backend__Name` (optional) | The backend behind the bank: `fineract`, or empty for none. Give both hosts of one bank the same. Without it the host has no backend: `bank-worker` runs neither intake nor completion nor clearing, and `bank-api` answers every payment instruction, return instruction and recall with `503` `unavailable`. |
+| `Backend__Name` (optional) | The backend behind the bank: `fineract`, `newcore` for the bank's new core, or empty for none. Give both hosts of one bank the same. Without it the host has no backend: `bank-worker` runs neither intake nor completion nor clearing, and `bank-api` answers every payment instruction, return instruction and recall with `503` `unavailable`. |
 | `Fineract__BaseUrl` | The base address of Fineract's API, `http` or `https`, for example `http://127.0.0.1:14480/fineract-provider/api/v1`, with no user name, query or fragment. This and the next three are read only with the backend `fineract`, and then all four are needed. |
 | `Fineract__Tenant`, `Fineract__User` | Fineract's tenant and user: 1 to 100 letters, digits, `-`, `.` or `_` each. |
 | `Fineract__Password` | The password of that user, 1 to 200 characters. |
+| `NewCore__SettlementAccounts__<currency>` | The settlement account of a currency, by its GL account number, for example `NewCore__SettlementAccounts__NZD` with `1010-NZD`: the GL account that every payment in that currency is booked against. The currency is its code, in capital letters. Read only with the backend `newcore`, and then one at least is needed. Give both hosts of one bank the same. The host does not ask whether the GL account exists: a booking against one that does not is tried again until it does, and each try logs an error. |
 | `Channels__BackendWatch__Interval` (optional) | The wait between two questions for the backend's business date, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. Without it, one minute. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` (optional) | Where to send telemetry over OTLP, with `OTEL_EXPORTER_OTLP_PROTOCOL` and `OTEL_EXPORTER_OTLP_HEADERS` if needed. Without it, the host sends none. |
 

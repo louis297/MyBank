@@ -34,14 +34,13 @@ public sealed class EndOfDayStatementTests(string backend)
     [Test]
     public async Task A_date_that_ended_has_a_statement_with_its_entries_and_its_two_balances()
     {
-        var today = _bank.Backend.BusinessDate;
-        var account = await _bank.ServedAccount();
+        var today = await _bank.Backend.BusinessDate();
+        var account = await _bank.ServedAccount(oldEnough: true);
         await account.Credit(100m);
         await account.Debit(30m, today.AddDays(-1));
         await account.Credit(50.5m);
         await account.Debit(20m);
-        await account.Credit(0.01m, today.AddDays(1));
-        var consumer = await PulledToTheEnd(_bank, account, entries: 5);
+        var consumer = await PulledToTheEnd(_bank, account, entries: 4);
         AssertNotMade(await consumer.AskStatement(Text(today)), "statementNotReady");
 
         var date = await EndTheDate(_bank);
@@ -51,14 +50,14 @@ public sealed class EndOfDayStatementTests(string backend)
         Assert.That(statement.Entries.Select(stated => stated.Entry), Is.EqualTo(consumer.Entries));
         Assert.That(statement.Entries.Select(stated => (stated.Status, stated.IsReversal)).Distinct(), Is.EqualTo(new[] { ("BOOK", false) }));
         Assert.That(statement.Opening, Is.EqualTo(new ConsumerBalance("0.00", "NZD", "CRDT", date)));
-        Assert.That(statement.Closing, Is.EqualTo(new ConsumerBalance("100.51", "NZD", "CRDT", date)));
+        Assert.That(statement.Closing, Is.EqualTo(new ConsumerBalance("100.50", "NZD", "CRDT", date)));
         Assert.That(statement.Closing.Signed, Is.EqualTo(await account.Balance()));
     }
 
     [Test]
     public async Task The_open_date_and_the_day_after_it_are_not_ready_while_the_feed_serves_the_entries()
     {
-        var today = _bank.Backend.BusinessDate;
+        var today = await _bank.Backend.BusinessDate();
         var account = await _bank.ServedAccount();
         await account.Credit(10m);
         var consumer = await PulledToTheEnd(_bank, account, entries: 1);
@@ -90,11 +89,13 @@ public sealed class EndOfDayStatementTests(string backend)
         await account.Debit(30m);
         var consumer = await PulledToTheEnd(_bank, account, entries: 2);
         var dates = new List<string> { await EndTheDate(_bank), await EndTheDate(_bank) };
-        await account.Credit(5m);
+        var credit = await account.Credit(5m);
         await consumer.PullUntil(_ => consumer.Entries.Count == 3);
         dates.Add(await EndTheDate(_bank));
-        await account.Debit(75m);
-        await account.Debit(1m);
+
+        // A backend may refuse a debit that its account does not cover. It undoes a credit whatever is left.
+        await account.Debit(71m);
+        await account.Undo(credit);
         await consumer.PullUntil(_ => consumer.Entries.Count == 5);
         dates.Add(await EndTheDate(_bank));
 
@@ -114,12 +115,12 @@ public sealed class EndOfDayStatementTests(string backend)
     [Test]
     public async Task A_movement_dated_in_the_past_is_in_the_statement_of_the_date_it_was_booked()
     {
-        var account = await _bank.ServedAccount();
+        var account = await _bank.ServedAccount(oldEnough: true);
         await account.Credit(10m);
         var consumer = await PulledToTheEnd(_bank, account, entries: 1);
         var first = await EndTheDate(_bank);
         var before = await consumer.StatementOnceThere(first);
-        var valueDate = _bank.Backend.BusinessDate.AddDays(-3);
+        var valueDate = (await _bank.Backend.BusinessDate()).AddDays(-3);
         await account.Credit(1m, valueDate);
         await consumer.PullUntil(_ => consumer.Entries.Count == 2);
 
@@ -155,14 +156,17 @@ public sealed class EndOfDayStatementTests(string backend)
     [Test]
     public async Task Interest_and_tax_have_their_kinds()
     {
-        var account = await _bank.ServedAccount();
-        await account.Credit(1.23m, sort: MovementSort.Interest);
-        await account.Debit(0.35m, sort: MovementSort.Tax);
-        var consumer = await PulledToTheEnd(_bank, account, entries: 2);
+        var account = await _bank.ServedAccount(paysInterest: true);
+        await account.Credit(1000m);
+        var paid = await account.PayInterest();
+        var consumer = await PulledToTheEnd(_bank, account, entries: 3);
 
         var statement = await StatementOf(consumer, await EndTheDate(_bank));
 
-        Assert.That(statement.Entries.Select(stated => (stated.Entry.Direction, stated.Entry.Kind)), Is.EqualTo(new[] { ("CRDT", "interest"), ("DBIT", "tax") }));
+        // The business date may have moved on between the credit and the interest, and then the credit is in an earlier statement.
+        Assert.That(
+            statement.Entries.Select(stated => stated.Entry).Where(entry => entry.Kind != "ordinary").Select(entry => (entry.Direction, ConsumerPage.Number(entry.Amount), entry.Kind)),
+            Is.EqualTo(new[] { ("CRDT", paid.Interest, "interest"), ("DBIT", paid.Tax, "tax") }));
     }
 
     [Test]
@@ -234,7 +238,7 @@ public sealed class EndOfDayStatementTests(string backend)
     [Test]
     public async Task A_date_before_the_first_statement_is_unknown_and_stays_so()
     {
-        var before = Text(_bank.Backend.BusinessDate.AddDays(-1));
+        var before = Text((await _bank.Backend.BusinessDate()).AddDays(-1));
         var account = await _bank.ServedAccount();
         await account.Credit(10m);
         var consumer = await PulledToTheEnd(_bank, account, entries: 1);
@@ -319,7 +323,7 @@ public sealed class EndOfDayStatementTests(string backend)
     [Test]
     public async Task No_credential_answers_401_and_a_method_that_the_route_does_not_have_405()
     {
-        var path = $"/v1/accounts/{(await _bank.ServedAccount()).Number}/statements/{Text(_bank.Backend.BusinessDate)}";
+        var path = $"/v1/accounts/{(await _bank.ServedAccount()).Number}/statements/{Text(await _bank.Backend.BusinessDate())}";
         using var get = new HttpRequestMessage(HttpMethod.Get, path);
         using var unauthenticated = await _bank.Send((AuthenticationHeaderValue?)null, get, BankUnderTest.GetStatement);
         Assert.That((unauthenticated.StatusCode, await KindOf(unauthenticated)), Is.EqualTo((HttpStatusCode.Unauthorized, "unauthenticated")));
@@ -335,7 +339,7 @@ public sealed class EndOfDayStatementTests(string backend)
     /// <summary>The business date of the backend ends: it has the day after. Gives back the date that ended, as it is written.</summary>
     internal static async Task<string> EndTheDate(BankUnderTest bank)
     {
-        var date = bank.Backend.BusinessDate;
+        var date = await bank.Backend.BusinessDate();
         await bank.Backend.SetBusinessDate(date.AddDays(1));
         return Text(date);
     }

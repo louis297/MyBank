@@ -45,6 +45,18 @@ internal static class Variables
     public static Dictionary<string, string> WithFineract(this Dictionary<string, string> variables, StandIn standIn) =>
         variables.WithFineract(standIn.BaseAddress.AbsoluteUri);
 
+    /// <summary>The same with the new core as the backend, and these settlement accounts (MG1 R5).</summary>
+    public static Dictionary<string, string> WithTheNewCore(this Dictionary<string, string> variables, params (string Currency, string GlAccount)[] settlementAccounts)
+    {
+        variables["Backend__Name"] = "newcore";
+        foreach (var (currency, glAccount) in settlementAccounts)
+        {
+            variables[$"NewCore__SettlementAccounts__{currency}"] = glAccount;
+        }
+
+        return variables;
+    }
+
     /// <summary>A stand-in with the credential of <see cref="WithFineract(Dictionary{string, string}, string)"/> and the business date 2026-12-06.</summary>
     public static async Task<StandIn> StartStandIn()
     {

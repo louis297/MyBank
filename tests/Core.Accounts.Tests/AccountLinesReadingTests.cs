@@ -6,7 +6,7 @@ using MyBank.Core.Ledger.Postings;
 
 namespace MyBank.Core.Accounts.Tests;
 
-/// <summary>CL7 R19: the lines of an account with its balance.</summary>
+/// <summary>CL7 R19, and MG1 R9: the lines of an account with its balance, each with its place in its posting.</summary>
 public sealed class AccountLinesReadingTests : AccountPostingFixture
 {
     private Task<AccountWithLines?> Read(AccountNumber account, long after) =>
@@ -40,7 +40,7 @@ public sealed class AccountLinesReadingTests : AccountPostingFixture
 
         AccountLine[] lines =
         [
-            Line(1, Side.Credit, 500m, credit), Line(2, Side.Debit, 200m, transfer), Line(3, Side.Credit, 200m, reversal),
+            Line(1, Side.Credit, 500m, credit, place: 2), Line(2, Side.Debit, 200m, transfer, place: 1), Line(3, Side.Credit, 200m, reversal, place: 1),
         ];
         Assert.That((read.Number, read.Currency, read.Balance), Is.EqualTo((account, Nzd, Holds(NzdOf(500m), 3))));
         Assert.That(read.Lines, Is.EqualTo(lines));
@@ -55,8 +55,25 @@ public sealed class AccountLinesReadingTests : AccountPostingFixture
             Assert.That(none.Balance, Is.EqualTo(Holds(NzdOf(500m), 3)));
         }
 
-        AccountLine Line(long number, Side side, decimal amount, Posting posting) => new(
-            LineNumber.Of(number), side, NzdOf(amount), posting.Id, posting.Reference, posting.Kind, posting.BookingDate, posting.ValueDate, posting.RecordedAt, posting.Narrative, posting.Reverses);
+        AccountLine Line(long number, Side side, decimal amount, Posting posting, int place) => new(
+            LineNumber.Of(number), side, NzdOf(amount), posting.Id, place, posting.Reference, posting.Kind, posting.BookingDate, posting.ValueDate, posting.RecordedAt, posting.Narrative, posting.Reverses);
+    }
+
+    [Test]
+    public async Task A_line_is_given_with_its_place_in_its_posting_and_the_line_of_a_reversal_has_the_place_of_the_line_it_takes_back()
+    {
+        await OnTheSharedDatabase();
+        var (cash, first, second) = (await Cash(), await NewAccount(), await NewAccount());
+        var credit = await Posted(Credit(first, NzdOf(500m), cash));
+        var debit = await Posted(Debit(first, NzdOf(20m), cash));
+        var transfer = await Posted(Transfer(first, second, NzdOf(200m)));
+        foreach (var posting in new[] { credit, debit, transfer })
+        {
+            await Posted(Reverse(posting.Id));
+        }
+
+        Assert.That((await Read(first, 0))!.Lines.Select(line => line.Place), Is.EqualTo(new[] { 2, 1, 1, 2, 1, 1 }));
+        Assert.That((await Read(second, 0))!.Lines.Select(line => line.Place), Is.EqualTo(new[] { 2, 2 }));
     }
 
     [Test]

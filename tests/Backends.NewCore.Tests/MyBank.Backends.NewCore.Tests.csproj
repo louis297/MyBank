@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../Testing/MyBank.Testing.csproj" />
+    <ProjectReference Include="../../src/Backends.NewCore/MyBank.Backends.NewCore.csproj" />
+    <ProjectReference Include="../../src/Backends.Port/MyBank.Backends.Port.csproj" />
+    <ProjectReference Include="../../src/Core.Accounts/MyBank.Core.Accounts.csproj" />
+    <ProjectReference Include="../../src/Core.Ledger/MyBank.Core.Ledger.csproj" />
+    <ProjectReference Include="../../src/Platform/MyBank.Platform.csproj" />
+    <ProjectReference Include="../../src/Primitives/MyBank.Primitives.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="NUnit3TestAdapter" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="NUnit.Framework" />
+  </ItemGroup>
+
+  <!-- The core of a test, its use cases, and the checks that end each test, as the tests of Core.Accounts have them (MG1 R33). -->
+  <ItemGroup>
+    <Compile Include="../Core.Accounts.Tests/Support/AccountsFixture.cs" Link="Support/Core.Accounts/AccountsFixture.cs" />
+    <Compile Include="../Core.Accounts.Tests/Support/AccountPostingFixture.cs" Link="Support/Core.Accounts/AccountPostingFixture.cs" />
+    <Compile Include="../Core.Accounts.Tests/Support/RestraintFixture.cs" Link="Support/Core.Accounts/RestraintFixture.cs" />
+    <Compile Include="../Core.Accounts.Tests/Support/HeldBalance.cs" Link="Support/Core.Accounts/HeldBalance.cs" />
+    <Compile Include="../Core.Accounts.Tests/Support/HeldSeries.cs" Link="Support/Core.Accounts/HeldSeries.cs" />
+    <Compile Include="../Core.Ledger.Tests/Support/Statements.cs" Link="Support/Core.Ledger/Statements.cs" />
+    <Compile Include="../Channels.Tests/Support/ListLogger.cs" Link="Support/Channels/ListLogger.cs" />
+  </ItemGroup>
+
+</Project>
