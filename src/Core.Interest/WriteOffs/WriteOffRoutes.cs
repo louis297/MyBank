@@ -51,6 +51,7 @@ internal static class WriteOffRoutes
             WriteOffOutcome.AccountClosed => Refused("accountClosed"),
             WriteOffOutcome.NotTheExpectedAmount its => new OperatorAnswer.Result(
                 new { outcome = "refused", reason = "notTheExpectedAmount", accruedInterest = AmountBody.Of(its.AccruedInterest), amount = AmountBody.Of(its.Amount) }),
+            WriteOffOutcome.BackDatedToday its => new OperatorAnswer.Result(new { outcome = "refused", reason = "backDatedToday", businessDate = its.BusinessDate.ToString() }),
             _ => new OperatorAnswer.TryAgainLater(),
         };
     }

@@ -53,7 +53,8 @@ public abstract record WriteOffOutcome
 /// <summary>
 /// The use case that writes accrued interest off (PE6 R20, ADR 0009 point 33): an operator has the bank give up what an account has accrued below zero, before the
 /// account is closed, or because it earns too little to earn that back. It is given no date, and has no request id: it names a state, "what this account has accrued
-/// below zero is given up", and the amount that the operator expects that to be, so it is harmless to repeat on any date. No money of the customer moves, and it takes no lock on the account.
+/// below zero is given up", and the amount that the operator expects that to be, so it is harmless to repeat on any date. No money of the customer moves, and it
+/// takes no lock on the account.
 /// </summary>
 public sealed class WritingOff(
     ModuleTransactions transactions,
@@ -61,6 +62,7 @@ public sealed class WritingOff(
     AccountReading accounts,
     ProductReading products,
     PostingEngine engine,
+    BackDatedLinesReading backDated,
     TimeProvider time,
     ILogger<WritingOff> logger)
 {
@@ -132,6 +134,12 @@ public sealed class WritingOff(
         if (money != expected)
         {
             return new WriteOffOutcome.NotTheExpectedAmount(row.Amount, money);
+        }
+
+        // Read with no lock on the account: a back-dated posting that comes right after it is like one that comes after the write-off.
+        if (await backDated.Any(transaction, businessDate, account.Id, cancellationToken))
+        {
+            return new WriteOffOutcome.BackDatedToday(businessDate);
         }
 
         var ofItsProduct = await products.InterestGlAccountsOf(account, cancellationToken);

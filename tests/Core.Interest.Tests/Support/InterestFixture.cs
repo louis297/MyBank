@@ -496,6 +496,7 @@ public abstract class InterestFixture
             new AccountReading(AccountsStore.Contexts(Database.Core)),
             new ProductReading(ProductsStore.Contexts(Database.Core)),
             Engine,
+            BackDated,
             Clock,
             WritingOffLog).WriteOff(account, expected ?? NzdOf(3m), StatedReason.Of(reason), AskedBy.Of("ana"), CancellationToken.None);
 
