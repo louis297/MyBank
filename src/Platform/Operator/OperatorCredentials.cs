@@ -27,7 +27,9 @@ public sealed partial class OperatorCredentials
     public bool NoneConfigured => _credentials.Length == 0;
 
     /// <summary>Each problem with the operator credentials, as one line that names the variable and holds no secret.</summary>
-    public static IReadOnlyList<string> Check(IConfiguration configuration)
+    /// <param name="configuration">The configuration of the host.</param>
+    /// <param name="reserved">The names that the bank records for itself, which no operator has in any letter case.</param>
+    public static IReadOnlyList<string> Check(IConfiguration configuration, params IReadOnlyList<string> reserved)
     {
         var problems = new List<string>();
         var credentials = Read(configuration);

@@ -145,6 +145,17 @@ public class OperatorCredentialTests
         Assert.That(problems[0], Does.Contain($"Operator__Credentials__{name}").And.Not.Contain(secret));
     }
 
+    [TestCase("eod")]
+    [TestCase("EOD")]
+    public void A_name_that_the_bank_records_for_itself_is_a_problem_in_any_letter_case(string name)
+    {
+        var problems = OperatorCredentials.Check(Configuration((name, OperatorProgram.Secret)), "eod");
+
+        Assert.That(problems, Has.Count.EqualTo(1));
+        Assert.That(problems[0], Does.Contain($"Operator__Credentials__{name}").And.Not.Contain(OperatorProgram.Secret));
+        Assert.That(OperatorCredentials.Check(Configuration((name + "-1", OperatorProgram.Secret)), "eod"), Is.Empty);
+    }
+
     [Test]
     public void Two_names_with_one_secret_are_a_problem_that_names_both()
     {
