@@ -33,7 +33,7 @@ internal static class RouteValues
     public const string CurrencyField = "currency";
     public const string FirstMonthField = "firstMonth";
     public const string LastMonthField = "lastMonth";
-    public const string AfterLineField = "afterLine";
+    private const string AfterAccountNumberField = "afterAccountNumber";
     public const string AfterCustomerNumberField = "afterCustomerNumber";
 
     private const string DateForm = "yyyy-MM-dd";
@@ -42,8 +42,8 @@ internal static class RouteValues
     /// <summary>The digits of an id at most (PE2 R33, PE6 R27).</summary>
     private const int LongestId = 18;
 
-    /// <summary>The digits of a number of lines at most (PE4 R25).</summary>
-    private const int LongestLine = 9;
+    /// <summary>What a path has in the place of an account number to read after, to read from the first (PE4 R25).</summary>
+    private const string FromTheFirst = "0";
 
     /// <summary>A field of the body, as a detail names it.</summary>
     public static string Field(string name) => $"The field '{name}'";
@@ -74,6 +74,20 @@ internal static class RouteValues
     {
         number = request.Services.GetRequiredService<IAccountNumberRule>().Read(request.Values[AccountNumberField]);
         return number is null ? NoAccountNumber(InPath(AccountNumberField)) : null;
+    }
+
+    /// <summary>What is wrong with the account number of the path to read after, or null and the number. It gives no number for 0, which reads from the first.</summary>
+    public static OperatorAnswer.Invalid? AccountToReadAfterProblem(OperatorRequest request, out AccountNumber? after)
+    {
+        after = null;
+        var text = request.Values[AfterAccountNumberField];
+        if (text == FromTheFirst)
+        {
+            return null;
+        }
+
+        after = request.Services.GetRequiredService<IAccountNumberRule>().Read(text);
+        return after is null ? new($"{InPath(AfterAccountNumberField)} is neither an account number of the bank nor {FromTheFirst}, which reads from the first.") : null;
     }
 
     /// <summary>
@@ -141,22 +155,10 @@ internal static class RouteValues
     /// <param name="after">The number.</param>
     public static OperatorAnswer.Invalid? IdInPathProblem(OperatorRequest request, string name, string ofWhat, out long after)
     {
-        return NumberProblem(request.Values[name], LongestId, $"{InPath(name)} is no {ofWhat} id to read after", out after);
-    }
-
-    /// <summary>What is wrong with the number of lines of the path to read after, or null and the number. Zero reads from the first.</summary>
-    public static OperatorAnswer.Invalid? LineInPathProblem(OperatorRequest request, out int after)
-    {
-        var problem = NumberProblem(request.Values[AfterLineField], LongestLine, $"{InPath(AfterLineField)} is no line to read after", out var number);
-        after = (int)number;
-        return problem;
-    }
-
-    private static OperatorAnswer.Invalid? NumberProblem(string text, int longest, string problem, out long number)
-    {
-        number = 0;
-        var isNumber = text.Length <= longest && (text == "0" || !text.StartsWith('0')) && long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out number);
-        return isNumber ? null : new($"{problem}: it is a whole number from 0, of at most {longest} digits, with no zero before it.");
+        after = 0;
+        var text = request.Values[name];
+        var isNumber = text.Length <= LongestId && (text == "0" || !text.StartsWith('0')) && long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out after);
+        return isNumber ? null : new($"{InPath(name)} is no {ofWhat} id to read after: it is a whole number from 0, of at most {LongestId} digits, with no zero before it.");
     }
 
     /// <summary>What is wrong with the currency of the path, or null and the currency.</summary>

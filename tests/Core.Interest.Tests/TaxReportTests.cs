@@ -80,7 +80,7 @@ public sealed class TaxReportTests : InterestFixture
         Assert.That((await LinesOf("2026-12")).Lines, Is.EqualTo(new[]
         {
             new TaxReportLine(
-                1, account, new CustomerOfAList(customer, CustomerKind.Person, CustomerName.Of("Wiremu Parata")), TaxNumber.Of(Wiremu), NzdOf(6.01m), NzdOf(2.64m), NzdOf(0m), 2, Day(32),
+                account, new CustomerOfAList(customer, CustomerKind.Person, CustomerName.Of("Wiremu Parata")), TaxNumber.Of(Wiremu), NzdOf(6.01m), NzdOf(2.64m), NzdOf(0m), 2, Day(32),
                 Treatment.ChosenRate, TaxRate.Of(10.5m)),
         }));
     }
@@ -248,8 +248,8 @@ public sealed class TaxReportTests : InterestFixture
     }
 
     private TaxReportLinesReading Lines => new(
-        InterestStore.Contexts(Database.Core), new ChartReading(LedgerStore.Contexts(Database.Core)), new AccountsWithProductsReading(AccountsStore.Contexts(Database.Core)),
-        new CustomersReading(AccountsStore.Contexts(Database.Core)));
+        InterestStore.Contexts(Database.Core), new ChartReading(LedgerStore.Contexts(Database.Core)), new AccountReading(AccountsStore.Contexts(Database.Core)),
+        new AccountsWithProductsReading(AccountsStore.Contexts(Database.Core)), new CustomersReading(AccountsStore.Contexts(Database.Core)));
 
     private async Task<TaxReportPage> LinesOf(string month, AccountNumber? after = null, Currency? currency = null)
     {

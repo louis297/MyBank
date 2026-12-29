@@ -650,6 +650,8 @@ core $books/tax-reports/NZD/2026-12/2026-12
 core $books/tax-reports/NZD/2026-12/2026-12/lines/0
 ```
 
+When `more` is `true`, ask for the next lines with the `accountNumber` of the last one in place of `0`.
+
 With the five customers above, the first reads an `interest` of 32.46, a `taxWithheld` of 9.76 and an `exemptInterest` of 5.82 once 2026-12-01 has closed, and `tax` reads `agree`: what the withholdings add up to is what `2030-NZD` was credited with. It reads `differ` when they are not the same, which stops nothing. `periodClosed` says whether the month is over: until then more can come. The interest payment off the cycle of the day after adds 0.19 and 0.02 to it. Tax in USD is in the report of USD, and nothing converts it. The bank sends the report nowhere.
 
 ### Tax that was wrong

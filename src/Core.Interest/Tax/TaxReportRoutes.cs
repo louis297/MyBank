@@ -12,6 +12,7 @@ internal static class TaxReportRoutes
     private const string Path = "/operator/core/tax-reports/{currency}/{firstMonth}/{lastMonth}";
 
     private static readonly OperatorAnswer.Result UnknownCurrency = new(new { outcome = "unknownCurrency" });
+    private static readonly OperatorAnswer.Result UnknownAccount = new(new { outcome = "unknownAccount" });
 
     public static IReadOnlyList<OperatorRoute> Table { get; } =
     [
@@ -19,7 +20,7 @@ internal static class TaxReportRoutes
         new("GET", Path, [], Read),
 
         // R22: what each account was paid in them.
-        new("GET", $"{Path}/lines/{{afterLine}}", [], ReadLines),
+        new("GET", $"{Path}/lines/{{afterAccountNumber}}", [], ReadLines),
     ];
 
     private static async Task<OperatorAnswer> Read(OperatorRequest request, CancellationToken cancellationToken)
@@ -72,13 +73,14 @@ internal static class TaxReportRoutes
             return ofThePeriod;
         }
 
-        if (RouteValues.LineInPathProblem(request, out var after) is { } ofTheLine)
+        if (RouteValues.AccountToReadAfterProblem(request, out var after) is { } ofTheAccount)
         {
-            return ofTheLine;
+            return ofTheAccount;
         }
 
-        return await request.Services.GetRequiredService<TaxReportLinesReading>().Read(currency!, period!, after, cancellationToken) is { } page
-            ? new OperatorAnswer.Result(new
+        return await request.Services.GetRequiredService<TaxReportLinesReading>().Read(currency!, period!, after, cancellationToken) switch
+        {
+            TaxReportLinesAnswer.Found { Page: var page } => new OperatorAnswer.Result(new
             {
                 outcome = "found",
                 currency = currency!.Code,
@@ -86,13 +88,15 @@ internal static class TaxReportRoutes
                 lastDate = period.Last.ToString(),
                 lines = page.Lines.Select(LineBody.Of),
                 more = page.More,
-            })
-            : UnknownCurrency;
+            }),
+            TaxReportLinesAnswer.UnknownCurrency => UnknownCurrency,
+            TaxReportLinesAnswer.UnknownAccount => UnknownAccount,
+            var answer => throw new InvalidOperationException($"The read of the lines of a tax report gave {answer}."),
+        };
     }
 
     /// <summary>A line of a tax report on the wire.</summary>
     private sealed record LineBody(
-        int Line,
         string AccountNumber,
         string CustomerNumber,
         string CustomerKind,
@@ -107,7 +111,6 @@ internal static class TaxReportRoutes
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Rate)
     {
         public static LineBody Of(TaxReportLine line) => new(
-            line.Place,
             line.Account.Value,
             line.Customer.Number.Value,
             line.Customer.Kind.Word(),
