@@ -259,6 +259,7 @@ public class IntakePaceTests
         slow.Canned.HoldBack();
         var host = await WorkerHost.Start(database.Channels, backend, interval: "00:01:00", runs: "1");
         await host.WaitForTicksAlone(1);
+        await host.Until(() => slow.Canned.Calls == 1);
 
         await host.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(20));
 
