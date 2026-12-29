@@ -367,11 +367,11 @@ MG1, MG6, MG4, MG2, MG3, MG9, MG5, MG7, MG8.
 
 One thing is not an item and has a place in the order: [ADR 0010](../adr/0010-what-a-migration-brings-into-the-new-core.md), which row 3 gave, was accepted on 2026-12-30, before the MG2 spec is written.
 
-A spec is written when the item before it is close to landed. The MG1 spec is the first. It was written on 2026-12-30, and was accepted on that day.
+A spec is written when the item before it is close to landed. The MG1 spec is the first. It was written on 2026-12-30, was accepted on that day, and has landed.
 
 | Item | Spec | State |
 |---|---|---|
-| MG1 The new core as the second backend | [mg1-the-new-core-as-the-second-backend.md](../features/mg1-the-new-core-as-the-second-backend.md), `accepted` | Spec accepted |
+| MG1 The new core as the second backend | [mg1-the-new-core-as-the-second-backend.md](../features/mg1-the-new-core-as-the-second-backend.md), `accepted` | Landed |
 | MG6 The bank that is migrated, and its dirty data | Not written | Not started |
 | MG4 The extract | Not written | Not started |
 | MG2 Data profiling and the mapping spec | Not written | Not started |
