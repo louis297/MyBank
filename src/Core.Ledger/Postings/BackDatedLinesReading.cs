@@ -47,8 +47,15 @@ public sealed class BackDatedLinesReading(ModuleContexts<LedgerDbContext> contex
     /// <param name="date">The business date on which the lines were booked.</param>
     /// <param name="accounts">The accounts, <see cref="LargestPage"/> at most. An id that no account has is named by none.</param>
     /// <param name="cancellationToken">Ends the read.</param>
-    public Task<IReadOnlyList<BackDatedLines>> ReadOf(ModuleTransaction transaction, BusinessDate date, IReadOnlyCollection<AccountId> accounts, CancellationToken cancellationToken) =>
-        throw new NotImplementedException();
+    public async Task<IReadOnlyList<BackDatedLines>> ReadOf(ModuleTransaction transaction, BusinessDate date, IReadOnlyCollection<AccountId> accounts, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        ArgumentNullException.ThrowIfNull(accounts);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(accounts.Count, LargestPage, nameof(accounts));
+        var ids = accounts.Select(account => account.Value).ToList();
+        await using var context = transaction.LedgerContext();
+        return await SumsOf(Of(context, date).Where(its => ids.Contains(its.AccountId)), date, cancellationToken);
+    }
 
     /// <summary>Whether a back-dated line of the date names the account.</summary>
     /// <param name="date">The business date on which the line was booked.</param>
@@ -80,8 +87,13 @@ public sealed class BackDatedLinesReading(ModuleContexts<LedgerDbContext> contex
         var above = after?.Value ?? 0;
         var lines = Of(context, date).Where(its => its.AccountId > above);
         var page = lines.Select(its => its.AccountId).Distinct().OrderBy(account => account).Take(size);
+        return await SumsOf(lines.Where(its => page.Contains(its.AccountId)), date, cancellationToken);
+    }
+
+    /// <summary>The lines added up, for each account and value date, in one statement.</summary>
+    private static async Task<IReadOnlyList<BackDatedLines>> SumsOf(IQueryable<Line> lines, BusinessDate date, CancellationToken cancellationToken)
+    {
         var sums = await lines
-            .Where(its => page.Contains(its.AccountId))
             .GroupBy(its => new { its.AccountId, its.ValueDate, its.Currency })
             .Select(of => new
             {
@@ -121,7 +133,7 @@ public sealed class BackDatedLinesReading(ModuleContexts<LedgerDbContext> contex
         where line.AccountId != null
         select new Line { AccountId = line.AccountId!.Value, ValueDate = posting.ValueDate, Side = line.Side, Currency = line.Currency, Amount = EF.Property<decimal>(line, "_amount") };
 
-    /// <summary>What the two reads take of a line and its posting.</summary>
+    /// <summary>What the reads take of a line and its posting.</summary>
     private sealed class Line
     {
         public required long AccountId { get; init; }
