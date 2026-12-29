@@ -7,6 +7,7 @@ updated: 2026-12-29
 related:
   - docs/guides/using-the-bank.md
   - docs/guides/host-configuration.md
+  - docs/guides/pe-closing-demo.md
   - docs/operator-routes.md
   - docs/features/sk3-hosts-and-the-local-run.md
   - docs/features/cl1-business-date-and-clock.md
@@ -53,6 +54,17 @@ The local run uses ports from the range `14400` to `14499`, and nothing else; a 
 
 The dashboard is at <http://localhost:14400>. To sign in, open the link with a token that the AppHost prints when it starts (`aspire ps` prints it again). Each host answers `GET /alive` and `GET /health` at its port.
 
+## One host by itself
+
+While the rest of the bank runs, one of the hosts is stopped and started again by the buttons of its resource in the dashboard, or by these:
+
+```sh
+aspire resource bank-worker stop --apphost src/AppHost
+aspire resource bank-worker start --apphost src/AppHost
+```
+
+With `bank-worker` stopped, no business date closes and no other scheduled work is done, and `bank-api` goes on answering. The stop is one that the host is asked for: a run of EOD that is under way ends after the page that it is at, and the next start takes it up ("The end of a business date" below). [pe-closing-demo.md](pe-closing-demo.md) shows that with an account's figures, and catch-up on the real calendar.
+
 ## Health
 
 `GET /health` gives each check as `healthy`, `degraded` or `unhealthy`: the three database checks; `core:business-date`, which is `degraded` while the new core has a business date and takes no business on it (see "The new core's business date" below); `core:books`, which is `degraded` from a proof run that found that the new core's books differ until a later one finds that they agree (see "The proof of the new core's books" below); `core:eod`, which is `degraded` while a business date of the new core is closing (see "The end of a business date" below); `channels:feeds`, which is `degraded` for as long as a feed is stopped, or the bank is held at a business date (see "A business date that jumps" below); `channels:backend`, when the bank has a backend (see below); and `payments:waiting`, which is `degraded` while a payment instruction, a return instruction, a recall or a credit of clearing has waited longer than five minutes for the backend. None of them names an account; the operator routes that do are under "Operator routes" below. A stopped feed is the feed of one account whose activity the bank could not take in, or whose balance differs from the backend's; the host still does its work for every other account, so `degraded` answers `200`. Only `unhealthy` answers `503`. Why a feed stopped is in the host's log, at level `Error`, and in the counter `mybank.channels.feed.stops`.
@@ -91,7 +103,7 @@ An operator reads the run of a date with a request in [using-the-bank.md](using-
 
 `core:eod` in `/health` of both hosts is `degraded` for as long as a date is closing, and names the step at which the run stands. That is a moment for each date, which a probe sees now and then while many dates are closed. When it stays at one date, the run has stopped:
 
-- **`bank-worker` was stopped, or died.** Start it again. The run goes on at the first step that has not ended, and no step that has ended works again.
+- **`bank-worker` was stopped, or died.** Start it again ("One host by itself" above). The run goes on at the first step that has not ended, and no step that has ended works again.
 - **A step fails.** The log of `bank-worker` has an entry of level `Error` that names the step and the date, with the reason. The date stays closing, and each tick, every ten seconds, takes the step up again. Put right what the entry says, and the run goes on by itself. No request passes over a step, and none takes a close back.
 - **The step list is another one.** The log has an entry of level `Error` that says that the step list of this build does not go with the steps that began for the date, and names the step that is in the way. A build was put in place while the date was closing, and it lacks a step that began, or has a new step before one that began. No step is run and the date stays closing. Run a `bank-worker` whose list goes with the record: the build that began the step, with what made the step fail put right. Going back to a build from before the step does not close the date.
 - **The store did not grant a lock.** The log has a warning, and the next tick tries again.
