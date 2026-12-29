@@ -158,6 +158,23 @@ public sealed class EodWorkerTests : EodFixture
     }
 
     [Test]
+    public async Task Started_with_a_list_that_lacks_a_step_that_began_it_says_that_the_run_stands_there()
+    {
+        await InFastForward();
+        var counting = new CountingStep();
+        await Run(First, counting, new FailingStep());
+
+        using var host = await Start(counting);
+        await UntilTicks(1);
+        await host.StopAsync();
+
+        Assert.That(
+            _logs.Entries.Where(entry => entry.Message.StartsWith("The new core", StringComparison.Ordinal)).Select(entry => entry.Message),
+            Is.EqualTo(new[] { "The new core's business date is 2027-03-01, closing, with the calendar mode fastForward. Its run stands at the step fail." }));
+        await IsClosing(First);
+    }
+
+    [Test]
     public async Task Asked_to_stop_in_a_step_the_host_stops_and_the_next_one_goes_on()
     {
         await InFastForward("NZD");

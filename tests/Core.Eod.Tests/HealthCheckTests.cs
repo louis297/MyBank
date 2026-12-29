@@ -68,6 +68,25 @@ public sealed class HealthCheckTests : EodFixture
         Assert.That(await Check(), Is.EqualTo("Healthy run=notUnderWay"));
     }
 
+    /// <summary>A step that another build began is what holds up the date, whatever is left of the list of this one.</summary>
+    [Test]
+    public async Task A_step_that_began_and_is_not_in_the_list_is_where_the_run_stands()
+    {
+        await InFastForward();
+        await Closing().Start(First, CancellationToken.None);
+        var gone = StepName.Of("gone");
+        await RunRecord().Begin(First, gone, CancellationToken.None);
+        const string UnderWay = "Degraded run=underWay businessDate=2027-03-01 closingSinceDateTime=2027-03-01T02:00:00Z";
+
+        Assert.That(await Check(), Is.EqualTo($"{UnderWay} step=gone stepBegun=true"));
+
+        await EndTheStepsBeforeTheProof(First);
+        Assert.That(await Check(), Is.EqualTo($"{UnderWay} step=gone stepBegun=true"));
+
+        await RunRecord().End(First, gone, StepCount.Of(0), CancellationToken.None);
+        Assert.That(await Check(), Is.EqualTo($"{UnderWay} step=proveBooks stepBegun=false"));
+    }
+
     /// <summary>The server takes the connection and says nothing, so the check ends by its own limit.</summary>
     [Test]
     public async Task A_store_that_does_not_answer_is_unhealthy()
