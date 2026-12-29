@@ -98,6 +98,51 @@ public class RecordOnceTests
         Assert.That(runs, Is.EqualTo(2));
     }
 
+    [TestCase(3)]
+    [TestCase(4)]
+    public async Task One_that_may_be_run_more_often_is_run_until_it_writes_a_key_that_is_free(int runsAtMost)
+    {
+        var database = await TestRun.SharedDatabase();
+        var (taken, free) = (Store.Account(), Store.Account());
+        await Store.RawFeed(database.Channels, taken);
+        var runs = 0;
+
+        await Assert.ThatAsync(
+            () => Transactions(database).RecordOnce(
+                async (transaction, token) =>
+                {
+                    await using var context = transaction.Context<StoreContext>(options => new(options));
+                    return await Write(context, ++runs < 3 ? taken : free, token);
+                },
+                runsAtMost,
+                CancellationToken.None),
+            Throws.Nothing);
+
+        Assert.That(runs, Is.EqualTo(3));
+        Assert.That(await InStore(database, free), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task A_key_that_is_lost_in_the_last_of_its_runs_reaches_the_caller()
+    {
+        var database = await TestRun.SharedDatabase();
+        var taken = Store.Account();
+        await Store.RawFeed(database.Channels, taken);
+        var runs = 0;
+
+        await Assert.CatchAsync<DbUpdateException>(() => Transactions(database).RecordOnce(
+            async (transaction, token) =>
+            {
+                runs++;
+                await using var context = transaction.Context<StoreContext>(options => new(options));
+                return await Write(context, taken, token);
+            },
+            runs: 4,
+            CancellationToken.None));
+
+        Assert.That(runs, Is.EqualTo(4));
+    }
+
     /// <summary>A unique index has an error of its own, and a statement that is no save of a context gives it as it is.</summary>
     [Test]
     public async Task A_unique_index_that_refuses_a_row_is_a_key_that_was_lost()

@@ -182,6 +182,22 @@ public sealed class TaxDataTests : InterestFixture
         }
     }
 
+    /// <summary>What three requests at once come to: the last of them finds the number that it has read taken in its first run, and in its second.</summary>
+    [Test]
+    public async Task A_request_whose_number_is_taken_again_and_again_is_set_with_the_next_one()
+    {
+        await Start();
+        var customer = await CustomerWithNoTaxData();
+        var overtaken = new OvertakenClock(Clock, times: 2, () => SetTaxData(customer, First, Given(Aroha, 17.5m)));
+
+        SetTaxDataOutcome? outcome = null;
+        await Assert.ThatAsync(async () => outcome = await SetTaxData(customer, First, Given(Aroha, 33m), time: overtaken), Throws.Nothing);
+
+        Assert.That(outcome, Is.EqualTo(Set(3)));
+        Assert.That((await TaxDataOf(customer))!.Records.Select(its => its.Record.TaxData), Is.EqualTo(new[] { Given(Aroha, 17.5m), Given(Aroha, 17.5m), Given(Aroha, 33m) }));
+        Assert.That(TaxDataLog.Entries, Has.Count.EqualTo(3), "each was set once");
+    }
+
     [Test]
     public async Task Tax_data_with_nothing_given_is_set_and_is_treated_as_none()
     {

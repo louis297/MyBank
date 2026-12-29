@@ -286,8 +286,8 @@ public abstract class InterestFixture
 
     /// <summary>Sets the tax data of a customer, as the operator ana, under a new request id unless one is given.</summary>
     protected Task<SetTaxDataOutcome> SetTaxData(
-        CustomerNumber customer, BusinessDate holdsFrom, TaxData taxData, TaxDataRequestId? request = null, TimeSpan? lockTimeout = null) =>
-        new TaxDataSetting(Transactions(lockTimeout), Taking, Customers, TaxRule, Clock, TaxDataLog).Set(
+        CustomerNumber customer, BusinessDate holdsFrom, TaxData taxData, TaxDataRequestId? request = null, TimeSpan? lockTimeout = null, TimeProvider? time = null) =>
+        new TaxDataSetting(Transactions(lockTimeout), Taking, Customers, TaxRule, time ?? Clock, TaxDataLog).Set(
             request ?? NewTaxDataRequest(), new TaxDataChange(customer, holdsFrom, taxData), AskedBy.Of("ana"), CancellationToken.None);
 
     /// <summary>A request id that no other request has.</summary>
