@@ -659,6 +659,8 @@ An operator can restrain an account of the new core in three ways, and none of t
 | Is frozen, for `allActivity` | `accountFrozen` | `accountFrozen` | `accountFrozen` | Yes |
 | Is `closed` | `accountClosed` | `accountClosed` | `accountClosed` | `accountClosed` |
 
+An account whose `unusedSinceDate` is after the business date is refused a credit, a debit, a transfer and a change to `open`, with `unusedSinceLaterDate` and that date. No request leaves an account so. Its row was loaded or put right by hand, and the comparison of the subledger with the GL names it.
+
 Three of the five requests below have a request id, new for each, as opening an account has. Sent again, the same request is told what the first did, on any later day. The same request id with anything else in the request is answered `409`, `requestIdReused`. A new request needs a business date, and is answered `503`, `unavailable`, while the core has none or is closing it.
 
 #### Place a hold

@@ -73,7 +73,7 @@ public sealed class AccountStateChanging(BusinessDateTaking taking, BackDatedLin
             return new ChangeAccountStateOutcome.TryAgainLater();
         }
 
-        if (asked.ReasonToRefuse(account?.Found) is { } reason)
+        if (asked.ReasonToRefuse(account?.Found, businessDate) is { } reason)
         {
             return new ChangeAccountStateOutcome.Refused(reason);
         }

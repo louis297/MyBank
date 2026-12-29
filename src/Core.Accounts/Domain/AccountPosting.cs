@@ -61,8 +61,26 @@ public sealed record AccountPosting
     }
 
     /// <summary>
-    /// The first reason of the bank's business to refuse it (CL7 R14, CL4 R9, CL5 R7), or null when there is none. It says nothing of the other side, which
-    /// is the ledger's to judge.
+    /// The first reason of the bank's business to refuse it on a business date (CL7 R14), or null when there is none. The last to be looked for is that an account is unused
+    /// since a later date than that (PE5 R5): the posting would be a use of it, and would move that date back.
+    /// </summary>
+    /// <param name="found">Those of the accounts that are there, by their numbers.</param>
+    /// <param name="businessDate">The business date, which is the booking date of the posting.</param>
+    public AccountPostingRefusal? ReasonToRefuse(IReadOnlyDictionary<AccountNumber, FoundAccount> found, BusinessDate businessDate)
+    {
+        if (ReasonToRefuse(found) is { } reason)
+        {
+            return reason;
+        }
+
+        return Accounts.FirstOrDefault(number => found[number].Balance.UnusedSince > businessDate) is { } later
+            ? new AccountPostingRefusal.UnusedSinceLaterDate(later, found[later].Balance.UnusedSince)
+            : null;
+    }
+
+    /// <summary>
+    /// The first reason of the bank's business to refuse it on any business date (CL7 R14, CL4 R9, CL5 R7), or null when there is none. It says nothing of the other side,
+    /// which is the ledger's to judge.
     /// </summary>
     /// <param name="found">Those of the accounts that are there, by their numbers.</param>
     public AccountPostingRefusal? ReasonToRefuse(IReadOnlyDictionary<AccountNumber, FoundAccount> found)

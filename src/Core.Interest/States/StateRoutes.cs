@@ -102,6 +102,9 @@ internal static class StateRoutes
         public string? BusinessDate { get; init; }
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? UnusedSinceDate { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public AmountBody? AccruedInterest { get; init; }
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -122,6 +125,7 @@ internal static class StateRoutes
                 RestraintRefusal.HoldsInPlace its => body with { AmountOnHold = AmountBody.Of(its.OnHold) },
                 RestraintRefusal.BalanceNotZero its => body with { Balance = AmountBody.Of(its.Balance) },
                 RestraintRefusal.BackDatedToday its => body with { BusinessDate = its.BusinessDate.ToString() },
+                RestraintRefusal.UnusedSinceLaterDate its => body with { AccountNumber = its.Account.Value, UnusedSinceDate = its.UnusedSince.ToString() },
                 _ => body,
             };
         }
