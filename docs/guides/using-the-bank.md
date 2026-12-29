@@ -563,14 +563,14 @@ A second account of Aroha Ngata's under `SNZD` was credited 1,000.00 on 2026-11-
 # 1. Read the accrued interest. It is -2.99925900, and rounds to -3.00.
 core $books/accounts/99-0001-0500015-000/interest
 
-# 2. Write it off, with a reason. The request has no amount and no date.
-core $books/interest-write-offs -d '{"accountNumber": "99-0001-0500015-000", "reason": "The credit of 2026-11-01 was booked in error"}'
+# 2. Write it off, with a reason, and with the amount that was just read, without its sign. The request has no date.
+core $books/interest-write-offs -d '{"accountNumber": "99-0001-0500015-000", "expectedAmount": {"amount": "3.00", "currency": "NZD"}, "reason": "The credit of 2026-11-01 was booked in error"}'
 
 # 3. Read the write-offs of the account, 100 at a time, from the first.
 core $books/accounts/99-0001-0500015-000/interest-write-offs/0
 ```
 
-The second is answered `writtenOff`, with the write-off: 3.00, for −2.99925900. It is a debit of `5010` and a credit of `2020`, and the balance of the account does not move: it keeps the 2.47 that was left of the 3.00, and the tax stays withheld. The accrued interest starts again from zero. Sent again on the same business date the request is answered `alreadyWrittenOff`. It is answered `nothingToWriteOff` when the accrued interest does not round to an amount below zero, and `refused` when there is no such account (`unknownAccount`) or it is closed (`accountClosed`). While the business date is closing it is answered `503`, but a request that is sent again is still answered `alreadyWrittenOff`.
+The second is answered `writtenOff`, with the write-off: 3.00, for −2.99925900. It is a debit of `5010` and a credit of `2020`, and the balance of the account does not move: it keeps the 2.47 that was left of the 3.00, and the tax stays withheld. The accrued interest starts again from zero. Sent again on the same business date the request is answered `alreadyWrittenOff`. It is answered `nothingToWriteOff` when the accrued interest does not round to an amount below zero, and `refused` when there is no such account (`unknownAccount`) or it is closed (`accountClosed`). The bank writes off the whole of what is below zero, and the `expectedAmount` is only compared with it: when they differ the request is `refused`, with `notTheExpectedAmount` and what the figures are now. So a request that is sent again days later does not write off something new. It is `refused` too, with `backDatedToday` and the `businessDate`, when a posting with an earlier value date was booked to the account on that business date: the close may give back a part of the amount, so read it again after the close. While the business date is closing it is answered `503`, but a request that is sent again is still answered `alreadyWrittenOff`.
 
 ### Close an account that has earned interest
 
