@@ -48,7 +48,8 @@ public sealed class TwoMonthsTests : InterestFixture
 
     private static readonly Currency Usd = Currency.FromCode("USD");
 
-    private readonly List<Held> _accounts = [];
+    private readonly List<OwnAccount> _accounts = [];
+    private readonly List<OwnProduct> _products = [];
 
     private int _refusedDebits;
     private int _creditsOfTheDormant;
@@ -58,42 +59,44 @@ public sealed class TwoMonthsTests : InterestFixture
     {
         await Start(more: Usd);
         var (random, ofTheTax, ofTheQuiet) = (new Random(seed), new Random(seed + 1), new Random(seed + 2));
-        var products = new[]
-        {
-            Snzd, await Product(TiersInMoney(Before[Tiered])), await ProductWithTheDayCountOfTheTests(),
-            await Product(TiersInMoney(Before[Quiet]), dormancyPeriod: DormancyPeriod.Of(DormancyDays)),
-        };
+        _products.AddRange(
+        [
+            new(Snzd, Before[Savings]), new(await Product(TiersInMoney(Before[Tiered])), Before[Tiered]),
+            new(await ProductWithTheDayCountOfTheTests(), Before[OfTheTests], hasTheDayCountOfTheTests: true),
+            new(await Product(TiersInMoney(Before[Quiet]), dormancyPeriod: DormancyPeriod.Of(DormancyDays)), Before[Quiet], DormancyDays),
+        ]);
         foreach (var product in new[] { Savings, Savings, Tiered, Tiered, OfTheTests, OfTheTests, Quiet, Quiet, Quiet })
         {
             // Half of the customers are persons, and half are organisations.
             var kind = _accounts.Count % 2 == 0 ? CustomerKind.Person : CustomerKind.Organisation;
             var customer = await CustomerWithNoTaxData(kind);
-            _accounts.Add(new Held(await Database.OpenAccount(products[product], customer, Clock), product, customer, kind));
+            _accounts.Add(new OwnAccount(await Database.OpenAccount(_products[product].Code, customer, Clock), _products[product], new OwnCustomer(customer, kind)));
         }
 
         // Three of the customers have one account more, which earns nothing and is left alone. Two are in USD: a protection rule of another currency has something
         // to protect. One is in NZD, and takes its customer above the limit of the hosts' rule.
         var dollars = await Database.OpenProduct(Usd, clock: Clock);
         var cashInUsd = await Database.OpenGlAccount(GlAccountType.Asset, Usd, clock: Clock);
-        await Credit(await Database.OpenAccount(dollars, _accounts[0].Customer, Clock), Money.Of(300m, Usd), cashInUsd);
-        await Credit(await Database.OpenAccount(dollars, _accounts[1].Customer, Clock), Money.Of(750m, Usd), cashInUsd);
-        await Credit(await Database.OpenAccount(await Database.OpenProduct(Nzd, clock: Clock), _accounts[2].Customer, Clock), 120_000m);
+        await Credit(await Database.OpenAccount(dollars, _accounts[0].Customer.Number, Clock), Money.Of(300m, Usd), cashInUsd);
+        await Credit(await Database.OpenAccount(dollars, _accounts[1].Customer.Number, Clock), Money.Of(750m, Usd), cashInUsd);
+        await Credit(await Database.OpenAccount(await Database.OpenProduct(Nzd, clock: Clock), _accounts[2].Customer.Number, Clock), 120_000m);
 
         for (var date = 1; date <= Dates + 1; date++)
         {
             if (date <= Dates)
             {
-                await DoBusiness(random, _accounts.FindAll(account => account.Product != Quiet), random.Next(1, 6), date);
-                await DoBusiness(ofTheQuiet, _accounts.FindAll(account => account.Product == Quiet), ofTheQuiet.Next(3) == 0 ? 1 : 0, date);
+                await DoBusiness(random, _accounts.FindAll(account => account.Product != _products[Quiet]), random.Next(1, 6), date);
+                await DoBusiness(ofTheQuiet, _accounts.FindAll(account => account.Product == _products[Quiet]), ofTheQuiet.Next(3) == 0 ? 1 : 0, date);
                 await UseTheDormant(ofTheQuiet, date);
                 await ChangeTaxData(ofTheTax, date);
             }
 
             if (date == Change - 3)
             {
-                for (var product = 0; product < products.Length; product++)
+                for (var product = 0; product < _products.Count; product++)
                 {
-                    await ChangeRates(products[product], Day(Change), TiersInMoney(After[product]));
+                    await ChangeRates(_products[product].Code, Day(Change), TiersInMoney(After[product]));
+                    _products[product].ChangesRates(Change, After[product]);
                 }
             }
 
@@ -104,7 +107,7 @@ public sealed class TwoMonthsTests : InterestFixture
 
             await CloseWithTheDayCountOfTheTests(date);
 
-            Assert.That(await PastDays(), Is.EqualTo(_accounts.SelectMany(account => account.DaysAsTheBooksStand(date))), $"after the close of {Day(date)}");
+            Assert.That(await PastDaysOf(_accounts), Is.EqualTo(_accounts.SelectMany(account => account.DaysAsTheBooksStand(date))), $"after the close of {Day(date)}");
             foreach (var account in _accounts)
             {
                 Assert.That(
@@ -169,13 +172,13 @@ public sealed class TwoMonthsTests : InterestFixture
     }
 
     /// <summary>Draws so many postings to some of the accounts on a business date, and makes them.</summary>
-    private async Task DoBusiness(Random random, List<Held> accounts, int postings, int date)
+    private async Task DoBusiness(Random random, List<OwnAccount> accounts, int postings, int date)
     {
         for (var left = postings; left > 0; left--)
         {
             var account = accounts[random.Next(accounts.Count)];
             var valueDate = Math.Max(1, date - random.Next(1, 41));
-            var cents = random.NextInt64(1, account.Product == Tiered ? 3_000_000 : 400_000);
+            var cents = random.NextInt64(1, account.Product == _products[Tiered] ? 3_000_000 : 400_000);
             switch (random.Next(10))
             {
                 case 0 or 1 or 2:
@@ -204,7 +207,7 @@ public sealed class TwoMonthsTests : InterestFixture
     }
 
     /// <summary>Debits an account, or is refused when it is dormant.</summary>
-    private async Task DebitUnlessDormant(Held account, long cents, int date, int valueDate)
+    private async Task DebitUnlessDormant(OwnAccount account, long cents, int date, int valueDate)
     {
         BusinessDate? from = valueDate == date ? null : Day(valueDate);
         if (!account.IsDormant)
@@ -240,7 +243,7 @@ public sealed class TwoMonthsTests : InterestFixture
         }
     }
 
-    /// <summary>Draws whether a customer gives other tax data on a business date, and sets it, from that date or from one of the two weeks after it.</summary>
+    /// <summary>Draws whether a customer gives other tax data on a business date.</summary>
     private async Task ChangeTaxData(Random random, int date)
     {
         if (random.Next(4) != 0)
@@ -248,22 +251,7 @@ public sealed class TwoMonthsTests : InterestFixture
             return;
         }
 
-        var account = _accounts[random.Next(_accounts.Count)];
-        var from = date + random.Next(0, 15);
-        long[] offered = account.Kind == CustomerKind.Person ? [1_050, 1_750, 3_000, 3_300, 3_900] : [2_800, 3_300, 3_900];
-        var chosen = offered[random.Next(offered.Length)];
-
-        // How each is taxed is written down here, and not asked of the tax rule.
-        var (taxData, treatment, rate) = random.Next(5) switch
-        {
-            0 => (TaxData.Nothing, "noTaxNumber", (long?)4_500),
-            1 => (Given("49091850", exempt: true), "exempt", null),
-            2 => (Given("49091850"), "defaultRate", account.Kind == CustomerKind.Person ? 3_300 : 2_800),
-            _ => (Given("49091850", chosen / 100m), "chosenRate", chosen),
-        };
-        Assert.That(
-            await SetTaxData(account.Customer, Day(from), taxData), Is.EqualTo(new SetTaxDataOutcome.Set(TaxDataNumber.Of(account.TaxData.Count + 1))));
-        account.TaxData.Add((from, treatment, rate));
+        await GiveOtherTaxData(random, _accounts[random.Next(_accounts.Count)].Customer, date);
     }
 
     /// <summary>Closes a business date as a run of EOD does, with the day counts of a core that knows that of the tests.</summary>
@@ -280,145 +268,5 @@ public sealed class TwoMonthsTests : InterestFixture
         Assert.That(await MakeDormant(date), Is.EqualTo(new MakeDormantOutcome.MadeDormant(due.Count)));
         due.ForEach(account => account.IsMadeDormant());
         await EndTheClose(date);
-    }
-
-    /// <summary>The accrual of each account for each date, with the adjusted days of that date added to it.</summary>
-    private async Task<IReadOnlyList<(AccountNumber Account, int Day, string Interest)>> PastDays()
-    {
-        await using var context = InterestStore.Contexts(Database.Core).Create();
-        var accruals = await context.Accruals.AsNoTracking().ToListAsync();
-        var adjusted = (await context.InterestAdjustmentDays.AsNoTracking().ToListAsync()).ToLookup(row => (row.AccountId, row.AccrualDate), row => row.Amount);
-        var all = new List<(AccountNumber Account, int Day, string Interest)>();
-        foreach (var account in _accounts)
-        {
-            var id = (await IdOf(account.Number)).Value;
-            all.AddRange(
-                from row in accruals
-                where row.AccountId == id
-                orderby row.BusinessDate
-                select (account.Number, row.BusinessDate.ToDateOnly().DayNumber - First.ToDateOnly().DayNumber + 1, adjusted[(id, row.BusinessDate)].Aggregate(row.Amount, (sum, its) => sum + its).ToString()));
-        }
-
-        return all;
-    }
-
-    private static Tiers TiersInMoney((long From, long Rate)[] tiers) => TiersOf([.. tiers.Select(tier => (tier.From / 100m, tier.Rate / 1000m))]);
-
-    /// <summary>A posting that the test made, in cents, below zero for a debit. An interest payment has no id: the bank made it.</summary>
-    private sealed record Made(PostingId? Id, int Booked, int Value, long Cents)
-    {
-        public bool Reverses { get; init; }
-
-        public bool IsReversed { get; set; }
-    }
-
-    /// <summary>An account as the test keeps it: what was posted to it, and what it earned by that.</summary>
-    private sealed class Held(AccountNumber number, int product, CustomerNumber customer, CustomerKind kind)
-    {
-        private long _paid;
-
-        public AccountNumber Number => number;
-
-        public int Product => product;
-
-        public CustomerNumber Customer => customer;
-
-        public CustomerKind Kind => kind;
-
-        /// <summary>The tax data of its customer in the order of the numbers: from which day it holds, and how the customer is taxed by it, in hundredths of a percent.</summary>
-        public List<(int From, string Treatment, long? Rate)> TaxData { get; } = [];
-
-        /// <summary>The withholdings that it is to have had, each as the number of the tax data record, the treatment, the rate and the tax.</summary>
-        public List<(int? TaxData, string Treatment, decimal? Rate, decimal Tax)> Withheld { get; } = [];
-
-        public List<Made> Postings { get; } = [];
-
-        public bool IsDormant { get; private set; }
-
-        /// <summary>The day since which nobody has used it. The first is the day on which it was opened.</summary>
-        public int UnusedSince { get; private set; } = 1;
-
-        public int TimesMadeDormant { get; private set; }
-
-        public int TimesOpenedAgain { get; private set; }
-
-        /// <summary>How often it was not paid on a first of a month, because of what was booked back on it.</summary>
-        public int TimesPassedOver { get; private set; }
-
-        /// <summary>The interest payments that it is to have had, each as its date, the accrued interest and the money.</summary>
-        public List<(BusinessDate Date, string Accrued, decimal Amount)> Paid { get; } = [];
-
-        public long Balance => Postings.Sum(posting => posting.Cents);
-
-        /// <summary>A posting that a customer asked for, on the day on which it was booked, whatever day it counts from.</summary>
-        public void Uses(Made posting)
-        {
-            Postings.Add(posting);
-            UnusedSince = posting.Booked;
-        }
-
-        /// <summary>Whether it is made dormant in the close of a day.</summary>
-        public bool IsDue(int day) => product == Quiet && !IsDormant && day >= UnusedSince + DormancyDays;
-
-        public void IsMadeDormant() => (IsDormant, TimesMadeDormant) = (true, TimesMadeDormant + 1);
-
-        public void IsOpenedAgain(int day) => (IsDormant, UnusedSince, TimesOpenedAgain) = (false, day, TimesOpenedAgain + 1);
-
-        /// <summary>
-        /// What has accrued up to the close of a day since the last interest payment: the interest of every day by the books of that close, less all that was paid.
-        /// The postings of later days are not in the books yet.
-        /// </summary>
-        public long Accrued(int close) => Enumerable.Range(1, close).Sum(day => InterestOf(day, close)) - _paid;
-
-        public IEnumerable<(AccountNumber Account, int Day, string Interest)> DaysAsTheBooksStand(int close) =>
-            Enumerable.Range(1, close).Select(day => (number, day, Text(InterestOf(day, close))));
-
-        /// <summary>
-        /// Pays on a first of a month what had accrued up to the close of the day before, when it comes to half a cent, and withholds the tax of it. Nothing is paid
-        /// when the postings of the day have made the balance of a day before it lower than it was.
-        /// </summary>
-        public void IsPaid(int day)
-        {
-            if (Enumerable.Range(1, day - 1).Any(past => Postings.Where(posting => posting.Booked == day && posting.Value <= past).Sum(posting => posting.Cents) < 0))
-            {
-                TimesPassedOver++;
-                return;
-            }
-
-            var accrued = Accrued(day - 1);
-            if (accrued < HalfACent)
-            {
-                return;
-            }
-
-            Paid.Add((InterestFixture.Day(day), Text(accrued), Cents(accrued) / 100m));
-            Postings.Add(new(null, day, day, Cents(accrued)));
-            _paid += accrued;
-
-            // The latest date that has come decides, and of two records from one date the one that was set last.
-            var (record, treatment, rate) = ((int?)null, "noTaxNumber", (long?)4_500);
-            var from = 0;
-            for (var at = 0; at < TaxData.Count; at++)
-            {
-                if (TaxData[at].From <= day && TaxData[at].From >= from)
-                {
-                    (from, record, treatment, rate) = (TaxData[at].From, at + 1, TaxData[at].Treatment, TaxData[at].Rate);
-                }
-            }
-
-            var tax = TaxOf(Cents(accrued), rate ?? 0);
-            Withheld.Add((record, treatment, rate / 100m, tax / 100m));
-            if (tax > 0)
-            {
-                Postings.Add(new(null, day, day, -tax));
-            }
-        }
-
-        private long InterestOf(int day, int close)
-        {
-            var balance = Postings.Where(posting => posting.Value <= day && posting.Booked <= close).Sum(posting => posting.Cents);
-            var (days, ofAYear) = product == OfTheTests ? (InterestFixture.Day(day).ToDateOnly().Day switch { 1 => 2, 2 => 0, _ => 1 }, 360) : (1, 365);
-            return OfADay((day < Change ? Before : After)[product], balance, days, ofAYear);
-        }
     }
 }

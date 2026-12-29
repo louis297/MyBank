@@ -1,15 +1,11 @@
 using System.Diagnostics;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using MyBank.Core.Accounts;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Eod;
 using MyBank.Core.Interest.Adjustments;
 using MyBank.Core.Interest.Tax;
 using MyBank.Core.Interest.Tests.Support;
-using MyBank.Core.Ledger;
 using MyBank.Core.Ledger.BusinessDates;
-using MyBank.Core.Products;
 using MyBank.Primitives;
 using static MyBank.Core.Interest.Tests.Support.WholeNumbers;
 
@@ -89,22 +85,7 @@ public sealed class YearTests : InterestFixture
     /// <summary>Closes every business date up to one by one request of an operator, and one tick of EOD, as the hosts compose both (PE3 R17).</summary>
     private async Task CloseByOneRequest(BusinessDate last)
     {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:Core"] = Database.Core, ["Bank:TimeZone"] = "Pacific/Auckland" })
-            .Build();
-        await using var bank = new ServiceCollection()
-            .AddLogging()
-            .AddMetrics()
-            .AddSingleton<TimeProvider>(Clock)
-            .AddLedger(configuration)
-            .AddLedgerOperatorUseCases()
-            .AddProducts(configuration)
-            .AddAccounts(configuration)
-            .AddBooksProving()
-            .AddInterest(configuration)
-            .AddEod(configuration)
-            .AddEodWork(configuration)
-            .BuildServiceProvider();
+        await using var bank = HostsWithEod();
         Assert.That(await bank.GetRequiredService<CloseRequesting>().Request(last, "local", CancellationToken.None), Is.InstanceOf<RequestCloseOutcome.Recorded>());
 
         await bank.GetRequiredService<EodTick>().Run(CancellationToken.None, CancellationToken.None);
