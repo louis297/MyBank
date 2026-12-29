@@ -53,6 +53,16 @@ public sealed class AllowedReferenceTests
             Is.EquivalentTo(new[] { "BankApi", "BankWorker", "Migration" }));
     }
 
+    /// <summary>MG1 R1: the new-core adapter stands above the two core projects that it calls, and only the hosts and Migration may reference it.</summary>
+    [Test]
+    public void Backends_NewCore_may_reference_the_port_and_two_core_projects_and_only_the_hosts_and_Migration_may_reference_it()
+    {
+        Assert.That(ModuleTable.Find("Backends.NewCore")?.MayReference, Is.EquivalentTo(new[] { "Backends.Port", "Core.Accounts", "Core.Ledger", "Primitives" }));
+        Assert.That(
+            ModuleTable.Rows.Where(row => row.MayReference.Contains("Backends.NewCore")).Select(row => row.ShortName),
+            Is.EquivalentTo(new[] { "BankApi", "BankWorker", "Migration" }));
+    }
+
     [TestCase("Core.Ledger", "Channels")]
     [TestCase("Core.Ledger", "Core.Accounts")]
     [TestCase("Core.Ledger", "Core.Products")]
@@ -89,6 +99,16 @@ public sealed class AllowedReferenceTests
     [TestCase("Payments", "Channels")]
     [TestCase("Payments", "Backends.Fineract")]
     [TestCase("Backends.Fineract", "Core.Ledger")]
+    [TestCase("Backends.NewCore", "Platform")]
+    [TestCase("Backends.NewCore", "Core.Products")]
+    [TestCase("Backends.NewCore", "Core.Interest")]
+    [TestCase("Backends.NewCore", "Core.Eod")]
+    [TestCase("Backends.NewCore", "Channels")]
+    [TestCase("Backends.NewCore", "Backends.Fineract")]
+    [TestCase("Core.Ledger", "Backends.NewCore")]
+    [TestCase("Core.Accounts", "Backends.NewCore")]
+    [TestCase("Channels", "Backends.NewCore")]
+    [TestCase("Payments", "Backends.NewCore")]
     [TestCase("Backends.Port", "Platform")]
     [TestCase("Primitives", "Platform")]
     [TestCase("Channels", "BankApi")]
