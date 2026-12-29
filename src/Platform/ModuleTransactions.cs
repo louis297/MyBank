@@ -88,14 +88,18 @@ public sealed class ModuleTransactions(string connectionString, TimeSpan? lockTi
     /// <param name="cancellationToken">Ends the run that is under way.</param>
     public async Task<UseCaseOutcome<T>> RecordOnce<T>(Func<ModuleTransaction, CancellationToken, Task<T>> useCase, int runs, CancellationToken cancellationToken)
     {
-        try
+        for (var run = 1; run < runs; run++)
         {
-            return await Run(useCase, cancellationToken);
+            try
+            {
+                return await Run(useCase, cancellationToken);
+            }
+            catch (Exception error) when (LostKeys.Is(error))
+            {
+            }
         }
-        catch (Exception error) when (LostKeys.Is(error))
-        {
-            return await Run(useCase, cancellationToken);
-        }
+
+        return await Run(useCase, cancellationToken);
     }
 
     /// <summary>

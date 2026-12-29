@@ -41,6 +41,9 @@ public abstract record SetTaxDataOutcome
 public sealed class TaxDataSetting(
     ModuleTransactions transactions, BusinessDateTaking taking, CustomersReading customers, ITaxRule rule, TimeProvider time, ILogger<TaxDataSetting> logger)
 {
+    /// <summary>How many runs the use case has at most: each request that is set at the same moment for the same customer may cost it one.</summary>
+    private const int Runs = 10;
+
     /// <summary>Sets tax data.</summary>
     /// <param name="request">The request id.</param>
     /// <param name="change">What is asked for. Its tax number is one that the tax rule has read.</param>
@@ -51,7 +54,7 @@ public sealed class TaxDataSetting(
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(change);
         ArgumentNullException.ThrowIfNull(askedBy);
-        var run = await transactions.RecordOnce((transaction, token) => Record(transaction, request, change, askedBy, token), cancellationToken);
+        var run = await transactions.RecordOnce((transaction, token) => Record(transaction, request, change, askedBy, token), Runs, cancellationToken);
         if (run is not UseCaseOutcome<SetTaxDataOutcome>.Done { Value: var outcome })
         {
             return new SetTaxDataOutcome.TryAgainLater();
@@ -105,7 +108,7 @@ public sealed class TaxDataSetting(
             return new SetTaxDataOutcome.Refused(refusal);
         }
 
-        // No lock is taken on the customer: of two that take one number, the key refuses one, which is run once more.
+        // No lock is taken on the customer: of two that take one number, the key refuses one, which is run again.
         var last = await context.CustomerTaxData.Where(row => row.CustomerNumber == change.Customer.Value).MaxAsync(row => (int?)row.TaxDataNumber, cancellationToken);
         var number = TaxDataNumber.After(last is { } its ? TaxDataNumber.Of(its) : null);
         context.CustomerTaxData.Add(new CustomerTaxDataRecord
