@@ -488,8 +488,8 @@ public abstract class InterestFixture
             Meter.Factory,
             OffCycleLog).Pay(account, AskedBy.Of("ana"), CancellationToken.None);
 
-    /// <summary>Asks for the accrued interest of an account to be written off, as the operator ana.</summary>
-    protected Task<WriteOffOutcome> WriteOff(AccountNumber account, string reason = "The credit was booked in error", TimeSpan? lockTimeout = null) =>
+    /// <summary>Asks for the accrued interest of an account to be written off, as the operator ana, who expects 3.00 unless the test says otherwise.</summary>
+    protected Task<WriteOffOutcome> WriteOff(AccountNumber account, string reason = "The credit was booked in error", Money? expected = null, TimeSpan? lockTimeout = null) =>
         new WritingOff(
             Transactions(lockTimeout),
             Taking,
@@ -497,7 +497,7 @@ public abstract class InterestFixture
             new ProductReading(ProductsStore.Contexts(Database.Core)),
             Engine,
             Clock,
-            WritingOffLog).WriteOff(account, StatedReason.Of(reason), AskedBy.Of("ana"), CancellationToken.None);
+            WritingOffLog).WriteOff(account, expected ?? NzdOf(3m), StatedReason.Of(reason), AskedBy.Of("ana"), CancellationToken.None);
 
     /// <summary>
     /// The second example of PE6, "A credit before an interest payment that was made", as it stands on 2026-12-05 before that date closes: the month of PE2, and a

@@ -17,7 +17,11 @@ internal static class WriteOffRoutes
         new(
             "POST",
             "/operator/core/interest-write-offs",
-            [new(RouteValues.AccountNumberField, required: true, OperatorFieldType.String), new(RouteValues.ReasonField, required: true, OperatorFieldType.String)],
+            [
+                new(RouteValues.AccountNumberField, required: true, OperatorFieldType.String),
+                new(RouteValues.ExpectedAmountField, required: true, OperatorFieldType.Object),
+                new(RouteValues.ReasonField, required: true, OperatorFieldType.String),
+            ],
             WriteOff),
     ];
 
@@ -28,12 +32,17 @@ internal static class WriteOffRoutes
             return problem;
         }
 
+        if (RouteValues.ExpectedAmountProblem(request, out var expected) is { } inAmount)
+        {
+            return inAmount;
+        }
+
         if (!StatedReason.TryOf(RouteValues.TextOf(request, RouteValues.ReasonField), out var reason))
         {
             return RouteValues.NoReason();
         }
 
-        return await request.Services.GetRequiredService<WritingOff>().WriteOff(account!, reason, AskedBy.Of(request.OperatorName), cancellationToken) switch
+        return await request.Services.GetRequiredService<WritingOff>().WriteOff(account!, expected!, reason, AskedBy.Of(request.OperatorName), cancellationToken) switch
         {
             WriteOffOutcome.WrittenOff its => new OperatorAnswer.Result(new { outcome = "writtenOff", interestWriteOff = WriteOffBody.Of(its.WriteOff) }),
             WriteOffOutcome.AlreadyWrittenOff its => new OperatorAnswer.Result(new { outcome = "alreadyWrittenOff", interestWriteOff = WriteOffBody.Of(its.WriteOff) }),

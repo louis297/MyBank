@@ -17,6 +17,7 @@ internal static class RouteValues
     public const string RequestIdField = "requestId";
     public const string AccountNumberField = "accountNumber";
     public const string AccountStateField = "accountState";
+    public const string ExpectedAmountField = "expectedAmount";
     public const string ReasonField = "reason";
     public const string FromBusinessDateField = "fromBusinessDate";
     public const string BusinessDateField = "businessDate";
@@ -73,6 +74,12 @@ internal static class RouteValues
         number = request.Services.GetRequiredService<IAccountNumberRule>().Read(request.Values[AccountNumberField]);
         return number is null ? NoAccountNumber(InPath(AccountNumberField)) : null;
     }
+
+    /// <summary>
+    /// What is wrong with the expected amount of the body, or null and the money: an object with an amount and a currency and nothing else (ADR 0006 point 55), of money
+    /// above zero that is no finer than its currency.
+    /// </summary>
+    public static OperatorAnswer.Invalid? ExpectedAmountProblem(OperatorRequest request, out Money? money) => throw new NotImplementedException();
 
     /// <summary>What is wrong with a customer number of the path, or null and the number.</summary>
     /// <param name="request">The request.</param>

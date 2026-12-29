@@ -35,6 +35,11 @@ public abstract record WriteOffOutcome
     /// <summary>The account is closed.</summary>
     public sealed record AccountClosed : WriteOffOutcome;
 
+    /// <summary>What would be written off is not what the operator expects. Nothing was written.</summary>
+    /// <param name="AccruedInterest">What the account has accrued, below zero.</param>
+    /// <param name="Amount">What that rounds to, without its sign.</param>
+    public sealed record NotTheExpectedAmount(UnroundedAmount AccruedInterest, Money Amount) : WriteOffOutcome;
+
     /// <summary>The core is not taking business, or the store did not grant its locks. The same may be asked again.</summary>
     public sealed record TryAgainLater : WriteOffOutcome;
 }
@@ -55,12 +60,14 @@ public sealed class WritingOff(
 {
     /// <summary>Writes off what an account has accrued below zero, the whole of it.</summary>
     /// <param name="account">An account number that the account number rule has read.</param>
+    /// <param name="expected">What the operator means to give up. It is compared with what there is to write off, and decides nothing of it.</param>
     /// <param name="reason">Why.</param>
     /// <param name="askedBy">Who asks.</param>
     /// <param name="cancellationToken">Ends the use case.</param>
-    public async Task<WriteOffOutcome> WriteOff(AccountNumber account, StatedReason reason, AskedBy askedBy, CancellationToken cancellationToken)
+    public async Task<WriteOffOutcome> WriteOff(AccountNumber account, Money expected, StatedReason reason, AskedBy askedBy, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(account);
+        ArgumentNullException.ThrowIfNull(expected);
         ArgumentNullException.ThrowIfNull(reason);
         ArgumentNullException.ThrowIfNull(askedBy);
 
