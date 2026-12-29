@@ -371,6 +371,21 @@ public sealed class OperatorRouteTests : InterestFixture
         await Refuses(OfAChange(account, "closed"), "\"backDatedToday\",\"businessDate\":\"2026-11-03\"");
     }
 
+    /// <summary>PE5 R5: the test writes the date past the code, and puts it right again.</summary>
+    [Test]
+    public async Task A_change_to_open_of_an_account_that_is_unused_since_a_later_date_is_refused_with_that_date()
+    {
+        await Start();
+        var account = await AccountThatHolds(0m);
+        await StartTheProgram();
+        await Answers(StateChanges, OfAChange(account, "dormant"), """{"outcome":"changed","fromAccountState":"open","accountState":"dormant"}""");
+        await AsTheOwner("UPDATE core.AccountBalance SET UnusedSince = '2026-11-05'");
+
+        await Refuses(OfAChange(account, "open"), $"\"unusedSinceLaterDate\",\"accountNumber\":\"{account}\",\"unusedSinceDate\":\"2026-11-05\"");
+
+        await AsTheOwner("UPDATE core.AccountBalance SET UnusedSince = '2026-11-01'");
+    }
+
     [TestCase("requestId", null)]
     [TestCase("requestId", "\"111111111111111111111111111111111111\"")]
     [TestCase("accountNumber", "\"99-0001-0500008-000\"")]

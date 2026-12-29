@@ -40,4 +40,7 @@ public abstract record AccountPostingRefusal
 
     /// <summary>The money is more than the account that it leaves has available, which is given.</summary>
     public sealed record InsufficientFunds(Money Available) : AccountPostingRefusal("insufficientFunds");
+
+    /// <summary>The account is unused since a date that is after the business date, which is given (PE5 R5). No use case leaves an account so.</summary>
+    public sealed record UnusedSinceLaterDate(AccountNumber Account, BusinessDate UnusedSince) : AccountPostingRefusal("unusedSinceLaterDate");
 }

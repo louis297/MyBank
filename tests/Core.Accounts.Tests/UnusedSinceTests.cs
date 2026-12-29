@@ -1,6 +1,7 @@
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Openings;
 using MyBank.Core.Accounts.Postings;
+using MyBank.Core.Accounts.Restraints;
 using MyBank.Core.Accounts.Tests.Support;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Primitives;
@@ -124,6 +125,43 @@ public sealed class UnusedSinceTests : ProofFixture
         await Posted(Credit(account, NzdOf(50m), await Cash()));
 
         Assert.That(await BalanceRow(account), Is.EqualTo(Holds(NzdOf(150m), 2, November(12)).InState(AccountState.Dormant, November(12))));
+    }
+
+    /// <summary>No use case leaves an account so: the test writes the date past the code, as a row that was loaded may hold it.</summary>
+    [Test]
+    public async Task An_account_that_is_unused_since_a_later_date_is_refused_what_would_move_the_date_back()
+    {
+        await InNovember();
+        var (cash, account, other, reference) = (await Cash(), await NewAccount(), await AccountWith(NzdOf(100m)), NewReference());
+        var credit = await Posted(Credit(account, NzdOf(100m), cash, reference));
+        await WriteBalance(account, "UnusedSince = '2026-11-03'");
+        var before = await BalanceRow(account);
+
+        await IsRefused("a credit", () => Credit(account, NzdOf(1m), cash));
+        await IsRefused("a debit", () => Debit(account, NzdOf(1m), cash));
+        await IsRefused("a transfer from it", () => Transfer(account, other, NzdOf(1m)));
+        await IsRefused("a transfer to it", () => Transfer(other, account, NzdOf(1m)));
+        Assert.That(await Debit(account, NzdOf(101m), cash), Is.EqualTo(Refused(new AccountPostingRefusal.InsufficientFunds(NzdOf(100m)))), "every other reason comes first");
+        Assert.That(await Credit(account, NzdOf(100m), cash, reference), Is.EqualTo(Again(credit)));
+        Assert.That((await BalanceRow(account), (await BalanceRow(other))!.Kept), Is.EqualTo((before, NzdOf(100m))), "nothing was written");
+
+        await Changed(AccountState.Open, AccountState.Dormant, ChangeState(account, AccountState.Dormant));
+        ChangeAccountStateOutcome? opened = null;
+        await Assert.ThatAsync(async () => opened = await ChangeState(account, AccountState.Open), Throws.Nothing);
+        Assert.That(opened, Is.EqualTo(NoChange(new RestraintRefusal.UnusedSinceLaterDate(account, November(3)))));
+
+        await Posted(Reverse(credit.Id));
+        await OnDate(November(3));
+        await Changed(AccountState.Dormant, AccountState.Open, ChangeState(account, AccountState.Open));
+        await Posted(Credit(account, NzdOf(1m), cash));
+        WroteWrongRows = false;
+
+        async Task IsRefused(string what, Func<Task<AccountPostingOutcome>> ask)
+        {
+            AccountPostingOutcome? outcome = null;
+            await Assert.ThatAsync(async () => outcome = await ask(), Throws.Nothing, what);
+            Assert.That(outcome, Is.EqualTo(Refused(new AccountPostingRefusal.UnusedSinceLaterDate(account, November(3)))), what);
+        }
     }
 
     [Test]
