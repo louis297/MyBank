@@ -61,7 +61,7 @@ It leaves these to later items:
 - holds, account freezes and the states of an account, with the reasons of a refusal that they bring, and what a reversal does on a closed account: CL5. In CL7 the available balance is the kept balance (R14);
 - the trial balance, and the comparison of the subledger with the GL as a read that an operator asks for: [CL6](cl6-the-subledger-against-the-gl-and-the-trial-balance.md). CL7 builds the comparison as a check of the tests (R24);
 - a posting to an account of another kind than a movement, such as interest and tax, and a posting to an account that is made in its caller's own transaction or for many accounts at once: PE2 and PE4 (R11, R13);
-- which GL account an adapter books a payment against, and how it knows that GL account: MG1 (R15);
+- which GL account an adapter books a payment against, and how it knows that GL account: [MG1](mg1-the-new-core-as-the-second-backend.md) R5 and R22 (R15);
 - what a migration books, and the migration transit account: MG5;
 - an overdraft: not planned (CL roadmap, section 6);
 - a read over many accounts at once: the item that needs one (ADR 0001 point 20).
@@ -205,7 +205,7 @@ What these rules do not see:
 - **A kept balance that is wrong.** The module login may update a balance row. The comparison of [CL6](cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R7 and R8 holds a kept balance against its lines, and finds it when an operator asks. Nothing in a running bank looks by itself.
 - **The comparison proves that two figures agree**, not that either is right. A posting of a wrong amount is in both (ADR 0008, "What is left open").
 - **What an operator may book.** An operator can credit any account from any GL account without a subledger, alone and with no second person: every operator may do everything (ADR 0007 point 19). A wrong one is reversed, and both stay in the books.
-- **A settlement account is still not known as one.** A credit from `3010-NZD`, capital, is taken as one from `1010-NZD` is. Which GL account an adapter books a payment against is MG1's to say.
+- **A settlement account is still not known as one.** A credit from `3010-NZD`, capital, is taken as one from `1010-NZD` is. Which GL account the new-core adapter books a payment against is a setting of the hosts ([MG1](mg1-the-new-core-as-the-second-backend.md) R5).
 - **An account below zero.** A reversal of a credit whose money has been spent leaves the account with a balance below zero, though the bank has no overdraft. It then takes no debit, and nothing reports it. What the bank does about the customer is not the core's (ADR 0008, "What it costs").
 - **A reversal of a transfer moves the money back whatever the first account's owner wants.** It is the bank's correction, and it asks nobody.
 - **A refusal is not remembered** (ADR 0008 point 19). A debit that is refused today for lack of money is posted tomorrow, under the same reference, when the account holds it.

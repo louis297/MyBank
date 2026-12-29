@@ -26,7 +26,7 @@ internal static class LineItem
         }
 
         return KindOf(line.Kind) is { } kind
-            ? Movement.Of(source, DirectionOf(line.Side), line.Amount, line.BookingDate, line.ValueDate, kind)
+            ? Movement.Of(source, DirectionOf(line.Side), line.Amount, line.BookingDate, line.ValueDate, kind, BookingReferenceOf(line.Reference))
             : new UnreadableItem($"The line {source.Id} is of a posting of the kind {line.Kind}, which the new-core adapter does not know.", source);
     }
 
@@ -38,6 +38,9 @@ internal static class LineItem
         PostingKind.Tax => MovementKind.Tax,
         _ => null,
     };
+
+    /// <summary>The booking reference that the posting reference is, or null: only a booking that the bank asked for has one in that form (R11).</summary>
+    private static BookingReference? BookingReferenceOf(PostingReference reference) => BookingReference.TryOf(reference.Value, out var booking) ? booking : null;
 
     private static Direction DirectionOf(Side side) => side == Side.Credit ? Direction.Credit : Direction.Debit;
 

@@ -20,6 +20,7 @@ public sealed class NewCoreBackend : IBackendActivity, IBackendBusinessDate, IBa
 
     private readonly ActivityReading _activity;
     private readonly BusinessDateReading _businessDates;
+    private readonly Booking _booking;
 
     /// <param name="lines">The core's read of the lines of an account with its balance.</param>
     /// <param name="accounts">The core's read of an account.</param>
@@ -40,6 +41,7 @@ public sealed class NewCoreBackend : IBackendActivity, IBackendBusinessDate, IBa
         ArgumentNullException.ThrowIfNull(businessDates);
         _activity = new ActivityReading(lines, rule, error);
         _businessDates = businessDates;
+        _booking = new Booking(postings, accounts, rule, settings, error);
     }
 
     public string Name => BackendName;
@@ -61,5 +63,9 @@ public sealed class NewCoreBackend : IBackendActivity, IBackendBusinessDate, IBa
         cancellationToken);
 
     /// <summary>One credit or one debit of an account, against the settlement account of its currency, once for its booking reference (R22 to R26).</summary>
-    public Task<BookingAnswer> Book(BookingRequest booking, CancellationToken cancellationToken) => throw new NotImplementedException();
+    public Task<BookingAnswer> Book(BookingRequest booking, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(booking);
+        return StoreFailure.Answered(() => _booking.Make(booking, cancellationToken), reason => new BookingAnswer.TryAgainLater(reason), cancellationToken);
+    }
 }

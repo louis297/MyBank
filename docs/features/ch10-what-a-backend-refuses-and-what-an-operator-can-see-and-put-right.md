@@ -3,7 +3,7 @@ title: "CH10: What a backend refuses, and what an operator can see and put right
 status: accepted
 language: en
 created: 2026-12-23
-updated: 2026-12-24
+updated: 2026-12-30
 related:
   - docs/README.md
   - docs/glossary.md
@@ -29,6 +29,7 @@ related:
   - docs/features/ch8-the-end-of-day-statement-as-camt-053.md
   - docs/features/ch9-the-fineract-adapter-reading.md
   - docs/features/ch11-work-that-holds-up-other-work-and-small-corrections.md
+  - docs/features/mg1-the-new-core-as-the-second-backend.md
 ---
 
 # CH10: What a backend refuses, and what an operator can see and put right
@@ -164,7 +165,7 @@ The words of CH1 to CH9 hold here: the frame, a problem; activity, a movement, a
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R5 | **The reasons of a refusal.** The answer "refused" of the port (CH4 R32) has one of five reasons. `insufficientFunds`: the account does not hold the money, for a debit alone. `accountClosed`: the backend has the account, and takes no booking on it any more. `accountBlocked`: the backend has the account, and takes no booking of this direction on it now. `unknownAccount`: the backend has no account with this number. `currencyDiffers`: the backend keeps the account in another currency than the amount's. The last four are for a debit and for a credit. The words are the bank's own, and no name on the port is Fineract's. This changes CH4 R32. | ADR 0003 point 35; ADR 0001 points 29 to 32; CH4 R32; CH roadmap, item CH10 | Tests |
+| R5 | **The reasons of a refusal.** The answer "refused" of the port (CH4 R32) has one of five reasons. `insufficientFunds`: the account does not hold the money, for a debit alone. `accountClosed`: the backend has the account, and takes no booking on it any more. `accountBlocked`: the backend has the account, and takes no booking of this direction on it now. `unknownAccount`: the backend has no account with this number. `currencyDiffers`: the backend keeps the account in another currency than the amount's. The last four are for a debit and for a credit. The words are the bank's own, and no name on the port is Fineract's. The new core gives all five ([MG1](mg1-the-new-core-as-the-second-backend.md) R23): an account freeze that stands in the way, and a dormant account that money would leave, are both `accountBlocked`. This changes CH4 R32. | ADR 0003 point 35; ADR 0001 points 29 to 32; CH4 R32; CH roadmap, item CH10 | Tests |
 | R6 | **What every adapter keeps of a refusal.** As before: an adapter answers refused only when the backend holds nothing for the booking reference and will not make the booking as things are, and a refusal is not remembered behind the port (CH4 R33). So the same booking, asked for again after an account was unblocked, may be booked. Whether to ask again is the caller's to decide, and R10 to R13 say that no caller does. An adapter that cannot tell why a backend said no answers "try again later", and never a refusal that it guessed. The text that comes with "try again later" is for an operator: it may name the backend, a path, a status and an error code, and holds no secret, no name of a person and no text of a payment. This adds to CH4 R33. | ADR 0005 points 47 and 48; ADR 0007 point 26; CH4 R33 | Each adapter's own tests |
 
 ### The Fineract adapter

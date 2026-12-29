@@ -3,7 +3,7 @@ title: "CH4: Payment instructions"
 status: accepted
 language: en
 created: 2026-12-22
-updated: 2026-12-25
+updated: 2026-12-30
 related:
   - docs/README.md
   - docs/glossary.md
@@ -28,6 +28,7 @@ related:
   - docs/features/ch6-return-of-an-inward-payment-and-recalls.md
   - docs/features/ch7-credentials-and-what-the-bank-reports.md
   - docs/features/ch11-work-that-holds-up-other-work-and-small-corrections.md
+  - docs/features/mg1-the-new-core-as-the-second-backend.md
 ---
 
 # CH4: Payment instructions
@@ -72,7 +73,7 @@ It leaves these to later items:
 - the mechanism of a credential: CH7;
 - what the bank reports of instructions that have no answer, beyond a log entry and a counter: CH7;
 - a rejection because the account is closed or blocked, is not in the backend, or has another currency: CH10 ([CH roadmap](../roadmaps/ch-channel-layer.md), section 5). The corporate accounts of the legacy bank are never closed (LG3 R6);
-- the new-core adapter's booking: MG1;
+- the new-core adapter's booking: [MG1](mg1-the-new-core-as-the-second-backend.md) R22 to R26;
 - a limit on how often a client may call, and a limit on an amount: when one is needed.
 
 ### The choices the roadmap left
@@ -209,7 +210,7 @@ An instruction that stops (R22). "The next" is a request with the same instructi
 | R30 | **Where it is.** The booking side of the port is one interface in `Backends.Port`, `IBackendBooking`, and the types it carries, which are domain code of `Backends.Port` as those of CH2 R16 are. No name on it is Fineract's. Every backend implements it beside the two interfaces of the reading side. | ADR 0001 points 29 to 32 | Architecture test (SK1 R7, SK4 R3); review |
 | R31 | **A booking** is asked for with four things: the account, by its account number; the direction, credit or debit; the amount, a `Money` greater than zero; and the booking reference, in the form of R16, which the type keeps. It carries no date: the backend books it on its own business date, with that date as its value date. It carries no text, no counterparty and no instruction id: a backend is asked to keep the booking reference and nothing else. CH4 asks for debits only. The credit is built and tested with it, and its first caller is CH5. | ADR 0005 points 5, 6 and 47; ADR 0003 point 17; ADR 0004 point 10 | Tests |
 | R32 | **The three answers.** **Booked**: the backend holds one movement on the account for this booking reference, with this direction and this amount, made by this call or by an earlier one. **Refused**, with a reason: the backend will not make the booking, for a reason of the bank's business, and it holds nothing for the reference. CH4 has one reason, `insufficientFunds`: the account does not hold the money. CH10 adds four, for a debit and for a credit: `accountClosed`, `accountBlocked`, `unknownAccount` and `currencyDiffers` ([CH10](ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R5). **Try again later**, with a reason as text for a log entry: the backend could not be reached, cannot take a change for a while, or gave an answer that the adapter has no rule for. Whether the booking was made is then not known, and the same booking may be asked for again, with the same booking reference. An exception that leaves a call is a fault of the adapter, not an answer. | ADR 0003 point 35; ADR 0005 point 48; ADR 0001 point 32 | Tests |
-| R33 | **What every adapter keeps.** One booking for one booking reference, however often it is asked for and by however many at once: a repeat of a booking that was made answers booked, and nothing is booked again. A booking reference that the backend holds for another account, direction or amount is never answered booked. A refusal need not be remembered behind the port: the payments module remembers it (R21). An adapter that cannot tell why a backend said no answers try again later, and never a refusal that it guessed ([CH10](ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R6). The movement that a booking makes gives the booking reference back when it is read (R34). How an adapter gets these from its backend is its own spec's: R35 to R41 for Fineract, MG1 for the new core. | ADR 0005 points 47 and 55 | Each adapter's own tests |
+| R33 | **What every adapter keeps.** One booking for one booking reference, however often it is asked for and by however many at once: a repeat of a booking that was made answers booked, and nothing is booked again. A booking reference that the backend holds for another account, direction or amount is never answered booked. A refusal need not be remembered behind the port: the payments module remembers it (R21). An adapter that cannot tell why a backend said no answers try again later, and never a refusal that it guessed ([CH10](ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R6). The movement that a booking makes gives the booking reference back when it is read (R34). How an adapter gets these from its backend is its own spec's: R35 to R41 for Fineract, and [MG1](mg1-the-new-core-as-the-second-backend.md) R22 to R25 for the new core. | ADR 0005 points 47 and 55 | Each adapter's own tests |
 | R34 | **A movement carries its booking reference.** A movement of the reading side has one more thing: the booking reference of the booking that made it, or none. An undoing has none of its own. The booking reference is part of the content of a movement, so a movement that is given again with another one cannot be taken in (`itemChanged`). This changes CH2 R20 and R38. | ADR 0005 points 25 and 47; CH2 R20 | Tests |
 
 ### The Fineract adapter: booking
