@@ -71,7 +71,7 @@ public static class AccountsComposition
 
     /// <summary>
     /// Adds the use cases of a credit, a debit and a transfer (CL7 R13), beside <see cref="AddAccounts"/>: what the routes of account
-    /// postings call in bank-api.
+    /// postings call in bank-api, and the new-core adapter in both hosts (MG1 R6 and R22).
     /// </summary>
     public static IServiceCollection AddAccountPostings(this IServiceCollection services) => services.AddSingleton<AccountPostings>();
 

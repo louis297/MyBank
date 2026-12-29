@@ -10,6 +10,7 @@
     <ProjectReference Include="../Channels/MyBank.Channels.csproj" />
     <ProjectReference Include="../Payments/MyBank.Payments.csproj" />
     <ProjectReference Include="../Backends.Fineract/MyBank.Backends.Fineract.csproj" />
+    <ProjectReference Include="../Backends.NewCore/MyBank.Backends.NewCore.csproj" />
   </ItemGroup>
 
 </Project>

@@ -3,7 +3,7 @@ title: "CH9: The Fineract adapter: reading"
 status: accepted
 language: en
 created: 2026-12-22
-updated: 2026-12-25
+updated: 2026-12-30
 related:
   - docs/README.md
   - docs/glossary.md
@@ -28,6 +28,7 @@ related:
   - docs/features/ch4-payment-instructions.md
   - docs/features/ch7-credentials-and-what-the-bank-reports.md
   - docs/features/ch8-the-end-of-day-statement-as-camt-053.md
+  - docs/features/mg1-the-new-core-as-the-second-backend.md
 ---
 
 # CH9: The Fineract adapter: reading
@@ -65,7 +66,7 @@ It leaves these to later items:
 - since when the backend is out of reach, when it last answered, and what the bank reports for each feed: CH7;
 - a user of Fineract with fewer rights than the tooling's: not in CH (CH roadmap, section 7, row 17);
 - where Fineract is on the VPS, and TLS: CO1;
-- the new-core adapter, and the state of a business date on the port: MG1;
+- the new-core adapter: [MG1](mg1-the-new-core-as-the-second-backend.md). The state of a business date is not on the port ([MG1](mg1-the-new-core-as-the-second-backend.md) R21);
 - reading Fineract for an extract: MG4. The adapter shares no code with it.
 
 ### The choices the roadmap left
@@ -126,10 +127,10 @@ The words of CH2 hold here: activity, an item, a movement, an undoing, a page, t
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R1 | **Which backend.** `Backend:Name`, in the configuration of both hosts, names the backend behind the port. With no value, or an empty one, the host has no backend: it starts, and CH2 R49 holds as before. With `fineract` the host composes the Fineract adapter. Any other value is a problem that names `Backend__Name`. The value is matched exactly, and it is the name the adapter gives in every source reference (CH2 R19). It is read once, when the host composes, and both hosts of one bank are given the same value. | ADR 0001 points 24 and 28 | Tests |
+| R1 | **Which backend.** `Backend:Name`, in the configuration of both hosts, names the backend behind the port. With no value, or an empty one, the host has no backend: it starts, and CH2 R49 holds as before. With `fineract` the host composes the Fineract adapter, and with `newcore` the new-core adapter ([MG1](mg1-the-new-core-as-the-second-backend.md) R4). Any other value is a problem that names `Backend__Name` and lists both names. The value is matched exactly, and it is the name the adapter gives in every source reference (CH2 R19). It is read once, when the host composes, and both hosts of one bank are given the same value. | ADR 0001 points 24 and 28 | Tests |
 | R2 | **Fineract's settings** are four, in the configuration of both hosts: `Fineract:BaseUrl`, `Fineract:Tenant`, `Fineract:User` and `Fineract:Password`. The base address is one absolute URL with the scheme `http` or `https`, a host, and no query, fragment or user name. It may have a path, and a `/` at its end counts for nothing. The tenant and the user are 1 to 100 characters, each a letter, a digit, `-`, `.` or `_`. The password is 1 to 200 characters, none of them a control character. When the backend is `fineract`, a setting that is missing or outside its form is a problem that names its variable and never holds the password. With a problem of R1 or R2 the host does not start: it logs each, connects to nothing and exits with `2` (SK3 R13). When the backend is not `fineract`, the four are not read. | ADR 0001 point 43; SK3 R11 and R13 | Tests |
 | R3 | **Where the password may be.** In the host's configuration, and in the `Authorization` header of a request to Fineract. Nowhere else: not in a file of the repository, a log entry, a reason of the port, the message of an exception, a health check or a record. The base address is not a secret and may be logged. | ADR 0001 point 43; LG1 R14, as a habit | Tests; review |
-| R4 | **Composing.** `BankApi` and `BankWorker` reference `Backends.Fineract`, which is a change to SK3 R10. A host that has a backend makes one adapter when it composes, from the four settings and the host's `TimeProvider`, and logs one entry of level `Information` with the backend's name and the base address. `bank-worker` gives the adapter to intake (CH2 R48) and to the backend watch. `bank-api` gives it to the backend watch, and has no other use for it before CH4. A host asks nothing of Fineract before it listens, and a Fineract that is out of reach does not keep a host from starting. No host calls the adapter itself. | ADR 0001 points 9, 24 and 32 | Tests; architecture test (SK1 R7) |
+| R4 | **Composing.** `BankApi` and `BankWorker` reference `Backends.Fineract`, which is a change to SK3 R10. A host that has a backend makes one adapter when it composes, from the four settings and the host's `TimeProvider`, and logs one entry of level `Information` with the backend's name and the base address. `bank-worker` gives the adapter to intake (CH2 R48) and to the backend watch. `bank-api` gives it to the backend watch, and has no other use for it before CH4. Since [MG1](mg1-the-new-core-as-the-second-backend.md) the new-core adapter is given to the same places when the configuration names it: a host composes one backend or none, and whoever uses it asks for an interface of the port. A host asks nothing of Fineract before it listens, and a Fineract that is out of reach does not keep a host from starting. No host calls the adapter itself. | ADR 0001 points 9, 24 and 32 | Tests; architecture test (SK1 R7) |
 | R5 | **The project.** `Backends.Fineract` references `Backends.Port` and `Primitives`, and no other project. It declares no package and does not use the ASP.NET Core framework: the base class library has the HTTP client and the JSON reader it needs. It is handed a function that reads a setting by its name, and knows the four names of R2 itself. It keeps no file and no table, and it remembers nothing from one call to the next: whatever it knows of Fineract, it reads again. What it has to say to a person it hands to a function that the host gives it, which writes to the host's log. Its public types are the two of "Types". It shares no code with the legacy tooling. | ADR 0001 points 5, 9 and 48 | Architecture test (SK1 R7 and R9); review |
 | R6 | **Fineract's name stays in the adapter.** In each of the projects above the hosts but `Backends.Fineract`, no literal holds `fineract`, in any letter case, and no type has it in its full name. The check is in `Architecture.Tests` and reads the assemblies, as SK4 does. The failure names ADR 0001 point 9. The hosts and the AppHost are not checked: they compose and configure (ADR 0001 point 12). | ADR 0001 points 9, 12 and 31; CH roadmap, principle 2 | Architecture test |
 

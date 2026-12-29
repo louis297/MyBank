@@ -183,7 +183,7 @@ The words of CL1, CL3 and CL2 hold here: the business date, taking the business 
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R22 | **Composing.** Both hosts compose, with the ledger, the read of R7, and, with `Core.Accounts`, the reads of R18 and R19. `bank-api` also composes the four use cases of R13 and R16, which its routes call, and no longer the ledger's use case of a GL reversal (R6). `bank-worker` runs nothing new: nothing of CL7 is scheduled work. No setting is added, and no health check. Nothing of `Channels`, of `Payments` or of a backend changes, and no route of the outward contract reaches an account of the new core. This adds to CL1 R27. | ADR 0001 points 5, 7, 8, 23 and 24; CL roadmap, principle 13; CL1 R27; CL2 R17; CL3 R26 | Architecture test (SK1 R7); tests |
+| R22 | **Composing.** Both hosts compose, with the ledger, the read of R7, and, with `Core.Accounts`, the reads of R18 and R19. `bank-api` also composes the four use cases of R13 and R16, which its routes call, and no longer the ledger's use case of a GL reversal (R6). `bank-worker` runs nothing new: nothing of CL7 is scheduled work. Since [MG1](mg1-the-new-core-as-the-second-backend.md) it composes the credit, the debit and the transfer too, for the new-core adapter (MG1 R6). No setting is added, and no health check. Nothing of `Channels`, of `Payments` or of a backend changes, and no route of the outward contract reaches an account of the new core. This adds to CL1 R27. | ADR 0001 points 5, 7, 8, 23 and 24; CL roadmap, principle 13; CL1 R27; CL2 R17; CL3 R26 | Architecture test (SK1 R7); tests |
 
 ### The tests' own tools
 

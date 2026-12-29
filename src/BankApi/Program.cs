@@ -1,10 +1,16 @@
 using MyBank.Backends.Fineract;
+using MyBank.Backends.NewCore;
+using MyBank.Backends.Port;
 using MyBank.Channels;
 using MyBank.Channels.Backend;
 using MyBank.Core.Accounts;
+using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Accounts.Postings;
+using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Eod;
 using MyBank.Core.Interest;
 using MyBank.Core.Ledger;
+using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Products;
 using MyBank.Payments;
@@ -18,8 +24,8 @@ const string name = "bank-api";
 
 // CH1 R13 and CH2 R48: bank-api composes Channels: the frame of the outward contract, the store and the check
 // channels:feeds. It runs no intake. CH4 R47: it also composes the store of Payments and the taking of an instruction,
-// which the payment route hands to. CL1 R27, CL2 R17, CL4 R15, CL5 R23, CL7 R22, PE1 R22, PE2 R34 and PE3 R27: before them it composes the new core, which stands behind no port, and
-// what an operator asks of it. It has the read of a run of EOD, and makes none.
+// which the payment route hands to. CL1 R27, CL2 R17, CL4 R15, CL5 R23, CL7 R22, PE1 R22, PE2 R34 and PE3 R27: before them it composes the new core, and
+// what an operator asks of it, whichever backend stands behind the port. It has the read of a run of EOD, and makes none.
 var channels = new HostComposition(
     builder =>
     {
@@ -55,29 +61,14 @@ var channels = new HostComposition(
             .. MyBank.Payments.OperatorRoutes.Table,
         ]);
 
-        // CH9 R1 to R4: the backend that the configuration names. With a problem in its settings there is none to
-        // compose, and the check below ends the host.
-        if (HasBackend(builder.Configuration))
-        {
-            var settings = FineractSettings.From(key => builder.Configuration[key]);
-            builder.Services.AddSingleton(provider =>
-            {
-                var logger = provider.GetRequiredService<ILoggerFactory>().CreateLogger<FineractBackend>();
-                logger.LogInformation("{Host} has the backend {Backend} at {BaseAddress}.", name, FineractBackend.BackendName, settings.BaseAddress);
-                return new FineractBackend(
-                    settings,
-                    provider.GetRequiredService<TimeProvider>(),
-                    line => logger.LogWarning("{Message}", line),
-                    line => logger.LogError("{Message}", line));
-            });
-        }
-
+        // CH9 R1 to R4 and MG1 R4 to R6: the backend that the configuration names. Whoever uses it asks for an interface of the port.
+        var hasBackend = AddBackend(builder.Services, builder.Configuration);
         builder.Services.AddChannelsBackendWatch(
             builder.Configuration,
-            HasBackend(builder.Configuration) ? provider => provider.GetRequiredService<FineractBackend>() : null);
+            hasBackend ? provider => provider.GetRequiredService<IBackendBusinessDate>() : null);
         builder.Services.AddPayments(
             builder.Configuration,
-            HasBackend(builder.Configuration) ? provider => provider.GetRequiredService<FineractBackend>() : null);
+            hasBackend ? provider => provider.GetRequiredService<IBackendBooking>() : null);
         builder.Services.AddPaymentsTaking();
 
         // CH5 R33 and R34: what an operator asks of simulated clearing is recorded here, with a backend or with none, and
@@ -91,7 +82,7 @@ var channels = new HostComposition(
 
         // The backend is made as the host composes, and says which it is and where. With none, the host says what it does
         // not do (CH4 R48, CH6 R36).
-        if (app.Services.GetService<FineractBackend>() is null)
+        if (app.Services.GetService<IBackendBooking>() is null)
         {
             app.Logger.LogWarning("There is no backend: until one is configured, {Host} takes no payment instruction, and no return instruction.", name);
         }
@@ -125,12 +116,77 @@ return await BankHost.RunAsync(args, name, async (configuration, cancellationTok
         $"The schema journal matches this build: {count} script{(count == 1 ? string.Empty : "s")}.");
 }, channels);
 
-// CH9 R1 and R2: the problems of the backend's name, and of its settings when it has one.
+// CH9 R1 and MG1 R4: the name of the backend, or null for none.
+static string? BackendName(IConfiguration configuration) => BackendSetting.Name(configuration, FineractBackend.BackendName, NewCoreBackend.BackendName);
+
+// CH9 R1 and R2, MG1 R4 and R5: the problems of the backend's name, and of the settings of the backend that it names.
 static IReadOnlyList<string> BackendProblems(IConfiguration configuration) =>
 [
-    .. BackendSetting.Check(configuration, FineractBackend.BackendName),
-    .. BackendSetting.Name(configuration, FineractBackend.BackendName) is null ? [] : FineractSettings.Check(key => configuration[key]),
+    .. BackendSetting.Check(configuration, FineractBackend.BackendName, NewCoreBackend.BackendName),
+    .. BackendName(configuration) switch
+    {
+        FineractBackend.BackendName => FineractSettings.Check(key => configuration[key]),
+        NewCoreBackend.BackendName => NewCoreSettings.Check(Below(configuration)),
+        _ => [],
+    },
 ];
 
-static bool HasBackend(IConfiguration configuration) =>
-    BackendSetting.Name(configuration, FineractBackend.BackendName) is not null && BackendProblems(configuration).Count == 0;
+// The settings directly below a key.
+static Func<string, IEnumerable<KeyValuePair<string, string?>>> Below(IConfiguration configuration) =>
+    key => configuration.GetSection(key).GetChildren().Select(child => KeyValuePair.Create(child.Key, child.Value));
+
+// Composes the backend that the configuration names, one or none, and says whether there is one. With a problem in its settings there is none to compose, and
+// the check of the configuration ends the host.
+static bool AddBackend(IServiceCollection services, IConfiguration configuration)
+{
+    if (BackendProblems(configuration).Count > 0)
+    {
+        return false;
+    }
+
+    switch (BackendName(configuration))
+    {
+        case FineractBackend.BackendName:
+            var fineract = FineractSettings.From(key => configuration[key]);
+            services.AddSingleton(provider =>
+            {
+                var logger = provider.GetRequiredService<ILoggerFactory>().CreateLogger<FineractBackend>();
+                logger.LogInformation("{Host} has the backend {Backend} at {BaseAddress}.", name, FineractBackend.BackendName, fineract.BaseAddress);
+                return new FineractBackend(
+                    fineract,
+                    provider.GetRequiredService<TimeProvider>(),
+                    line => logger.LogWarning("{Message}", line),
+                    line => logger.LogError("{Message}", line));
+            });
+            AddThePort<FineractBackend>(services);
+            return true;
+
+        case NewCoreBackend.BackendName:
+            var newCore = NewCoreSettings.From(Below(configuration));
+            services.AddSingleton(provider =>
+            {
+                var logger = provider.GetRequiredService<ILoggerFactory>().CreateLogger<NewCoreBackend>();
+                logger.LogInformation(
+                    "{Host} has the backend {Backend} with the settlement accounts {SettlementAccounts}.", name, NewCoreBackend.BackendName, newCore.ToLogText());
+                return new NewCoreBackend(
+                    provider.GetRequiredService<AccountLinesReading>(),
+                    provider.GetRequiredService<AccountReading>(),
+                    provider.GetRequiredService<AccountPostings>(),
+                    provider.GetRequiredService<IAccountNumberRule>(),
+                    provider.GetRequiredService<BusinessDateReading>(),
+                    newCore,
+                    line => logger.LogError("{Message}", line));
+            });
+            AddThePort<NewCoreBackend>(services);
+            return true;
+
+        default:
+            return false;
+    }
+}
+
+// The one backend, under each interface of the port that this host uses.
+static void AddThePort<TBackend>(IServiceCollection services)
+    where TBackend : class, IBackendBusinessDate, IBackendBooking => services
+    .AddSingleton<IBackendBusinessDate>(provider => provider.GetRequiredService<TBackend>())
+    .AddSingleton<IBackendBooking>(provider => provider.GetRequiredService<TBackend>());
