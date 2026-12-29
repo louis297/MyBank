@@ -26,7 +26,7 @@ public sealed class EodHealthCheck(BusinessDateReading dates, RunReading runs) :
     /// <summary>The system time at which the close of the date started.</summary>
     public const string ClosingSinceField = "closingSinceDateTime";
 
-    /// <summary>The first step of the list that has not ended. Left out when only the finish is left.</summary>
+    /// <summary>The step at which the run stands (PE3 R22). Left out when only the finish is left.</summary>
     public const string StepField = "step";
 
     /// <summary>Whether that step has begun: <c>true</c> or <c>false</c>. Left out with the step.</summary>
