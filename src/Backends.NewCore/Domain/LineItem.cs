@@ -1,3 +1,4 @@
+using System.Globalization;
 using MyBank.Backends.Port.Domain;
 using MyBank.Core.Ledger.Domain;
 
@@ -13,5 +14,34 @@ internal static class LineItem
     public const string Backend = "newcore";
 
     /// <summary>The item of the line. No line is left out.</summary>
-    public static ActivityItem Of(AccountLine line) => throw new NotImplementedException();
+    public static ActivityItem Of(AccountLine line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        var source = Source(line.PostingId, line.Place);
+
+        // A reversal has the lines of the posting that it reverses at the same places (ADR 0008 point 21).
+        if (line.Reverses is { } reversed)
+        {
+            return Undoing.Of(source, Source(reversed, line.Place), line.BookingDate, line.ValueDate);
+        }
+
+        return KindOf(line.Kind) is { } kind
+            ? Movement.Of(source, DirectionOf(line.Side), line.Amount, line.BookingDate, line.ValueDate, kind)
+            : new UnreadableItem($"The line {source.Id} is of a posting of the kind {line.Kind}, which the new-core adapter does not know.", source);
+    }
+
+    /// <summary>The kind of the movement that a line of a posting of the kind is, or null for a kind that the adapter does not know.</summary>
+    private static MovementKind? KindOf(PostingKind kind) => kind switch
+    {
+        PostingKind.Movement => MovementKind.Ordinary,
+        PostingKind.Interest => MovementKind.Interest,
+        PostingKind.Tax => MovementKind.Tax,
+        _ => null,
+    };
+
+    private static Direction DirectionOf(Side side) => side == Side.Credit ? Direction.Credit : Direction.Debit;
+
+    /// <summary>The source reference of a line: its posting id and its place in the posting, which name it for good.</summary>
+    private static SourceReference Source(PostingId posting, int place) =>
+        SourceReference.Of(Backend, string.Create(CultureInfo.InvariantCulture, $"{posting}.{place}"));
 }
