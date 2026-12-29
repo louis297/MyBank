@@ -3,7 +3,7 @@ title: "PE5: Dormancy, and other end-of-day rules"
 status: accepted
 language: en
 created: 2026-12-26
-updated: 2026-12-26
+updated: 2026-12-29
 related:
   - docs/README.md
   - docs/glossary.md
@@ -246,7 +246,6 @@ What these rules do not see:
 - **How long an account has been dormant.** It is read from its changes of state. Nothing counts the years, and nothing happens after five of them (R13).
 - **A notice to the customer.** Nothing tells a customer that an account is about to become dormant, or has.
 - **A business date that closed with no dormancy step.** Only a date from before PE5, and a date that a test closed with a step list of its own, has none. An account that was due on such a date is made dormant in the next close that has the step (R6).
-- **An operator credential with the name `eod`.** The check of R21 tells EOD's changes by the name and by the request id. Nothing in this spec keeps an operator from having that name.
 - **Whether a change to `open` was right.** An operator who makes a dormant account open is believed. The stated reason says why, and nothing reads it.
 - **A read while the step is at work.** An account of a page that has not come yet is still `open`. Each page is one transaction, so no reader finds a change of state without its balance row (PE3 R23).
 
