@@ -3,7 +3,7 @@ title: Map of roadmaps
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-27
+updated: 2026-12-29
 related:
   - docs/README.md
   - docs/overview.md
@@ -15,6 +15,7 @@ related:
   - docs/roadmaps/ch-channel-layer.md
   - docs/roadmaps/cl-core-ledger.md
   - docs/roadmaps/pe-products-and-eod.md
+  - docs/roadmaps/mg-migration.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
 ---
 
@@ -129,6 +130,8 @@ Written: [pe-products-and-eod.md](pe-products-and-eod.md). Open since 2026-12-25
 - PE7 The DCS single customer view (optional): for each customer, the deposits that the scheme protects, with their accrued interest, and the part of them within its limit. Its spec was accepted on 2026-12-27, and it has landed.
 
 ### MG: Migration
+
+Written: [mg-migration.md](mg-migration.md). Not open yet: it was written on 2026-12-29, when every item of PE had landed, and it opens when PE has closed and the user has read it. The list below is from before it was written; where the two differ, the roadmap file holds. It has one item more: MG9, transform and package, cut from MG4. MG3 is no longer two decisions: the decisions are made by an ADR or by the user (section 7, row 3), and MG3 builds the load path in the new core, cut from MG5. MG6 makes the dirty data, and the cleansing rules are stated in MG2 and built in MG9. Its order is MG1, MG6, MG4, MG2, MG3, MG9, MG5, MG7, MG8.
 
 - MG1 The new core as the channel layer's second backend. The CH contract tests pass against both.
 - MG2 Data profiling and the mapping spec.
