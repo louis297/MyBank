@@ -133,6 +133,18 @@ public sealed class WaitingPage(int page)
     }
 }
 
+/// <summary>A step of the bank that another run overtakes: what the test does in the meantime is done before its work begins.</summary>
+public sealed class OvertakenStep(IEodStep step, Func<Task> meanwhile) : IEodStep
+{
+    public StepName Name => step.Name;
+
+    public async Task<StepOutcome> Run(BusinessDate date, CancellationToken stopAsked, CancellationToken cancellationToken)
+    {
+        await meanwhile();
+        return await step.Run(date, stopAsked, cancellationToken);
+    }
+}
+
 /// <summary>A step that throws until the test says otherwise.</summary>
 public sealed class FailingStep(string name = "fail") : IEodStep
 {

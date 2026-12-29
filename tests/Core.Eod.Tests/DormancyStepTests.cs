@@ -60,6 +60,19 @@ public sealed class DormancyStepTests : EodFixture
     }
 
     [Test]
+    public async Task For_a_date_that_another_run_has_closed_it_says_so()
+    {
+        await InFastForward("NZD");
+        await Closing().Start(First, CancellationToken.None);
+        await Closing().Finish(First, CancellationToken.None);
+
+        StepOutcome? outcome = null;
+        await Assert.ThatAsync(async () => outcome = await TheStep().Run(First, CancellationToken.None, CancellationToken.None), Throws.Nothing);
+
+        Assert.That(outcome, Is.EqualTo(new StepOutcome.DateClosed()));
+    }
+
+    [Test]
     public async Task For_a_date_that_is_not_closing_it_throws()
     {
         await InFastForward("NZD");
