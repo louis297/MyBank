@@ -5,7 +5,7 @@ namespace MyBank.Contract.Tests;
 /// <summary>
 /// CH3 R30, CH4 R52, CH10 R9 and MG1 R30: the test backend does what its table says, seen through the feed. What /health shows of it is in
 /// <see cref="BankUnderTestTests"/>, and the states that not every backend has are in <see cref="OutOfReachTests"/>, <see cref="AnswerLostTests"/>,
-/// <see cref="BlockedForCreditsAloneTests"/> and <see cref="LaterValueDateTests"/>.
+/// <see cref="BlockedForCreditsAloneTests"/>, <see cref="LaterValueDateTests"/> and <see cref="DateIsClosingTests"/>.
 /// </summary>
 [TestFixtureSource(typeof(Backends), nameof(Backends.All))]
 public sealed class TestBackendTests(string backend)

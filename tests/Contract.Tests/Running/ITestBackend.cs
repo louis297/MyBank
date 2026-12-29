@@ -20,6 +20,12 @@ public enum BackendStates
 
     /// <summary>A movement counts from a date after the business date.</summary>
     LaterValueDate = 8,
+
+    /// <summary>
+    /// The business date is closing while the backend takes no booking (<see cref="ITestBackend.StopTakingBookings"/>): every read is answered, and the next date
+    /// is open when it takes bookings again.
+    /// </summary>
+    DateIsClosing = 16,
 }
 
 /// <summary>The interest that the backend paid into an account, and the tax that it withheld from it. Both are above zero (MG1 R30).</summary>

@@ -24,6 +24,8 @@ public static class Backends
 
     public static IEnumerable<string> ThatTakeALaterValueDate => ThatHave(BackendStates.LaterValueDate);
 
+    public static IEnumerable<string> ThatCloseADate => ThatHave(BackendStates.DateIsClosing);
+
     /// <param name="backend">The name of the backend.</param>
     /// <param name="database">The database of its bank under test.</param>
     public static Task<ITestBackend> Start(string backend, TestDatabase database) => TestBackends[backend].Start(database);

@@ -16,7 +16,7 @@ internal sealed partial class FineractTestBackend : ITestBackend
     private const string User = "mifos";
     private const long ControlAccount = 3;
 
-    /// <summary>The states that not every backend has. The stand-in has them all.</summary>
+    /// <summary>The states that not every backend has. The stand-in has all but one: Fineract knows no business date that is closing.</summary>
     public const BackendStates States =
         BackendStates.OutOfReach | BackendStates.AnswerLost | BackendStates.BlockedForCreditsAlone | BackendStates.LaterValueDate;
 

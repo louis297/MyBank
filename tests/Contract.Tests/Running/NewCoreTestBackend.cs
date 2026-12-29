@@ -17,8 +17,8 @@ namespace MyBank.Contract.Tests;
 /// </summary>
 internal sealed partial class NewCoreTestBackend : ITestBackend
 {
-    /// <summary>The states that not every backend has. The new core has none of them.</summary>
-    public const BackendStates States = BackendStates.None;
+    /// <summary>The states that not every backend has. The new core has this one.</summary>
+    public const BackendStates States = BackendStates.DateIsClosing;
 
     /// <summary>The first business date. No test moves the date on as far as the first of the next month, whose close pays every account its interest.</summary>
     private static readonly DateOnly First = new(2026, 12, 1);
