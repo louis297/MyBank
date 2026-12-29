@@ -22,4 +22,15 @@
     <Using Include="NUnit.Framework" />
   </ItemGroup>
 
+  <!-- The core of a test, its use cases, and the checks that end each test, as the tests of Core.Accounts have them (MG1 R33). -->
+  <ItemGroup>
+    <Compile Include="../Core.Accounts.Tests/Support/AccountsFixture.cs" Link="Support/Core.Accounts/AccountsFixture.cs" />
+    <Compile Include="../Core.Accounts.Tests/Support/AccountPostingFixture.cs" Link="Support/Core.Accounts/AccountPostingFixture.cs" />
+    <Compile Include="../Core.Accounts.Tests/Support/RestraintFixture.cs" Link="Support/Core.Accounts/RestraintFixture.cs" />
+    <Compile Include="../Core.Accounts.Tests/Support/HeldBalance.cs" Link="Support/Core.Accounts/HeldBalance.cs" />
+    <Compile Include="../Core.Accounts.Tests/Support/HeldSeries.cs" Link="Support/Core.Accounts/HeldSeries.cs" />
+    <Compile Include="../Core.Ledger.Tests/Support/Statements.cs" Link="Support/Core.Ledger/Statements.cs" />
+    <Compile Include="../Channels.Tests/Support/ListLogger.cs" Link="Support/Channels/ListLogger.cs" />
+  </ItemGroup>
+
 </Project>
