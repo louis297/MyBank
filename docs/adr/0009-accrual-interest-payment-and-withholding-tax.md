@@ -3,7 +3,7 @@ title: Accrual, interest payment and withholding tax
 status: accepted
 language: en
 created: 2026-12-26
-updated: 2026-12-29
+updated: 2026-12-30
 related:
   - docs/README.md
   - docs/glossary.md
@@ -14,6 +14,7 @@ related:
   - docs/adr/0003-clock-and-business-date.md
   - docs/adr/0004-money-currency-and-rounding.md
   - docs/adr/0008-postings-value-dates-and-balances.md
+  - docs/adr/0010-what-a-migration-brings-into-the-new-core.md
   - docs/roadmaps/README.md
   - docs/roadmaps/pe-products-and-eod.md
   - docs/consumers/mywealth.md
@@ -214,3 +215,5 @@ What is left open or is weaker than it looks:
 - **2026-12-29, points 22 and 33** ([PE2](../features/pe2-accrual-and-interest-payment.md) R23; [PE6](../features/pe6-interest-after-a-back-dated-posting.md) R4 and R16). The close of the first day of a month does not pay an account whose balance on a past day was lowered by a posting that was booked on that day with an earlier value date, or by a reversal. The books say already that a part of its accrued interest was not earned, and the same close takes that part back. The account is paid what is left with the next interest payment. A credit that comes late stops no interest payment. The step that pays stays before the step that accrues and the one that adjusts.
 - **2026-12-29, point 24** ([PE2](../features/pe2-accrual-and-interest-payment.md) R25). An interest payment off the cycle is refused on a business date on which a back-dated posting was booked to the account, as its closing is (point 29). An operator asks again on the next business date.
 - **2026-12-29, point 33** ([PE6](../features/pe6-interest-after-a-back-dated-posting.md) R20). An operator who asks for an interest write-off says which amount is expected to be given up. The bank works the amount out by itself, as before, and refuses when the two are not the same. So a request that is sent again on a later date does not give up something that nobody looked at. A write-off is also refused on a business date on which a back-dated posting was booked to the account, as an interest payment off the cycle is (point 24): the close of that date may give back what would be given up.
+- **2026-12-30, points 12 and 43, the opening accrued interest** ([ADR 0010](0010-what-a-migration-brings-into-the-new-core.md) points 27 to 29 and 46). An account that is taken on under a product that pays interest brings its opening accrued interest: one unrounded amount, as at the close of the day before, in a record that is written once. Such an account's accrued interest is that amount plus its accruals and its interest adjustments, until its first interest payment or its first interest write-off. From then on point 12 holds as it was, and the record counts no more. The load puts the amount into the GL as a close does: the rounded amounts of the accounts of a page are added up and posted once, as a debit of interest expense and a credit of interest payable, of the kind `accrual`. The check of point 43 and the comparison of interest count from the record. No accrual is made for a day before the opening date, and none is made up. MG3 builds it.
+- **2026-12-30, point 41 and Consequences, a migrated account** ([ADR 0010](0010-what-a-migration-brings-into-the-new-core.md) points 12, 13, 30 and 31). What was left to MG5 is settled as a direction. An account is taken on on a business date, as at the close of the day before. On the day it is loaded its accrued interest is its opening accrued interest, which holds up to the date `D` of its batch, and the close of the business date of the load makes its first accrual. The amount is the legacy core's own figure as at the close of `D`, taken as the package has it, and the transform does not work it out again. After a load the trial balances of the two cores differ by the opening accrued interest, in interest expense and interest payable of each currency, and in nothing else. The migration reconciliation states that difference and proves the figure.

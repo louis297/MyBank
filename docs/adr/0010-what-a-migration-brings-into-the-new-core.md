@@ -1,6 +1,6 @@
 ---
 title: What a migration brings into the new core
-status: review
+status: accepted
 language: en
 created: 2026-12-30
 updated: 2026-12-30
@@ -139,7 +139,7 @@ It does not settle any table, column, file or route. It does not settle the extr
 
 46. No check of the new core is weakened for a migrated account. The checks of ADR 0008 point 50 and of ADR 0009 point 43, the check of the subledger, a proof run and the comparison of interest hold on a loaded core, and every test that takes an account on runs the checks after its own assertions. Each check and each comparison learns the records of points 27 and 35, and counts from them.
 47. MG3 builds what the new core offers a load: points 9 to 12, 17 to 22, 25 to 29, 33 and 35 to 38, with the posting kind, the way in and the records. MG2 maps by points 1 to 3, 21, 22, 24, 26, 31, 32, 34 and 35. MG9 packages by points 1, 4, 7, 31 and 42. MG5 builds the load and the migration reconciliation: points 7, 8, 13 to 16, 23, 30 and 42 to 45. MG8 compares by points 31, 38 and 41.
-48. With this ADR these are amended, when it is accepted: ADR 0002, Consequences (how a load records a batch); ADR 0003, point 24 and Consequences (the first business date of a core that is loaded); ADR 0008, points 30 and 46 and "What is left open" (the opening date of a migrated account, a value date before the migration, and the migration transit account); ADR 0009, points 12, 41 and 43, and Consequences (the opening accrued interest); the glossary's rows "Migration", "Load", "Opening date" and "Migration transit account"; and the MG roadmap, section 7, rows 14, 15 and 18 to 23. The specs of MG amend what they build "as built", as the MG roadmap's section 9 says.
+48. With this ADR these were amended: ADR 0002, Consequences (how a load records a batch); ADR 0003, point 24 and Consequences (the first business date of a core that is loaded); ADR 0008, points 30 and 46 and "What is left open" (the opening date of a migrated account, a value date before the migration, and the migration transit account); ADR 0009, points 12, 41 and 43, and Consequences (the opening accrued interest); the glossary's rows "Migration", "Load", "Opening date" and "Migration transit account"; and the MG roadmap, section 7, rows 14, 15 and 18 to 23. The specs of MG amend what they build "as built", as the MG roadmap's section 9 says.
 
 ## Consequences
 

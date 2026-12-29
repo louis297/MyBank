@@ -3,7 +3,7 @@ title: Postings, value dates and balances
 status: accepted
 language: en
 created: 2026-12-24
-updated: 2026-12-26
+updated: 2026-12-30
 related:
   - docs/README.md
   - docs/glossary.md
@@ -16,6 +16,7 @@ related:
   - docs/adr/0005-the-channel-layer-owns-its-store.md
   - docs/adr/0007-operator-routes.md
   - docs/adr/0009-accrual-interest-payment-and-withholding-tax.md
+  - docs/adr/0010-what-a-migration-brings-into-the-new-core.md
   - docs/roadmaps/cl-core-ledger.md
   - docs/features/lg2-reference-data.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
@@ -271,3 +272,5 @@ What is left open or is weaker than it looks:
 - **2026-12-26, point 46** ([PE4](../features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R4). The GL account of tax is the tax payable of a product: a liability, in the product's currency and with no accounts under it, which is neither of the product's GL accounts of interest. A product that pays interest names it when it is opened, and is refused when the ledger says that it is unknown, in another currency, has accounts under it, or is no liability.
 - **2026-12-26, point 36** ([PE5](../features/pe5-dormancy-and-other-end-of-day-rules.md) R5). The balance row of an account holds one date beside its figures: the business date since which the account is unused. It is the latest of the opening date, the booking date of the last credit, debit or transfer that names the account, and the business date on which the account was last made open again. It is updated in place, under the lock on the account, in the transaction of the record that moves it. It holds nothing that the records do not say.
 - **2026-12-26, point 40** ([PE5](../features/pe5-dormancy-and-other-end-of-day-rules.md) R7 and R8). The comparison of the subledger with the GL holds that date to the records too. `Core.Accounts` wrote it on the balance row. The comparison works it out again from the ledger's lines, the opening date and the changes of state. An account whose two dates differ is one that differs, by the word `unusedSince`.
+- **2026-12-30, point 30 and "What is left open", a migrated account** ([ADR 0010](0010-what-a-migration-brings-into-the-new-core.md) points 25, 26 and 39 to 41). What was left to MG5 is settled. The opening date of a migrated account is the business date on which the new core took it on, so this point stands for every account, and an account is never older than the books. The day on which the legacy bank opened it is kept beside it, as a fact that no rule reads. A posting with a value date before the migration stays refused. A mistake in something that happened in the legacy bank is put right as money, by an operator's posting whose value date is the opening date of the account or later.
+- **2026-12-30, point 46, the migration transit account and the opening posting** ([ADR 0010](0010-what-a-migration-brings-into-the-new-core.md) points 17 to 24). The migration transit account is a GL account with no accounts under it, one for each currency that a batch brings. Every balance comes into the books by an opening posting: a posting of two lines, of which one is against the migration transit account. For an account that is taken on, the other line is a credit of the account, of its balance. For a GL account that no account stands under, it is that GL account's balance in the legacy bank's trial balance. An opening posting has a posting kind of its own (point 10), and its value date is its booking date. To an account it goes through `Core.Accounts`, by a way in of its own: it takes the lock and a line number and moves the kept balance, it is not checked against the available balance, it is no use of the account, and the operator's reversal does not reverse it. When every opening posting of a batch is made, the migration transit account of each currency holds zero, and no posting is made to bring it there. MG3 builds it.
