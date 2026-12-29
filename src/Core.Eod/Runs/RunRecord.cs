@@ -34,15 +34,16 @@ public abstract record RecordStepOutcome
 /// </summary>
 public sealed class RunRecord(ModuleTransactions transactions, ModuleContexts<EodDbContext> contexts, TimeProvider time)
 {
-    /// <summary>The steps that have ended for the business date, read in one statement.</summary>
-    public async Task<IReadOnlySet<StepName>> EndedFor(BusinessDate date, CancellationToken cancellationToken)
+    /// <summary>The steps that began for the business date, in the order of their step ids, each with whether it has ended. They are read in one statement.</summary>
+    public async Task<IReadOnlyList<BegunStep>> Of(BusinessDate date, CancellationToken cancellationToken)
     {
         await using var context = contexts.Create();
-        var names = await context.StepsBegun.AsNoTracking()
-            .Where(begun => begun.BusinessDate == date && context.StepsEnded.Any(ended => ended.EodStepId == begun.EodStepId))
-            .Select(begun => begun.Step)
+        var rows = await context.StepsBegun.AsNoTracking()
+            .Where(begun => begun.BusinessDate == date)
+            .OrderBy(begun => begun.EodStepId)
+            .Select(begun => new { begun.Step, HasEnded = context.StepsEnded.Any(ended => ended.EodStepId == begun.EodStepId) })
             .ToListAsync(cancellationToken);
-        return names.Select(StepName.Of).ToHashSet();
+        return [.. rows.Select(row => new BegunStep(StepName.Of(row.Step), row.HasEnded))];
     }
 
     /// <summary>Records that the step began for the business date, unless the record says so already.</summary>

@@ -11,8 +11,9 @@ namespace MyBank.Core.Eod.Runs;
 
 /// <summary>
 /// A run of EOD for a business date (PE3 R13): the start of its close, each step of the list that has not ended for it, and the finish, which it
-/// asks for only when it has seen of every step that it ended. A run that stopped at any place is taken up by the next run of the same date at
-/// the first step that has not ended (R14): a run reads where it stands from the history and the record, and keeps nothing in memory.
+/// asks for only when it has seen of every step that it ended, and that no other build left a step of the date halfway (R11). A run that stopped
+/// at any place is taken up by the next run of the same date at the first step that has not ended (R14): a run reads where it stands from the
+/// history and the record, and keeps nothing in memory.
 /// </summary>
 public sealed class EodRunning
 {
@@ -63,7 +64,13 @@ public sealed class EodRunning
                 return NotNow(date);
         }
 
-        var ended = new HashSet<StepName>(await _record.EndedFor(date, cancellationToken));
+        var record = await _record.Of(date, cancellationToken);
+        if (InTheWay(date, record) is { } atTheStart)
+        {
+            return atTheStart;
+        }
+
+        var ended = record.Where(step => step.HasEnded).Select(step => step.Step).ToHashSet();
         while (StepOrder.Next(_steps.Names, ended) is { } next)
         {
             if (stopAsked.IsCancellationRequested)
@@ -79,6 +86,12 @@ public sealed class EodRunning
             ended.Add(next);
         }
 
+        // Another build may have been at work meanwhile, without the EOD lock.
+        if (InTheWay(date, await _record.Of(date, cancellationToken)) is { } beforeTheFinish)
+        {
+            return beforeTheFinish;
+        }
+
         return await _closing.Finish(date, cancellationToken) switch
         {
             FinishCloseOutcome.Closed closed => new EodRunOutcome.Closed(closed.BusinessDate),
@@ -86,6 +99,29 @@ public sealed class EodRunning
             FinishCloseOutcome.TryAgainLater => NotNow(date),
             var other => throw new InvalidOperationException($"The close of {date} had started, and its finish gave {other}."),
         };
+    }
+
+    /// <summary>
+    /// What the run answers when its step list does not go with the record of the date (R11), or null when it does. The entry is the alert, as
+    /// that of a step that fails is.
+    /// </summary>
+    private EodRunOutcome.Stopped? InTheWay(BusinessDate date, IReadOnlyList<BegunStep> record)
+    {
+        switch (StepOrder.InTheWay(_steps.Names, record))
+        {
+            case null:
+                return null;
+            case { IsInTheList: false, Step: var step }:
+                _logger.LogError(
+                    "The run of the business date {BusinessDate} does not go on: the step {Step} began for it, has not ended, and is not in the step list of this build. " +
+                    "The date stays closing until a build that has the step has ended it.", date, step);
+                return new EodRunOutcome.Stopped(step, StoppedReason.RecordDiffers);
+            case { Step: var step }:
+                _logger.LogError(
+                    "The run of the business date {BusinessDate} does not go on: the step {Step} is in the step list of this build before a step that began for the date, " +
+                    "and did not begin before that one. The date stays closing until a build whose step list goes with the record closes it.", date, step);
+                return new EodRunOutcome.Stopped(step, StoppedReason.RecordDiffers);
+        }
     }
 
     /// <summary>Takes one step for the date, from the row that says that it began to the row that says that it ended. Null when it ended, and what the run answers when it did not.</summary>

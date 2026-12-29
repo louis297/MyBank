@@ -28,5 +28,16 @@ public static class StepOrder
     /// </summary>
     /// <param name="list">The step list, in its order.</param>
     /// <param name="begun">The steps that began for the date, in the order in which they did.</param>
-    public static StepInTheWay? InTheWay(IReadOnlyList<StepName> list, IReadOnlyList<BegunStep> begun) => throw new NotImplementedException();
+    public static StepInTheWay? InTheWay(IReadOnlyList<StepName> list, IReadOnlyList<BegunStep> begun)
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        ArgumentNullException.ThrowIfNull(begun);
+        if (begun.FirstOrDefault(its => !its.HasEnded && !list.Contains(its.Step)) is { } unknown)
+        {
+            return new StepInTheWay(unknown.Step, IsInTheList: false);
+        }
+
+        var ofTheList = begun.Select(its => its.Step).Where(list.Contains);
+        return list.Zip(ofTheList).FirstOrDefault(its => its.First != its.Second) is { First: { } passedOver } ? new StepInTheWay(passedOver, IsInTheList: true) : null;
+    }
 }
