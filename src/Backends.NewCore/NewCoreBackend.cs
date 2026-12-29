@@ -3,6 +3,7 @@ using MyBank.Backends.Port;
 using MyBank.Backends.Port.Domain;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Reads;
+using MyBank.Core.Ledger.BusinessDates;
 using AccountNumber = MyBank.Backends.Port.Domain.AccountNumber;
 
 namespace MyBank.Backends.NewCore;
@@ -11,17 +12,24 @@ namespace MyBank.Backends.NewCore;
 /// The new-core adapter (MG1): the backend port over the public interface of Core.Accounts and Core.Ledger, in the process of the core. It remembers nothing
 /// from one call to the next (R1).
 /// </summary>
-public sealed class NewCoreBackend : IBackendActivity
+public sealed class NewCoreBackend : IBackendActivity, IBackendBusinessDate
 {
     /// <summary>The name of this backend, in the configuration and in every source reference (R4).</summary>
     public const string BackendName = LineItem.Backend;
 
     private readonly ActivityReading _activity;
+    private readonly BusinessDateReading _businessDates;
 
     /// <param name="lines">The core's read of the lines of an account with its balance.</param>
     /// <param name="rule">The account number rule that the core is composed with.</param>
+    /// <param name="businessDates">The ledger's read of the business date.</param>
     /// <param name="error">Writes a line to the host's log at level Error: what a person has to look at (R26).</param>
-    public NewCoreBackend(AccountLinesReading lines, IAccountNumberRule rule, Action<string> error) => _activity = new ActivityReading(lines, rule, error);
+    public NewCoreBackend(AccountLinesReading lines, IAccountNumberRule rule, BusinessDateReading businessDates, Action<string> error)
+    {
+        ArgumentNullException.ThrowIfNull(businessDates);
+        _activity = new ActivityReading(lines, rule, error);
+        _businessDates = businessDates;
+    }
 
     public string Name => BackendName;
 
@@ -32,4 +40,6 @@ public sealed class NewCoreBackend : IBackendActivity
         var after = LinePosition.Of(position);
         return StoreFailure.Answered(() => _activity.After(account, after, cancellationToken), reason => new ActivityAnswer.Unreachable(reason), cancellationToken);
     }
+    /// <summary>The business date of the core, whatever its state (R20): while a date is closing it is still that date.</summary>
+    public Task<BusinessDateAnswer> CurrentBusinessDate(CancellationToken cancellationToken) => throw new NotImplementedException(_businessDates.ToString());
 }

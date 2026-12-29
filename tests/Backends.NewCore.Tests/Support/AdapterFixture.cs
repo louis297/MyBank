@@ -4,6 +4,7 @@ using MyBank.Backends.Port.Domain;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Accounts.Tests.Support;
+using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Postings;
 using MyBank.Core.Ledger.Store;
 using MyBank.Primitives;
@@ -30,7 +31,8 @@ public abstract class AdapterFixture : RestraintFixture
     /// <summary>The connection string of a database that the test server does not have.</summary>
     private string NoStore => new SqlConnectionStringBuilder(Database.Core) { InitialCatalog = "MyBankTest_NotThere", ConnectTimeout = 5 }.ConnectionString;
 
-    private NewCoreBackend Over(string core) => new(new AccountLinesReading(LedgerStore.Transactions(core), new AccountLines()), Rule, ErrorLines.Enqueue);
+    private NewCoreBackend Over(string core) => new(
+        new AccountLinesReading(LedgerStore.Transactions(core), new AccountLines()), Rule, new BusinessDateReading(LedgerStore.Contexts(core), Calendar, Clock), ErrorLines.Enqueue);
 
     protected static PortAccountNumber OnThePort(AccountNumber number) => PortAccountNumber.Of(number.Value);
 
