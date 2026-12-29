@@ -654,6 +654,7 @@ In `Core.Accounts.Tests`:
 - The health check on a database with no first business date: `healthy`, `run` `none`. On a core that is open: `healthy`, `notUnderWay`.
 - After a start alone, with the list that the hosts compose: `degraded`, `underWay`, with the date, the time of the `closing` row, `step` `payInterest` (before PE2 it was `proveBooks`) and `stepBegun` `false`. With the step held: `stepBegun` `true`.
 - With every step ended and the finish not made: `degraded`, with no `step`. With a step besides that began, has not ended and is not in the list: `step` is that step, and `stepBegun` is `true`. The entry that `bank-worker` logs at its start names it too.
+- **A date that closes while a `bank-worker` starts.** The date is closing when the worker reads the business date, and a run with another list closes it before the worker reads the run. The entry of the start says the date that is open then, and the log has no entry of level `Error`.
 - With a connection string to a server that does not answer: `unhealthy`.
 
 In `Hosts.Tests`: the order of the checks of each host has `core:eod` after `core:books`, and before `channels:feeds`.
