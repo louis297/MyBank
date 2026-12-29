@@ -66,6 +66,10 @@ internal sealed partial class FineractTestBackend : ITestBackend
         }
     }
 
+    public Task StopTakingBookings() => throw new NotImplementedException();
+
+    public Task TakeBookingsAgain() => throw new NotImplementedException();
+
     public Task GoAway()
     {
         _standIn.GoAway();
@@ -107,6 +111,8 @@ internal sealed partial class FineractTestBackend : ITestBackend
             MovementSort.Tax => account.WithholdTax(amount, valueDate),
             _ => throw new ArgumentException($"Fineract books no debit of the sort {sort}.", nameof(sort)),
         });
+
+        public Task<InterestAndTax> PayInterest() => throw new NotImplementedException();
 
         public Task Undo(BookedMovement movement)
         {

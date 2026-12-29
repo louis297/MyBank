@@ -81,6 +81,40 @@ public sealed class TestBackendTests(string backend)
         return sent.Answer?.RejectionReason ?? sent.Answer?.Answer ?? sent.Kind;
     }
 
+    /// <summary>It has a bank of its own: a backend makes interest in its own way, which may end a business date.</summary>
+    [Test]
+    public async Task The_interest_and_the_tax_that_it_tells_are_what_it_booked()
+    {
+        await using var bank = await BankUnderTest.Start(backend);
+        var account = await bank.ServedAccount();
+        await account.Credit(1000m);
+
+        var paid = await account.PayInterest();
+        var consumer = await StatementFeedTests.PulledToTheEnd(bank, account, entries: 3);
+
+        Assert.That(paid.Interest, Is.GreaterThan(0m));
+        Assert.That(paid.Tax, Is.GreaterThan(0m));
+        Assert.That(consumer.Entries.Select(entry => entry.Signed), Is.EqualTo(new[] { 1000m, paid.Interest, -paid.Tax }));
+        Assert.That(await account.Balance(), Is.EqualTo(1000m + paid.Interest - paid.Tax));
+    }
+
+    [Test]
+    public async Task While_it_takes_no_booking_an_instruction_has_no_answer_and_afterwards_it_has_one()
+    {
+        await using var bank = await BankUnderTest.Start(backend);
+        var (account, consumer) = await PaymentInstructionTests.Funded(bank);
+        var instruction = PaymentInstructionTests.Instruction();
+
+        await bank.Backend.StopTakingBookings();
+        var sent = await consumer.Send(instruction);
+        Assert.That((sent.Status, sent.Kind), Is.EqualTo((HttpStatusCode.ServiceUnavailable, "unavailable")));
+        Assert.That(await account.MovementsAskedFor(), Is.Zero);
+
+        await bank.Backend.TakeBookingsAgain();
+        Assert.That((await consumer.SendUntilAnswered(instruction)).Answer?.Answer, Is.EqualTo("accepted"));
+        Assert.That(await account.MovementsAskedFor(), Is.EqualTo(1));
+    }
+
     [Test]
     public async Task With_its_hook_a_booking_is_made_and_its_answer_is_lost()
     {

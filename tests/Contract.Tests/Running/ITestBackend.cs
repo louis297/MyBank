@@ -8,6 +8,9 @@ public enum MovementSort
     Tax,
 }
 
+/// <summary>The interest that the backend paid into an account, and the tax that it withheld from it. Both are above zero (MG1 R30).</summary>
+public sealed record InterestAndTax(decimal Interest, decimal Tax);
+
 /// <summary>The handle of a movement that a test booked, to undo it by.</summary>
 public sealed record BookedMovement(string Handle);
 
@@ -27,6 +30,13 @@ public interface ITestBackend : IAsyncDisposable
 
     /// <summary>A new account with no activity, under an account number that no other test has.</summary>
     Task<ITestAccount> NewAccount(string currency = "NZD");
+
+    /// <summary>
+    /// Hook (MG1 R30): every booking that the bank asks for is answered "try again later", for every account, until <see cref="TakeBookingsAgain"/>.
+    /// </summary>
+    Task StopTakingBookings();
+
+    Task TakeBookingsAgain();
 
     /// <summary>Hook: every read and every booking is unreachable, for every account, until <see cref="ComeBack"/>.</summary>
     Task GoAway();
@@ -60,6 +70,12 @@ public interface ITestAccount
 
     /// <summary>The same, for money that leaves the account.</summary>
     Task<BookedMovement> Debit(decimal amount, DateOnly? valueDate = null, MovementSort sort = MovementSort.Ordinary);
+
+    /// <summary>
+    /// Two more movements at the end of the activity: interest that the backend pays the account, and the tax that it withholds from it. The backend says the
+    /// amounts, and its business date may be a later one afterwards (MG1 R30).
+    /// </summary>
+    Task<InterestAndTax> PayInterest();
 
     /// <summary>One more item at the end of the activity: the undoing of the movement.</summary>
     Task Undo(BookedMovement movement);
