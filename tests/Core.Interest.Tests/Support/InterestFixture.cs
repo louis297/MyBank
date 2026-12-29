@@ -397,6 +397,10 @@ public abstract class InterestFixture
     protected Task<AccountPostingOutcome> AskForADebit(AccountNumber account, decimal amount, BusinessDate? valueDate = null) =>
         AccountPostings(null).Debit(LedgerFixtures.PostingReference(), account, NzdOf(amount), Cash, valueDate, null, AskedBy.Of("local"), CancellationToken.None);
 
+    /// <summary>Asks for a credit of 0.01 to an account from cash, which is to be refused.</summary>
+    private protected Task<AccountPostingOutcome> AskForACredit(OwnAccount account) => AccountPostings(null).Credit(
+        LedgerFixtures.PostingReference(), account.Number, NzdOf(0.01m), Cash, null, null, AskedBy.Of("local"), CancellationToken.None);
+
     /// <summary>Moves money from one account to another.</summary>
     protected async Task<PostingId> Transfer(AccountNumber from, AccountNumber to, decimal amount, BusinessDate? valueDate = null) => Posted(
         await AccountPostings(null).Transfer(LedgerFixtures.PostingReference(), from, to, NzdOf(amount), valueDate, null, AskedBy.Of("local"), CancellationToken.None));
