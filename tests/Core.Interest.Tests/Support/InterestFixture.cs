@@ -452,6 +452,7 @@ public abstract class InterestFixture
             new AccountsWithProductsReading(AccountsStore.Contexts(Database.Core)),
             Assessing,
             BankPostings,
+            BackDated,
             Clock,
             Meter.Factory,
             logger ?? PayingLog) { AccountsInAPage = page ?? 500 };

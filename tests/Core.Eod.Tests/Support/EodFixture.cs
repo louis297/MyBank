@@ -89,7 +89,7 @@ public abstract class EodFixture : PostingFixture
     /// <summary>What makes the interest payments of a date.</summary>
     protected Paying Paying(TimeSpan? lockTimeout = null) => new(
         Transactions(lockTimeout), InterestStore.Contexts(Database.Core), Rates, Accounts, new TaxAssessing(new HeldTaxDataReading(InterestStore.Contexts(Database.Core)), new NewZealandTaxRule()),
-        new BankPostings(Taking, Engine(), new PostingReading(LedgerStore.Contexts(Database.Core))), Clock, Meter.Factory, NullLogger<Paying>.Instance);
+        new BankPostings(Taking, Engine(), new PostingReading(LedgerStore.Contexts(Database.Core))), new BackDatedLinesReading(LedgerStore.Contexts(Database.Core)), Clock, Meter.Factory, NullLogger<Paying>.Instance);
 
     /// <summary>What makes the accruals of a date.</summary>
     protected Accruing Accruing(TimeSpan? lockTimeout = null) =>

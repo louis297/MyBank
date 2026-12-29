@@ -111,11 +111,13 @@ public sealed class TestDatabase : IAsyncDisposable
         var rates = new RatesReading(ProductsStore.Contexts(Core), DayCounts.OfTheNewCore);
         var accounts = new AccountsWithProductsReading(AccountsStore.Contexts(Core));
         var bankPostings = new BankPostings(taking, engine, new PostingReading(LedgerStore.Contexts(Core)));
-        var paying = new Paying(transactions, interest, rates, accounts, new TaxAssessing(new HeldTaxDataReading(interest), taxRule), bankPostings, time, meters, NullLogger<Paying>.Instance);
+        var backDated = new BackDatedLinesReading(LedgerStore.Contexts(Core));
+        var paying = new Paying(
+            transactions, interest, rates, accounts, new TaxAssessing(new HeldTaxDataReading(interest), taxRule), bankPostings, backDated, time, meters, NullLogger<Paying>.Instance);
         var accruing = new Accruing(transactions, interest, rates, accounts, engine, meters, NullLogger<Accruing>.Instance);
         var ledger = LedgerStore.Contexts(Core);
         var adjusting = new Adjusting(
-            transactions, interest, rates, accounts, new BackDatedLinesReading(ledger), new ManyAccountSumsReading(ledger), engine, meters, NullLogger<Adjusting>.Instance);
+            transactions, interest, rates, accounts, backDated, new ManyAccountSumsReading(ledger), engine, meters, NullLogger<Adjusting>.Instance);
         var makingDormant = new MakingDormant(
             transactions, AccountsStore.Contexts(Core), new ProductReading(ProductsStore.Contexts(Core)), accounts, time, meters, NullLogger<MakingDormant>.Instance);
         return new EodRunning(
