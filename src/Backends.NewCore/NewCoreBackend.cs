@@ -41,5 +41,10 @@ public sealed class NewCoreBackend : IBackendActivity, IBackendBusinessDate
         return StoreFailure.Answered(() => _activity.After(account, after, cancellationToken), reason => new ActivityAnswer.Unreachable(reason), cancellationToken);
     }
     /// <summary>The business date of the core, whatever its state (R20): while a date is closing it is still that date.</summary>
-    public Task<BusinessDateAnswer> CurrentBusinessDate(CancellationToken cancellationToken) => throw new NotImplementedException(_businessDates.ToString());
+    public Task<BusinessDateAnswer> CurrentBusinessDate(CancellationToken cancellationToken) => StoreFailure.Answered<BusinessDateAnswer>(
+        async () => (await _businessDates.Picture(cancellationToken)).Current is { } current
+            ? new BusinessDateAnswer.Found(current.Date)
+            : new BusinessDateAnswer.Unreachable("The new core has no business date"),
+        reason => new BusinessDateAnswer.Unreachable(reason),
+        cancellationToken);
 }
