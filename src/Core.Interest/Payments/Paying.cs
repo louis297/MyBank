@@ -45,8 +45,6 @@ public abstract record PayOutcome
 /// <remarks>It can be run again for the date any number of times: an account that was paid is found paid.</remarks>
 public sealed class Paying
 {
-    private static readonly AskedBy Eod = AskedBy.Of("eod");
-
     private readonly ModuleContexts<InterestDbContext> _contexts;
     private readonly EarningPages _pages;
     private readonly TaxAssessing _tax;
@@ -138,13 +136,13 @@ public sealed class Paying
             return [];
         }
 
-        if (await _postings.Post(transaction, [.. toPay.SelectMany(its => its.PostingsOn(date))], closing: date, Eod, cancellationToken) is not BankPostingsOutcome.Answered { Answers: var answers })
+        if (await _postings.Post(transaction, [.. toPay.SelectMany(its => its.PostingsOn(date))], closing: date, AskedBy.Eod, cancellationToken) is not BankPostingsOutcome.Answered { Answers: var answers })
         {
             throw new InvalidOperationException($"The interest payments of the business date {date} were not booked, while it was closing.");
         }
 
         var booked = PaymentWriting.Booked(toPay, answers);
-        await context.Write(booked, offCycle: false, Eod, _time.GetUtcNow(), cancellationToken);
+        await context.Write(booked, offCycle: false, AskedBy.Eod, _time.GetUtcNow(), cancellationToken);
         return booked;
     }
 

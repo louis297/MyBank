@@ -40,6 +40,11 @@ public sealed partial class OperatorCredentials
                 problems.Add($"{Variable(name)}: the name of an operator credential is 1 to 35 characters, each a letter, a digit or a hyphen.");
             }
 
+            if (reserved.Contains(name, StringComparer.OrdinalIgnoreCase))
+            {
+                problems.Add($"{Variable(name)}: the bank records the name for itself, and no operator has it.");
+            }
+
             if (!Secret().IsMatch(secret))
             {
                 problems.Add($"{Variable(name)}: the secret of an operator credential is 32 to 128 characters, each a letter, a digit, or one of - . _ ~.");

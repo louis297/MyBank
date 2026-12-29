@@ -3,7 +3,7 @@ title: Configuration of a host
 status: note
 language: en
 created: 2026-12-24
-updated: 2026-12-25
+updated: 2026-12-29
 related:
   - docs/guides/local-run.md
   - docs/adr/0001-modules-and-hosts.md
@@ -26,7 +26,7 @@ A host starts from its configuration alone: environment variables, command-line 
 | `Core__Eod__StartTime` (optional) | The EOD start time: the time of day, in the bank's time zone, at which the new core's business date of the day before becomes due on the real calendar, as `HH:mm`, from `00:00` to `23:59`. Without it, `00:00`. Give both hosts of one bank the same. |
 | `Core__Eod__Interval` (`bank-worker` only, optional) | The wait between two ticks of EOD, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. Without it, ten seconds. A tick closes each business date of the new core that is due, or that an operator asked for, by a run of its own, so one tick may make many runs, and the wait begins when the last of them has ended. |
 | `Operator__Url` (`bank-api` only, optional) | The address of the operator listener: one URL, `http://`, a host and a port, with nothing after it, for example `http://127.0.0.1:14412`. Its port is not one of `ASPNETCORE_URLS`. Only operator routes and the health checks are served there. Without it, `bank-api` serves no operator route, and says so once in its log. |
-| `Operator__Credentials__<name>` (`bank-api` only) | The secret of the operator credential named `<name>`, which is the operator's name: 32 to 128 letters, digits, `-`, `.`, `_` or `~`. A name is 1 to 35 letters, digits or hyphens. With an operator listener and none, `bank-api` starts, logs a warning, and answers every operator route with `401`. |
+| `Operator__Credentials__<name>` (`bank-api` only) | The secret of the operator credential named `<name>`, which is the operator's name: 32 to 128 letters, digits, `-`, `.`, `_` or `~`. A name is 1 to 35 letters, digits or hyphens, and not `eod`, which is the name of the end-of-day run in the bank's records. With an operator listener and none, `bank-api` starts, logs a warning, and answers every operator route with `401`. |
 | `Channels__Intake__Interval` (`bank-worker` only, optional) | The wait between two ticks of intake, as `hh:mm:ss`, from `00:00:01` to `01:00:00`. Without it, one minute. |
 | `Channels__Intake__MaxConcurrentRuns` (`bank-worker` only, optional) | How many runs of intake go on at once in one `bank-worker`, a whole number from 1 to 32. It is the limit across ticks: a run that goes on for longer than one tick keeps its place, and the runs that later ticks ask for wait until one ends. Without it, 4. |
 | `Channels__Intake__BusinessDateJumpLimit` (`bank-worker` only, optional) | By how many days the backend's business date may move on at once before the bank is held and an operator has to confirm the date, a whole number from 1 to 366. Without it, 5. |
