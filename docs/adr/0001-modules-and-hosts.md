@@ -3,7 +3,7 @@ title: Modules and hosts
 status: accepted
 language: en
 created: 2026-12-16
-updated: 2026-12-27
+updated: 2026-12-30
 related:
   - docs/README.md
   - docs/glossary.md
@@ -31,6 +31,7 @@ related:
   - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
   - docs/features/pe7-the-dcs-single-customer-view.md
+  - docs/features/mg1-the-new-core-as-the-second-backend.md
 ---
 
 # Modules and hosts
@@ -281,3 +282,6 @@ What is left open or is weaker than it looks:
 - **2026-12-26, point 22** (PE roadmap, section 7, row 2; [PE5](../features/pe5-dormancy-and-other-end-of-day-rules.md) R6, R10 and R11). The rule of dormancy gets no project. It is `Core.Accounts`', which holds the account states and the date that the rule reads, and asks `Core.Products` for the dormancy period of each product. `Core.Eod` has a step that calls one operation of it.
 - **2026-12-27, points 5 and 22** (PE roadmap, section 7, rows 2 and 30; [PE7](../features/pe7-the-dcs-single-customer-view.md) R2 and R6). The single customer view gets no project. `Core.Interest` holds it beside interest and tax, apart by the namespace `MyBank.Core.Interest.Protection`: the protection rule, which is an interface, with New Zealand's as the first; the view, as domain code; and its two reads. It is there because the view needs the accrued interest, which only `Core.Interest` reads. The table of point 5 does not change.
 - **2026-12-27, point 20, the customers with their accounts** ([PE7](../features/pe7-the-dcs-single-customer-view.md) R1). `Core.Accounts` has one read more, in two forms: of one customer, and of the customers after a customer number, 1 to 100 of them. Of each customer it gives the number, the kind, the name, and every account with what the read of the accounts with their products gives. The caller gives its picture, so the customers and the balances are of one moment. It is for `Core.Interest`. `Core.Accounts` learns nothing of a deposit protection scheme by it.
+- **2026-12-30, points 5 and 20** ([MG1](../features/mg1-the-new-core-as-the-second-backend.md) R1 and R35). `Backends.NewCore` is created with the row that the table of point 5 has for it, and needs no other project. It asks `Core.Accounts` for the reading of an account number, for the lines of an account with its balance, for an account, and for a credit or a debit, and `Core.Ledger` for the business date. The read of the lines of an account gives one thing more for each line: its place in its posting.
+- **2026-12-30, point 32 and "What is left open", the backend port with a second backend** ([MG1](../features/mg1-the-new-core-as-the-second-backend.md) R2 and R19). The port did not change: no interface, no type and no duty. The new core gives each duty in the port's words. What "unreachable" means for a core in the same process is that its store failed: a call ended with an exception of the database. A core with no business date is unreachable for the business date alone.
+- **2026-12-30, point 28** ([MG1](../features/mg1-the-new-core-as-the-second-backend.md) R4 and R5). A host is told which backend it has by `Backend:Name`, which has two values, `fineract` and `newcore`. A host composes one adapter or none. For the new core it is told the settlement account of each currency too.
