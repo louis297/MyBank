@@ -124,6 +124,19 @@ public sealed class OperatorRouteTests : InterestFixture
     }
 
     [Test]
+    public async Task A_write_off_on_the_day_of_a_back_dated_posting_is_refused_with_that_business_date()
+    {
+        await Start();
+        var account = await AccountThatWasPaidTooMuch();
+        await Credit(account, 100m, valueDate: Day(33));
+        await StartTheProgram();
+
+        Assert.That(
+            await Program.Post(WriteOffs, OfAWriteOff(account)),
+            Is.EqualTo((HttpStatusCode.OK, """{"outcome":"refused","reason":"backDatedToday","businessDate":"2026-12-04"}""")));
+    }
+
+    [Test]
     public async Task A_write_off_that_is_not_made_says_why()
     {
         await Start();

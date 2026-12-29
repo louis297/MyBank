@@ -187,6 +187,39 @@ public sealed class WritingOffTests : InterestFixture
         Assert.That(await WriteOff(account), Is.EqualTo(new WriteOffOutcome.NothingToWriteOff()));
     }
 
+    /// <summary>The credit that comes late gives back 0.10 for each of ten days. Until the close nothing says so.</summary>
+    [Test]
+    public async Task On_the_day_of_a_back_dated_posting_nothing_is_written_off_and_on_the_next_what_is_left_is()
+    {
+        await Start();
+        var account = await AccountThatWasPaidTooMuch();
+        await Credit(account, 1000m, valueDate: Day(24));
+
+        Assert.That(await WriteOff(account, expected: NzdOf(2.99m)), Is.EqualTo(new WriteOffOutcome.NotTheExpectedAmount(Unrounded(-2.9991m), NzdOf(3m))), "looked at first");
+        Assert.That(await WriteOff(account), Is.EqualTo(new WriteOffOutcome.BackDatedToday(Day(34))));
+        Assert.That((await WriteOffsOf(account), await AccruedOf(account)), Is.EqualTo((Array.Empty<object>(), "-2.99910000")));
+
+        await CloseUpTo(Day(35));
+
+        Assert.That(await AccruedOf(account), Is.EqualTo("-1.89880000"));
+        Assert.That(await WriteOff(account, expected: NzdOf(1.90m)), Is.InstanceOf<WriteOffOutcome.WrittenOff>());
+        Assert.That((await Compare()).Agrees, Is.True);
+    }
+
+    [Test]
+    public async Task What_was_written_off_before_a_back_dated_posting_is_still_answered_and_so_is_that_there_is_nothing_to_write_off()
+    {
+        await Start();
+        var none = await AccountThatHolds(0m);
+        var account = await AccountThatWasPaidTooMuch();
+        var writeOff = ((WriteOffOutcome.WrittenOff)await WriteOff(account)).WriteOff;
+        await Credit(account, 1000m, valueDate: Day(33));
+        await Credit(none, 1000m, valueDate: Day(33));
+
+        Assert.That(await WriteOff(account), Is.EqualTo(new WriteOffOutcome.AlreadyWrittenOff(writeOff)));
+        Assert.That(await WriteOff(none), Is.EqualTo(new WriteOffOutcome.NothingToWriteOff()));
+    }
+
     [Test]
     public async Task There_is_nothing_to_write_off_where_nothing_that_rounds_below_zero_has_accrued()
     {

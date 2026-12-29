@@ -40,6 +40,12 @@ public abstract record WriteOffOutcome
     /// <param name="Amount">What that rounds to, without its sign.</param>
     public sealed record NotTheExpectedAmount(UnroundedAmount AccruedInterest, Money Amount) : WriteOffOutcome;
 
+    /// <summary>
+    /// A posting with an earlier value date was booked to the account on the business date. When the date closes it may give back a part of what would be written off,
+    /// or take more. Nothing was written, and it can be asked again on the next business date.
+    /// </summary>
+    public sealed record BackDatedToday(BusinessDate BusinessDate) : WriteOffOutcome;
+
     /// <summary>The core is not taking business, or the store did not grant its locks. The same may be asked again.</summary>
     public sealed record TryAgainLater : WriteOffOutcome;
 }
