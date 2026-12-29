@@ -310,7 +310,7 @@ core $books/products        # read every product
 core $books/products/TNZD   # read one, with its rate sets
 ```
 
-Each is answered `opened`, and `alreadyOpen` when it is sent again. Nothing of a product changes but its rates, and no product is ever removed: one that was opened wrongly stays, and the right one gets another code. A code that another product has is answered `openOtherwise`, with what that one was opened with. A product that cannot be is `refused`, and the answer says why: `unknownDayCount`, `unknownGlAccount`, `noSubledger` or `wrongCurrency`, or `interestGlAccount` when one of its two GL accounts of interest cannot be that, and `taxGlAccount` when its GL account of tax cannot, each with what was `found`.
+Each is answered `opened`, and `alreadyOpen` when it is sent again. Nothing of a product changes but its rates, and no product is ever removed: one that was opened wrongly stays, and the right one gets another code. A code that another product has is answered `openOtherwise`, with what that one was opened with. A product that cannot be is `refused`, and the answer says why: `unknownDayCount`, `unknownGlAccount`, `noSubledger` or `wrongCurrency`, or `interestGlAccount` when one of its two GL accounts of interest cannot be that, and `taxGlAccount` when its GL account of tax cannot, each with what was `found`. `otherRole` says that another product has the GL account in the other role: one that holds interest payable for one product holds withholding tax payable for none.
 
 Rates are changed from a business date that has not come. With the business date at `2026-11-01`:
 
@@ -325,6 +325,8 @@ core $books/products/SNZD/rates/2026-11-03
 ```
 
 A change is answered `changed`, with the `rateSetNumber`, and `alreadyChanged` with the same number when it is sent again. It is `refused` when there is no such product (`unknownProduct`), when the product pays none (`paysNoInterest`), when its tiers are in another currency (`wrongCurrency`), and when its date is the business date or before it (`notAfterBusinessDate`). The rates of a date that has come never change. A change that was wrong is put right before its date by another from the same date, which replaces it: the read of the product then shows the wrong one with `replacedBy`. To take a change back, send one from its date with the rates from before it.
+
+**A change that was taken back stays in the way.** The one that took it back holds from its date like any other. Say that a change to 4.38 from 2026-12-01 was taken back by one to 3.65 from the same date. A change to 4.00 from 2026-11-20 that is decided afterwards then holds up to 2026-11-30 only: on 2026-12-01 the rate is 3.65 again, and nothing says so. Send the new rates from 2026-12-01 too, before that date has come. The read of the product shows every change that is still to come, so look at it after each change.
 
 Each day earns by the rates that hold on it. What an account earns, and when it is paid, is under "The interest of the new core's accounts" below.
 
@@ -647,6 +649,8 @@ core $books/tax-reports/NZD/2026-12/2026-12
 # 2. Read it by account, 100 lines at a time, from the first.
 core $books/tax-reports/NZD/2026-12/2026-12/lines/0
 ```
+
+When `more` is `true`, ask for the next lines with the `accountNumber` of the last one in place of `0`.
 
 With the five customers above, the first reads an `interest` of 32.46, a `taxWithheld` of 9.76 and an `exemptInterest` of 5.82 once 2026-12-01 has closed, and `tax` reads `agree`: what the withholdings add up to is what `2030-NZD` was credited with. It reads `differ` when they are not the same, which stops nothing. `periodClosed` says whether the month is over: until then more can come. The interest payment off the cycle of the day after adds 0.19 and 0.02 to it. Tax in USD is in the report of USD, and nothing converts it. The bank sends the report nowhere.
 

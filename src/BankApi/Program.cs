@@ -5,6 +5,7 @@ using MyBank.Core.Accounts;
 using MyBank.Core.Eod;
 using MyBank.Core.Interest;
 using MyBank.Core.Ledger;
+using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Products;
 using MyBank.Payments;
 using MyBank.Payments.Waiting;
@@ -98,11 +99,11 @@ var channels = new HostComposition(
 
 return await BankHost.RunAsync(args, name, async (configuration, cancellationToken) =>
 {
-    // CH2 R54 and R56, CH7 R31, CH9 R2 and R27, and CL1 R28: the operator listener, the operator credentials, the bank's time
+    // CH2 R54 and R56, with the name that EOD goes by, CH7 R31, CH9 R2 and R27, and CL1 R28: the operator listener, the operator credentials, the bank's time
     // zone and the EOD start time, the backend, its watch and the limit of waiting work, checked before anything is connected. A problem in any of them is configuration
     // that is wrong.
     var problems = OperatorListener.Check(configuration)
-        .Concat(OperatorCredentials.Check(configuration))
+        .Concat(OperatorCredentials.Check(configuration, AskedBy.Eod.Name))
         .Concat(LedgerSettings.Check(configuration))
         .Concat(BackendProblems(configuration))
         .Concat(BackendWatchSettings.Check(configuration))

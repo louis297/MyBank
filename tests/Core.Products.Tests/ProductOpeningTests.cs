@@ -243,6 +243,44 @@ public sealed class ProductOpeningTests : ProductsFixture
         Assert.That(await OpenProduct(code, Savings(deposits)), Is.EqualTo(Opened));
     }
 
+    /// <summary>PE1 R7: what is owed to customers and what is owed to the tax office are never one figure.</summary>
+    [Test]
+    public async Task A_GL_account_that_another_product_names_in_the_other_role_is_refused()
+    {
+        await OnTheSharedDatabase();
+        var (code, deposits, another) = (NewCode(), await Deposits(), await Database.OpenInterestGlAccounts(Nzd, Clock));
+        await Product(Savings(deposits));
+
+        Assert.That(
+            await OpenProduct(code, Savings(deposits, interest: Interest() with { Payable = Tax() }, tax: another.Payable)),
+            Is.EqualTo(new OpenProductOutcome.Refused(new ProductRefusal.InterestGlAccount(Tax(), InterestGlAccountFault.OtherRole))));
+        Assert.That(
+            await OpenProduct(code, Savings(deposits, interest: another, tax: Interest().Payable)),
+            Is.EqualTo(new OpenProductOutcome.Refused(new ProductRefusal.TaxGlAccount(Interest().Payable, InterestGlAccountFault.OtherRole))));
+
+        Assert.That(await ProductRow(code), Is.Null);
+        Assert.That(InterestGlAccountFault.OtherRole.Word(), Is.EqualTo("otherRole"));
+        Assert.That(await OpenProduct(code, Savings(deposits)), Is.EqualTo(Opened), "the same roles again");
+    }
+
+    [Test]
+    public async Task Of_two_at_once_that_give_two_GL_accounts_opposite_roles_one_is_opened()
+    {
+        await InFastForward();
+        var (codes, deposits) = (new[] { NewCode(), NewCode() }, await Deposits());
+        var contents = new[] { Savings(deposits), Savings(deposits, interest: Interest() with { Payable = Tax() }, tax: Interest().Payable) };
+        using var meeting = new MeetingClock(Clock);
+
+        var outcomes = await MeetingClock.Both(
+            () => OpenProduct(codes[0], contents[0], lockTimeout: Patient, time: meeting), () => OpenProduct(codes[1], contents[1], lockTimeout: Patient, time: meeting));
+
+        Assert.That(outcomes, Has.One.EqualTo(Opened).And.One.InstanceOf<OpenProductOutcome.Refused>());
+        var refused = (ProductRefusal.InterestGlAccount)outcomes.OfType<OpenProductOutcome.Refused>().Single().Reason;
+        Assert.That(refused.Found, Is.EqualTo(InterestGlAccountFault.OtherRole));
+        Assert.That(await ProductRow(codes[Array.IndexOf(outcomes, Opened)]), Is.Not.Null);
+        Assert.That(await ProductRow(codes[1 - Array.IndexOf(outcomes, Opened)]), Is.Null);
+    }
+
     [Test]
     public async Task An_opening_is_logged_once_with_what_it_opened()
     {

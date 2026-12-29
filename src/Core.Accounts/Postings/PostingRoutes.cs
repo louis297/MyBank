@@ -249,6 +249,9 @@ internal static class PostingRoutes
         public string? OpenedDate { get; init; }
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? UnusedSinceDate { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public AmountBody? AvailableBalance { get; init; }
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -274,6 +277,7 @@ internal static class PostingRoutes
                 AccountPostingRefusal.AccountFrozen its => body with { AccountNumber = its.Account.Value, AccountFreezeId = its.Freeze.ToString(), Blocks = its.Blocks.Word() },
                 AccountPostingRefusal.AccountDormant its => body with { AccountNumber = its.Account.Value },
                 AccountPostingRefusal.InsufficientFunds its => body with { AvailableBalance = AmountBody.Of(its.Available) },
+                AccountPostingRefusal.UnusedSinceLaterDate its => body with { AccountNumber = its.Account.Value, UnusedSinceDate = its.UnusedSince.ToString() },
                 _ => body,
             };
         }

@@ -106,6 +106,38 @@ public sealed class WithholdingOffCycleTests : InterestFixture
         Assert.That(await Kept(account), Is.EqualTo(1000.05m));
     }
 
+    /// <summary>
+    /// Tax data is set between two requests that both read that the account is not paid, and wait for the lock on it. The lock is given in the order in which it was asked for, so the
+    /// first pays. The second has read other tax data: the tax that it asks for is one that the first did not post, or another one.
+    /// </summary>
+    [TestCase(true, 0)]
+    [TestCase(false, 0.31)]
+    public async Task Of_two_at_once_with_tax_data_that_was_set_between_them_the_second_finds_it_paid(bool exemptAtFirst, decimal withheld)
+    {
+        await Start();
+        var customer = await CustomerWith(Given("49091850", exemptAtFirst ? null : 17.5m, exemptAtFirst));
+        var account = await AccountOf(customer, 1940.71m);
+        await CloseUpTo(Day(10));
+        Task<PayOffCycleOutcome> first, second;
+        await using (var held = await HeldBalance.AsAPosting(Database, account))
+        {
+            first = PayOffCycle(account);
+            await held.UntilWaiting(1, first);
+            Assert.That(await SetTaxData(customer, Day(10), Given("49091850", 33m)), Is.InstanceOf<SetTaxDataOutcome.Set>());
+            second = PayOffCycle(account);
+            await held.UntilWaiting(2, first, second);
+        }
+
+        PayOffCycleOutcome? ofTheSecond = null;
+        await Assert.ThatAsync(async () => ofTheSecond = await second, Throws.Nothing);
+
+        var paid = ((PayOffCycleOutcome.Paid)await first).Payment;
+        Assert.That(ofTheSecond, Is.EqualTo(new PayOffCycleOutcome.AlreadyPaid(paid)));
+        Assert.That((paid.Withholding!.Tax, paid.Withholding.TaxData), Is.EqualTo((NzdOf(withheld), TaxDataNumber.Of(1))));
+        Assert.That((await PostingsOf(PostingKind.Tax)).Count, Is.EqualTo(withheld == 0 ? 0 : 1), "nothing of the second run stays");
+        Assert.That(await Kept(account), Is.EqualTo(1942.46m - withheld));
+    }
+
     [Test]
     public async Task A_rule_that_takes_more_than_the_interest_is_a_fault_and_nothing_is_written()
     {

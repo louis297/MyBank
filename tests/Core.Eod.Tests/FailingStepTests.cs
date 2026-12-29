@@ -1,10 +1,13 @@
 using Microsoft.Extensions.Logging;
 using MyBank.Core.Eod.Runs;
+using MyBank.Core.Eod.Steps;
 using MyBank.Core.Eod.Tests.Support;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Tests.Support;
 using MyBank.Primitives;
+using MyBank.Testing;
+using static MyBank.Core.Ledger.Tests.Support.Statements;
 
 namespace MyBank.Core.Eod.Tests;
 
@@ -52,6 +55,45 @@ public sealed class FailingStepTests : EodFixture
         await Tick(failing);
         Assert.That(await Stands(), Is.EqualTo((Second, BusinessDateState.Open)));
         Assert.That(Meter.StepsOf(Failures), Has.Count.EqualTo(3));
+    }
+
+    /// <summary>R24: whoever has to put right what holds up the close learns which account it is, and the log learns nothing by which anyone outside the core knows it.</summary>
+    [Test]
+    public async Task An_exception_that_an_account_is_the_cause_of_names_its_id_and_not_its_number()
+    {
+        await InFastForward("NZD");
+        var account = await Database.OpenAccount(await Database.OpenProduct(Nzd, clock: Clock), clock: Clock);
+        var id = await Scalar(Database.Core, $"SELECT AccountId FROM core.Account WHERE AccountNumber = N'{account}'");
+        await Scalar(Database.Owner, $"DELETE FROM core.AccountBalance WHERE AccountId = {id}");
+        WroteWrongRows = true;
+        var message = $"The account with the id {id} has no balance row.";
+        await Closing().Start(First, CancellationToken.None);
+
+        foreach (var step in new IEodStep[] { new PayInterestStep(Paying()), new AccrueInterestStep(Accruing()), new MakeDormantStep(MakingDormant()) })
+        {
+            await Assert.ThatAsync(
+                () => step.Run(First, CancellationToken.None, CancellationToken.None), Throws.InvalidOperationException.With.Message.EqualTo(message), step.Name.Value);
+        }
+
+        Assert.That(await Run(First, new AccrueInterestStep(Accruing())), Is.EqualTo(Stopped("accrueInterest", StoppedReason.Failed)));
+        Assert.That(RunLog.At(LogLevel.Error).Single().Exception, Is.InstanceOf<InvalidOperationException>().With.Message.EqualTo(message));
+    }
+
+    /// <summary>R15: the run lost the EOD lock with its connection, and another run closes the date while a step of this one is at work.</summary>
+    [Test]
+    public async Task A_step_that_finds_the_date_closed_by_another_run_is_no_failure()
+    {
+        await InFastForward("NZD");
+        var step = new AccrueInterestStep(Accruing());
+        var overtaken = new OvertakenStep(step, async () => Assert.That(await Run(First, step), Is.InstanceOf<EodRunOutcome.Closed>()));
+
+        Assert.That(await Run(First, overtaken), Is.EqualTo(new EodRunOutcome.AlreadyClosed()));
+
+        Assert.That(RunLog.Entries.Where(entry => entry.Level > LogLevel.Information).Select(entry => entry.Message), Is.Empty);
+        Assert.That(RunLog.Entries[^1].Message, Is.EqualTo("The step accrueInterest found the business date 2027-03-01 closed. Another run has closed it, and this one ends."));
+        Assert.That(Meter.StepsOf(Failures), Is.Empty);
+        Assert.That(await RecordedOf(First), Is.EqualTo(new[] { ("accrueInterest", (long?)0) }));
+        Assert.That(await Stands(), Is.EqualTo((Second, BusinessDateState.Open)));
     }
 
     [Test]

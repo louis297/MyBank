@@ -80,7 +80,7 @@ public sealed class TaxReportTests : InterestFixture
         Assert.That((await LinesOf("2026-12")).Lines, Is.EqualTo(new[]
         {
             new TaxReportLine(
-                1, account, new CustomerOfAList(customer, CustomerKind.Person, CustomerName.Of("Wiremu Parata")), TaxNumber.Of(Wiremu), NzdOf(6.01m), NzdOf(2.64m), NzdOf(0m), 2, Day(32),
+                account, new CustomerOfAList(customer, CustomerKind.Person, CustomerName.Of("Wiremu Parata")), TaxNumber.Of(Wiremu), NzdOf(6.01m), NzdOf(2.64m), NzdOf(0m), 2, Day(32),
                 Treatment.ChosenRate, TaxRate.Of(10.5m)),
         }));
     }
@@ -96,13 +96,13 @@ public sealed class TaxReportTests : InterestFixture
 
         Assert.That(page.More, Is.False);
         Assert.That(
-            page.Lines.Select(line => (line.Place, line.Account, line.Customer.Kind, line.Customer.Name.Value, line.TaxNumber?.Value, line.Treatment, line.Rate?.Value)),
+            page.Lines.Select(line => (line.Account, line.Customer.Kind, line.Customer.Name.Value, line.TaxNumber?.Value, line.Treatment, line.Rate?.Value)),
             Is.EqualTo(new[]
             {
-                (1, accounts[0], CustomerKind.Person, "Aroha Ngata", Aroha, Treatment.ChosenRate, (decimal?)17.5m),
-                (2, accounts[1], CustomerKind.Person, "Wiremu Parata", null, Treatment.NoTaxNumber, 45m),
-                (3, accounts[2], CustomerKind.Organisation, "Kauri Holdings", Company, Treatment.Exempt, null),
-                (4, accounts[3], CustomerKind.Person, "Hana Moana", Hana, Treatment.DefaultRate, 33m),
+                (accounts[0], CustomerKind.Person, "Aroha Ngata", Aroha, Treatment.ChosenRate, (decimal?)17.5m),
+                (accounts[1], CustomerKind.Person, "Wiremu Parata", null, Treatment.NoTaxNumber, 45m),
+                (accounts[2], CustomerKind.Organisation, "Kauri Holdings", Company, Treatment.Exempt, null),
+                (accounts[3], CustomerKind.Person, "Hana Moana", Hana, Treatment.DefaultRate, 33m),
             }));
         Assert.That(
             page.Lines.Select(line => (line.Interest.Amount, line.TaxWithheld.Amount, line.ExemptInterest.Amount, line.InterestPayments, line.LastPaidOn)),
@@ -110,7 +110,7 @@ public sealed class TaxReportTests : InterestFixture
         var report = await ReportOf("2026-12");
         Assert.That(
             (page.Lines.Sum(line => line.Interest.Amount), page.Lines.Sum(line => line.TaxWithheld.Amount), page.Lines.Sum(line => line.ExemptInterest.Amount)), Is.EqualTo(Sums(report)));
-        Assert.That((await LinesOf("2026-12", after: 3)).Lines.Select(line => (line.Place, line.Account)), Is.EqualTo(new[] { (4, accounts[3]) }));
+        Assert.That((await LinesOf("2026-12", after: accounts[2])).Lines.Select(line => line.Account), Is.EqualTo(new[] { accounts[3] }));
         Assert.That((await LinesOf("2026-11")).Lines, Is.Empty);
     }
 
@@ -191,7 +191,7 @@ public sealed class TaxReportTests : InterestFixture
         var (yen, period) = (Currency.FromCode("JPY"), Period("2026-12", "2026-12"));
 
         Assert.That(await TaxReports.Read(yen, period, CancellationToken.None), Is.Null);
-        Assert.That(await Lines.Read(yen, period, 0, CancellationToken.None), Is.Null);
+        Assert.That(await Lines.Read(yen, period, after: null, CancellationToken.None), Is.EqualTo(new TaxReportLinesAnswer.UnknownCurrency()));
         var report = await ReportOf("2026-12", currency: Usd);
         Assert.That((report.GlAccounts.Count, report.TaxInGl, report.Agrees), Is.EqualTo((0, Money.Zero(Usd), true)));
     }
@@ -203,31 +203,71 @@ public sealed class TaxReportTests : InterestFixture
         await Start();
         WroteWrongInterest = true;
         var customer = await CustomerWithNoTaxData();
+        var accounts = await Accounts(130, customer);
+        await WritePayments(accounts, customer);
+
+        var first = await LinesOf("2026-11");
+        var second = await LinesOf("2026-11", after: first.Lines[^1].Account);
+
+        Assert.That((first.Lines.Count, first.More, second.Lines.Count, second.More), Is.EqualTo((100, true, 30, false)));
+        Assert.That(first.Lines.Concat(second.Lines).Select(line => line.Account), Is.EqualTo(accounts));
+        Assert.That((await LinesOf("2026-11", after: accounts[29])).More, Is.False, "the last hundred, to the last one");
+        Assert.That((await LinesOf("2026-11", after: accounts[^1])).Lines, Is.Empty);
+    }
+
+    /// <summary>In a period that has not closed an account may be paid between two reads. The first account of the core is, and moves no line of the second page.</summary>
+    [Test]
+    public async Task An_account_that_is_paid_between_two_reads_gives_no_line_twice()
+    {
+        await Start();
+        WroteWrongInterest = true;
+        var customer = await CustomerWithNoTaxData();
+        var accounts = await Accounts(102, customer);
+        await WritePayments([.. accounts.Skip(1)], customer);
+        var first = await LinesOf("2026-11");
+        await WritePayments([accounts[0]], customer);
+
+        var second = await LinesOf("2026-11", after: first.Lines[^1].Account);
+
+        Assert.That((first.Lines.Select(line => line.Account), first.More), Is.EqualTo((accounts.Skip(1).Take(100), true)));
+        Assert.That((second.Lines.Select(line => line.Account), second.More), Is.EqualTo((new[] { accounts[101] }, false)));
+    }
+
+    [Test]
+    public async Task The_lines_after_an_account_that_has_none_are_those_of_the_accounts_after_it_and_a_number_of_no_account_is_unknown()
+    {
+        await Start();
+        WroteWrongInterest = true;
+        var customer = await CustomerWithNoTaxData();
+        var accounts = await Accounts(4, customer);
+        await WritePayments([accounts[0], accounts[2], accounts[3]], customer);
+
+        Assert.That((await LinesOf("2026-11", after: accounts[1])).Lines.Select(line => line.Account), Is.EqualTo(new[] { accounts[2], accounts[3] }));
+        Assert.That(
+            await Lines.Read(Nzd, Period("2026-11", "2026-11"), AccountNumber.Of("99-0001-0989981-001"), CancellationToken.None), Is.EqualTo(new TaxReportLinesAnswer.UnknownAccount()));
+    }
+
+    private TaxReportLinesReading Lines => new(
+        InterestStore.Contexts(Database.Core), new ChartReading(LedgerStore.Contexts(Database.Core)), new AccountReading(AccountsStore.Contexts(Database.Core)),
+        new AccountsWithProductsReading(AccountsStore.Contexts(Database.Core)), new CustomersReading(AccountsStore.Contexts(Database.Core)));
+
+    private async Task<TaxReportPage> LinesOf(string month, AccountNumber? after = null, Currency? currency = null)
+    {
+        var answer = await Lines.Read(currency ?? Nzd, Period(month, month), after, CancellationToken.None);
+        Assert.That(answer, Is.InstanceOf<TaxReportLinesAnswer.Found>());
+        return ((TaxReportLinesAnswer.Found)answer).Page;
+    }
+
+    /// <summary>Opens so many accounts, and gives them in the order of their account ids.</summary>
+    private async Task<IReadOnlyList<AccountNumber>> Accounts(int count, CustomerNumber customer)
+    {
         var accounts = new List<AccountNumber>();
-        for (var i = 0; i < 130; i++)
+        for (var i = 0; i < count; i++)
         {
             accounts.Add(await Database.OpenAccount(Snzd, customer, Clock));
         }
 
-        await WritePayments(accounts, customer);
-
-        var (first, second) = (await LinesOf("2026-11"), await LinesOf("2026-11", after: 100));
-
-        Assert.That((first.Lines.Count, first.More, second.Lines.Count, second.More), Is.EqualTo((100, true, 30, false)));
-        Assert.That(first.Lines.Concat(second.Lines).Select(line => (line.Place, line.Account)), Is.EqualTo(accounts.Select((account, i) => (i + 1, account))));
-        Assert.That((await LinesOf("2026-11", after: 30)).More, Is.False, "the last hundred, to the last one");
-        Assert.That((await LinesOf("2026-11", after: 130)).Lines, Is.Empty);
-    }
-
-    private TaxReportLinesReading Lines => new(
-        InterestStore.Contexts(Database.Core), new ChartReading(LedgerStore.Contexts(Database.Core)), new AccountsWithProductsReading(AccountsStore.Contexts(Database.Core)),
-        new CustomersReading(AccountsStore.Contexts(Database.Core)));
-
-    private async Task<TaxReportPage> LinesOf(string month, int after = 0, Currency? currency = null)
-    {
-        var page = await Lines.Read(currency ?? Nzd, Period(month, month), after, CancellationToken.None);
-        Assert.That(page, Is.Not.Null, "the core keeps books in the currency");
-        return page!;
+        return accounts;
     }
 
     /// <summary>Writes an interest payment of 1.00 on 2026-11-01 for each account, with a withholding of zero, past the code that makes them, each with a posting that is no payment.</summary>
@@ -240,7 +280,7 @@ public sealed class TaxReportTests : InterestFixture
 
         var postings = await PostingsOf(PostingKind.Movement);
         await using var context = InterestStore.Contexts(Database.Core).Create();
-        foreach (var (account, posting) in accounts.Zip(postings))
+        foreach (var (account, posting) in accounts.Zip(postings.TakeLast(accounts.Count)))
         {
             var id = (await IdOf(account)).Value;
             var payment = new InterestPaymentRecord

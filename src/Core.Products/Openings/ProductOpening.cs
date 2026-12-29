@@ -41,6 +41,9 @@ public abstract record OpenProductOutcome
 public sealed class ProductOpening(
     ModuleTransactions transactions, BusinessDateTaking taking, DayCounts dayCounts, ChartReading chart, TimeProvider time, ILogger<ProductOpening> logger)
 {
+    /// <summary>The application lock on the roles that the products give their GL accounts (PE1 R7). It is taken after the business date lock.</summary>
+    private const string RolesLock = "MyBank.Core.Products.GlAccountRoles";
+
     public async Task<OpenProductOutcome> Open(ProductCode code, ProductContent content, AskedBy askedBy, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(code);
@@ -90,6 +93,11 @@ public sealed class ProductOpening(
         }
 
         var now = time.GetUtcNow();
+        if (await OtherRole(transaction, context, content, cancellationToken) is { } ofARole)
+        {
+            return new OpenProductOutcome.Refused(ofARole);
+        }
+
         context.Products.Add(new ProductRecord
         {
             ProductCode = code.Value,
@@ -116,7 +124,7 @@ public sealed class ProductOpening(
         return new OpenProductOutcome.Opened();
     }
 
-    /// <summary>The first reason to refuse the product, or null when there is none.</summary>
+    /// <summary>The first reason to refuse the product by itself and by the chart, or null when there is none.</summary>
     private async Task<ProductRefusal?> Refusal(ProductContent content, CancellationToken cancellationToken)
     {
         if (content.DayCount is { } word && dayCounts.Find(word) is null)
@@ -154,6 +162,29 @@ public sealed class ProductOpening(
         }
 
         return await Fault(taxPayable, GlAccountType.Liability, content.Currency, cancellationToken) is { } ofTax ? new ProductRefusal.TaxGlAccount(taxPayable, ofTax) : null;
+    }
+
+    /// <summary>
+    /// The reason to refuse a product that gives a GL account another role than a product of the bank has given it: its interest payable is the tax payable of that one, or
+    /// its tax payable the interest payable. Null when there is none. An interest expense is of another type than both, so it is neither.
+    /// </summary>
+    /// <remarks>It takes the lock on the roles, which is held to the end of the transaction: of two openings at once, the second looks when the first has committed.</remarks>
+    private static async Task<ProductRefusal?> OtherRole(ModuleTransaction transaction, ProductsDbContext context, ProductContent content, CancellationToken cancellationToken)
+    {
+        if (content is not { InterestGlAccounts.Payable: { } interestPayable, TaxPayable: { } taxPayable })
+        {
+            return null;
+        }
+
+        await transaction.Lock(RolesLock, TransactionLockMode.Exclusive, cancellationToken);
+        if (await context.Products.AnyAsync(row => row.TaxPayableGlAccountNumber == interestPayable.Value, cancellationToken))
+        {
+            return new ProductRefusal.InterestGlAccount(interestPayable, InterestGlAccountFault.OtherRole);
+        }
+
+        return await context.Products.AnyAsync(row => row.InterestPayableGlAccountNumber == taxPayable.Value, cancellationToken)
+            ? new ProductRefusal.TaxGlAccount(taxPayable, InterestGlAccountFault.OtherRole)
+            : null;
     }
 
     /// <summary>Why the interest or the tax of a product in the currency cannot be booked to the GL account as one of this type, or null when it can (PE2 R8, PE4 R4).</summary>

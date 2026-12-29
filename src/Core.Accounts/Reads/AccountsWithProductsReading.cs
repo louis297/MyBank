@@ -113,11 +113,11 @@ public sealed class AccountsWithProductsReading(ModuleContexts<AccountsDbContext
             .ToListAsync(cancellationToken);
         return rows.ConvertAll(row =>
         {
-            var number = AccountNumber.Of(row.Account.AccountNumber);
-            var balance = row.Balance ?? throw new InvalidOperationException($"The account {number} has no balance row.");
+            // The steps of EOD read accounts here. The exception of one that fails is logged, and may name an account by its id alone (PE3 R24).
+            var balance = row.Balance ?? throw new InvalidOperationException($"The account with the id {row.Account.AccountId} has no balance row.");
             return new AccountWithProduct(
-                AccountId.Of(row.Account.AccountId), number, CustomerNumber.Of(row.Account.CustomerNumber), row.CustomerKind, row.Account.Product(), row.Account.Currency,
-                row.Account.OpenedOn, balance.AccountState, balance.KeptBalance, balance.UnusedSince);
+                AccountId.Of(row.Account.AccountId), AccountNumber.Of(row.Account.AccountNumber), CustomerNumber.Of(row.Account.CustomerNumber), row.CustomerKind, row.Account.Product(),
+                row.Account.Currency, row.Account.OpenedOn, balance.AccountState, balance.KeptBalance, balance.UnusedSince);
         });
     }
 }

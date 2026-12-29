@@ -1,5 +1,6 @@
 using MyBank.Core.Eod.Domain;
 using MyBank.Core.Interest.Adjustments;
+using MyBank.Core.Ledger.Domain;
 using MyBank.Primitives;
 
 namespace MyBank.Core.Eod.Steps;
@@ -22,6 +23,7 @@ public sealed class AdjustInterestStep(Adjusting adjusting) : IEodStep
             AdjustOutcome.Adjusted adjusted => new StepOutcome.Ended(StepCount.Of(adjusted.Count)),
             AdjustOutcome.Stopped => new StepOutcome.StopAsked(),
             AdjustOutcome.TryAgainLater => new StepOutcome.TryAgainLater(),
+            AdjustOutcome.NotClosing { Reason: NotClosingReason.Closed } => new StepOutcome.DateClosed(),
             var other => throw new InvalidOperationException($"The interest of the days before {date} could not be adjusted for its close: {other}."),
         };
 }

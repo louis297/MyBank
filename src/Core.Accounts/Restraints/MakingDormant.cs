@@ -52,8 +52,6 @@ public sealed class MakingDormant
     /// <summary>How many accounts a page has at most, unless a test says otherwise.</summary>
     public const int UsualSize = 500;
 
-    private static readonly AskedBy Eod = AskedBy.Of("eod");
-
     private readonly ModuleTransactions _transactions;
     private readonly ModuleContexts<AccountsDbContext> _contexts;
     private readonly ProductReading _products;
@@ -168,7 +166,7 @@ public sealed class MakingDormant
             ToState = AccountState.Dormant,
             Reason = Dormancy.ReasonOf(its.Balance.UnusedSince, its.Period).Value,
             ChangedOn = date,
-            ChangedBy = Eod.Name,
+            ChangedBy = AskedBy.Eod.Name,
             ChangedAt = now,
             RequestId = Dormancy.RequestOf(date, its.Account).Value,
         }));

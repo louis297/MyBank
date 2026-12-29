@@ -46,4 +46,7 @@ public abstract record RestraintRefusal
 
     /// <summary>The money is more than the account has available, which is given.</summary>
     public sealed record InsufficientFunds(Money Available) : RestraintRefusal("insufficientFunds");
+
+    /// <summary>The account is unused since a date that is after the business date, which is given (PE5 R5), and so is not made open. No use case leaves an account so.</summary>
+    public sealed record UnusedSinceLaterDate(AccountNumber Account, BusinessDate UnusedSince) : RestraintRefusal("unusedSinceLaterDate");
 }

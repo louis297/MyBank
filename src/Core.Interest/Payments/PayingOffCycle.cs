@@ -121,10 +121,19 @@ public sealed class PayingOffCycle
     }
 
     /// <summary>One run of the use case. It gives null when the posting of the interest payment is there, and the interest payment was not.</summary>
-    private async Task<PayOffCycleOutcome?> RunOnce(AccountNumber account, AskedBy askedBy, CancellationToken cancellationToken) =>
-        await _transactions.RecordOnce((transaction, token) => Record(transaction, account, askedBy, token), cancellationToken) is UseCaseOutcome<PayOffCycleOutcome?>.Done { Value: var outcome }
-            ? outcome
-            : new PayOffCycleOutcome.TryAgainLater();
+    private async Task<PayOffCycleOutcome?> RunOnce(AccountNumber account, AskedBy askedBy, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _transactions.RecordOnce((transaction, token) => Record(transaction, account, askedBy, token), cancellationToken) is UseCaseOutcome<PayOffCycleOutcome?>.Done { Value: var outcome }
+                ? outcome
+                : new PayOffCycleOutcome.TryAgainLater();
+        }
+        catch (PaidWithAnotherTaxException)
+        {
+            return null;
+        }
+    }
 
     private async Task<PayOffCycleOutcome?> Record(ModuleTransaction transaction, AccountNumber number, AskedBy askedBy, CancellationToken cancellationToken)
     {
@@ -165,6 +174,9 @@ public sealed class PayingOffCycle
         var toMake = await WithItsTax(transaction, businessDate, account, row, money, cancellationToken);
         switch (await _postings.Post(transaction, [.. toMake.PostingsOn(businessDate)], closing: null, askedBy, cancellationToken))
         {
+            case BankPostingsOutcome.Answered { Answers: [BankPostingAnswer.AlreadyPosted, not BankPostingAnswer.AlreadyPosted] }:
+                // The tax of this run may be posted, and no withholding names it: it has to go with the transaction.
+                throw new PaidWithAnotherTaxException();
             case BankPostingsOutcome.Answered { Answers: [not BankPostingAnswer.Refused, ..] and var answers }:
                 if (PaymentWriting.Booked([toMake], answers) is not [var booked])
                 {
@@ -208,4 +220,10 @@ public sealed class PayingOffCycle
             ? await context.InterestPayments.AsNoTracking().SingleOrDefaultAsync(row => row.AccountId == account.Value && row.BusinessDate == its, cancellationToken)
             : null;
     }
+
+    /// <summary>
+    /// Another request has paid the account since this run looked, by other tax data than this run has read (PE4 R17). It leaves the transaction as an exception, so that
+    /// nothing of the run is committed, and reaches nobody but the use case.
+    /// </summary>
+    private sealed class PaidWithAnotherTaxException : Exception;
 }

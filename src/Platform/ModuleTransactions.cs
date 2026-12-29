@@ -76,16 +76,30 @@ public sealed class ModuleTransactions(string connectionString, TimeSpan? lockTi
     /// wrote, another request wrote first, and has committed: nothing of the run stays, and the use case is run once more, from
     /// its start, in a fresh module transaction, where it finds that record. A key that is lost again reaches the caller as it is.
     /// </summary>
-    public async Task<UseCaseOutcome<T>> RecordOnce<T>(Func<ModuleTransaction, CancellationToken, Task<T>> useCase, CancellationToken cancellationToken)
+    public Task<UseCaseOutcome<T>> RecordOnce<T>(Func<ModuleTransaction, CancellationToken, Task<T>> useCase, CancellationToken cancellationToken) =>
+        RecordOnce(useCase, runs: 2, cancellationToken);
+
+    /// <summary>
+    /// The same for a use case whose record takes the next number of a series (PE4 R13). Many requests at once may each take the number that this one has read, so it
+    /// is run again each time that it loses the key.
+    /// </summary>
+    /// <param name="useCase">The use case.</param>
+    /// <param name="runs">How many runs it has at most. A key that is lost in the last of them reaches the caller as it is.</param>
+    /// <param name="cancellationToken">Ends the run that is under way.</param>
+    public async Task<UseCaseOutcome<T>> RecordOnce<T>(Func<ModuleTransaction, CancellationToken, Task<T>> useCase, int runs, CancellationToken cancellationToken)
     {
-        try
+        for (var run = 1; run < runs; run++)
         {
-            return await Run(useCase, cancellationToken);
+            try
+            {
+                return await Run(useCase, cancellationToken);
+            }
+            catch (Exception error) when (LostKeys.Is(error))
+            {
+            }
         }
-        catch (Exception error) when (LostKeys.Is(error))
-        {
-            return await Run(useCase, cancellationToken);
-        }
+
+        return await Run(useCase, cancellationToken);
     }
 
     /// <summary>

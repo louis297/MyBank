@@ -130,6 +130,17 @@ public sealed class OperatorListenerTests
     }
 
     [Test]
+    public async Task An_operator_with_the_name_of_EOD_stops_bank_api_with_2()
+    {
+        var variables = NowhereVariables(HostProcess.FreeLoopbackPort());
+        variables["Operator__Credentials__eod"] = "eod0123456789abcdefghijklmnopqrstuvw";
+        await using var process = HostProcess.Start("bank-api", HostProcess.FreeLoopbackPort(), variables);
+
+        Assert.That(await process.WaitForExit(), Is.EqualTo(2), process.Output);
+        Assert.That(process.Output, Does.Contain("Operator__Credentials__eod").And.Not.Contain("eod0123456789"));
+    }
+
+    [Test]
     public async Task With_no_operator_listener_bank_api_starts_says_so_and_serves_no_operator_route()
     {
         var database = await TestRun.SharedDatabase();

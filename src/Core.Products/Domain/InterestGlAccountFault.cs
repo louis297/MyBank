@@ -14,4 +14,7 @@ public enum InterestGlAccountFault
 
     /// <summary>The interest expense is no expense, or the interest payable or the tax payable no liability.</summary>
     WrongType = 4,
+
+    /// <summary>The interest payable is the tax payable of another product, or the tax payable is the interest payable of another. A GL account has one of the two roles (PE1 R7).</summary>
+    OtherRole = 5,
 }

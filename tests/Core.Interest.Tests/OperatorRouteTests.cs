@@ -371,6 +371,21 @@ public sealed class OperatorRouteTests : InterestFixture
         await Refuses(OfAChange(account, "closed"), "\"backDatedToday\",\"businessDate\":\"2026-11-03\"");
     }
 
+    /// <summary>PE5 R5: the test writes the date past the code, and puts it right again.</summary>
+    [Test]
+    public async Task A_change_to_open_of_an_account_that_is_unused_since_a_later_date_is_refused_with_that_date()
+    {
+        await Start();
+        var account = await AccountThatHolds(0m);
+        await StartTheProgram();
+        await Answers(StateChanges, OfAChange(account, "dormant"), """{"outcome":"changed","fromAccountState":"open","accountState":"dormant"}""");
+        await AsTheOwner("UPDATE core.AccountBalance SET UnusedSince = '2026-11-05'");
+
+        await Refuses(OfAChange(account, "open"), $"\"unusedSinceLaterDate\",\"accountNumber\":\"{account}\",\"unusedSinceDate\":\"2026-11-05\"");
+
+        await AsTheOwner("UPDATE core.AccountBalance SET UnusedSince = '2026-11-01'");
+    }
+
     [TestCase("requestId", null)]
     [TestCase("requestId", "\"111111111111111111111111111111111111\"")]
     [TestCase("accountNumber", "\"99-0001-0500008-000\"")]
@@ -428,7 +443,7 @@ public sealed class OperatorRouteTests : InterestFixture
                 .Replace("{businessDate}", "2026-11-02", StringComparison.Ordinal).Replace("{fromDate}", "2026-11-01", StringComparison.Ordinal)
                 .Replace("{afterInterestWriteOffId}", "0", StringComparison.Ordinal).Replace("{customerNumber}", "C100001", StringComparison.Ordinal)
                 .Replace("{currency}", "NZD", StringComparison.Ordinal).Replace("{firstMonth}", "2026-12", StringComparison.Ordinal).Replace("{lastMonth}", "2026-12", StringComparison.Ordinal)
-                .Replace("{afterLine}", "0", StringComparison.Ordinal).Replace("{afterCustomerNumber}", "C000000", StringComparison.Ordinal);
+                .Replace("{afterAccountNumber}", "0", StringComparison.Ordinal).Replace("{afterCustomerNumber}", "C000000", StringComparison.Ordinal);
             Assert.That(path, Does.Not.Contain("{"));
             var (status, _) = route.Method == "GET" ? await Program.Get(path) : await Program.Post(path, "{}");
             Assert.That(status, Is.EqualTo(HttpStatusCode.Unauthorized), path);
@@ -452,7 +467,7 @@ public sealed class OperatorRouteTests : InterestFixture
             "POST /operator/core/customers/{customerNumber}/tax-data",
             "GET /operator/core/customers/{customerNumber}/tax-data",
             "GET /operator/core/tax-reports/{currency}/{firstMonth}/{lastMonth}",
-            "GET /operator/core/tax-reports/{currency}/{firstMonth}/{lastMonth}/lines/{afterLine}",
+            "GET /operator/core/tax-reports/{currency}/{firstMonth}/{lastMonth}/lines/{afterAccountNumber}",
             "GET /operator/core/customers/{customerNumber}/single-customer-view",
             "GET /operator/core/single-customer-views/{afterCustomerNumber}",
         }));

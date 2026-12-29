@@ -12,6 +12,9 @@ public sealed record AskedBy
 
     private AskedBy(string name) => Name = name;
 
+    /// <summary>Who asks for whatever EOD does (PE3 R6). No operator has this name: bank-api does not start with an operator credential of it (CH2 R56).</summary>
+    public static AskedBy Eod { get; } = new("eod");
+
     public string Name { get; }
 
     /// <summary>

@@ -44,6 +44,22 @@ public sealed class PostingRouteTests : OperatorRouteFixture
     }
 
     [Test]
+    public async Task An_account_that_is_unused_since_a_later_date_is_named_with_that_date()
+    {
+        await ACore();
+        await Start();
+        var account = await AccountWith(100m);
+        await WriteBalance(account, "UnusedSince = '2027-03-05'");
+
+        foreach (var path in new[] { Credits, Debits })
+        {
+            await Answers(
+                Program.Post(path, OfAnAccount(account, Cash1, "1.00").ToJsonString()),
+                $$"""{"outcome":"refused","reasonKind":"business","reason":"unusedSinceLaterDate","accountNumber":"{{account}}","unusedSinceDate":"2027-03-05"}""");
+        }
+    }
+
+    [Test]
     public async Task A_credit_or_a_debit_that_cannot_be_is_refused_with_the_kind_of_its_reason()
     {
         await OnTheSharedDatabase();

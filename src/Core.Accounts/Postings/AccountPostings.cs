@@ -143,11 +143,11 @@ public sealed class AccountPostings(
                 return new AccountPostingOutcome.RefusedByTheLedger(new RefusalReason.ReferenceUsed(holder.Id));
             }
         }
-        else if (took is not TakeBusinessDateOutcome.Taken)
+        else if (took is not TakeBusinessDateOutcome.Taken { Date: var businessDate })
         {
             return new AccountPostingOutcome.TryAgainLater();
         }
-        else if (posting.ReasonToRefuse(found) is { } reason)
+        else if (posting.ReasonToRefuse(found, businessDate) is { } reason)
         {
             return new AccountPostingOutcome.Refused(reason);
         }

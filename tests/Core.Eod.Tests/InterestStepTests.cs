@@ -89,6 +89,21 @@ public sealed class InterestStepTests : EodFixture
     }
 
     [Test]
+    public async Task For_a_date_that_another_run_has_closed_each_says_so()
+    {
+        await InFastForward("NZD");
+        await Closing().Start(First, CancellationToken.None);
+        await Closing().Finish(First, CancellationToken.None);
+
+        foreach (var step in Each())
+        {
+            StepOutcome? outcome = null;
+            await Assert.ThatAsync(async () => outcome = await step.Run(First, CancellationToken.None, CancellationToken.None), Throws.Nothing, step.Name.Value);
+            Assert.That(outcome, Is.EqualTo(new StepOutcome.DateClosed()), step.Name.Value);
+        }
+    }
+
+    [Test]
     public async Task For_a_date_that_is_not_closing_each_throws()
     {
         await InFastForward("NZD");

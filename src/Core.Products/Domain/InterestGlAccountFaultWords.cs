@@ -9,6 +9,7 @@ public static class InterestGlAccountFaultWords
         InterestGlAccountFault.WrongCurrency => "wrongCurrency",
         InterestGlAccountFault.HasSubledger => "hasSubledger",
         InterestGlAccountFault.WrongType => "wrongType",
+        InterestGlAccountFault.OtherRole => "otherRole",
         _ => throw new ArgumentOutOfRangeException(nameof(fault), fault, "It is no fault of a GL account of interest or of tax."),
     };
 }

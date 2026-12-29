@@ -1,5 +1,6 @@
 using MyBank.Core.Eod.Domain;
 using MyBank.Core.Interest.Accruals;
+using MyBank.Core.Ledger.Domain;
 using MyBank.Primitives;
 
 namespace MyBank.Core.Eod.Steps;
@@ -21,6 +22,7 @@ public sealed class AccrueInterestStep(Accruing accruing) : IEodStep
             AccrueOutcome.Accrued accrued => new StepOutcome.Ended(StepCount.Of(accrued.Count)),
             AccrueOutcome.Stopped => new StepOutcome.StopAsked(),
             AccrueOutcome.TryAgainLater => new StepOutcome.TryAgainLater(),
+            AccrueOutcome.NotClosing { Reason: NotClosingReason.Closed } => new StepOutcome.DateClosed(),
             var other => throw new InvalidOperationException($"The interest of {date} could not be accrued for its close: {other}."),
         };
 }

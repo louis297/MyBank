@@ -1,5 +1,6 @@
 using MyBank.Core.Accounts.Restraints;
 using MyBank.Core.Eod.Domain;
+using MyBank.Core.Ledger.Domain;
 using MyBank.Primitives;
 
 namespace MyBank.Core.Eod.Steps;
@@ -22,6 +23,7 @@ public sealed class MakeDormantStep(MakingDormant making) : IEodStep
             MakeDormantOutcome.MadeDormant made => new StepOutcome.Ended(StepCount.Of(made.Count)),
             MakeDormantOutcome.Stopped => new StepOutcome.StopAsked(),
             MakeDormantOutcome.TryAgainLater => new StepOutcome.TryAgainLater(),
+            MakeDormantOutcome.NotClosing { Reason: NotClosingReason.Closed } => new StepOutcome.DateClosed(),
             var other => throw new InvalidOperationException($"The unused accounts could not be made dormant for the close of {date}: {other}."),
         };
 }

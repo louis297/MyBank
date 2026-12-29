@@ -39,4 +39,7 @@ public abstract record StepOutcome
 
     /// <summary>The store did not grant its locks, or the core said "try again later". The next run of the date runs the step again.</summary>
     public sealed record TryAgainLater : StepOutcome;
+
+    /// <summary>The step found that the business date is closed: another run has overtaken this one, and did the rest of the work.</summary>
+    public sealed record DateClosed : StepOutcome;
 }

@@ -27,7 +27,9 @@ public sealed partial class OperatorCredentials
     public bool NoneConfigured => _credentials.Length == 0;
 
     /// <summary>Each problem with the operator credentials, as one line that names the variable and holds no secret.</summary>
-    public static IReadOnlyList<string> Check(IConfiguration configuration)
+    /// <param name="configuration">The configuration of the host.</param>
+    /// <param name="reserved">The names that the bank records for itself, which no operator has in any letter case.</param>
+    public static IReadOnlyList<string> Check(IConfiguration configuration, params IReadOnlyList<string> reserved)
     {
         var problems = new List<string>();
         var credentials = Read(configuration);
@@ -36,6 +38,11 @@ public sealed partial class OperatorCredentials
             if (!Name().IsMatch(name))
             {
                 problems.Add($"{Variable(name)}: the name of an operator credential is 1 to 35 characters, each a letter, a digit or a hyphen.");
+            }
+
+            if (reserved.Contains(name, StringComparer.OrdinalIgnoreCase))
+            {
+                problems.Add($"{Variable(name)}: the bank records the name for itself, and no operator has it.");
             }
 
             if (!Secret().IsMatch(secret))
