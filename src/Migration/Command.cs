@@ -1,3 +1,5 @@
+using MyBank.Migration.Extract;
+
 namespace MyBank.Migration;
 
 /// <summary>
@@ -6,13 +8,24 @@ namespace MyBank.Migration;
 /// </summary>
 internal static class Command
 {
-    /// <summary>The exit code for arguments that are wrong.</summary>
+    /// <summary>The exit code for arguments that are wrong. A verb gives its own: 0 when it was carried out, 1 when it was refused or failed.</summary>
     public const int Wrong = 2;
 
     public static async Task<int> Run(
         IReadOnlyList<string> arguments, Func<string, string?> environment, TextWriter output, TextWriter error, TimeProvider time)
     {
-        await error.WriteLineAsync(arguments.Count == 0 ? "Give a verb." : $"There is no verb {arguments[0]}.");
+        var verb = arguments.Count == 0 ? null : LegacySideVerb.All.FirstOrDefault(offered => offered.Name == arguments[0]);
+        IReadOnlyList<string> rest = [.. arguments.Skip(1)];
+        var wrong = verb is not null ? verb.WhatIsWrong(rest)
+            : arguments.Count == 0 ? "Give a verb."
+            : $"There is no verb {arguments[0]}.";
+        if (wrong is null)
+        {
+            return await verb!.Run(rest, environment, output, error, time);
+        }
+
+        await error.WriteLineAsync(wrong);
+        await error.WriteLineAsync($"Usage: {string.Join(" | ", LegacySideVerb.All.Select(offered => offered.Usage))}");
         return Wrong;
     }
 }

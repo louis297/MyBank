@@ -6,10 +6,19 @@ namespace MyBank.Migration.Extract;
 /// </summary>
 public sealed class LegacySideVerb
 {
-    private LegacySideVerb(string name, string usage) => (Name, Usage) = (name, usage);
+    private readonly Func<IReadOnlyList<string>, string?> _whatIsWrong;
+    private readonly Func<IReadOnlyList<string>, Func<string, string?>, TextWriter, TextWriter, TimeProvider, Task<int>> _run;
+
+    private LegacySideVerb(
+        string name,
+        string usage,
+        Func<IReadOnlyList<string>, string?> whatIsWrong,
+        Func<IReadOnlyList<string>, Func<string, string?>, TextWriter, TextWriter, TimeProvider, Task<int>> run) =>
+        (Name, Usage, _whatIsWrong, _run) = (name, usage, whatIsWrong, run);
 
     /// <summary>Every verb of the legacy side.</summary>
-    public static IReadOnlyList<LegacySideVerb> All { get; } = [new("extract", "extract <folder>")];
+    public static IReadOnlyList<LegacySideVerb> All { get; } =
+        [new(ExtractVerb.Name, ExtractVerb.Usage, ExtractVerb.WhatIsWrong, ExtractVerb.Run)];
 
     /// <summary>The name of the verb, as it is written after the command.</summary>
     public string Name { get; }
@@ -18,7 +27,7 @@ public sealed class LegacySideVerb
     public string Usage { get; }
 
     /// <summary>What is wrong with the arguments after the verb, or null when nothing is.</summary>
-    public string? WhatIsWrong(IReadOnlyList<string> arguments) => null;
+    public string? WhatIsWrong(IReadOnlyList<string> arguments) => _whatIsWrong(arguments);
 
     /// <summary>
     /// Carries the verb out and gives back the exit code of R5. <paramref name="environment"/> gives an environment
@@ -26,5 +35,5 @@ public sealed class LegacySideVerb
     /// </summary>
     public Task<int> Run(
         IReadOnlyList<string> arguments, Func<string, string?> environment, TextWriter output, TextWriter error, TimeProvider time) =>
-        Task.FromResult(0);
+        _run(arguments, environment, output, error, time);
 }
