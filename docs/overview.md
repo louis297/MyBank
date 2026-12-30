@@ -3,7 +3,7 @@ title: Overview
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-30
+updated: 2026-12-31
 related:
   - docs/README.md
   - docs/glossary.md
@@ -17,6 +17,7 @@ related:
   - docs/features/lg6-verifying-fineracts-behaviour.md
   - docs/features/mg1-the-new-core-as-the-second-backend.md
   - docs/features/mg6-the-bank-that-is-migrated-and-its-dirty-data.md
+  - docs/features/mg2-data-profiling-and-the-mapping-spec.md
 ---
 
 # Overview
@@ -182,7 +183,7 @@ The kinds that were made are fifteen ([MG6](features/mg6-the-bank-that-is-migrat
 
 The method to practise:
 
-- Mapping spec, data profiling, cleansing rules.
+- Mapping spec, data profiling, cleansing rules. The migration tool makes a data profile of an extract, and the mapping was written from what it found in the bank that is migrated ([MG2](features/mg2-data-profiling-and-the-mapping-spec.md)). Eleven cleansing rules say what becomes of each kind of dirty data: an account that keeps an old rate goes under a product of that rate, a balance that the transactions do not give is taken from the transactions, a closed account is left out and its money kept as a liability of the bank, and a customer without a good tax number gets no tax data. What no rule covers stops the transform.
 - **How much history to migrate**: balances only, balances and recent transactions, or everything. At least: the statement entries already served (they are in the channel store), the starting point interest needs, and whatever must stay retrievable for as long as the law asks. The last may be a read-only archive outside the new core.
 - **Load path**: opening postings through the posting engine against a migration transit account. Double entry is never suspended, and a zero balance on the transit account shows the migration is complete.
 - **Control totals come from another path**: from Fineract's own GL and reports, never computed by the migration tool from what it extracted.

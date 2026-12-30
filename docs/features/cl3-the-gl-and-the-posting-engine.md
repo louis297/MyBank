@@ -3,7 +3,7 @@ title: "CL3: The GL and the posting engine"
 status: accepted
 language: en
 created: 2026-12-24
-updated: 2026-12-26
+updated: 2026-12-31
 related:
   - docs/README.md
   - docs/glossary.md
@@ -33,6 +33,7 @@ related:
   - docs/features/pe2-accrual-and-interest-payment.md
   - docs/features/pe6-interest-after-a-back-dated-posting.md
   - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
+  - docs/features/mg2-data-profiling-and-the-mapping-spec.md
 ---
 
 # CL3: The GL and the posting engine
@@ -194,7 +195,7 @@ The words of CL1 hold here: the ledger, the business date, taking the business d
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R29 | **The local run.** The AppHost changes nothing. After a reset the new core has no ledger currency and no GL account, and an operator makes the chart by hand, when the first business date is set. The local bank's chart is eight requests: the ledger currencies NZD and USD, and for each of the two currencies `<CUR>` the GL accounts `1010-<CUR>`, `Settlement (<CUR>)`, an asset; `2010-<CUR>`, `Customer deposits (<CUR>)`, a liability with a subledger; and `3010-<CUR>`, `Capital (<CUR>)`, an equity account. Since [PE2](pe2-accrual-and-interest-payment.md) (R39) the chart is twelve requests, with `5010-<CUR>`, `Interest expense (<CUR>)`, an expense, and `2020-<CUR>`, `Interest payable (<CUR>)`, a liability with no subledger, for each currency. Since [PE4](pe4-rwt-and-what-is-reported-to-inland-revenue.md) (R31) it is fourteen, with `2030-<CUR>`, `Withholding tax payable (<CUR>)`, a liability with no subledger, for each. The first two, and the last, have the numbers and the names of the legacy bank's (LG2 R3), so that the two charts map account for account. The third is what the bank's owner paid in. The legacy bank has no such GL account, and the chart of a database that a migration loads into is MG5's to say. | CL roadmap, section 7, row 12; LG2 R3; ADR 0008 points 43 and 44; CL1 R34 | By hand |
+| R29 | **The local run.** The AppHost changes nothing. After a reset the new core has no ledger currency and no GL account, and an operator makes the chart by hand, when the first business date is set. The local bank's chart is eight requests: the ledger currencies NZD and USD, and for each of the two currencies `<CUR>` the GL accounts `1010-<CUR>`, `Settlement (<CUR>)`, an asset; `2010-<CUR>`, `Customer deposits (<CUR>)`, a liability with a subledger; and `3010-<CUR>`, `Capital (<CUR>)`, an equity account. Since [PE2](pe2-accrual-and-interest-payment.md) (R39) the chart is twelve requests, with `5010-<CUR>`, `Interest expense (<CUR>)`, an expense, and `2020-<CUR>`, `Interest payable (<CUR>)`, a liability with no subledger, for each currency. Since [PE4](pe4-rwt-and-what-is-reported-to-inland-revenue.md) (R31) it is fourteen, with `2030-<CUR>`, `Withholding tax payable (<CUR>)`, a liability with no subledger, for each. The first two, and the last, have the numbers and the names of the legacy bank's (LG2 R3), so that the two charts map account for account. The third is what the bank's owner paid in. The legacy bank has no such GL account, and the chart of a database that a migration loads into has none either: it is that of [MG2](mg2-data-profiling-and-the-mapping-spec.md) R32, with `2040-<CUR>` for the balances of closed accounts and a migration transit account. | CL roadmap, section 7, row 12; LG2 R3; ADR 0008 points 43 and 44; CL1 R34 | By hand |
 | R30 | **Documents.** [../guides/local-run.md](../guides/local-run.md) says how a local bank gets its chart. [../guides/using-the-bank.md](../guides/using-the-bank.md) gets the requests by hand: the chart, a posting, a reversal, and the balance of a GL account. `docs/operator-routes.md` gets what R25 says. The documents in the table at the end of this spec are changed when it says. | CL roadmap, section 9; ADR 0007 point 48 | Review; tests (CH2 R61) |
 
 What these rules do not see:

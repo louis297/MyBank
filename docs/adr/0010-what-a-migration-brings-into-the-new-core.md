@@ -3,7 +3,7 @@ title: What a migration brings into the new core
 status: accepted
 language: en
 created: 2026-12-30
-updated: 2026-12-30
+updated: 2026-12-31
 related:
   - docs/README.md
   - docs/glossary.md
@@ -31,6 +31,7 @@ related:
   - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
   - docs/features/pe6-interest-after-a-back-dated-posting.md
+  - docs/features/mg2-data-profiling-and-the-mapping-spec.md
 ---
 
 # What a migration brings into the new core
@@ -207,3 +208,8 @@ What is left open or is weaker than it looks:
 - **2026-12-30, with the [MG6 spec](../features/mg6-the-bank-that-is-migrated-and-its-dirty-data.md).** Point 34, and Context: the user decided that the legacy bank holds tax numbers. Every customer of every bank that the legacy tooling builds has an IRD number, which Fineract keeps as a client identifier, and in a bank with dirty data some customers have none, or one that does not pass, or a text (MG6 R6 to R8, R18 and R19). What tax data a migrated customer then has is still MG2's to say.
 - **2026-12-30, with the [MG4 spec](../features/mg4-the-extract.md).** Point 4: the archive is the folder of an extract, seven data files of text and a manifest with the SHA-256 of each. It is kept outside the repository, whole, with the package that is made from it, and nothing writes to it once its manifest is there (MG4 R24 to R28). For how long it is kept is still CO's to say.
 - **2026-12-30, with the [MG4 spec](../features/mg4-the-extract.md).** Point 31: how the figure as at the close of `D` is had. The legacy bank has Fineract work it out for every active account in the advance that closes `D`, while `D` is still its business date: asked for afterwards, it would count the open date too. The extract asks for nothing. It reads the date beside each figure, and is refused when an active account's is not `D` (MG4 R12 to R14).
+- **2026-12-31, with the [MG2 spec](../features/mg2-data-profiling-and-the-mapping-spec.md).** Point 21: no account is brought with a balance below zero. Where the legacy bank shows one, the balance is what the account's transactions give, by the cleansing rule `CR7`, or the transform stops (MG2 R26).
+- **2026-12-31, with the [MG2 spec](../features/mg2-data-profiling-and-the-mapping-spec.md).** Point 24: one cleansing rule leaves money out, `CR3`. A closed account that holds a balance is not brought, and the sum of these balances in a currency is booked as a liability of the bank on the GL account `2040-<CUR>`, by one opening posting. `CR7` changes an amount and needs no posting: the legacy bank's GL holds what the transactions give (MG2 R26, R30 and R38).
+- **2026-12-31, with the [MG2 spec](../features/mg2-data-profiling-and-the-mapping-spec.md).** Point 26: a customer keeps its number, its kind and its name, and an account its number, its product, its balance, its holds and its block, which becomes an account freeze (MG2 R22, R24 and R27). An account whose rate is not its product's is taken on under a product of that rate (MG2 R25).
+- **2026-12-31, with the [MG2 spec](../features/mg2-data-profiling-and-the-mapping-spec.md).** Point 34: the tax data of a migrated customer. A person with a tax number that passes gets it and a chosen rate of 17.5, the rate that the legacy bank withheld at. An organisation gets its number and no chosen rate. A customer with no number, with one that fails or with a text gets no tax data (MG2 R23).
+- **2026-12-31, with the [MG2 spec](../features/mg2-data-profiling-and-the-mapping-spec.md).** Point 35: the day is read from the date that Fineract keeps as an account's last active transaction. It is the date that the transaction carries, and not the day on which it was booked (MG2 R29).
