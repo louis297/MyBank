@@ -25,9 +25,8 @@ internal sealed record WrittenFile(string Name, int Records, byte[] Bytes)
 }
 
 /// <summary>
-/// MG4 R24 to R26: an extract, the seven data files and the manifest, as bytes.
-/// The lines of a data file are in the ordinal order of their text, so the same records give the same bytes, in whatever
-/// order Fineract answered.
+/// MG4 R24 to R26: an extract, the seven data files and the manifest, as bytes. The lines of a data file are in the ordinal
+/// order of their text, so the same records give the same bytes, in whatever order Fineract answered.
 /// </summary>
 internal sealed class ExtractFiles
 {

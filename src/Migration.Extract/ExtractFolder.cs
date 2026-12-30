@@ -41,9 +41,8 @@ internal static class ExtractFolder
     }
 
     /// <summary>
-    /// Writes the data files and, last, the manifest. The folder
-    /// that it makes and each file are for their owner alone, on a system that has such permissions. No file that is there
-    /// is written over.
+    /// Writes the data files and, last, the manifest. The folder that it makes and each file are for their owner alone, on a
+    /// system that has such permissions. No file that is there is written over.
     /// </summary>
     public static async Task Write(string folder, ExtractFiles files)
     {
