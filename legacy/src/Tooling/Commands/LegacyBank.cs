@@ -9,9 +9,13 @@ namespace MyBank.Legacy.Tooling;
 /// </summary>
 public sealed class LegacyBank
 {
-    public static readonly string[] DatabaseNames = ["fineract_tenants", "fineract_default"];
+    /// <summary>The database in which Fineract keeps the bank.</summary>
+    public const string BankDatabase = "fineract_default";
 
-    private const string Role = "fineract";
+    public static readonly string[] DatabaseNames = ["fineract_tenants", BankDatabase];
+
+    /// <summary>The role that owns both databases.</summary>
+    public const string Role = "fineract";
     private const string ApiUser = "mifos";
 
     /// <summary>The password Fineract's image gives every user, which everyone knows.</summary>

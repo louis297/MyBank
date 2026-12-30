@@ -98,8 +98,9 @@ public sealed record DirtyDataList(IReadOnlyList<DirtyRecord> Records)
             return new([]);
         }
 
-        var records = Generator.Plans(input).TakeWhile(plan => plan.Date <= date)
-            .SelectMany(plan => plan.Steps.SelectMany(step => RecordsOf(input, date, plan.Date, step)));
+        var plans = Generator.Plans(input).TakeWhile(plan => plan.Date <= date).ToList();
+        var records = plans.SelectMany(plan => plan.Steps.SelectMany(step => RecordsOf(input, date, plan.Date, step)))
+            .Concat(ImpossibleState.Of(input, plans).Select(state => state.Record));
         return new([.. records.OrderBy(record => record.Kind).ThenBy(record => record.Line, StringComparer.Ordinal)]);
     }
 

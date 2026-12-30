@@ -4,8 +4,8 @@ namespace MyBank.Legacy.Tooling;
 
 /// <summary>
 /// LG1 R19: the command, with the verbs <c>start</c>, <c>stop</c>, <c>remove</c>, <c>load</c> (LG2 R11),
-/// <c>plan &lt;business date&gt;</c> (LG3 R20), <c>dirt &lt;business date&gt;</c> (MG6 R31), <c>book</c> (LG3 R21), <c>open</c> (LG4 R3), <c>advance &lt;business date&gt;</c> (LG4 R16), <c>rebuild</c> (LG4 R18), <c>report</c> (LG5 R20), <c>backup &lt;folder&gt;</c> and
-/// <c>restore &lt;folder&gt;</c>. <c>plan</c>, <c>dirt</c>, <c>book</c>, <c>open</c> and <c>rebuild</c> are told their bank by input
+/// <c>plan &lt;business date&gt;</c> (LG3 R20), <c>dirt &lt;business date&gt;</c> (MG6 R31), <c>book</c> (LG3 R21), <c>open</c> (LG4 R3), <c>advance &lt;business date&gt;</c> (LG4 R16), <c>rebuild</c> (LG4 R18), <c>corrupt</c> (MG6 R27), <c>report</c> (LG5 R20), <c>backup &lt;folder&gt;</c> and
+/// <c>restore &lt;folder&gt;</c>. <c>plan</c>, <c>dirt</c>, <c>book</c>, <c>open</c>, <c>rebuild</c> and <c>corrupt</c> are told their bank by input
 /// words (MG6 R3). It exits with 0 when the verb was carried out, 1 when it failed or was refused,
 /// and 2 when the arguments are wrong. It writes a line to standard output for each thing it did, and to standard
 /// error why it stopped.
@@ -19,7 +19,7 @@ public static class Command
     private static readonly string[] VerbsWithFolder = ["backup", "restore"];
     private static readonly string[] VerbsAlone = ["start", "stop", "remove", "load", "report"];
     private static readonly string[] VerbsWithDate = ["plan", "dirt", "advance"];
-    private static readonly string[] VerbsWithWords = ["plan", "dirt", "book", "open", "rebuild"];
+    private static readonly string[] VerbsWithWords = ["plan", "dirt", "book", "open", "rebuild", "corrupt"];
     private const string DateFormat = "yyyy-MM-dd";
 
     public static async Task<int> Run(IReadOnlyList<string> arguments, ToolingContext context)
@@ -28,7 +28,7 @@ public static class Command
         if (wrong is not null)
         {
             await context.Error.WriteLineAsync(wrong);
-            await context.Error.WriteLineAsync("Usage: start | stop | remove | load | plan <business date> [words] | dirt <business date> [words] | book [words] | open [words] | advance <business date> | rebuild [words] | report | backup <folder> | restore <folder>");
+            await context.Error.WriteLineAsync("Usage: start | stop | remove | load | plan <business date> [words] | dirt <business date> [words] | book [words] | open [words] | advance <business date> | rebuild [words] | corrupt [words] | report | backup <folder> | restore <folder>");
             await context.Error.WriteLineAsync(InputWords.Usage);
             return Wrong;
         }
@@ -57,6 +57,9 @@ public static class Command
                     break;
                 case "rebuild":
                     await Rebuild(context, words);
+                    break;
+                case "corrupt":
+                    await WriteImpossibleStates(context, words.Input);
                     break;
                 case "report":
                     return await Report(context);
@@ -205,6 +208,13 @@ public static class Command
     /// </summary>
     private static Task AdvanceDate(ToolingContext context, DateOnly date) =>
         WithFineract(context, client => Advance.Run(client, context.Time, date, context.Output));
+
+    /// <summary>
+    /// MG6 R27: writes the impossible states of the bank it is told into Fineract's database. It starts nothing and books
+    /// nothing.
+    /// </summary>
+    private static Task WriteImpossibleStates(ToolingContext context, BankInput input) =>
+        WithFineract(context, client => Corrupt.Run(client, new LegacyBank(context).Compose, input, context.Output));
 
     /// <summary>
     /// LG4 R18, R19: builds the baseline of the bank it is told from nothing. It removes the bank that is there without

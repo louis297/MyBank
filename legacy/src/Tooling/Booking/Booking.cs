@@ -52,8 +52,7 @@ public static class Booking
 
         var plans = Generator.Plans(input).TakeWhile(plan => plan.Date <= date).ToList();
         var booking = new Book(client, new Ids(products, paymentTypeId, taxNumberTypeId), output);
-        if (LastStepBefore(plans.Take(plans.Count - 1)) is { } before
-            && (await booking.Look(before.Step, before.Date)).State != StepState.AsPlanned)
+        if (await LastStepNotBooked(booking, plans.Take(plans.Count - 1)) is { } before)
         {
             throw Refused(
                 $"The business date {Text(before.Date)} was not booked: Fineract does not hold its last step, {before.Step.Line}. " +
@@ -82,6 +81,17 @@ public static class Booking
 
         return looks;
     }
+
+    /// <summary>
+    /// MG6 R27: the last step of the latest of these plans that has one, with its date, when Fineract does not hold it as
+    /// planned; null when it does, or when none has a step. A read alone.
+    /// </summary>
+    internal static async Task<(DateOnly Date, Step Step)?> LastStepNotBooked(FineractClient client, IEnumerable<Plan> plans) =>
+        await LastStepNotBooked(new Book(client, new Ids(await ReadProducts(client), 0, 0), TextWriter.Null), plans);
+
+    /// <summary>R23: the same, by the looks of a booking.</summary>
+    private static async Task<(DateOnly Date, Step Step)?> LastStepNotBooked(Book booking, IEnumerable<Plan> plans) =>
+        LastStepBefore(plans) is { } last && (await booking.Look(last.Step, last.Date)).State != StepState.AsPlanned ? last : null;
 
     /// <summary>R23: the last step of the latest plan, of those given, that has a step; null when none has one.</summary>
     public static (DateOnly Date, Step Step)? LastStepBefore(IEnumerable<Plan> plansBefore) =>

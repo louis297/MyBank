@@ -179,17 +179,11 @@ public static class Reporting
     /// R3: <c>D</c>, the latest business date Fineract has closed: the date of the entry <c>COB_DATE</c>. A Fineract
     /// with none is refused.
     /// </summary>
-    private static async Task<DateOnly> ReadAsAt(FineractClient client)
-    {
-        var dates = await Requests.Get(client, "/businessdate");
-        var entry = dates.ValueKind == JsonValueKind.Array
-            ? dates.EnumerateArray().FirstOrDefault(entry => Json.Text(entry, "type") == "COB_DATE")
-            : default;
-        return Json.Date(entry, "date")
+    private static async Task<DateOnly> ReadAsAt(FineractClient client) =>
+        await BusinessDates.ReadClosed(client)
             ?? throw new ReportRefused(
                 "Fineract has no close-of-business date: it has no business date, and has closed none. open comes first: " +
                 "it sets the first business date. The report is made of the business date Fineract closed last.");
-    }
 
     /// <summary>R9: the short name of each product, by Fineract's id.</summary>
     private static async Task<Dictionary<long, string>> ReadProducts(FineractClient client)
