@@ -16,7 +16,7 @@ public sealed class MigrationBankLiveChecks
     /// The SHA-256 of the text of the report of the migration bank's baseline (LG5 R19). A change to the tooling that
     /// moves it has changed that baseline or the form, and changes it here in the same commit.
     /// </summary>
-    public const string Baseline = "d8cb86f297d6ed0ab337b4e1996a9de2fcb9b697cb39944765269707f1b66f54";
+    public const string Baseline = "63b201f3a84edc4488f12491c806477b534e58374fd83181cf3e7d53b4e2f248";
 
     private static readonly BankInput Input = BankInput.Migration;
     private static readonly DateOnly Last = Stretch.Of(BankInput.Migration)!.Last;

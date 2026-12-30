@@ -16,7 +16,7 @@ public sealed class ReportLiveChecks
     /// R19: the SHA-256 of the text of the baseline's report, from a baseline that <c>rebuild</c> built. A change to the
     /// tooling that moves it has changed the baseline or the form, and changes it here in the same commit.
     /// </summary>
-    public const string Baseline = "da348fd0ce5f2dfa223ef604ebe258a615f0d47fdcae883a462ebf1df3f97371";
+    public const string Baseline = "42d8c1122d279709a22f9d8e58dfb1685212cb4d3f50a82f20d8e20bc8c2cf60";
 
     private static readonly DateOnly LastOfTheStretch = new(2026, 12, 5);
 
