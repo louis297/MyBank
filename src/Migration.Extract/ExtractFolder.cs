@@ -21,17 +21,23 @@ internal static class ExtractFolder
             : null;
     }
 
-    /// <summary>The folder, or the nearest above it, that holds an entry <c>.git</c>, looked for behind a link too.</summary>
-    private static string? WorkingTreeAbove(DirectoryInfo folder)
+    /// <summary>The working tree of git that a folder lies in, or null when it lies in none.</summary>
+    public static string? WorkingTreeAbove(DirectoryInfo folder) => Above(folder, ".git");
+
+    /// <summary>The folder of an extract that a folder is or lies in, or null when there is none.</summary>
+    public static string? ExtractAbove(DirectoryInfo folder) => Above(folder, ExtractFiles.ManifestName);
+
+    /// <summary>The folder, or the nearest above it, that holds an entry of a name, looked for behind a link too.</summary>
+    private static string? Above(DirectoryInfo folder, string entry)
     {
         for (var at = folder; at is not null; at = at.Parent)
         {
-            if (Path.Exists(Path.Combine(at.FullName, ".git")))
+            if (Path.Exists(Path.Combine(at.FullName, entry)))
             {
                 return at.FullName;
             }
 
-            if (at.Exists && at.ResolveLinkTarget(returnFinalTarget: true) is DirectoryInfo target && WorkingTreeAbove(target) is { } behind)
+            if (at.Exists && at.ResolveLinkTarget(returnFinalTarget: true) is DirectoryInfo target && Above(target, entry) is { } behind)
             {
                 return behind;
             }
@@ -57,14 +63,20 @@ internal static class ExtractFolder
 
         foreach (var file in files.Data.Append(files.Manifest))
         {
-            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
-            if (!OperatingSystem.IsWindows())
-            {
-                options.UnixCreateMode = OwnerOnly;
-            }
-
-            await using var stream = new FileStream(Path.Combine(folder, file.Name), options);
+            await using var stream = NewFile(Path.Combine(folder, file.Name));
             await stream.WriteAsync(file.Bytes);
         }
+    }
+
+    /// <summary>Makes a file that is not there yet, for its owner alone on a system that has such permissions.</summary>
+    public static FileStream NewFile(string file)
+    {
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+        if (!OperatingSystem.IsWindows())
+        {
+            options.UnixCreateMode = OwnerOnly;
+        }
+
+        return new FileStream(file, options);
     }
 }
