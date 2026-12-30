@@ -43,6 +43,12 @@ public enum DirtyKind
 
     /// <summary>A customer whose tax number is a text.</summary>
     TaxNumberText,
+
+    /// <summary>An account whose balance was written below zero.</summary>
+    BelowZero,
+
+    /// <summary>An account whose balance was given a fraction.</summary>
+    Fraction,
 }
 
 /// <summary>MG6 R30: one record of one kind: its customer number or its account number, and what the line names besides.</summary>
@@ -64,6 +70,8 @@ public sealed record DirtyRecord(DirtyKind Kind, string Number, string? Beside =
         DirtyKind.TaxNumberFails => "tax-number-fails",
         DirtyKind.TaxNumberSpelled => "tax-number-spelled",
         DirtyKind.TaxNumberText => "tax-number-text",
+        DirtyKind.BelowZero => "below-zero",
+        DirtyKind.Fraction => "fraction",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 

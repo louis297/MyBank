@@ -12,7 +12,7 @@ public sealed class DirtyDataListTests
     private static readonly string[] Words =
     [
         "rate-changed", "long-unused", "closed-with-interest", "closed-with-balance", "blocked", "never-activated", "undone",
-        "back-dated", "same-person", "no-tax-number", "tax-number-fails", "tax-number-spelled", "tax-number-text",
+        "back-dated", "same-person", "no-tax-number", "tax-number-fails", "tax-number-spelled", "tax-number-text", "below-zero", "fraction",
     ];
 
     private static string Text(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -92,6 +92,13 @@ public sealed class DirtyDataListTests
             {
                 yield return $"tax-number-fails {customer.Number}";
             }
+        }
+
+        foreach (var state in ImpossibleState.Of(input, date))
+        {
+            yield return state.Kind == DirtyKind.BelowZero
+                ? $"below-zero {state.Account.Number} {state.Value.ToString("0.00", CultureInfo.InvariantCulture)}"
+                : $"fraction {state.Account.Number} {state.Value.ToString("0.000", CultureInfo.InvariantCulture)}";
         }
     }
 

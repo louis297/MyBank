@@ -104,6 +104,12 @@ public sealed class FakeBank
 
         public DateOnly? InterestAsAt { get; set; }
 
+        /// <summary>
+        /// The balance that a statement of <c>corrupt</c> wrote, which the stand-in serves until it books money on the
+        /// account or works out its interest (LG6 R82, R83); null for the balance that its transactions give.
+        /// </summary>
+        public decimal? WrittenBalance { get; set; }
+
         /// <summary>What a test adds to the balance the account gives, apart from its transactions.</summary>
         public decimal BalanceShift { get; set; }
 
@@ -649,6 +655,7 @@ public sealed class FakeBank
     {
         var transaction = new Transaction { Id = _nextTransactionId++, Code = code, Amount = amount, Date = date, ExternalId = externalId };
         account.Transactions.Add(transaction);
+        account.WrittenBalance = null;
         return transaction;
     }
 
@@ -657,6 +664,32 @@ public sealed class FakeBank
         var hold = account.Transactions.Single(transaction => transaction.ExternalId == holdReference);
         var release = AddTransaction(account, Release, hold.Amount, date, externalId);
         hold.ReleaseTransactionId = release.Id;
+    }
+
+    /// <summary>
+    /// MG6 R28: what <c>psql</c> answers to one of the two statements of <c>corrupt</c>. The stand-in then serves the
+    /// balance written. It takes no other text.
+    /// </summary>
+    public DockerResult Psql(string statement)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(
+            statement,
+            @"^UPDATE m_savings_account SET account_balance_derived = (?<cut>trunc\(account_balance_derived, (?<places>[0-9])\) \+ )?(?<value>-?[0-9]+\.[0-9]+) WHERE external_id = '(?<number>99-0001-[0-9]{7}-[0-9]{3})';$");
+        if (!match.Success)
+        {
+            return FakeDocker.Fails($"ERROR:  the stand-in takes no statement {statement}");
+        }
+
+        if (!Accounts.TryGetValue(match.Groups["number"].Value, out var account))
+        {
+            return FakeDocker.Gives("UPDATE 0\n");
+        }
+
+        var value = decimal.Parse(match.Groups["value"].Value, CultureInfo.InvariantCulture);
+        account.WrittenBalance = match.Groups["cut"].Success
+            ? Math.Round(account.WrittenBalance ?? account.Balance, int.Parse(match.Groups["places"].Value, CultureInfo.InvariantCulture), MidpointRounding.ToZero) + value
+            : value;
+        return FakeDocker.Gives("UPDATE 1\n");
     }
 
     private bool ExternalIdInUse(string? externalId) =>
@@ -1169,6 +1202,7 @@ public sealed class FakeBank
                 }
 
                 InterestRequests[posted.Id] = InterestRequests.GetValueOrDefault(posted.Id) + 1;
+                posted.WrittenBalance = null;
                 if (BusinessDate is { Day: 1 } due && posted.Status == 300 && posted.ActivatedOn < due)
                 {
                     InterestPostings.Add((posted.Id, due));
@@ -1468,8 +1502,9 @@ public sealed class FakeBank
             summary["totalWithdrawals"] = account.Transactions.Where(transaction => MovesMoney(transaction) && transaction.Code == Withdrawal).Sum(transaction => transaction.Amount);
         }
 
-        summary["accountBalance"] = account.Balance + account.BalanceShift;
-        summary["availableBalance"] = account.Balance + account.BalanceShift - account.OnHoldAmount;
+        var balance = (account.WrittenBalance ?? account.Balance) + account.BalanceShift;
+        summary["accountBalance"] = balance;
+        summary["availableBalance"] = balance - account.OnHoldAmount;
         summary["interestNotPosted"] = account.InterestNotPosted;
         if (account.InterestAsAt is { } interestAsAt)
         {
