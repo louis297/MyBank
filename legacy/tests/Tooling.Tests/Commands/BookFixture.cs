@@ -30,11 +30,14 @@ public abstract class BookFixture : CommandFixture
         Assert.That(Network.Sent.Where(sent => sent.Header("Idempotency-Key") is not null), Is.Empty);
     }
 
-    protected Task<int> Book() => Run("book");
+    protected Task<int> Book(params string[] words) => Run(["book", .. words]);
 
     /// <summary>The default bank's plans, one after the other, from the first business date to <paramref name="date"/>.</summary>
-    public static IReadOnlyList<Plan> PlansTo(DateOnly date) =>
-        [.. Banks.PlansOf(BankInput.Default).TakeWhile(plan => plan.Date <= date)];
+    public static IReadOnlyList<Plan> PlansTo(DateOnly date) => PlansTo(BankInput.Default, date);
+
+    /// <summary>A bank's plans, one after the other, from the first business date to <paramref name="date"/>.</summary>
+    public static IReadOnlyList<Plan> PlansTo(BankInput input, DateOnly date) =>
+        [.. Banks.PlansOf(input).TakeWhile(plan => plan.Date <= date)];
 
     /// <summary>The default bank's plan of a date.</summary>
     public static Plan PlanOf(DateOnly date) => Banks.PlansOf(BankInput.Default).Single(plan => plan.Date == date);

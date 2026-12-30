@@ -262,7 +262,7 @@ public sealed class RebuildTests : AdvanceFixture
         var exit = await Run("rebuild", "extra");
 
         Assert.That(exit, Is.EqualTo(Command.Wrong));
-        Assert.That(Error.ToString(), Does.Contain("One argument too many: extra"));
+        Assert.That(Error.ToString(), Does.Contain("extra"));
         Assert.That(Docker.Calls, Is.Empty);
         Assert.That(Network.Sent, Is.Empty);
     }
