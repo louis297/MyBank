@@ -242,6 +242,30 @@ public sealed class FakeBank
     /// <summary>The interest postings the stand-in holds: one for each account and date on which Fineract posts interest.</summary>
     public HashSet<(long Account, DateOnly Date)> InterestPostings { get; } = [];
 
+    /// <summary>The figure that <c>calculateInterest</c> gives an account. It is of the test's own making: the stand-in works out no interest.</summary>
+    public Func<Account, decimal> WorkedOutInterest { get; set; } = _ => 1.23m;
+
+    /// <summary>
+    /// LG6 R48, R83, R84: what <c>calculateInterest</c> does to an account. An active one that has held money on a savings
+    /// product gets a figure as at the business date, and any balance that was written is put right. Any other is answered
+    /// and stays as it is.
+    /// </summary>
+    private void CalculateInterest(Account account)
+    {
+        if (account.Status != 300)
+        {
+            return;
+        }
+
+        account.WrittenBalance = null;
+        var corporate = account.ProductId == Products["CNZD"] || account.ProductId == Products["CUSD"];
+        if (!corporate && account.Transactions.Any(MovesMoney))
+        {
+            account.InterestNotPosted = WorkedOutInterest(account);
+            account.InterestAsAt = BusinessDate;
+        }
+    }
+
     /// <summary>For how many reads a job that is started is shown as running. By default none: it ends at the first read.</summary>
     public int RunningReads { get; set; }
 
@@ -1218,6 +1242,14 @@ public sealed class FakeBank
                 }
 
                 return Json(200, $$"""{"officeId":1,"clientId":{{posted.ClientId}},"savingsId":{{posted.Id}},"resourceId":{{posted.Id}}}""");
+            case ["savingsaccounts", var id] when command == "calculateInterest":
+                if (Accounts.Values.SingleOrDefault(held => held.Id.ToString(CultureInfo.InvariantCulture) == id) is not { } calculated)
+                {
+                    return NotFound();
+                }
+
+                CalculateInterest(calculated);
+                return Json(200, $$"""{"officeId":1,"clientId":{{calculated.ClientId}},"savingsId":{{calculated.Id}},"resourceId":{{calculated.Id}}}""");
             case ["savingsaccounts", "external-id", var held, "transactions"]:
                 return Transact(held, command, body);
             case ["savingsaccounts", "external-id", var held, "transactions", "external-id", var undone] when command == "undo":
