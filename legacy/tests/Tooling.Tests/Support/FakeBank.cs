@@ -53,6 +53,19 @@ public sealed class FakeBank
         public DateOnly ActivationDate { get; set; }
 
         public long OfficeId { get; set; } = 1;
+
+        /// <summary>The customer's identifiers, each with its type (LG6 R73).</summary>
+        public List<Identifier> Identifiers { get; } = [];
+    }
+
+    /// <summary>A client identifier: the name of its type, and its key.</summary>
+    public sealed class Identifier
+    {
+        public long Id { get; init; }
+
+        public required string Type { get; init; }
+
+        public required string Key { get; set; }
     }
 
     public sealed class Account
@@ -150,6 +163,7 @@ public sealed class FakeBank
     private long _nextClientId = 501;
     private long _nextAccountId = 701;
     private long _nextTransactionId = 901;
+    private long _nextIdentifierId = 1;
 
     public FakeBank(CannedHandler handler)
     {
@@ -526,6 +540,9 @@ public sealed class FakeBank
                     ActivatedOn = date,
                 });
                 break;
+            case StepKind.TaxNumber:
+                AddIdentifier(Customers[step.Customer!.Number], "IRD number", step.TaxNumber!);
+                break;
             case StepKind.Deposit:
                 AddTransaction(AccountOf(step), Deposit, amount, date, step.Reference);
                 break;
@@ -557,6 +574,13 @@ public sealed class FakeBank
         customer.Id = _nextClientId++;
         Customers.Add(customer.ExternalId, customer);
         return customer;
+    }
+
+    public Identifier AddIdentifier(Customer customer, string type, string key)
+    {
+        var identifier = new Identifier { Id = _nextIdentifierId++, Type = type, Key = key };
+        customer.Identifiers.Add(identifier);
+        return identifier;
     }
 
     public Account AddAccount(Account account)
@@ -729,6 +753,20 @@ public sealed class FakeBank
                 return RunReport(Uri.UnescapeDataString(report), query);
             case ["clients", "external-id", var number]:
                 return Customers.TryGetValue(number, out var customer) ? Json(200, CustomerJson(customer)) : NotFound();
+            case ["clients", var clientId, "identifiers"]:
+                if (CustomerById(clientId) is not { } identified)
+                {
+                    return NotFound();
+                }
+
+                return Json(200, new JsonArray([.. identified.Identifiers.Select(identifier => new JsonObject
+                {
+                    ["id"] = identifier.Id,
+                    ["clientId"] = identified.Id,
+                    ["documentType"] = new JsonObject { ["id"] = IdentifierTypes[identifier.Type], ["name"] = identifier.Type },
+                    ["documentKey"] = identifier.Key,
+                    ["status"] = "clientIdentifierStatusType.active",
+                })]).ToJsonString());
             case ["savingsaccounts", "external-id", var number]:
                 return Accounts.TryGetValue(number, out var account) ? Json(200, AccountJson(account)) : NotFound();
             case ["savingsaccounts", var accountId, "transactions", "search"]:
@@ -765,6 +803,42 @@ public sealed class FakeBank
             default:
                 return CannedHandler.CannedResponse(404, "other-shape-404");
         }
+    }
+
+    private Customer? CustomerById(string id) => Customers.Values.SingleOrDefault(held => held.Id.ToString(CultureInfo.InvariantCulture) == id);
+
+    /// <summary>LG6 R73: one identifier of a type for a customer, and no two customers with the same key of a type.</summary>
+    private HttpResponseMessage Identify(Customer customer, JsonObject body)
+    {
+        var type = IdentifierTypes.Single(type => type.Value == (long)body["documentTypeId"]!).Key;
+        var key = (string)body["documentKey"]!;
+        if ((string?)body["status"] != "Active")
+        {
+            return CannedHandler.CannedResponse(500, "other-shape-404");
+        }
+
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            return Refusal(400, "validation.msg.validation.errors.exist", "validation.msg.clientIdentifier.documentKey.cannot.be.blank");
+        }
+
+        if (key.Length > 50)
+        {
+            return Refusal(403, "error.msg.clientIdentifier.unknown.data.integrity.issue");
+        }
+
+        if (customer.Identifiers.Any(held => held.Type == type))
+        {
+            return Refusal(403, "validation.msg.domain.rule.violation", "error.msg.clientIdentifier.type.duplicate");
+        }
+
+        if (Customers.Values.SelectMany(held => held.Identifiers).Any(held => held.Type == type && held.Key == key))
+        {
+            return Refusal(403, "validation.msg.domain.rule.violation", "error.msg.clientIdentifier.identityKey.duplicate");
+        }
+
+        var identifier = AddIdentifier(customer, type, key);
+        return Json(200, $$"""{"officeId":1,"clientId":{{customer.Id}},"resourceId":{{identifier.Id}}}""");
     }
 
     /// <summary><c>GET /journalentries</c>, by GL account and dates, in the order of their ids, with their running balances when asked.</summary>
@@ -935,6 +1009,8 @@ public sealed class FakeBank
                     OfficeId = (long)body["officeId"]!,
                 });
                 return Json(200, $$"""{"officeId":1,"clientId":{{customer.Id}},"resourceId":{{customer.Id}},"resourceExternalId":"{{externalId}}"}""");
+            case ["clients", var identifiedId, "identifiers"]:
+                return CustomerById(identifiedId) is { } identified ? Identify(identified, body) : NotFound();
             case ["savingsaccounts"]:
                 var number = (string)body["externalId"]!;
                 if (Accounts.ContainsKey(number))

@@ -12,7 +12,7 @@ public abstract class BookFixture : CommandFixture
 {
     public static readonly DateOnly First = new(2026, 11, 1);
 
-    public static readonly string[] Reads = ["GET /businessdate", "GET /savingsproducts", "GET /paymenttypes"];
+    public static readonly string[] Reads = ["GET /businessdate", "GET /savingsproducts", "GET /paymenttypes", "GET /codes/name/Customer%20Identifier/codevalues"];
 
     protected FakeBank Bank { get; private set; } = null!;
 
@@ -42,6 +42,14 @@ public abstract class BookFixture : CommandFixture
     /// <summary>The default bank's plan of a date.</summary>
     public static Plan PlanOf(DateOnly date) => Banks.PlansOf(BankInput.Default).Single(plan => plan.Date == date);
 
+    /// <summary>The last step of a kind in a plan, which must have one.</summary>
+    public static Step LastOf(Plan plan, StepKind kind)
+    {
+        var step = plan.Steps.LastOrDefault(step => step.Kind == kind);
+        Assert.That(step, Is.Not.Null, $"the plan of {Text(plan.Date)} has no step {kind}");
+        return step!;
+    }
+
     /// <summary>Holds every plan before <paramref name="date"/> and sets the business date to it.</summary>
     protected void HoldsBefore(DateOnly date)
     {
@@ -56,6 +64,9 @@ public abstract class BookFixture : CommandFixture
     public static string Search(string account, DateOnly date) =>
         $"{account}/transactions/search?fromDate={Text(date)}&toDate={Text(date)}&dateFormat=yyyy-MM-dd&locale=en&limit=200";
 
+    /// <summary>MG6 R22: the path of the identifiers of a step's customer, with the id that the stand-in gave it.</summary>
+    protected string Identifiers(Step step) => $"/clients/{Bank.Customers[step.Customer!.Number].Id}/identifiers";
+
     /// <summary>The write that carries out a transaction step, a closing, or one of the requests that open an account.</summary>
     public static string WriteOf(Step step) => step.Kind switch
     {
@@ -68,7 +79,7 @@ public abstract class BookFixture : CommandFixture
     };
 
     /// <summary>The writes that carry out steps of which Fineract holds nothing, in order.</summary>
-    public static IEnumerable<string> WritesOf(IEnumerable<Step> steps)
+    protected IEnumerable<string> WritesOf(IEnumerable<Step> steps)
     {
         foreach (var step in steps)
         {
@@ -82,6 +93,9 @@ public abstract class BookFixture : CommandFixture
                     yield return $"POST {Account(step)}?command=approve";
                     yield return $"POST {Account(step)}?command=activate";
                     break;
+                case StepKind.TaxNumber:
+                    yield return $"POST {Identifiers(step)}";
+                    break;
                 default:
                     yield return WriteOf(step);
                     break;
@@ -90,11 +104,12 @@ public abstract class BookFixture : CommandFixture
     }
 
     /// <summary>The look of R25 at one step, as the requests it sends, when it knows no id of the step's customer.</summary>
-    public static IEnumerable<string> LookOf(Step step, DateOnly date) => step.Kind switch
+    protected IEnumerable<string> LookOf(Step step, DateOnly date) => step.Kind switch
     {
         StepKind.OpenCustomer => [$"GET /clients/external-id/{step.Customer!.Number}"],
         StepKind.OpenAccount => [$"GET /clients/external-id/{step.Account!.Customer.Number}", $"GET {Account(step)}"],
         StepKind.Close => [$"GET {Account(step)}"],
+        StepKind.TaxNumber => [$"GET /clients/external-id/{step.Customer!.Number}", $"GET {Identifiers(step)}"],
         _ => [$"GET {Search(Account(step), date)}"],
     };
 
@@ -102,7 +117,7 @@ public abstract class BookFixture : CommandFixture
     /// The requests <c>book</c> sends after the reads of R22 and the look of R23, for a plan of which Fineract holds
     /// nothing while it holds every plan before it: the plan's own looks and writes, in its order.
     /// </summary>
-    public static IEnumerable<string> RequestsOf(Plan plan)
+    protected IEnumerable<string> RequestsOf(Plan plan)
     {
         var opened = new HashSet<string>();
         var customers = new HashSet<string>();
@@ -131,6 +146,10 @@ public abstract class BookFixture : CommandFixture
                 case StepKind.Close:
                     yield return $"GET {Account(step)}";
                     yield return WriteOf(step);
+                    break;
+                case StepKind.TaxNumber:
+                    yield return $"GET {Identifiers(step)}";
+                    yield return $"POST {Identifiers(step)}";
                     break;
                 default:
                     var number = step.Account!.Number.ToString();

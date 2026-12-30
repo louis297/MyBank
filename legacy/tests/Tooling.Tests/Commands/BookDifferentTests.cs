@@ -34,6 +34,17 @@ public sealed class BookDifferentTests : BookFixture
 
     private Step Person => _plan.Steps[3];
 
+    /// <summary>MG6 R22.</summary>
+    [Test]
+    public async Task A_customer_with_another_tax_number()
+    {
+        var step = LastOf(_plan, StepKind.TaxNumber);
+        Bank.Customers[step.Customer!.Number].Identifiers[0].Key = "49091850";
+
+        await Different(step, "documentKey");
+        Assert.That(Error.ToString(), Does.Contain(step.TaxNumber).And.Contain("49091850"));
+    }
+
     [Test]
     public async Task A_customer_with_another_family_name()
     {

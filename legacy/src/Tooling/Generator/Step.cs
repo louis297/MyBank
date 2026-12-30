@@ -10,6 +10,7 @@ public enum StepKind
     Hold,
     Release,
     Close,
+    TaxNumber,
 }
 
 /// <summary>
@@ -24,6 +25,9 @@ public sealed record Step(
     PlanAmount? Amount,
     string? HoldReference)
 {
+    /// <summary>MG6 R8: the text of the tax number that a step of its kind gives its customer.</summary>
+    public string? TaxNumber { get; init; }
+
     /// <summary>R18: the step's line of the text of a plan, without its line feed.</summary>
     public string Line => Reference + " " + Kind switch
     {

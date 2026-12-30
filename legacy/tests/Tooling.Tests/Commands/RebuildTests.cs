@@ -145,6 +145,9 @@ public sealed class RebuildTests : AdvanceFixture
                     case StepKind.OpenAccount:
                         Assert.That(Bank.Accounts[step.Account!.Number.ToString()].ActivatedOn, Is.EqualTo(plan.Date));
                         break;
+                    case StepKind.TaxNumber:
+                        Assert.That(Bank.Customers[step.Customer!.Number].Identifiers.Select(identifier => identifier.Key), Is.EqualTo(new[] { step.TaxNumber }));
+                        break;
                     case StepKind.Close:
                         var closed = Bank.Accounts[step.Account!.Number.ToString()];
                         Assert.That((closed.Status, closed.ClosedOn), Is.EqualTo((600, (DateOnly?)plan.Date)));

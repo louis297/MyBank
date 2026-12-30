@@ -46,6 +46,7 @@ public sealed class BookTests : BookFixture
 
         Assert.That(index, Is.EqualTo(writes.Count));
         Assert.That(writes.Select(write => write.Body), Has.Some.Contains(SpecBodies[0]));
+        Assert.That(Bank.IdentifierTypes["IRD number"], Is.Not.EqualTo(23), "the stand-in gives the type an id of its own");
     }
 
     [Test]
@@ -194,6 +195,9 @@ public sealed class BookTests : BookFixture
                 break;
             case StepKind.Hold:
                 yield return JsonNode.Parse($"{{\"transactionDate\":\"{Date}\",\"transactionAmount\":{step.Amount!.Text},\"reasonForBlock\":\"{step.Reference}\",\"externalId\":\"{step.Reference}\",{Tail}}}")!;
+                break;
+            case StepKind.TaxNumber:
+                yield return JsonNode.Parse($"{{\"documentTypeId\":{Bank.IdentifierTypes["IRD number"]},\"documentKey\":\"{step.TaxNumber}\",\"status\":\"Active\"}}")!;
                 break;
             default:
                 throw new AssertionException($"The first business date has no step {step.Kind}.");
