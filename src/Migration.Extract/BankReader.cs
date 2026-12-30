@@ -10,7 +10,7 @@ internal sealed class BankReader
     /// <summary>The most entries that a page is asked for (LG5 R6).</summary>
     public const int PageSize = 200;
 
-    private const string Active = "savingsAccountStatusType.active";
+    private const string Active = LegacyCodes.Active;
     private const string EveryEntry = "/journalentries?limit=1";
     private const string OneEntry = "dateFormat=yyyy-MM-dd&locale=en&limit=1";
 

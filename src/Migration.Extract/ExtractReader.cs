@@ -143,7 +143,7 @@ internal static class ExtractReader
                 : ValueOf(member.Form, value) ?? throw new ExtractRefused(file, line, $"the member {member.Name} is not {Named(member.Form)}"));
         }
 
-        if (file == DataFile.Transactions && (string?)values["transactionType"] == ExtractTables.Hold != values["released"] is not null)
+        if (file == DataFile.Transactions && (string?)values["transactionType"] == LegacyCodes.Hold != values["released"] is not null)
         {
             throw new ExtractRefused(file, line, "the member released is true or false for a hold, and null for any other transaction");
         }

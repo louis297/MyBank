@@ -18,15 +18,20 @@ internal sealed class DataProfile
     /// <summary>The number of <c>found</c> lines.</summary>
     public int Found { get; }
 
-    public static DataProfile Of(ExtractAsRead extract) => new(
+    public static DataProfile Of(ExtractAsRead extract)
+    {
+        var findings = ProfileFindings.Of(extract);
+        IReadOnlyList<string> lines =
         [
             $"data-profile {ProfileText.Number(Form)}",
             $"extract {extract.ManifestSha256}",
             $"as-at {Member.Written(extract.AsAt)}",
             .. DataFile.All.Select(file => $"records {file} {ProfileText.Number(extract.Records[file].Count)}"),
             .. DataFile.All.SelectMany(file => ExtractTables.Of(file).SelectMany(member => MemberLines.Of(file, member, extract.Records[file]))),
-        ],
-        found: 0);
+            .. findings.SelectMany(finding => finding.Lines),
+        ];
+        return new DataProfile(lines, findings.Sum(finding => finding.Found.Count));
+    }
 
     /// <summary>UTF-8 with no byte order mark, and a line feed at the end of each line.</summary>
     public byte[] ToBytes() => new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(string.Concat(_lines.Select(line => line + '\n')));

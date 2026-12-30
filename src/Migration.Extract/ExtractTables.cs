@@ -38,9 +38,6 @@ internal sealed record MemberOf(string Name, MemberForm Form, bool MayBeNull, Me
 /// <summary>MG4 R24: the table of each data file, its members in their order. This is the one place that a reader takes them from.</summary>
 internal static class ExtractTables
 {
-    /// <summary>Fineract's code of a hold: the one type of transaction whose <c>released</c> is not <c>null</c> (MG4 R19).</summary>
-    public const string Hold = "savingsAccountTransactionType.onHold";
-
     private static readonly Dictionary<string, IReadOnlyList<MemberOf>> Tables = new()
     {
         [DataFile.Accounts] =

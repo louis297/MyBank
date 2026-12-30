@@ -74,7 +74,7 @@ internal static class Records
             .Amount("runningBalance", transaction["runningBalance"].AmountOrNull())
             .Flag("reversed", transaction["reversed"].Flag())
             .Text("externalId", transaction["externalId"].TextOrNull())
-            .Flag("released", type == ExtractTables.Hold ? IsReleased(transaction["releaseTransactionId"]) : null);
+            .Flag("released", type == LegacyCodes.Hold ? IsReleased(transaction["releaseTransactionId"]) : null);
     }
 
     /// <summary>R19: a hold that was released names its release, and one in place names <c>0</c> or nothing.</summary>
