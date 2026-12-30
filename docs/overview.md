@@ -16,6 +16,7 @@ related:
   - docs/adr/0008-postings-value-dates-and-balances.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
   - docs/features/mg1-the-new-core-as-the-second-backend.md
+  - docs/features/mg6-the-bank-that-is-migrated-and-its-dirty-data.md
 ---
 
 # Overview
@@ -168,16 +169,16 @@ The order:
 3. Migrate: replace the backend with the new core.
 
 - The channel layer is the long-lived integration layer; later connections are added there.
-- The bank can have either core as its backend, by its configuration, since [MG1](../features/mg1-the-new-core-as-the-second-backend.md): the same contract tests pass against both. That is a bank that starts on the new core with an empty database. Moving a bank that has customers from one to the other is what remains.
+- The bank can have either core as its backend, by its configuration, since [MG1](features/mg1-the-new-core-as-the-second-backend.md): the same contract tests pass against both. That is a bank that starts on the new core with an empty database. Moving a bank that has customers from one to the other is what remains.
 - The migration becomes "change the backend", and the goal is that a connected consumer does not notice. That is what a real bank wants from a core replacement.
 - The Fineract adapter is thrown away after cutover. A strangler's adapter is temporary by design, and connecting to a system one does not control is itself the practice.
 
 The legacy core is someone else's design on purpose: a legacy system designed by the same hand would turn out easy to migrate. Dirty data is added to it deliberately, of two kinds:
 
-- **Differences in meaning** (more realistic, done first): made over time through Fineract's API. Product parameters changed midway, back-dated transactions, undone transactions, one person with several customer numbers, free-text addresses, interest rules that differ from the new core's.
-- **States that should not exist**: negative balances with no overdraft, and the like. Fineract's API refuses these, so they are written into its database directly, as the last step, after which its business date is not advanced. This is the one place where Fineract's database is written to.
+- **Differences in meaning** (more realistic, done first): made over time through Fineract's API. Product parameters changed midway, back-dated transactions, undone transactions, one person with several customer numbers, tax numbers that are missing, wrong or free text, interest rules that differ from the new core's.
+- **States that should not exist**: negative balances with no overdraft, and the like. Fineract's API refuses these, so they are written into its database directly, as the last write to a bank. This is the one place where Fineract's database is written to. Fineract can be advanced afterwards, but it works an account's balance out again, and so puts the written one right without a word, when it books money on the account or works out its interest: a deposit, a withdrawal, or the advance of the first day of a month.
 
-The kinds wanted, to be chosen in MG6: duplicate customers and missing fields; a negative balance with no overdraft; interest earned and not yet posted; payments in flight, holds and account freezes; dormant accounts, and closed accounts that still hold a balance.
+The kinds that were made are fifteen ([MG6](features/mg6-the-bank-that-is-migrated-and-its-dirty-data.md) R30): accounts that keep an old rate of their product; accounts that nobody has used for a year or so; accounts closed with interest that was never posted, and closed accounts that still hold a balance; blocked accounts; accounts that were applied for and never opened; undone and back-dated transactions; one person with two customer numbers; tax numbers that are missing, fail their check, are spelled otherwise or are a text; and two impossible states, a balance below zero and a balance with a fraction of a cent. A closed account with a balance needed no write to the database: Fineract makes one when it is asked for the interest of an account after its closing. Interest earned and not yet posted, and holds in place, are in every legacy bank.
 
 The method to practise:
 
