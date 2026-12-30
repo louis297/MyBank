@@ -1,3 +1,4 @@
+using System.Globalization;
 
 namespace MyBank.Migration.Extract;
 
@@ -42,7 +43,7 @@ internal static class ExtractVerb
 
             using var handler = FineractClient.Sockets();
             using var client = new FineractClient(settings, handler, time);
-            return await Make(client, folder, error);
+            return await Make(client, folder, output, error, time);
         }
         catch (ReadStopped stopped)
         {
@@ -52,12 +53,13 @@ internal static class ExtractVerb
         {
             // Whatever else stops the verb, it says so in one line, with no stack trace.
             var what = $"{Name} failed: {exception.GetType().Name}: {exception.Message.ReplaceLineEndings(" ")}";
-            return await Say(error, [what], Failed);
+            return await Say(error, [what, $"A folder with no {ExtractFiles.ManifestName} is not an extract."], Failed);
         }
     }
 
-    private static async Task<int> Make(FineractClient client, string folder, TextWriter error)
+    private static async Task<int> Make(FineractClient client, string folder, TextWriter output, TextWriter error, TimeProvider time)
     {
+        var started = time.GetTimestamp();
         switch (await BankReader.Read(client))
         {
             case WhatWasFound.Refused refused:
@@ -65,7 +67,15 @@ internal static class ExtractVerb
             case WhatWasFound.Bank bank:
                 var files = ExtractFiles.Of(bank.Read);
                 await ExtractFolder.Write(folder, files);
-                return Done;
+                return await Say(
+                    output,
+                    [
+                        $"as-at {Member.Written(bank.Read.AsAt)}",
+                        .. files.Data.Select(file => $"{file.Name} {file.Records.ToString(CultureInfo.InvariantCulture)}"),
+                        $"seconds {((long)time.GetElapsedTime(started).TotalSeconds).ToString(CultureInfo.InvariantCulture)}",
+                        $"extract {files.Manifest.Sha256}",
+                    ],
+                    Done);
             default:
                 throw new InvalidOperationException();
         }

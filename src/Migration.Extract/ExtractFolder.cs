@@ -41,7 +41,7 @@ internal static class ExtractFolder
     }
 
     /// <summary>
-    /// Writes the data files. The folder
+    /// Writes the data files and, last, the manifest. The folder
     /// that it makes and each file are for their owner alone, on a system that has such permissions. No file that is there
     /// is written over.
     /// </summary>
@@ -56,7 +56,7 @@ internal static class ExtractFolder
             Directory.CreateDirectory(folder, OwnerOnly | UnixFileMode.UserExecute);
         }
 
-        foreach (var file in files.Data)
+        foreach (var file in files.Data.Append(files.Manifest))
         {
             var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
             if (!OperatingSystem.IsWindows())

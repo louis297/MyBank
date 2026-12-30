@@ -35,6 +35,8 @@ internal sealed class JsonLine
 
     public JsonLine Object(string name, JsonLine value) => Raw(name, value.ToString());
 
+    public JsonLine Array(string name, IEnumerable<JsonLine> values) => Raw(name, $"[{string.Join(',', values)}]");
+
     public override string ToString() => $"{_text}}}";
 
     private JsonLine Raw(string name, string value)

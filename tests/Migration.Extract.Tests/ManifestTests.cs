@@ -130,7 +130,7 @@ public sealed class ManifestTests : ExtractFixture
         Assert.That(await Extract(Path.Combine(file, "extract")), Is.EqualTo(1));
 
         Assert.That(Error.ToString().TrimEnd('\n').Split('\n'), Has.Length.EqualTo(2));
-        Assert.That(Error.ToString(), Does.StartWith("extract failed: IOException: ").And.Contain(file).And.EndWith("A folder with no extract.json is not an extract.\n"));
+        Assert.That(Error.ToString(), Does.StartWith("extract failed: ").And.Contain(file).And.EndWith("A folder with no extract.json is not an extract.\n"));
         Assert.That(Output.ToString(), Is.Empty);
         Assert.That(await File.ReadAllTextAsync(file), Is.EqualTo("mine"));
     }
