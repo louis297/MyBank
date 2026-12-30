@@ -249,6 +249,21 @@ public static class Booking
                         200 => new StepLook(StepState.Approved),
                         _ => Fields.Different("status.id", "300", Json.Held(Json.Property(account, "status"), "id")),
                     };
+                case StepKind.ChangeRate:
+                    var (ruled, rate) = step.NewRate!.Value;
+                    if (await Read(ProductPath(ruled)) is not { } product)
+                    {
+                        return StepLook.NotBookedBefore;
+                    }
+
+                    if (Json.Decimal(product, "nominalAnnualInterestRate") == ruled.NominalAnnualInterestRate)
+                    {
+                        return StepLook.Missing;
+                    }
+
+                    var changed = new Fields(product);
+                    changed.Decimal("nominalAnnualInterestRate", rate, rate.ToString(CultureInfo.InvariantCulture));
+                    return changed.Look;
                 case StepKind.Undo:
                     if (await Read(TransactionPath(step, step.Undoes!.Reference)) is not { } undoing)
                     {
@@ -516,6 +531,9 @@ public static class Booking
                 case StepKind.Block:
                     await Write(step, $"{AccountPath(step)}?command={step.Block!.Command}", new JsonObject { ["reasonForBlock"] = step.Reference });
                     break;
+                case StepKind.ChangeRate:
+                    await Write(step, ProductPath(step.NewRate!.Value.Product), new JsonObject { ["nominalAnnualInterestRate"] = step.NewRate.Value.Rate, ["locale"] = Locale }, HttpMethod.Put);
+                    break;
                 case StepKind.Undo:
                     await Write(step, $"{TransactionPath(step, step.Undoes!.Reference)}?command=undo", []);
                     break;
@@ -549,6 +567,9 @@ public static class Booking
             return body;
         }
 
+        /// <summary>MG6 R22: a product, by the id that the reads of R22 gave.</summary>
+        private string ProductPath(Product product) => $"/savingsproducts/{ids.Products[product.ShortName].ToString(CultureInfo.InvariantCulture)}";
+
         private static string AccountPath(Step step) => $"/savingsaccounts/external-id/{step.Account!.Number}";
 
         /// <summary>A transaction of the step's account, by the reference it carries into Fineract.</summary>
@@ -565,15 +586,16 @@ public static class Booking
             };
 
         /// <summary>
-        /// R28: sends one write, once. A refusal or a failure stops
-        /// book, which names the step and, for a refusal, Fineract's error codes. It does not try again.
+        /// R28: sends one write, once: a <c>POST</c>, unless another method is named. A refusal or a failure stops book,
+        /// which names the step and, for a refusal, Fineract's error codes. It does not try again.
         /// </summary>
-        private async Task<JsonElement> Write(Step step, string path, JsonObject? body)
+        private async Task<JsonElement> Write(Step step, string path, JsonObject? body, HttpMethod? method = null)
         {
+            method ??= HttpMethod.Post;
             FineractResult result;
             try
             {
-                result = await client.Send(HttpMethod.Post, path, body);
+                result = await client.Send(method, path, body);
             }
             catch (FineractFailure failure)
             {
@@ -583,7 +605,7 @@ public static class Booking
             return result switch
             {
                 Answer answer => answer.Body,
-                Refusal refusal => throw Stopped(step, $"POST {path}: {refusal}", null),
+                Refusal refusal => throw Stopped(step, $"{method.Method} {path}: {refusal}", null),
                 _ => throw new InvalidOperationException(),
             };
         }
@@ -600,6 +622,7 @@ public static class Booking
             StepKind.OpenAccount => $"the account {step.Account!.Number}",
             StepKind.Close or StepKind.ClosePaid => $"the closing of the account {step.Account!.Number}",
             StepKind.Block => $"the block of the account {step.Account!.Number}",
+            StepKind.ChangeRate => $"the rate of the product {step.NewRate!.Value.Product.ShortName}",
             StepKind.PostInterest => $"the interest of the closed account {step.Account!.Number}",
             StepKind.Undo => $"the undo of {step.Undoes!.Reference} on the account {step.Account!.Number}",
             StepKind.TaxNumber => $"the tax number of the customer {step.Customer!.Number}",

@@ -537,7 +537,7 @@ public sealed partial class DirtyPlanTests
     /// R21: the SHA-256 of the texts of the migration bank's first 60 plans, one after the other. A change that moves it
     /// changes that baseline, and is made on purpose, in the commit that changes it here.
     /// </summary>
-    private const string SameBank = "written in the commit that plans the whole bank";
+    private const string SameBank = "5695d35642d269d966060b46076aae37c9ae5283f8d314f016e158a6dd0a47c4";
 
     [Test]
     public void The_SHA_256_of_the_texts_of_the_migration_banks_first_60_plans_is_the_figure_this_test_holds()

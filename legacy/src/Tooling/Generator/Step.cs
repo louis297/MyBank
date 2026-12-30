@@ -70,6 +70,7 @@ public sealed record Step(
         StepKind.Block => $"block {Account!.Number} {Block!.Word}",
         StepKind.ClosePaid => $"close-paid {Account!.Number}",
         StepKind.PostInterest => $"post-interest {Account!.Number}",
+        StepKind.ChangeRate => $"change-rate {NewRate!.Value.Product.ShortName} {NewRate.Value.Rate.ToString(CultureInfo.InvariantCulture)}",
         StepKind.Undo => $"undo {Account!.Number} {Undoes!.Reference}",
         _ => throw new InvalidOperationException($"A plan has no step {Kind}."),
     };

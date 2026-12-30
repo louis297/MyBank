@@ -77,21 +77,25 @@ public sealed class BookDirtyTests : BookFixture
     // ---- R10: the rate ----
 
     [Test]
-    public async Task The_change_of_the_rate_is_the_first_write_and_the_accounts_of_its_date_are_opened_under_the_new_rate()
+    public async Task The_change_of_the_rate_is_the_first_write_and_the_accounts_that_are_opened_from_then_on_have_the_new_rate()
     {
         var (date, step) = FirstOf("that changes a rate", step => step.Kind == StepKind.ChangeRate);
 
         await Books(date, step);
 
         Assert.That(Bank.Writes[0].Method, Is.EqualTo("PUT"));
-        decimal[] RatesOf(DateOnly openedOn) =>
-        [
-            .. Banks.StepsOf(Input).Where(item => item.Date == openedOn && item.Step.Kind == StepKind.OpenAccount && item.Step.Account!.Product.ShortName == "SNZD")
-                .Select(item => Held(item.Step).Rate).Distinct(),
-        ];
-        Assert.That(RatesOf(date), Is.EqualTo(new[] { 4.38m }));
-        Assert.That(RatesOf(First), Is.EqualTo(new[] { 3.65m }));
         await BooksNothingAgain();
+
+        // The migration bank opens no account on SNZD on that date itself, so the dates up to the next that does are booked too.
+        var openings = Banks.StepsOf(Input).Where(item => item.Step.Kind == StepKind.OpenAccount && item.Step.Account!.Product.ShortName == "SNZD").ToList();
+        var next = openings.First(item => item.Date >= date).Date;
+        for (Bank.BusinessDate = date.AddDays(1); Bank.BusinessDate <= next; Bank.BusinessDate = Bank.BusinessDate.Value.AddDays(1))
+        {
+            Assert.That(await BookMigration(), Is.EqualTo(Command.Done), Error.ToString());
+        }
+
+        Assert.That(openings.Where(item => item.Date == next).Select(item => Held(item.Step).Rate), Is.Not.Empty.And.All.EqualTo(4.38m));
+        Assert.That(openings.Where(item => item.Date < date).Select(item => Held(item.Step).Rate), Is.Not.Empty.And.All.EqualTo(3.65m));
     }
 
     [Test]

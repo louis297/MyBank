@@ -65,6 +65,12 @@ public static class Generator
         public static readonly (long Ordinary, long Corporate) HoldMost = (500, 10_000);
     }
 
+    /// <summary>MG6 R10: the rate of <c>SNZD</c> from its change on, in percent a year: 0.012% a day.</summary>
+    public const decimal NewRate = 4.38m;
+
+    /// <summary>MG6 R10: the business date whose plan changes the rate, in a bank with dirty data: the fifteenth day after the first.</summary>
+    public static DateOnly RateChangesOn(BankInput input) => input.FirstBusinessDate.AddDays(15);
+
     /// <summary>A hold in place: its amount, the date it is released on, and its reference.</summary>
     private sealed record HoldInPlace(PlanAmount Amount, DateOnly ReleaseOn, string Reference);
 
@@ -121,6 +127,8 @@ public static class Generator
         private readonly Dictionary<DateOnly, List<PlannedAccount>> _toOpen = [];
         private readonly SortedDictionary<string, Live> _open = new(StringComparer.Ordinal);
         private readonly HashSet<int> _bases = [];
+        private readonly List<PlannedCustomer> _persons = [];
+        private readonly HashSet<string> _otherSpellingTaken = [];
         private int _nextOrdinal = 1;
 
         private Draw Draw(string name) => new(input.Seed, name);
@@ -132,6 +140,12 @@ public static class Generator
             void Add(
                 StepKind kind, PlannedCustomer? customer, PlannedAccount? account, PlanAmount? amount = null, string? hold = null, DateOnly? dated = null, string? taxNumber = null, AccountBlock? block = null, Step? undoes = null) =>
                 steps.Add(new Step(Plan.Reference(date, steps.Count + 1), kind, customer, account, amount, hold) { Dated = dated, TaxNumber = taxNumber, Block = block, Undoes = undoes });
+
+            // MG6 R10: first of all, so that the accounts of the date are opened under the new rate.
+            if (input.DirtyData && date == RateChangesOn(input))
+            {
+                steps.Add(new Step(Plan.Reference(date, 1), StepKind.ChangeRate, null, null, null, null) { NewRate = (Snzd, NewRate) });
+            }
 
             var customers = OpenCustomers(date).ToList();
             foreach (var customer in customers)
@@ -239,9 +253,9 @@ public static class Generator
             }
 
             // MG6 R8: the tax numbers come last, so that no other step changes its place or its reference.
-            foreach (var customer in customers.Where(customer => customer.TaxNumber is not null))
+            foreach (var customer in customers.Where(customer => customer.TaxNumberText is not null))
             {
-                Add(StepKind.TaxNumber, customer, null, taxNumber: customer.TaxNumber!.Text);
+                Add(StepKind.TaxNumber, customer, null, taxNumber: customer.TaxNumberText);
             }
 
             return new Plan(date, steps);
@@ -337,9 +351,68 @@ public static class Generator
             }
         }
 
-        /// <summary>R5 to R7, and MG6 R7: the customers opened on a date, in the order of their numbers, each with its tax number.</summary>
-        private IEnumerable<PlannedCustomer> OpenCustomers(DateOnly date) =>
-            NamedCustomers(date).Select(customer => customer with { TaxNumber = TaxNumberOf(customer.Number) });
+        /// <summary>
+        /// R5 to R7, and MG6 R7, R18 and R19: the customers opened on a date, in the order of their numbers, each with its
+        /// tax number. In a bank with dirty data an ordinary customer may be a second number, and may hold another text.
+        /// </summary>
+        private IEnumerable<PlannedCustomer> OpenCustomers(DateOnly date)
+        {
+            foreach (var named in NamedCustomers(date))
+            {
+                var ordinary = input.DirtyData && named.Kind == CustomerKind.Person;
+                if (ordinary && date > input.FirstBusinessDate && Draw($"second-number/{named.Number}").OneIn(8))
+                {
+                    yield return SecondNumber(named);
+                    continue;
+                }
+
+                var customer = named with { TaxNumber = TaxNumberOf(named.Number), TaxNumberForm = ordinary ? FormOf(named.Number) : TaxNumberForm.Digits };
+                if (ordinary)
+                {
+                    _persons.Add(customer);
+                }
+
+                yield return customer;
+            }
+        }
+
+        /// <summary>MG6 R19: what the legacy bank holds of an ordinary customer's tax number, by one draw from 1 to 100.</summary>
+        private TaxNumberForm FormOf(string customer) => Draw($"tax-number-form/{customer}").Between(1, 100) switch
+        {
+            <= 5 => TaxNumberForm.None,
+            <= 8 => TaxNumberForm.Fails,
+            <= 16 => TaxNumberForm.Spelled,
+            <= 18 => TaxNumberForm.Text,
+            _ => TaxNumberForm.Digits,
+        };
+
+        /// <summary>
+        /// MG6 R18: a second number of a person the bank has. In the first form it holds the same tax number in the other
+        /// spelling. In the second its names are in capital letters and it holds none: also when the first customer
+        /// holds no such number, and when an earlier second number took the other spelling, which Fineract takes once.
+        /// </summary>
+        private PlannedCustomer SecondNumber(PlannedCustomer named)
+        {
+            var first = _persons[(int)Draw($"second-number-of/{named.Number}").Between(0, _persons.Count - 1)];
+            var other = first.TaxNumberForm switch
+            {
+                TaxNumberForm.Digits => TaxNumberForm.Spelled,
+                TaxNumberForm.Spelled => TaxNumberForm.Digits,
+                _ => TaxNumberForm.None,
+            };
+            if (Draw($"second-number-form/{named.Number}").OneIn(2) && other != TaxNumberForm.None && _otherSpellingTaken.Add(first.Number))
+            {
+                return PlannedCustomer.Person(named.Ordinal, first.GivenName!, first.FamilyName!, named.OpenedOn) with
+                {
+                    TaxNumber = first.TaxNumber, TaxNumberForm = other, SecondNumberOf = first,
+                };
+            }
+
+            return PlannedCustomer.Person(named.Ordinal, first.GivenName!.ToUpperInvariant(), first.FamilyName!.ToUpperInvariant(), named.OpenedOn) with
+            {
+                TaxNumberForm = TaxNumberForm.None, SecondNumberOf = first,
+            };
+        }
 
         private IEnumerable<PlannedCustomer> NamedCustomers(DateOnly date)
         {

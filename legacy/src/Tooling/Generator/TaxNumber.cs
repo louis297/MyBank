@@ -24,10 +24,10 @@ public sealed record TaxNumber
     public string Text { get; }
 
     /// <summary>MG6 R19: the number with a hyphen before each group of three digits, counted from the right.</summary>
-    public string Spelled => Text;
+    public string Spelled => $"{Text[..^6]}-{Text[^6..^3]}-{Text[^3..]}";
 
     /// <summary>MG6 R19: the number with its last digit raised by one, and 9 made 0, which fails the check.</summary>
-    public string Failing => Text;
+    public string Failing => Text[..^1] + (char)('0' + ((Text[^1] - '0' + 1) % 10));
 
     /// <summary>The number of a base, or null when both passes give ten and the base has none.</summary>
     public static TaxNumber? Make(int @base)

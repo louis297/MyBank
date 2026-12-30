@@ -76,6 +76,16 @@ public sealed record PlannedCustomer
     /// <summary>MG6 R18, R19: how the legacy bank holds it.</summary>
     public TaxNumberForm TaxNumberForm { get; init; }
 
+    /// <summary>MG6 R18, R19: the text that the legacy bank holds as the customer's tax number, or null when it holds none.</summary>
+    public string? TaxNumberText => TaxNumberForm switch
+    {
+        TaxNumberForm.Digits => TaxNumber?.Text,
+        TaxNumberForm.Spelled => TaxNumber?.Spelled,
+        TaxNumberForm.Fails => TaxNumber?.Failing,
+        TaxNumberForm.Text => $"applied for {Number}",
+        _ => null,
+    };
+
     /// <summary>MG6 R18: the customer who is the same person, when this one is a second number.</summary>
     public PlannedCustomer? SecondNumberOf { get; init; }
 
