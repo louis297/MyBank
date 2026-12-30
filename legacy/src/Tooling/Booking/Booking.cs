@@ -6,7 +6,7 @@ namespace MyBank.Legacy.Tooling;
 
 /// <summary>
 /// LG3 R21 to R31: booking a business date, one operation of the tooling. It reads Fineract's business date, the
-/// products and the payment type (R22), looks at the last step of the business date before (R23), and then carries
+/// products, the payment type and the type of a tax number (R22, MG6 R22), looks at the last step of the business date before (R23), and then carries
 /// out the plan of the business date in its order, one request at a time (R24), looking before it writes (R25). It
 /// writes one line for each step it carried out (R31). It reads no clock but the client's time limit and draws no
 /// random number.
@@ -28,6 +28,7 @@ public static class Booking
         var date = await ReadBusinessDate(client);
         var products = await ReadProducts(client);
         var paymentType = await ReadPaymentType(client);
+        var taxNumberType = await ReadTaxNumberType(client);
         if (date < input.FirstBusinessDate)
         {
             throw Refused($"Fineract's business date, {Text(date)}, is before the first business date of the bank, {Text(input.FirstBusinessDate)}.");
@@ -44,8 +45,13 @@ public static class Booking
             throw Refused($"Fineract holds no payment type named {PaymentTypeName}, which every deposit and withdrawal names. Its image brings one.");
         }
 
+        if (taxNumberType is not { } taxNumberTypeId)
+        {
+            throw Refused($"Fineract's code {ReferenceData.IdentifierCode} has no value {ReferenceData.TaxNumberType}, the type of a tax number. load comes first: it loads the reference data.");
+        }
+
         var plans = Generator.Plans(input).TakeWhile(plan => plan.Date <= date).ToList();
-        var booking = new Book(client, products, paymentTypeId, output);
+        var booking = new Book(client, new Ids(products, paymentTypeId, taxNumberTypeId), output);
         if (LastStepBefore(plans.Take(plans.Count - 1)) is { } before
             && (await booking.Look(before.Step, before.Date)).State != StepState.AsPlanned)
         {
@@ -66,9 +72,8 @@ public static class Booking
     {
         var date = await ReadBusinessDate(client);
         var products = await ReadProducts(client);
-        var paymentType = await ReadPaymentType(client) ?? 0;
         var plan = Generator.PlanOf(input, date);
-        var booking = new Book(client, products, paymentType, TextWriter.Null);
+        var booking = new Book(client, new Ids(products, 0, 0), TextWriter.Null);
         var looks = new List<(Step, StepLook)>();
         foreach (var step in plan.Steps)
         {
@@ -109,14 +114,18 @@ public static class Booking
             .ToDictionary(product => Json.Text(product, "shortName")!, product => Json.Long(product, "id")!.Value);
     }
 
-    internal static async Task<long?> ReadPaymentType(FineractClient client)
-    {
-        var types = await Get(client, "/paymenttypes");
-        return types.ValueKind == JsonValueKind.Array
-            && types.EnumerateArray().FirstOrDefault(type => Json.Text(type, "name") == PaymentTypeName) is { ValueKind: JsonValueKind.Object } found
-                ? Json.Long(found, "id")
-                : null;
-    }
+    internal static async Task<long?> ReadPaymentType(FineractClient client) => IdOf(await Get(client, "/paymenttypes"), PaymentTypeName);
+
+    /// <summary>MG6 R22: Fineract's id of the type of client identifier under which it holds a tax number.</summary>
+    internal static async Task<long?> ReadTaxNumberType(FineractClient client) =>
+        IdOf(await Get(client, ReferenceData.IdentifierCodePath + "/codevalues"), ReferenceData.TaxNumberType);
+
+    /// <summary>The id of the entry of a list that has a name, or null when none has it.</summary>
+    private static long? IdOf(JsonElement list, string name) =>
+        list.ValueKind == JsonValueKind.Array
+        && list.EnumerateArray().FirstOrDefault(entry => Json.Text(entry, "name") == name) is { ValueKind: JsonValueKind.Object } found
+            ? Json.Long(found, "id")
+            : null;
 
     private static async Task<JsonElement> Get(FineractClient client, string path) =>
         await client.Send(HttpMethod.Get, path) switch
@@ -128,8 +137,11 @@ public static class Booking
 
     private static string Text(DateOnly date) => date.ToString(DateFormat, CultureInfo.InvariantCulture);
 
+    /// <summary>R22: the ids that Fineract gave what the steps name: the products by short name, the payment type, the type of a tax number.</summary>
+    private sealed record Ids(Dictionary<string, long> Products, long PaymentType, long TaxNumberType);
+
     /// <summary>The booking of one business date: what it learnt of Fineract's ids, and what it carried out.</summary>
-    private sealed class Book(FineractClient client, Dictionary<string, long> products, long paymentType, TextWriter output)
+    private sealed class Book(FineractClient client, Ids ids, TextWriter output)
     {
         private readonly Dictionary<string, long> _clientIds = [];
         private readonly HashSet<string> _opened = [];
@@ -217,7 +229,7 @@ public static class Booking
 
                     var opened = new Fields(account);
                     opened.Long("clientId", clientId);
-                    opened.Long("savingsProductId", products[step.Account.Product.ShortName]);
+                    opened.Long("savingsProductId", ids.Products[step.Account.Product.ShortName]);
                     if (opened.Found is not null)
                     {
                         return opened.Look;
@@ -246,6 +258,24 @@ public static class Booking
                     closed.Long("status.id", 600);
                     closed.Date("timeline.closedOnDate", date);
                     return closed.Look;
+                case StepKind.TaxNumber:
+                    if (await ClientIdOf(step.Customer!) is not { } holder)
+                    {
+                        return step.Customer!.OpenedOn < date ? StepLook.NotBookedBefore : StepLook.Missing;
+                    }
+
+                    var identifiers = await Read(IdentifiersPath(holder));
+                    var held = identifiers is { ValueKind: JsonValueKind.Array } list
+                        ? list.EnumerateArray().FirstOrDefault(entry => Json.Text(Json.Property(entry, "documentType"), "name") == ReferenceData.TaxNumberType)
+                        : default;
+                    if (held.ValueKind != JsonValueKind.Object)
+                    {
+                        return StepLook.Missing;
+                    }
+
+                    var identifier = new Fields(held);
+                    identifier.Text("documentKey", step.TaxNumber!);
+                    return identifier.Look;
                 default:
                     var number = step.Account!.Number.ToString();
                     if (_opened.Contains(number))
@@ -373,7 +403,7 @@ public static class Booking
                     body["active"] = true;
                     body["activationDate"] = day;
                     body["submittedOnDate"] = day;
-                    var created = await Write(step, "/clients", body);
+                    var created = await Write(step, "/clients", Dated(body));
                     _clientIds[customer.Number] = Json.Long(created, "clientId") ?? Json.Long(created, "resourceId")
                         ?? throw Stopped(step, "POST /clients: Fineract's answer names no clientId.", null);
                     break;
@@ -381,53 +411,72 @@ public static class Booking
                     var account = step.Account!;
                     if (state == StepState.Missing)
                     {
-                        await Write(step, "/savingsaccounts", new JsonObject
+                        await Write(step, "/savingsaccounts", Dated(new JsonObject
                         {
                             ["clientId"] = _clientIds[account.Customer.Number],
-                            ["productId"] = products[account.Product.ShortName],
+                            ["productId"] = ids.Products[account.Product.ShortName],
                             ["externalId"] = account.Number.ToString(),
                             ["submittedOnDate"] = day,
-                        });
+                        }));
                     }
 
                     if (state != StepState.Approved)
                     {
-                        await Write(step, $"{AccountPath(step)}?command=approve", new JsonObject { ["approvedOnDate"] = day });
+                        await Write(step, $"{AccountPath(step)}?command=approve", Dated(new JsonObject { ["approvedOnDate"] = day }));
                     }
 
-                    await Write(step, $"{AccountPath(step)}?command=activate", new JsonObject { ["activatedOnDate"] = day });
+                    await Write(step, $"{AccountPath(step)}?command=activate", Dated(new JsonObject { ["activatedOnDate"] = day }));
                     _opened.Add(account.Number.ToString());
                     break;
                 case StepKind.Deposit or StepKind.Withdrawal:
                     var command = step.Kind == StepKind.Deposit ? "deposit" : "withdrawal";
-                    await Write(step, $"{AccountPath(step)}/transactions?command={command}", new JsonObject
+                    await Write(step, $"{AccountPath(step)}/transactions?command={command}", Dated(new JsonObject
                     {
                         ["transactionDate"] = day,
                         ["transactionAmount"] = step.Amount!.ToDecimal(),
-                        ["paymentTypeId"] = paymentType,
+                        ["paymentTypeId"] = ids.PaymentType,
                         ["externalId"] = step.Reference,
-                    });
+                    }));
                     break;
                 case StepKind.Hold:
-                    await Write(step, $"{AccountPath(step)}/transactions?command=holdAmount", new JsonObject
+                    await Write(step, $"{AccountPath(step)}/transactions?command=holdAmount", Dated(new JsonObject
                     {
                         ["transactionDate"] = day,
                         ["transactionAmount"] = step.Amount!.ToDecimal(),
                         ["reasonForBlock"] = step.Reference,
                         ["externalId"] = step.Reference,
-                    });
+                    }));
                     break;
                 case StepKind.Release:
-                    await Write(step, $"{AccountPath(step)}/transactions/external-id/{step.HoldReference}?command=releaseAmount", new JsonObject
+                    await Write(step, $"{AccountPath(step)}/transactions/external-id/{step.HoldReference}?command=releaseAmount", Dated(new JsonObject
                     {
                         ["externalId"] = step.Reference,
                         ["transactionDate"] = day,
+                    }));
+                    break;
+                case StepKind.TaxNumber:
+                    await Write(step, IdentifiersPath(_clientIds[step.Customer!.Number]), new JsonObject
+                    {
+                        ["documentTypeId"] = ids.TaxNumberType,
+                        ["documentKey"] = step.TaxNumber,
+                        ["status"] = "Active",
                     });
                     break;
                 default:
-                    await Write(step, $"{AccountPath(step)}?command=close", new JsonObject { ["closedOnDate"] = day });
+                    await Write(step, $"{AccountPath(step)}?command=close", Dated(new JsonObject { ["closedOnDate"] = day }));
                     break;
             }
+        }
+
+        /// <summary>MG6 R22: a customer's identifiers are named by Fineract's id of the customer alone (LG6 R73).</summary>
+        private static string IdentifiersPath(long clientId) => $"/clients/{clientId.ToString(CultureInfo.InvariantCulture)}/identifiers";
+
+        /// <summary>R26: a body with dates or amounts, with the date format and the locale beside them.</summary>
+        private static JsonObject Dated(JsonObject body)
+        {
+            body["dateFormat"] = DateFormat;
+            body["locale"] = Locale;
+            return body;
         }
 
         private static string AccountPath(Step step) => $"/savingsaccounts/external-id/{step.Account!.Number}";
@@ -443,13 +492,11 @@ public static class Booking
             };
 
         /// <summary>
-        /// R28: sends one write, once, with the date format and locale beside its dates. A refusal or a failure stops
+        /// R28: sends one write, once. A refusal or a failure stops
         /// book, which names the step and, for a refusal, Fineract's error codes. It does not try again.
         /// </summary>
         private async Task<JsonElement> Write(Step step, string path, JsonObject body)
         {
-            body["dateFormat"] = DateFormat;
-            body["locale"] = Locale;
             FineractResult result;
             try
             {
@@ -479,6 +526,7 @@ public static class Booking
             StepKind.OpenCustomer => $"the customer {step.Customer!.Number}",
             StepKind.OpenAccount => $"the account {step.Account!.Number}",
             StepKind.Close => $"the closing of the account {step.Account!.Number}",
+            StepKind.TaxNumber => $"the tax number of the customer {step.Customer!.Number}",
             _ => $"the account {step.Account!.Number}",
         };
     }

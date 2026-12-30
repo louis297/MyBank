@@ -34,7 +34,7 @@ public sealed class InputWordsTests : BookFixture
 
     [Test]
     public void The_migration_bank_opens_300_ordinary_customers_on_its_first_business_date() =>
-        Assert.That(Generator.PlanOf(BankInput.Migration, First).Steps.Count(step => step.Customer?.Kind == CustomerKind.Person), Is.EqualTo(300));
+        Assert.That(Generator.PlanOf(BankInput.Migration, First).Steps.Count(step => step.Kind == StepKind.OpenCustomer && step.Customer!.Kind == CustomerKind.Person), Is.EqualTo(300));
 
     [TestCase("book seed=1 seed=2", "seed")]
     [TestCase("book size=5", "size=5")]

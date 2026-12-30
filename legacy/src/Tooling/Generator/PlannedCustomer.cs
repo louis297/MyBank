@@ -51,6 +51,9 @@ public sealed record PlannedCustomer
     /// <summary>The business date the plan opens it on.</summary>
     public DateOnly OpenedOn { get; }
 
+    /// <summary>MG6 R7: the customer's tax number, when the plan gives it one.</summary>
+    public TaxNumber? TaxNumber { get; init; }
+
     /// <summary>A person with two names.</summary>
     public static PlannedCustomer Person(int ordinal, string givenName, string familyName, DateOnly openedOn) =>
         new(ordinal, CustomerKind.Person, givenName, familyName, null, openedOn);

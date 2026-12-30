@@ -15,7 +15,8 @@ public enum StepKind
 
 /// <summary>
 /// LG3 R16 to R18: one thing the generator does on one business date. Its kind needs a customer, or an account and,
-/// for a transaction, an amount. A release names its hold by the hold's reference, and carries the hold's amount.
+/// for a transaction, an amount. A release names its hold by the hold's reference, and carries the hold's amount. What
+/// MG6 adds to a step stands in a property of its own.
 /// </summary>
 public sealed record Step(
     string Reference,
@@ -38,6 +39,7 @@ public sealed record Step(
         StepKind.Withdrawal => $"withdrawal {Account!.Number} {Amount!.Text} {Amount.Currency.Code}",
         StepKind.Hold => $"hold {Account!.Number} {Amount!.Text} {Amount.Currency.Code}",
         StepKind.Release => $"release {Account!.Number} {HoldReference}",
+        StepKind.TaxNumber => $"tax-number {Customer!.Number} {TaxNumber}",
         _ => $"close {Account!.Number}",
     };
 }

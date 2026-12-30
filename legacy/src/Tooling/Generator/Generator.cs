@@ -85,6 +85,7 @@ public static class Generator
     {
         private readonly Dictionary<DateOnly, List<PlannedAccount>> _toOpen = [];
         private readonly SortedDictionary<string, Live> _open = new(StringComparer.Ordinal);
+        private readonly HashSet<int> _bases = [];
         private int _nextOrdinal = 1;
 
         private Draw Draw(string name) => new(input.Seed, name);
@@ -96,7 +97,8 @@ public static class Generator
             void Add(StepKind kind, PlannedCustomer? customer, PlannedAccount? account, PlanAmount? amount, string? hold) =>
                 steps.Add(new Step(Plan.Reference(date, steps.Count + 1), kind, customer, account, amount, hold));
 
-            foreach (var customer in OpenCustomers(date))
+            var customers = OpenCustomers(date).ToList();
+            foreach (var customer in customers)
             {
                 Add(StepKind.OpenCustomer, customer, null, null, null);
                 foreach (var account in AccountsOf(customer))
@@ -154,6 +156,13 @@ public static class Generator
             foreach (var number in closed)
             {
                 _open.Remove(number);
+            }
+
+            // MG6 R8: the tax numbers come last, so that no other step changes its place or its reference.
+            foreach (var customer in customers.Where(customer => customer.TaxNumber is not null))
+            {
+                Add(StepKind.TaxNumber, customer, null, null, null);
+                steps[^1] = steps[^1] with { TaxNumber = customer.TaxNumber!.Text };
             }
 
             return new Plan(date, steps);
@@ -223,8 +232,27 @@ public static class Generator
             }
         }
 
-        /// <summary>R5 to R7: the customers opened on a date, in the order of their numbers.</summary>
-        private IEnumerable<PlannedCustomer> OpenCustomers(DateOnly date)
+        /// <summary>
+        /// MG6 R7: the number of a base that is drawn for the customer. When the base has no number, or an earlier
+        /// customer has it, it is drawn again under the next name.
+        /// </summary>
+        private TaxNumber TaxNumberOf(string customer)
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                var @base = (int)Draw($"tax-number/{customer}/{attempt}").Between(TaxNumber.LeastBase, TaxNumber.MostBase);
+                if (TaxNumber.Make(@base) is { } number && _bases.Add(@base))
+                {
+                    return number;
+                }
+            }
+        }
+
+        /// <summary>R5 to R7, and MG6 R7: the customers opened on a date, in the order of their numbers, each with its tax number.</summary>
+        private IEnumerable<PlannedCustomer> OpenCustomers(DateOnly date) =>
+            NamedCustomers(date).Select(customer => customer with { TaxNumber = TaxNumberOf(customer.Number) });
+
+        private IEnumerable<PlannedCustomer> NamedCustomers(DateOnly date)
         {
             if (date == input.FirstBusinessDate)
             {
