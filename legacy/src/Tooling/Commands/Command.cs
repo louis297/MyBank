@@ -23,13 +23,18 @@ public static class Command
     private static readonly string[] VerbsWithWords = ["plan", "dirt", "book", "open", "rebuild", "corrupt"];
     private const string DateFormat = "yyyy-MM-dd";
 
+    /// <summary>MG4 R12: the one word that <c>advance</c> takes after its date. It names no bank, and is no input word.</summary>
+    private const string CalculateInterest = "calculate-interest";
+
+    private const string NothingChanged = "Nothing was changed.";
+
     public static async Task<int> Run(IReadOnlyList<string> arguments, ToolingContext context)
     {
         var (words, wrong) = Check(arguments);
         if (wrong is not null)
         {
             await context.Error.WriteLineAsync(wrong);
-            await context.Error.WriteLineAsync("Usage: start | stop | remove | load | plan <business date> [words] | dirt <business date> [words] | book [words] | open [words] | advance <business date> | rebuild [words] | corrupt [words] | report | backup <folder> | restore <folder>");
+            await context.Error.WriteLineAsync("Usage: start | stop | remove | load | plan <business date> [words] | dirt <business date> [words] | book [words] | open [words] | advance <business date> [calculate-interest] | rebuild [words] | corrupt [words] | report | backup <folder> | restore <folder>");
             await context.Error.WriteLineAsync(InputWords.Usage);
             return Wrong;
         }
@@ -71,7 +76,7 @@ public static class Command
                     await context.Output.WriteAsync(DirtyDataList.Of(words.Input, ReadDate(arguments[1])!.Value).Text);
                     break;
                 case "advance":
-                    await AdvanceDate(context, ReadDate(arguments[1])!.Value);
+                    await AdvanceDate(context, ReadDate(arguments[1])!.Value, arguments.Skip(2).Contains(CalculateInterest));
                     break;
                 case "backup":
                     await Backup.Run(context, arguments[1]);
@@ -119,12 +124,13 @@ public static class Command
             return (InputWords.None, $"There is no verb {verb}.");
         }
 
-        var before = withDate || withFolder ? 2 : 1;
-        if (arguments.Count < before)
+        var needed = withDate || withFolder ? 2 : 1;
+        if (arguments.Count < needed)
         {
             return (InputWords.None, withDate ? $"The verb {verb} needs a business date, written {DateFormat}." : $"The verb {verb} needs a folder.");
         }
 
+        var before = verb == "advance" && arguments.Count > needed && arguments[needed] == CalculateInterest ? needed + 1 : needed;
         if (!withWords && arguments.Count > before)
         {
             return (InputWords.None, $"One argument too many: {arguments[before]}.");
@@ -177,7 +183,7 @@ public static class Command
     {
         if (bank.Changes == 0)
         {
-            await context.Output.WriteLineAsync("Nothing was changed.");
+            await context.Output.WriteLineAsync(NothingChanged);
         }
 
         await context.Output.WriteLineAsync(FineractAddress.Api.AbsoluteUri);
@@ -206,9 +212,16 @@ public static class Command
 
     /// <summary>
     /// LG4 R16: ends the business date given, which must be the one Fineract has. It starts nothing and books nothing.
+    /// When it is asked for the interest of every account and the date was advanced already, it says that this run worked
+    /// none out (MG4 R12): a figure as at the close of a date is had while the date is open, and not afterwards.
     /// </summary>
-    private static Task AdvanceDate(ToolingContext context, DateOnly date) =>
-        WithFineract(context, client => Advance.Run(client, context.Time, date, context.Output));
+    private static Task AdvanceDate(ToolingContext context, DateOnly date, bool calculateInterest) =>
+        WithFineract(
+            context,
+            client => Advance.Run(client, context.Time, date, calculateInterest, context.Output),
+            calculateInterest
+                ? $"Nothing was changed. {BusinessDates.Text(date)} was advanced already, and the interest of its accounts was not worked out by this run."
+                : NothingChanged);
 
     /// <summary>
     /// MG6 R27: writes the impossible states of the bank it is told into Fineract's database. It starts nothing and books
@@ -234,7 +247,7 @@ public static class Command
         foreach (var date in stretch.Dates)
         {
             await Operation("book", date, () => Book(context, input));
-            await Operation("advance", date, () => AdvanceDate(context, date));
+            await Operation("advance", date, () => AdvanceDate(context, date, calculateInterest: false));
         }
 
         if (input.DirtyData)
@@ -283,11 +296,11 @@ public static class Command
     /// writes that nothing was changed when it changed nothing. Without the password, or when Fineract cannot be
     /// reached, it fails and says that <c>start</c> comes first.
     /// </summary>
-    private static async Task WithFineract(ToolingContext context, Func<FineractClient, Task<int>> operation)
+    private static async Task WithFineract(ToolingContext context, Func<FineractClient, Task<int>> operation, string nothing = NothingChanged)
     {
         if (await WithClient(context, operation) == 0)
         {
-            await context.Output.WriteLineAsync("Nothing was changed.");
+            await context.Output.WriteLineAsync(nothing);
         }
     }
 
