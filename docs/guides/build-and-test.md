@@ -3,7 +3,7 @@ title: Build and test
 status: note
 language: en
 created: 2026-12-24
-updated: 2026-12-30
+updated: 2026-12-31
 related:
   - docs/guides/local-run.md
   - docs/guides/migration-tool.md
@@ -46,7 +46,7 @@ No test needs a running Fineract: the Fineract adapter, and the extract of the [
 | `MYBANK_TEST_FINERACT_PASSWORD` | The password of Fineract's user `mifos`. [`legacy/README.md`](../../legacy/README.md) says how to read it. |
 | `MYBANK_TEST_FINERACT_WRITES` | `yes`, for the checks that write to Fineract. |
 
-They expect a baseline: a legacy bank that `rebuild` built, or that `restore` put back from a backup of one. Those of the adapter expect the default bank's. Those of the extract only read, take the baseline of either bank, and make two whole extracts, into a temporary folder that they remove: they take about two minutes on the default bank and about four on the migration bank. A baseline that was built before 2026-12-30 cannot be extracted: its last advance did not ask for the interest of every account.
+They expect a baseline: a legacy bank that `rebuild` built, or that `restore` put back from a backup of one. Those of the adapter expect the default bank's. Those of the extract only read, take the baseline of either bank, and make two whole extracts and two data profiles of one of them, into a temporary folder that they remove: they take about two minutes on the default bank and about four on the migration bank. A baseline that was built before 2026-12-30 cannot be extracted: its last advance did not ask for the interest of every account.
 
 ```sh
 dotnet test --filter FullyQualifiedName~LegacyBankChecks
