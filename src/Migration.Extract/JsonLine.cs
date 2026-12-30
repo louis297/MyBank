@@ -26,7 +26,19 @@ internal sealed class JsonLine
         return this;
     }
 
+    /// <summary>An amount, as a JSON string with the digits that Fineract gave (R23).</summary>
+    public JsonLine Amount(string name, Amount? value) => Text(name, value?.Text);
+
+    public JsonLine Flag(string name, bool? value) => Raw(name, value switch { true => "true", false => "false", null => "null" });
+
     public override string ToString() => $"{_text}}}";
+
+    private JsonLine Raw(string name, string value)
+    {
+        Name(name);
+        _text.Append(value);
+        return this;
+    }
 
     private void Name(string name)
     {

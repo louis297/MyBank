@@ -7,10 +7,14 @@ namespace MyBank.Migration.Extract;
 internal sealed class Findings
 {
     private readonly List<string> _notQuiet = [];
+    private readonly List<string> _interest = [];
     private readonly List<string> _keys = [];
 
     /// <summary>R10: something that happened after the date was closed.</summary>
     public void NotQuiet(string what) => Add(_notQuiet, what);
+
+    /// <summary>R14: an active account whose figure of interest is not as at the date.</summary>
+    public void InterestOf(string what) => Add(_interest, what);
 
     /// <summary>R22: a thing that cannot be named, or that has the name of another.</summary>
     public void Key(string what) => Add(_keys, what);
@@ -25,6 +29,10 @@ internal sealed class Findings
                 _notQuiet,
                 $"Fineract is not quiet: it holds what came after the close of {closed}.",
                 $"An extract is made after the advance that closes {closed}, and before anything is booked on {open}."),
+            .. Section(
+                _interest,
+                $"The interest of these active accounts is not as at {closed}.",
+                $"The legacy bank works it out in the advance that closes {closed}. It cannot be worked out afterwards."),
             .. Section(
                 _keys,
                 "These cannot be named, or cannot be told apart.",

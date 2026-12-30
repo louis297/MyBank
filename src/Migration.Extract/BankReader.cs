@@ -10,6 +10,7 @@ internal sealed class BankReader
     /// <summary>The most entries that a page is asked for (LG5 R6).</summary>
     public const int PageSize = 200;
 
+    private const string Active = "savingsAccountStatusType.active";
     private const string EveryEntry = "/journalentries?limit=1";
     private const string OneEntry = "dateFormat=yyyy-MM-dd&locale=en&limit=1";
 
@@ -170,6 +171,8 @@ internal sealed class BankReader
     private async Task ReadAccounts(Dictionary<long, string?> customers, Dictionary<long, string?> products)
     {
         var accounts = await ReadPages(offset => $"/savingsaccounts?offset={offset}&limit={PageSize}&orderBy=id&sortOrder=ASC", Lists);
+        LookAtKeys("accounts", accounts, "externalId");
+        var records = new List<JsonLine>();
         foreach (var account in accounts)
         {
             var named = Named("account", account, "externalId");
@@ -184,8 +187,11 @@ internal sealed class BankReader
             }
 
             LookAtTimeline(account, named);
+            LookAtInterest(account, named);
+            records.Add(Records.Account(account, customer, product));
         }
 
+        Keep(DataFile.Accounts, records);
         foreach (var account in accounts)
         {
             var id = account["id"].Whole();
@@ -194,6 +200,25 @@ internal sealed class BankReader
             {
                 LookAtTransaction(transaction, Named("account", account, "externalId"));
             }
+        }
+    }
+
+    /// <summary>
+    /// R14: an active account shows interest as at the date, or no date and a figure of zero, as one does that never held
+    /// money and one on a product with the rate zero (LG6 R84). An account in any other state is taken as it is.
+    /// </summary>
+    private void LookAtInterest(Member account, string named)
+    {
+        if (account["status"]["code"].Text() != Active)
+        {
+            return;
+        }
+
+        var summary = account["summary"];
+        var day = summary["lastInterestCalculationDate"].DayOrNull();
+        if (day is { } shown ? shown != _asAt : summary["interestNotPosted"].AmountOrNull() is not { IsZero: true })
+        {
+            _findings.InterestOf($"{named}: {(day is { } other ? $"as at {Member.Written(other)}" : "with no date")}");
         }
     }
 

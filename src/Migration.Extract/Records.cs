@@ -29,7 +29,35 @@ internal static class Records
         .Text("documentKey", identifier["documentKey"].Text())
         .Text("status", identifier["status"].Text());
 
-    /// <summary>MG4 R18: an account. It holds its number alone yet.</summary>
-    public static JsonLine Account(Member account, string? customer, string? product) =>
-        new JsonLine().Text("externalId", account["externalId"].TextOrNull() ?? customer ?? product);
+    public static JsonLine Account(Member account, string? customer, string? product)
+    {
+        var (timeline, summary) = (account["timeline"], account["summary"]);
+        return new JsonLine()
+            .Text("externalId", account["externalId"].TextOrNull())
+            .Text("client", customer)
+            .Text("product", product)
+            .Text("currency", account["currency"]["code"].Text())
+            .Text("status", account["status"]["code"].Text())
+            .Text("subStatus", account["subStatus"]["code"].Text())
+            .Text("submittedOnDate", timeline["submittedOnDate"].DateOrNull())
+            .Text("approvedOnDate", timeline["approvedOnDate"].DateOrNull())
+            .Text("activatedOnDate", timeline["activatedOnDate"].DateOrNull())
+            .Text("closedOnDate", timeline["closedOnDate"].DateOrNull())
+            .Amount("nominalAnnualInterestRate", account["nominalAnnualInterestRate"].Amount())
+            .Flag("withHoldTax", account["withHoldTax"].Flag())
+            .Flag("allowOverdraft", account["allowOverdraft"].Flag())
+            .Text("taxGroup", account["taxGroup"]["name"].TextOrNull())
+            .Text("lastActiveTransactionDate", account["lastActiveTransactionDate"].DateOrNull())
+            .Amount("savingsAmountOnHold", account["savingsAmountOnHold"].AmountOrNull())
+            .Amount("accountBalance", summary["accountBalance"].AmountOrNull())
+            .Amount("availableBalance", summary["availableBalance"].AmountOrNull())
+            .Amount("totalDeposits", summary["totalDeposits"].AmountOrNull())
+            .Amount("totalWithdrawals", summary["totalWithdrawals"].AmountOrNull())
+            .Amount("totalInterestEarned", summary["totalInterestEarned"].AmountOrNull())
+            .Amount("totalInterestPosted", summary["totalInterestPosted"].AmountOrNull())
+            .Amount("totalWithholdTax", summary["totalWithholdTax"].AmountOrNull())
+            .Amount("interestNotPosted", summary["interestNotPosted"].AmountOrNull())
+            .Text("lastInterestCalculationDate", summary["lastInterestCalculationDate"].DateOrNull())
+            .Text("interestPostedTillDate", summary["interestPostedTillDate"].DateOrNull());
+    }
 }
