@@ -127,15 +127,15 @@ public sealed class ReportTrialBalanceTests : ReportFixture
     }
 
     [Test]
-    public async Task The_latest_journal_entry_is_asked_for_each_of_the_sixteen_GL_accounts_in_the_order_of_the_chart()
+    public async Task The_latest_journal_entry_by_date_is_asked_for_each_of_the_sixteen_GL_accounts_in_the_order_of_the_chart()
     {
         await Report();
 
         var ids = Bank.GlAccounts.ToDictionary(account => (string)account!["glCode"]!, account => (long)account!["id"]!);
         Assert.That(
             Bank.Requests.Where(request => request.StartsWith("GET /journalentries?glAccountId=", StringComparison.Ordinal)),
-            Is.EqualTo(ReferenceData.GlAccounts.Select(account =>
-                $"GET /journalentries?glAccountId={ids[account.Code]}&toDate=2026-11-10&dateFormat=yyyy-MM-dd&locale=en&limit=1&orderBy=id&sortOrder=DESC&runningBalance=true")),
+            Is.EqualTo(ReferenceData.GlAccounts.SelectMany(account => LatestReads(ids[account.Code], account.Code))),
             Error.ToString());
+        Assert.That(Bank.Entries.Select(entry => entry.GlCode), Has.None.EqualTo("1900-NZD"), "a GL account with no entry is asked for once");
     }
 }

@@ -38,7 +38,7 @@ public sealed class ReportCustomersTests : ReportFixture
     {
         await Report();
 
-        Assert.That(ReportLines.Take(2), Is.EqualTo(new[] { "control-report 1", "as-at 2026-11-10" }), Error.ToString());
+        Assert.That(ReportLines.Take(2), Is.EqualTo(new[] { "control-report 2", "as-at 2026-11-10" }), Error.ToString());
     }
 
     [Test]
@@ -87,7 +87,7 @@ public sealed class ReportCustomersTests : ReportFixture
 
         await Report();
 
-        Assert.That(Bank.Requests.Where(request => request.StartsWith("GET /clients", StringComparison.Ordinal)), Is.EqualTo(new[]
+        Assert.That(Bank.Requests.Where(request => request.StartsWith("GET /clients?", StringComparison.Ordinal)), Is.EqualTo(new[]
         {
             Page("clients", 0), Page("clients", 200), Page("clients", 400),
         }), Error.ToString());

@@ -490,9 +490,9 @@ public sealed class FakeBank
 
     private decimal Signed(JournalEntry entry) => entry.Debit == DebitSide(entry.GlCode) ? entry.Amount : -entry.Amount;
 
-    /// <summary>The balance of the entry's GL account after it, as <c>ACC_RBAL</c> works it out.</summary>
+    /// <summary>The balance of the entry's GL account after it, as <c>ACC_RBAL</c> works it out: by date, and by id within a date (LG6 R43).</summary>
     private decimal RunningBalance(JournalEntry entry) =>
-        Entries.Where(held => held.GlCode == entry.GlCode && held.Id <= entry.Id).Sum(Signed) + RunningBalanceShifts.GetValueOrDefault(entry.GlCode);
+        Entries.Where(held => held.GlCode == entry.GlCode && (held.Date < entry.Date || (held.Date == entry.Date && held.Id <= entry.Id))).Sum(Signed) + RunningBalanceShifts.GetValueOrDefault(entry.GlCode);
 
     private static JsonNode Number(decimal amount) => JsonNode.Parse(amount.ToString("F6", CultureInfo.InvariantCulture))!;
 
@@ -959,7 +959,16 @@ public sealed class FakeBank
             found = found.Where(entry => entry.Date <= DateOnly.ParseExact(to, "yyyy-MM-dd", CultureInfo.InvariantCulture));
         }
 
-        var all = (query.GetValueOrDefault("sortOrder") == "DESC" ? found.OrderByDescending(entry => entry.Id) : found).ToList();
+        // LG6 R81: by entry_date, the entries of one date are in no order of their ids; here the lowest comes first.
+        if (query.GetValueOrDefault("orderBy") is { } order && order is not ("id" or "entry_date"))
+        {
+            return CannedHandler.CannedResponse(500, "other-shape-404");
+        }
+
+        var descending = query.GetValueOrDefault("sortOrder") == "DESC";
+        var all = (query.GetValueOrDefault("orderBy") == "entry_date"
+            ? descending ? found.OrderByDescending(entry => entry.Date) : found.OrderBy(entry => entry.Date)
+            : descending ? found.OrderByDescending(entry => entry.Id) : found).ToList();
         var offset = query.TryGetValue("offset", out var start) ? int.Parse(start, CultureInfo.InvariantCulture) : 0;
         var limit = query.TryGetValue("limit", out var size) ? int.Parse(size, CultureInfo.InvariantCulture) : 200;
         var running = query.GetValueOrDefault("runningBalance") == "true";

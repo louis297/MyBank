@@ -1,7 +1,11 @@
 namespace MyBank.Legacy.Tooling;
 
 /// <summary>LG5 R8: a customer as the list gives it: its legal form (<c>none</c> when it has none), its state, its external id.</summary>
-public sealed record ReportedCustomer(string LegalForm, string State, string? ExternalId);
+public sealed record ReportedCustomer(string LegalForm, string State, string? ExternalId)
+{
+    /// <summary>MG6 R34: whether the customer has an identifier of the type of a tax number, whatever its text.</summary>
+    public bool HasTaxNumber { get; init; }
+}
 
 /// <summary>The direction of a transaction, Fineract's <c>entryType</c>.</summary>
 public enum EntryType
@@ -37,6 +41,9 @@ public sealed record ReportedAccount(
     DateOnly? InterestAsAt,
     IReadOnlyList<ReportedTransaction> Transactions)
 {
+    /// <summary>MG6 R34: Fineract's sub-status of the account, such as <c>blockDebit</c>, or null when it has none.</summary>
+    public string? SubStatus { get; init; }
+
     /// <summary>The account as a refusal names it.</summary>
     public string Named => ExternalId is { } number ? $"the account {number}" : "an account with no account number";
 }

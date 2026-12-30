@@ -15,7 +15,7 @@ public sealed class ControlReportTests
 
     private static readonly string[] Kinds =
     [
-        "control-report", "as-at", "customers", "customer-numbers", "accounts", "account-numbers", "transactions",
+        "control-report", "as-at", "customers", "customer-numbers", "tax-numbers", "accounts", "blocked", "account-numbers", "transactions",
         "reversed", "sum", "balances", "on-hold", "interest-not-posted", "interest-as-at", "gl", "trial-balance", "check",
     ];
 
@@ -42,7 +42,7 @@ public sealed class ControlReportTests
         Tenth,
         [
             new("person", "active", "C000001"),
-            new("entity", "active", "C000002"),
+            new("entity", "active", "C000002") { HasTaxNumber = true },
             new("person", "active", "C000003"),
             new("none", "pending", null),
         ],
@@ -57,7 +57,7 @@ public sealed class ControlReportTests
                 T(Ninth, "deposit", 5m, EntryType.Credit, reversed: true),
             ]),
             new("99-0001-0000002-000", "CUSD", "USD", "active", 250m, 0m, 0m, null, [T(Ninth, "deposit", 250m, EntryType.Credit)]),
-            new("99-0001-0000003-000", "SNZD", "NZD", "closed", 0m, 0m, 0m, null, []),
+            new("99-0001-0000003-000", "SNZD", "NZD", "closed", 0m, 0m, 0m, null, []) { SubStatus = "blockDebit" },
         ],
         Chart,
         [
@@ -84,15 +84,16 @@ public sealed class ControlReportTests
     private static string FirstWord(string line) => line[..line.IndexOf(' ', StringComparison.Ordinal)];
 
     [Test]
-    public void A_report_with_nothing_has_the_36_lines_of_the_form()
+    public void A_report_with_nothing_has_the_37_lines_of_the_form()
     {
         var report = ControlReport.Make(Empty);
 
         Assert.That(report.Text, Is.EqualTo(string.Concat(new[]
         {
-            "control-report 1",
+            "control-report 2",
             "as-at 2026-11-10",
             $"customer-numbers 0 {Nothing}",
+            "tax-numbers 0",
             $"account-numbers 0 {Nothing}",
             "balances NZD 0 0.00",
             "balances USD 0 0.00",
@@ -127,7 +128,7 @@ public sealed class ControlReportTests
             "check USD running-balances agrees",
             "check USD trial-balance agrees",
         }.Select(line => line + "\n"))));
-        Assert.That(Lines(report), Has.Length.EqualTo(36));
+        Assert.That(Lines(report), Has.Length.EqualTo(37));
         Assert.That(report.Differs, Is.False);
     }
 
@@ -138,15 +139,17 @@ public sealed class ControlReportTests
 
         Assert.That(Lines(report), Is.EqualTo(new[]
         {
-            "control-report 1",
+            "control-report 2",
             "as-at 2026-11-10",
             "customers entity active 1",
             "customers none pending 1",
             "customers person active 2",
             $"customer-numbers 3 {Digest.Of(["C000001", "C000002", "C000003"]).Sha256}",
+            "tax-numbers 1",
             "accounts CUSD USD active 1",
             "accounts SNZD NZD active 1",
             "accounts SNZD NZD closed 1",
+            "blocked blockDebit 1",
             $"account-numbers 3 {Digest.Of(["99-0001-0000001-000", "99-0001-0000002-000", "99-0001-0000003-000"]).Sha256}",
             "transactions 2026-11-09 deposit 2",
             "transactions 2026-11-10 interestPosting 1",
@@ -250,19 +253,14 @@ public sealed class ControlReportTests
     [TestCase("0.01", "0.01")]
     [TestCase("-12", "-12.00")]
     [TestCase("261.350000", "261.35")]
-    public void An_amount_is_written_with_the_decimal_places_of_its_currency(string value, string text)
+    [TestCase("4919.204000", "4919.204")]
+    [TestCase("0.000001", "0.000001")]
+    [TestCase("-0.0050", "-0.005")]
+    public void An_amount_is_written_with_the_decimal_places_of_its_currency_and_with_more_as_far_as_they_are_not_zeros(string value, string text)
     {
         var amount = new ExactAmount(decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture), Nzd);
 
-        Assert.That(amount.Fits, Is.True);
         Assert.That(amount.Text, Is.EqualTo(text));
-    }
-
-    [Test]
-    public void An_amount_that_needs_more_decimal_places_than_its_currency_has_no_text()
-    {
-        Assert.That(new ExactAmount(0.005m, Nzd).Fits, Is.False);
-        Assert.That(new ExactAmount(0.010m, Nzd).Fits, Is.True);
     }
 
     [Test]
@@ -276,27 +274,38 @@ public sealed class ControlReportTests
         Assert.Throws<InvalidOperationException>(() => new ExactAmount(1m, Nzd).Plus(new ExactAmount(1m, Usd)));
     }
 
+    /// <summary>MG6 R35.</summary>
     [Test]
-    public void An_amount_of_half_a_cent_is_refused_and_the_refusal_names_the_figure()
+    public void A_balance_with_three_decimal_places_is_written_with_three_and_two_that_add_up_to_whole_cents_with_two()
     {
-        var figures = Empty with { Accounts = [Account("99-0001-0000001-000", "SNZD", "NZD", 0.005m, T(Ninth, "deposit", 0.005m, EntryType.Credit))] };
+        var one = Empty with { Accounts = [Account("99-0001-0000001-000", "SNZD", "NZD", 4919.204000m)] };
+        var two = Empty with { Accounts = [Account("99-0001-0000001-000", "SNZD", "NZD", 1.004m), Account("99-0001-0000002-000", "SNZD", "NZD", 2.006m)] };
 
-        var refused = Assert.Throws<ReportRefused>(() => ControlReport.Make(figures));
-
-        Assert.That(refused!.Message, Does.Contain("0.005").And.Contain("99-0001-0000001-000").And.Contain("NZD"));
+        Assert.That(Lines(ControlReport.Make(one)), Has.Member("balances NZD 1 4919.204"));
+        Assert.That(Lines(ControlReport.Make(two)), Has.Member("balances NZD 2 3.01"));
     }
 
     [Test]
-    public void Two_amounts_of_a_sum_that_need_three_decimal_places_are_refused()
+    public void No_figure_is_refused_for_its_decimal_places()
     {
         var figures = Empty with
         {
-            Accounts = [Account("99-0001-0000001-000", "SNZD", "NZD", 0.01m, T(Ninth, "deposit", 0.004m, EntryType.Credit), T(Ninth, "deposit", 0.006m, EntryType.Credit))],
+            Accounts =
+            [
+                Account("99-0001-0000001-000", "SNZD", "NZD", 0.005m, T(Ninth, "deposit", 0.004m, EntryType.Credit), T(Ninth, "deposit", 0.0051m, EntryType.Credit))
+                    with { OnHold = 0.0001m, InterestNotPosted = 0.123456m },
+            ],
+            TrialBalance = [new("2010-NZD", null, 0.000001m)],
+            LatestEntries = [new("2010-NZD", 0.000001m)],
         };
 
-        var refused = Assert.Throws<ReportRefused>(() => ControlReport.Make(figures));
+        var lines = Lines(ControlReport.Make(figures));
 
-        Assert.That(refused!.Message, Does.Contain("0.004").And.Contain("deposit"));
+        Assert.That(lines, Is.SupersetOf(new[]
+        {
+            "sum NZD deposit 2 0.0091", "balances NZD 1 0.005", "on-hold NZD 1 0.0001", "interest-not-posted NZD 0.123456",
+            "gl 2010-NZD credit 0.000001", "trial-balance NZD 0.00 0.000001", "check NZD running-balances agrees",
+        }));
     }
 
     [Test]
@@ -337,10 +346,10 @@ public sealed class ControlReportTests
     {
         var words = Lines(ControlReport.Make(Empty)).Select(FirstWord).ToList();
 
-        Assert.That(words, Has.None.AnyOf("customers", "accounts", "transactions", "reversed", "sum", "interest-as-at"));
+        Assert.That(words, Has.None.AnyOf("customers", "accounts", "blocked", "transactions", "reversed", "sum", "interest-as-at"));
         Assert.That(words.Distinct(), Is.EqualTo(new[]
         {
-            "control-report", "as-at", "customer-numbers", "account-numbers", "balances", "on-hold", "interest-not-posted", "gl", "trial-balance", "check",
+            "control-report", "as-at", "customer-numbers", "tax-numbers", "account-numbers", "balances", "on-hold", "interest-not-posted", "gl", "trial-balance", "check",
         }));
     }
 
@@ -351,11 +360,50 @@ public sealed class ControlReportTests
 
         var report = ControlReport.Make(figures);
 
-        Assert.That(Lines(report), Has.Member("check NZD trial-balance differs"));
+        Assert.That(Lines(report), Has.Member("check NZD trial-balance differs 73.00 72.50"));
+        Assert.That(Lines(report), Has.Member("check NZD running-balances differs 2030-NZD"));
         Assert.That(Lines(report), Has.Member("check USD trial-balance agrees"));
         Assert.That(report.Differs, Is.True);
         var differing = report.Checks.Where(check => !check.Agrees).Select(check => (check.Currency, check.Name));
         Assert.That(differing, Is.EquivalentTo(new[] { ("NZD", "trial-balance"), ("NZD", "running-balances") }));
         Assert.That(report.Checks.Single(check => check is { Currency: "NZD", Name: "trial-balance" }).Explanation, Does.Contain("73.00").And.Contain("72.50"));
+    }
+
+    /// <summary>MG6 R34: the two figures of a check that differs, in the order of the table of R16.</summary>
+    [Test]
+    public void A_balance_that_is_not_what_the_GL_and_the_transactions_give_is_in_the_lines_of_two_checks_with_both_figures()
+    {
+        var figures = Full with { Accounts = [.. Full.Accounts.Select(account => account.Product == "CUSD" ? account with { Balance = -37.50m } : account)] };
+
+        var lines = Lines(ControlReport.Make(figures));
+
+        Assert.That(lines, Has.Member("check USD deposits differs -37.50 250.00"));
+        Assert.That(lines, Has.Member("check USD movements differs 250.00 -37.50"));
+        Assert.That(lines.Where(line => line.StartsWith("check ", StringComparison.Ordinal) && line.Contains(" differs", StringComparison.Ordinal)).Count(), Is.EqualTo(2));
+    }
+
+    [Test]
+    public void The_running_balances_that_differ_are_named_in_the_order_of_the_chart()
+    {
+        var figures = Full with { LatestEntries = [.. Full.LatestEntries.Select(entry => entry.GlCode is "5010-NZD" or "1010-NZD" ? entry with { RunningBalance = null } : entry)] };
+
+        Assert.That(Lines(ControlReport.Make(figures)), Has.Member("check NZD running-balances differs 1010-NZD 5010-NZD"));
+    }
+
+    [Test]
+    public void Each_sub_status_that_occurs_has_one_line_with_the_number_of_its_accounts()
+    {
+        var figures = Empty with
+        {
+            Accounts =
+            [
+                Account("99-0001-0000001-000", "SNZD", "NZD", 0m) with { SubStatus = "blockDebit" },
+                Account("99-0001-0000002-000", "SNZD", "NZD", 0m) with { SubStatus = "block" },
+                Account("99-0001-0000003-000", "SUSD", "USD", 0m) with { SubStatus = "blockDebit" },
+                Account("99-0001-0000004-000", "SUSD", "USD", 0m),
+            ],
+        };
+
+        Assert.That(Lines(ControlReport.Make(figures)).Where(line => FirstWord(line) == "blocked"), Is.EqualTo(new[] { "blocked block 1", "blocked blockDebit 2" }));
     }
 }

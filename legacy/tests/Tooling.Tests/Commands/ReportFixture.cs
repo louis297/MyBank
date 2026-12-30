@@ -44,6 +44,19 @@ public abstract class ReportFixture : BookFixture
 
     protected Task<int> Report() => Run("report");
 
+    /// <summary>
+    /// MG6 R37: the reads of the latest journal entry of a GL account: the latest by date, and then, when it has one, the
+    /// one with the highest id among those of that date, with its running balance.
+    /// </summary>
+    protected IEnumerable<string> LatestReads(long id, string glCode)
+    {
+        yield return $"GET /journalentries?glAccountId={id}&toDate=2026-11-10&dateFormat=yyyy-MM-dd&locale=en&limit=1&orderBy=entry_date&sortOrder=DESC";
+        if (Bank.Entries.Where(entry => entry.GlCode == glCode).Select(entry => (DateOnly?)entry.Date).Max() is { } latest)
+        {
+            yield return $"GET /journalentries?glAccountId={id}&fromDate={Text(latest)}&toDate={Text(latest)}&dateFormat=yyyy-MM-dd&locale=en&limit=1&orderBy=id&sortOrder=DESC&runningBalance=true";
+        }
+    }
+
     /// <summary>The lines the report wrote to standard output, each without its line feed.</summary>
     protected string[] ReportLines => Output.ToString().Split('\n')[..^1];
 
