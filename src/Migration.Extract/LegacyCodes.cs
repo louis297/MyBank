@@ -16,5 +16,9 @@ internal static class LegacyCodes
     /// <summary>The one type of transaction whose <c>released</c> is not <c>null</c> (MG4 R19).</summary>
     public const string Hold = "savingsAccountTransactionType.onHold";
 
+    public const string Deposit = "savingsAccountTransactionType.deposit";
+
+    public const string Withdrawal = "savingsAccountTransactionType.withdrawal";
+
     public const string Release = "savingsAccountTransactionType.release";
 }

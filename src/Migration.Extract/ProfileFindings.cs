@@ -8,6 +8,14 @@ namespace MyBank.Migration.Extract;
 /// </summary>
 internal sealed class ProfileFindings
 {
+    /// <summary>R17: the dormancy period that the products of a local bank set (PE5 R23). The profile reads no product of the new core.</summary>
+    private const int DormancyPeriod = 365;
+
+    /// <summary>What stands for a date that is not there.</summary>
+    private const string NoDate = "none";
+
+    /// <summary>The business date of a load: the day after the extract is as at.</summary>
+    private readonly DateOnly _openDate;
     private readonly IReadOnlyList<ReadRecord> _customers;
     private readonly IReadOnlyList<ReadRecord> _accounts;
     private readonly IReadOnlyDictionary<string, ReadRecord> _products;
@@ -19,6 +27,7 @@ internal sealed class ProfileFindings
 
     private ProfileFindings(ExtractAsRead extract)
     {
+        _openDate = extract.AsAt.AddDays(1);
         _customers = extract.Records[DataFile.Customers];
         _accounts = extract.Records[DataFile.Accounts];
         _products = extract.Records[DataFile.Products].ToDictionary(product => product.Text("shortName"));
@@ -55,10 +64,10 @@ internal sealed class ProfileFindings
             Finding("balance-not-transactions", findings.AccountsThatDiffer("accountBalance", AccountMoney.Given)),
             Finding("on-hold-not-holds", findings.AccountsThatDiffer("savingsAmountOnHold", AccountMoney.OnHold)),
             Finding("accounts-not-gl", findings.GlAccountsThatDiffer()),
-            Finding("unused-a-year", []),
-            Finding("last-use-not-transactions", []),
-            Finding("back-dated", []),
-            Finding("undone", []),
+            Finding("unused-a-year", findings.AccountsUnusedForAYear()),
+            Finding("last-use-not-transactions", findings.AccountsWithAnotherLastUse()),
+            Finding("back-dated", findings.AccountsWithBusinessThatIs(transaction => transaction.DateOrNull("submittedOnDate") > transaction.DateOrNull("date"))),
+            Finding("undone", findings.AccountsWithBusinessThatIs(transaction => transaction.FlagOrNull("reversed") == true)),
         ];
     }
 
@@ -136,6 +145,33 @@ internal sealed class ProfileFindings
                where sum != balance
                select $"{ProfileText.Key(code)} {ReadAmount.Plain(sum)} {ReadAmount.Plain(balance)}";
     }
+
+    /// <summary>R17: the active accounts that a first close would make dormant under that period.</summary>
+    private IEnumerable<string> AccountsUnusedForAYear() =>
+        from account in _accounts
+        let lastUse = account.DateOrNull("lastActiveTransactionDate")
+        where account.Text("status") == LegacyCodes.Active && lastUse <= _openDate.AddDays(-DormancyPeriod)
+        select Line(account, Written(lastUse));
+
+    /// <summary>R17: the last use of an account is its latest deposit or withdrawal that stands, or its activation (LG6 R76).</summary>
+    private IEnumerable<string> AccountsWithAnotherLastUse() =>
+        from account in _accounts
+        let shown = account.DateOrNull("lastActiveTransactionDate")
+        let given = Business(account).Where(transaction => transaction.FlagOrNull("reversed") == false).Max(transaction => transaction.DateOrNull("date")) ?? account.DateOrNull("activatedOnDate")
+        where shown != given
+        select Line(account, Written(shown), Written(given));
+
+    private IEnumerable<string> AccountsWithBusinessThatIs(Func<ReadRecord, bool> isFound) =>
+        from account in _accounts
+        let number = Business(account).Count(isFound)
+        where number > 0
+        select Line(account, ProfileText.Number(number));
+
+    /// <summary>The deposits and the withdrawals of an account. An interest posting that Fineract made anew is no business (LG6 R35).</summary>
+    private IEnumerable<ReadRecord> Business(ReadRecord account) =>
+        _transactions[Number(account)].Where(transaction => transaction.Text("transactionType") is LegacyCodes.Deposit or LegacyCodes.Withdrawal);
+
+    private static string Written(DateOnly? date) => date is { } day ? Member.Written(day) : NoDate;
 
     /// <summary>The customers that share something with one of a lower number, each with the lowest of its group. Nothing is shared by those that have none.</summary>
     private static IEnumerable<string> AllButTheLowest(IEnumerable<(string Customer, string? Shared)> customers) =>
