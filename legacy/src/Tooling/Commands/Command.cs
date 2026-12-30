@@ -217,9 +217,10 @@ public static class Command
         WithFineract(context, client => Corrupt.Run(client, new LegacyBank(context).Compose, input, context.Output));
 
     /// <summary>
-    /// LG4 R18, R19: builds the baseline of the bank it is told from nothing. It removes the bank that is there without
-    /// asking, starts Fineract, loads the reference data and opens it, and then books and advances each business date of
-    /// the stretch in order. The first operation that fails or is refused stops it: what it built stays, and is not the
+    /// LG4 R18, R19, MG6 R32: builds the baseline of the bank it is told from nothing. It removes the bank that is there
+    /// without asking, starts Fineract, loads the reference data and opens it, and then books and advances each business
+    /// date of the stretch in order. For a bank with dirty data it writes the impossible states last of all, because an
+    /// advance would put them right (MG6 R29), and names what it made of each kind. The first operation that fails or is refused stops it: what it built stays, and is not the
     /// baseline.
     /// </summary>
     private static async Task Rebuild(ToolingContext context, InputWords words)
@@ -235,6 +236,11 @@ public static class Command
             await Operation("advance", date, () => AdvanceDate(context, date));
         }
 
+        if (input.DirtyData)
+        {
+            await Operation("corrupt", null, () => WriteImpossibleStates(context, input));
+        }
+
         DateOnly? held = null;
         await Operation("reading the business date", null, () => WithFineract(context, async client =>
         {
@@ -242,8 +248,16 @@ public static class Command
             return 1;
         }));
         await context.Output.WriteLineAsync(
-            $"Rebuilt the baseline: the business dates from {BusinessDates.Text(stretch.First)} to {BusinessDates.Text(stretch.Last)} " +
+            $"Rebuilt the baseline of {input.Words}: the business dates from {BusinessDates.Text(stretch.First)} to {BusinessDates.Text(stretch.Last)} " +
             $"are closed, and Fineract's business date is {(held is { } business ? BusinessDates.Text(business) : "none")}.");
+        if (input.DirtyData)
+        {
+            var records = DirtyDataList.Of(input, stretch.Last).Records.CountBy(record => record.Kind).ToDictionary();
+            foreach (var kind in Enum.GetValues<DirtyKind>())
+            {
+                await context.Output.WriteLineAsync($"{DirtyRecord.Word(kind)} {records.GetValueOrDefault(kind).ToString(CultureInfo.InvariantCulture)}");
+            }
+        }
     }
 
     /// <summary>LG4 R19: one operation of a rebuild. A failure or a refusal names the operation and, for a business date, the date.</summary>

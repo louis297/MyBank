@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace MyBank.Legacy.Tooling;
 
 /// <summary>
@@ -32,6 +34,10 @@ public sealed record BankInput
 
     /// <summary>MG6 R1: whether the bank has dirty data.</summary>
     public bool DirtyData { get; }
+
+    /// <summary>MG6 R3, R32: the four values, as the input words that name this bank.</summary>
+    public string Words =>
+        string.Create(CultureInfo.InvariantCulture, $"seed={Seed} first={FirstBusinessDate:yyyy-MM-dd} customers={Customers} dirty={(DirtyData ? "yes" : "no")}");
 
     /// <summary>R2: the default bank, the one a command with no input word plans and books. It is clean.</summary>
     public static BankInput Default { get; } = new(1, new DateOnly(2026, 11, 1), 100, false);
