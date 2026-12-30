@@ -189,7 +189,7 @@ The method to practise:
 - Layered migration reconciliation: counts, totals, balance per account, trial balance, accrued interest.
 - **Parallel run**: matching balances do not prove a correct migration. Both cores run forward from the same migrated state and interest, tax and balances are compared per account. Each allowed difference is written down.
 - A mock run with one command; a cutover runbook with freeze window, delta, go/no-go checkpoints, rollback and the point of no return.
-- The extract takes a consistent snapshot, after Fineract has closed a business date.
+- The extract takes a consistent snapshot, after Fineract has closed a business date and before anything is booked on the next ([MG4](features/mg4-the-extract.md)). It only reads. Fineract keeps each account's interest earned and not yet posted as at a date of the account's own, so the legacy bank works it out for every account in the advance that closes the date, and an extract is refused when one is as at another.
 - The migration tool, the generator and the reports are tools that can be rerun, not one-off scripts. A migration happens once in production and dozens of times here, and the same tools serve the next one: the second set of legacy data in CX, for example.
 
 ### 4.7 Legacy is local, the target is the VPS

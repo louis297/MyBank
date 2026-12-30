@@ -6,6 +6,7 @@ created: 2026-12-24
 updated: 2026-12-30
 related:
   - docs/guides/local-run.md
+  - docs/guides/migration-tool.md
   - docs/contracts/README.md
   - docs/features/sk2-schema-applicator-and-test-database.md
 ---
@@ -33,11 +34,11 @@ They start `bank-api` and `bank-worker` as processes, on a test database, and ru
 
 Each end-of-day statement in the tests is held to the schema that ISO 20022 publishes for `camt.053.001.08`. The file is in [`tests/Testing/Iso20022/`](../../tests/Testing/Iso20022), unchanged. Only the tests read it: the bank writes its document by hand.
 
-CI runs every test, and the legacy tooling's, on every pull request and every push to `master` (`.github/workflows/ci.yml`). The tests are split into five groups, `contract`, `hosts`, `interest`, `payments` and `rest`, which run at the same time, each on a runner and a test server of its own. [`tests/run-group.sh`](../../tests/run-group.sh) holds the groups, and runs one of them locally too: `tests/run-group.sh contract`. A new test project is in `rest` until it is named in another group. The job `build-and-test` passes when all five have passed. Changes reach `master` only through a pull request whose `build-and-test` run has passed.
+CI runs every test, and the legacy tooling's, on every pull request and every push to `master` (`.github/workflows/ci.yml`). The migration tool has two test projects: `tests/Migration.Tests` for its command, and `tests/Migration.Extract.Tests` for the part that reads the legacy core. The tests are split into five groups, `contract`, `hosts`, `interest`, `payments` and `rest`, which run at the same time, each on a runner and a test server of its own. [`tests/run-group.sh`](../../tests/run-group.sh) holds the groups, and runs one of them locally too: `tests/run-group.sh contract`. A new test project is in `rest` until it is named in another group. The job `build-and-test` passes when all five have passed. Changes reach `master` only through a pull request whose `build-and-test` run has passed.
 
 ## The legacy-bank checks
 
-No test needs a running Fineract: the Fineract adapter is tested against canned responses and a stand-in. The legacy-bank checks run it against a real one. Those that only read run when the first two of these are set, and those that write when all three are; otherwise each is reported as skipped, with a reason that names the variable that is missing:
+No test needs a running Fineract: the Fineract adapter, and the extract of the [migration tool](migration-tool.md), are tested against canned responses and a stand-in. The legacy-bank checks run the two against a real one: those of the adapter are in `tests/Backends.Fineract.Tests` and `tests/Hosts.Tests`, and those of the extract in `tests/Migration.Extract.Tests`. Those that only read run when the first two of these are set, and those that write when all three are; otherwise each is reported as skipped, with a reason that names the variable that is missing:
 
 | Variable | Holds |
 |---|---|
@@ -45,10 +46,11 @@ No test needs a running Fineract: the Fineract adapter is tested against canned 
 | `MYBANK_TEST_FINERACT_PASSWORD` | The password of Fineract's user `mifos`. [`legacy/README.md`](../../legacy/README.md) says how to read it. |
 | `MYBANK_TEST_FINERACT_WRITES` | `yes`, for the checks that write to Fineract. |
 
-They expect a baseline: a legacy bank that `rebuild` built, or that `restore` put back from a backup of one.
+They expect a baseline: a legacy bank that `rebuild` built, or that `restore` put back from a backup of one. Those of the adapter expect the default bank's. Those of the extract only read, take the baseline of either bank, and make two whole extracts, into a temporary folder that they remove: they take about two minutes on the default bank and about four on the migration bank. A baseline that was built before 2026-12-30 cannot be extracted: its last advance did not ask for the interest of every account.
 
 ```sh
 dotnet test --filter FullyQualifiedName~LegacyBankChecks
+dotnet test tests/Migration.Extract.Tests --filter FullyQualifiedName~LegacyBankChecks   # those of the extract alone, for either bank
 MYBANK_TEST_FINERACT_WRITES=yes dotnet test tests/Backends.Fineract.Tests --filter FullyQualifiedName~LegacyBankChecksThatWrite
 ```
 

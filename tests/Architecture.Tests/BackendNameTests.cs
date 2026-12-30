@@ -3,7 +3,7 @@ using static MyBank.Architecture.Tests.CaseTree;
 
 namespace MyBank.Architecture.Tests;
 
-/// <summary>CH9 R6: above the hosts, only the adapter holds Fineract's name.</summary>
+/// <summary>CH9 R6, MG4 R3: of the projects above the hosts and the migration tool, only the adapter and the extract part hold Fineract's name.</summary>
 public sealed class BackendNameTests
 {
     private const string Literal = "a literal that holds Fineract's name";
@@ -48,6 +48,43 @@ public sealed class BackendNameTests
         using var code = CodeCase.Clean().Add("Backends.Fineract", Type("MyBank.Backends.Fineract", "public string A() => \"fineract\";"));
 
         Assert.That(code.Failures(), Is.Empty);
+    }
+
+    [Test]
+    public void The_extract_part_of_the_migration_tool_may_hold_the_name()
+    {
+        using var code = CodeCase.Clean().Add(
+            "Migration.Extract", File("MyBank.Migration.Extract", "public sealed class FineractClient { public string A() => \"fineract-base\"; }"));
+
+        Assert.That(code.Failures(), Is.Empty);
+    }
+
+    [Test]
+    public void The_command_of_the_migration_tool_holds_it_neither_in_a_literal_nor_in_a_type()
+    {
+        using var code = CodeCase.Clean()
+            .Add("Migration", Type("MyBank.Migration", "public string A() => \"fineract-base\";"))
+            .Add("Migration", "src/Migration/Client.cs", File("MyBank.Migration", "public sealed class FineractClient { }"));
+
+        Assert.That(code.Failures(), Is.EquivalentTo(new[]
+        {
+            Failure("Migration", "MyBank.Migration.Case", Literal),
+            Failure("Migration", "MyBank.Migration.FineractClient", TypeName),
+        }));
+    }
+
+    [Test]
+    public void The_new_core_holds_it_neither_in_a_literal_nor_in_a_type()
+    {
+        using var code = CodeCase.Clean()
+            .Add("Core.Ledger", Type("MyBank.Core.Ledger", "public string A() => \"fineract-base\";"))
+            .Add("Core.Ledger", "src/Core.Ledger/Client.cs", File("MyBank.Core.Ledger", "public sealed class FineractClient { }"));
+
+        Assert.That(code.Failures(), Is.EquivalentTo(new[]
+        {
+            Failure("Core.Ledger", "MyBank.Core.Ledger.Case", Literal),
+            Failure("Core.Ledger", "MyBank.Core.Ledger.FineractClient", TypeName),
+        }));
     }
 
     [TestCase("BankApi")]

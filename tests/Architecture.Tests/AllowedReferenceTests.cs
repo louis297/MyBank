@@ -14,12 +14,12 @@ public sealed class AllowedReferenceTests
     }
 
     [Test]
-    public void The_table_has_eighteen_rows_of_which_twelve_are_above_the_hosts()
+    public void The_table_has_nineteen_rows_of_which_twelve_are_above_the_hosts()
     {
         var rows = ModuleTable.Rows.Select(row => row.ShortName).ToList();
 
         Assert.That(rows, Is.Unique);
-        Assert.That(rows, Has.Count.EqualTo(18));
+        Assert.That(rows, Has.Count.EqualTo(19));
         Assert.That(ModuleTable.AboveTheHosts, Is.Unique);
         Assert.That(ModuleTable.AboveTheHosts, Has.Count.EqualTo(12));
         Assert.That(ModuleTable.AboveTheHosts, Is.SubsetOf(rows));
@@ -61,6 +61,14 @@ public sealed class AllowedReferenceTests
         Assert.That(
             ModuleTable.Rows.Where(row => row.MayReference.Contains("Backends.NewCore")).Select(row => row.ShortName),
             Is.EquivalentTo(new[] { "BankApi", "BankWorker", "Migration" }));
+    }
+
+    /// <summary>MG4 R2: the extract part may reference Primitives alone, and only the migration tool may reference it.</summary>
+    [Test]
+    public void Migration_Extract_may_reference_Primitives_and_nothing_else_and_only_Migration_may_reference_it()
+    {
+        Assert.That(ModuleTable.Find("Migration.Extract")?.MayReference ?? [], Is.EquivalentTo(new[] { "Primitives" }));
+        Assert.That(ModuleTable.Rows.Where(row => row.MayReference.Contains("Migration.Extract")).Select(row => row.ShortName), Is.EquivalentTo(new[] { "Migration" }));
     }
 
     [TestCase("Core.Ledger", "Channels")]
@@ -111,6 +119,12 @@ public sealed class AllowedReferenceTests
     [TestCase("Payments", "Backends.NewCore")]
     [TestCase("Backends.Port", "Platform")]
     [TestCase("Primitives", "Platform")]
+    [TestCase("Migration.Extract", "Core.Ledger")]
+    [TestCase("Migration.Extract", "Backends.Fineract")]
+    [TestCase("Migration.Extract", "Platform")]
+    [TestCase("Migration.Extract", "Migration")]
+    [TestCase("BankApi", "Migration.Extract")]
+    [TestCase("Backends.Fineract", "Migration.Extract")]
     [TestCase("Channels", "BankApi")]
     [TestCase("BankApi", "BankWorker")]
     [TestCase("SchemaApplicator", "Primitives")]

@@ -2,9 +2,9 @@ namespace MyBank.Legacy.Tooling;
 
 /// <summary>
 /// LG4 R7 to R14: an advance, one operation of the tooling. It ends one business date in Fineract: it reads (R8),
-/// does the end-of-day work of the date, which is the interest that is due (R10) and then the job <c>ACC_RBAL</c> (R11),
-/// and last moves Fineract's business date
-/// to the day after (R12). It sends one request at a time, knows no plan (R9), and reads the time only to wait for the
+/// does the end-of-day work of the date, which is the interest that is due (R10), the interest of every account when it is
+/// asked for (MG4 R12) and then the job <c>ACC_RBAL</c> (R11), and last moves Fineract's business date to the day after
+/// (R12). It sends one request at a time, knows no plan (R9), and reads the time only to wait for the
 /// job, through the <see cref="TimeProvider"/> it is handed (R22).
 /// </summary>
 public static class Advance
@@ -14,8 +14,11 @@ public static class Advance
 
     public static readonly TimeSpan JobLimit = TimeSpan.FromSeconds(120);
 
-    /// <summary>Advances <paramref name="date"/> and gives back how many things it changed.</summary>
-    public static async Task<int> Run(FineractClient client, TimeProvider time, DateOnly date, TextWriter output)
+    /// <summary>
+    /// Advances <paramref name="date"/> and gives back how many things it changed: none when the date was advanced already.
+    /// With <paramref name="calculateInterest"/> it has Fineract work out the interest of every active account first.
+    /// </summary>
+    public static async Task<int> Run(FineractClient client, TimeProvider time, DateOnly date, bool calculateInterest, TextWriter output)
     {
         var held = await BusinessDates.Read(client);
         var jobs = Job.List(await Requests.Get(client, "/jobs"));
@@ -29,7 +32,12 @@ public static class Advance
                 var run = new Day(client, time, date, output);
                 if (Interest.IsDue(date))
                 {
-                    await run.Interest();
+                    await run.PostInterest();
+                }
+
+                if (calculateInterest)
+                {
+                    await run.CalculateInterest();
                 }
 
                 await run.Job(toAdvance.UsedJob);
@@ -43,43 +51,75 @@ public static class Advance
     /// <summary>The writes of one advance of <paramref name="date"/>, and the lines it wrote.</summary>
     private sealed class Day(FineractClient client, TimeProvider time, DateOnly date, TextWriter output)
     {
+        private List<ListedAccount>? _accounts;
+
         public int Changes { get; private set; }
 
         /// <summary>
-        /// R10: reads every account Fineract holds, page after page in the order of their ids, and asks Fineract to post
-        /// interest on each that is active and was activated before the date, in the order of the list. Fineract works
-        /// out the interest, dates it, and withholds the tax. The ids are taken from the list and written nowhere.
+        /// R10: asks Fineract to post interest on each account that is active and was activated before the date, in the
+        /// order of the list. Fineract works out the interest, dates it, and withholds the tax.
         /// </summary>
-        public async Task Interest()
+        public async Task PostInterest()
         {
+            var asked = await Ask("postInterest", "post the interest of", account => account.IsPosted(date));
+            output.WriteLine($"Asked Fineract to post interest on {asked} accounts, dated {BusinessDates.Text(date)}.");
+            Changes++;
+        }
+
+        /// <summary>
+        /// MG4 R12: asks Fineract to work out the interest of each account that is active, in the order of the list. Its
+        /// figure is then as at the date, which is Fineract's business date until the move. No balance changes (LG6 R48),
+        /// but for one that was written into Fineract's database (LG6 R83).
+        /// </summary>
+        public async Task CalculateInterest()
+        {
+            var asked = await Ask("calculateInterest", "work out the interest of", account => account.Active);
+            output.WriteLine($"Asked Fineract to work out the interest of {asked} accounts, as at {BusinessDates.Text(date)}.");
+            Changes++;
+        }
+
+        /// <summary>Sends an account command, with no body, for each account of the list that is chosen, and gives back how many.</summary>
+        private async Task<int> Ask(string command, string what, Func<ListedAccount, bool> chosen)
+        {
+            var asked = 0;
+            foreach (var account in (await Accounts()).Where(chosen))
+            {
+                await Requests.Write(
+                    client,
+                    HttpMethod.Post,
+                    $"/savingsaccounts/{account.Id}?command={command}",
+                    null,
+                    (why, inner) => Stopped($"asked Fineract to {what} the account with Fineract's id {account.Id}", why, inner));
+                asked++;
+            }
+
+            return asked;
+        }
+
+        /// <summary>
+        /// R10: every account Fineract holds, page after page in the order of their ids, read once in an advance. The ids
+        /// are taken from the list and written nowhere.
+        /// </summary>
+        private async Task<List<ListedAccount>> Accounts()
+        {
+            if (_accounts is not null)
+            {
+                return _accounts;
+            }
+
             var accounts = new List<ListedAccount>();
             while (true)
             {
-                var page = await Requests.Get(client, $"/savingsaccounts?offset={accounts.Count}&limit={Tooling.Interest.PageSize}&orderBy=id&sortOrder=ASC");
+                var page = await Requests.Get(client, $"/savingsaccounts?offset={accounts.Count}&limit={Interest.PageSize}&orderBy=id&sortOrder=ASC");
                 var entries = Json.Property(page, "pageItems") is { ValueKind: System.Text.Json.JsonValueKind.Array } items
                     ? items.EnumerateArray().Select(ListedAccount.Read).ToList()
                     : [];
                 accounts.AddRange(entries);
                 if (entries.Count == 0 || accounts.Count >= (Json.Long(page, "totalFilteredRecords") ?? 0))
                 {
-                    break;
+                    return _accounts = accounts;
                 }
             }
-
-            var posted = 0;
-            foreach (var account in accounts.Where(account => account.IsPosted(date)))
-            {
-                await Requests.Write(
-                    client,
-                    HttpMethod.Post,
-                    $"/savingsaccounts/{account.Id}?command=postInterest",
-                    null,
-                    (why, inner) => Stopped($"asked Fineract to post the interest of the account with Fineract's id {account.Id}", why, inner));
-                posted++;
-            }
-
-            output.WriteLine($"Asked Fineract to post interest on {posted} accounts, dated {BusinessDates.Text(date)}.");
-            Changes++;
         }
 
         /// <summary>

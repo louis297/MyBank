@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The migration tool (ADR 0001 points 5 and 27; MG4 R1): a command with verbs. It is no host, and it names nothing of Fineract's. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Migration.Extract/MyBank.Migration.Extract.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MyBank.Migration.Tests" />
+  </ItemGroup>
+
+</Project>

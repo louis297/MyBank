@@ -18,6 +18,7 @@
   <!-- The canned responses the stand-in is held to (CH9 R34), which Backends.Fineract.Tests keeps. -->
   <ItemGroup>
     <None Include="../Backends.Fineract.Tests/Canned/**/*.json" LinkBase="Canned" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Migration.Extract.Tests/Canned/**/*.json" LinkBase="Canned/extract" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

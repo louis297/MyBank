@@ -3,7 +3,7 @@ title: "SK4: The code checks of the architecture test"
 status: accepted
 language: en
 created: 2026-12-19
-updated: 2026-12-26
+updated: 2026-12-30
 related:
   - docs/README.md
   - docs/glossary.md
@@ -20,6 +20,7 @@ related:
   - docs/features/pe1-products.md
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
   - docs/features/pe2-accrual-and-interest-payment.md
+  - docs/features/mg4-the-extract.md
 ---
 
 # SK4: The code checks of the architecture test
@@ -46,7 +47,7 @@ SK4 adds no project, and changes nothing under `src/`: no project there breaks a
 
 It left to the first spec that adds a table the check that a project maps and names only tables it owns (ADR 0002 point 33). That spec is [CH2](ch2-the-channel-store-the-backend-port-and-intake.md). CH2 R14 adds to `Architecture.Tests` the half that reads the literals of code, and CH2 R15 beside it: no code creates or drops a database or applies an EF migration. The half about what a `DbContext` maps is CH2 R13, in the script tests.
 
-[CH9](ch9-the-fineract-adapter-reading.md) adds one more beside those of CH2: above the hosts, no project but `Backends.Fineract` holds Fineract's name in a literal or in the full name of a type (CH9 R6, ADR 0001 point 9).
+[CH9](ch9-the-fineract-adapter-reading.md) adds one more beside those of CH2: above the hosts, no project but `Backends.Fineract` holds Fineract's name in a literal or in the full name of a type (CH9 R6, ADR 0001 point 9). Since [MG4](mg4-the-extract.md) (R3) it looks into `Migration` too.
 
 ## Rules
 
@@ -68,7 +69,7 @@ Words used below.
 | R2 | **The assemblies read.** `Architecture.Tests` builds every project before its own tests run. Its project file names the projects by a pattern, so that a new project needs no change to it. The reference takes no assembly into the test project, as the reference of `Hosts.Tests` to the hosts takes none, and the build records where each project's assembly is. The architecture test reads each assembly from the project's own build output. A project file under `src/` (SK1 R2) with no recorded assembly, or with one that is not on disk, is a failure that names the project. So a run of `Architecture.Tests` alone reads no assembly that is older than its source. When a check needs an assembly a project's code refers to (to follow a base type, or to read an attribute's argument that is an `enum`), it looks for it in the build output of every project, in the packages each project's restore records (`obj/project.assets.json`), in the base class library, and in the other shared frameworks of the same .NET release (ASP.NET Core). An assembly a check needs and cannot find is a failure that names the type whose code needs it, the assembly, and ADR 0001 point 44: a check never passes because it could not look. | ADR 0001 point 44 | Architecture test; the build |
 | R3 | **What domain code may name.** In every project, domain code names only: a type of the base class library; a type of `Primitives`; domain code, of its own project or of another; and a type the compiler wrote into the project's own assembly. Every other type it names is a failure: a type of its own project that is not domain code; a type of another project that is not domain code and is not in `Primitives`, `Platform` included; a type of any other assembly, such as a package or the shared framework of ASP.NET Core. Which other projects a project can see at all is SK1 R7's. | ADR 0001 point 14 | Architecture test |
 | R4 | **Domain code and I/O.** Domain code names no type of the base class library that the table "I/O" lists. Code that is not domain code is not held to R3 or R4. That domain code reads no clock is R5's, for the projects R5 covers. | ADR 0001 point 14 | Architecture test |
-| R5 | **The operating system's clock.** In each of the projects above the hosts, code names no member that the table "The clock" lists, and no type that it lists whole. No type of such a project derives from `TimeProvider`: a `TimeProvider` reads the operating system's clock wherever a member is not overridden, and business code is handed one and makes none. The other six projects (`BankApi`, `BankWorker`, `Migration`, `ServiceDefaults`, `AppHost`, `SchemaApplicator`) are not checked. | ADR 0003 points 6, 7 and 8 | Architecture test |
+| R5 | **The operating system's clock.** In each of the projects above the hosts, and in `Migration.Extract` ([MG4](mg4-the-extract.md) R3), code names no member that the table "The clock" lists, and no type that it lists whole. No type of such a project derives from `TimeProvider`: a `TimeProvider` reads the operating system's clock wherever a member is not overridden, and business code is handed one and makes none. The other six projects (`BankApi`, `BankWorker`, `Migration`, `ServiceDefaults`, `AppHost`, `SchemaApplicator`) are not checked. | ADR 0003 points 6, 7 and 8 | Architecture test |
 | R6 | **The database server's clock.** In every project, no literal holds one of these names as a whole word: `GETDATE`, `GETUTCDATE`, `SYSDATETIME`, `SYSUTCDATETIME`, `SYSDATETIMEOFFSET`, `CURRENT_TIMESTAMP`, `CURRENT_DATE`. Letter case does not count. A name stands as a whole word when the character before it and the character after it, if there is one, is not a letter, a digit, `_`, `@`, `#` or `$`. This is the list of SK2 R38, which keeps the same rule for schema scripts; a change to one list is a change to the other, in the same change. | ADR 0003 point 9, ADR 0002 points 17 and 23 | Architecture test |
 | R7 | **`decimal` and binary floating point.** In every project except `Primitives`, code names no member that the table "Conversions" lists. | ADR 0004 points 10 and 39 | Architecture test |
 | R8 | **Rounding.** In every project except `Primitives`, code names no member that the table "Rounding" lists. A conversion of a `decimal` to an integer type is in the table: it cuts the fraction, or rounds a half to even, without saying so. | ADR 0004 points 25 and 39 | Architecture test |
@@ -237,7 +238,7 @@ The forms a read can take, each a failure:
 
 Which projects are checked:
 
-- `DateTime.UtcNow` in a type of each of the twelve projects above the hosts is a failure, one case each. In `Primitives` and in domain code it is a failure like anywhere else.
+- `DateTime.UtcNow` in a type of each of the twelve projects above the hosts, and of `Migration.Extract`, is a failure, one case each. In `Primitives` and in domain code it is a failure like anywhere else.
 - `DateTime.UtcNow`, `TimeProvider.System` and `Task.Delay(100)` in each of `BankApi`, `BankWorker`, `Migration`, `ServiceDefaults`, `AppHost` and `SchemaApplicator` are not failures.
 
 These are not failures, in `Core.Ledger`:

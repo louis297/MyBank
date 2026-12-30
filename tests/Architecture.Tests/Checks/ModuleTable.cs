@@ -4,7 +4,7 @@ namespace MyBank.Architecture.Tests;
 public sealed record ModuleRow(string ShortName, IReadOnlyList<string> MayReference);
 
 /// <summary>
-/// The table of ADR 0001 point 5, written out as data, all eighteen rows. A project that does not exist yet
+/// The table of ADR 0001 point 5, written out as data, all nineteen rows. A project that does not exist yet
 /// is here all the same. A change to the table is made in ADR 0001 and here in the same change.
 /// </summary>
 public static class ModuleTable
@@ -34,7 +34,8 @@ public static class ModuleTable
         new("Channels", ["Payments", "Backends.Port", "Primitives", "Platform"]),
         new("BankApi", ForAHost),
         new("BankWorker", ForAHost),
-        new("Migration", ForAHost),
+        new("Migration", [.. ForAHost, "Migration.Extract"]),
+        new("Migration.Extract", ["Primitives"]),
         new("SchemaApplicator", []),
         new("ServiceDefaults", []),
         new("AppHost", []),

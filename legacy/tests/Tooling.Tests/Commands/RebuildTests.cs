@@ -95,10 +95,20 @@ public sealed class RebuildTests : AdvanceFixture
             .OrderBy(account => account.Id)
             .Select(account => AdvanceInterestTests.PostInterest(account.Id));
 
+    /// <summary>
+    /// MG4 R13: what the advance of the last business date asks besides: the interest of every account that is active then,
+    /// in the order of their ids. Nothing is opened, closed or activated after it.
+    /// </summary>
+    private IEnumerable<string> CalculatedAtTheEnd() =>
+        Bank.Accounts.Values
+            .Where(account => account.Status == 300)
+            .OrderBy(account => account.Id)
+            .Select(account => AdvanceCalculateInterestTests.CalculateInterest(account.Id));
+
     /// <summary>The writes of a whole rebuild on a new Fineract, in order.</summary>
     private IEnumerable<string> RebuildWrites() => RebuildWrites(PlansTo(Last));
 
-    private IEnumerable<string> RebuildWrites(IEnumerable<Plan> plans)
+    private IEnumerable<string> RebuildWrites(IReadOnlyList<Plan> plans)
     {
         return
         [
@@ -110,6 +120,7 @@ public sealed class RebuildTests : AdvanceFixture
             [
                 .. WritesOf(plan.Steps),
                 .. plan.Date.Day == 1 ? PostedOn(plan.Date) : [],
+                .. plan == plans[^1] ? CalculatedAtTheEnd() : [],
                 StartJob,
                 Move,
             ]),
@@ -132,7 +143,7 @@ public sealed class RebuildTests : AdvanceFixture
         var requests = Bank.Requests;
         int MovesBefore(int index) => requests.Take(index).Count(request => request == Move);
         var lists = requests.Select((request, index) => (request, index)).Where(sent => sent.request.StartsWith("GET /savingsaccounts?", StringComparison.Ordinal));
-        Assert.That(lists.Select(sent => MovesBefore(sent.index)).Distinct(), Is.EqualTo(new[] { 1, 31 }));
+        Assert.That(lists.Select(sent => MovesBefore(sent.index)).Distinct(), Is.EqualTo(new[] { 1, 31, 35 }));
         var interest = requests.Select((request, index) => (request, index)).Where(sent => sent.request.EndsWith("?command=postInterest", StringComparison.Ordinal)).ToList();
         Assert.That(interest, Is.Not.Empty);
         Assert.That(interest.Select(sent => MovesBefore(sent.index)).Distinct(), Is.EqualTo(new[] { 31 }));
@@ -140,6 +151,36 @@ public sealed class RebuildTests : AdvanceFixture
         Assert.That(OutputLines[^1], Does.Contain("2026-11-01").And.Contain("2026-12-05").And.Contain("2026-12-06"));
         Assert.That(OutputLines[^1], Does.Contain("seed=1 first=2026-11-01 customers=100 dirty=no"));
         Assert.That(Docker.Calls.Select(call => call.Arguments[^1]), Has.None.StartsWith("UPDATE"));
+    }
+
+    // ---- MG4 R13: the interest of every account, once, in the last advance ----
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Only_the_advance_of_the_last_business_date_asks_for_the_interest_of_each_active_account(bool migration)
+    {
+        var exit = await Rebuild(migration ? MigrationToTheThird : ["last=2026-11-03"]);
+
+        Assert.That(exit, Is.EqualTo(Command.Done), Error.ToString());
+        var requests = Bank.Requests.ToList();
+        var asked = requests.Select((request, index) => (request, index)).Where(sent => sent.request.EndsWith("?command=calculateInterest", StringComparison.Ordinal)).ToList();
+        Assert.That(asked.Select(sent => sent.request), Is.EqualTo(CalculatedAtTheEnd()).And.Not.Empty);
+        Assert.That(asked.Select(sent => requests.Take(sent.index).Count(request => request == Move)).Distinct(), Is.EqualTo(new[] { 3 }), "the third date is open");
+        Assert.That(requests.FindLastIndex(request => request == StartJob), Is.GreaterThan(asked[^1].index));
+        Assert.That(Bank.Accounts.Values.Any(account => account.WrittenBalance is not null), Is.EqualTo(migration), "corrupt comes after the last advance");
+    }
+
+    [Test]
+    public async Task After_a_rebuild_the_control_report_has_one_date_in_its_lines_of_interest()
+    {
+        Assert.That(await Rebuild(["last=2026-11-03"]), Is.EqualTo(Command.Done), Error.ToString());
+        Output.GetStringBuilder().Clear();
+
+        Assert.That(await Run("report"), Is.EqualTo(Command.Done), Error.ToString());
+
+        var dates = OutputLines.Where(line => line.StartsWith("interest-as-at ", StringComparison.Ordinal)).Select(line => line.Split(' ')[2]).ToList();
+        Assert.That(dates.Where(date => date != "none").Distinct(), Is.EqualTo(new[] { "2026-11-03" }));
+        Assert.That(dates.Count(date => date == "2026-11-03"), Is.EqualTo(2), "one line for each currency");
     }
 
     // ---- MG6 R32: the bank it is told ----

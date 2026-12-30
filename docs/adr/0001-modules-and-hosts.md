@@ -32,6 +32,7 @@ related:
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
   - docs/features/pe7-the-dcs-single-customer-view.md
   - docs/features/mg1-the-new-core-as-the-second-backend.md
+  - docs/features/mg4-the-extract.md
 ---
 
 # Modules and hosts
@@ -285,3 +286,12 @@ What is left open or is weaker than it looks:
 - **2026-12-30, points 5 and 20** ([MG1](../features/mg1-the-new-core-as-the-second-backend.md) R1 and R35). `Backends.NewCore` is created with the row that the table of point 5 has for it, and needs no other project. It asks `Core.Accounts` for the reading of an account number, for the lines of an account with its balance, for an account, and for a credit or a debit, and `Core.Ledger` for the business date. The read of the lines of an account gives one thing more for each line: its place in its posting.
 - **2026-12-30, point 32 and "What is left open", the backend port with a second backend** ([MG1](../features/mg1-the-new-core-as-the-second-backend.md) R2 and R19). The port did not change: no interface, no type and no duty. The new core gives each duty in the port's words. What "unreachable" means for a core in the same process is that its store failed: a call ended with an exception of the database. A core with no business date is unreachable for the business date alone.
 - **2026-12-30, point 28** ([MG1](../features/mg1-the-new-core-as-the-second-backend.md) R4 and R5). A host is told which backend it has by `Backend:Name`, which has two values, `fineract` and `newcore`. A host composes one adapter or none. For the new core it is told the settlement account of each currency too.
+- **2026-12-30, points 5, 9 and 10, and "What is left open"** ([MG4](../features/mg4-the-extract.md) R1 to R3; MG roadmap, section 7, row 5). `Migration` is created, and the extract part of the migration tool is a project of its own, `Migration.Extract`. The table of point 5 has one more row, and the row of `Migration` one more project that it may reference. The table has nineteen rows with it. "Any project above the hosts" stays twelve: `Migration.Extract` is not among them, so no host may reference it.
+
+  | Project | Holds | May reference | Created |
+  |---|---|---|---|
+  | `Migration` | The migration tool: a command with verbs. It is no host, and it names nothing of Fineract's. | Any project above the hosts, `ServiceDefaults`, `SchemaApplicator`, and `Migration.Extract` | MG4 |
+  | `Migration.Extract` | The extract part of the migration tool: everything on the legacy side of a package. From MG4 on the extract; from MG2 on the data profile; from MG9 on the transform and the writing of a package. | `Primitives` | MG4 |
+
+  Point 9 with it: "the extract part of `Migration`" means `Migration.Extract`. It does not reference `Backends.Fineract` and shares no code with it, so nothing but the hosts references the adapter. Point 10: nothing references `Migration`, and only `Migration` references `Migration.Extract`.
+- **2026-12-30, point 9, the check** ([MG4](../features/mg4-the-extract.md) R3; [CH9](../features/ch9-the-fineract-adapter-reading.md) R6). Fineract's name may stand in two projects, `Backends.Fineract` and `Migration.Extract`. The architecture test looks into every other project above the hosts, and into `Migration`. It looks into `Migration.Extract` for a read of the operating system's clock, as into the projects above the hosts, and not into `Migration`, as not into a host (SK4 R5).

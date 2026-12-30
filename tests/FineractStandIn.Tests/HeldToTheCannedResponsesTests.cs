@@ -7,7 +7,7 @@ namespace MyBank.FineractStandIn.Tests;
 /// CH9 R34: for each canned response, the stand-in is put into the state it was taken from and sent the same request.
 /// Every member the adapter reads is there, of the same JSON type and with the same value, a number in the same text.
 /// </summary>
-public sealed class HeldToTheCannedResponsesTests
+public sealed partial class HeldToTheCannedResponsesTests
 {
     private const long Deposits = 3;
 

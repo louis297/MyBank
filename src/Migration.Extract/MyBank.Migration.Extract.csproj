@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The extract part of the migration tool (ADR 0001 points 5 and 9; MG4 R2): the legacy side of a package, and the one
+    place of the tool that may know Fineract. It references no project and declares no package.
+  -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="MyBank.Migration.Extract.Tests" />
+  </ItemGroup>
+
+</Project>
