@@ -81,6 +81,29 @@ public abstract class ExtractFixture
     /// <summary>Puts the small bank into the stand-in.</summary>
     private protected SmallBank Fill(long firstId = 1) => SmallBank.Fill(Bank, firstId);
 
+    /// <summary>The extract is made.</summary>
+    protected async Task IsMade() => Assert.That(await Extract(), Is.EqualTo(0), Error.ToString());
+
+    /// <summary>The extract is refused, each thing is named, and no file is written.</summary>
+    protected async Task IsRefused(params string[] named)
+    {
+        Assert.That(await Extract(), Is.EqualTo(1));
+        foreach (var text in named)
+        {
+            Assert.That(Error.ToString(), Does.Contain(text));
+        }
+
+        Assert.That(Output.ToString(), Is.Empty);
+        AssertNoFile();
+    }
+
+    /// <summary>The records of a data file, one line each.</summary>
+    protected string[] Lines(string file)
+    {
+        var text = File.ReadAllText(Path.Combine(Folder, file));
+        return text.Length == 0 ? [] : text.TrimEnd('\n').Split('\n');
+    }
+
     /// <summary>The folder is not there, or is empty (R27).</summary>
     protected void AssertNoFile() => Assert.That(Directory.Exists(Folder) && Directory.EnumerateFileSystemEntries(Folder).Any(), Is.False, "no file is written");
 

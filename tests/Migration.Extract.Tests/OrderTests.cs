@@ -42,6 +42,9 @@ public sealed class OrderTests : ExtractFixture
         yield return $"/journalentries?fromDate=2026-12-06&{One}";
         yield return "/savingsproducts";
         yield return $"/clients?offset=0{ById}";
+        yield return "/clients/1/identifiers";
+        yield return "/clients/2/identifiers";
+        yield return "/clients/3/identifiers";
         yield return $"/savingsaccounts?offset=0{ById}";
         for (var account = 1; account <= 5; account++)
         {
