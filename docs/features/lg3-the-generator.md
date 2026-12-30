@@ -3,7 +3,7 @@ title: "LG3: The generator"
 status: accepted
 language: en
 created: 2026-12-20
-updated: 2026-12-30
+updated: 2026-12-31
 related:
   - docs/README.md
   - docs/glossary.md
@@ -17,6 +17,7 @@ related:
   - docs/features/lg1-fineract-running-locally.md
   - docs/features/lg2-reference-data.md
   - docs/features/mg6-the-bank-that-is-migrated-and-its-dirty-data.md
+  - docs/features/mg2-data-profiling-and-the-mapping-spec.md
 ---
 
 # LG3: The generator
@@ -91,7 +92,7 @@ Values of R3, for the tests. With the seed `1`, the name `test` gives 1799730440
 |---|---|---|---|
 | R5 | **Customer numbers.** A customer has a customer number: the letter `C` and six digits, from `C000001`, given in the order in which the plan opens customers. The three corporate customers come first. Then come the ordinary customers of the first business date, and then those of each later business date, in order. In Fineract the customer number is the external id (`externalId`) of the customer, which Fineract keeps unique. Fineract's own id of a customer, and its own `accountNo` for one, are not the same in two builds of a bank, and the plan holds neither. | LG roadmap, section 7 row 3 | Tests |
 | R6 | **Corporate customers.** Every bank has three, whatever its seed and its size: `C000001`, `C000002` and `C000003`, each an entity, named `Demo Corporate 1 Limited`, `Demo Corporate 2 Limited` and `Demo Corporate 3 Limited`. Each is opened on the first business date, and so are its two accounts: one on `CNZD` with the suffix `000`, one on `CUSD` with the suffix `001`. The table below gives the six account numbers. They follow from R9 and from nothing else, so they are the same in every bank, and a consumer is configured with them. A corporate account is in use and is never closed. Three is enough for CH to show that one corporate customer cannot use another's account, with one to spare. | LG roadmap, item LG3 and closing demo, step 4; [../consumers/mywealth.md](../consumers/mywealth.md), section 1 | Tests; live checks |
-| R7 | **Ordinary customers.** On the first business date the plan opens as many as the input's customers. On each later business date it opens a number of them drawn from 0 to the greater of 1 and the fiftieth part of the input's customers, as a whole number: from 0 to 2 for the default bank. Each is a person with a given name and a family name, each drawn from a list of 40 names in the code. No name in a list has a space in it. Two customers may have the same names. Every customer, an entity too, has a tax number: an IRD number that passes its check, drawn for the customer ([MG6](mg6-the-bank-that-is-migrated-and-its-dirty-data.md) R7). In a bank with dirty data some customers are a second number of another, and some have no tax number or one that is not clean (MG6 R18 and R19). The plan gives a customer nothing else: no date of birth, no address, no telephone number. | LG roadmap, item LG3 | Tests |
+| R7 | **Ordinary customers.** On the first business date the plan opens as many as the input's customers. On each later business date it opens a number of them drawn from 0 to the greater of 1 and the fiftieth part of the input's customers, as a whole number: from 0 to 2 for the default bank. Each is a person with a given name and a family name, each drawn from a list of 40 names in the code. No name in a list has a space in it. Two customers may have the same names: the data profile found 6 customers in the default bank with the name of one before them, and 50 in the migration bank, where 7 of them are made to be one person twice ([MG2](mg2-data-profiling-and-the-mapping-spec.md) R14). Every customer, an entity too, has a tax number: an IRD number that passes its check, drawn for the customer ([MG6](mg6-the-bank-that-is-migrated-and-its-dirty-data.md) R7). In a bank with dirty data some customers are a second number of another, and some have no tax number or one that is not clean (MG6 R18 and R19). The plan gives a customer nothing else: no date of birth, no address, no telephone number. | LG roadmap, item LG3 | Tests |
 | R8 | **The accounts of an ordinary customer.** The first is on `SNZD`, has the suffix `000`, and is opened with the customer. With one chance in 5 the customer has a second, on `SUSD`, with the suffix `001`, opened from 0 to 13 business dates after the customer. Each of these accounts is unused with one chance in 10, and in use otherwise. An **unused** account has two steps in all: it is opened, and it is closed from 7 to 27 business dates after its opening. An account **in use** has the business of R12 and is never closed. An ordinary customer never has a corporate product, and a corporate customer never a savings product: Fineract does not keep this (LG2), the plan does. For an input with dirty data, a draw gives some of the accounts in use a fate, and the account then has the steps of its fate (MG6 R11 to R17). | LG roadmap, item LG3; LG2 R7 | Tests |
 | R9 | **Account numbers.** The customer with the n-th customer number has the n-th serial, counted from `000000`, that gives an account number (LG2 R23). An account's number is made from its customer's serial and its own suffix, by `AccountNumber`. So the base stands for the customer and the suffix counts the customer's accounts. `C000004`, the first ordinary customer, has `99-0001-0000037-000`. `C000008` has `99-0001-0000088-000`: the serial `000007` gives no number. In Fineract the account number is the external id of the savings account (LG2 R24). A bank can have 90,000 customers at most. A plan that would need one more is refused. | LG2 R23 and R24; LG roadmap, section 7 row 3 | Tests |
 
@@ -228,7 +229,7 @@ What these rules do not see:
 - **Two `book`s at once** (R30).
 - **Whether a name is a real person's.** The two lists hold common names, and every pairing is by chance. The corporate names say that they are for show.
 - **What a statement would show.** A transaction of the generator has no counterparty and no reference text. What the channel layer makes of the history before it existed is for CH2.
-- **A customer without an account in use.** A customer whose only account is unused is left with a closed account. That is ordinary, and MG2 will find it.
+- **A customer without an account in use.** A customer whose only account is unused is left with a closed account. That is ordinary. The data profile found 7 such customers in the default bank and 27 in the migration bank, and a migration leaves them out ([MG2](mg2-data-profiling-and-the-mapping-spec.md) R14 and `CR8`).
 - **The interest that is running.** The planned balance knows no interest (R11). What Fineract has posted is read from Fineract, by the control report (LG5).
 - **The speed on another machine**, and the time of a bank larger than the default one (R32).
 

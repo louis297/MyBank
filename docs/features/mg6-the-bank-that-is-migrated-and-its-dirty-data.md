@@ -3,7 +3,7 @@ title: "MG6: The bank that is migrated, and its dirty data"
 status: accepted
 language: en
 created: 2026-12-30
-updated: 2026-12-30
+updated: 2026-12-31
 related:
   - docs/README.md
   - docs/glossary.md
@@ -24,6 +24,7 @@ related:
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
   - docs/features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md
   - docs/features/mg4-the-extract.md
+  - docs/features/mg2-data-profiling-and-the-mapping-spec.md
 ---
 
 # MG6: The bank that is migrated, and its dirty data
@@ -72,7 +73,7 @@ Row 29, what the corporate products do in a migration, stays the user's. This sp
 MG6 leaves these to later items:
 
 - reading the migration bank: the extract, and each account's interest as at one date (MG4). R29 says what MG4 has to know: a write to an account after `corrupt` undoes what `corrupt` wrote there;
-- finding the dirty data in what Fineract holds, and saying what becomes of each kind: the data profile, the mapping spec and the cleansing rules (MG2), and the transform (MG9). This spec names no cleansing rule;
+- finding the dirty data in what Fineract holds, and saying what becomes of each kind: the data profile, the mapping spec and the cleansing rules, which [MG2](mg2-data-profiling-and-the-mapping-spec.md) brought, and the transform (MG9). This spec names no cleansing rule. The data profile finds every record of every kind. Beside the accounts that keep an old rate it lists the two that were never activated, which have it too, and of the seven second numbers of R18 it proves only two;
 - which figures of the control report a batch takes, and whether it takes them from a report whose checks differ (MG9; MG roadmap, section 7, row 24);
 - the business of the dates after the stretch, as a file for the parallel run, and what the parallel run does with dirty data (MG8). The plan of a date after the stretch follows from R9 to R19 as the plan of any date does;
 - one command over the legacy tooling and the migration tool (MG7);
@@ -305,8 +306,8 @@ What these rules do not see:
 
 - **Whether a tax number is a real person's.** A number of R7 has the form of an IRD number and passes its check. Inland Revenue may have given it to someone. It stands beside a name that a draw made, and nothing leaves the machine. The examples under the rules are those of Inland Revenue's own specification (PE4 R9).
 - **A bank the tooling was told wrongly.** R5 finds another input at the first look. It does not find a bank that was built with the right words and then written to by something else: once anything but `rebuild` has written to Fineract it is not the baseline (LG roadmap, principle 2).
-- **What a cleansing rule makes of each kind.** MG2's. Some kinds may be loaded as they are, and the list does not say which.
-- **A second person who is found by nothing.** Two customers of R18's second form share two names and nothing else, and two unrelated customers may share both names too (LG3 R7). The dirty data list says which pairs are one person, and a data profile can only suspect.
+- **What a cleansing rule makes of each kind.** The list does not say. [MG2](mg2-data-profiling-and-the-mapping-spec.md) does. An account that keeps an old rate goes under a product of that rate (`CR5`). Closed accounts are left out: those with interest that was never posted by `CR2`, and those with a balance by `CR3`, which brings the balance as a liability of the bank. A blocked account gets an account freeze, one on credits alone a freeze on all activity (`CR6`). An account that was never activated is left out (`CR4`). A balance below zero, and one with a fraction, are taken from the transactions (`CR7`). A tax number that is spelled with hyphens is read without them (`CR9`), and one that is missing, fails or is a text gives no tax data (`CR10`). One person who is a customer twice stays two customers (`CR11`). Accounts that are long unused, and undone and back-dated transactions, need no rule.
+- **A second person who is found by nothing.** Two customers of R18's second form share two names and nothing else, and two unrelated customers may share both names too (LG3 R7). The dirty data list says which pairs are one person, and a data profile can only suspect: in the migration bank all seven pairs are among 50 customers who share a name, and two of them share a tax number too ([MG2](mg2-data-profiling-and-the-mapping-spec.md) R14).
 - **A last active transaction date that is the date of activation** (LG6 R76). Fineract does not say which of the two an account shows. An account that nothing was ever booked on and one that got a deposit on its first day look the same.
 - **The amount on hold of a blocked account.** R14 leaves a hold in place for good. Whether the new core takes a hold on an account that is frozen for all activity is MG3's.
 - **Other columns.** `corrupt` writes one column. A status, a currency or a hold written into the database was not tried and is not made.

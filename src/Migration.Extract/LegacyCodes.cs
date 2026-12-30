@@ -1,0 +1,24 @@
+namespace MyBank.Migration.Extract;
+
+/// <summary>Fineract's codes that the legacy side asks about, written whole as an extract has them (MG4 R22).</summary>
+internal static class LegacyCodes
+{
+    public const string AccountStatusStart = "savingsAccountStatusType.";
+
+    public const string Active = AccountStatusStart + "active";
+
+    public const string Closed = AccountStatusStart + "closed";
+
+    public const string AccountSubStatusStart = "SavingsAccountSubStatusEnum.";
+
+    public const string NotBlocked = AccountSubStatusStart + "none";
+
+    /// <summary>The one type of transaction whose <c>released</c> is not <c>null</c> (MG4 R19).</summary>
+    public const string Hold = "savingsAccountTransactionType.onHold";
+
+    public const string Deposit = "savingsAccountTransactionType.deposit";
+
+    public const string Withdrawal = "savingsAccountTransactionType.withdrawal";
+
+    public const string Release = "savingsAccountTransactionType.release";
+}

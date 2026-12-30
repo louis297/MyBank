@@ -3,7 +3,7 @@ title: "PE1: Products"
 status: accepted
 language: en
 created: 2026-12-25
-updated: 2026-12-30
+updated: 2026-12-31
 related:
   - docs/README.md
   - docs/glossary.md
@@ -35,6 +35,7 @@ related:
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
   - docs/features/pe7-the-dcs-single-customer-view.md
   - docs/features/mg1-the-new-core-as-the-second-backend.md
+  - docs/features/mg2-data-profiling-and-the-mapping-spec.md
 ---
 
 # PE1: Products
@@ -237,7 +238,7 @@ Money at the edge of a tier is in the tier below it: a balance of exactly 10,000
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R25 | **The local bank's products.** The AppHost changes nothing. After a reset the new core has no product, and an operator makes them by hand, once the first business date is set and the chart of CL3 R29 is made. The local bank has the five products of the table below. Four are the legacy bank's, by its codes and its names (LG2 R7), and the two savings products by its rates and its day count (LG2 R8), so that the two banks map product for product. The two corporate products pay interest too, at rates of their own, since [PE4](pe4-rwt-and-what-is-reported-to-inland-revenue.md) (R31): the user decided so on 2026-12-26 (PE roadmap, section 7, row 27), and those of the legacy bank pay none. The fifth has tiers. All stand under the customer deposits of their currency, `2010-NZD` or `2010-USD`: the local bank's chart gets no GL account from PE1. All five name `5010-<CUR>` and `2020-<CUR>` of their currency, which the chart gets from [PE2](pe2-accrual-and-interest-payment.md) (R39), and as their tax payable `2030-<CUR>`, which it gets from [PE4](pe4-rwt-and-what-is-reported-to-inland-revenue.md) (R31). Three set a dormancy period of 365, and the two corporate products set none, since [PE5](pe5-dormancy-and-other-end-of-day-rules.md) (R23): it is the bank's own choice. The products of a database that a migration loads into are MG4's and MG5's to say. | PE roadmap, section 7, row 11, and closing demo, step 1; LG2 R7 and R8; CL3 R29 | By hand |
+| R25 | **The local bank's products.** The AppHost changes nothing. After a reset the new core has no product, and an operator makes them by hand, once the first business date is set and the chart of CL3 R29 is made. The local bank has the five products of the table below. Four are the legacy bank's, by its codes and its names (LG2 R7), and the two savings products by its rates and its day count (LG2 R8), so that the two banks map product for product. The two corporate products pay interest too, at rates of their own, since [PE4](pe4-rwt-and-what-is-reported-to-inland-revenue.md) (R31): the user decided so on 2026-12-26 (PE roadmap, section 7, row 27), and those of the legacy bank pay none. The fifth has tiers. All stand under the customer deposits of their currency, `2010-NZD` or `2010-USD`: the local bank's chart gets no GL account from PE1. All five name `5010-<CUR>` and `2020-<CUR>` of their currency, which the chart gets from [PE2](pe2-accrual-and-interest-payment.md) (R39), and as their tax payable `2030-<CUR>`, which it gets from [PE4](pe4-rwt-and-what-is-reported-to-inland-revenue.md) (R31). Three set a dormancy period of 365, and the two corporate products set none, since [PE5](pe5-dormancy-and-other-end-of-day-rules.md) (R23): it is the bank's own choice. The products of a database that a migration loads into are those of [MG2](mg2-data-profiling-and-the-mapping-spec.md) R32: the legacy bank's four by the same codes, and `SNZD-OLD` for the accounts that keep an earlier rate. | PE roadmap, section 7, row 11, and closing demo, step 1; LG2 R7 and R8; CL3 R29 | By hand |
 | R26 | **Documents.** [../guides/local-run.md](../guides/local-run.md) says how a local bank gets its products, and that an account is opened under one. [../guides/using-the-bank.md](../guides/using-the-bank.md) gets the requests by hand: the five products, a change of rates, the rates on a date, and the opening of an account as it now is. `docs/operator-routes.md` gets what R21 says. The documents in the table at the end of this spec are changed when it says. | PE roadmap, section 9; ADR 0007 point 48 | Review; tests (CH2 R61) |
 
 The local bank's products (R25).

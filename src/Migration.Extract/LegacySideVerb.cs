@@ -18,7 +18,10 @@ public sealed class LegacySideVerb
 
     /// <summary>Every verb of the legacy side.</summary>
     public static IReadOnlyList<LegacySideVerb> All { get; } =
-        [new(ExtractVerb.Name, ExtractVerb.Usage, ExtractVerb.WhatIsWrong, ExtractVerb.Run)];
+    [
+        new(ExtractVerb.Name, ExtractVerb.Usage, ExtractVerb.WhatIsWrong, ExtractVerb.Run),
+        new(ProfileVerb.Name, ProfileVerb.Usage, ProfileVerb.WhatIsWrong, ProfileVerb.Run),
+    ];
 
     /// <summary>The name of the verb, as it is written after the command.</summary>
     public string Name { get; }

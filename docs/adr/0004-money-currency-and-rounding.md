@@ -3,7 +3,7 @@ title: Money, currency and rounding
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-30
+updated: 2026-12-31
 related:
   - docs/README.md
   - docs/glossary.md
@@ -30,6 +30,7 @@ related:
   - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
   - docs/features/mg6-the-bank-that-is-migrated-and-its-dirty-data.md
   - docs/features/pe7-the-dcs-single-customer-view.md
+  - docs/features/mg2-data-profiling-and-the-mapping-spec.md
 ---
 
 # Money, currency and rounding
@@ -230,3 +231,4 @@ What is left open or is weaker than it looks:
 - **2026-12-26, point 10** ([PE4](../features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R8). A tax rate is a percentage from 0 to 100 with at most two decimal places, in a type of `Core.Interest`, stored in a `decimal(5,2)` column. Money times a tax rate, divided by one hundred, has at most eight decimal places, so it is an unrounded amount with nothing rounded away.
 - **2026-12-27, point 24** ([PE7](../features/pe7-the-dcs-single-customer-view.md) R4). The rule of New Zealand's Depositor Compensation Scheme was read: the Deposit Takers Act 2023 and the Deposit Takers Regulations 2025. Neither names a rounding mode for accrued interest. So the single customer view rounds the accrued interest of an account half away from zero, which is the mode of point 23 and what an interest payment would pay, and `Primitives` gets no second one. The protection rule names the mode itself. A draft guideline of the Reserve Bank, of October 2025, names bankers rounding for the amounts of a file that a later standard asks for. When the bank builds that file, its amounts are rounded as the rule that is then in force says.
 - **2026-12-30, point 17** ([MG6](../features/mg6-the-bank-that-is-migrated-and-its-dirty-data.md) R25 to R28 and R35). The legacy bank that a migration reads holds the amount that this point is about: some of its accounts have a balance with a digit in the third decimal place, written into Fineract's database on purpose. The legacy tooling's control report writes such an amount as it is and rounds nothing. The cleansing rule for it is still to be written, and is MG2's.
+- **2026-12-31, point 17** ([MG2](../features/mg2-data-profiling-and-the-mapping-spec.md) R26, R35 to R37). The cleansing rule for an amount that a package may not hold is `CR7`: the balance is taken from the account's transactions, when they give one at or above zero and in whole minor units, and the rule names the account with both figures. An amount that this does not put right stops the transform, and no package is written. MG9 builds it.

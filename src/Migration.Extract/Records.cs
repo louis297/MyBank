@@ -6,9 +6,6 @@ namespace MyBank.Migration.Extract;
 /// </summary>
 internal static class Records
 {
-    /// <summary>Fineract's code of a hold (R19).</summary>
-    private const string Hold = "savingsAccountTransactionType.onHold";
-
     public static JsonLine Customer(Member customer)
     {
         var timeline = customer["timeline"];
@@ -77,7 +74,7 @@ internal static class Records
             .Amount("runningBalance", transaction["runningBalance"].AmountOrNull())
             .Flag("reversed", transaction["reversed"].Flag())
             .Text("externalId", transaction["externalId"].TextOrNull())
-            .Flag("released", type == Hold ? IsReleased(transaction["releaseTransactionId"]) : null);
+            .Flag("released", type == LegacyCodes.Hold ? IsReleased(transaction["releaseTransactionId"]) : null);
     }
 
     /// <summary>R19: a hold that was released names its release, and one in place names <c>0</c> or nothing.</summary>
