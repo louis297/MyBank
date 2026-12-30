@@ -2,7 +2,7 @@ using MyBank.FineractStandIn;
 
 namespace MyBank.Migration.Tests;
 
-/// <summary>MG4 R5: what the command does with its arguments. A command that is told something wrong asks nothing of Fineract.</summary>
+/// <summary>MG4 R5 and MG2 R1: what the command does with its arguments. A command that is told something wrong asks nothing of Fineract.</summary>
 public sealed class CommandTests
 {
     [TestCase("Give a verb.")]
@@ -10,6 +10,9 @@ public sealed class CommandTests
     [TestCase("There is no verb Extract.", "Extract", "folder")]
     [TestCase("The verb extract needs a folder.", "extract")]
     [TestCase("One argument too many: second.", "extract", "first", "second")]
+    [TestCase("The verb profile needs the folder of an extract and a file.", "profile")]
+    [TestCase("The verb profile needs the folder of an extract and a file.", "profile", "first")]
+    [TestCase("One argument too many: third.", "profile", "first", "second", "third")]
     public async Task Wrong_arguments_exit_with_2_and_the_verbs_are_written_to_standard_error(string why, params string[] arguments)
     {
         await using var bank = await StandIn.Start();
@@ -27,9 +30,9 @@ public sealed class CommandTests
 
         Assert.That(exit, Is.EqualTo(2));
         Assert.That(output.ToString(), Is.Empty);
-        Assert.That(error.ToString(), Does.Contain(why).And.Contain("extract <folder>"));
+        Assert.That(error.ToString(), Does.Contain(why).And.Contain("extract <folder>").And.Contain("profile <extract> <file>"));
         Assert.That(bank.Requests, Is.Empty);
-        Assert.That(Path.Exists("first"), Is.False);
+        Assert.That(Path.Exists("first") || Path.Exists("second"), Is.False);
     }
 
     [Test]
