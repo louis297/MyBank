@@ -3,14 +3,16 @@ using Mono.Cecil;
 namespace MyBank.Architecture.Tests;
 
 /// <summary>
-/// SK4 R5 (ADR 0003 point 7): in each of the projects above the hosts, code names no member that the table "The
+/// SK4 R5, MG4 R3 (ADR 0003 point 7): in each of the projects above the hosts, and in Migration.Extract, code names no member that the table "The
 /// clock" lists, and no type that it lists whole; and no type derives from TimeProvider.
 /// </summary>
 public static class ClockCheck
 {
+    private static readonly string[] Covered = [.. ModuleTable.AboveTheHosts, "Migration.Extract"];
+
     public static IEnumerable<CodeFailure> Run(ProjectAssembly project, ModuleCode code)
     {
-        if (!ModuleTable.AboveTheHosts.Contains(project.ShortName, StringComparer.Ordinal))
+        if (!Covered.Contains(project.ShortName, StringComparer.Ordinal))
         {
             yield break;
         }

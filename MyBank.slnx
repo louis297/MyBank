@@ -12,6 +12,8 @@
     <Project Path="src/Backends.NewCore/MyBank.Backends.NewCore.csproj" />
     <Project Path="src/Payments/MyBank.Payments.csproj" />
     <Project Path="src/Channels/MyBank.Channels.csproj" />
+    <Project Path="src/Migration/MyBank.Migration.csproj" />
+    <Project Path="src/Migration.Extract/MyBank.Migration.Extract.csproj" />
     <Project Path="src/SchemaApplicator/MyBank.SchemaApplicator.csproj" />
     <Project Path="src/ServiceDefaults/MyBank.ServiceDefaults.csproj" />
     <Project Path="src/BankApi/MyBank.BankApi.csproj" />
@@ -38,6 +40,8 @@
     <Project Path="tests/Backends.Port.Tests/MyBank.Backends.Port.Tests.csproj" />
     <Project Path="tests/Backends.Fineract.Tests/MyBank.Backends.Fineract.Tests.csproj" />
     <Project Path="tests/Backends.NewCore.Tests/MyBank.Backends.NewCore.Tests.csproj" />
+    <Project Path="tests/Migration.Tests/MyBank.Migration.Tests.csproj" />
+    <Project Path="tests/Migration.Extract.Tests/MyBank.Migration.Extract.Tests.csproj" />
     <Project Path="tests/FineractStandIn/MyBank.FineractStandIn.csproj" />
     <Project Path="tests/FineractStandIn.Tests/MyBank.FineractStandIn.Tests.csproj" />
   </Folder>
