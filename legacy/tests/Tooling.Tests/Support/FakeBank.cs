@@ -578,6 +578,9 @@ public sealed class FakeBank
             case StepKind.PostInterest:
                 PostInterest(AccountOf(step), date);
                 break;
+            case StepKind.Undo:
+                AccountOf(step).Transactions.Single(transaction => transaction.ExternalId == step.Undoes!.Reference).Reversed = true;
+                break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(step), step.Kind, "The stand-in knows no such step.");
         }
@@ -828,6 +831,10 @@ public sealed class FakeBank
                 searchPage["total"] = byId.Transactions.Count;
                 searchPage["content"] = new JsonArray([.. inOrder.Skip(pageNumber * pageSize).Take(pageSize).Select(transaction => TransactionJson(byId, transaction))]);
                 return Json(200, searchPage.ToJsonString());
+            case ["savingsaccounts", "external-id", var owner, "transactions", "external-id", var reference]:
+                return Accounts.TryGetValue(owner, out var owning) && owning.Transactions.SingleOrDefault(transaction => transaction.ExternalId == reference) is { } single
+                    ? Json(200, TransactionJson(owning, single).ToJsonString())
+                    : NotFound();
             case ["savingsaccounts", "external-id", var number, "transactions", "search"]:
                 if (!Accounts.TryGetValue(number, out var searched))
                 {
@@ -1146,6 +1153,10 @@ public sealed class FakeBank
                 return Json(200, $$"""{"officeId":1,"clientId":{{posted.ClientId}},"savingsId":{{posted.Id}},"resourceId":{{posted.Id}}}""");
             case ["savingsaccounts", "external-id", var held, "transactions"]:
                 return Transact(held, command, body);
+            case ["savingsaccounts", "external-id", var held, "transactions", "external-id", var undone] when command == "undo":
+                return Accounts.TryGetValue(held, out var rewritten) && rewritten.Transactions.SingleOrDefault(transaction => transaction.ExternalId == undone) is { } undoing
+                    ? Undo(rewritten, undoing)
+                    : NotFound();
             case ["savingsaccounts", "external-id", var held, "transactions", "external-id", var hold] when command == "releaseAmount":
                 if (!Accounts.TryGetValue(held, out var released))
                 {
@@ -1231,7 +1242,7 @@ public sealed class FakeBank
             return Refusal(400, "validation.msg.validation.errors.exist", "validation.msg.reasonForBlock.cannot.be.blank");
         }
 
-        if (command == "withdrawal" && amount > account.Balance - account.OnHoldAmount)
+        if (command == "withdrawal" && (amount > account.Balance - account.OnHoldAmount || !Covers(account, date, amount)))
         {
             return Refusal(403, "validation.msg.domain.rule.violation", "error.msg.savingsaccount.transaction.insufficient.account.balance");
         }
@@ -1270,6 +1281,38 @@ public sealed class FakeBank
         return Json(200, code == OnHold
             ? $$"""{"officeId":1,"clientId":{{account.ClientId}},"savingsId":{{account.Id}},"resourceId":{{transaction.Id}}}"""
             : $$$"""{"officeId":1,"clientId":{{{account.ClientId}}},"savingsId":{{{account.Id}}},"resourceId":{{{transaction.Id}}},"changes":{"paymentTypeId":{{{body["paymentTypeId"]}}}}}""");
+    }
+
+    /// <summary>The balance of an account after each of its transactions that moves money, in the order of their dates.</summary>
+    private static IEnumerable<(DateOnly Date, decimal Balance)> Standing(Account account)
+    {
+        var balance = 0m;
+        foreach (var transaction in account.Transactions.Where(MovesMoney).OrderBy(transaction => transaction.Date).ThenBy(transaction => transaction.Id))
+        {
+            balance += DebitKinds.Contains(transaction.Code) ? -transaction.Amount : transaction.Amount;
+            yield return (transaction.Date, balance);
+        }
+    }
+
+    /// <summary>LG6 R36: whether a withdrawal of a date leaves no balance below zero: the one that stood at the end of that date, and each after it.</summary>
+    private static bool Covers(Account account, DateOnly date, decimal amount)
+    {
+        var standing = Standing(account).ToList();
+        return standing.Where(after => after.Date > date).Append(standing.LastOrDefault(until => until.Date <= date)).All(stood => stood.Balance >= amount);
+    }
+
+    /// <summary>LG6 R33, R36: marks a transaction as undone in place, unless the balance would then go below zero at a later one.</summary>
+    private static HttpResponseMessage Undo(Account account, Transaction transaction)
+    {
+        var before = transaction.Reversed;
+        transaction.Reversed = true;
+        if (Standing(account).Any(standing => standing.Balance < 0m))
+        {
+            transaction.Reversed = before;
+            return Refusal(400, "validation.msg.validation.errors.exist", "validation.msg.savingsaccount.undotransaction.results.in.balance.going.negative");
+        }
+
+        return Json(200, $$"""{"officeId":1,"clientId":{{account.ClientId}},"savingsId":{{account.Id}},"resourceId":{{account.Id}}}""");
     }
 
     private static DateOnly BodyDate(JsonObject body, string name) =>

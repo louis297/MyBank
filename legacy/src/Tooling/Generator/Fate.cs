@@ -27,6 +27,12 @@ public abstract record Fate
     /// <summary>R14: blocked on a business date, and with no step after it.</summary>
     public sealed record Blocked(DateOnly On, AccountBlock Block) : Fate;
 
+    /// <summary>R16: on a business date, one earlier transaction of the account is undone, if one can be.</summary>
+    public sealed record Undone(DateOnly On) : Fate;
+
+    /// <summary>R17: on a business date, one more deposit or withdrawal is booked, dated <paramref name="Day"/>.</summary>
+    public sealed record BackDated(DateOnly On, DateOnly Day) : Fate;
+
     /// <summary>R15: applied for, and never approved.</summary>
     public sealed record NeverActivated : Fate;
 }

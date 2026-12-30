@@ -198,10 +198,173 @@ public sealed partial class DirtyPlanTests
         Assert.That(Banks.StepsOf(input).Count(item => item.Step.Kind == StepKind.ApplyAccount), Is.EqualTo(never.Length));
     }
 
+    // ---- R16, R17 ----
+
+    /// <summary>
+    /// The test's own working out of an account: what stands on it by date and by the order of booking, with what was
+    /// undone taken away and what is dated counted from its date.
+    /// </summary>
+    private sealed class Worked
+    {
+        private readonly List<(DateOnly Date, int Order, string Reference, long Balance, long Hold)> _entries = [];
+
+        public void Add(DateOnly date, Step step)
+        {
+            var amount = step.Amount?.Minor ?? 0;
+            switch (step.Kind)
+            {
+                case StepKind.Deposit:
+                    _entries.Add((step.Dated ?? date, _entries.Count, step.Reference, amount, 0));
+                    break;
+                case StepKind.Withdrawal:
+                    _entries.Add((step.Dated ?? date, _entries.Count, step.Reference, -amount, 0));
+                    break;
+                case StepKind.Hold:
+                    _entries.Add((date, _entries.Count, step.Reference, 0, amount));
+                    break;
+                case StepKind.Release:
+                    _entries.Add((date, _entries.Count, step.Reference, 0, -amount));
+                    break;
+                case StepKind.Undo:
+                    Remove(step.Undoes!.Reference);
+                    break;
+            }
+        }
+
+        public void Remove(string reference) => _entries[_entries.FindIndex(entry => entry.Reference == reference)] = default;
+
+        /// <summary>The balance and the available after each entry that counts, in the order of their dates.</summary>
+        public IEnumerable<(DateOnly Date, long Balance, long Available)> Standing()
+        {
+            var balance = 0L;
+            var hold = 0L;
+            foreach (var entry in _entries.Where(entry => entry.Reference is not null).OrderBy(entry => entry.Date).ThenBy(entry => entry.Order))
+            {
+                balance += entry.Balance;
+                hold += entry.Hold;
+                yield return (entry.Date, balance, balance - hold);
+            }
+        }
+    }
+
+    [Test]
+    public void In_a_bank_of_2000_customers_3_to_6_in_a_hundred_accounts_in_use_have_the_fate_undone_and_as_many_back_dated()
+    {
+        var could = AccountsOf(Banks.Large).Count(kept => !kept.Account.Corporate && kept.Account.InUse);
+
+        Assert.That(Percent(With<Fate.Undone>(Banks.Large).Count(), could), Is.InRange(3.0, 6.0));
+        Assert.That(Percent(With<Fate.BackDated>(Banks.Large).Count(), could), Is.InRange(3.0, 6.0));
+    }
+
+    [TestCaseSource(typeof(Banks), nameof(Banks.Dirty))]
+    public void An_undo_names_the_latest_transaction_of_its_account_two_days_or_more_before_that_can_be_undone(BankInput input)
+    {
+        var undos = 0;
+        foreach (var kept in AccountsOf(input).Where(kept => kept.Steps.Any(item => item.Step.Kind == StepKind.Undo)))
+        {
+            var (date, undo) = kept.Steps.Single(item => item.Step.Kind == StepKind.Undo);
+            Assert.That(kept.Account.Fate, Is.EqualTo(new Fate.Undone(date)), kept.Number);
+            Assert.That(kept.DaysAfterOpening(date), Is.InRange(8, 25), kept.Number);
+
+            var before = kept.Steps.TakeWhile(item => item.Step != undo).ToList();
+            Assert.That(before.Select(item => item.Step), Does.Contain(undo.Undoes));
+            Assert.That(undo.Amount, Is.EqualTo(undo.Undoes!.Amount));
+            var latest = before
+                .Where(item => item.Step.Kind is StepKind.Deposit or StepKind.Withdrawal && date.DayNumber - item.Date.DayNumber >= 2)
+                .Last(item =>
+                {
+                    var worked = new Worked();
+                    before.ForEach(earlier => worked.Add(earlier.Date, earlier.Step));
+                    worked.Remove(item.Step.Reference);
+                    return item.Step.Kind == StepKind.Withdrawal || worked.Standing().All(standing => standing.Available >= 0);
+                });
+            Assert.That(undo.Undoes, Is.EqualTo(latest.Step), kept.Number);
+            undos++;
+        }
+
+        Assert.That(undos, Is.GreaterThan(0));
+        var due = With<Fate.Undone>(input).Where(kept => ((Fate.Undone)kept.Account.Fate).On <= Banks.PlansOf(input)[^1].Date && kept.Steps.All(item => item.Step.Kind != StepKind.Undo));
+        Assert.That(
+            due.Where(kept => kept.Steps.Any(item => item.Step.Kind == StepKind.Withdrawal && ((Fate.Undone)kept.Account.Fate).On.DayNumber - item.Date.DayNumber >= 2)),
+            Is.Empty,
+            "a withdrawal can always be undone");
+    }
+
+    [Test]
+    public void Undone_deposits_and_undone_withdrawals_both_occur()
+    {
+        var kinds = Banks.StepsOf(Banks.Large).Where(item => item.Step.Kind == StepKind.Undo).Select(item => item.Step.Undoes!.Kind).Distinct();
+
+        Assert.That(kinds, Is.EquivalentTo(new[] { StepKind.Deposit, StepKind.Withdrawal }));
+    }
+
+    [TestCaseSource(typeof(Banks), nameof(Banks.Dirty))]
+    public void A_back_dated_transaction_is_dated_from_the_opening_to_the_day_before_and_a_withdrawal_is_covered_at_every_step_since(BankInput input)
+    {
+        var last = Banks.PlansOf(input)[^1].Date;
+        var occurred = 0;
+        foreach (var kept in With<Fate.BackDated>(input))
+        {
+            var fate = (Fate.BackDated)kept.Account.Fate;
+            Assert.That(kept.DaysAfterOpening(fate.On), Is.InRange(8, 25), kept.Number);
+            Assert.That(fate.Day, Is.InRange(kept.Account.OpenedOn, fate.On.AddDays(-1)), kept.Number);
+            if (fate.On > last)
+            {
+                continue;
+            }
+
+            var (date, step) = kept.Steps.Single(item => item.Step.Dated is not null);
+            Assert.That((date, step.Dated), Is.EqualTo((fate.On, (DateOnly?)fate.Day)), kept.Number);
+            Assert.That(step.Kind, Is.EqualTo(StepKind.Deposit).Or.EqualTo(StepKind.Withdrawal), kept.Number);
+            Assert.That(step.Amount!.Minor, step.Kind == StepKind.Deposit ? Is.InRange(100, 500_000) : Is.InRange(1, 200_000), kept.Number);
+            if (step.Kind == StepKind.Withdrawal)
+            {
+                var worked = new Worked();
+                kept.Steps.TakeWhile(item => item.Step != step).ToList().ForEach(item => worked.Add(item.Date, item.Step));
+                Assert.That(worked.Standing().Where(standing => standing.Date >= step.Dated).Select(standing => standing.Available), Has.All.GreaterThanOrEqualTo(step.Amount.Minor), kept.Number);
+                Assert.That(worked.Standing().Last(standing => standing.Date <= step.Dated).Available, Is.GreaterThanOrEqualTo(step.Amount.Minor), kept.Number);
+            }
+
+            occurred++;
+        }
+
+        Assert.That(occurred, Is.GreaterThan(0));
+    }
+
+    [Test]
+    public void Back_dated_deposits_and_withdrawals_both_occur_and_so_does_one_dated_before_the_first_of_a_month_and_booked_after_it()
+    {
+        var dated = With<Fate.BackDated>(Banks.Large).SelectMany(kept => kept.Steps).Where(item => item.Step.Dated is not null).ToArray();
+
+        Assert.That(dated.Select(item => item.Step.Kind).Distinct(), Is.EquivalentTo(new[] { StepKind.Deposit, StepKind.Withdrawal }));
+        Assert.That(dated.Where(item => item.Step.Dated!.Value.Month != item.Date.Month && item.Date.Day > 1), Is.Not.Empty);
+    }
+
+    [TestCaseSource(typeof(Banks), nameof(Banks.Dirty))]
+    public void No_planned_balance_and_no_planned_available_is_below_zero_at_any_step(BankInput input)
+    {
+        foreach (var kept in AccountsOf(input))
+        {
+            var worked = new Worked();
+            var rewritten = false;
+            foreach (var (date, step) in kept.Steps)
+            {
+                worked.Add(date, step);
+                rewritten |= step.Kind == StepKind.Undo || step.Dated is not null;
+                if (!kept.Account.Corporate && rewritten)
+                {
+                    Assert.That(worked.Standing().Where(standing => standing.Balance < 0 || standing.Available < 0), Is.Empty, step.Reference);
+                }
+            }
+
+            Assert.That(worked.Standing().Where(standing => standing.Balance < 0 || standing.Available < 0), Is.Empty, kept.Number);
+        }
+    }
+
     // ---- R20 ----
 
     [TestCaseSource(typeof(Banks), nameof(Banks.Dirty))]
-    public void A_block_and_a_closing_are_the_last_step_of_their_account_on_their_date_and_a_posting_of_interest_is_its_only_one(BankInput input)
+    public void A_block_a_closing_an_undo_and_a_back_dated_transaction_are_the_last_step_of_their_account_on_their_date_and_a_posting_of_interest_is_its_only_one(BankInput input)
     {
         foreach (var kept in AccountsOf(input))
         {
@@ -209,12 +372,14 @@ public sealed partial class DirtyPlanTests
             {
                 var kinds = date.Select(item => item.Step.Kind).ToList();
                 Assert.That(kinds.FindIndex(kind => kind is StepKind.Block or StepKind.ClosePaid or StepKind.Close), Is.EqualTo(-1).Or.EqualTo(kinds.Count - 1), kept.Number);
+                var rewrites = date.Select(item => item.Step.Kind == StepKind.Undo || (item.Step.Dated is not null && kept.Account.Fate is Fate.BackDated)).ToList();
+                Assert.That(rewrites.IndexOf(true), Is.EqualTo(-1).Or.EqualTo(kinds.Count - 1), kept.Number);
                 Assert.That(kinds.Contains(StepKind.PostInterest) ? kinds.Count : 1, Is.EqualTo(1), kept.Number);
             }
         }
     }
 
-    [GeneratedRegex(@"^GEN-[0-9]{8}-[0-9]{5} (?<step>(open-customer C[0-9]{6} (entity [^ ].*|person [^ ]+ [^ ]+)|open-account 99-0001-[0-9]{7}-[0-9]{3} C[0-9]{6} (SNZD|SUSD|CNZD|CUSD)|(deposit|withdrawal|hold) 99-0001-[0-9]{7}-[0-9]{3} [0-9]+\.[0-9]{2} (NZD|USD)|release 99-0001-[0-9]{7}-[0-9]{3} GEN-[0-9]{8}-[0-9]{5}|(close|close-paid|post-interest) 99-0001-[0-9]{7}-[0-9]{3}|block 99-0001-[0-9]{7}-[0-9]{3} (all|debits|credits)|apply-account 99-0001-[0-9]{7}-[0-9]{3} C[0-9]{6} (SNZD|SUSD)))$|^GEN-[0-9]{8}-[0-9]{5} (?<tax>tax-number C[0-9]{6} [^ ].*)$")]
+    [GeneratedRegex(@"^GEN-[0-9]{8}-[0-9]{5} (?<step>(open-customer C[0-9]{6} (entity [^ ].*|person [^ ]+ [^ ]+)|open-account 99-0001-[0-9]{7}-[0-9]{3} C[0-9]{6} (SNZD|SUSD|CNZD|CUSD)|(deposit|withdrawal|hold) 99-0001-[0-9]{7}-[0-9]{3} [0-9]+\.[0-9]{2} (NZD|USD)|release 99-0001-[0-9]{7}-[0-9]{3} GEN-[0-9]{8}-[0-9]{5}|(close|close-paid|post-interest) 99-0001-[0-9]{7}-[0-9]{3}|block 99-0001-[0-9]{7}-[0-9]{3} (all|debits|credits)|undo 99-0001-[0-9]{7}-[0-9]{3} GEN-[0-9]{8}-[0-9]{5}|apply-account 99-0001-[0-9]{7}-[0-9]{3} C[0-9]{6} (SNZD|SUSD)))$|^GEN-[0-9]{8}-[0-9]{5} (?<tax>tax-number C[0-9]{6} [^ ].*)$")]
     private static partial Regex LineForm();
 
     [TestCaseSource(typeof(Banks), nameof(Banks.Dirty))]
@@ -244,5 +409,6 @@ public sealed partial class DirtyPlanTests
         Assert.That(words.GetValueOrDefault(StepKind.Block), Is.EqualTo(new[] { "block" }));
         Assert.That(words.GetValueOrDefault(StepKind.ClosePaid), Is.EqualTo(new[] { "close-paid" }));
         Assert.That(words.GetValueOrDefault(StepKind.PostInterest), Is.EqualTo(new[] { "post-interest" }));
+        Assert.That(words.GetValueOrDefault(StepKind.Undo), Is.EqualTo(new[] { "undo" }));
     }
 }

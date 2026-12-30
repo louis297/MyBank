@@ -77,6 +77,7 @@ public abstract class BookFixture : CommandFixture
         StepKind.Close or StepKind.ClosePaid => $"POST {Account(step)}?command=close",
         StepKind.Block => $"POST {Account(step)}?command={step.Block!.Command}",
         StepKind.PostInterest => $"POST {Account(step)}?command=postInterest",
+        StepKind.Undo => $"POST {Account(step)}/transactions/external-id/{step.Undoes!.Reference}?command=undo",
         _ => throw new ArgumentOutOfRangeException(nameof(step)),
     };
 
@@ -156,6 +157,9 @@ public abstract class BookFixture : CommandFixture
             case StepKind.PostInterest:
                 yield return null!;
                 break;
+            case StepKind.Undo:
+                yield return new JsonObject();
+                break;
             case StepKind.TaxNumber:
                 yield return JsonNode.Parse($"{{\"documentTypeId\":{Bank.IdentifierTypes["IRD number"]},\"documentKey\":\"{step.TaxNumber}\",\"status\":\"Active\"}}")!;
                 break;
@@ -171,6 +175,7 @@ public abstract class BookFixture : CommandFixture
         StepKind.OpenAccount or StepKind.ApplyAccount => [$"GET /clients/external-id/{step.Account!.Customer.Number}", $"GET {Account(step)}"],
         StepKind.Close or StepKind.ClosePaid or StepKind.Block => [$"GET {Account(step)}"],
         StepKind.TaxNumber => [$"GET /clients/external-id/{step.Customer!.Number}", $"GET {Identifiers(step)}"],
+        StepKind.Undo => [$"GET {Account(step)}/transactions/external-id/{step.Undoes!.Reference}"],
         _ => [$"GET {Search(Account(step), date)}"],
     };
 

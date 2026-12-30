@@ -151,6 +151,43 @@ public sealed class BookDirtyTests : BookFixture
         await Different(date, step, () => Held(step).Status = 300, "status.id", "100", "300");
     }
 
+    // ---- R16: undone ----
+
+    [TestCase(StepKind.Deposit)]
+    [TestCase(StepKind.Withdrawal)]
+    public async Task An_undo_reads_its_transaction_and_is_sent_to_its_route(StepKind undone)
+    {
+        var (date, step) = FirstOf($"that undoes a {undone}", step => step.Undoes?.Kind == undone);
+
+        await Books(date, step);
+
+        Assert.That(Held(step).Transactions.Where(transaction => transaction.Reversed).Select(transaction => transaction.ExternalId), Is.EqualTo(new[] { step.Undoes!.Reference }));
+        await BooksNothingAgain();
+    }
+
+    [Test]
+    public async Task A_transaction_that_the_plan_undoes_and_that_is_read_with_another_amount_is_different()
+    {
+        var (date, step) = FirstOf("that undoes a transaction", step => step.Kind == StepKind.Undo);
+
+        await Different(date, step, () => Held(step).Transactions.Single(transaction => transaction.ExternalId == step.Undoes!.Reference).Amount += 1m, "amount", step.Undoes!.Reference);
+    }
+
+    // ---- R17: back-dated ----
+
+    [TestCase(StepKind.Deposit)]
+    [TestCase(StepKind.Withdrawal)]
+    public async Task A_back_dated_transaction_is_searched_for_and_sent_with_its_own_date(StepKind kind)
+    {
+        var (date, step) = FirstOf($"that is a back-dated {kind}", step => step.Kind == kind && step.Dated is not null && step.Account!.Fate is Fate.BackDated);
+
+        await Books(date, step);
+
+        var held = Held(step).Transactions.Single(transaction => transaction.ExternalId == step.Reference);
+        Assert.That((held.Date, held.SubmittedOn), Is.EqualTo((step.Dated!.Value, (DateOnly?)date)));
+        await BooksNothingAgain();
+    }
+
     // ---- R23: dated steps ----
 
     [Test]
