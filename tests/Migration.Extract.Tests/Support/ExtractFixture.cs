@@ -78,6 +78,9 @@ public abstract class ExtractFixture
     protected Task<int> Extract(string? folder = null) =>
         LegacySideVerb.All.Single(verb => verb.Name == "extract").Run([folder ?? Folder], Variables.GetValueOrDefault, Output, Error, Time);
 
+    /// <summary>Puts the small bank into the stand-in.</summary>
+    private protected SmallBank Fill(long firstId = 1) => SmallBank.Fill(Bank, firstId);
+
     /// <summary>The folder is not there, or is empty (R27).</summary>
     protected void AssertNoFile() => Assert.That(Directory.Exists(Folder) && Directory.EnumerateFileSystemEntries(Folder).Any(), Is.False, "no file is written");
 
