@@ -1,0 +1,22 @@
+using System.Globalization;
+
+namespace MyBank.Migration.Extract;
+
+/// <summary>
+/// MG2 R5: how a value stands in a line of a data profile. A line ends with a line feed and its fields are separated by one
+/// space. So a control character is written as <c>\u</c> and four hexadecimal digits, and in a key, which is not always the last
+/// field of its line, a space is too.
+/// </summary>
+internal static class ProfileText
+{
+    /// <summary>A value or a shape: the last field of a line.</summary>
+    public static string Last(string text) => Written(text, char.IsControl);
+
+    /// <summary>A key, with fields after it.</summary>
+    public static string Key(string text) => Written(text, c => c == ' ' || char.IsControl(c));
+
+    public static string Number(int number) => number.ToString(CultureInfo.InvariantCulture);
+
+    private static string Written(string text, Func<char, bool> escaped) =>
+        !text.Any(escaped) ? text : string.Concat(text.Select(c => escaped(c) ? $"\\u{((int)c).ToString("x4", CultureInfo.InvariantCulture)}" : c.ToString()));
+}

@@ -13,8 +13,27 @@ internal enum MemberForm
     Pairs,
 }
 
-/// <summary>One member of a record: its name, its form, and whether it may be <c>null</c>.</summary>
-internal sealed record MemberOf(string Name, MemberForm Form, bool MayBeNull);
+/// <summary>
+/// MG2 R6: what a data profile says of a member. The kind is fixed here, member by member, and is never guessed from the values.
+/// </summary>
+internal enum MemberKind
+{
+    /// <summary>What names a record: a profile gives the lowest and the highest.</summary>
+    Key,
+
+    /// <summary>One of a few values: a profile gives each.</summary>
+    Code,
+
+    Date,
+
+    Amount,
+
+    /// <summary>A free text, such as a name or a tax number: a profile gives its lengths and its shapes, and never a value (R8).</summary>
+    Text,
+}
+
+/// <summary>One member of a record: its name, its form, whether it may be <c>null</c>, and its kind.</summary>
+internal sealed record MemberOf(string Name, MemberForm Form, bool MayBeNull, MemberKind Kind);
 
 /// <summary>MG4 R24: the table of each data file, its members in their order. This is the one place that a reader takes them from.</summary>
 internal static class ExtractTables
@@ -26,54 +45,65 @@ internal static class ExtractTables
     {
         [DataFile.Accounts] =
         [
-            Text("externalId"), Text("client"), Text("product"), Text("currency"), Text("status"), Text("subStatus"),
+            Key("externalId"), Key("client"), Code("product"), Code("currency"), Code("status"), Code("subStatus"),
             DateOrNull("submittedOnDate"), DateOrNull("approvedOnDate"), DateOrNull("activatedOnDate"), DateOrNull("closedOnDate"),
-            Amount("nominalAnnualInterestRate"), Flag("withHoldTax"), Flag("allowOverdraft"), TextOrNull("taxGroup"), DateOrNull("lastActiveTransactionDate"),
+            Rate("nominalAnnualInterestRate"), Flag("withHoldTax"), Flag("allowOverdraft"), CodeOrNull("taxGroup"), DateOrNull("lastActiveTransactionDate"),
             AmountOrNull("savingsAmountOnHold"), AmountOrNull("accountBalance"), AmountOrNull("availableBalance"), AmountOrNull("totalDeposits"),
             AmountOrNull("totalWithdrawals"), AmountOrNull("totalInterestEarned"), AmountOrNull("totalInterestPosted"), AmountOrNull("totalWithholdTax"),
             AmountOrNull("interestNotPosted"), DateOrNull("lastInterestCalculationDate"), DateOrNull("interestPostedTillDate"),
         ],
         [DataFile.Customers] =
         [
-            Text("externalId"), Text("status"), TextOrNull("legalForm"), TextOrNull("firstname"), TextOrNull("lastname"), TextOrNull("fullname"), TextOrNull("displayName"),
+            Key("externalId"), Code("status"), CodeOrNull("legalForm"), TextOrNull("firstname"), TextOrNull("lastname"), TextOrNull("fullname"), TextOrNull("displayName"),
             DateOrNull("activationDate"), DateOrNull("submittedOnDate"), DateOrNull("activatedOnDate"), DateOrNull("closedOnDate"),
         ],
         [DataFile.GlAccounts] =
         [
-            Text("glCode"), Text("name"), Text("type"), Text("usage"), Flag("disabled"), Flag("manualEntriesAllowed"), AmountOrNull("runningBalance"),
+            Key("glCode"), Text("name"), Code("type"), Code("usage"), Flag("disabled"), Flag("manualEntriesAllowed"), AmountOrNull("runningBalance"),
             DateOrNull("runningBalanceDate"),
         ],
-        [DataFile.Identifiers] = [Text("client"), Text("documentType"), Text("documentKey"), Text("status")],
+        [DataFile.Identifiers] = [Key("client"), Code("documentType"), Text("documentKey"), Code("status")],
         [DataFile.Products] =
         [
-            Text("shortName"), Text("name"), Text("currency"), Whole("decimalPlaces"), Amount("nominalAnnualInterestRate"), Text("interestCompoundingPeriodType"),
-            Text("interestPostingPeriodType"), Text("interestCalculationType"), Text("interestCalculationDaysInYearType"), Flag("withHoldTax"), Flag("allowOverdraft"),
-            Flag("isDormancyTrackingActive"), TextOrNull("taxGroup"), Text("accountingRule"), new("accountingMappings", MemberForm.Pairs, false),
+            Key("shortName"), Text("name"), Code("currency"), Whole("decimalPlaces"), Rate("nominalAnnualInterestRate"), Code("interestCompoundingPeriodType"),
+            Code("interestPostingPeriodType"), Code("interestCalculationType"), Code("interestCalculationDaysInYearType"), Flag("withHoldTax"), Flag("allowOverdraft"),
+            Flag("isDormancyTrackingActive"), CodeOrNull("taxGroup"), Code("accountingRule"), new("accountingMappings", MemberForm.Pairs, false, MemberKind.Code),
         ],
-        [DataFile.Taxes] = [Text("group"), Text("component"), Amount("percentage"), TextOrNull("creditAccount"), DateOrNull("startDate")],
+        [DataFile.Taxes] = [Code("group"), Code("component"), Rate("percentage"), CodeOrNull("creditAccount"), DateOrNull("startDate")],
         [DataFile.Transactions] =
         [
-            Text("account"), Date("date"), Date("submittedOnDate"), Text("transactionType"), TextOrNull("entryType"), Amount("amount"), AmountOrNull("runningBalance"),
-            Flag("reversed"), TextOrNull("externalId"), new("released", MemberForm.Flag, true),
+            Key("account"), Date("date"), Date("submittedOnDate"), Code("transactionType"), CodeOrNull("entryType"), Amount("amount"), AmountOrNull("runningBalance"),
+            Flag("reversed"), KeyOrNull("externalId"), new("released", MemberForm.Flag, true, MemberKind.Code),
         ],
     };
 
     /// <summary>The members of a record of a data file, in the order of its table.</summary>
     public static IReadOnlyList<MemberOf> Of(string file) => Tables[file];
 
-    private static MemberOf Text(string name) => new(name, MemberForm.Text, false);
+    private static MemberOf Key(string name) => new(name, MemberForm.Text, false, MemberKind.Key);
 
-    private static MemberOf TextOrNull(string name) => new(name, MemberForm.Text, true);
+    private static MemberOf KeyOrNull(string name) => new(name, MemberForm.Text, true, MemberKind.Key);
 
-    private static MemberOf Date(string name) => new(name, MemberForm.Date, false);
+    private static MemberOf Code(string name) => new(name, MemberForm.Text, false, MemberKind.Code);
 
-    private static MemberOf DateOrNull(string name) => new(name, MemberForm.Date, true);
+    private static MemberOf CodeOrNull(string name) => new(name, MemberForm.Text, true, MemberKind.Code);
 
-    private static MemberOf Amount(string name) => new(name, MemberForm.Amount, false);
+    private static MemberOf Text(string name) => new(name, MemberForm.Text, false, MemberKind.Text);
 
-    private static MemberOf AmountOrNull(string name) => new(name, MemberForm.Amount, true);
+    private static MemberOf TextOrNull(string name) => new(name, MemberForm.Text, true, MemberKind.Text);
 
-    private static MemberOf Flag(string name) => new(name, MemberForm.Flag, false);
+    private static MemberOf Date(string name) => new(name, MemberForm.Date, false, MemberKind.Date);
 
-    private static MemberOf Whole(string name) => new(name, MemberForm.Whole, false);
+    private static MemberOf DateOrNull(string name) => new(name, MemberForm.Date, true, MemberKind.Date);
+
+    private static MemberOf Amount(string name) => new(name, MemberForm.Amount, false, MemberKind.Amount);
+
+    private static MemberOf AmountOrNull(string name) => new(name, MemberForm.Amount, true, MemberKind.Amount);
+
+    /// <summary>A rate has the form of an amount, and is a code: there are few of them, and a profile gives each.</summary>
+    private static MemberOf Rate(string name) => new(name, MemberForm.Amount, false, MemberKind.Code);
+
+    private static MemberOf Flag(string name) => new(name, MemberForm.Flag, false, MemberKind.Code);
+
+    private static MemberOf Whole(string name) => new(name, MemberForm.Whole, false, MemberKind.Code);
 }

@@ -141,7 +141,7 @@ public sealed class ProfileMemberTests : ProfileFixture
             Below(lines, "customers.jsonl activationDate"),
             Is.EqualTo(new[] { "member customers.jsonl activationDate date empty 0", "dates customers.jsonl activationDate 2025-03-22 2026-11-01" }));
         Assert.That(Below(lines, "customers.jsonl closedOnDate"), Is.EqualTo(new[] { "member customers.jsonl closedOnDate date empty 3" }));
-        Assert.That(Below(lines, "accounts.jsonl totalDeposits"), Is.EqualTo(new[] { "member accounts.jsonl totalDeposits amount empty 4" }));
+        Assert.That(Below(lines, "accounts.jsonl totalDeposits"), Is.EqualTo(new[] { "member accounts.jsonl totalDeposits amount empty 5" }));
     }
 
     [Test]

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Security.Cryptography;
 
 namespace MyBank.Migration.Extract;
@@ -41,8 +40,8 @@ internal static class ProfileVerb
             var bytes = profile.ToBytes();
             await ProfileFile.Write(file, bytes);
             await output.WriteLineAsync($"as-at {Member.Written(extract.AsAt)}");
-            await output.WriteLineAsync($"records {Written(extract.Records.Values.Sum(records => records.Count))}");
-            await output.WriteLineAsync($"found {Written(profile.Found)}");
+            await output.WriteLineAsync($"records {ProfileText.Number(extract.Records.Values.Sum(records => records.Count))}");
+            await output.WriteLineAsync($"found {ProfileText.Number(profile.Found)}");
             await output.WriteLineAsync($"profile {Convert.ToHexStringLower(SHA256.HashData(bytes))}");
             return Done;
         }
@@ -61,6 +60,4 @@ internal static class ProfileVerb
             return Failed;
         }
     }
-
-    private static string Written(int number) => number.ToString(CultureInfo.InvariantCulture);
 }

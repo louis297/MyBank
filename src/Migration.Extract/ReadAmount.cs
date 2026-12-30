@@ -36,5 +36,13 @@ internal sealed record ReadAmount
     /// <summary>MG2, "Rules": an amount as a data profile writes it, with the zeros at its end taken off, and with no point when it is whole.</summary>
     public static string Plain(decimal amount) => amount == 0 ? "0" : amount.ToString("0.############################", CultureInfo.InvariantCulture);
 
+    /// <summary>The decimal places of an amount, the zeros at its end aside.</summary>
+    public static int Places(decimal amount)
+    {
+        var plain = Plain(amount);
+        var point = plain.IndexOf('.', StringComparison.Ordinal);
+        return point < 0 ? 0 : plain.Length - point - 1;
+    }
+
     private static bool AreDigits(string text) => text.Length > 0 && text.All(char.IsAsciiDigit);
 }

@@ -9,6 +9,9 @@ internal sealed record ExtractAsRead(DateOnly AsAt, string ManifestSha256, IRead
 /// <summary>One record of a data file: a value for each member of its table, each in the form of the table, or null.</summary>
 internal sealed class ReadRecord(IReadOnlyDictionary<string, object?> values)
 {
+    /// <summary>What a member holds: a text, a date, an amount, true or false, a whole number, pairs of texts, or null.</summary>
+    public object? this[string member] => values[member];
+
     public string Text(string member) => TextOrNull(member) ?? throw Missing(member);
 
     public string? TextOrNull(string member) => (string?)values[member];

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 
 namespace MyBank.Migration.Extract;
@@ -21,15 +20,14 @@ internal sealed class DataProfile
 
     public static DataProfile Of(ExtractAsRead extract) => new(
         [
-            $"data-profile {Written(Form)}",
+            $"data-profile {ProfileText.Number(Form)}",
             $"extract {extract.ManifestSha256}",
             $"as-at {Member.Written(extract.AsAt)}",
-            .. DataFile.All.Select(file => $"records {file} {Written(extract.Records[file].Count)}"),
+            .. DataFile.All.Select(file => $"records {file} {ProfileText.Number(extract.Records[file].Count)}"),
+            .. DataFile.All.SelectMany(file => ExtractTables.Of(file).SelectMany(member => MemberLines.Of(file, member, extract.Records[file]))),
         ],
         found: 0);
 
     /// <summary>UTF-8 with no byte order mark, and a line feed at the end of each line.</summary>
     public byte[] ToBytes() => new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(string.Concat(_lines.Select(line => line + '\n')));
-
-    private static string Written(int number) => number.ToString(CultureInfo.InvariantCulture);
 }
