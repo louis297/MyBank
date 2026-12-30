@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Nodes;
 
 namespace MyBank.Legacy.Tooling.Tests;
 
@@ -44,7 +43,7 @@ public sealed class RefusedAccountsBehaviourChecks : BehaviourChecks
         var account = await OpenAccount("CNZD");
         var reference = NewTransactionId();
         var id = await Deposit(account, 100.00m, externalId: reference);
-        await Close(account);
+        Answered(await TryClosePaid(account), "close");
         var before = await Listed(account);
 
         var deposit = await TryDeposit(account, 10.00m, Today);
@@ -117,20 +116,6 @@ public sealed class RefusedAccountsBehaviourChecks : BehaviourChecks
         await Deposit(account, 100.00m);
         return account;
     }
-
-    /// <summary>Closes the account on the business date. Fineract takes the balance off it first.</summary>
-    private Task<JsonElement> Close(CheckAccount account) => Write($"{account.Path}?command=close", new JsonObject
-    {
-        ["closedOnDate"] = Text(Today),
-        ["withdrawBalance"] = true,
-        ["paymentTypeId"] = PaymentType,
-        ["dateFormat"] = DateFormat,
-        ["locale"] = "en",
-    });
-
-    /// <summary>Sends <c>block</c>, <c>blockDebit</c> or <c>blockCredit</c>, each of which must have a reason.</summary>
-    private Task<JsonElement> Block(CheckAccount account, string command) =>
-        Write($"{account.Path}?command={command}", new JsonObject { ["reasonForBlock"] = "Check" });
 
     private async Task AssertBlocks(CheckAccount account, bool all, bool debits, bool credits)
     {

@@ -96,7 +96,7 @@ public sealed class HoldsGlTransfersBehaviourChecks : BehaviourChecks
         var job = await RunJob(Job.Used);
 
         var deposits = (await GlAccountIds())["2010-NZD"];
-        var figure = await TrialBalanceCredit("2010-NZD");
+        var figure = await TrialBalanceFigure("2010-NZD");
         var highest = Entry.Read((await Get(
             $"/journalentries?glAccountId={deposits}&orderBy=id&sortOrder=DESC&limit=1&runningBalance=true")).GetProperty("pageItems")[0]);
         var latest = Entry.Read((await Get(
@@ -105,14 +105,6 @@ public sealed class HoldsGlTransfersBehaviourChecks : BehaviourChecks
         Assert.That((highest.TransactionId, highest.Date, highest.Computed), Is.EqualTo(($"S{backDated}", new DateOnly(2026, 11, 5), true)));
         Assert.That(highest.RunningBalance, Is.Not.EqualTo(figure));
         Assert.That((latest.Date, latest.Computed, latest.RunningBalance), Is.EqualTo((Today, true, figure)));
-    }
-
-    /// <summary>The credit figure of a GL account in Fineract's report <c>Trial Balance Table</c> up to the business date (LG5).</summary>
-    private async Task<decimal> TrialBalanceCredit(string code)
-    {
-        var rows = await Get($"/runreports/Trial%20Balance%20Table?R_officeId=1&R_startDate=2009-01-01&R_endDate={Text(Today)}&genericResultSet=false");
-        var row = rows.EnumerateArray().Single(row => row.GetProperty("glcode").GetString() == code);
-        return Json.Decimal(row, "credit") ?? -(Json.Decimal(row, "debit") ?? 0m);
     }
 
     // ---- R44 and R45 ----
