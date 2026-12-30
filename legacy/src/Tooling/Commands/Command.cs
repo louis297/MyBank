@@ -4,8 +4,8 @@ namespace MyBank.Legacy.Tooling;
 
 /// <summary>
 /// LG1 R19: the command, with the verbs <c>start</c>, <c>stop</c>, <c>remove</c>, <c>load</c> (LG2 R11),
-/// <c>plan &lt;business date&gt;</c> (LG3 R20), <c>book</c> (LG3 R21), <c>open</c> (LG4 R3), <c>advance &lt;business date&gt;</c> (LG4 R16), <c>rebuild</c> (LG4 R18), <c>report</c> (LG5 R20), <c>backup &lt;folder&gt;</c> and
-/// <c>restore &lt;folder&gt;</c>. <c>plan</c>, <c>book</c>, <c>open</c> and <c>rebuild</c> are told their bank by input
+/// <c>plan &lt;business date&gt;</c> (LG3 R20), <c>dirt &lt;business date&gt;</c> (MG6 R31), <c>book</c> (LG3 R21), <c>open</c> (LG4 R3), <c>advance &lt;business date&gt;</c> (LG4 R16), <c>rebuild</c> (LG4 R18), <c>report</c> (LG5 R20), <c>backup &lt;folder&gt;</c> and
+/// <c>restore &lt;folder&gt;</c>. <c>plan</c>, <c>dirt</c>, <c>book</c>, <c>open</c> and <c>rebuild</c> are told their bank by input
 /// words (MG6 R3). It exits with 0 when the verb was carried out, 1 when it failed or was refused,
 /// and 2 when the arguments are wrong. It writes a line to standard output for each thing it did, and to standard
 /// error why it stopped.
@@ -18,8 +18,8 @@ public static class Command
 
     private static readonly string[] VerbsWithFolder = ["backup", "restore"];
     private static readonly string[] VerbsAlone = ["start", "stop", "remove", "load", "report"];
-    private static readonly string[] VerbsWithDate = ["plan", "advance"];
-    private static readonly string[] VerbsWithWords = ["plan", "book", "open", "rebuild"];
+    private static readonly string[] VerbsWithDate = ["plan", "dirt", "advance"];
+    private static readonly string[] VerbsWithWords = ["plan", "dirt", "book", "open", "rebuild"];
     private const string DateFormat = "yyyy-MM-dd";
 
     public static async Task<int> Run(IReadOnlyList<string> arguments, ToolingContext context)
@@ -28,7 +28,7 @@ public static class Command
         if (wrong is not null)
         {
             await context.Error.WriteLineAsync(wrong);
-            await context.Error.WriteLineAsync("Usage: start | stop | remove | load | plan <business date> [words] | book [words] | open [words] | advance <business date> | rebuild [words] | report | backup <folder> | restore <folder>");
+            await context.Error.WriteLineAsync("Usage: start | stop | remove | load | plan <business date> [words] | dirt <business date> [words] | book [words] | open [words] | advance <business date> | rebuild [words] | report | backup <folder> | restore <folder>");
             await context.Error.WriteLineAsync(InputWords.Usage);
             return Wrong;
         }
@@ -62,6 +62,9 @@ public static class Command
                     return await Report(context);
                 case "plan":
                     await context.Output.WriteAsync(Generator.PlanOf(words.Input, ReadDate(arguments[1])!.Value).Text);
+                    break;
+                case "dirt":
+                    await context.Output.WriteAsync(DirtyDataList.Of(words.Input, ReadDate(arguments[1])!.Value).Text);
                     break;
                 case "advance":
                     await AdvanceDate(context, ReadDate(arguments[1])!.Value);
@@ -128,7 +131,7 @@ public static class Command
     }
 
     /// <summary>
-    /// LG3 R20, LG4 R16: a business date written <c>yyyy-MM-dd</c>. For <c>plan</c> it is not before the first of the
+    /// LG3 R20, LG4 R16: a business date written <c>yyyy-MM-dd</c>. For <c>plan</c> and <c>dirt</c> it is not before the first of the
     /// bank it is told. <c>advance</c> knows no plan and no bank: the earliest it takes is 2009-01-01 (MG6 R4).
     /// </summary>
     private static string? CheckDate(string verb, string text, BankInput input)

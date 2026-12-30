@@ -228,7 +228,7 @@ The kinds of dirty data (R30), in the order of the list:
 | `blocked` | An account that was blocked. | `all`, `debits` or `credits`. | R14 |
 | `never-activated` | An account that was applied for and left. | | R15 |
 | `undone` | An account with a transaction that was undone. | The generator reference of the transaction. | R16 |
-| `back-dated` | An account with a transaction that was booked on a later business date than its date. | The generator reference of the transaction. | R17 |
+| `back-dated` | An account with a transaction that was booked on a later business date than its date. The one deposit of a long unused account is such a transaction too. | The generator reference of the transaction. | R12, R17 |
 | `same-person` | A customer that is a second number. | The customer number of the first. | R18 |
 | `no-tax-number` | A customer with no tax number. | | R18, R19 |
 | `tax-number-fails` | A customer whose tax number fails the check. | | R19 |
@@ -457,7 +457,7 @@ Each from a stand-in that holds every plan of the migration bank before a busine
 - **The rate comes first.** On 2026-11-16 the `PUT` of the product is the first write, and each account on `SNZD` that a plan opens from that date on is then held by the stand-in with the rate 4.38. The migration bank opens none on the date itself, so the dates up to the next opening are booked too. An account opened before it is held with 3.65.
 - **A run that stops.** `book` is stopped after the `undo` of an account and before its next step. A second run sends no undo and carries out the rest.
 - **A lost answer.** The `POST` of an identifier gets no response and took effect: a second run sends none for that customer.
-- **The business date before.** For each new kind as the last step of the plan before: when the stand-in holds it, `book` goes on; when it does not, `book` is refused and names that date.
+- **The business date before.** For each new kind as the last step of the plan before, but `change-rate`, which the business of the corporate customers follows in every plan in reach: when the stand-in holds it, `book` goes on; when it does not, `book` is refused and names that date.
 - No two requests were under way at once, and none carries an `Idempotency-Key`.
 
 ### R25 to R29 Impossible states, and `corrupt`
