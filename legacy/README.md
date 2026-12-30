@@ -4,7 +4,7 @@ The legacy tooling runs and fills the legacy core, [Apache Fineract](https://fin
 
 The tooling is not part of the bank. It has its own solution (`MyBank.Legacy.slnx`), its own build files and its own tests, and it shares nothing with the projects under `src/` and `tests/`: no reference leads into this folder or out of it. After cutover this folder is deleted, and nothing else changes.
 
-Its design is in [`docs/roadmaps/lg-legacy-bank.md`](../docs/roadmaps/lg-legacy-bank.md) and, for what is here now, [`docs/features/lg1-fineract-running-locally.md`](../docs/features/lg1-fineract-running-locally.md) and [`docs/features/lg2-reference-data.md`](../docs/features/lg2-reference-data.md), [`docs/features/lg3-the-generator.md`](../docs/features/lg3-the-generator.md), [`docs/features/lg4-advancing-the-business-date.md`](../docs/features/lg4-advancing-the-business-date.md), [`docs/features/lg5-control-reports.md`](../docs/features/lg5-control-reports.md) , [`docs/features/lg6-verifying-fineracts-behaviour.md`](../docs/features/lg6-verifying-fineracts-behaviour.md) and [`docs/features/mg6-the-bank-that-is-migrated-and-its-dirty-data.md`](../docs/features/mg6-the-bank-that-is-migrated-and-its-dirty-data.md).
+Its design is in [`docs/roadmaps/lg-legacy-bank.md`](../docs/roadmaps/lg-legacy-bank.md) and, for what is here now, [`docs/features/lg1-fineract-running-locally.md`](../docs/features/lg1-fineract-running-locally.md) and [`docs/features/lg2-reference-data.md`](../docs/features/lg2-reference-data.md), [`docs/features/lg3-the-generator.md`](../docs/features/lg3-the-generator.md), [`docs/features/lg4-advancing-the-business-date.md`](../docs/features/lg4-advancing-the-business-date.md), [`docs/features/lg5-control-reports.md`](../docs/features/lg5-control-reports.md), [`docs/features/lg6-verifying-fineracts-behaviour.md`](../docs/features/lg6-verifying-fineracts-behaviour.md), [`docs/features/mg6-the-bank-that-is-migrated-and-its-dirty-data.md`](../docs/features/mg6-the-bank-that-is-migrated-and-its-dirty-data.md) and, for the word `calculate-interest`, [`docs/features/mg4-the-extract.md`](../docs/features/mg4-the-extract.md).
 
 ## What the machine needs
 
@@ -25,7 +25,7 @@ dotnet run --project legacy/src/Tooling -- plan <business date> [words]
 dotnet run --project legacy/src/Tooling -- dirt <business date> [words]
 dotnet run --project legacy/src/Tooling -- book [words]
 dotnet run --project legacy/src/Tooling -- open [words]
-dotnet run --project legacy/src/Tooling -- advance <business date>
+dotnet run --project legacy/src/Tooling -- advance <business date> [calculate-interest]
 dotnet run --project legacy/src/Tooling -- rebuild [words]
 dotnet run --project legacy/src/Tooling -- corrupt [words]
 dotnet run --project legacy/src/Tooling -- report
@@ -43,7 +43,7 @@ dotnet run --project legacy/src/Tooling -- restore <folder>
 | `dirt <business date>` | Writes the dirty data list as at that business date: what was made, kind by kind. It asks nothing of Docker or Fineract (see "The migration bank" below). |
 | `book` | Carries out the plan of the business date Fineract has, after `open`. Run again, it books nothing twice, and says that nothing was changed (see below). |
 | `open` | Switches off every job of Fineract that is on, and sets the first business date of the bank, 2026-11-01, on a Fineract that has none, after `load`. Run again, it changes nothing and says so (see below). |
-| `advance <business date>` | Ends that business date (`yyyy-MM-dd`), which must be the one Fineract has: posts the interest that is due, runs the job `ACC_RBAL`, and moves Fineract's business date on by one day (see below). |
+| `advance <business date>` | Ends that business date (`yyyy-MM-dd`), which must be the one Fineract has: posts the interest that is due, runs the job `ACC_RBAL`, and moves Fineract's business date on by one day. With the word `calculate-interest` it also has Fineract work out the interest of every active account (see below). |
 | `rebuild` | Builds the baseline from nothing: `remove`, `start`, `load`, `open`, and then `book` and `advance` for each business date from 2026-11-01 to 2026-12-05, and for a bank with dirty data `corrupt`. It asks no question before it removes the bank that is there, whichever bank that is (see below). |
 | `corrupt` | Writes the impossible states of a bank with dirty data into Fineract's database. It is the last write to a bank (see "The migration bank" below). |
 | `report` | Writes the control report of the business date Fineract closed last to standard output, and writes nothing to Fineract (see below). |
@@ -173,14 +173,17 @@ The order is `start`, `load`, `open`, and then, for each business date, `book` a
 
 1. It reads Fineract's business date and its jobs. When the business date is the day after the one named, the date was advanced already: it changes nothing and says so. It refuses, and writes nothing, when Fineract has no business date (`open` comes first), when its business date is not the one named, when a job is on, and when `ACC_RBAL` is missing or running.
 2. On the first day of a month, it asks Fineract to post interest (`postInterest`) on every account that is active and was activated before that date. Fineract works out the interest of the month before, dates it that day, and withholds the tax. On any other date no interest is due, and none is posted.
-3. It starts the one job the bank uses, `ACC_RBAL` ("Update Accounting Running Balances"), which gives each journal entry the balance of its GL account after it, and waits until its run has ended, for at most two minutes. A run that did not end as a success stops the advance.
-4. Last, it moves Fineract's business date to the next day. Fineract moves its close-of-business date with it.
+3. With the word `calculate-interest` after the date, it asks Fineract to work out the interest earned so far (`calculateInterest`) of every active account. Fineract then holds that figure as at the date being ended, for each. Nothing is posted and no balance changes. Without the word this part is left out.
+4. It starts the one job the bank uses, `ACC_RBAL` ("Update Accounting Running Balances"), which gives each journal entry the balance of its GL account after it, and waits until its run has ended, for at most two minutes. A run that did not end as a success stops the advance.
+5. Last, it moves Fineract's business date to the next day. Fineract moves its close-of-business date with it.
 
-An advance does not read the plan and does not look whether the date was booked: `book` that date first. An advance that stopped, for any reason, is run again with the same date. Every part of it is safe to send again: a second `postInterest` posts nothing, a second run of the job finds nothing to work out, and once the date has moved, the advance finds that out and changes nothing.
+An advance does not read the plan and does not look whether the date was booked: `book` that date first. An advance that stopped, for any reason, is run again with the same date. Every part of it is safe to send again: a second `postInterest` posts nothing, a second `calculateInterest` leaves the figure as it is, a second run of the job finds nothing to work out, and once the date has moved, the advance finds that out and changes nothing.
+
+**Before a migration reads the bank**, its last advance has to be one with `calculate-interest`. The extract of [the migration tool](../docs/guides/migration-tool.md) takes each account's interest earned and not yet posted as Fineract holds it, and is refused when the figure of an active account is not as at the date that was closed last. It cannot be asked for afterwards: once the date has moved, Fineract would count the open date too. The last advance of `rebuild` is made with the word, so a baseline can be extracted. A bank that goes on after its baseline needs it again: `advance <business date> calculate-interest` for the last date before the extract. So does a bank that was built before `rebuild` did this, on 2026-12-30: rebuild it.
 
 **Closed.** Fineract has closed a business date when an advance of it has ended, which shows as a later business date. `GET /businessdate` gives the latest closed date as its `COB_DATE`. On a closed date, the interest that was due is posted, every journal entry has its running balance, and the tooling books nothing more. Fineract itself has no closing and takes writes on a closed date. "Closed" is a promise of the tooling, not a lock of Fineract.
 
-**`rebuild`** removes the legacy bank that is there, without asking, and builds the **baseline**: the 35 business dates of the stretch, from 2026-11-01 to 2026-12-05, booked and closed. The stretch crosses one month end, so the advance of 2026-12-01 posts the interest of November. The baseline ends with Fineract's business date at 2026-12-06, with nothing booked on it. Its last line names the first and the last business date of the stretch and the business date Fineract then has. When an operation fails, `rebuild` stops there and names it and, for `book` or `advance`, the date. What it built is not the baseline: run `rebuild` again, which starts from nothing.
+**`rebuild`** removes the legacy bank that is there, without asking, and builds the **baseline**: the 35 business dates of the stretch, from 2026-11-01 to 2026-12-05, booked and closed. The stretch crosses one month end, so the advance of 2026-12-01 posts the interest of November. The advance of the last date is made with `calculate-interest`, and the others without. The baseline ends with Fineract's business date at 2026-12-06, with nothing booked on it. Its last line names the first and the last business date of the stretch and the business date Fineract then has. When an operation fails, `rebuild` stops there and names it and, for `book` or `advance`, the date. What it built is not the baseline: run `rebuild` again, which starts from nothing.
 
 Two rebuilds give the same bank: the same customer numbers, account numbers, references and amounts, and the same interest and tax on each account, with the same dates. Fineract's own ids differ, and so do the times Fineract keeps of a job's run.
 
@@ -197,7 +200,7 @@ On the machine LG4 was built on, a `rebuild` took 13 minutes 32 seconds:
 | The advance of 2026-11-01, which reads the accounts and posts nothing | 2 seconds |
 | The advance of 2026-12-01, with the interest of 152 accounts | 30 seconds |
 
-Since every customer has a tax number, the first business date has 431 steps and took 2 minutes 41 seconds, and a whole `rebuild` 14 minutes 36 seconds. Two other Fineracts were at work on the machine then.
+Since every customer has a tax number, the first business date has 431 steps and took 2 minutes 41 seconds, and a whole `rebuild` 14 minutes 36 seconds. Two other Fineracts were at work on the machine then. Since the last advance asks for the interest of every active account, that advance takes 30 seconds, and a whole `rebuild` took 15 minutes 16 seconds.
 
 ## The migration bank
 
@@ -227,7 +230,7 @@ Thirteen of the fifteen kinds are booked through Fineract's API, like any busine
 
 **`corrupt migration`** writes the two impossible states into Fineract's database, with `psql` in the database's container: one column, `account_balance_derived`, of one table. It is the one thing in the repository that writes to that database. `rebuild migration` does it last. Run again, it writes only what is no longer there, and says so when nothing was changed.
 
-**It is the last write to a bank.** Fineract serves a written balance as it is, and an advance with no interest due leaves it. But Fineract works an account's balance out again from its transactions whenever it books money on the account or works out its interest: a deposit, a withdrawal, `postInterest` and `calculateInterest` each put a written balance right, without a word. So does an advance of the first day of a month.
+**It is the last write to a bank.** Fineract serves a written balance as it is, and an advance with no interest due leaves it. But Fineract works an account's balance out again from its transactions whenever it books money on the account or works out its interest: a deposit, a withdrawal, `postInterest` and `calculateInterest` each put a written balance right, without a word. So does an advance of the first day of a month, and one with `calculate-interest`: `rebuild` makes its last advance before `corrupt`, and to extract the migration bank with its impossible states, extract it as `rebuild` or `restore` left it.
 
 A bank with dirty data shows in three places of the tooling. `load` refuses it once the rate of `SNZD` has changed, which its plan does on 2026-11-16. `report` exits with `3`, because `deposits` and `movements` differ by what `corrupt` wrote. And the live checks are told by a variable which bank they meet (see "Tests").
 
@@ -239,9 +242,10 @@ On the machine LG4 was built on, a `rebuild migration` took 31 minutes 18 second
 | Booking the first business date, 1,196 steps | 7 minutes 21 seconds |
 | Booking a later business date, 73 to 132 steps | 25 to 46 seconds, 34 on average over 34 dates |
 | The advance of 2026-12-01, with the interest of 410 accounts | 1 minute 1 second |
+| The advance of 2026-12-05, which asks for the interest of 425 active accounts, since 2026-12-30 | 1 minute 17 seconds |
 | `corrupt`, which reads one account for each impossible state and writes nine | 5 seconds |
 
-A control report of it took about 2 minutes, for 388 customers and 473 accounts.
+A whole `rebuild migration` with that last advance took 33 minutes 9 seconds, with other work on the machine. A control report of it took about 2 minutes, for 388 customers and 473 accounts.
 
 ## The control report
 
@@ -291,7 +295,7 @@ A kind is Fineract's name for a transaction: `deposit`, `withdrawal`, `onHold` a
 
 A check that differs does not stop the report: the whole text is written, with `differs` and what was compared in the line of that check, standard error gets one line for each, and `report` exits with `3`. Look into the bank before anything is taken from such a report: `running-balances` usually means that the last date was not advanced, and the others that Fineract does not agree with itself. In the migration bank `deposits` and `movements` differ on purpose.
 
-**Interest earned and not yet posted** is not one figure as at one date. Fineract works it out for an account when money moves on it (a deposit, a withdrawal or a posting of interest), up to that business date, and keeps it with that date; not when a business date ends, and not for a hold or a release. So the figures of two accounts are as at two dates, and their sum is as at none. `interest-not-posted` gives what Fineract holds, and the lines `interest-as-at` say as at which dates: for each, the accounts and the sum of their figures, and `none` for those that have no date. The report works out no interest itself. Right after an advance that posted interest, and before the next booking, every account with a balance is as at that one date.
+**Interest earned and not yet posted** is not one figure as at one date. Fineract works it out for an account when money moves on it (a deposit, a withdrawal or a posting of interest), up to that business date, and keeps it with that date; not when a business date ends, and not for a hold or a release. So the figures of two accounts are as at two dates, and their sum is as at none. `interest-not-posted` gives what Fineract holds, and the lines `interest-as-at` say as at which dates: for each, the accounts and the sum of their figures, and `none` for those that have no date. The report works out no interest itself. Right after an advance that posted interest, and before the next booking, every account with a balance is as at that one date. So is every active account that has earned after an advance with `calculate-interest`, as in a baseline: there the only other dates are those of closed accounts, which keep the date that they had.
 
 **Two reports are compared** as two files: `cmp` says whether they are the same, and `diff` which lines are not. Two rebuilds give the same report, and so does a `restore` of a backup of the baseline.
 
@@ -361,4 +365,4 @@ dotnet run --project legacy/src/Tooling -- restore ~/mybank-backups/baseline
 
 A failing check says that a rule of LG6 is wrong or that Fineract has changed: the rule is corrected, and every spec that cites it is read again. When the pinned images change, run `rebuild`, the live checks, and then the behaviour checks, before anything else is built on the new Fineract.
 
-On the machine LG6 was built on, the first 68 behaviour checks, which open about 70 accounts, took about two and a half minutes on a baseline, and 2 minutes 19 seconds for a second run on the same Fineract. Later runs took 2 minutes 37 seconds for 72 checks, 2 minutes 42 seconds for 73, 2 minutes 55 seconds for 78, and 3 minutes 22 seconds for the 90 there are now, the last on a baseline and the others on a Fineract that earlier runs had written to. Most checks take one to three seconds.
+On the machine LG6 was built on, the first 68 behaviour checks, which open about 70 accounts, took about two and a half minutes on a baseline, and 2 minutes 19 seconds for a second run on the same Fineract. Later runs took 2 minutes 37 seconds for 72 checks, 2 minutes 42 seconds for 73, 2 minutes 55 seconds for 78, 3 minutes 22 seconds for 90 on a baseline, and 3 minutes 48 seconds for the 93 there are now, on a baseline too. The others were on a Fineract that earlier runs had written to. Most checks take one to three seconds.
