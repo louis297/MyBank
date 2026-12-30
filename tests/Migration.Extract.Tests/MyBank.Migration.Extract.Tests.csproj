@@ -17,4 +17,9 @@
     <Using Include="NUnit.Framework" />
   </ItemGroup>
 
+  <!-- The bodies of Fineract's responses, byte for byte (MG4 R30). -->
+  <ItemGroup>
+    <None Include="Canned/**/*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
