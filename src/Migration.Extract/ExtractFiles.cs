@@ -14,7 +14,7 @@ internal static class DataFile
     public const string Transactions = "transactions.jsonl";
 
     /// <summary>The seven, in the ordinal order of the names.</summary>
-    public static IReadOnlyList<string> All { get; } = [Accounts, Customers, Identifiers, Transactions];
+    public static IReadOnlyList<string> All { get; } = [Accounts, Customers, GlAccounts, Identifiers, Products, Taxes, Transactions];
 }
 
 /// <summary>One file of an extract, as bytes, with the number of its records.</summary>

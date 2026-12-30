@@ -45,9 +45,13 @@ internal sealed class BankReader
     {
         var entries = await CountEntries();
         await LookForAnEntryAfter();
+        var glAccounts = (await _client.Get("/glaccounts")).Entries();
+        var taxGroups = (await _client.Get("/taxes/group")).Entries();
+        Keep(DataFile.Taxes, taxGroups.SelectMany(group => group["taxAssociations"].Entries().Select(association => Records.Tax(group, association))));
         var products = await ReadProducts();
         var customers = await ReadCustomers();
         await ReadAccounts(customers, products);
+        await ReadGlAccounts(glAccounts);
 
         // R11: the first two reads again. What came between them was read of one bank only when they agree.
         var (open, closed) = await ReadDates(_client);
@@ -142,6 +146,14 @@ internal sealed class BankReader
     private async Task<Dictionary<long, string?>> ReadProducts()
     {
         var products = (await _client.Get("/savingsproducts")).Entries();
+        LookAtKeys("products", products, "shortName");
+        var records = new List<JsonLine>();
+        foreach (var product in products)
+        {
+            records.Add(Records.Product(product, await _client.Get($"/savingsproducts/{product["id"].Whole()}")));
+        }
+
+        Keep(DataFile.Products, records);
         return products.ToDictionary(product => product["id"].Whole(), product => product["shortName"].TextOrNull());
     }
 
@@ -225,6 +237,43 @@ internal sealed class BankReader
         {
             _findings.InterestOf($"{named}: {(day is { } other ? $"as at {Member.Written(other)}" : "with no date")}");
         }
+    }
+
+    /// <summary>
+    /// R20: the GL accounts, each with the running balance of its latest journal entry: the one that is latest by date, and
+    /// among those of that date the one with the highest id (LG6 R81).
+    /// </summary>
+    private async Task ReadGlAccounts(IReadOnlyList<Member> accounts)
+    {
+        LookAtKeys("GL accounts", accounts, "glCode");
+        var records = new List<JsonLine>();
+        foreach (var account in accounts)
+        {
+            var latest = await ReadLatestEntry(account["id"].Whole());
+            if (!latest.IsNothing && !latest["runningBalanceComputed"].Flag())
+            {
+                _findings.NotComputed(Named("GL account", account, "glCode"));
+            }
+
+            records.Add(Records.GlAccount(account, latest));
+        }
+
+        Keep(DataFile.GlAccounts, records);
+    }
+
+    private async Task<Member> ReadLatestEntry(long glAccount)
+    {
+        var byDate = await _client.Get($"/journalentries?glAccountId={glAccount}&toDate={Member.Written(_asAt)}&{OneEntry}&orderBy=entry_date&sortOrder=DESC");
+        if (byDate["pageItems"].Entries() is not [var latest, ..])
+        {
+            return Member.Nothing;
+        }
+
+        var date = Member.Written(latest["transactionDate"].Day());
+        var byId = await _client.Get($"/journalentries?glAccountId={glAccount}&fromDate={date}&toDate={date}&{OneEntry}&orderBy=id&sortOrder=DESC&runningBalance=true");
+        return byId["pageItems"].Entries() is [var entry, ..]
+            ? entry
+            : throw ReadStopped.WrittenWhileRead($"a journal entry dated {date} was there and then was not");
     }
 
     // ---- Pages (LG5 R6; R11) ----

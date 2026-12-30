@@ -31,6 +31,10 @@ internal sealed class JsonLine
 
     public JsonLine Flag(string name, bool? value) => Raw(name, value switch { true => "true", false => "false", null => "null" });
 
+    public JsonLine Whole(string name, long value) => Raw(name, value.ToString(CultureInfo.InvariantCulture));
+
+    public JsonLine Object(string name, JsonLine value) => Raw(name, value.ToString());
+
     public override string ToString() => $"{_text}}}";
 
     private JsonLine Raw(string name, string value)

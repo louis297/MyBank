@@ -8,6 +8,7 @@ internal sealed class Findings
 {
     private readonly List<string> _notQuiet = [];
     private readonly List<string> _interest = [];
+    private readonly List<string> _notComputed = [];
     private readonly List<string> _keys = [];
 
     /// <summary>R10: something that happened after the date was closed.</summary>
@@ -15,6 +16,9 @@ internal sealed class Findings
 
     /// <summary>R14: an active account whose figure of interest is not as at the date.</summary>
     public void InterestOf(string what) => Add(_interest, what);
+
+    /// <summary>R20: a GL account whose latest entry has no running balance.</summary>
+    public void NotComputed(string what) => Add(_notComputed, what);
 
     /// <summary>R22: a thing that cannot be named, or that has the name of another.</summary>
     public void Key(string what) => Add(_keys, what);
@@ -33,6 +37,10 @@ internal sealed class Findings
                 _interest,
                 $"The interest of these active accounts is not as at {closed}.",
                 $"The legacy bank works it out in the advance that closes {closed}. It cannot be worked out afterwards."),
+            .. Section(
+                _notComputed,
+                "The latest journal entry of these GL accounts has no running balance yet.",
+                $"The job that gives it has not run since the entry was made, so {closed} was not closed by an advance."),
             .. Section(
                 _keys,
                 "These cannot be named, or cannot be told apart.",
