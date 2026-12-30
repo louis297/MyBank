@@ -35,12 +35,24 @@ internal static class ExtractVerb
         {
             using var handler = FineractClient.Sockets();
             using var client = new FineractClient(settings, handler, time);
-            await client.Get("/businessdate");
-            return await Say(error, [$"The verb {Name} is not built yet."], Failed);
+            return await Make(client, error);
         }
         catch (ReadStopped stopped)
         {
             return await Say(error, [stopped.Message, "No file was written. The way on is the same command again."], Failed);
+        }
+    }
+
+    private static async Task<int> Make(FineractClient client, TextWriter error)
+    {
+        switch (await BankReader.Read(client))
+        {
+            case WhatWasFound.Refused refused:
+                return await Say(error, [.. refused.Lines, "No file was written."], Failed);
+            case WhatWasFound.Bank bank:
+                return await Say(error, [$"The bank was read as at {Member.Written(bank.Read.AsAt)}. The verb {Name} does not write it yet."], Failed);
+            default:
+                throw new InvalidOperationException();
         }
     }
 

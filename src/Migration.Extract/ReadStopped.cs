@@ -6,4 +6,7 @@ namespace MyBank.Migration.Extract;
 /// </summary>
 internal sealed class ReadStopped(string message) : Exception(message)
 {
+    /// <summary>R11: something wrote to Fineract while the extract read it.</summary>
+    public static ReadStopped WrittenWhileRead(string what) => new(
+        $"Fineract was written to while it was read: {what}. An extract is made when nothing else writes to Fineract.");
 }

@@ -1,0 +1,221 @@
+namespace MyBank.Migration.Extract;
+
+/// <summary>
+/// MG4 R9 to R11, R14, R16 and R20 to R22: one reading of the whole legacy bank, one request at a time, in the order of R16.
+/// It gathers everything that refuses an extract, and stops at a request that is not answered and at reads that do not agree.
+/// Fineract's ids live in this run: they send the next request, and find the customer and the product of an account.
+/// </summary>
+internal sealed class BankReader
+{
+    /// <summary>The most entries that a page is asked for (LG5 R6).</summary>
+    public const int PageSize = 200;
+
+    private const string EveryEntry = "/journalentries?limit=1";
+    private const string OneEntry = "dateFormat=yyyy-MM-dd&locale=en&limit=1";
+
+    private readonly FineractClient _client;
+    private readonly DateOnly _asAt;
+    private readonly Findings _findings = new();
+
+    private BankReader(FineractClient client, DateOnly asAt) => (_client, _asAt) = (client, asAt);
+
+    public static async Task<WhatWasFound> Read(FineractClient client)
+    {
+        var (open, closed) = await ReadDates(client);
+        if (closed is not { } asAt)
+        {
+            return new WhatWasFound.Refused(["Fineract has closed no business date: it gives no COB_DATE. An extract is as at the business date that was closed last."]);
+        }
+
+        if (open != asAt.AddDays(1))
+        {
+            return new WhatWasFound.Refused(
+            [
+                $"Fineract's business date is {(open is { } held ? Member.Written(held) : "not set")}, and the date it closed last is {Member.Written(asAt)}: the one is not the day after the other.",
+                "The legacy bank closes one date after the other. Something else has moved this one.",
+            ]);
+        }
+
+        return await new BankReader(client, asAt).ReadAll();
+    }
+
+    private async Task<WhatWasFound> ReadAll()
+    {
+        var entries = await CountEntries();
+        await LookForAnEntryAfter();
+        var products = await ReadProducts();
+        var customers = await ReadCustomers();
+        await ReadAccounts(customers, products);
+
+        // R11: the first two reads again. What came between them was read of one bank only when they agree.
+        var (open, closed) = await ReadDates(_client);
+        if (closed != _asAt || open != _asAt.AddDays(1))
+        {
+            throw ReadStopped.WrittenWhileRead($"its business date was {Member.Written(_asAt.AddDays(1))} and is now {(open is { } now ? Member.Written(now) : "not set")}");
+        }
+
+        if (await CountEntries() is var again && again != entries)
+        {
+            throw ReadStopped.WrittenWhileRead($"it held {entries} journal entries and now holds {again}");
+        }
+
+        var found = _findings.Lines(_asAt);
+        return found.Count > 0 ? new WhatWasFound.Refused(found) : new WhatWasFound.Bank(new BankAsRead(_asAt));
+    }
+
+    /// <summary>R9: the business date that is open and the one that was closed last, each null when Fineract gives none.</summary>
+    private static async Task<(DateOnly? Open, DateOnly? Closed)> ReadDates(FineractClient client)
+    {
+        var dates = (await client.Get("/businessdate")).Entries();
+        DateOnly? Of(string type) => dates.Where(entry => entry["type"].TextOrNull() == type).Select(entry => (DateOnly?)entry["date"].Day()).FirstOrDefault();
+        return (Of("BUSINESS_DATE"), Of("COB_DATE"));
+    }
+
+    private async Task<long> CountEntries() => (await _client.Get(EveryEntry))["totalFilteredRecords"].Whole();
+
+    // ---- R10: a quiet Fineract ----
+
+    private async Task LookForAnEntryAfter()
+    {
+        var page = await _client.Get($"/journalentries?fromDate={Member.Written(_asAt.AddDays(1))}&{OneEntry}");
+        if (page["totalFilteredRecords"].Whole() > 0)
+        {
+            _findings.NotQuiet(page["pageItems"].Entries() is [var entry, ..]
+                ? $"a journal entry dated {entry["transactionDate"].Date()}"
+                : "a journal entry");
+        }
+    }
+
+    private void LookAtTimeline(Member entry, string named)
+    {
+        foreach (var (name, member) in entry["timeline"].Members())
+        {
+            if (member.TryDay(out var day) && day > _asAt)
+            {
+                _findings.NotQuiet($"{named}: {name} {Member.Written(day)}");
+            }
+        }
+    }
+
+    private void LookAtTransaction(Member transaction, string named)
+    {
+        var (date, booked) = (transaction["date"].Day(), transaction["submittedOnDate"].Day());
+        if (date > _asAt)
+        {
+            _findings.NotQuiet($"{named}: a transaction dated {Member.Written(date)}");
+        }
+        else if (booked > _asAt)
+        {
+            _findings.NotQuiet($"{named}: a transaction dated {Member.Written(date)} that was booked on {Member.Written(booked)}");
+        }
+    }
+
+    // ---- R22: how a thing is named ----
+
+    /// <summary>A thing as a line of standard error names it: by its key, or by Fineract's id when it has none.</summary>
+    private static string Named(string what, Member entry, string key) =>
+        entry[key].TextOrNull() is { Length: > 0 } text ? $"the {what} {text}" : $"the {what} with Fineract's id {entry["id"].Whole()}";
+
+    // ---- R16: what is read ----
+
+    /// <summary>R21: the products, and the short name of each by Fineract's id.</summary>
+    private async Task<Dictionary<long, string?>> ReadProducts()
+    {
+        var products = (await _client.Get("/savingsproducts")).Entries();
+        return products.ToDictionary(product => product["id"].Whole(), product => product["shortName"].TextOrNull());
+    }
+
+    /// <summary>R17: the customers and their identifiers, and the customer number of each by Fineract's id.</summary>
+    private async Task<Dictionary<long, string?>> ReadCustomers()
+    {
+        var customers = await ReadPages(offset => $"/clients?offset={offset}&limit={PageSize}&orderBy=id&sortOrder=ASC", Lists);
+        foreach (var customer in customers)
+        {
+            LookAtTimeline(customer, Named("customer", customer, "externalId"));
+        }
+
+        return customers.ToDictionary(customer => customer["id"].Whole(), customer => customer["externalId"].TextOrNull());
+    }
+
+    /// <summary>R18 and R19: the accounts, and every transaction of each.</summary>
+    private async Task ReadAccounts(Dictionary<long, string?> customers, Dictionary<long, string?> products)
+    {
+        var accounts = await ReadPages(offset => $"/savingsaccounts?offset={offset}&limit={PageSize}&orderBy=id&sortOrder=ASC", Lists);
+        foreach (var account in accounts)
+        {
+            var named = Named("account", account, "externalId");
+            if (!customers.TryGetValue(account["clientId"].Whole(), out var customer))
+            {
+                throw ReadStopped.WrittenWhileRead($"{named} is of a customer that the list of customers did not give");
+            }
+
+            if (!products.TryGetValue(account["savingsProductId"].Whole(), out var product))
+            {
+                throw ReadStopped.WrittenWhileRead($"{named} is on a product that the list of products did not give");
+            }
+
+            LookAtTimeline(account, named);
+        }
+
+        foreach (var account in accounts)
+        {
+            var id = account["id"].Whole();
+            var searched = await ReadPages(page => $"/savingsaccounts/{id}/transactions/search?offset={page}&limit={PageSize}&orderBy=id&sortOrder=ASC", Searches);
+            foreach (var transaction in searched)
+            {
+                LookAtTransaction(transaction, Named("account", account, "externalId"));
+            }
+        }
+    }
+
+    // ---- Pages (LG5 R6; R11) ----
+
+    /// <summary>Where a page holds its entries and its total, and whether <c>offset</c> counts pages or entries.</summary>
+    private sealed record PageShape(string Entries, string Total, bool OffsetCountsPages);
+
+    private static readonly PageShape Lists = new("pageItems", "totalFilteredRecords", OffsetCountsPages: false);
+
+    private static readonly PageShape Searches = new("content", "total", OffsetCountsPages: true);
+
+    /// <summary>
+    /// Reads page after page until there are as many entries as the total says. A total that changes, an entry that comes
+    /// twice and a page with none before the total is reached each show a write between two pages.
+    /// </summary>
+    private async Task<IReadOnlyList<Member>> ReadPages(Func<int, string> pathAt, PageShape shape)
+    {
+        var entries = new List<Member>();
+        var ids = new HashSet<long>();
+        long? total = null;
+        for (var page = 0; ; page++)
+        {
+            var path = pathAt(shape.OffsetCountsPages ? page : page * PageSize);
+            var answer = await _client.Get(path);
+            var held = answer[shape.Total].Whole();
+            if (total is { } before && before != held)
+            {
+                throw ReadStopped.WrittenWhileRead($"the total of GET {path} was {before} and is now {held}");
+            }
+
+            total = held;
+            var items = answer[shape.Entries].Entries();
+            foreach (var id in items.Select(item => item["id"].Whole()))
+            {
+                if (!ids.Add(id))
+                {
+                    throw ReadStopped.WrittenWhileRead($"GET {path} brought the entry with Fineract's id {id} a second time");
+                }
+            }
+
+            entries.AddRange(items);
+            if (entries.Count >= held)
+            {
+                return entries;
+            }
+
+            if (items.Count == 0)
+            {
+                throw ReadStopped.WrittenWhileRead($"GET {path} brought no entry, with {entries.Count} of {held} read");
+            }
+        }
+    }
+}
