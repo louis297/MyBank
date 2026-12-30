@@ -29,6 +29,23 @@ public sealed class CannedRecordTests
             """{"externalId":"99-0001-0000133-000","client":"C000013","product":"SNZD","currency":"NZD","status":"savingsAccountStatusType.active","subStatus":"SavingsAccountSubStatusEnum.none","submittedOnDate":"2026-11-01","approvedOnDate":"2026-11-01","activatedOnDate":"2026-11-01","closedOnDate":null,"nominalAnnualInterestRate":"3.650000","withHoldTax":true,"allowOverdraft":false,"taxGroup":"Withholding tax (NZD)","lastActiveTransactionDate":"2026-11-30","savingsAmountOnHold":"330.850000","accountBalance":"5170.420000","availableBalance":"4839.570000","totalDeposits":"6266.510000","totalWithdrawals":"1102.480000","totalInterestEarned":"10.340000","totalInterestPosted":"7.750000","totalWithholdTax":"1.360000","interestNotPosted":"2.590000","lastInterestCalculationDate":"2026-12-05","interestPostedTillDate":"2026-12-01"}""",
         }));
 
+    [Test]
+    public void A_hold_that_was_released_its_release_a_hold_in_place_and_the_interest_with_its_tax()
+    {
+        var records = Page(Canned.Holds, "content").Select(transaction => Records.Transaction("99-0001-0000133-000", transaction)).Select(Text).ToList();
+
+        Assert.That(records, Has.Count.EqualTo(11));
+        Assert.That(new[] { records[2], records[4], records[8], records[9], records[10] }, Is.EqualTo(new[]
+        {
+            """{"account":"99-0001-0000133-000","date":"2026-11-15","submittedOnDate":"2026-11-15","transactionType":"savingsAccountTransactionType.onHold","entryType":"DEBIT","amount":"427.080000","runningBalance":"121.670000","reversed":false,"externalId":"GEN-20261115-00020","released":true}""",
+            """{"account":"99-0001-0000133-000","date":"2026-11-18","submittedOnDate":"2026-11-18","transactionType":"savingsAccountTransactionType.release","entryType":"CREDIT","amount":"427.080000","runningBalance":"1158.460000","reversed":false,"externalId":"GEN-20261118-00012","released":null}""",
+            """{"account":"99-0001-0000133-000","date":"2026-12-01","submittedOnDate":"2026-12-01","transactionType":"savingsAccountTransactionType.onHold","entryType":"DEBIT","amount":"330.850000","runningBalance":"4833.180000","reversed":false,"externalId":"GEN-20261201-00018","released":false}""",
+            """{"account":"99-0001-0000133-000","date":"2026-12-01","submittedOnDate":"2026-12-01","transactionType":"savingsAccountTransactionType.withholdTax","entryType":"DEBIT","amount":"1.360000","runningBalance":"4839.570000","reversed":false,"externalId":null,"released":null}""",
+            """{"account":"99-0001-0000133-000","date":"2026-12-01","submittedOnDate":"2026-12-01","transactionType":"savingsAccountTransactionType.interestPosting","entryType":"CREDIT","amount":"7.750000","runningBalance":"4840.930000","reversed":false,"externalId":null,"released":null}""",
+        }));
+        Assert.That(Page(Canned.Transactions, "content").Select(transaction => Records.Transaction("99-0001-0000045-000", transaction)).ToList(), Has.Count.EqualTo(5));
+    }
+
     private static string Text(JsonLine line) => line.ToString();
 
     private static Member Whole(string canned) => new(Canned.Request(canned), string.Empty, Canned.Element(canned));

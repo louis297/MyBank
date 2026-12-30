@@ -41,6 +41,10 @@ public sealed class FormTests : ExtractFixture
             "totalDeposits", "totalWithdrawals", "totalInterestEarned", "totalInterestPosted", "totalWithholdTax", "interestNotPosted", "lastInterestCalculationDate",
             "interestPostedTillDate",
         ],
+        ["transactions.jsonl"] =
+        [
+            "account", "date", "submittedOnDate", "transactionType", "entryType", "amount", "runningBalance", "reversed", "externalId", "released",
+        ],
     };
 
     [Test]

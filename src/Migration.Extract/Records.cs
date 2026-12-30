@@ -60,4 +60,7 @@ internal static class Records
             .Text("lastInterestCalculationDate", summary["lastInterestCalculationDate"].DateOrNull())
             .Text("interestPostedTillDate", summary["interestPostedTillDate"].DateOrNull());
     }
+
+    /// <summary>MG4 R19: a transaction. It holds its account alone yet.</summary>
+    public static JsonLine Transaction(string? account, Member transaction) => new JsonLine().Text("account", account ?? transaction.Path);
 }
