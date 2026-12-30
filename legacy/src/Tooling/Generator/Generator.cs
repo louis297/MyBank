@@ -6,7 +6,7 @@ namespace MyBank.Legacy.Tooling;
 /// LG3: the generator. It makes the plan of a business date from the input and that date alone, by working out every
 /// business date from the first again, in memory (R16). It reads no file, no clock and nothing of Fineract, and every
 /// number it uses is a draw (R3). Each draw's name says what it decides and names the customer number or the account
-/// number and the business date it concerns (R4).
+/// number and the business date it concerns (R4). For an input with dirty data the plan holds what MG6 R9 to R20 add.
 /// </summary>
 public static class Generator
 {
@@ -94,14 +94,15 @@ public static class Generator
         {
             var steps = new List<Step>();
 
-            void Add(StepKind kind, PlannedCustomer? customer, PlannedAccount? account, PlanAmount? amount, string? hold) =>
-                steps.Add(new Step(Plan.Reference(date, steps.Count + 1), kind, customer, account, amount, hold));
+            void Add(StepKind kind, PlannedCustomer? customer, PlannedAccount? account, PlanAmount? amount = null, string? hold = null, DateOnly? dated = null, string? taxNumber = null) =>
+                steps.Add(new Step(Plan.Reference(date, steps.Count + 1), kind, customer, account, amount, hold) { Dated = dated, TaxNumber = taxNumber });
 
             var customers = OpenCustomers(date).ToList();
             foreach (var customer in customers)
             {
-                Add(StepKind.OpenCustomer, customer, null, null, null);
-                foreach (var account in AccountsOf(customer))
+                var accounts = AccountsOf(customer).ToList();
+                Add(StepKind.OpenCustomer, customer, null, dated: accounts.Select(account => DayOf(account)).FirstOrDefault(day => day is not null));
+                foreach (var account in accounts)
                 {
                     if (!_toOpen.TryGetValue(account.OpenedOn, out var list))
                     {
@@ -126,7 +127,7 @@ public static class Generator
                 var account = live.Account;
                 if (account.OpenedOn == date)
                 {
-                    Add(StepKind.OpenAccount, null, account, null, null);
+                    Add(StepKind.OpenAccount, null, account, dated: DayOf(account));
                 }
 
                 if (live.Hold is { } held && held.ReleaseOn == date)
@@ -139,7 +140,7 @@ public static class Generator
                 {
                     foreach (var (kind, amount, releaseOn) in Business(live, date))
                     {
-                        Add(kind, null, account, amount, null);
+                        Add(kind, null, account, amount, dated: DayOf(account));
                         if (kind == StepKind.Hold)
                         {
                             live.Hold = new HoldInPlace(amount, releaseOn!.Value, steps[^1].Reference);
@@ -148,7 +149,7 @@ public static class Generator
                 }
                 else if (account.ClosedOn == date)
                 {
-                    Add(StepKind.Close, null, account, null, null);
+                    Add(StepKind.Close, null, account);
                     closed.Add(number);
                 }
             }
@@ -161,12 +162,14 @@ public static class Generator
             // MG6 R8: the tax numbers come last, so that no other step changes its place or its reference.
             foreach (var customer in customers.Where(customer => customer.TaxNumber is not null))
             {
-                Add(StepKind.TaxNumber, customer, null, null, null);
-                steps[^1] = steps[^1] with { TaxNumber = customer.TaxNumber!.Text };
+                Add(StepKind.TaxNumber, customer, null, taxNumber: customer.TaxNumber!.Text);
             }
 
             return new Plan(date, steps);
         }
+
+        /// <summary>MG6 R12: the day long before the first business date that every step of a long unused account carries.</summary>
+        private static DateOnly? DayOf(PlannedAccount account) => account.Fate is Fate.LongUnused unused ? unused.Day : null;
 
         /// <summary>
         /// R12, R13: the transactions of an account in use on a date, in the order they are drawn. Each moves the
@@ -187,6 +190,11 @@ public static class Generator
                     var first = Draw($"first-deposit/{number}").Between(Units(Limits.FirstDeposit), Units(Limits.FirstDepositMost));
                     live.Balance += first;
                     yield return (StepKind.Deposit, new PlanAmount(first, currency), null);
+                    yield break;
+                }
+
+                if (account.Fate is Fate.LongUnused)
+                {
                     yield break;
                 }
 
@@ -299,7 +307,24 @@ public static class Generator
             DateOnly? closedOn = Draw($"unused/{number}").OneIn(10)
                 ? openedOn.AddDays((int)Draw($"closing-delay/{number}").Between(7, 27))
                 : null;
-            return new PlannedAccount(customer, product, suffix, openedOn, closedOn);
+            var account = new PlannedAccount(customer, product, suffix, openedOn, closedOn);
+            return account.InUse && input.DirtyData ? account with { Fate = FateOf(account) } : account;
+        }
+
+        /// <summary>
+        /// MG6 R11: the fate of an ordinary account in use, by one draw from 1 to 100 and the table of R11. A draw whose
+        /// rule does not hold for the account gives none.
+        /// </summary>
+        private Fate FateOf(PlannedAccount account)
+        {
+            var number = account.Number.ToString();
+            return Draw($"fate/{number}").Between(1, 100) switch
+            {
+                // R12: only the first account of a customer of the first business date.
+                <= 2 when account.Product == Snzd && account.Customer.OpenedOn == input.FirstBusinessDate =>
+                    new Fate.LongUnused(input.FirstBusinessDate.AddDays(-(int)Draw($"long-unused/{number}").Between(300, 600))),
+                _ => Fate.None,
+            };
         }
     }
 }

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace MyBank.Legacy.Tooling;
 
 /// <summary>LG3, "Rules": what a step does.</summary>
@@ -32,8 +34,13 @@ public sealed record Step(
     /// <summary>MG6 R8: the text of the tax number that a step of its kind gives its customer.</summary>
     public string? TaxNumber { get; init; }
 
-    /// <summary>R18: the step's line of the text of a plan, without its line feed.</summary>
-    public string Line => Reference + " " + Kind switch
+    /// <summary>MG6 R23: the date the step has in Fineract: its own when it is dated, and that of its plan otherwise.</summary>
+    public DateOnly DateIn(DateOnly plan) => Dated ?? plan;
+
+    /// <summary>R18, MG6 R20: the step's line of the text of a plan, without its line feed. A dated step ends with its date.</summary>
+    public string Line => Reference + " " + Words + (Dated is { } dated ? " dated " + dated.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : string.Empty);
+
+    private string Words => Kind switch
     {
         StepKind.OpenCustomer when Customer!.Kind == CustomerKind.Entity => $"open-customer {Customer.Number} entity {Customer.FullName}",
         StepKind.OpenCustomer => $"open-customer {Customer!.Number} person {Customer.GivenName} {Customer.FamilyName}",

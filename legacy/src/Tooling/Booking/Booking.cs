@@ -181,30 +181,32 @@ public static class Booking
 
         /// <summary>
         /// R25: whether Fineract holds a step of the plan of <paramref name="date"/>, by the look of its kind. A look
-        /// sees only what the plan names, and compares the fields of the spec.
+        /// sees only what the plan names, and compares the fields of the spec. A dated step is looked for by its own date
+        /// (MG6 R23).
         /// </summary>
-        public async Task<StepLook> Look(Step step, DateOnly date)
+        public async Task<StepLook> Look(Step step, DateOnly planned)
         {
+            var date = step.DateIn(planned);
             switch (step.Kind)
             {
                 case StepKind.OpenCustomer:
-                    var planned = step.Customer!;
-                    if (await Read($"/clients/external-id/{planned.Number}") is not { } customer)
+                    var opening = step.Customer!;
+                    if (await Read($"/clients/external-id/{opening.Number}") is not { } customer)
                     {
                         return StepLook.Missing;
                     }
 
-                    var person = planned.Kind == CustomerKind.Person;
+                    var person = opening.Kind == CustomerKind.Person;
                     var fields = new Fields(customer);
                     fields.Long("legalForm.id", person ? 1 : 2);
                     if (person)
                     {
-                        fields.Text("firstname", planned.GivenName!);
-                        fields.Text("lastname", planned.FamilyName!);
+                        fields.Text("firstname", opening.GivenName!);
+                        fields.Text("lastname", opening.FamilyName!);
                     }
                     else
                     {
-                        fields.Text("fullname", planned.FullName!);
+                        fields.Text("fullname", opening.FullName!);
                     }
 
                     fields.Bool("active", true);
@@ -212,14 +214,14 @@ public static class Booking
                     fields.Long("officeId", ReferenceData.OfficeId);
                     if (fields.Found is null && Json.Long(customer, "id") is { } id)
                     {
-                        _clientIds[planned.Number] = id;
+                        _clientIds[opening.Number] = id;
                     }
 
                     return fields.Look;
                 case StepKind.OpenAccount:
                     if (await ClientIdOf(step.Account!.Customer) is not { } clientId)
                     {
-                        return step.Account.Customer.OpenedOn < date ? StepLook.NotBookedBefore : StepLook.Missing;
+                        return step.Account.Customer.OpenedOn < planned ? StepLook.NotBookedBefore : StepLook.Missing;
                     }
 
                     if (await Read(AccountPath(step)) is not { } account)
@@ -261,7 +263,7 @@ public static class Booking
                 case StepKind.TaxNumber:
                     if (await ClientIdOf(step.Customer!) is not { } holder)
                     {
-                        return step.Customer!.OpenedOn < date ? StepLook.NotBookedBefore : StepLook.Missing;
+                        return step.Customer!.OpenedOn < planned ? StepLook.NotBookedBefore : StepLook.Missing;
                     }
 
                     var identifiers = await Read(IdentifiersPath(holder));
@@ -285,7 +287,7 @@ public static class Booking
 
                     if (await Search(step, date) is not { } searched)
                     {
-                        return step.Account.OpenedOn < date ? StepLook.NotBookedBefore : StepLook.Missing;
+                        return step.Account.OpenedOn < planned ? StepLook.NotBookedBefore : StepLook.Missing;
                     }
 
                     if (searched.Total > searched.Entries.Count + searched.WithoutReference)
@@ -377,11 +379,11 @@ public static class Booking
 
         /// <summary>
         /// R26: the requests of a step, with the bodies of the spec. An account opened in part gets only the requests
-        /// it still lacks.
+        /// it still lacks. Every date sent is the step's own when it is dated (MG6 R23).
         /// </summary>
         private async Task CarryOut(Step step, DateOnly date, StepState state)
         {
-            var day = Text(date);
+            var day = Text(step.DateIn(date));
             switch (step.Kind)
             {
                 case StepKind.OpenCustomer:
