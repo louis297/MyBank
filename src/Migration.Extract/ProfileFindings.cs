@@ -10,6 +10,7 @@ internal sealed class ProfileFindings
 {
     private readonly IReadOnlyList<ReadRecord> _customers;
     private readonly IReadOnlyList<ReadRecord> _accounts;
+    private readonly IReadOnlyDictionary<string, ReadRecord> _products;
 
     /// <summary>What each identifier of the type of a tax number is, by its customer.</summary>
     private readonly ILookup<string, TaxNumber> _taxNumbers;
@@ -18,6 +19,7 @@ internal sealed class ProfileFindings
     {
         _customers = extract.Records[DataFile.Customers];
         _accounts = extract.Records[DataFile.Accounts];
+        _products = extract.Records[DataFile.Products].ToDictionary(product => product.Text("shortName"));
         _taxNumbers = extract.Records[DataFile.Identifiers]
             .Where(identifier => identifier.Text("documentType") == TaxNumber.IdentifierType)
             .ToLookup(identifier => identifier.Text("client"), identifier => TaxNumber.Of(identifier.Text("documentKey")));
@@ -39,11 +41,11 @@ internal sealed class ProfileFindings
             Finding("no-account-in-use", findings.CustomersWithNoActiveAccount()),
             Finding("account-number-unread", findings.Accounts(number => AccountNumber.Read(number) is null)),
             Finding("account-number-issued", findings.Accounts(number => AccountNumber.Read(number) is { IsFree: false })),
-            Finding("rate-not-products", []),
-            Finding("state-unknown", []),
-            Finding("blocked", []),
-            Finding("closed-with-balance", []),
-            Finding("closed-with-interest", []),
+            Finding("rate-not-products", findings.AccountsWithAnotherRate()),
+            Finding("state-unknown", findings.AccountsInAnotherState()),
+            Finding("blocked", findings.BlockedAccounts()),
+            Finding("closed-with-balance", findings.ClosedAccountsThatShow("accountBalance")),
+            Finding("closed-with-interest", findings.ClosedAccountsThatShow("interestNotPosted")),
             Finding("balance-below-zero", []),
             Finding("balance-fraction", []),
             Finding("balance-not-transactions", []),
@@ -79,6 +81,30 @@ internal sealed class ProfileFindings
         return Customers(number => !inUse.Contains(number));
     }
 
+    /// <summary>R15: a rate is the account's own (LG6 R74), and is compared as a decimal.</summary>
+    private IEnumerable<string> AccountsWithAnotherRate() =>
+        from account in _accounts
+        let rates = (Own: Figure(account, "nominalAnnualInterestRate"), Products: Figure(_products[account.Text("product")], "nominalAnnualInterestRate"))
+        where rates.Own != rates.Products
+        select Line(account, ReadAmount.Plain(rates.Own), ReadAmount.Plain(rates.Products));
+
+    private IEnumerable<string> AccountsInAnotherState() =>
+        from account in _accounts
+        let status = account.Text("status")
+        where status is not (LegacyCodes.Active or LegacyCodes.Closed)
+        select Line(account, Without(LegacyCodes.AccountStatusStart, status));
+
+    private IEnumerable<string> BlockedAccounts() =>
+        from account in _accounts
+        let subStatus = account.Text("subStatus")
+        where subStatus != LegacyCodes.NotBlocked
+        select Line(account, Without(LegacyCodes.AccountSubStatusStart, subStatus));
+
+    private IEnumerable<string> ClosedAccountsThatShow(string figure) =>
+        from account in _accounts
+        where account.Text("status") == LegacyCodes.Closed && Figure(account, figure) != 0
+        select Line(account, ReadAmount.Plain(Figure(account, figure)));
+
     /// <summary>The customers that share something with one of a lower number, each with the lowest of its group. Nothing is shared by those that have none.</summary>
     private static IEnumerable<string> AllButTheLowest(IEnumerable<(string Customer, string? Shared)> customers) =>
         from customer in customers
@@ -88,6 +114,14 @@ internal sealed class ProfileFindings
         from another in sharing
         where another != lowest
         select $"{ProfileText.Key(another)} {ProfileText.Key(lowest)}";
+
+    /// <summary>A figure that Fineract does not give counts as zero.</summary>
+    private static decimal Figure(ReadRecord record, string member) => record.AmountOrNull(member)?.Value ?? 0;
+
+    /// <summary>An account, with what the table of R13 names beside its key.</summary>
+    private static string Line(ReadRecord account, params string[] beside) => $"{ProfileText.Key(Number(account))} {ProfileText.Last(string.Join(' ', beside))}";
+
+    private static string Without(string start, string code) => code.StartsWith(start, StringComparison.Ordinal) ? code[start.Length..] : code;
 
     /// <summary>The key of a customer or an account.</summary>
     private static string Number(ReadRecord record) => record.Text("externalId");

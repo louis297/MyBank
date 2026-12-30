@@ -7,6 +7,12 @@ internal static class LegacyCodes
 
     public const string Active = AccountStatusStart + "active";
 
+    public const string Closed = AccountStatusStart + "closed";
+
+    public const string AccountSubStatusStart = "SavingsAccountSubStatusEnum.";
+
+    public const string NotBlocked = AccountSubStatusStart + "none";
+
     /// <summary>The one type of transaction whose <c>released</c> is not <c>null</c> (MG4 R19).</summary>
     public const string Hold = "savingsAccountTransactionType.onHold";
 }
