@@ -456,7 +456,7 @@ No automated test. R34 is for review.
 R32, and what the tests above cannot show of `book`, is shown by hand, once, on a Fineract that `start` has just built and `load` has loaded, and again by the closing demo of the roadmap. Until LG4 is built, the business date is set and moved by hand, through Fineract's API: `POST /businessdate` with `{"type":"BUSINESS_DATE","date":"2026-11-01","dateFormat":"yyyy-MM-dd","locale":"en"}`.
 
 1. `book`, before a business date is set, exits with `1` and says that Fineract has none.
-2. `plan 2026-11-01`, run twice, writes the same text, of 328 lines.
+2. `plan 2026-11-01`, run twice, writes the same text, of 431 lines (328 before MG6 R8).
 3. With the business date 2026-11-01, `book` exits with `0` and writes that text. The time it takes is noted.
 4. A second `book` writes that nothing was changed.
 5. With `MYBANK_LEGACY_TEST_FINERACT` set, the live checks of LG1, LG2 and LG3 run and pass.
