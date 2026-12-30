@@ -6,7 +6,7 @@ using MyBank.TestSupport.Fineract;
 namespace MyBank.Migration.Extract.Tests;
 
 /// <summary>
-/// MG4 R31: the extract against a real Fineract that holds a baseline, of either bank, and is quiet. Each check is skipped
+/// MG4 R31 and MG2 R40: the extract, and its data profile, against a real Fineract that holds a baseline, of either bank, and is quiet. Each check is skipped
 /// without the two variables of CH9 R36. They send nothing but GET, and hold no figure of a bank.
 /// </summary>
 public sealed class LegacyBankChecks
@@ -175,6 +175,34 @@ public sealed class LegacyBankChecks
         Assert.That(
             made.Records("gl-accounts.jsonl").Select(account => (account.GetProperty("glCode").GetString(), account.GetProperty("runningBalance").GetString() is { } figure ? Number(figure) : (decimal?)null)),
             Is.EqualTo(made.Records("gl-accounts.jsonl").Select(account => account.GetProperty("glCode").GetString()!).Select(code => (code, rows.TryGetValue(code, out var figure) ? figure : (decimal?)null))));
+    }
+
+    /// <summary>MG2 R40: the profile says how many lines each file has, and that every number of the bank is free of the new core's.</summary>
+    [Test]
+    public async Task Two_profiles_of_an_extract_are_the_same_and_the_new_cores_numbers_are_free()
+    {
+        using var bank = LegacyBank.Open();
+        var made = await Extract(bank);
+
+        var (first, second) = (await Profile(made, "first.txt"), await Profile(made, "second.txt"));
+
+        Assert.That(await File.ReadAllBytesAsync(second), Is.EqualTo(await File.ReadAllBytesAsync(first)));
+        var lines = await File.ReadAllLinesAsync(first);
+        Assert.That(
+            lines.Where(line => line.StartsWith("records ", StringComparison.Ordinal)),
+            Is.EqualTo(Directory.EnumerateFiles(made.Folder, "*.jsonl").Order(StringComparer.Ordinal).Select(file => $"records {Path.GetFileName(file)} {File.ReadLines(file).Count()}")));
+        Assert.That(lines, Does.Contain("findings customer-number-issued 0").And.Contain("findings account-number-issued 0"));
+    }
+
+    private async Task<string> Profile(Made made, string name)
+    {
+        var file = Path.Combine(_place, name);
+        await using var output = new StringWriter { NewLine = "\n" };
+        await using var error = new StringWriter { NewLine = "\n" };
+        var exit = await LegacySideVerb.All.Single(verb => verb.Name == "profile").Run([made.Folder, file], _ => null, output, error, TimeProvider.System);
+        Assert.That(exit, Is.Zero, error.ToString());
+        await TestContext.Out.WriteAsync(output.ToString());
+        return file;
     }
 
     private static readonly string[] Nothing = ["missing", nameof(JsonValueKind.Null)];
