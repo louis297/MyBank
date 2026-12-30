@@ -5,8 +5,8 @@ namespace MyBank.Legacy.Tooling;
 /// <summary>
 /// LG5 R7: an exact amount, a decimal and a currency of the currency table. Two amounts of one currency add up to
 /// their exact sum; two of different currencies are not added. Its text has the decimal places of its currency, with
-/// a point, with no sign for thousands and with <c>-</c> before an amount below zero. An amount that would need more
-/// decimal places than its currency has has no text: nothing is rounded.
+/// a point, with no sign for thousands and with <c>-</c> before an amount below zero. An amount that needs more decimal
+/// places than its currency has is written with them, as far as they are not zeros (MG6 R35): nothing is rounded.
 /// </summary>
 public readonly record struct ExactAmount(decimal Value, Currency Currency)
 {
@@ -16,25 +16,21 @@ public readonly record struct ExactAmount(decimal Value, Currency Currency)
 
     public ExactAmount Minus(ExactAmount other) => new(Value - Same(other).Value, Currency);
 
-    /// <summary>Whether the amount needs no more decimal places than its currency has.</summary>
-    public bool Fits
+    /// <summary>The amount's text.</summary>
+    public string Text
     {
         get
         {
-            var scaled = Value;
-            for (var place = 0; place < Currency.DecimalPlaces; place++)
+            var text = Value.ToString("F" + Math.Max((int)Value.Scale, Currency.DecimalPlaces).ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+            var kept = text.Length;
+            for (var beyond = Value.Scale - Currency.DecimalPlaces; beyond > 0 && text[kept - 1] == '0'; beyond--)
             {
-                scaled *= 10;
+                kept--;
             }
 
-            return decimal.Truncate(scaled) == scaled;
+            return text[..kept].TrimEnd('.');
         }
     }
-
-    /// <summary>The amount's text. There is none for an amount that does not fit its currency.</summary>
-    public string Text => Fits
-        ? Value.ToString("F" + Currency.DecimalPlaces.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture)
-        : throw new InvalidOperationException($"{Value.ToString(CultureInfo.InvariantCulture)} {Currency.Code} needs more decimal places than {Currency.Code} has.");
 
     /// <summary>Equal as decimals, whatever the scale of each: there is no tolerance (R16).</summary>
     public bool SameAs(ExactAmount other) => Value == Same(other).Value;

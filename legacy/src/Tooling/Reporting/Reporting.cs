@@ -28,6 +28,12 @@ public static class Reporting
             LookAtTimeline(customer, asAt, Json.Text(customer, "externalId") is { } number ? $"the customer {number}" : $"the customer with Fineract's id {Json.Held(customer, "id")}");
         }
 
+        var reported = new List<ReportedCustomer>();
+        foreach (var customer in customers)
+        {
+            reported.Add(ReadCustomer(customer) with { HasTaxNumber = await HasTaxNumber(client, customer) });
+        }
+
         var listed = await ReadPages(client, offset => $"/savingsaccounts?offset={offset}&limit={PageSize}&orderBy=id&sortOrder=ASC", Lists);
         foreach (var entry in listed)
         {
@@ -60,7 +66,7 @@ public static class Reporting
 
         return new ReportFigures(
             asAt,
-            [.. customers.Select(ReadCustomer)],
+            reported,
             accounts,
             [.. glAccounts.Select(account => new ReportedGlAccount(account.Key, account.Value.Type))],
             trialBalance,
@@ -161,18 +167,35 @@ public static class Reporting
     }
 
     /// <summary>
-    /// R15: the journal entry of a GL account with the highest id among those dated up to <c>D</c>, with its running
-    /// balance, which counts only when <c>runningBalanceComputed</c> is true. Null when the account has no such entry.
+    /// R15, MG6 R37: the journal entry of a GL account that is latest by date among those dated up to <c>D</c>, and has
+    /// the highest id among those of that date, with its running balance, which counts only when
+    /// <c>runningBalanceComputed</c> is true. In a bank with back-dated entries the entry with the highest id of all
+    /// carries another balance (LG6 R43, R81). Null when the account has no such entry.
     /// </summary>
     private static async Task<LatestEntry?> ReadLatestEntry(FineractClient client, string code, long id, DateOnly asAt)
     {
-        var page = await Requests.Get(
-            client,
-            $"/journalentries?glAccountId={id}&toDate={BusinessDates.Text(asAt)}&dateFormat={BusinessDates.DateFormat}&locale=en&limit=1&orderBy=id&sortOrder=DESC&runningBalance=true");
-        var entry = Json.Property(page, "pageItems") is { ValueKind: JsonValueKind.Array } items ? items.EnumerateArray().FirstOrDefault() : default;
-        return entry.ValueKind != JsonValueKind.Object
-            ? null
-            : new LatestEntry(code, Json.Bool(entry, "runningBalanceComputed") == true ? Json.Decimal(entry, "organizationRunningBalance") : null);
+        const string One = $"dateFormat={BusinessDates.DateFormat}&locale=en&limit=1";
+        var latest = await First($"/journalentries?glAccountId={id}&toDate={BusinessDates.Text(asAt)}&{One}&orderBy=entry_date&sortOrder=DESC");
+        if (latest.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var date = BusinessDates.Text(Json.Date(latest, "transactionDate") ?? throw new ToolingException($"Fineract gives a journal entry of {code} no date."));
+        var entry = await First($"/journalentries?glAccountId={id}&fromDate={date}&toDate={date}&{One}&orderBy=id&sortOrder=DESC&runningBalance=true");
+        return new LatestEntry(code, Json.Bool(entry, "runningBalanceComputed") == true ? Json.Decimal(entry, "organizationRunningBalance") : null);
+
+        async Task<JsonElement> First(string path) =>
+            Json.Property(await Requests.Get(client, path), "pageItems") is { ValueKind: JsonValueKind.Array } items ? items.EnumerateArray().FirstOrDefault() : default;
+    }
+
+    /// <summary>MG6 R34: whether a customer has an identifier of the type under which Fineract holds a tax number, whatever its text.</summary>
+    private static async Task<bool> HasTaxNumber(FineractClient client, JsonElement customer)
+    {
+        var id = Json.Long(customer, "id") ?? throw new ToolingException("Fineract lists a customer with no id.");
+        var identifiers = await Requests.Get(client, $"/clients/{id}/identifiers");
+        return identifiers.ValueKind == JsonValueKind.Array
+            && identifiers.EnumerateArray().Any(identifier => Json.Text(Json.Property(identifier, "documentType"), "name") == ReferenceData.TaxNumberType);
     }
 
     /// <summary>
@@ -282,7 +305,12 @@ public static class Reporting
             Json.Decimal(entry, "savingsAmountOnHold") ?? 0m,
             Json.Decimal(summary, "interestNotPosted") ?? 0m,
             Json.Date(summary, "lastInterestCalculationDate"),
-            transactions);
+            transactions)
+        {
+            SubStatus = Json.Text(Json.Property(entry, "subStatus"), "code") is { } code && Without(code, "SavingsAccountSubStatusEnum.") is var subStatus && subStatus != ControlReport.None
+                ? subStatus
+                : null,
+        };
     }
 
     /// <summary>An account as a refusal or a failure names it: by its account number, or by Fineract's id when it has none.</summary>

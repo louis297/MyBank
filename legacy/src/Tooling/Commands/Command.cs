@@ -6,8 +6,8 @@ namespace MyBank.Legacy.Tooling;
 /// LG1 R19: the command, with the verbs <c>start</c>, <c>stop</c>, <c>remove</c>, <c>load</c> (LG2 R11),
 /// <c>plan &lt;business date&gt;</c> (LG3 R20), <c>dirt &lt;business date&gt;</c> (MG6 R31), <c>book</c> (LG3 R21), <c>open</c> (LG4 R3), <c>advance &lt;business date&gt;</c> (LG4 R16), <c>rebuild</c> (LG4 R18), <c>corrupt</c> (MG6 R27), <c>report</c> (LG5 R20), <c>backup &lt;folder&gt;</c> and
 /// <c>restore &lt;folder&gt;</c>. <c>plan</c>, <c>dirt</c>, <c>book</c>, <c>open</c>, <c>rebuild</c> and <c>corrupt</c> are told their bank by input
-/// words (MG6 R3). It exits with 0 when the verb was carried out, 1 when it failed or was refused,
-/// and 2 when the arguments are wrong. It writes a line to standard output for each thing it did, and to standard
+/// words (MG6 R3). It exits with 0 when the verb was carried out, 1 when it failed or was refused, 2 when the
+/// arguments are wrong, and 3 when a control report was made and one of its checks differs (MG6 R36). It writes a line to standard output for each thing it did, and to standard
 /// error why it stopped.
 /// </summary>
 public static class Command
@@ -15,6 +15,7 @@ public static class Command
     public const int Done = 0;
     public const int Failed = 1;
     public const int Wrong = 2;
+    public const int Differs = 3;
 
     private static readonly string[] VerbsWithFolder = ["backup", "restore"];
     private static readonly string[] VerbsAlone = ["start", "stop", "remove", "load", "report"];
@@ -312,7 +313,7 @@ public static class Command
     /// <summary>
     /// LG5 R17, R20, R21: writes the control report to standard output, and nothing else. The text is written only
     /// when every read has ended. A check that differs does not stop it: the whole text is written, standard error
-    /// gets one line for each check that differs, and the verb exits with 1. It starts nothing, makes no password and
+    /// gets one line for each check that differs, and the verb exits with 3 (MG6 R36). It starts nothing, makes no password and
     /// writes nothing to Fineract.
     /// </summary>
     private static async Task<int> Report(ToolingContext context)
@@ -324,7 +325,7 @@ public static class Command
             await context.Error.WriteLineAsync(check.Explanation);
         }
 
-        return report.Differs ? Failed : Done;
+        return report.Differs ? Differs : Done;
     }
 
     private static async Task Stop(ToolingContext context)
