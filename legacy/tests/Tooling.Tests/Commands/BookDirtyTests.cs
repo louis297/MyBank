@@ -266,4 +266,82 @@ public sealed class BookDirtyTests : BookFixture
 
         await Different(date, step, () => Bank.Customers[step.Customer!.Number].ActivationDate = date, "activationDate", Text(step.Dated!.Value));
     }
+
+    // ---- A run that stops, and R24: the business date before ----
+
+    [Test]
+    public async Task A_run_that_stops_after_an_undo_goes_on_with_the_rest_and_sends_no_second_undo()
+    {
+        var (date, undo) = Banks.StepsOf(Input).First(item => item.Step.Kind == StepKind.Undo && PlanOfMigration(item.Date).Steps[^1] != item.Step);
+        var steps = PlanOfMigration(date).Steps;
+        var next = steps.SkipWhile(step => step != undo).Skip(1).ToList();
+        Bank.Holds(PlansTo(Input, date).SkipLast(1));
+        Bank.BusinessDate = date;
+        var undone = false;
+        Bank.Interfere = sent =>
+        {
+            var stops = undone;
+            undone |= sent.PathAndQuery.EndsWith("command=undo", StringComparison.Ordinal);
+            return stops ? FakeBank.Interference.Refused(403, "error.msg.of.the.test") : null;
+        };
+
+        Assert.That(await BookMigration(), Is.EqualTo(Command.Failed));
+        Assert.That(Error.ToString(), Does.Contain(next[0].Reference));
+        var sent = Bank.Writes.Count;
+
+        Bank.Interfere = _ => null;
+        Assert.That(await BookMigration(), Is.EqualTo(Command.Done), Error.ToString());
+
+        Assert.That(WriteRequests.Skip(sent), Is.EqualTo(WritesOf(next)));
+        Assert.That(WriteRequests.Skip(sent), Has.None.EqualTo(WriteOf(undo)));
+    }
+
+    /// <summary>
+    /// A small bank with dirty data one of whose plans ends with a step of a kind, with that plan's date. No plan in
+    /// reach ends with a change of a rate: the business of the corporate customers comes after it.
+    /// </summary>
+    private static (BankInput Input, IReadOnlyList<Plan> Plans) EndingWith(StepKind kind)
+    {
+        for (var seed = 1; seed <= 400; seed++)
+        {
+            var input = BankInput.Create(seed, First, 20, dirtyData: true)!;
+            var plans = Generator.Plans(input).Take(32).ToList();
+            var index = plans.FindIndex(plan => plan.Steps.Count > 0 && plan.Steps[^1].Kind == kind);
+            if (index >= 0)
+            {
+                return (input, plans[..(index + 1)]);
+            }
+        }
+
+        throw new AssertionException($"No bank of the test has a plan that ends with a step {kind}.");
+    }
+
+    [TestCase(StepKind.TaxNumber)]
+    [TestCase(StepKind.ApplyAccount)]
+    [TestCase(StepKind.Undo)]
+    [TestCase(StepKind.Block)]
+    [TestCase(StepKind.ClosePaid)]
+    [TestCase(StepKind.PostInterest)]
+    public async Task The_last_step_of_the_business_date_before_is_looked_at_by_the_look_of_its_kind(StepKind kind)
+    {
+        var (input, plans) = EndingWith(kind);
+        var (date, last) = (plans[^1].Date, plans[^1].Steps[^1]);
+        string[] words = [$"seed={input.Seed}", "customers=20", "dirty=yes"];
+        Bank.Holds(plans.SkipLast(1));
+        Bank.Holds(plans[^1], plans[^1].Steps.Count - 1);
+        Bank.BusinessDate = date.AddDays(1);
+
+        Assert.That(await Book(words), Is.EqualTo(Command.Failed), last.Line);
+        Assert.That(Error.ToString(), Does.Contain(Text(date)));
+        Assert.That(WriteRequests, Is.Empty);
+
+        // The date itself is booked, which is then the one step that lacks, and the next goes on.
+        Bank.BusinessDate = date;
+        Assert.That(await Book(words), Is.EqualTo(Command.Done), Error.ToString());
+        Assert.That(OutputLines, Is.EqualTo(new[] { last.Line }));
+        Bank.BusinessDate = date.AddDays(1);
+        var sent = Bank.Requests.Count;
+        Assert.That(await Book(words), Is.EqualTo(Command.Done), Error.ToString());
+        Assert.That(Bank.Requests.Skip(sent + Reads.Length).Take(LookOf(last, date).Count()), Is.EqualTo(LookOf(last, date)));
+    }
 }
