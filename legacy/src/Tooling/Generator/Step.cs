@@ -26,6 +26,9 @@ public sealed record Step(
     PlanAmount? Amount,
     string? HoldReference)
 {
+    /// <summary>MG6 R9: the date the step carries, earlier than the business date it is booked on; null for a step that is not dated.</summary>
+    public DateOnly? Dated { get; init; }
+
     /// <summary>MG6 R8: the text of the tax number that a step of its kind gives its customer.</summary>
     public string? TaxNumber { get; init; }
 

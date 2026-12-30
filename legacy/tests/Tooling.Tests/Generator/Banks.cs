@@ -14,6 +14,16 @@ public static class Banks
 
     public static IEnumerable<BankInput> Both => [Default, SeedTwo];
 
+    /// <summary>MG6, "Test list": the banks with dirty data are the migration bank and the input that differs from it in the seed 2 alone.</summary>
+    public static readonly BankInput Migration = BankInput.Migration;
+
+    public static readonly BankInput MigrationSeedTwo = BankInput.Create(2, new DateOnly(2026, 11, 1), 300, dirtyData: true)!;
+
+    public static IEnumerable<BankInput> Dirty => [Migration, MigrationSeedTwo];
+
+    /// <summary>MG6, "Test list": a bank of 2,000 customers with dirty data, on which the chances of a draw are seen.</summary>
+    public static readonly BankInput Large = BankInput.Create(1, new DateOnly(2026, 11, 1), 2_000, dirtyData: true)!;
+
     private static readonly Dictionary<BankInput, IReadOnlyList<Plan>> Made = [];
 
     /// <summary>The first <see cref="Dates"/> plans of a bank, one after the other.</summary>

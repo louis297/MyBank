@@ -32,7 +32,7 @@ public sealed class BookTests : BookFixture
         var index = 0;
         foreach (var step in plan.Steps)
         {
-            foreach (var expected in BodiesOf(step))
+            foreach (var expected in BodiesOf(step, First))
             {
                 var sent = writes[index++];
                 Assert.That(Body(sent), Is.EqualTo(expected).Using<JsonNode>(JsonNode.DeepEquals), $"{step.Line}: {sent.Body}");
@@ -166,41 +166,5 @@ public sealed class BookTests : BookFixture
 
         Assert.That(await Book(), Is.EqualTo(Command.Failed));
         Assert.That(Error.ToString(), Does.Contain("401"));
-    }
-
-    /// <summary>The bodies of the writes that carry out a step on the first business date, as the spec gives them.</summary>
-    private IEnumerable<JsonNode> BodiesOf(Step step)
-    {
-        const string Tail = "\"dateFormat\":\"yyyy-MM-dd\",\"locale\":\"en\"";
-        const string Date = "2026-11-01";
-        switch (step.Kind)
-        {
-            case StepKind.OpenCustomer:
-                var customer = step.Customer!;
-                var names = customer.Kind == CustomerKind.Person
-                    ? $"\"legalFormId\":1,\"firstname\":\"{customer.GivenName}\",\"lastname\":\"{customer.FamilyName}\""
-                    : $"\"legalFormId\":2,\"fullname\":\"{customer.FullName}\"";
-                yield return JsonNode.Parse($"{{\"officeId\":1,{names},\"externalId\":\"{customer.Number}\",\"active\":true,\"activationDate\":\"{Date}\",\"submittedOnDate\":\"{Date}\",{Tail}}}")!;
-                break;
-            case StepKind.OpenAccount:
-                var account = step.Account!;
-                var clientId = Bank.Customers[account.Customer.Number].Id;
-                var productId = Bank.Products[account.Product.ShortName];
-                yield return JsonNode.Parse($"{{\"clientId\":{clientId},\"productId\":{productId},\"externalId\":\"{account.Number}\",\"submittedOnDate\":\"{Date}\",{Tail}}}")!;
-                yield return JsonNode.Parse($"{{\"approvedOnDate\":\"{Date}\",{Tail}}}")!;
-                yield return JsonNode.Parse($"{{\"activatedOnDate\":\"{Date}\",{Tail}}}")!;
-                break;
-            case StepKind.Deposit or StepKind.Withdrawal:
-                yield return JsonNode.Parse($"{{\"transactionDate\":\"{Date}\",\"transactionAmount\":{step.Amount!.Text},\"paymentTypeId\":17,\"externalId\":\"{step.Reference}\",{Tail}}}")!;
-                break;
-            case StepKind.Hold:
-                yield return JsonNode.Parse($"{{\"transactionDate\":\"{Date}\",\"transactionAmount\":{step.Amount!.Text},\"reasonForBlock\":\"{step.Reference}\",\"externalId\":\"{step.Reference}\",{Tail}}}")!;
-                break;
-            case StepKind.TaxNumber:
-                yield return JsonNode.Parse($"{{\"documentTypeId\":{Bank.IdentifierTypes["IRD number"]},\"documentKey\":\"{step.TaxNumber}\",\"status\":\"Active\"}}")!;
-                break;
-            default:
-                throw new AssertionException($"The first business date has no step {step.Kind}.");
-        }
     }
 }

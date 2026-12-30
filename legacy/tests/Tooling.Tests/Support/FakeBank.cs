@@ -510,8 +510,10 @@ public sealed class FakeBank
         }
     }
 
-    private void Holds(DateOnly date, Step step)
+    private void Holds(DateOnly bookedOn, Step step)
     {
+        // MG6 R23: a dated step is held with its own date, booked on the date of its plan.
+        var date = step.Dated ?? bookedOn;
         var amount = step.Amount is { } planned ? Decimal(planned) : 0m;
         switch (step.Kind)
         {
@@ -544,10 +546,10 @@ public sealed class FakeBank
                 AddIdentifier(Customers[step.Customer!.Number], "IRD number", step.TaxNumber!);
                 break;
             case StepKind.Deposit:
-                AddTransaction(AccountOf(step), Deposit, amount, date, step.Reference);
+                AddTransaction(AccountOf(step), Deposit, amount, date, step.Reference).SubmittedOn = bookedOn;
                 break;
             case StepKind.Withdrawal:
-                AddTransaction(AccountOf(step), Withdrawal, amount, date, step.Reference);
+                AddTransaction(AccountOf(step), Withdrawal, amount, date, step.Reference).SubmittedOn = bookedOn;
                 break;
             case StepKind.Hold:
                 AddTransaction(AccountOf(step), OnHold, amount, date, step.Reference);
@@ -1194,6 +1196,7 @@ public sealed class FakeBank
         }
 
         var transaction = AddTransaction(account, code, amount, date, externalId);
+        transaction.SubmittedOn = BusinessDate;
         return Json(200, code == OnHold
             ? $$"""{"officeId":1,"clientId":{{account.ClientId}},"savingsId":{{account.Id}},"resourceId":{{transaction.Id}}}"""
             : $$$"""{"officeId":1,"clientId":{{{account.ClientId}}},"savingsId":{{{account.Id}}},"resourceId":{{{transaction.Id}}},"changes":{"paymentTypeId":{{{body["paymentTypeId"]}}}}}""");

@@ -103,6 +103,48 @@ public abstract class BookFixture : CommandFixture
         }
     }
 
+    /// <summary>The bodies of the writes that carry out a step of the plan of a date, as the specs give them, with the ids the stand-in gave.</summary>
+    protected IEnumerable<JsonNode> BodiesOf(Step step, DateOnly planned)
+    {
+        const string Tail = "\"dateFormat\":\"yyyy-MM-dd\",\"locale\":\"en\"";
+        var date = Text(step.Dated ?? planned);
+        switch (step.Kind)
+        {
+            case StepKind.OpenCustomer:
+                var customer = step.Customer!;
+                var names = customer.Kind == CustomerKind.Person
+                    ? $"\"legalFormId\":1,\"firstname\":\"{customer.GivenName}\",\"lastname\":\"{customer.FamilyName}\""
+                    : $"\"legalFormId\":2,\"fullname\":\"{customer.FullName}\"";
+                yield return JsonNode.Parse($"{{\"officeId\":1,{names},\"externalId\":\"{customer.Number}\",\"active\":true,\"activationDate\":\"{date}\",\"submittedOnDate\":\"{date}\",{Tail}}}")!;
+                break;
+            case StepKind.OpenAccount:
+                var account = step.Account!;
+                var clientId = Bank.Customers[account.Customer.Number].Id;
+                var productId = Bank.Products[account.Product.ShortName];
+                yield return JsonNode.Parse($"{{\"clientId\":{clientId},\"productId\":{productId},\"externalId\":\"{account.Number}\",\"submittedOnDate\":\"{date}\",{Tail}}}")!;
+                yield return JsonNode.Parse($"{{\"approvedOnDate\":\"{date}\",{Tail}}}")!;
+                yield return JsonNode.Parse($"{{\"activatedOnDate\":\"{date}\",{Tail}}}")!;
+                break;
+            case StepKind.Deposit or StepKind.Withdrawal:
+                yield return JsonNode.Parse($"{{\"transactionDate\":\"{date}\",\"transactionAmount\":{step.Amount!.Text},\"paymentTypeId\":17,\"externalId\":\"{step.Reference}\",{Tail}}}")!;
+                break;
+            case StepKind.Hold:
+                yield return JsonNode.Parse($"{{\"transactionDate\":\"{date}\",\"transactionAmount\":{step.Amount!.Text},\"reasonForBlock\":\"{step.Reference}\",\"externalId\":\"{step.Reference}\",{Tail}}}")!;
+                break;
+            case StepKind.Release:
+                yield return JsonNode.Parse($"{{\"externalId\":\"{step.Reference}\",\"transactionDate\":\"{date}\",{Tail}}}")!;
+                break;
+            case StepKind.Close:
+                yield return JsonNode.Parse($"{{\"closedOnDate\":\"{date}\",{Tail}}}")!;
+                break;
+            case StepKind.TaxNumber:
+                yield return JsonNode.Parse($"{{\"documentTypeId\":{Bank.IdentifierTypes["IRD number"]},\"documentKey\":\"{step.TaxNumber}\",\"status\":\"Active\"}}")!;
+                break;
+            default:
+                throw new AssertionException($"The test knows no body of a step {step.Kind}.");
+        }
+    }
+
     /// <summary>The look of R25 at one step, as the requests it sends, when it knows no id of the step's customer.</summary>
     protected IEnumerable<string> LookOf(Step step, DateOnly date) => step.Kind switch
     {

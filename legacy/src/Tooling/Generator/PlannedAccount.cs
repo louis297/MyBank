@@ -36,6 +36,9 @@ public sealed record PlannedAccount
     /// <summary>R8, R14: the closing date of an unused account, or null for an account in use.</summary>
     public DateOnly? ClosedOn { get; }
 
+    /// <summary>MG6 R11: the account's fate.</summary>
+    public Fate Fate { get; init; } = Fate.None;
+
     /// <summary>R8: an account in use has business and is never closed.</summary>
     public bool InUse => ClosedOn is null;
 
