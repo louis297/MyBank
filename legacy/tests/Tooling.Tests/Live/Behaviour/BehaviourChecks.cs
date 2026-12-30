@@ -51,9 +51,9 @@ public abstract class BehaviourChecks
     /// </summary>
     public static string? SkipReason(Func<string, string?> environment)
     {
-        if (string.IsNullOrWhiteSpace(environment(LiveChecks.Variable)))
+        if (LiveChecks.Look(LiveChecks.DefaultBank, environment).Skipped is { } skipped)
         {
-            return LiveChecks.SkipReason;
+            return skipped;
         }
 
         return environment(Writes) == "yes"
@@ -70,7 +70,7 @@ public abstract class BehaviourChecks
             Assert.Ignore(reason);
         }
 
-        var origin = LiveChecks.AddressOrSkip();
+        var origin = LiveChecks.AddressOrSkip(LiveChecks.DefaultBank);
         _network = new SocketsHttpHandler();
         _api = new Uri(origin, "/fineract-provider/api/v1");
         _password = LiveChecks.StoreApiPassword();

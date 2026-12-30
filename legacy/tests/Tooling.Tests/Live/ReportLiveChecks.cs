@@ -16,7 +16,7 @@ public sealed class ReportLiveChecks
     /// R19: the SHA-256 of the text of the baseline's report, from a baseline that <c>rebuild</c> built. A change to the
     /// tooling that moves it has changed the baseline or the form, and changes it here in the same commit.
     /// </summary>
-    public const string Baseline = "b29abee988b7a18f789a3fa6f2e8013214fc32d906178fc300e4cc8df91ea5f7";
+    public const string Baseline = "da348fd0ce5f2dfa223ef604ebe258a615f0d47fdcae883a462ebf1df3f97371";
 
     private static readonly DateOnly LastOfTheStretch = new(2026, 12, 5);
 
@@ -26,7 +26,7 @@ public sealed class ReportLiveChecks
     [SetUp]
     public void FindFineract()
     {
-        var origin = LiveChecks.AddressOrSkip();
+        var origin = LiveChecks.AddressOrSkip(LiveChecks.DefaultBank);
         _network = new SocketsHttpHandler();
         _client = new FineractClient(
             _network, TimeProvider.System, new Uri(origin, "/fineract-provider/api/v1"), "default", "mifos", LiveChecks.StoreApiPassword());

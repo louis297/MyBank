@@ -69,14 +69,18 @@ public static class Booking
     /// </summary>
     internal static async Task<IReadOnlyList<(Step Step, StepLook Look)>> LookAt(FineractClient client, BankInput input)
     {
-        var date = await ReadBusinessDate(client);
-        var products = await ReadProducts(client);
-        var plan = Generator.PlanOf(input, date);
-        var booking = new Book(client, new Ids(products, 0, 0), TextWriter.Null);
+        var plan = Generator.PlanOf(input, await ReadBusinessDate(client));
+        return await LookAt(client, plan.Steps.Select(step => (plan.Date, step)));
+    }
+
+    /// <summary>MG6 R41: the looks at these steps, each with the date of its plan.</summary>
+    internal static async Task<IReadOnlyList<(Step Step, StepLook Look)>> LookAt(FineractClient client, IEnumerable<(DateOnly Date, Step Step)> steps)
+    {
+        var booking = new Book(client, new Ids(await ReadProducts(client), 0, 0), TextWriter.Null);
         var looks = new List<(Step, StepLook)>();
-        foreach (var step in plan.Steps)
+        foreach (var (date, step) in steps)
         {
-            looks.Add((step, await booking.Look(step, plan.Date)));
+            looks.Add((step, await booking.Look(step, date)));
         }
 
         return looks;

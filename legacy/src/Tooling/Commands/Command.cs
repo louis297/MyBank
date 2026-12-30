@@ -221,8 +221,8 @@ public static class Command
     /// LG4 R18, R19, MG6 R32: builds the baseline of the bank it is told from nothing. It removes the bank that is there
     /// without asking, starts Fineract, loads the reference data and opens it, and then books and advances each business
     /// date of the stretch in order. For a bank with dirty data it writes the impossible states last of all, because an
-    /// advance would put them right (MG6 R29), and names what it made of each kind. The first operation that fails or is refused stops it: what it built stays, and is not the
-    /// baseline.
+    /// advance would put them right (MG6 R29), and names what it made of each kind. The first operation that fails or is
+    /// refused stops it: what it built stays, and is not the baseline.
     /// </summary>
     private static async Task Rebuild(ToolingContext context, InputWords words)
     {

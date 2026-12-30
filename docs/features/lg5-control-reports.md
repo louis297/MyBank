@@ -144,14 +144,15 @@ The lines of the control report, in their order (R18).
 | `trial-balance` | Currency, sum of the debit figures, sum of the credit figures (R14). | Always, for each currency. |
 | `check` | Currency, name, `agrees` or `differs` (R16). After `differs`, what it compared: for `trial-balance`, `deposits` and `movements` the two figures, in the order in which the table of the checks names them, and for `running-balances` the `glCode` of each GL account whose two figures differ (MG6 R34). | Always, four for each currency. |
 
-The control report of the baseline, as these rules give it from what Fineract answered on 2026-12-20 (see below). It has 200 lines. Its 133 lines of `transactions` are left out here, but for the first three and the last four:
+The control report of the baseline of the default bank, as these rules give it from what Fineract answered on 2026-12-20 (see below), in form `2` and with the tax numbers of [MG6](mg6-the-bank-that-is-migrated-and-its-dirty-data.md) since 2026-12-30. It has 201 lines. Its 133 lines of `transactions` are left out here, but for the first three and the last four:
 
 ```
-control-report 1
+control-report 2
 as-at 2026-12-05
 customers entity active 3
 customers person active 134
 customer-numbers 137 683f6cca4bec5021e89dfe135772bc40e42d46059612b1657f300b8420332134
+tax-numbers 137
 accounts CNZD NZD active 3
 accounts CUSD USD active 3
 accounts SNZD NZD active 125
@@ -242,7 +243,7 @@ For the tests of the SHA-256: that of the six account numbers of the corporate c
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
 | R24 | **Live checks.** The live checks of LG5 are run as LG1 R4 says, against a Fineract that is quiet: one that `rebuild` built, or one whose open date has nothing booked on it. They write nothing. They show that the real Fineract answers in the shapes the canned responses have, that every check of the report agrees on it, and, when it is the baseline, that its report is the one the check holds. | LG roadmap, principle 7; LG1 R4 | Live checks |
-| R25 | **Documents.** `legacy/README.md` says: what the control report is and what it is for; that `report` writes it to standard output and writes nothing to Fineract; that it is made after an advance and before the next business date is booked, and what it says when Fineract is not quiet; the kinds of line, in one table; the four checks, and what to do when one differs; what the lines of interest mean, and why their sum is as at no one date; that a file with a report is kept outside the repository, as a backup is; how two reports are compared; and how long a report was seen to take. LG1 R19 and LG1 R33 name twelve verbs from then on. | LG roadmap, item LG5 | Review |
+| R25 | **Documents.** `legacy/README.md` says: what the control report is and what it is for; that `report` writes it to standard output and writes nothing to Fineract; that it is made after an advance and before the next business date is booked, and what it says when Fineract is not quiet; the kinds of line, in one table; the four checks, and what to do when one differs; what the lines of interest mean, and why their sum is as at no one date; that a file with a report is kept outside the repository, as a backup is; how two reports are compared; and how long a report was seen to take. LG1 R19 and LG1 R33 name twelve verbs from then on, and fourteen since MG6. | LG roadmap, item LG5 | Review |
 
 What this spec takes from Fineract as seen. Everything below was seen on 2026-12-20, on the pinned image, through its API, on a baseline that `rebuild` had built: its business date was 2026-12-06 and its close-of-business date 2026-12-05. Every request was a `GET`. Nothing was written, so that Fineract was still the baseline afterwards. Each observation that a rule relies on is named here for LG6 to verify (LG roadmap, section 8).
 
@@ -478,7 +479,7 @@ No automated test. R25 is for review.
 
 R19 and R23, and what the tests above cannot show of the verb, are shown by hand, once, and again by the closing demo of the roadmap:
 
-1. `rebuild`. Then `report`, with its output kept in a file outside the repository. It exits with `0`, and the file has 200 lines, eight of them `check` lines that agree. The time is noted (R23).
+1. `rebuild`. Then `report`, with its output kept in a file outside the repository. It exits with `0`, and the file has 201 lines (200 before MG6), eight of them `check` lines that agree. The time is noted (R23).
 2. The file's lines are compared with the lines under the rules. Where they differ, the spec or the code is wrong, and the one that is wrong is corrected.
 3. With `MYBANK_LEGACY_TEST_FINERACT` set, the live checks of LG1, LG2, LG4 and LG5 run and pass.
 4. `backup` to a folder outside the repository. `rebuild` again, and `report` into a second file. The two files are the same, byte for byte.
