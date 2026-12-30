@@ -56,6 +56,21 @@ public abstract class ProfileFixture
         return text.Split('\n')[..^1];
     }
 
+    /// <summary>What a finding was found on, as the profile of an extract says it: each line after its word.</summary>
+    protected async Task<string[]> FoundIn(WrittenExtract extract, string word) => Found(await LinesOf(extract), word);
+
+    /// <summary>The <c>found</c> lines of a finding, each after its word. They follow its <c>findings</c> line, which gives their number.</summary>
+    protected static string[] Found(string[] lines, string word)
+    {
+        var at = Array.FindIndex(lines, line => line.StartsWith($"findings {word} ", StringComparison.Ordinal));
+        Assert.That(at, Is.Not.Negative, $"the finding {word} has a line");
+        var found = lines.Skip(at + 1).TakeWhile(line => line.StartsWith("found ", StringComparison.Ordinal)).ToList();
+        Assert.That(lines[at], Is.EqualTo($"findings {word} {found.Count}"));
+        Assert.That(found, Is.All.StartsWith($"found {word} "));
+        Assert.That(found, Is.Ordered.Using((IComparer<string>)StringComparer.Ordinal));
+        return [.. found.Select(line => line[$"found {word} ".Length..])];
+    }
+
     /// <summary>The extract is refused, each text is named, and no data profile is written.</summary>
     protected async Task IsRefused(WrittenExtract extract, params string[] named)
     {
