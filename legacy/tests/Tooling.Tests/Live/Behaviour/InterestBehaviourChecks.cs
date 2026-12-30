@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 
 namespace MyBank.Legacy.Tooling.Tests;
 
-/// <summary>LG6 R19 to R23: postInterest, running balances, interest not yet posted, the job SA_PINT, and closing.</summary>
+/// <summary>LG6 R19 to R23, and R84: postInterest, running balances, interest not yet posted, the job SA_PINT, closing, and calculateInterest.</summary>
 [FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 public sealed class InterestBehaviourChecks : BehaviourChecks
 {
@@ -144,6 +144,62 @@ public sealed class InterestBehaviourChecks : BehaviourChecks
         Assert.That(listed.Where(tx => tx.Kind == "withdrawal").Select(tx => (tx.Amount, tx.Date)), Is.EqualTo(new[] { (10_000.00m, Today) }));
         Assert.That(listed.Where(tx => tx.Kind == "interestPosting"), Is.Empty);
         Assert.That(Figure(Summary(read), "interestNotPosted"), Is.GreaterThan(0m));
+    }
+
+    // ---- R84: calculateInterest where there is nothing to bring up ----
+
+    /// <summary>Asks Fineract to work out an account's interest, by Fineract's id and with no body, as an advance does (LG4 R7).</summary>
+    private async Task CalculateInterest(CheckAccount account) =>
+        Answered(await Client.Send(HttpMethod.Post, $"/savingsaccounts/{account.Id}?command=calculateInterest"), "calculateInterest");
+
+    /// <summary>The figure of interest, its date, and how many transactions the account has.</summary>
+    private async Task<(decimal? NotPosted, DateOnly? AsAt, int Transactions)> InterestOf(CheckAccount account)
+    {
+        var summary = Summary(await Get(account.Path));
+        return (Json.Decimal(summary, "interestNotPosted"), Json.Date(summary, "lastInterestCalculationDate"), (await Listed(account)).Count);
+    }
+
+    [Test]
+    public async Task R84_calculateInterest_on_an_account_that_never_held_money_leaves_a_figure_of_zero_and_no_date()
+    {
+        var account = await OpenAccount();
+
+        await CalculateInterest(account);
+
+        Assert.That(await InterestOf(account), Is.EqualTo(((decimal?)0m, (DateOnly?)null, 0)));
+    }
+
+    [Test]
+    public async Task R84_calculateInterest_on_a_corporate_account_that_holds_money_leaves_a_figure_of_zero_and_no_date()
+    {
+        var account = await TenThousandFromNovember1("CNZD");
+        var before = await InterestOf(account);
+
+        await CalculateInterest(account);
+
+        Assert.That(await InterestOf(account), Is.EqualTo(before).And.EqualTo(((decimal?)0m, (DateOnly?)null, 1)));
+    }
+
+    [Test]
+    public async Task R84_a_figure_as_at_the_business_date_stays_and_a_closed_account_keeps_what_it_earned_up_to_its_closing()
+    {
+        var account = await TenThousandFromNovember1();
+        await PostInterest(account);
+        var before = await InterestOf(account);
+        Assert.That(before.AsAt, Is.EqualTo(Today));
+
+        await CalculateInterest(account);
+        Assert.That(await InterestOf(account), Is.EqualTo(before));
+        await CalculateInterest(account);
+        Assert.That(await InterestOf(account), Is.EqualTo(before));
+
+        Answered(await TryClosePaid(account), "close");
+        var closed = await InterestOf(account);
+        Assert.That(closed.NotPosted, Is.GreaterThan(0m));
+        Assert.That(closed.AsAt, Is.EqualTo(Today));
+
+        await CalculateInterest(account);
+        Assert.That(await InterestOf(account), Is.EqualTo(closed));
     }
 
     private JsonObject Closing(bool withdrawBalance)
