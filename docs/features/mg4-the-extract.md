@@ -1,6 +1,6 @@
 ---
 title: "MG4: The extract"
-status: draft
+status: accepted
 language: en
 created: 2026-12-30
 updated: 2026-12-30
@@ -48,7 +48,7 @@ It adds:
 
 It changes no project under `src/` that exists, no route, no wire shape of the outward contract, and nothing under `database/`. The migration tool connects to no database yet.
 
-It makes the choices the roadmap left to it (MG roadmap, section 7). Each is a proposal until this spec is accepted.
+It makes the choices the roadmap left to it (MG roadmap, section 7).
 
 | Row | Choice | Rule |
 |---|---|---|
@@ -568,7 +568,7 @@ MG4 changes these documents. An `accepted` spec is changed in the same commit as
 
 | When | Document | Change |
 |---|---|---|
-| With this spec | [../roadmaps/mg-migration.md](../roadmaps/mg-migration.md) | Section 7, rows 13 and 14, with what this spec proposes; row 5, what it proposes of the check. The tracking table, and section 9. |
+| With this spec | [../roadmaps/mg-migration.md](../roadmaps/mg-migration.md) | Section 7, rows 13 and 14, which this spec decides; row 5, what it decides of the check. The tracking table, and section 9. |
 | With this spec | [../glossary.md](../glossary.md) | The term "Legacy side". |
 | With this spec | [../README.md](../README.md) | "Current work": the open spec. |
 | Step 1 | [lg6-verifying-fineracts-behaviour.md](lg6-verifying-fineracts-behaviour.md) | R84 to R86, with the check of R84 in its test list. R21 and R48: where the advance uses them. "LG6 leaves these to later items": what MG4 took up. |
