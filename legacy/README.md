@@ -4,7 +4,7 @@ The legacy tooling runs and fills the legacy core, [Apache Fineract](https://fin
 
 The tooling is not part of the bank. It has its own solution (`MyBank.Legacy.slnx`), its own build files and its own tests, and it shares nothing with the projects under `src/` and `tests/`: no reference leads into this folder or out of it. After cutover this folder is deleted, and nothing else changes.
 
-Its design is in [`docs/roadmaps/lg-legacy-bank.md`](../docs/roadmaps/lg-legacy-bank.md) and, for what is here now, [`docs/features/lg1-fineract-running-locally.md`](../docs/features/lg1-fineract-running-locally.md) and [`docs/features/lg2-reference-data.md`](../docs/features/lg2-reference-data.md), [`docs/features/lg3-the-generator.md`](../docs/features/lg3-the-generator.md), [`docs/features/lg4-advancing-the-business-date.md`](../docs/features/lg4-advancing-the-business-date.md), [`docs/features/lg5-control-reports.md`](../docs/features/lg5-control-reports.md) and [`docs/features/lg6-verifying-fineracts-behaviour.md`](../docs/features/lg6-verifying-fineracts-behaviour.md).
+Its design is in [`docs/roadmaps/lg-legacy-bank.md`](../docs/roadmaps/lg-legacy-bank.md) and, for what is here now, [`docs/features/lg1-fineract-running-locally.md`](../docs/features/lg1-fineract-running-locally.md) and [`docs/features/lg2-reference-data.md`](../docs/features/lg2-reference-data.md), [`docs/features/lg3-the-generator.md`](../docs/features/lg3-the-generator.md), [`docs/features/lg4-advancing-the-business-date.md`](../docs/features/lg4-advancing-the-business-date.md), [`docs/features/lg5-control-reports.md`](../docs/features/lg5-control-reports.md) , [`docs/features/lg6-verifying-fineracts-behaviour.md`](../docs/features/lg6-verifying-fineracts-behaviour.md) and [`docs/features/mg6-the-bank-that-is-migrated-and-its-dirty-data.md`](../docs/features/mg6-the-bank-that-is-migrated-and-its-dirty-data.md).
 
 ## What the machine needs
 
@@ -21,11 +21,13 @@ dotnet run --project legacy/src/Tooling -- start
 dotnet run --project legacy/src/Tooling -- stop
 dotnet run --project legacy/src/Tooling -- remove
 dotnet run --project legacy/src/Tooling -- load
-dotnet run --project legacy/src/Tooling -- plan <business date>
-dotnet run --project legacy/src/Tooling -- book
-dotnet run --project legacy/src/Tooling -- open
+dotnet run --project legacy/src/Tooling -- plan <business date> [words]
+dotnet run --project legacy/src/Tooling -- dirt <business date> [words]
+dotnet run --project legacy/src/Tooling -- book [words]
+dotnet run --project legacy/src/Tooling -- open [words]
 dotnet run --project legacy/src/Tooling -- advance <business date>
-dotnet run --project legacy/src/Tooling -- rebuild
+dotnet run --project legacy/src/Tooling -- rebuild [words]
+dotnet run --project legacy/src/Tooling -- corrupt [words]
 dotnet run --project legacy/src/Tooling -- report
 dotnet run --project legacy/src/Tooling -- backup <folder>
 dotnet run --project legacy/src/Tooling -- restore <folder>
@@ -37,16 +39,29 @@ dotnet run --project legacy/src/Tooling -- restore <folder>
 | `stop` | Stops both containers. The data and the passwords stay. The containers stay stopped, also after a restart of Docker, until the next `start`. |
 | `remove` | Removes both containers, their network and the volume `mybank-fineract-db-data`: the legacy bank is gone. It asks no question. The passwords stay, so the next `start` builds an empty Fineract with the same ones. |
 | `load` | Loads the reference data into the Fineract that `start` brought up (see below). Run on a Fineract that has it, it changes nothing and says so. |
-| `plan <business date>` | Writes the plan of that business date (`yyyy-MM-dd`) of the default bank, one line for each step. It asks nothing of Docker or Fineract (see below). |
+| `plan <business date>` | Writes the plan of that business date (`yyyy-MM-dd`), one line for each step. It asks nothing of Docker or Fineract (see below). |
+| `dirt <business date>` | Writes the dirty data list as at that business date: what was made, kind by kind. It asks nothing of Docker or Fineract (see "The migration bank" below). |
 | `book` | Carries out the plan of the business date Fineract has, after `open`. Run again, it books nothing twice, and says that nothing was changed (see below). |
-| `open` | Switches off every job of Fineract that is on, and sets the first business date, 2026-11-01, on a Fineract that has none, after `load`. Run again, it changes nothing and says so (see below). |
+| `open` | Switches off every job of Fineract that is on, and sets the first business date of the bank, 2026-11-01, on a Fineract that has none, after `load`. Run again, it changes nothing and says so (see below). |
 | `advance <business date>` | Ends that business date (`yyyy-MM-dd`), which must be the one Fineract has: posts the interest that is due, runs the job `ACC_RBAL`, and moves Fineract's business date on by one day (see below). |
-| `rebuild` | Builds the baseline from nothing: `remove`, `start`, `load`, `open`, and then `book` and `advance` for each business date from 2026-11-01 to 2026-12-05. It asks no question before it removes the bank that is there (see below). |
+| `rebuild` | Builds the baseline from nothing: `remove`, `start`, `load`, `open`, and then `book` and `advance` for each business date from 2026-11-01 to 2026-12-05, and for a bank with dirty data `corrupt`. It asks no question before it removes the bank that is there, whichever bank that is (see below). |
+| `corrupt` | Writes the impossible states of a bank with dirty data into Fineract's database. It is the last write to a bank (see "The migration bank" below). |
 | `report` | Writes the control report of the business date Fineract closed last to standard output, and writes nothing to Fineract (see below). |
 | `backup <folder>` | Dumps both of Fineract's databases into a new or empty folder outside the repository, with a manifest. Fineract keeps running. |
 | `restore <folder>` | Checks a backup, then puts both databases back from it, in place of what they hold, and starts Fineract again. |
 
-The command exits with `0` when it did what was asked, `1` when it failed or was refused, and `2` when the arguments are wrong. It writes a line for each thing it did, and why it stopped. `plan` and `report` write their text and nothing else.
+The command exits with `0` when it did what was asked, `1` when it failed or was refused, and `2` when the arguments are wrong. `report` alone exits with `3`: the report was made, and one of its checks differs. The command writes a line for each thing it did, and why it stopped. `plan`, `dirt` and `report` write their text and nothing else.
+
+**Input words** say which bank a verb plans, books, opens, rebuilds or corrupts. With no word that is the **default bank**. The word `migration` names the **migration bank** (see below). Any other bank is named by its values, in any order, and a value that is not named is the default bank's:
+
+| Word | What it gives | Default bank | Migration bank |
+|---|---|---|---|
+| `seed=<n>` | The seed that everything is drawn from. | `1` | `1` |
+| `first=<yyyy-MM-dd>` | The first business date. | `2026-11-01` | `2026-11-01` |
+| `customers=<n>` | The ordinary customers on the first business date. | `100` | `300` |
+| `dirty=yes` or `dirty=no` | Whether the bank has dirty data. | `no` | `yes` |
+
+`rebuild` takes `last=<yyyy-MM-dd>` besides: the last business date it books, the 34th day after the first when it is not given. `advance` and `report` take no word: they work with whatever bank Fineract holds. Fineract does not say which words a bank was built with, so give every verb the same ones: `book` and `corrupt` refuse a Fineract that holds another bank.
 
 A first `start` takes about two minutes, most of it Fineract building its tables. A `start` after `stop` takes about 80 seconds. A `start` on a Fineract that is already up takes a few seconds.
 
@@ -102,7 +117,7 @@ The tenant's time zone is `Pacific/Auckland`. Fineract's database server publish
 
 ## Reference data
 
-`load` comes after `start`. It reads what Fineract holds first, and then creates only what is missing, one request for each piece: it switches on the setting `enable-business-date` (it sets no business date), selects the currencies NZD and USD, and creates the chart of accounts, withholding tax and the four products. On an empty Fineract it writes 26 lines, one for each piece, in a few seconds. It never changes a piece that exists: when Fineract holds one that differs from the rules, or a setting the bank relies on is not as the image brings it, `load` writes nothing, reports every difference, and exits with `1`. The way on is `remove`, `start` and `load`. If `load` stops half way, run it again: it finds what it made and goes on with the rest.
+`load` comes after `start`. It reads what Fineract holds first, and then creates only what is missing, one request for each piece: it switches on the setting `enable-business-date` (it sets no business date), selects the currencies NZD and USD, and creates the chart of accounts, withholding tax and the four products. Last it adds the type `IRD number` to Fineract's types of client identifier. On an empty Fineract it writes 27 lines, one for each piece, in a few seconds. It never changes a piece that exists: when Fineract holds one that differs from the rules, or a setting the bank relies on is not as the image brings it, `load` writes nothing, reports every difference, and exits with `1`. The way on is `remove`, `start` and `load`. If `load` stops half way, run it again: it finds what it made and goes on with the rest.
 
 The reference data is written once, in [`src/Tooling/ReferenceData/ReferenceData.cs`](src/Tooling/ReferenceData/ReferenceData.cs):
 
@@ -115,11 +130,12 @@ An account number of the legacy bank is written `99-0001-AAAAAAA-SSS`: the bank 
 
 ## The generator
 
-The generator gives the legacy bank its customers, its accounts and its daily business. It makes them from an input, a seed, a first business date and a number of customers, as a plan for each business date, without Fineract; `book` then carries out a plan through Fineract's API. The same input gives the same text for the plan of every business date, on every machine: so Fineract holds the same customer numbers, account numbers, references and amounts after every build. Fineract's own ids are not the same from one build to the next. Everything the plan uses is drawn from the seed by SHA-256; no clock and no random number generator is read.
+The generator gives the legacy bank its customers, its accounts and its daily business. It makes them from an input, a seed, a first business date, a number of customers and whether the bank has dirty data, as a plan for each business date, without Fineract; `book` then carries out a plan through Fineract's API. The same input gives the same text for the plan of every business date, on every machine: so Fineract holds the same customer numbers, account numbers, references and amounts after every build. Fineract's own ids are not the same from one build to the next. Everything the plan uses is drawn from the seed by SHA-256; no clock and no random number generator is read.
 
-The command plans and books the **default bank** and no other: the seed `1`, the first business date `2026-11-01`, and 100 ordinary customers on it. It is written once, in [`src/Tooling/Generator/BankInput.cs`](src/Tooling/Generator/BankInput.cs).
+With no input word the command plans and books the **default bank**: the seed `1`, the first business date `2026-11-01`, 100 ordinary customers on it, and no dirty data. It and the migration bank are each written once, in [`src/Tooling/Generator/BankInput.cs`](src/Tooling/Generator/BankInput.cs).
 
 - **Customers.** Each has a customer number, `C000001` on, which is its external id in Fineract: `GET /clients/external-id/C000004`. An ordinary customer is a person, on the savings products; one in five has a USD account beside the NZD one; one account in ten is never used, and is closed 7 to 27 business dates after it is opened. From 0 to 2 customers are opened on each later business date.
+- **Tax numbers.** Every customer has one: an IRD number that passes Inland Revenue's check, drawn for the customer. Fineract holds it as a client identifier of the type `IRD number`: `GET /clients/{Fineract's id}/identifiers`. The numbers are made up, but have the form of real ones.
 - **Corporate customers.** Every bank has the same three, opened on the first business date, each with an account on `CNZD` and one on `CUSD`, whose numbers never change:
 
   | Customer | Name | NZD, on `CNZD` | USD, on `CUSD` |
@@ -131,13 +147,13 @@ The command plans and books the **default bank** and no other: the seed `1`, the
 - **Business.** Deposits, withdrawals, holds and the releases of holds, and the closing of unused accounts, all dated the business date. No transfer, no fee, no reversal, and nothing back-dated. No withdrawal or hold is greater than what the plan has put on the account.
 - **References.** Each step has a generator reference, `GEN-<yyyyMMdd>-<nnnnn>`, its number in the plan of its date. A transaction carries it into Fineract as its external id, and is found by it.
 
-`plan 2026-11-01` writes the plan of the first business date, 328 lines: 103 customers, 108 accounts and their business. A later business date has from 23 to 61 steps, about 44 on average over six weeks.
+`plan 2026-11-01` writes the plan of the first business date, 431 lines: 103 customers, 108 accounts and their business, and 103 tax numbers. A later business date has from 23 to 63 steps, about 45 on average over six weeks.
 
 `book` comes after `open`, and books the business date Fineract has: it never sets or moves one. `open` sets the first, and `advance` moves it on (see "The business date" below).
 
 Before it sends anything for a step, `book` looks whether Fineract holds it, and sends nothing for a step it holds; its requests go one at a time, in the order of the plan. It writes the line of each step it carried out.
 
-- **It refuses, and writes nothing,** when Fineract has no business date, when the business date is before 2026-11-01, when a product is missing (`load` comes first), when the payment type `Money Transfer` that the image brings is missing, and when the business date before was not booked: business dates are booked one after the other.
+- **It refuses, and writes nothing,** when Fineract has no business date, when the business date is before 2026-11-01, when a product or the type of a tax number is missing (`load` comes first), when the payment type `Money Transfer` that the image brings is missing, and when the business date before was not booked: business dates are booked one after the other.
 - **It stops** at the first request Fineract refuses or does not answer, and names the step. What it booked stays: run `book` again, and it goes on from there.
 - **It refuses a Fineract that holds something other than the plan,** at the first step that differs, and names the step, the field, what the plan gives and what Fineract holds. It never changes, undoes or reverses what Fineract holds. The bank is rebuilt, not kept: `remove`, `start`, `load`, and the business dates again.
 
@@ -181,6 +197,52 @@ On the machine LG4 was built on, a `rebuild` took 13 minutes 32 seconds:
 | The advance of 2026-11-01, which reads the accounts and posts nothing | 2 seconds |
 | The advance of 2026-12-01, with the interest of 152 accounts | 30 seconds |
 
+Since every customer has a tax number, the first business date has 431 steps and took 2 minutes 41 seconds, and a whole `rebuild` 14 minutes 36 seconds. Two other Fineracts were at work on the machine then.
+
+## The migration bank
+
+`migration` names the bank that a mock run migrates: 300 ordinary customers on the first business date, and **dirty data**, records that the new core would not have produced. `rebuild migration` builds it. It removes the bank that is there first, the default bank's baseline too, so back that up if you want it back.
+
+Thirteen of the fifteen kinds are booked through Fineract's API, like any business. The last two, the **impossible states**, are balances that Fineract's API never makes:
+
+| Kind | What it is | As at 2026-12-05 |
+|---|---|---|
+| `rate-changed` | An account on `SNZD` opened before 2026-11-16, when the product's rate went from 3.65% to 4.38%. It keeps the old rate for all its days. | 335 |
+| `long-unused` | An account opened, with its customer and its one deposit, 300 to 600 days before the first business date, and never used since. | 7 |
+| `closed-with-interest` | An account paid out and closed with interest that was never posted. | 3 |
+| `closed-with-balance` | An account paid out and closed, and posted its interest afterwards: closed, with money on it that nobody can take out. | 4 |
+| `blocked` | An account that Fineract blocks for all, for debits or for credits. | 14 |
+| `never-activated` | An account that was applied for and never approved. | 2 |
+| `undone` | An account with a deposit or a withdrawal that was undone. | 17 |
+| `back-dated` | An account with a transaction booked on a later business date than its own. | 22 |
+| `same-person` | A customer number of a person who has another: the same names, with the same tax number spelled otherwise, or the names in capital letters and no tax number. | 7 |
+| `no-tax-number` | A customer with no tax number. | 28 |
+| `tax-number-fails` | A customer whose tax number fails Inland Revenue's check. | 15 |
+| `tax-number-spelled` | A customer whose tax number is spelled with hyphens: `49-091-850`. | 27 |
+| `tax-number-text` | A customer whose tax number is a text: `applied for C000123`. | 14 |
+| `below-zero` | An impossible state: a balance below zero, on a product with no overdraft. | 2 |
+| `fraction` | An impossible state: a balance with a fraction of a cent, such as 4919.204. | 7 |
+
+**`dirt 2026-12-05 migration`** lists every record, one line each: the kind, the customer number or the account number, and what else says it, such as the date of a closing. It is worked out from the input and is for the tooling's own checks and for you, when you look for an account of one kind. The migration tool is never given it: it has to find the dirty data in what Fineract holds.
+
+**`corrupt migration`** writes the two impossible states into Fineract's database, with `psql` in the database's container: one column, `account_balance_derived`, of one table. It is the one thing in the repository that writes to that database. `rebuild migration` does it last. Run again, it writes only what is no longer there, and says so when nothing was changed.
+
+**It is the last write to a bank.** Fineract serves a written balance as it is, and an advance with no interest due leaves it. But Fineract works an account's balance out again from its transactions whenever it books money on the account or works out its interest: a deposit, a withdrawal, `postInterest` and `calculateInterest` each put a written balance right, without a word. So does an advance of the first day of a month.
+
+A bank with dirty data shows in three places of the tooling. `load` refuses it once the rate of `SNZD` has changed, which its plan does on 2026-11-16. `report` exits with `3`, because `deposits` and `movements` differ by what `corrupt` wrote. And the live checks are told by a variable which bank they meet (see "Tests").
+
+On the machine LG4 was built on, a `rebuild migration` took 31 minutes 18 seconds, with other work on the machine:
+
+| Part | Time |
+|---|---|
+| `remove`, and a first `start` | 2 minutes 20 seconds |
+| Booking the first business date, 1,196 steps | 7 minutes 21 seconds |
+| Booking a later business date, 73 to 132 steps | 25 to 46 seconds, 34 on average over 34 dates |
+| The advance of 2026-12-01, with the interest of 410 accounts | 1 minute 1 second |
+| `corrupt`, which reads one account for each impossible state and writes nine | 5 seconds |
+
+A control report of it took about 2 minutes, for 388 customers and 473 accounts.
+
 ## The control report
 
 The control report counts the legacy bank from its own books. `report` reads Fineract through its API, with nothing but `GET`s, and writes one text in a fixed form to standard output: what Fineract holds as at the business date it closed last, as counts, sums and a trial balance, with four checks that these agree with each other. It writes nothing to Fineract, starts nothing and makes no password: `start` comes first. The shell keeps the text as a file:
@@ -193,15 +255,17 @@ It is what "the same bank" means for two builds: the same text, byte for byte. K
 
 **It is made of a quiet Fineract**: after an advance, and before anything is booked on the next business date. Fineract says most of what it holds of an account (its state, its balance, its amount on hold) as it stands now, and not as at a date. So `report` refuses a Fineract that holds anything dated after the close-of-business date: a journal entry, a customer or an account with a later date in its timeline, or a transaction. It names what it found, exits with `1`, and writes nothing to standard output. It refuses a Fineract that has closed no business date too: `open` comes first. After `open`, and before the first advance, it is the report of an empty bank, as at 2026-10-31.
 
-The lines come in this order, and the lines of one kind in the ordinal order of their text. A date is `yyyy-MM-dd`, and an amount has two decimal places, a point and no sign for thousands.
+The lines come in this order, and the lines of one kind in the ordinal order of their text. A date is `yyyy-MM-dd`, and an amount has two decimal places, a point and no sign for thousands. An amount that Fineract holds with more decimal places is written with them: `4919.204`.
 
 | Line | Fields | When |
 |---|---|---|
-| `control-report` | The number of the form, `1`. | Always. |
+| `control-report` | The number of the form, `2`. | Always. |
 | `as-at` | The business date Fineract closed last. | Always. |
 | `customers` | Legal form (`person`, `entity` or `none`), state, count. | For each that occurs. |
 | `customer-numbers` | Count, SHA-256 of the customer numbers. | Always. |
+| `tax-numbers` | Count of the customers that have a tax number, whatever its text. | Always. |
 | `accounts` | Product, currency, state, count. | For each that occurs. |
+| `blocked` | What is blocked (`block`, `blockDebit`, `blockCredit`), count of accounts. | For each that occurs. |
 | `account-numbers` | Count, SHA-256 of the account numbers. | Always. |
 | `transactions` | Business date, kind, count of the transactions that are not reversed. | For each that occurs. |
 | `reversed` | Business date, kind, count of the reversed ones. | For each that occurs. |
@@ -212,7 +276,7 @@ The lines come in this order, and the lines of one kind in the ordinal order of 
 | `interest-as-at` | Currency, a date or `none`, count of accounts, amount. | For each that occurs. |
 | `gl` | `glCode`, `debit` or `credit`, the figure of Fineract's report `Trial Balance Table`. | Always, the sixteen GL accounts. |
 | `trial-balance` | Currency, sum of the debit figures, sum of the credit figures. | Always, each currency. |
-| `check` | Currency, name, `agrees` or `differs`. | Always, four for each currency. |
+| `check` | Currency, name, `agrees` or `differs`; and after `differs` the two figures, or for `running-balances` the GL accounts. | Always, four for each currency. |
 
 A kind is Fineract's name for a transaction: `deposit`, `withdrawal`, `onHold` and `release` (a hold and its release, which move no money), `interestPosting` and `withholdTax`. The SHA-256 of the numbers is that of the external ids, each followed by a line feed, in ordinal order: two reports with the same line compare the number of every customer or every account. The report holds no id of Fineract's, no name, and no time.
 
@@ -222,10 +286,10 @@ A kind is Fineract's name for a transaction: `deposit`, `withdrawal`, `onHold` a
 |---|---|
 | `trial-balance` | The debit figures of the currency's eight GL accounts add up to their credit figures. |
 | `deposits` | The accounts' balances add up to the figure of `2010-<CUR>`, Customer deposits: the subledger agrees with the GL. |
-| `running-balances` | The running balance that `ACC_RBAL` gave the latest journal entry of each GL account equals its figure, or the account has no entry and the figure zero. |
+| `running-balances` | The running balance that `ACC_RBAL` gave the latest journal entry of each GL account, by date, equals its figure, or the account has no entry and the figure zero. |
 | `movements` | The credits less the debits of the transactions that move money add up to the accounts' balances. |
 
-A check that differs does not stop the report: the whole text is written, with `differs` in the line of that check, standard error gets one line for each, with both figures and, for `running-balances`, the GL account, and `report` exits with `1`. Such a report is no source of control totals. Look into the bank before anything is taken from it: `running-balances` usually means that the last date was not advanced, and the others that Fineract does not agree with itself.
+A check that differs does not stop the report: the whole text is written, with `differs` and what was compared in the line of that check, standard error gets one line for each, and `report` exits with `3`. Look into the bank before anything is taken from such a report: `running-balances` usually means that the last date was not advanced, and the others that Fineract does not agree with itself. In the migration bank `deposits` and `movements` differ on purpose.
 
 **Interest earned and not yet posted** is not one figure as at one date. Fineract works it out for an account when money moves on it (a deposit, a withdrawal or a posting of interest), up to that business date, and keeps it with that date; not when a business date ends, and not for a hold or a release. So the figures of two accounts are as at two dates, and their sum is as at none. `interest-not-posted` gives what Fineract holds, and the lines `interest-as-at` say as at which dates: for each, the accounts and the sum of their figures, and `none` for those that have no date. The report works out no interest itself. Right after an advance that posted interest, and before the next booking, every account with a balance is as at that one date.
 
@@ -263,7 +327,7 @@ dotnet test
 
 No test needs Docker or Fineract: the client and the command are tested against canned responses and a stand-in for Docker. CI runs these in the job `build-and-test`.
 
-The live checks run against a real Fineract, and only when `MYBANK_LEGACY_TEST_FINERACT` names the address it listens at. Without it they are reported as skipped. They write nothing to Fineract. Those of the reference data expect a Fineract that `load` has loaded, and those of the business date one that `rebuild` built. Those of the generator expect one in which `book` has booked every business date up to the one Fineract has. The baseline leaves its business date unbooked, so they pass only after a `book`. Those of the control report expect a quiet Fineract, such as the baseline, and so they do not pass after that `book`. When Fineract is the baseline, one of them compares the SHA-256 of its report with the one it holds. So the live checks are run twice, from the repository root:
+The live checks run against a real Fineract, and only when `MYBANK_LEGACY_TEST_FINERACT` names the address it listens at. Without it they are reported as skipped. They write nothing to Fineract. They are of the default bank, but for those of LG1, which hold for every bank. For the migration bank, see below. Those of the reference data expect a Fineract that `load` has loaded, and those of the business date one that `rebuild` built. Those of the generator expect one in which `book` has booked every business date up to the one Fineract has. The baseline leaves its business date unbooked, so they pass only after a `book`. Those of the control report expect a quiet Fineract, such as the baseline, and so they do not pass after that `book`. When Fineract is the baseline, one of them compares the SHA-256 of its report with the one it holds. So the live checks are run twice, from the repository root:
 
 ```sh
 dotnet run --project legacy/src/Tooling -- rebuild
@@ -274,13 +338,20 @@ MYBANK_LEGACY_TEST_FINERACT=http://127.0.0.1:14480 dotnet test legacy --filter '
 
 Every behaviour check (see below) is skipped in these runs: they leave the baseline as it is.
 
+The migration bank has live checks of its own. A second variable, `MYBANK_LEGACY_TEST_BANK`, says which bank Fineract holds: `migration`, or `default`, which it also is when it is not set. The checks of the other bank are skipped, and any other value fails them all:
+
+```sh
+dotnet run --project legacy/src/Tooling -- rebuild migration
+MYBANK_LEGACY_TEST_FINERACT=http://127.0.0.1:14480 MYBANK_LEGACY_TEST_BANK=migration dotnet test legacy --filter 'FullyQualifiedName~LiveChecks'
+```
+
 ## Behaviour checks
 
-The behaviour checks verify what Fineract does, one rule of [LG6](../docs/features/lg6-verifying-fineracts-behaviour.md) each. A behaviour check is a live check that **writes**: it opens a customer and an account for itself, makes Fineract do one thing (a deposit, an undo, a `postInterest`, a repeat with an `Idempotency-Key`, and so on), and compares what Fineract then holds with the rule. Its customers, accounts, transactions and keys have external ids that begin with `CHK-`. It never moves the business date and never writes to a customer or an account of the generator. Two checks start a job, `SA_PINT` and `ACC_RBAL`, and two products are created for the checks if they are missing, `K5NZ` and `KMNZ`.
+The behaviour checks verify what Fineract does, one rule of [LG6](../docs/features/lg6-verifying-fineracts-behaviour.md) each. A behaviour check is a live check that **writes**: it opens a customer and an account for itself, makes Fineract do one thing (a deposit, an undo, a `postInterest`, a repeat with an `Idempotency-Key`, and so on), and compares what Fineract then holds with the rule. Its customers, accounts, transactions and keys have external ids that begin with `CHK-`. It never moves the business date and never writes to a customer or an account of the generator. Two checks start a job, `SA_PINT` and `ACC_RBAL`, and three products are created for the checks if they are missing, `K5NZ`, `KMNZ` and `KRNZ`, whose rate one check changes.
 
 A behaviour check runs only when a second variable, `MYBANK_LEGACY_TEST_FINERACT_WRITES`, holds `yes`, beside `MYBANK_LEGACY_TEST_FINERACT`. Without it, each is skipped with a reason that names it. The checks are run against a baseline: one that `rebuild` built, or that `restore` put back from a backup of one. Each check first reads the business date, and fails, without writing, when it is not from 2026-12-04 to 2026-12-31. The baseline's is 2026-12-06.
 
-**After the checks the bank is not the baseline.** It holds their customers and accounts, perhaps the two products, and transactions and journal entries dated the business date. `report` refuses it as not quiet, and the live checks of the control report do not pass on it. The way back is `restore` from a backup of the baseline, or `rebuild`. A second run of the checks on the same Fineract passes. So back the baseline up first, and run the checks last:
+**After the checks the bank is not the baseline.** It holds their customers and accounts, perhaps the three products, and transactions and journal entries dated the business date. `report` refuses it as not quiet, and the live checks of the control report do not pass on it. The way back is `restore` from a backup of the baseline, or `rebuild`. A second run of the checks on the same Fineract passes. So back the baseline up first, and run the checks last:
 
 ```sh
 dotnet run --project legacy/src/Tooling -- backup ~/mybank-backups/baseline
@@ -290,4 +361,4 @@ dotnet run --project legacy/src/Tooling -- restore ~/mybank-backups/baseline
 
 A failing check says that a rule of LG6 is wrong or that Fineract has changed: the rule is corrected, and every spec that cites it is read again. When the pinned images change, run `rebuild`, the live checks, and then the behaviour checks, before anything else is built on the new Fineract.
 
-On the machine LG6 was built on, the first 68 behaviour checks, which open about 70 accounts, took about two and a half minutes on a baseline, and 2 minutes 19 seconds for a second run on the same Fineract. Later runs took 2 minutes 37 seconds for 72 checks, 2 minutes 42 seconds for 73, and 2 minutes 55 seconds for the 78 there are now, all on a Fineract that earlier runs had written to. Most checks take one to three seconds.
+On the machine LG6 was built on, the first 68 behaviour checks, which open about 70 accounts, took about two and a half minutes on a baseline, and 2 minutes 19 seconds for a second run on the same Fineract. Later runs took 2 minutes 37 seconds for 72 checks, 2 minutes 42 seconds for 73, 2 minutes 55 seconds for 78, and 3 minutes 22 seconds for the 90 there are now, the last on a baseline and the others on a Fineract that earlier runs had written to. Most checks take one to three seconds.

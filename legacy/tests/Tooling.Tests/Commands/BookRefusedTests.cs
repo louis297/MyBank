@@ -53,6 +53,15 @@ public sealed class BookRefusedTests : BookFixture
         await Refused("Money Transfer");
     }
 
+    /// <summary>MG6 R22.</summary>
+    [Test]
+    public async Task A_Fineract_without_the_type_IRD_number_is_refused_and_load_comes_first()
+    {
+        Bank.IdentifierTypes.Remove("IRD number");
+
+        await Refused("IRD number", "load");
+    }
+
     [Test]
     public async Task A_business_date_left_out_is_named()
     {

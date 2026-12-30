@@ -5,7 +5,7 @@ namespace MyBank.Legacy.Tooling.Tests;
 /// <summary>
 /// LG5 R16, R17: the four checks of each currency. Each case changes one thing the stand-in holds: the text is
 /// written whole, the checks named differ and no other does, standard error names each with both figures, and the
-/// verb exits with 1.
+/// verb exits with 3 (MG6 R36).
 /// </summary>
 public sealed partial class ReportChecksTests : ReportFixture
 {
@@ -28,8 +28,9 @@ public sealed partial class ReportChecksTests : ReportFixture
         var expected = from currency in new[] { "NZD", "USD" }
                        from name in Checks
                        select $"check {currency} {name} {(differing.Contains((currency, name)) ? "differs" : "agrees")}";
-        Assert.That(LinesOf("check"), Is.EqualTo(expected), Error.ToString());
-        Assert.That(ReportLines[0], Is.EqualTo("control-report 1"));
+        Assert.That(LinesOf("check").Select(line => string.Join(' ', line.Split(' ').Take(4))), Is.EqualTo(expected), Error.ToString());
+        Assert.That(LinesOf("check").Where(line => line.EndsWith(" agrees", StringComparison.Ordinal)).Count(), Is.EqualTo(8 - differing.Length));
+        Assert.That(ReportLines[0], Is.EqualTo("control-report 2"));
         Assert.That(ReportLines[^1], Does.StartWith("check USD trial-balance "));
         Assert.That(ReportLines.Count(line => line.StartsWith("gl ", StringComparison.Ordinal)), Is.EqualTo(16));
         var errors = Error.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
@@ -41,7 +42,7 @@ public sealed partial class ReportChecksTests : ReportFixture
             Assert.That(AmountPattern().Matches(line).Count + (line.Contains("not computed", StringComparison.Ordinal) ? 1 : 0), Is.GreaterThanOrEqualTo(2), line);
         }
 
-        Assert.That(exit, Is.EqualTo(differing.Length == 0 ? Command.Done : Command.Failed));
+        Assert.That(exit, Is.EqualTo(differing.Length == 0 ? 0 : 3));
     }
 
     [Test]
@@ -62,6 +63,8 @@ public sealed partial class ReportChecksTests : ReportFixture
         var deposits = Error.ToString().Split(Environment.NewLine).Single(line => line.Contains(" deposits ", StringComparison.Ordinal));
         Assert.That(deposits, Does.Contain(Figure("balances", "NZD")).And.Contain(Figure("gl", "2010-NZD")));
         Assert.That(Figure("balances", "NZD"), Is.Not.EqualTo(Figure("gl", "2010-NZD")));
+        Assert.That(LinesOf("check"), Has.Member($"check NZD deposits differs {Figure("balances", "NZD")} {Figure("gl", "2010-NZD")}"));
+        Assert.That(LinesOf("check"), Has.Member($"check NZD movements differs {Figure("gl", "2010-NZD")} {Figure("balances", "NZD")}"));
     }
 
     [Test]
@@ -89,6 +92,7 @@ public sealed partial class ReportChecksTests : ReportFixture
         await Differ(("USD", "running-balances"));
 
         Assert.That(Error.ToString(), Does.Contain("2010-USD"));
+        Assert.That(LinesOf("check"), Has.Member("check USD running-balances differs 2010-USD"));
     }
 
     [Test]

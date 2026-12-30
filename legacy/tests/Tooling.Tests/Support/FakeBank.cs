@@ -53,6 +53,19 @@ public sealed class FakeBank
         public DateOnly ActivationDate { get; set; }
 
         public long OfficeId { get; set; } = 1;
+
+        /// <summary>The customer's identifiers, each with its type (LG6 R73).</summary>
+        public List<Identifier> Identifiers { get; } = [];
+    }
+
+    /// <summary>A client identifier: the name of its type, and its key.</summary>
+    public sealed class Identifier
+    {
+        public long Id { get; init; }
+
+        public required string Type { get; init; }
+
+        public required string Key { get; set; }
     }
 
     public sealed class Account
@@ -70,6 +83,9 @@ public sealed class FakeBank
 
         public int Status { get; set; } = 100;
 
+        /// <summary>The rate the account was opened with, that of its product then (LG6 R74).</summary>
+        public decimal Rate { get; set; }
+
         public DateOnly SubmittedOn { get; set; }
 
         public DateOnly? ApprovedOn { get; set; }
@@ -78,12 +94,21 @@ public sealed class FakeBank
 
         public DateOnly? ClosedOn { get; set; }
 
+        /// <summary>Fineract's command that blocked the account, which is also its field of <c>subStatus</c> (LG6 R72); null when it is not blocked.</summary>
+        public string? Blocked { get; set; }
+
         public List<Transaction> Transactions { get; } = [];
 
         /// <summary>The interest earned and not yet posted that a test sets, and the date Fineract worked it out as at.</summary>
         public decimal InterestNotPosted { get; set; }
 
         public DateOnly? InterestAsAt { get; set; }
+
+        /// <summary>
+        /// The balance that a statement of <c>corrupt</c> wrote, which the stand-in serves until it books money on the
+        /// account or works out its interest (LG6 R82, R83); null for the balance that its transactions give.
+        /// </summary>
+        public decimal? WrittenBalance { get; set; }
 
         /// <summary>What a test adds to the balance the account gives, apart from its transactions.</summary>
         public decimal BalanceShift { get; set; }
@@ -150,6 +175,7 @@ public sealed class FakeBank
     private long _nextClientId = 501;
     private long _nextAccountId = 701;
     private long _nextTransactionId = 901;
+    private long _nextIdentifierId = 1;
 
     public FakeBank(CannedHandler handler)
     {
@@ -279,6 +305,7 @@ public sealed class FakeBank
             BusinessDateEnabled = false;
             BusinessDate = null;
             Products.Clear();
+            IdentifierTypes.Remove("IRD number");
             Customers.Clear();
             Accounts.Clear();
             InterestRequests.Clear();
@@ -378,8 +405,16 @@ public sealed class FakeBank
     /// <summary>The products, by short name, with ids of the stand-in's own.</summary>
     public Dictionary<string, long> Products { get; } = new() { ["SNZD"] = 41, ["SUSD"] = 42, ["CNZD"] = 43, ["CUSD"] = 44 };
 
+    /// <summary>The rate of each product, in percent a year, by short name.</summary>
+    public Dictionary<string, decimal> Rates { get; } = ReferenceData.Products.ToDictionary(product => product.ShortName, product => product.NominalAnnualInterestRate);
+
     /// <summary>The payment types, by name.</summary>
     public Dictionary<string, long> PaymentTypes { get; } = new() { ["Money Transfer"] = 17 };
+
+    /// <summary>The values of the code <c>Customer Identifier</c>, by name, with ids of the stand-in's own: the four of the image, and the type that <c>load</c> adds (MG6 R6).</summary>
+    public Dictionary<string, long> IdentifierTypes { get; } = new(ImageIdentifierTypes) { ["IRD number"] = 31 };
+
+    private static readonly Dictionary<string, long> ImageIdentifierTypes = new() { ["Passport"] = 1, ["Id"] = 2, ["Drivers License"] = 3, ["Any Other Id Type"] = 4 };
 
     public Dictionary<string, Customer> Customers { get; } = [];
 
@@ -455,9 +490,9 @@ public sealed class FakeBank
 
     private decimal Signed(JournalEntry entry) => entry.Debit == DebitSide(entry.GlCode) ? entry.Amount : -entry.Amount;
 
-    /// <summary>The balance of the entry's GL account after it, as <c>ACC_RBAL</c> works it out.</summary>
+    /// <summary>The balance of the entry's GL account after it, as <c>ACC_RBAL</c> works it out: by date, and by id within a date (LG6 R43).</summary>
     private decimal RunningBalance(JournalEntry entry) =>
-        Entries.Where(held => held.GlCode == entry.GlCode && held.Id <= entry.Id).Sum(Signed) + RunningBalanceShifts.GetValueOrDefault(entry.GlCode);
+        Entries.Where(held => held.GlCode == entry.GlCode && (held.Date < entry.Date || (held.Date == entry.Date && held.Id <= entry.Id))).Sum(Signed) + RunningBalanceShifts.GetValueOrDefault(entry.GlCode);
 
     private static JsonNode Number(decimal amount) => JsonNode.Parse(amount.ToString("F6", CultureInfo.InvariantCulture))!;
 
@@ -490,8 +525,10 @@ public sealed class FakeBank
         }
     }
 
-    private void Holds(DateOnly date, Step step)
+    private void Holds(DateOnly bookedOn, Step step)
     {
+        // MG6 R23: a dated step is held with its own date, booked on the date of its plan.
+        var date = step.Dated ?? bookedOn;
         var amount = step.Amount is { } planned ? Decimal(planned) : 0m;
         switch (step.Kind)
         {
@@ -520,11 +557,14 @@ public sealed class FakeBank
                     ActivatedOn = date,
                 });
                 break;
+            case StepKind.TaxNumber:
+                AddIdentifier(Customers[step.Customer!.Number], "IRD number", step.TaxNumber!);
+                break;
             case StepKind.Deposit:
-                AddTransaction(AccountOf(step), Deposit, amount, date, step.Reference);
+                AddTransaction(AccountOf(step), Deposit, amount, date, step.Reference).SubmittedOn = bookedOn;
                 break;
             case StepKind.Withdrawal:
-                AddTransaction(AccountOf(step), Withdrawal, amount, date, step.Reference);
+                AddTransaction(AccountOf(step), Withdrawal, amount, date, step.Reference).SubmittedOn = bookedOn;
                 break;
             case StepKind.Hold:
                 AddTransaction(AccountOf(step), OnHold, amount, date, step.Reference);
@@ -532,11 +572,54 @@ public sealed class FakeBank
             case StepKind.Release:
                 ReleaseHold(AccountOf(step), step.HoldReference!, date, step.Reference);
                 break;
-            default:
-                var closed = AccountOf(step);
-                closed.Status = 600;
-                closed.ClosedOn = date;
+            case StepKind.Close or StepKind.ClosePaid:
+                Close(AccountOf(step), date);
                 break;
+            case StepKind.ApplyAccount:
+                AddAccount(new Account
+                {
+                    ExternalId = step.Account!.Number.ToString(),
+                    ClientId = Customers[step.Account.Customer.Number].Id,
+                    ProductId = Products[step.Account.Product.ShortName],
+                    SubmittedOn = date,
+                });
+                break;
+            case StepKind.Block:
+                AccountOf(step).Blocked = step.Block!.Command;
+                break;
+            case StepKind.PostInterest:
+                PostInterest(AccountOf(step), date);
+                break;
+            case StepKind.ChangeRate:
+                Rates[step.NewRate!.Value.Product.ShortName] = step.NewRate.Value.Rate;
+                break;
+            case StepKind.Undo:
+                AccountOf(step).Transactions.Single(transaction => transaction.ExternalId == step.Undoes!.Reference).Reversed = true;
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(step), step.Kind, "The stand-in knows no such step.");
+        }
+    }
+
+    /// <summary>LG6 R23, R77: pays the balance out, if there is any, as a withdrawal with no external id, and closes the account.</summary>
+    private void Close(Account account, DateOnly date)
+    {
+        if (account.Balance > 0m)
+        {
+            AddTransaction(account, Withdrawal, account.Balance, date, null);
+        }
+
+        account.Status = 600;
+        account.ClosedOn = date;
+    }
+
+    /// <summary>LG6 R79: interest of the stand-in's own making and the tax on it, once for a date.</summary>
+    private void PostInterest(Account account, DateOnly date)
+    {
+        if (!account.Transactions.Any(transaction => transaction.Code == InterestPosting && transaction.Date == date && !transaction.Reversed))
+        {
+            AddTransaction(account, InterestPosting, 2.00m, date, null);
+            AddTransaction(account, WithholdTax, 0.35m, date, null);
         }
     }
 
@@ -553,9 +636,17 @@ public sealed class FakeBank
         return customer;
     }
 
+    public Identifier AddIdentifier(Customer customer, string type, string key)
+    {
+        var identifier = new Identifier { Id = _nextIdentifierId++, Type = type, Key = key };
+        customer.Identifiers.Add(identifier);
+        return identifier;
+    }
+
     public Account AddAccount(Account account)
     {
         account.Id = _nextAccountId++;
+        account.Rate = Rates.GetValueOrDefault(Products.FirstOrDefault(product => product.Value == account.ProductId).Key ?? string.Empty);
         Accounts.Add(account.ExternalId, account);
         return account;
     }
@@ -564,6 +655,7 @@ public sealed class FakeBank
     {
         var transaction = new Transaction { Id = _nextTransactionId++, Code = code, Amount = amount, Date = date, ExternalId = externalId };
         account.Transactions.Add(transaction);
+        account.WrittenBalance = null;
         return transaction;
     }
 
@@ -572,6 +664,32 @@ public sealed class FakeBank
         var hold = account.Transactions.Single(transaction => transaction.ExternalId == holdReference);
         var release = AddTransaction(account, Release, hold.Amount, date, externalId);
         hold.ReleaseTransactionId = release.Id;
+    }
+
+    /// <summary>
+    /// MG6 R28: what <c>psql</c> answers to one of the two statements of <c>corrupt</c>. The stand-in then serves the
+    /// balance written. It takes no other text.
+    /// </summary>
+    public DockerResult Psql(string statement)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(
+            statement,
+            @"^UPDATE m_savings_account SET account_balance_derived = (?<cut>trunc\(account_balance_derived, (?<places>[0-9])\) \+ )?(?<value>-?[0-9]+\.[0-9]+) WHERE external_id = '(?<number>99-0001-[0-9]{7}-[0-9]{3})';$");
+        if (!match.Success)
+        {
+            return FakeDocker.Fails($"ERROR:  the stand-in takes no statement {statement}");
+        }
+
+        if (!Accounts.TryGetValue(match.Groups["number"].Value, out var account))
+        {
+            return FakeDocker.Gives("UPDATE 0\n");
+        }
+
+        var value = decimal.Parse(match.Groups["value"].Value, CultureInfo.InvariantCulture);
+        account.WrittenBalance = match.Groups["cut"].Success
+            ? Math.Round(account.WrittenBalance ?? account.Balance, int.Parse(match.Groups["places"].Value, CultureInfo.InvariantCulture), MidpointRounding.ToZero) + value
+            : value;
+        return FakeDocker.Gives("UPDATE 1\n");
     }
 
     private bool ExternalIdInUse(string? externalId) =>
@@ -649,14 +767,20 @@ public sealed class FakeBank
                 var products = new JsonArray();
                 foreach (var product in JsonNode.Parse(Canned.Text("loaded/savingsproducts"))!.AsArray())
                 {
-                    if (Products.TryGetValue((string)product!["shortName"]!, out var id))
+                    var name = (string)product!["shortName"]!;
+                    if (Products.TryGetValue(name, out var id))
                     {
                         product["id"] = id;
+                        product["nominalAnnualInterestRate"] = Number(Rates[name]);
                         products.Add(JsonNode.Parse(product.ToJsonString()));
                     }
                 }
 
                 return Json(200, products.ToJsonString());
+            case ["savingsproducts", var productId]:
+                return Products.FirstOrDefault(product => product.Value.ToString(CultureInfo.InvariantCulture) == productId).Key is { } read
+                    ? Json(200, new JsonObject { ["id"] = Products[read], ["shortName"] = read, ["nominalAnnualInterestRate"] = Number(Rates[read]) }.ToJsonString())
+                    : NotFound();
             case ["paymenttypes"]:
                 var template = JsonNode.Parse(Canned.Text("bank/paymenttypes"))![0]!;
                 var types = new JsonArray();
@@ -704,6 +828,17 @@ public sealed class FakeBank
                     ["totalFilteredRecords"] = Accounts.Count,
                     ["pageItems"] = new JsonArray([.. ordered.Skip(offset).Take(accountLimit).Select(held => JsonNode.Parse(AccountJson(held)))]),
                 }.ToJsonString());
+            case ["codes", "name", "Customer%20Identifier"]:
+                return Json(200, Canned.Text("loaded/identifier-code"));
+            case ["codes", "name", "Customer%20Identifier", "codevalues"]:
+                return Json(200, new JsonArray([.. IdentifierTypes.Select((type, index) => new JsonObject
+                {
+                    ["id"] = type.Value,
+                    ["name"] = type.Key,
+                    ["position"] = index + 1,
+                    ["active"] = true,
+                    ["mandatory"] = false,
+                })]).ToJsonString());
             case ["glaccounts"]:
                 return Json(200, GlAccounts.ToJsonString());
             case ["journalentries"]:
@@ -712,6 +847,20 @@ public sealed class FakeBank
                 return RunReport(Uri.UnescapeDataString(report), query);
             case ["clients", "external-id", var number]:
                 return Customers.TryGetValue(number, out var customer) ? Json(200, CustomerJson(customer)) : NotFound();
+            case ["clients", var clientId, "identifiers"]:
+                if (CustomerById(clientId) is not { } identified)
+                {
+                    return NotFound();
+                }
+
+                return Json(200, new JsonArray([.. identified.Identifiers.Select(identifier => new JsonObject
+                {
+                    ["id"] = identifier.Id,
+                    ["clientId"] = identified.Id,
+                    ["documentType"] = new JsonObject { ["id"] = IdentifierTypes[identifier.Type], ["name"] = identifier.Type },
+                    ["documentKey"] = identifier.Key,
+                    ["status"] = "clientIdentifierStatusType.active",
+                })]).ToJsonString());
             case ["savingsaccounts", "external-id", var number]:
                 return Accounts.TryGetValue(number, out var account) ? Json(200, AccountJson(account)) : NotFound();
             case ["savingsaccounts", var accountId, "transactions", "search"]:
@@ -731,6 +880,10 @@ public sealed class FakeBank
                 searchPage["total"] = byId.Transactions.Count;
                 searchPage["content"] = new JsonArray([.. inOrder.Skip(pageNumber * pageSize).Take(pageSize).Select(transaction => TransactionJson(byId, transaction))]);
                 return Json(200, searchPage.ToJsonString());
+            case ["savingsaccounts", "external-id", var owner, "transactions", "external-id", var reference]:
+                return Accounts.TryGetValue(owner, out var owning) && owning.Transactions.SingleOrDefault(transaction => transaction.ExternalId == reference) is { } single
+                    ? Json(200, TransactionJson(owning, single).ToJsonString())
+                    : NotFound();
             case ["savingsaccounts", "external-id", var number, "transactions", "search"]:
                 if (!Accounts.TryGetValue(number, out var searched))
                 {
@@ -748,6 +901,42 @@ public sealed class FakeBank
             default:
                 return CannedHandler.CannedResponse(404, "other-shape-404");
         }
+    }
+
+    private Customer? CustomerById(string id) => Customers.Values.SingleOrDefault(held => held.Id.ToString(CultureInfo.InvariantCulture) == id);
+
+    /// <summary>LG6 R73: one identifier of a type for a customer, and no two customers with the same key of a type.</summary>
+    private HttpResponseMessage Identify(Customer customer, JsonObject body)
+    {
+        var type = IdentifierTypes.Single(type => type.Value == (long)body["documentTypeId"]!).Key;
+        var key = (string)body["documentKey"]!;
+        if ((string?)body["status"] != "Active")
+        {
+            return CannedHandler.CannedResponse(500, "other-shape-404");
+        }
+
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            return Refusal(400, "validation.msg.validation.errors.exist", "validation.msg.clientIdentifier.documentKey.cannot.be.blank");
+        }
+
+        if (key.Length > 50)
+        {
+            return Refusal(403, "error.msg.clientIdentifier.unknown.data.integrity.issue");
+        }
+
+        if (customer.Identifiers.Any(held => held.Type == type))
+        {
+            return Refusal(403, "validation.msg.domain.rule.violation", "error.msg.clientIdentifier.type.duplicate");
+        }
+
+        if (Customers.Values.SelectMany(held => held.Identifiers).Any(held => held.Type == type && held.Key == key))
+        {
+            return Refusal(403, "validation.msg.domain.rule.violation", "error.msg.clientIdentifier.identityKey.duplicate");
+        }
+
+        var identifier = AddIdentifier(customer, type, key);
+        return Json(200, $$"""{"officeId":1,"clientId":{{customer.Id}},"resourceId":{{identifier.Id}}}""");
     }
 
     /// <summary><c>GET /journalentries</c>, by GL account and dates, in the order of their ids, with their running balances when asked.</summary>
@@ -770,7 +959,16 @@ public sealed class FakeBank
             found = found.Where(entry => entry.Date <= DateOnly.ParseExact(to, "yyyy-MM-dd", CultureInfo.InvariantCulture));
         }
 
-        var all = (query.GetValueOrDefault("sortOrder") == "DESC" ? found.OrderByDescending(entry => entry.Id) : found).ToList();
+        // LG6 R81: by entry_date, the entries of one date are in no order of their ids; here the lowest comes first.
+        if (query.GetValueOrDefault("orderBy") is { } order && order is not ("id" or "entry_date"))
+        {
+            return CannedHandler.CannedResponse(500, "other-shape-404");
+        }
+
+        var descending = query.GetValueOrDefault("sortOrder") == "DESC";
+        var all = (query.GetValueOrDefault("orderBy") == "entry_date"
+            ? descending ? found.OrderByDescending(entry => entry.Date) : found.OrderBy(entry => entry.Date)
+            : descending ? found.OrderByDescending(entry => entry.Id) : found).ToList();
         var offset = query.TryGetValue("offset", out var start) ? int.Parse(start, CultureInfo.InvariantCulture) : 0;
         var limit = query.TryGetValue("limit", out var size) ? int.Parse(size, CultureInfo.InvariantCulture) : 200;
         var running = query.GetValueOrDefault("runningBalance") == "true";
@@ -886,6 +1084,14 @@ public sealed class FakeBank
                 }
 
                 return Json(200, answer.ToJsonString());
+            case ["codes", "1", "codevalues"]:
+                var typeName = (string)body["name"]!;
+                if (!IdentifierTypes.TryAdd(typeName, 31))
+                {
+                    return Refusal(403, "error.msg.code.value.duplicate.label");
+                }
+
+                return Json(200, """{"resourceId":1,"subResourceId":31}""");
             case ["clients"]:
                 var externalId = (string)body["externalId"]!;
                 if (Customers.ContainsKey(externalId))
@@ -910,6 +1116,16 @@ public sealed class FakeBank
                     OfficeId = (long)body["officeId"]!,
                 });
                 return Json(200, $$"""{"officeId":1,"clientId":{{customer.Id}},"resourceId":{{customer.Id}},"resourceExternalId":"{{externalId}}"}""");
+            case ["savingsproducts", var productId] when method == "PUT":
+                if (Products.FirstOrDefault(product => product.Value.ToString(CultureInfo.InvariantCulture) == productId).Key is not { } changing)
+                {
+                    return NotFound();
+                }
+
+                Rates[changing] = body["nominalAnnualInterestRate"]!.GetValue<decimal>();
+                return Json(200, new JsonObject { ["resourceId"] = Products[changing], ["changes"] = body.DeepClone() }.ToJsonString());
+            case ["clients", var identifiedId, "identifiers"]:
+                return CustomerById(identifiedId) is { } identified ? Identify(identified, body) : NotFound();
             case ["savingsaccounts"]:
                 var number = (string)body["externalId"]!;
                 if (Accounts.ContainsKey(number))
@@ -951,9 +1167,27 @@ public sealed class FakeBank
                         break;
                     case "activate":
                         return Refusal(400, "validation.msg.validation.errors.exist", "validation.msg.savingsaccount.activate.not.in.approved.state");
-                    case "close" when commanded.Status == 300 && commanded.Balance == 0:
-                        commanded.Status = 600;
-                        commanded.ClosedOn = BodyDate(body, "closedOnDate");
+                    case "close" when commanded.Status == 300 && commanded.Blocked is not null:
+                        return Refusal(400, "validation.msg.validation.errors.exist", "validation.msg.savingsaccount.account.is.in.blocked.state");
+                    case "close" when commanded.Status == 300 && commanded.OnHoldAmount != 0m:
+                        return Refusal(400, "validation.msg.validation.errors.exist", "validation.msg.savingsaccount.amount.is.on.hold.release.the.amount.to.continue");
+                    case "close" when commanded.Status == 300 && (commanded.Balance == 0 || (bool?)body["withdrawBalance"] == true):
+                        if (commanded.Balance != 0m && body["paymentTypeId"] is null)
+                        {
+                            return Refusal(400, "validation.msg.validation.errors.exist", "validation.msg.paymentTypeId.cannot.be.blank");
+                        }
+
+                        Close(commanded, BodyDate(body, "closedOnDate"));
+                        break;
+                    case "block" or "blockDebit" or "blockCredit" when commanded.Status == 300 && body["reasonForBlock"] is not null:
+                        commanded.Blocked = command;
+                        break;
+                    case "postInterest" when commanded.Status is 300 or 600:
+                        if (BusinessDate is { Day: 1 } first)
+                        {
+                            PostInterest(commanded, first);
+                        }
+
                         break;
                     case "close" when commanded.Status == 300:
                         return Refusal(403, "validation.msg.domain.rule.violation", "validation.msg.savingsaccount.close.results.in.balance.not.zero");
@@ -977,6 +1211,7 @@ public sealed class FakeBank
                 }
 
                 InterestRequests[posted.Id] = InterestRequests.GetValueOrDefault(posted.Id) + 1;
+                posted.WrittenBalance = null;
                 if (BusinessDate is { Day: 1 } due && posted.Status == 300 && posted.ActivatedOn < due)
                 {
                     InterestPostings.Add((posted.Id, due));
@@ -985,6 +1220,10 @@ public sealed class FakeBank
                 return Json(200, $$"""{"officeId":1,"clientId":{{posted.ClientId}},"savingsId":{{posted.Id}},"resourceId":{{posted.Id}}}""");
             case ["savingsaccounts", "external-id", var held, "transactions"]:
                 return Transact(held, command, body);
+            case ["savingsaccounts", "external-id", var held, "transactions", "external-id", var undone] when command == "undo":
+                return Accounts.TryGetValue(held, out var rewritten) && rewritten.Transactions.SingleOrDefault(transaction => transaction.ExternalId == undone) is { } undoing
+                    ? Undo(rewritten, undoing)
+                    : NotFound();
             case ["savingsaccounts", "external-id", var held, "transactions", "external-id", var hold] when command == "releaseAmount":
                 if (!Accounts.TryGetValue(held, out var released))
                 {
@@ -1070,9 +1309,21 @@ public sealed class FakeBank
             return Refusal(400, "validation.msg.validation.errors.exist", "validation.msg.reasonForBlock.cannot.be.blank");
         }
 
-        if (command == "withdrawal" && amount > account.Balance - account.OnHoldAmount)
+        if (command == "withdrawal" && (amount > account.Balance - account.OnHoldAmount || !Covers(account, date, amount)))
         {
             return Refusal(403, "validation.msg.domain.rule.violation", "error.msg.savingsaccount.transaction.insufficient.account.balance");
+        }
+
+        var blocked = (account.Blocked, command) switch
+        {
+            ("block", "deposit" or "withdrawal") => "error.msg.saving.account.blocked.transaction.not.allowed",
+            ("blockDebit", "withdrawal") => "error.msg.savings.account.debit.transaction.not.allowed",
+            ("blockCredit", "deposit") => "error.msg.savings.account.credit.transaction.not.allowed",
+            _ => null,
+        };
+        if (blocked is not null)
+        {
+            return Refusal(403, "validation.msg.domain.rule.violation", blocked);
         }
 
         if (ExternalIdInUse(externalId))
@@ -1093,9 +1344,42 @@ public sealed class FakeBank
         }
 
         var transaction = AddTransaction(account, code, amount, date, externalId);
+        transaction.SubmittedOn = BusinessDate;
         return Json(200, code == OnHold
             ? $$"""{"officeId":1,"clientId":{{account.ClientId}},"savingsId":{{account.Id}},"resourceId":{{transaction.Id}}}"""
             : $$$"""{"officeId":1,"clientId":{{{account.ClientId}}},"savingsId":{{{account.Id}}},"resourceId":{{{transaction.Id}}},"changes":{"paymentTypeId":{{{body["paymentTypeId"]}}}}}""");
+    }
+
+    /// <summary>The balance of an account after each of its transactions that moves money, in the order of their dates.</summary>
+    private static IEnumerable<(DateOnly Date, decimal Balance)> Standing(Account account)
+    {
+        var balance = 0m;
+        foreach (var transaction in account.Transactions.Where(MovesMoney).OrderBy(transaction => transaction.Date).ThenBy(transaction => transaction.Id))
+        {
+            balance += DebitKinds.Contains(transaction.Code) ? -transaction.Amount : transaction.Amount;
+            yield return (transaction.Date, balance);
+        }
+    }
+
+    /// <summary>LG6 R36: whether a withdrawal of a date leaves no balance below zero: the one that stood at the end of that date, and each after it.</summary>
+    private static bool Covers(Account account, DateOnly date, decimal amount)
+    {
+        var standing = Standing(account).ToList();
+        return standing.Where(after => after.Date > date).Append(standing.LastOrDefault(until => until.Date <= date)).All(stood => stood.Balance >= amount);
+    }
+
+    /// <summary>LG6 R33, R36: marks a transaction as undone in place, unless the balance would then go below zero at a later one.</summary>
+    private static HttpResponseMessage Undo(Account account, Transaction transaction)
+    {
+        var before = transaction.Reversed;
+        transaction.Reversed = true;
+        if (Standing(account).Any(standing => standing.Balance < 0m))
+        {
+            transaction.Reversed = before;
+            return Refusal(400, "validation.msg.validation.errors.exist", "validation.msg.savingsaccount.undotransaction.results.in.balance.going.negative");
+        }
+
+        return Json(200, $$"""{"officeId":1,"clientId":{{account.ClientId}},"savingsId":{{account.Id}},"resourceId":{{account.Id}}}""");
     }
 
     private static DateOnly BodyDate(JsonObject body, string name) =>
@@ -1173,6 +1457,7 @@ public sealed class FakeBank
 
         json["clientId"] = account.ClientId;
         json["savingsProductId"] = account.ProductId;
+        json["nominalAnnualInterestRate"] = Number(account.Rate);
         json["savingsProductName"] = ReferenceData.Products.Single(product => product.ShortName == shortName).Name;
         json["status"] = new JsonObject
         {
@@ -1186,6 +1471,19 @@ public sealed class FakeBank
             },
             ["active"] = account.Status == 300,
             ["closed"] = account.Status == 600,
+        };
+        json["subStatus"] = new JsonObject
+        {
+            ["id"] = account.Blocked switch { "block" => 400, "blockCredit" => 500, "blockDebit" => 600, _ => 0 },
+            ["code"] = $"SavingsAccountSubStatusEnum.{account.Blocked ?? "none"}",
+            ["value"] = account.Blocked switch { "block" => "Block", "blockCredit" => "BlockCredit", "blockDebit" => "BlockDebit", _ => "None" },
+            ["none"] = account.Blocked is null,
+            ["inactive"] = false,
+            ["dormant"] = false,
+            ["escheat"] = false,
+            ["block"] = account.Blocked == "block",
+            ["blockCredit"] = account.Blocked == "blockCredit",
+            ["blockDebit"] = account.Blocked == "blockDebit",
         };
         var timeline = new JsonObject { ["submittedOnDate"] = Date(account.SubmittedOn) };
         if (account.ApprovedOn is { } approved)
@@ -1213,8 +1511,9 @@ public sealed class FakeBank
             summary["totalWithdrawals"] = account.Transactions.Where(transaction => MovesMoney(transaction) && transaction.Code == Withdrawal).Sum(transaction => transaction.Amount);
         }
 
-        summary["accountBalance"] = account.Balance + account.BalanceShift;
-        summary["availableBalance"] = account.Balance + account.BalanceShift - account.OnHoldAmount;
+        var balance = (account.WrittenBalance ?? account.Balance) + account.BalanceShift;
+        summary["accountBalance"] = balance;
+        summary["availableBalance"] = balance - account.OnHoldAmount;
         summary["interestNotPosted"] = account.InterestNotPosted;
         if (account.InterestAsAt is { } interestAsAt)
         {

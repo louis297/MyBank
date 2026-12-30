@@ -53,10 +53,10 @@ public sealed class ReportTests : ReportFixture
         Assert.That(exit, Is.EqualTo(Command.Done), Error.ToString());
         Assert.That(Error.ToString(), Is.Empty);
         var text = Output.ToString();
-        Assert.That(text, Does.StartWith("control-report 1\nas-at 2026-11-10\n").And.EndWith("\ncheck USD trial-balance agrees\n"));
+        Assert.That(text, Does.StartWith("control-report 2\nas-at 2026-11-10\n").And.EndWith("\ncheck USD trial-balance agrees\n"));
         Assert.That(ReportLines.Select(line => line[..line.IndexOf(' ', StringComparison.Ordinal)]).Distinct(), Is.EqualTo(new[]
         {
-            "control-report", "as-at", "customers", "customer-numbers", "accounts", "account-numbers", "transactions",
+            "control-report", "as-at", "customers", "customer-numbers", "tax-numbers", "accounts", "account-numbers", "transactions",
             "sum", "balances", "on-hold", "interest-not-posted", "interest-as-at", "gl", "trial-balance", "check",
         }));
     }
@@ -74,16 +74,16 @@ public sealed class ReportTests : ReportFixture
             "GET /glaccounts",
             "GET /savingsproducts",
             Page("clients", 0),
+            .. Bank.Customers.Values.OrderBy(customer => customer.Id).Select(customer => $"GET /clients/{customer.Id}/identifiers"),
             Page("savingsaccounts", 0),
             .. Bank.Accounts.Values.OrderBy(account => account.Id).Select(account => Search(account.Id)),
             "GET /runreports/Trial%20Balance%20Table?R_officeId=1&R_startDate=2009-01-01&R_endDate=2026-11-10&genericResultSet=false",
-            .. ReferenceData.GlAccounts.Select(account =>
-                $"GET /journalentries?glAccountId={ids[account.Code]}&toDate=2026-11-10&dateFormat=yyyy-MM-dd&locale=en&limit=1&orderBy=id&sortOrder=DESC&runningBalance=true"),
+            .. ReferenceData.GlAccounts.SelectMany(account => LatestReads(ids[account.Code], account.Code)),
         ]), Error.ToString());
     }
 
     [Test]
-    public async Task After_open_the_report_is_as_at_the_day_before_the_first_business_date_and_has_the_36_lines_of_an_empty_report()
+    public async Task After_open_the_report_is_as_at_the_day_before_the_first_business_date_and_has_the_37_lines_of_an_empty_report()
     {
         Bank.Customers.Clear();
         Bank.Accounts.Clear();
@@ -92,7 +92,7 @@ public sealed class ReportTests : ReportFixture
         var exit = await Report();
 
         Assert.That(exit, Is.EqualTo(Command.Done), Error.ToString());
-        Assert.That(ReportLines, Has.Length.EqualTo(36));
+        Assert.That(ReportLines, Has.Length.EqualTo(37));
         Assert.That(ReportLines[1], Is.EqualTo("as-at 2026-10-31"));
         Assert.That(LinesOf("customer-numbers"), Is.EqualTo(new[] { "customer-numbers 0 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }));
     }

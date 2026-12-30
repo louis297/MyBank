@@ -218,7 +218,8 @@ public sealed class AdvanceTests : AdvanceFixture
     }
 
     [TestCase(new string[0], "needs a business date")]
-    [TestCase(new[] { "2026-10-31" }, "before the first business date")]
+    [TestCase(new[] { "2008-12-31" }, "2008-12-31 is before 2009-01-01")]
+    [TestCase(new[] { "2026-11-01", "migration" }, "One argument too many: migration")]
     [TestCase(new[] { "2/11/2026" }, "is not a business date written yyyy-MM-dd")]
     [TestCase(new[] { "2026-11-02", "extra" }, "One argument too many: extra")]
     public async Task Wrong_arguments_exit_with_2_and_send_nothing(string[] arguments, string why)

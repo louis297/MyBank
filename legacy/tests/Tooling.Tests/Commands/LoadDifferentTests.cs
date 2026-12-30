@@ -64,6 +64,19 @@ public sealed class LoadDifferentTests : LoadFixture
         Assert.That(Fineract.Writes, Is.Empty);
     }
 
+    /// <summary>MG6 R6.</summary>
+    [Test]
+    public async Task A_type_IRD_number_that_is_not_active_is_reported_and_nothing_is_written()
+    {
+        Fineract.IdentifierType("IRD number")["active"] = false;
+
+        var exit = await Load();
+
+        Assert.That(exit, Is.EqualTo(Command.Failed));
+        Assert.That(Error.ToString(), Does.Contain("IRD number").And.Contain("active"));
+        Assert.That(Fineract.Writes, Is.Empty);
+    }
+
     [Test]
     public async Task The_refusal_says_the_way_on()
     {

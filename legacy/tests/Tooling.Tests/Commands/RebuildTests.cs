@@ -54,6 +54,11 @@ public sealed class RebuildTests : AdvanceFixture
                 return failure;
             }
 
+            if (call.Arguments[^1].StartsWith("UPDATE", StringComparison.Ordinal))
+            {
+                return Bank.Psql(call.Arguments[^1]);
+            }
+
             if (call.Compose == Remove)
             {
                 SentAtRemove.Add(Network.Sent.Count);
@@ -64,9 +69,11 @@ public sealed class RebuildTests : AdvanceFixture
         };
     }
 
-    private async Task<int> Rebuild(TimeSpan? step = null)
+    private Task<int> Rebuild(TimeSpan? step = null) => Rebuild([], step);
+
+    private async Task<int> Rebuild(string[] words, TimeSpan? step = null)
     {
-        var run = Run("rebuild");
+        var run = Run(["rebuild", .. words]);
         await Time.RunUntil(run, step ?? TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(900));
         return await run;
     }
@@ -78,26 +85,31 @@ public sealed class RebuildTests : AdvanceFixture
     private static IEnumerable<string> OnJobsOfTheImage =>
         new FakeBank(new CannedHandler()).Jobs.Where(job => job.Active).Select(job => $"PUT /jobs/short-name/{job.ShortName}");
 
-    /// <summary>The accounts the advance of the first of December posts: active then, and activated before it.</summary>
-    private IEnumerable<FakeBank.Account> PostedInDecember =>
+    /// <summary>
+    /// The accounts that the advance of a first day of a month posts: active then, and activated before it. On the first
+    /// business date these are the accounts of a bank with dirty data that are long unused (MG6 R12).
+    /// </summary>
+    private IEnumerable<string> PostedOn(DateOnly first) =>
         Bank.Accounts.Values
-            .Where(account => account.ActivatedOn < December && (account.ClosedOn is null || account.ClosedOn > December))
-            .OrderBy(account => account.Id);
+            .Where(account => account.ActivatedOn < first && (account.ClosedOn is null || account.ClosedOn > first))
+            .OrderBy(account => account.Id)
+            .Select(account => AdvanceInterestTests.PostInterest(account.Id));
 
     /// <summary>The writes of a whole rebuild on a new Fineract, in order.</summary>
-    private IEnumerable<string> RebuildWrites()
+    private IEnumerable<string> RebuildWrites() => RebuildWrites(PlansTo(Last));
+
+    private IEnumerable<string> RebuildWrites(IEnumerable<Plan> plans)
     {
-        var december = PostedInDecember.Select(account => AdvanceInterestTests.PostInterest(account.Id)).ToList();
         return
         [
             "POST /authentication",
             .. LoadFixture.AllWrites,
             .. OnJobsOfTheImage,
             Move,
-            .. PlansTo(Last).SelectMany(plan => (IEnumerable<string>)
+            .. plans.SelectMany(plan => (IEnumerable<string>)
             [
                 .. WritesOf(plan.Steps),
-                .. plan.Date == December ? december : [],
+                .. plan.Date.Day == 1 ? PostedOn(plan.Date) : [],
                 StartJob,
                 Move,
             ]),
@@ -126,6 +138,49 @@ public sealed class RebuildTests : AdvanceFixture
         Assert.That(interest.Select(sent => MovesBefore(sent.index)).Distinct(), Is.EqualTo(new[] { 31 }));
 
         Assert.That(OutputLines[^1], Does.Contain("2026-11-01").And.Contain("2026-12-05").And.Contain("2026-12-06"));
+        Assert.That(OutputLines[^1], Does.Contain("seed=1 first=2026-11-01 customers=100 dirty=no"));
+        Assert.That(Docker.Calls.Select(call => call.Arguments[^1]), Has.None.StartsWith("UPDATE"));
+    }
+
+    // ---- MG6 R32: the bank it is told ----
+
+    private static readonly DateOnly Third = new(2026, 11, 3);
+
+    private static readonly string[] MigrationToTheThird = ["migration", "last=2026-11-03"];
+
+    [Test]
+    public async Task Rebuild_migration_builds_that_bank_over_its_stretch_calls_corrupt_last_and_names_the_bank_and_every_kind()
+    {
+        var exit = await Rebuild(MigrationToTheThird);
+
+        Assert.That(exit, Is.EqualTo(Command.Done), Error.ToString());
+        Assert.That(Docker.ComposeCalls.First(), Is.EqualTo(Remove));
+        Assert.That(ApiWrites(), Is.EqualTo(RebuildWrites(PlansTo(BankInput.Migration, Third))));
+        Assert.That(Bank.BusinessDate, Is.EqualTo(Third.AddDays(1)));
+        var states = ImpossibleState.Of(BankInput.Migration, Third);
+        Assert.That(states, Is.Not.Empty);
+        var statements = Docker.Calls.Select(call => call.Arguments[^1]).ToList();
+        Assert.That(statements.TakeLast(states.Count), Has.All.StartsWith("UPDATE"));
+        Assert.That(statements.Count(statement => statement.StartsWith("UPDATE", StringComparison.Ordinal)), Is.EqualTo(states.Count));
+        Assert.That(Bank.Accounts.Values.Count(account => account.WrittenBalance is not null), Is.EqualTo(states.Count), "no advance came after it");
+
+        var kinds = Enum.GetValues<DirtyKind>();
+        var last = OutputLines.TakeLast(kinds.Length + 1).ToList();
+        Assert.That(last[0], Does.Contain("seed=1 first=2026-11-01 customers=300 dirty=yes").And.Contain("2026-11-01").And.Contain("2026-11-03").And.Contain("2026-11-04"));
+        var records = DirtyDataList.Of(BankInput.Migration, Third).Records;
+        Assert.That(last.Skip(1), Is.EqualTo(kinds.Select(kind => $"{DirtyRecord.Word(kind)} {records.Count(record => record.Kind == kind)}")));
+    }
+
+    [Test]
+    public async Task When_corrupt_fails_rebuild_stops_there_and_names_it()
+    {
+        var bank = Docker.Respond;
+        Docker.Respond = call => call.Arguments[^1].StartsWith("UPDATE", StringComparison.Ordinal) ? FakeDocker.Gives("UPDATE 0\n") : bank(call);
+
+        Assert.That(await Rebuild(MigrationToTheThird), Is.EqualTo(Command.Failed));
+
+        Assert.That(Error.ToString(), Does.Contain("rebuild stopped at corrupt").And.Contain("UPDATE 0"));
+        Assert.That(Output.ToString(), Does.Not.Contain("Rebuilt"));
     }
 
     [Test]
@@ -144,6 +199,9 @@ public sealed class RebuildTests : AdvanceFixture
                         break;
                     case StepKind.OpenAccount:
                         Assert.That(Bank.Accounts[step.Account!.Number.ToString()].ActivatedOn, Is.EqualTo(plan.Date));
+                        break;
+                    case StepKind.TaxNumber:
+                        Assert.That(Bank.Customers[step.Customer!.Number].Identifiers.Select(identifier => identifier.Key), Is.EqualTo(new[] { step.TaxNumber }));
                         break;
                     case StepKind.Close:
                         var closed = Bank.Accounts[step.Account!.Number.ToString()];
@@ -262,7 +320,7 @@ public sealed class RebuildTests : AdvanceFixture
         var exit = await Run("rebuild", "extra");
 
         Assert.That(exit, Is.EqualTo(Command.Wrong));
-        Assert.That(Error.ToString(), Does.Contain("One argument too many: extra"));
+        Assert.That(Error.ToString(), Does.Contain("extra"));
         Assert.That(Docker.Calls, Is.Empty);
         Assert.That(Network.Sent, Is.Empty);
     }

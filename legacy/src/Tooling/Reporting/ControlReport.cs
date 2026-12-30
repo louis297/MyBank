@@ -34,6 +34,12 @@ public sealed record GlFigure(GlAccount Account, GlAccountType Type, GlSide Side
 /// </summary>
 public sealed record CheckPair(string First, ExactAmount FirstAmount, string Second, ExactAmount? SecondAmount)
 {
+    /// <summary>MG6 R34: the GL account whose running balance the pair compares, or null for the pair of another check.</summary>
+    public string? GlCode { get; init; }
+
+    /// <summary>MG6 R34: what the line of a check that differs says of the pair: its GL account, or its two figures.</summary>
+    public string Compared => GlCode ?? $"{FirstAmount.Text} {SecondAmount?.Text}";
+
     public bool Agrees => SecondAmount is { } second && second.SameAs(FirstAmount);
 
     public string Explanation => $"{First} is {FirstAmount.Text}, and {Second} is {(SecondAmount is { } second ? second.Text : "not computed")}";
@@ -52,8 +58,8 @@ public sealed record Check(string Currency, string Name, IReadOnlyList<CheckPair
 
     public bool Agrees => Pairs.All(pair => pair.Agrees);
 
-    /// <summary>R16: its line of the report.</summary>
-    public string Line => $"check {Currency} {Name} {(Agrees ? "agrees" : "differs")}";
+    /// <summary>R16, MG6 R34: its line of the report. That of a check that differs ends with what it compared.</summary>
+    public string Line => $"check {Currency} {Name} " + (Agrees ? "agrees" : $"differs {string.Join(' ', Pairs.Where(pair => !pair.Agrees).Select(pair => pair.Compared))}");
 
     /// <summary>R17: its line on standard error when it differs, with the pairs that differ.</summary>
     public string Explanation =>
@@ -68,7 +74,7 @@ public sealed record Check(string Currency, string Name, IReadOnlyList<CheckPair
 public sealed class ControlReport
 {
     /// <summary>R18: the number of the form.</summary>
-    public const int Form = 1;
+    public const int Form = 2;
 
     /// <summary>R8: what a customer with no legal form, and an account with no interest date, are counted under.</summary>
     public const string None = "none";
@@ -95,9 +101,8 @@ public sealed class ControlReport
     public bool Differs => Checks.Any(check => !check.Agrees);
 
     /// <summary>
-    /// Makes the report of these figures, or refuses it (R7, R14): an amount or a figure that needs more decimal
-    /// places than its currency has, a currency the table does not have, or a row of Fineract's report that names a
-    /// <c>glcode</c> the chart does not have, or that has both figures or neither.
+    /// Makes the report of these figures, or refuses it (R7, R14): a currency the table does not have, or a row of
+    /// Fineract's report that names a <c>glcode</c> the chart does not have, or that has both figures or neither.
     /// </summary>
     public static ControlReport Make(ReportFigures figures)
     {
@@ -107,27 +112,27 @@ public sealed class ControlReport
         lines.AddRange(Counted("customers", figures.Customers.Select(customer => $"{customer.LegalForm} {customer.State}")));
         lines.Add(Numbers("customer-numbers", figures.Customers.Select(customer => customer.ExternalId)));
 
+        // MG6 R34: tax numbers.
+        lines.Add($"tax-numbers {figures.Customers.Count(customer => customer.HasTaxNumber)}");
+
         // R9: accounts.
         var accounts = figures.Accounts.Select(account => (Account: account, Currency: CurrencyOf(account))).ToList();
         lines.AddRange(Counted("accounts", accounts.Select(held => $"{held.Account.Product} {held.Currency.Code} {held.Account.State}")));
+        lines.AddRange(Counted("blocked", accounts.Select(held => held.Account.SubStatus).OfType<string>()));
         lines.Add(Numbers("account-numbers", accounts.Select(held => held.Account.ExternalId)));
 
         // R10, R11: transactions.
         var transactions = (
             from held in accounts
             from transaction in held.Account.Transactions
-            select (Transaction: transaction, Amount: Fit(
-                transaction.Amount,
-                held.Currency,
-                $"The amount of a {transaction.Kind} of {held.Account.Named} dated {Date(transaction.Date)}"))).ToList();
+            select (Transaction: transaction, Amount: new ExactAmount(transaction.Amount, held.Currency))).ToList();
         var counted = transactions.Where(held => !held.Transaction.Reversed).ToList();
         lines.AddRange(Counted("transactions", counted.Select(held => $"{Date(held.Transaction.Date)} {held.Transaction.Kind}")));
         lines.AddRange(Counted("reversed", transactions.Where(held => held.Transaction.Reversed).Select(held => $"{Date(held.Transaction.Date)} {held.Transaction.Kind}")));
         lines.AddRange(Ordered(
             from held in counted
             group held.Amount by (held.Amount.Currency, held.Transaction.Kind) into kind
-            let line = $"sum {kind.Key.Currency.Code} {kind.Key.Kind} {kind.Count()}"
-            select $"{line} {Figure(Sum(kind.Key.Currency, kind), line)}"));
+            select $"sum {kind.Key.Currency.Code} {kind.Key.Kind} {kind.Count()} {Sum(kind.Key.Currency, kind).Text}"));
 
         // R12, R13: balances, holds and interest, for each currency of the table.
         var balances = new Dictionary<Currency, ExactAmount>();
@@ -137,20 +142,19 @@ public sealed class ControlReport
         foreach (var currency in CurrencyTable.All)
         {
             var inCurrency = accounts.Where(held => held.Currency == currency).Select(held => held.Account).ToList();
-            var balance = Sum(currency, inCurrency.Select(account => Fit(account.Balance, currency, $"The balance of {account.Named}")));
+            var balance = Sum(currency, inCurrency.Select(account => new ExactAmount(account.Balance, currency)));
             balances[currency] = balance;
-            balanceLines.Add($"balances {currency.Code} {inCurrency.Count} {Figure(balance, "balances")}");
+            balanceLines.Add($"balances {currency.Code} {inCurrency.Count} {balance.Text}");
 
-            var held = inCurrency.Select(account => (account, Amount: Fit(account.OnHold, currency, $"The amount on hold of {account.Named}")))
-                .Where(onHold => onHold.Amount.Value > 0m).ToList();
-            onHoldLines.Add($"on-hold {currency.Code} {held.Count} {Figure(Sum(currency, held.Select(onHold => onHold.Amount)), "on-hold")}");
+            var held = inCurrency.Where(account => account.OnHold > 0m).Select(account => new ExactAmount(account.OnHold, currency)).ToList();
+            onHoldLines.Add($"on-hold {currency.Code} {held.Count} {Sum(currency, held).Text}");
 
-            var interest = inCurrency.Select(account => (account.InterestAsAt, Amount: Fit(account.InterestNotPosted, currency, $"The interest not posted of {account.Named}"))).ToList();
-            interestLines.Add($"interest-not-posted {currency.Code} {Figure(Sum(currency, interest.Select(each => each.Amount)), "interest-not-posted")}");
+            var interest = inCurrency.Select(account => (account.InterestAsAt, Amount: new ExactAmount(account.InterestNotPosted, currency))).ToList();
+            interestLines.Add($"interest-not-posted {currency.Code} {Sum(currency, interest.Select(each => each.Amount)).Text}");
             interestAsAtLines.AddRange(
                 from each in interest
                 group each.Amount by each.InterestAsAt is { } date ? Date(date) : None into date
-                select $"interest-as-at {currency.Code} {date.Key} {date.Count()} {Figure(Sum(currency, date), "interest-as-at")}");
+                select $"interest-as-at {currency.Code} {date.Key} {date.Count()} {Sum(currency, date).Text}");
 
             movements[currency] = Sum(currency,
                 from transaction in transactions
@@ -175,7 +179,7 @@ public sealed class ControlReport
             var ofCurrency = gl.Values.Where(figure => figure.Account.Currency == currency.Code).ToList();
             var debits = Sum(currency, ofCurrency.Where(figure => figure.Side == GlSide.Debit).Select(figure => figure.Amount));
             var credits = Sum(currency, ofCurrency.Where(figure => figure.Side == GlSide.Credit).Select(figure => figure.Amount));
-            trialBalance.Add($"trial-balance {currency.Code} {Figure(debits, "trial-balance")} {Figure(credits, "trial-balance")}");
+            trialBalance.Add($"trial-balance {currency.Code} {debits.Text} {credits.Text}");
 
             // R16: the checks.
             var deposits = gl[$"{CustomerDeposits}-{currency.Code}"];
@@ -226,7 +230,7 @@ public sealed class ControlReport
                     account,
                     type,
                     row.Debit is not null ? GlSide.Debit : GlSide.Credit,
-                    Fit((row.Debit ?? row.Credit)!.Value, currency, $"The figure of {account.Code} in Fineract's report Trial Balance Table"))
+                    new ExactAmount((row.Debit ?? row.Credit)!.Value, currency))
                 : new GlFigure(account, type, GlFigure.SideOf(type), ExactAmount.Zero(currency));
         }
 
@@ -243,33 +247,15 @@ public sealed class ControlReport
         var currency = figure.Amount.Currency;
         var first = $"the figure of {code}";
         var latest = figures.LatestEntries.FirstOrDefault(entry => entry.GlCode == code);
-        return latest is null
-            ? new CheckPair(first, figure.OnItsSide, $"zero, for {code} has no journal entry", ExactAmount.Zero(currency))
-            : new CheckPair(
-                first,
-                figure.OnItsSide,
-                $"the running balance of its latest journal entry",
-                latest.RunningBalance is { } balance ? Fit(balance, currency, $"The running balance of {code}") : null);
+        var (second, amount) = latest is null
+            ? ($"zero, for {code} has no journal entry", ExactAmount.Zero(currency))
+            : ("the running balance of its latest journal entry", latest.RunningBalance is { } balance ? new ExactAmount(balance, currency) : (ExactAmount?)null);
+        return new CheckPair(first, figure.OnItsSide, second, amount) { GlCode = code };
     }
 
     private static Currency CurrencyOf(ReportedAccount account) =>
         CurrencyTable.Find(account.Currency)
         ?? throw new ReportRefused($"{Capital(account.Named)} is in the currency {account.Currency}, which the currency table does not have.");
-
-    /// <summary>R7: an amount Fineract gave, which must fit its currency. The refusal names the figure.</summary>
-    private static ExactAmount Fit(decimal value, Currency currency, string figure)
-    {
-        var amount = new ExactAmount(value, currency);
-        return amount.Fits
-            ? amount
-            : throw new ReportRefused(
-                $"{figure} is {value.ToString(CultureInfo.InvariantCulture)} {currency.Code}, which needs more decimal places than " +
-                $"{currency.Code} has ({currency.DecimalPlaces}). The report rounds nothing.");
-    }
-
-    /// <summary>R7: the text of a figure of the report, or a refusal that names it.</summary>
-    private static string Figure(ExactAmount amount, string line) =>
-        Fit(amount.Value, amount.Currency, $"The figure of the line {line} for {amount.Currency.Code}").Text;
 
     private static ExactAmount Sum(Currency currency, IEnumerable<ExactAmount> amounts) =>
         amounts.Aggregate(ExactAmount.Zero(currency), (sum, amount) => sum.Plus(amount));

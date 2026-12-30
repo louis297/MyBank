@@ -7,7 +7,9 @@ namespace MyBank.Legacy.Tooling.Tests;
 
 /// <summary>
 /// LG1 R4: the live checks of LG1. They run against the Fineract that <c>start</c> brought up, only when
-/// <c>MYBANK_LEGACY_TEST_FINERACT</c> holds the address it listens at. Each uses the real client. None writes.
+/// <c>MYBANK_LEGACY_TEST_FINERACT</c> holds the address it listens at. Each uses the real client. None writes. They
+/// hold for every bank. The other live checks are of one bank, and a second variable says which one Fineract holds
+/// (MG6 R40).
 /// </summary>
 [FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 public sealed class LiveChecks
@@ -22,16 +24,48 @@ public sealed class LiveChecks
     public const string SkipReason =
         $"A live check runs only when {Variable} holds the address Fineract listens at, such as http://127.0.0.1:14480.";
 
-    /// <summary>The address the variable holds. Without it the check is skipped, with a reason that names it.</summary>
-    public static Uri AddressOrSkip()
+    /// <summary>MG6 R40: the variable that says which bank Fineract holds.</summary>
+    public const string BankVariable = "MYBANK_LEGACY_TEST_BANK";
+
+    /// <summary>MG6 R40: what the variable holds for the default bank, which it also stands for when it is not set.</summary>
+    public const string DefaultBank = "default";
+
+    public const string MigrationBank = "migration";
+
+    /// <summary>
+    /// MG6 R40: why a live check of <paramref name="bank"/> is skipped, or null when it runs; and null for a check that
+    /// holds for every bank, when no bank is named. A value that names no bank is wrong.
+    /// </summary>
+    public static (string? Skipped, string? Wrong) Look(string? bank, Func<string, string?> environment)
     {
-        var address = Environment.GetEnvironmentVariable(Variable);
-        if (string.IsNullOrWhiteSpace(address))
+        if (string.IsNullOrWhiteSpace(environment(Variable)))
         {
-            Assert.Ignore(SkipReason);
+            return (SkipReason, null);
         }
 
-        return new Uri(address!);
+        var held = environment(BankVariable) is { Length: > 0 } value ? value : DefaultBank;
+        return held is not (DefaultBank or MigrationBank)
+            ? (null, $"{BankVariable} holds {held}. It holds {DefaultBank} or {MigrationBank}, the bank that Fineract holds, or is not set for the default bank.")
+            : bank is null || bank == held
+                ? (null, null)
+                : ($"A live check of the {bank} bank does not run against the {held} bank, which {BankVariable} says that Fineract holds.", null);
+    }
+
+    /// <summary>The address the variable holds, for a check of one bank, or of every bank when none is named. Otherwise the check is skipped, with a reason that names the variable.</summary>
+    public static Uri AddressOrSkip(string? bank = null)
+    {
+        var (skipped, wrong) = Look(bank, Environment.GetEnvironmentVariable);
+        if (wrong is not null)
+        {
+            Assert.Fail(wrong);
+        }
+
+        if (skipped is not null)
+        {
+            Assert.Ignore(skipped);
+        }
+
+        return new Uri(Environment.GetEnvironmentVariable(Variable)!);
     }
 
     /// <summary>The password store's api password.</summary>

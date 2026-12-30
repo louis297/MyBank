@@ -6,12 +6,12 @@ namespace MyBank.Legacy.Tooling.Tests;
 public sealed class LoadTests : LoadFixture
 {
     [Test]
-    public async Task From_the_image_the_26_writes_come_after_the_reads_in_the_order_of_R14()
+    public async Task From_the_image_the_27_writes_come_after_the_reads_in_the_order_of_R14()
     {
         await Load();
 
         Assert.That(Fineract.Requests, Is.EqualTo(ImageReads.Concat(AllWrites)));
-        Assert.That(Fineract.Writes, Has.Count.EqualTo(26));
+        Assert.That(Fineract.Writes, Has.Count.EqualTo(27));
     }
 
     [Test]
@@ -20,7 +20,7 @@ public sealed class LoadTests : LoadFixture
         await Load();
 
         var writes = Fineract.Writes;
-        Assert.That(writes, Has.Count.EqualTo(26));
+        Assert.That(writes, Has.Count.EqualTo(27));
         Assert.That(Body(writes[0]), Is.EqualTo(JsonNode.Parse("""{"enabled":true}""")).Using<JsonNode>(JsonNode.DeepEquals));
         Assert.That(Body(writes[1]), Is.EqualTo(JsonNode.Parse("""{"currencies":["NZD","USD"]}""")).Using<JsonNode>(JsonNode.DeepEquals));
 
@@ -44,6 +44,7 @@ public sealed class LoadTests : LoadFixture
             ProductBody("SUSD", "Savings account (USD)", "USD", "1.825", usd, 120),
             ProductBody("CNZD", "Corporate account (NZD)", "NZD", "0", nzd, null),
             ProductBody("CUSD", "Corporate account (USD)", "USD", "0", usd, null),
+            JsonNode.Parse("""{"name":"IRD number","position":5,"isActive":true}""")!,
         ];
         for (var index = 0; index < expected.Length; index++)
         {
@@ -60,12 +61,12 @@ public sealed class LoadTests : LoadFixture
 
         Assert.That(Fineract.Writes, Is.Not.Empty);
         Assert.That(Fineract.Requests, Has.None.Contains("/businessdate"));
-        var allowed = new[] { "PUT /configurations/name/enable-business-date", "PUT /currencies", "POST /glaccounts", "POST /taxes/component", "POST /taxes/group", "POST /savingsproducts" };
+        var allowed = new[] { "PUT /configurations/name/enable-business-date", "PUT /currencies", "POST /glaccounts", "POST /taxes/component", "POST /taxes/group", "POST /savingsproducts", "POST /codes/1/codevalues" };
         Assert.That(Fineract.Requests.Where(request => !request.StartsWith("GET ", StringComparison.Ordinal)).Distinct(), Is.SubsetOf(allowed));
     }
 
     [Test]
-    public async Task The_command_exits_with_0_and_writes_26_lines_each_naming_its_piece_by_its_key()
+    public async Task The_command_exits_with_0_and_writes_27_lines_each_naming_its_piece_by_its_key()
     {
         var exit = await Load();
 
@@ -75,9 +76,9 @@ public sealed class LoadTests : LoadFixture
             "enable-business-date", "currencies",
             .. Chart.Select(row => row.Code),
             "Withholding tax 17.5% (NZD)", "Withholding tax 17.5% (USD)", "Withholding tax (NZD)", "Withholding tax (USD)",
-            "SNZD", "SUSD", "CNZD", "CUSD",
+            "SNZD", "SUSD", "CNZD", "CUSD", "IRD number",
         ];
-        Assert.That(OutputLines, Has.Length.EqualTo(26));
+        Assert.That(OutputLines, Has.Length.EqualTo(27));
         for (var index = 0; index < keys.Length; index++)
         {
             Assert.That(OutputLines[index], Does.Contain(keys[index]));

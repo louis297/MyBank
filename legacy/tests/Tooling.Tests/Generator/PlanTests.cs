@@ -13,17 +13,21 @@ public sealed partial class PlanTests
     /// R19: the SHA-256 of the texts of the default bank's first 60 plans, one after the other. A change that moves it
     /// changes the baseline, and is made on purpose, in the commit that changes it here.
     /// </summary>
-    private const string SameBank = "76279942ff298bf77ffd6d9e65f6f286c023121a5adaf484695eac38bb68280f";
+    private const string SameBank = "d0e1b2233e57245365c4078c6c36832018495fdc82f3edddc2934576f4d220f7";
 
-    [GeneratedRegex(@"^GEN-(?<date>[0-9]{8})-[0-9]{5} (open-customer C[0-9]{6} (entity [^ ].*|person [^ ]+ [^ ]+)|open-account 99-0001-[0-9]{7}-[0-9]{3} C[0-9]{6} (SNZD|SUSD|CNZD|CUSD)|(deposit|withdrawal|hold) 99-0001-[0-9]{7}-[0-9]{3} [0-9]+\.[0-9]{2} (NZD|USD)|release 99-0001-[0-9]{7}-[0-9]{3} GEN-[0-9]{8}-[0-9]{5}|close 99-0001-[0-9]{7}-[0-9]{3})$")]
+    [GeneratedRegex(@"^GEN-(?<date>[0-9]{8})-[0-9]{5} (open-customer C[0-9]{6} (entity [^ ].*|person [^ ]+ [^ ]+)|open-account 99-0001-[0-9]{7}-[0-9]{3} C[0-9]{6} (SNZD|SUSD|CNZD|CUSD)|(deposit|withdrawal|hold) 99-0001-[0-9]{7}-[0-9]{3} [0-9]+\.[0-9]{2} (NZD|USD)|release 99-0001-[0-9]{7}-[0-9]{3} GEN-[0-9]{8}-[0-9]{5}|close 99-0001-[0-9]{7}-[0-9]{3}|tax-number C[0-9]{6} [0-9]{8,9})$")]
     private static partial Regex LineForm();
 
     [TestCaseSource(typeof(Banks), nameof(Banks.Both))]
-    public void Customers_come_first_in_number_order_then_accounts_in_number_order_each_with_its_steps_together(BankInput input)
+    public void Customers_come_first_in_number_order_then_accounts_in_number_order_each_with_its_steps_together_and_last_the_tax_numbers(BankInput input)
     {
         foreach (var plan in Banks.PlansOf(input))
         {
-            var steps = plan.Steps;
+            // MG6 R8, R20: the tax numbers are the last steps of a plan.
+            var taxNumbers = plan.Steps.SkipWhile(step => step.Kind != StepKind.TaxNumber).ToArray();
+            Assert.That(taxNumbers.Select(step => step.Kind), Has.All.EqualTo(StepKind.TaxNumber));
+            Assert.That(taxNumbers.Select(step => step.Customer!.Number), Is.Ordered.Using((IComparer<string>)StringComparer.Ordinal));
+            var steps = plan.Steps.Take(plan.Steps.Count - taxNumbers.Length).ToArray();
             var customers = steps.TakeWhile(step => step.Kind == StepKind.OpenCustomer).ToArray();
             Assert.That(customers.Select(step => step.Customer!.Number), Is.Ordered.Using((IComparer<string>)StringComparer.Ordinal));
             var rest = steps.Skip(customers.Length).ToArray();

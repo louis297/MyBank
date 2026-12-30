@@ -51,9 +51,9 @@ public abstract class BehaviourChecks
     /// </summary>
     public static string? SkipReason(Func<string, string?> environment)
     {
-        if (string.IsNullOrWhiteSpace(environment(LiveChecks.Variable)))
+        if (LiveChecks.Look(LiveChecks.DefaultBank, environment).Skipped is { } skipped)
         {
-            return LiveChecks.SkipReason;
+            return skipped;
         }
 
         return environment(Writes) == "yes"
@@ -70,7 +70,7 @@ public abstract class BehaviourChecks
             Assert.Ignore(reason);
         }
 
-        var origin = LiveChecks.AddressOrSkip();
+        var origin = LiveChecks.AddressOrSkip(LiveChecks.DefaultBank);
         _network = new SocketsHttpHandler();
         _api = new Uri(origin, "/fineract-provider/api/v1");
         _password = LiveChecks.StoreApiPassword();
@@ -234,6 +234,20 @@ public abstract class BehaviourChecks
 
     protected Task<JsonElement> PostInterest(CheckAccount account) => AccountCommand(account, "postInterest");
 
+    /// <summary>Sends <c>block</c>, <c>blockDebit</c> or <c>blockCredit</c>, each of which must have a reason (R72).</summary>
+    protected Task<JsonElement> Block(CheckAccount account, string command) =>
+        Write($"{account.Path}?command={command}", new JsonObject { ["reasonForBlock"] = "Check" });
+
+    /// <summary>Asks Fineract to close the account on the business date, and to take its balance off it first (R23, R71).</summary>
+    protected Task<FineractResult> TryClosePaid(CheckAccount account) => Client.Send(HttpMethod.Post, $"{account.Path}?command=close", new JsonObject
+    {
+        ["closedOnDate"] = Text(Today),
+        ["withdrawBalance"] = true,
+        ["paymentTypeId"] = PaymentType,
+        ["dateFormat"] = DateFormat,
+        ["locale"] = "en",
+    });
+
     // ---- Reads ----
 
     /// <summary>A read that must be answered.</summary>
@@ -344,6 +358,17 @@ public abstract class BehaviourChecks
     protected async Task<Dictionary<string, long>> GlAccountIds() =>
         (await Get("/glaccounts")).EnumerateArray().ToDictionary(account => account.GetProperty("glCode").GetString()!, account => account.GetProperty("id").GetInt64());
 
+    /// <summary>
+    /// The figure of a GL account in Fineract's report <c>Trial Balance Table</c> up to the business date (LG5): the one
+    /// of its two figures that is not null.
+    /// </summary>
+    protected async Task<decimal> TrialBalanceFigure(string code)
+    {
+        var rows = await Get($"/runreports/Trial%20Balance%20Table?R_officeId=1&R_startDate=2009-01-01&R_endDate={Text(Today)}&genericResultSet=false");
+        var row = rows.EnumerateArray().Single(row => row.GetProperty("glcode").GetString() == code);
+        return (Json.Decimal(row, "debit") ?? Json.Decimal(row, "credit"))!.Value;
+    }
+
     // ---- Jobs ----
 
     /// <summary>
@@ -376,8 +401,8 @@ public abstract class BehaviourChecks
     // ---- The check products (R5) ----
 
     /// <summary>
-    /// R5: the id of a check product, <c>K5NZ</c> or <c>KMNZ</c>. One that is missing is created, as <c>SNZD</c> is
-    /// (LG2 R7 to R9), but for its name, its short name and its one field.
+    /// R5: the id of a check product, <c>K5NZ</c>, <c>KMNZ</c> or <c>KRNZ</c>. One that is missing is created, as
+    /// <c>SNZD</c> is (LG2 R7 to R9), but for its name, its short name and, for the first two, its one field.
     /// </summary>
     protected async Task<long> CheckProduct(string shortName)
     {
@@ -390,7 +415,13 @@ public abstract class BehaviourChecks
         var held = await Get($"/savingsproducts/{Products["SNZD"]}");
         var body = new JsonObject
         {
-            ["name"] = shortName == "K5NZ" ? "Check product, 5% (NZD)" : "Check product, multiples of 5 (NZD)",
+            ["name"] = shortName switch
+            {
+                "K5NZ" => "Check product, 5% (NZD)",
+                "KMNZ" => "Check product, multiples of 5 (NZD)",
+                "KRNZ" => "Check product, rate changed (NZD)",
+                _ => throw new ArgumentOutOfRangeException(nameof(shortName), shortName, "There is no such check product."),
+            },
             ["shortName"] = shortName,
             ["currencyCode"] = savings.Currency,
             ["digitsAfterDecimal"] = savings.DecimalPlaces,

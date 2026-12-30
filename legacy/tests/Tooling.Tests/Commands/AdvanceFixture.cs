@@ -27,11 +27,14 @@ public abstract class AdvanceFixture : BookFixture
         foreach (var write in Bank.DateWrites)
         {
             Assert.That(write.Type, Is.EqualTo("BUSINESS_DATE"), write.ToString());
-            Assert.That(write.Asked, Is.EqualTo(write.Held is { } held ? held.AddDays(1) : First), write.ToString());
+            Assert.That(write.Asked, Is.EqualTo(write.Held is { } held ? held.AddDays(1) : FirstOfTheBank), write.ToString());
         }
     }
 
-    protected Task<int> Open() => Run("open");
+    /// <summary>The first business date of the bank the test tells the command.</summary>
+    protected DateOnly FirstOfTheBank { get; set; } = First;
+
+    protected Task<int> Open(params string[] words) => Run(["open", .. words]);
 
     /// <summary>Runs <c>advance</c>, and moves the test's time on, half a second at a time, while it waits.</summary>
     protected async Task<int> Advance(params string[] arguments)

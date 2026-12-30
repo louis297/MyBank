@@ -55,7 +55,14 @@ public static class ReferenceReader
             pieces.Add(await ReadProduct(client, products, product, groupIds));
         }
 
-        return new Reading(pieces);
+        var code = await Get(client, ReferenceData.IdentifierCodePath);
+        const string TypesPath = ReferenceData.IdentifierCodePath + "/codevalues";
+        var types = List(await Get(client, TypesPath), TypesPath);
+        pieces.Add(Found(PieceKind.CodeValue, ReferenceData.TaxNumberType, Matching(types, "name", ReferenceData.TaxNumberType), fields => fields.Bool("active", true)));
+        var codeId = Property(code, "id") is { ValueKind: JsonValueKind.Number } number && number.TryGetInt64(out var id)
+            ? id
+            : throw NotOfShape(ReferenceData.IdentifierCodePath);
+        return new Reading(pieces, codeId);
     }
 
     private static async Task<JsonElement> Get(FineractClient client, string path) =>

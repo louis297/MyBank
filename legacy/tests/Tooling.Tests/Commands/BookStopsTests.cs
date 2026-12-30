@@ -27,6 +27,9 @@ public sealed class BookStopsTests : BookFixture
                 case StepKind.Close:
                     Assert.That(Bank.Accounts[step.Account!.Number.ToString()].Status, Is.EqualTo(600));
                     break;
+                case StepKind.TaxNumber:
+                    Assert.That(Bank.Customers[step.Customer!.Number].Identifiers.Select(identifier => identifier.Key), Is.EqualTo(new[] { step.TaxNumber }));
+                    break;
                 default:
                     var held = Bank.Accounts.Values.SelectMany(account => account.Transactions).Count(transaction => transaction.ExternalId == step.Reference);
                     Assert.That(held, Is.EqualTo(1), step.Reference);
@@ -169,6 +172,26 @@ public sealed class BookStopsTests : BookFixture
         var second = Bank.Requests.Skip(first).Where(request => !request.StartsWith("GET ", StringComparison.Ordinal));
         var expected = WritesOf(plan.Steps.Skip(tookEffect ? index + 1 : index));
         Assert.That(second, Is.EqualTo(expected));
+        HoldsEveryStepOnce(plan);
+    }
+
+    /// <summary>MG6 R22: the look at a customer's identifiers finds the one whose answer was lost.</summary>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task A_tax_number_with_no_response_stops_book_and_a_second_run_sends_it_only_when_it_took_no_effect(bool tookEffect)
+    {
+        var plan = PlanOf(First);
+        var step = LastOf(plan, StepKind.TaxNumber);
+        Bank.Interfere = sent => sent.Body!.Contains($"\"documentKey\":\"{step.TaxNumber}\"", StringComparison.Ordinal) ? FakeBank.Interference.NoResponse(tookEffect) : null;
+
+        Assert.That(await Book(), Is.EqualTo(Command.Failed));
+        Assert.That(Error.ToString(), Does.Contain(step.Reference).And.Contain(step.Customer!.Number));
+        var first = Bank.Requests.Count;
+
+        Bank.Interfere = _ => null;
+        Assert.That(await Book(), Is.EqualTo(Command.Done), Error.ToString());
+
+        Assert.That(Bank.Requests.Skip(first).Where(request => !request.StartsWith("GET ", StringComparison.Ordinal)), Is.EqualTo(tookEffect ? [] : new[] { $"POST {Identifiers(step)}" }));
         HoldsEveryStepOnce(plan);
     }
 

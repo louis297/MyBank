@@ -126,6 +126,17 @@ public static class ReferenceLoad
             Changed($"Created the product {product.ShortName}, {product.Name}.");
         }
 
+        if (IsMissing(reading, PieceKind.CodeValue, ReferenceData.TaxNumberType))
+        {
+            await Write(client, HttpMethod.Post, $"/codes/{reading.IdentifierCodeId.ToString(CultureInfo.InvariantCulture)}/codevalues", new JsonObject
+            {
+                ["name"] = ReferenceData.TaxNumberType,
+                ["position"] = ReferenceData.TaxNumberTypePosition,
+                ["isActive"] = true,
+            }, $"the code value {ReferenceData.TaxNumberType}");
+            Changed($"Created the code value {ReferenceData.TaxNumberType} of the code {ReferenceData.IdentifierCode}.");
+        }
+
         return changes;
     }
 
@@ -149,6 +160,7 @@ public static class ReferenceLoad
         PieceKind.GlAccount => "The GL account",
         PieceKind.TaxComponent => "The tax component",
         PieceKind.TaxGroup => "The tax group",
+        PieceKind.CodeValue => "The code value",
         _ => "The product",
     };
 

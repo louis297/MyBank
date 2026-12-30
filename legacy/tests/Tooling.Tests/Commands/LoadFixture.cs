@@ -12,13 +12,13 @@ public abstract class LoadFixture : CommandFixture
     public static readonly string[] Currencies = ["NZD", "USD"];
 
     /// <summary>The reads of R12 from the image, as method and path.</summary>
-    public static IEnumerable<string> ImageReads => FakeFineract.Reads.Select(path => "GET " + path);
+    public static IEnumerable<string> ImageReads => FakeFineract.Reads.Concat(FakeFineract.CodeReads).Select(path => "GET " + path);
 
     /// <summary>The reads of R12 from the loaded bank, the four products' own included.</summary>
     public static IEnumerable<string> LoadedReads =>
-        ImageReads.Concat(Enumerable.Range(1, 4).Select(id => $"GET /savingsproducts/{id}"));
+        FakeFineract.Reads.Concat(Enumerable.Range(1, 4).Select(id => $"/savingsproducts/{id}")).Concat(FakeFineract.CodeReads).Select(path => "GET " + path);
 
-    /// <summary>The 26 writes of a load of the image, as method and path, in the order of R14.</summary>
+    /// <summary>The 27 writes of a load of the image, as method and path, in the order of R14.</summary>
     public static IEnumerable<string> AllWrites =>
     [
         "PUT /configurations/name/enable-business-date",
@@ -27,6 +27,7 @@ public abstract class LoadFixture : CommandFixture
         .. Enumerable.Repeat("POST /taxes/component", 2),
         .. Enumerable.Repeat("POST /taxes/group", 2),
         .. Enumerable.Repeat("POST /savingsproducts", 4),
+        "POST /codes/1/codevalues",
     ];
 
     protected FakeFineract Fineract { get; set; } = null!;

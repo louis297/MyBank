@@ -19,7 +19,7 @@ public sealed class AdvancingLiveChecks
     [SetUp]
     public void FindFineract()
     {
-        var origin = LiveChecks.AddressOrSkip();
+        var origin = LiveChecks.AddressOrSkip(LiveChecks.DefaultBank);
         _network = new SocketsHttpHandler();
         _client = new FineractClient(
             _network, TimeProvider.System, new Uri(origin, "/fineract-provider/api/v1"), "default", "mifos", LiveChecks.StoreApiPassword());

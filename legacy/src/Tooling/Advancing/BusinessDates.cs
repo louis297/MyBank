@@ -13,11 +13,16 @@ public static class BusinessDates
     public const string DateFormat = "yyyy-MM-dd";
 
     /// <summary>Fineract's business date, or null when it has none.</summary>
-    internal static async Task<DateOnly?> Read(FineractClient client)
+    internal static Task<DateOnly?> Read(FineractClient client) => Read(client, "BUSINESS_DATE");
+
+    /// <summary>LG5 R3: the latest business date that Fineract has closed, or null when it has none.</summary>
+    internal static Task<DateOnly?> ReadClosed(FineractClient client) => Read(client, "COB_DATE");
+
+    private static async Task<DateOnly?> Read(FineractClient client, string type)
     {
         var dates = await Requests.Get(client, "/businessdate");
         var entry = dates.ValueKind == JsonValueKind.Array
-            ? dates.EnumerateArray().FirstOrDefault(entry => Json.Text(entry, "type") == "BUSINESS_DATE")
+            ? dates.EnumerateArray().FirstOrDefault(entry => Json.Text(entry, "type") == type)
             : default;
         return Json.Date(entry, "date");
     }

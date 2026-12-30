@@ -37,7 +37,7 @@ public sealed partial class BusinessTests
         var accounts = new Dictionary<string, Kept>();
         foreach (var plan in Banks.PlansOf(input))
         {
-            foreach (var step in plan.Steps.Where(step => step.Kind != StepKind.OpenCustomer))
+            foreach (var step in plan.Steps.Where(step => step.Kind is not (StepKind.OpenCustomer or StepKind.TaxNumber)))
             {
                 var number = step.Account!.Number.ToString();
                 if (step.Kind == StepKind.OpenAccount)
