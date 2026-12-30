@@ -22,6 +22,26 @@ public sealed class RepositoryTests
         }));
     }
 
+    /// <summary>MG4 R1 and R2: the migration tool and its extract part, each with its test project, as the solution lists them.</summary>
+    [Test]
+    public void The_migration_tool_and_its_extract_part_are_there_and_declare_nothing_but_the_one_reference()
+    {
+        var scan = RepositoryScan.Read(RepositoryRoot.Find());
+        string[] projects = [Src("Migration"), Src("Migration.Extract"), TestProject("Migration.Tests"), TestProject("Migration.Extract.Tests")];
+
+        var solution = File.ReadAllText(Path.Combine(scan.Root, RepositoryRoot.SolutionFileName));
+        Assert.That(scan.ProjectFiles.Select(file => file.RelativePath), Is.SupersetOf(projects));
+        Assert.That(projects.Where(project => !solution.Contains($"\"{project}\"", StringComparison.Ordinal)), Is.Empty);
+        var tool = scan.ProjectFiles.Single(file => file.RelativePath == projects[0]);
+        var extract = scan.ProjectFiles.Single(file => file.RelativePath == projects[1]);
+        Assert.That(tool.Elements("ProjectReference").Select(element => (string?)element.Attribute("Include")), Is.EqualTo(new[] { "../Migration.Extract/MyBank.Migration.Extract.csproj" }));
+        Assert.That(extract.Elements("ProjectReference"), Is.Empty);
+        foreach (var file in new[] { tool, extract })
+        {
+            Assert.That(file.Elements("PackageReference").Concat(file.Elements("FrameworkReference")), Is.Empty, file.RelativePath);
+        }
+    }
+
     [Test]
     public void The_real_repository_has_no_failure()
     {

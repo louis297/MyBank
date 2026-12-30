@@ -4,7 +4,7 @@ using static MyBank.Architecture.Tests.CaseTree;
 namespace MyBank.Architecture.Tests;
 
 /// <summary>
-/// SK4 R5: in the projects above the hosts, code reads no clock of the operating system and does not use the
+/// SK4 R5, MG4 R3: in the projects above the hosts, and in the extract part of the migration tool, code reads no clock of the operating system and does not use the
 /// machine's time zone. With R1 (the check reads what the compiler bound) and R11 (where a failure was found).
 /// </summary>
 public sealed class ClockTests
@@ -162,6 +162,21 @@ public sealed class ClockTests
     }
 
     [Test]
+    public void The_extract_part_of_the_migration_tool_reads_no_clock_and_makes_no_TimeProvider()
+    {
+        const string Extract = "MyBank.Migration.Extract";
+        using var code = CodeCase.Clean()
+            .Add("Migration.Extract", Type(Extract, "public DateTime A() => DateTime.UtcNow;"))
+            .Add("Migration.Extract", "src/Migration.Extract/Fake.cs", File(Extract, "public sealed class Fake : TimeProvider { }"));
+
+        Assert.That(code.Failures(), Is.EquivalentTo(new[]
+        {
+            Clock("Migration.Extract", $"{Extract}.Case", "System.DateTime.UtcNow"),
+            Clock("Migration.Extract", $"{Extract}.Fake", "System.TimeProvider"),
+        }));
+    }
+
+    [Test]
     public void A_read_in_domain_code_is_a_failure()
     {
         using var code = CodeCase.Clean().Add("Core.Ledger", Type($"{Ledger}.Domain", "public DateTime A() => DateTime.UtcNow;"));
@@ -176,6 +191,7 @@ public sealed class ClockTests
             public DateTime A() => DateTime.UtcNow;
             public TimeProvider B() => TimeProvider.System;
             public Task C() => Task.Delay(100);
+            public sealed class Fake : TimeProvider { }
             """));
 
         Assert.That(code.Failures(), Is.Empty);
