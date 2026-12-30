@@ -47,6 +47,7 @@ public sealed class AccountTests : ExtractFixture
         await IsMade();
 
         Assert.That(Account(Changed, "nominalAnnualInterestRate"), Is.EqualTo(new[] { "3.650000" }));
+        Assert.That(Lines("products.jsonl").Single(line => line.Contains("\"RAUD\"", StringComparison.Ordinal)), Does.Contain("\"nominalAnnualInterestRate\":\"4.380000\""));
     }
 
     [Test]

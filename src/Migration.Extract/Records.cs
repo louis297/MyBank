@@ -82,4 +82,13 @@ internal static class Records
 
     /// <summary>R19: a hold that was released names its release, and one in place names <c>0</c> or nothing.</summary>
     private static bool IsReleased(Member release) => !release.IsNothing && release.Whole() != 0;
+
+    /// <summary>MG4 R20: a GL account. It holds its code alone yet.</summary>
+    public static JsonLine GlAccount(Member account, Member latest) => new JsonLine().Text("glCode", account["glCode"].TextOrNull() ?? latest.Path);
+
+    /// <summary>MG4 R21: a product. It holds its short name alone yet.</summary>
+    public static JsonLine Product(Member product, Member alone) => new JsonLine().Text("shortName", product["shortName"].TextOrNull() ?? alone.Path);
+
+    /// <summary>MG4 R21: a tax component. It holds its group alone yet.</summary>
+    public static JsonLine Tax(Member group, Member association) => new JsonLine().Text("group", group["name"].TextOrNull() ?? association.Path);
 }

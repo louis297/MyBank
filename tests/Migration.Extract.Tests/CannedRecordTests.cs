@@ -46,6 +46,36 @@ public sealed class CannedRecordTests
         Assert.That(Page(Canned.Transactions, "content").Select(transaction => Records.Transaction("99-0001-0000045-000", transaction)).ToList(), Has.Count.EqualTo(5));
     }
 
+    [Test]
+    public void A_GL_account_with_its_latest_entry_and_one_with_none()
+    {
+        var accounts = Whole(Canned.GlAccounts).Entries().ToDictionary(account => account["id"].Whole());
+
+        Assert.That(Page(Canned.NoLatest, "pageItems"), Is.Empty);
+        Assert.That(Page(Canned.LatestByDate, "pageItems").Single()["transactionDate"].Day(), Is.EqualTo(new DateOnly(2026, 12, 5)));
+        Assert.That(new[] { Records.GlAccount(accounts[3], Page(Canned.LatestById, "pageItems").Single()), Records.GlAccount(accounts[2], Member.Nothing) }.Select(Text), Is.EqualTo(new[]
+        {
+            """{"glCode":"2010-NZD","name":"Customer deposits (NZD)","type":"accountType.liability","usage":"accountUsage.detail","disabled":false,"manualEntriesAllowed":false,"runningBalance":"2421927.740000","runningBalanceDate":"2026-12-05"}""",
+            """{"glCode":"1900-NZD","name":"Not used, asset (NZD)","type":"accountType.asset","usage":"accountUsage.detail","disabled":false,"manualEntriesAllowed":false,"runningBalance":null,"runningBalanceDate":null}""",
+        }));
+    }
+
+    [Test]
+    public void A_product_with_the_accounting_of_the_read_of_the_one() =>
+        Assert.That(Whole(Canned.Products).Entries().Where(product => product["id"].Whole() == 1).Select(product => Records.Product(product, Whole(Canned.Product))).Select(Text), Is.EqualTo(new[]
+        {
+            """{"shortName":"SNZD","name":"Savings account (NZD)","currency":"NZD","decimalPlaces":2,"nominalAnnualInterestRate":"3.650000","interestCompoundingPeriodType":"savings.interest.period.savingsCompoundingInterestPeriodType.monthly","interestPostingPeriodType":"savings.interest.posting.period.savingsPostingInterestPeriodType.monthly","interestCalculationType":"savingsInterestCalculationType.dailybalance","interestCalculationDaysInYearType":"savingsInterestCalculationDaysInYearType.days365","withHoldTax":true,"allowOverdraft":false,"isDormancyTrackingActive":false,"taxGroup":"Withholding tax (NZD)","accountingRule":"accountingRuleType.cash","accountingMappings":{"incomeFromFeeAccount":"4900-NZD","incomeFromInterest":"4900-NZD","incomeFromPenaltyAccount":"4900-NZD","interestOnSavingsAccount":"5010-NZD","overdraftPortfolioControl":"1900-NZD","savingsControlAccount":"2010-NZD","savingsReferenceAccount":"1010-NZD","transfersInSuspenseAccount":"2900-NZD","writeOffAccount":"5900-NZD"}}""",
+        }));
+
+    [Test]
+    public void The_tax_of_each_currency() =>
+        Assert.That(
+            Whole(Canned.TaxGroups).Entries().SelectMany(group => group["taxAssociations"].Entries().Select(association => Records.Tax(group, association))).Select(Text), Is.EqualTo(new[]
+        {
+            """{"group":"Withholding tax (NZD)","component":"Withholding tax 17.5% (NZD)","percentage":"17.500000","creditAccount":"2030-NZD","startDate":"2009-01-01"}""",
+            """{"group":"Withholding tax (USD)","component":"Withholding tax 17.5% (USD)","percentage":"17.500000","creditAccount":"2030-USD","startDate":"2009-01-01"}""",
+        }));
+
     private static string Text(JsonLine line) => line.ToString();
 
     private static Member Whole(string canned) => new(Canned.Request(canned), string.Empty, Canned.Element(canned));

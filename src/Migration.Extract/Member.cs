@@ -12,6 +12,9 @@ internal readonly record struct Member(string Request, string Path, JsonElement 
 {
     public const string DateFormat = "yyyy-MM-dd";
 
+    /// <summary>What stands where no answer gives anything.</summary>
+    public static Member Nothing { get; } = new(string.Empty, string.Empty, default);
+
     public bool IsNothing => Value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null;
 
     /// <summary>The member of that name. Below nothing there is nothing.</summary>

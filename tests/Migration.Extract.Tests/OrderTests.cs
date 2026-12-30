@@ -40,7 +40,11 @@ public sealed class OrderTests : ExtractFixture
         yield return "/businessdate";
         yield return "/journalentries?limit=1";
         yield return $"/journalentries?fromDate=2026-12-06&{One}";
+        yield return "/glaccounts";
+        yield return "/taxes/group";
         yield return "/savingsproducts";
+        yield return "/savingsproducts/1";
+        yield return "/savingsproducts/2";
         yield return $"/clients?offset=0{ById}";
         yield return "/clients/1/identifiers";
         yield return "/clients/2/identifiers";
@@ -49,6 +53,20 @@ public sealed class OrderTests : ExtractFixture
         for (var account = 1; account <= 5; account++)
         {
             yield return $"/savingsaccounts/{account}/transactions/search?offset=0{ById}";
+        }
+
+        // The GL accounts in the order of the list, by glCode; the second read only for one that has an entry.
+        foreach (var (id, latest) in new (int, string?)[]
+        {
+            (1, "2026-11-20"), (9, "2026-11-02"), (2, null), (10, null), (3, "2026-12-01"), (11, "2026-11-02"), (4, "2026-12-01"), (12, null),
+            (5, null), (13, null), (6, null), (14, null), (7, "2026-12-01"), (15, null), (8, null), (16, null),
+        })
+        {
+            yield return $"/journalentries?glAccountId={id}&toDate=2026-12-05&{One}&orderBy=entry_date&sortOrder=DESC";
+            if (latest is not null)
+            {
+                yield return $"/journalentries?glAccountId={id}&fromDate={latest}&toDate={latest}&{One}&orderBy=id&sortOrder=DESC&runningBalance=true";
+            }
         }
 
         yield return "/businessdate";

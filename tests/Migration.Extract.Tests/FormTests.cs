@@ -45,6 +45,14 @@ public sealed class FormTests : ExtractFixture
         [
             "account", "date", "submittedOnDate", "transactionType", "entryType", "amount", "runningBalance", "reversed", "externalId", "released",
         ],
+        ["gl-accounts.jsonl"] = ["glCode", "name", "type", "usage", "disabled", "manualEntriesAllowed", "runningBalance", "runningBalanceDate"],
+        ["products.jsonl"] =
+        [
+            "shortName", "name", "currency", "decimalPlaces", "nominalAnnualInterestRate", "interestCompoundingPeriodType", "interestPostingPeriodType",
+            "interestCalculationType", "interestCalculationDaysInYearType", "withHoldTax", "allowOverdraft", "isDormancyTrackingActive", "taxGroup", "accountingRule",
+            "accountingMappings",
+        ],
+        ["taxes.jsonl"] = ["group", "component", "percentage", "creditAccount", "startDate"],
     };
 
     [Test]
