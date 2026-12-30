@@ -18,16 +18,21 @@ public sealed class StandInAccount
     private readonly StandIn _bank;
     private readonly List<StandInTransaction> _transactions = [];
     private readonly List<StandInEntry> _entries = [];
+    private readonly List<StandInEntry> _otherSide = [];
+    private readonly Product _product;
     private decimal _shift;
 
-    internal StandInAccount(StandIn bank, long id, string accountNumber, long productId, string currency, int decimalPlaces)
+    internal StandInAccount(StandIn bank, long id, string accountNumber, Product product, StandInCustomer? customer)
     {
         _bank = bank;
+        _product = product;
         Id = id;
         AccountNumber = accountNumber;
-        ProductId = productId;
-        Currency = currency;
-        DecimalPlaces = decimalPlaces;
+        ProductId = product.Id;
+        Currency = product.Currency;
+        DecimalPlaces = product.DecimalPlaces;
+        Customer = customer;
+        Rate = product.Rate;
     }
 
     public long Id { get; }
@@ -42,6 +47,53 @@ public sealed class StandInAccount
     public int DecimalPlaces { get; }
 
     public bool Closed { get; private set; }
+
+    /// <summary>The customer, or null for an account of a test that names none.</summary>
+    public StandInCustomer? Customer { get; }
+
+    /// <summary>The id of the customer that the list of accounts gives. A test can make it one that no customer has.</summary>
+    public long ClientId { get => _clientId ?? Customer?.Id ?? 1; set => _clientId = value; }
+
+    private long? _clientId;
+
+    /// <summary>The account's own rate, that of its product when it was opened (LG6 R74).</summary>
+    public decimal Rate { get; set; }
+
+    /// <summary>Whether the list of accounts gives the account no external id.</summary>
+    public bool HasNoExternalId { get; set; }
+
+    public DateOnly? SubmittedOn { get; set; }
+
+    /// <summary>The date it was approved, or null for an account that never was (LG6 R80).</summary>
+    public DateOnly? ApprovedOn { get; set; }
+
+    public DateOnly? ActivatedOn { get; set; }
+
+    public DateOnly? ClosedOn { get; private set; }
+
+    /// <summary>The figure of interest that the test gives, as a number's text, and the date beside it. The stand-in works out no interest.</summary>
+    public string InterestNotPosted { get; private set; } = "0";
+
+    public DateOnly? InterestAsAt { get; private set; }
+
+    internal Product Product => _product;
+
+    /// <summary>The account is submitted, approved and activated on a date.</summary>
+    public StandInAccount OpenedOn(DateOnly date)
+    {
+        (SubmittedOn, ApprovedOn, ActivatedOn) = (date, date, date);
+        return this;
+    }
+
+    /// <summary>Gives the account a figure of interest and the date it is as at (LG5 R13).</summary>
+    public StandInAccount ShowsInterest(decimal figure, DateOnly? asAt)
+    {
+        lock (_bank.Gate)
+        {
+            (InterestNotPosted, InterestAsAt) = (figure.ToString("F6", System.Globalization.CultureInfo.InvariantCulture), asAt);
+            return this;
+        }
+    }
 
     /// <summary>What is blocked on the account (LG6 R72).</summary>
     public AccountBlock Blocked { get; private set; }
@@ -68,6 +120,28 @@ public sealed class StandInAccount
                 return [.. _entries.Where(entry => !Transaction(entry.TransactionId).HeldBack).OrderBy(entry => entry.Id)];
             }
         }
+    }
+
+    /// <summary>Every journal entry of the account that is listed, on either side, by id.</summary>
+    internal IReadOnlyList<StandInEntry> BothSides =>
+        [.. _entries.Concat(_otherSide).Where(entry => !Transaction(entry.TransactionId).HeldBack).OrderBy(entry => entry.Id)];
+
+    /// <summary>
+    /// The running balance beside each transaction, by the transaction's id: in the order of the dates, on one date an
+    /// interest posting before its tax, and then in the order of the ids, and zero beside one that was undone (LG6 R20). A
+    /// hold is taken off, and its release puts it back (LG6 R40).
+    /// </summary>
+    internal IReadOnlyDictionary<long, decimal> RunningBalances()
+    {
+        var (balance, balances) = (0m, new Dictionary<long, decimal>());
+        foreach (var transaction in _transactions.OrderBy(tx => tx.Date).ThenBy(tx => tx.Kind == TransactionKind.WithholdTax).ThenBy(tx => tx.Id))
+        {
+            var counts = transaction is { Reversed: false, HeldBack: false };
+            balance += !counts ? 0m : transaction.IsCredit ? transaction.Amount : -transaction.Amount;
+            balances.Add(transaction.Id, counts ? balance : 0m);
+        }
+
+        return balances;
     }
 
     /// <summary>The account's <c>accountBalance</c>: what the listed entries add up to, and what a test shifted it by.</summary>
@@ -108,14 +182,16 @@ public sealed class StandInAccount
     public long WithholdTax(decimal amount, DateOnly? date = null) => Book(TransactionKind.WithholdTax, debit: true, amount, date);
 
     /// <summary>A hold: a transaction, no journal entry, and the same balance (LG6 R40).</summary>
-    public long Hold(decimal amount) => Book(TransactionKind.OnHold, debit: null, amount);
+    public long Hold(decimal amount, string? externalId = null) => Book(TransactionKind.OnHold, debit: null, amount, externalId: externalId);
 
     /// <summary>The release of a hold: as the hold.</summary>
-    public long Release(long hold)
+    public long Release(long hold, string? externalId = null)
     {
         lock (_bank.Gate)
         {
-            return Book(TransactionKind.Release, debit: null, Transaction(hold).Amount);
+            var release = Book(TransactionKind.Release, debit: null, Transaction(hold).Amount, externalId: externalId);
+            Replace(Transaction(hold) with { ReleaseId = release });
+            return release;
         }
     }
 
@@ -137,6 +213,10 @@ public sealed class StandInAccount
             if (_entries.Find(entry => entry.TransactionId == transaction) is { } first)
             {
                 _entries.Add(first with { Id = _bank.NextEntryId++, Debit = !first.Debit, SubmittedOn = _bank.Today });
+                if (_otherSide.Find(entry => entry.TransactionId == transaction) is { } other)
+                {
+                    _otherSide.Add(other with { Id = _bank.NextEntryId++, Debit = !other.Debit, SubmittedOn = _bank.Today });
+                }
             }
         }
     }
@@ -160,11 +240,12 @@ public sealed class StandInAccount
     }
 
     /// <summary>Closes the account. Its history stays, and it takes no booking any more (LG6 R71).</summary>
-    public void Close()
+    public void Close(DateOnly? on = null)
     {
         lock (_bank.Gate)
         {
             Closed = true;
+            ClosedOn = on;
         }
     }
 
@@ -193,7 +274,20 @@ public sealed class StandInAccount
             _transactions.Add(transaction);
             if (debit is { } side)
             {
-                _entries.Add(new StandInEntry(_bank.NextEntryId++, transaction.Id, kind, side, amount, transaction.Date, today));
+                // The debit comes first, as in Fineract's journal. Only a product with its accounting has the other side.
+                var other = _product.OtherSideOf(kind);
+                StandInEntry Entry(bool onDebit, long? glAccount) =>
+                    new(_bank.NextEntryId++, transaction.Id, kind, onDebit, amount, transaction.Date, today) { GlAccountId = glAccount };
+                if (other is not null && !side)
+                {
+                    _otherSide.Add(Entry(true, other));
+                }
+
+                _entries.Add(Entry(side, _product.ControlAccountId));
+                if (other is not null && side)
+                {
+                    _otherSide.Add(Entry(false, other));
+                }
             }
 
             return transaction.Id;

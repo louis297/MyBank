@@ -10,10 +10,10 @@ namespace MyBank.FineractStandIn;
 /// <summary>
 /// The Fineract stand-in (CH9 R31 to R33): a small HTTP server on a port of the loopback interface that it picks. It
 /// holds a business date, products, accounts, transactions and journal entries in memory, and serves the routes the
-/// adapter calls below <see cref="BasePath"/>: its reads, and the two writes of a booking (CH4 R49). A test puts things
-/// into it here, in process.
+/// adapter calls below <see cref="BasePath"/>: its reads, and the two writes of a booking (CH4 R49). It serves the reads of
+/// an extract too (MG4 R30), which are in the other part of this class. A test puts things into it here, in process.
 /// </summary>
-public sealed class StandIn : IAsyncDisposable
+public sealed partial class StandIn : IAsyncDisposable
 {
     public const string BasePath = "/fineract-provider/api/v1";
 
@@ -85,13 +85,13 @@ public sealed class StandIn : IAsyncDisposable
         }
     }
 
-    /// <summary>Adds an account on a product, with a balance of zero.</summary>
-    public StandInAccount AddAccount(string accountNumber, long productId, long? id = null)
+    /// <summary>Adds an account on a product, with a balance of zero, for a customer when the test names one.</summary>
+    public StandInAccount AddAccount(string accountNumber, long productId, long? id = null, StandInCustomer? customer = null)
     {
         lock (Gate)
         {
             var product = _products.Single(found => found.Id == productId);
-            var account = new StandInAccount(this, id ?? _accounts.Count + 1, accountNumber, productId, product.Currency, product.DecimalPlaces);
+            var account = new StandInAccount(this, id ?? _accounts.Count + 1, accountNumber, product, customer);
             _accounts.Add(account);
             return account;
         }
@@ -230,9 +230,34 @@ public sealed class StandIn : IAsyncDisposable
         }
     }
 
+    /// <summary>The most requests that were under way at once.</summary>
+    public int MostAtOnce { get; private set; }
+
+    private int _underWay;
+
     // ---- Answering ----
 
     private async Task Answer(HttpContext context)
+    {
+        lock (Gate)
+        {
+            MostAtOnce = Math.Max(MostAtOnce, ++_underWay);
+        }
+
+        try
+        {
+            await AnswerOne(context);
+        }
+        finally
+        {
+            lock (Gate)
+            {
+                _underWay--;
+            }
+        }
+    }
+
+    private async Task AnswerOne(HttpContext context)
     {
         var path = context.Request.Path.Value ?? string.Empty;
         using var reader = new StreamReader(context.Request.Body);
@@ -584,4 +609,20 @@ public sealed class StandIn : IAsyncDisposable
 }
 
 /// <summary>A product the stand-in holds, with the GL account it names as its control account, if any.</summary>
-internal sealed record Product(long Id, string ShortName, string Currency, int DecimalPlaces, long? ControlAccountId);
+internal sealed record Product(long Id, string ShortName, string Currency, int DecimalPlaces, long? ControlAccountId)
+{
+    public string Name { get; init; } = ShortName;
+
+    public decimal Rate { get; init; }
+
+    /// <summary>Every GL account that the product names, when the test gave it its accounting; null for a product with the control account alone.</summary>
+    public ProductAccounting? Accounting { get; init; }
+
+    public StandInTaxGroup? TaxGroup { get; init; }
+
+    /// <summary>The GL account of the other journal entry of a transaction (LG2 R9; LG6 R41), or null when the product has no accounting.</summary>
+    public long? OtherSideOf(TransactionKind kind) => Accounting is null ? null
+        : kind == TransactionKind.InterestPosting ? Accounting.InterestExpense
+        : kind == TransactionKind.WithholdTax ? TaxGroup?.Components[0].CreditAccount
+        : Accounting.Settlement;
+}

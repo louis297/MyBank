@@ -19,7 +19,21 @@ public sealed record TransactionKind(int Id, string Name, string Value)
 /// none (LG6 R24, R69).
 /// </summary>
 public sealed record StandInTransaction(
-    long Id, TransactionKind Kind, decimal Amount, DateOnly Date, DateOnly SubmittedOn, bool Reversed, bool HeldBack, string? ExternalId);
+    long Id, TransactionKind Kind, decimal Amount, DateOnly Date, DateOnly SubmittedOn, bool Reversed, bool HeldBack, string? ExternalId)
+{
+    /// <summary>For a hold that was released, the id of its release; <c>0</c> for a hold in place and for any other transaction.</summary>
+    public long ReleaseId { get; init; }
 
-/// <summary>A journal entry the stand-in holds, on the control account of its account's product.</summary>
-public sealed record StandInEntry(long Id, long TransactionId, TransactionKind Kind, bool Debit, decimal Amount, DateOnly TransactionDate, DateOnly SubmittedOn);
+    /// <summary>Whether Fineract gives it the entry type <c>CREDIT</c>: a deposit, an interest posting and a release.</summary>
+    internal bool IsCredit => Kind == TransactionKind.Deposit || Kind == TransactionKind.InterestPosting || Kind == TransactionKind.Release;
+}
+
+/// <summary>
+/// A journal entry the stand-in holds, on the control account of its account's product, or on the GL account that the
+/// product names for the other side.
+/// </summary>
+public sealed record StandInEntry(long Id, long TransactionId, TransactionKind Kind, bool Debit, decimal Amount, DateOnly TransactionDate, DateOnly SubmittedOn)
+{
+    /// <summary>The GL account, or null when its product names none.</summary>
+    public long? GlAccountId { get; init; }
+}
