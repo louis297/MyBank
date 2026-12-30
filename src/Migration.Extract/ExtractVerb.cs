@@ -1,6 +1,10 @@
+
 namespace MyBank.Migration.Extract;
 
-/// <summary>MG4 R5: the verb <c>extract &lt;folder&gt;</c>, which reads the legacy bank and writes an extract of it.</summary>
+/// <summary>
+/// MG4 R5: the verb <c>extract &lt;folder&gt;</c>. It reads the legacy bank whole and then writes an extract of it, or writes
+/// no file and says why.
+/// </summary>
 internal static class ExtractVerb
 {
     public const string Name = "extract";
@@ -24,15 +28,29 @@ internal static class ExtractVerb
         var (settings, problems) = ExtractSettings.Read(environment);
         if (settings is null)
         {
-            foreach (var problem in problems)
-            {
-                await error.WriteLineAsync(problem);
-            }
-
-            return Wrong;
+            return await Say(error, problems, Wrong);
         }
 
-        await error.WriteLineAsync($"The verb {Name} is not built yet.");
-        return Failed;
+        try
+        {
+            using var handler = FineractClient.Sockets();
+            using var client = new FineractClient(settings, handler, time);
+            await client.Get("/businessdate");
+            return await Say(error, [$"The verb {Name} is not built yet."], Failed);
+        }
+        catch (ReadStopped stopped)
+        {
+            return await Say(error, [stopped.Message, "No file was written. The way on is the same command again."], Failed);
+        }
+    }
+
+    private static async Task<int> Say(TextWriter writer, IEnumerable<string> lines, int exit)
+    {
+        foreach (var line in lines)
+        {
+            await writer.WriteLineAsync(line);
+        }
+
+        return exit;
     }
 }
