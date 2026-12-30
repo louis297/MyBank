@@ -249,6 +249,22 @@ public static class Booking
                         200 => new StepLook(StepState.Approved),
                         _ => Fields.Different("status.id", "300", Json.Held(Json.Property(account, "status"), "id")),
                     };
+                case StepKind.Undo:
+                    if (await Read(TransactionPath(step, step.Undoes!.Reference)) is not { } undoing)
+                    {
+                        return StepLook.NotBookedBefore;
+                    }
+
+                    var undone = new Fields(undoing);
+                    undone.Text("transactionType.code", CodeOf(step.Undoes.Kind));
+                    undone.Decimal("amount", step.Amount!.ToDecimal(), step.Amount.Text);
+                    if (undone.Found is null && Json.Bool(undoing, "reversed") == false)
+                    {
+                        return StepLook.Missing;
+                    }
+
+                    undone.Bool("reversed", true);
+                    return undone.Look;
                 case StepKind.Block:
                     if (await Read(AccountPath(step)) is not { } blocking)
                     {
@@ -483,7 +499,7 @@ public static class Booking
                     }));
                     break;
                 case StepKind.Release:
-                    await Write(step, $"{AccountPath(step)}/transactions/external-id/{step.HoldReference}?command=releaseAmount", Dated(new JsonObject
+                    await Write(step, $"{TransactionPath(step, step.HoldReference!)}?command=releaseAmount", Dated(new JsonObject
                     {
                         ["externalId"] = step.Reference,
                         ["transactionDate"] = day,
@@ -499,6 +515,9 @@ public static class Booking
                     break;
                 case StepKind.Block:
                     await Write(step, $"{AccountPath(step)}?command={step.Block!.Command}", new JsonObject { ["reasonForBlock"] = step.Reference });
+                    break;
+                case StepKind.Undo:
+                    await Write(step, $"{TransactionPath(step, step.Undoes!.Reference)}?command=undo", []);
                     break;
                 case StepKind.PostInterest:
                     await Write(step, $"{AccountPath(step)}?command=postInterest", null);
@@ -531,6 +550,9 @@ public static class Booking
         }
 
         private static string AccountPath(Step step) => $"/savingsaccounts/external-id/{step.Account!.Number}";
+
+        /// <summary>A transaction of the step's account, by the reference it carries into Fineract.</summary>
+        private static string TransactionPath(Step step, string reference) => $"{AccountPath(step)}/transactions/external-id/{reference}";
 
         /// <summary>A read of a look: the answer, or null for the refusal <c>error.msg.resource.not.found</c>.</summary>
         private async Task<JsonElement?> Read(string path) =>
@@ -579,6 +601,7 @@ public static class Booking
             StepKind.Close or StepKind.ClosePaid => $"the closing of the account {step.Account!.Number}",
             StepKind.Block => $"the block of the account {step.Account!.Number}",
             StepKind.PostInterest => $"the interest of the closed account {step.Account!.Number}",
+            StepKind.Undo => $"the undo of {step.Undoes!.Reference} on the account {step.Account!.Number}",
             StepKind.TaxNumber => $"the tax number of the customer {step.Customer!.Number}",
             _ => $"the account {step.Account!.Number}",
         };

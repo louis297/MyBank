@@ -51,8 +51,8 @@ LG3 leaves these to later items:
 - closing an account that has held money. Fineract was seen to close such an account without paying the interest it had earned (see "What this spec takes from Fineract as seen"). The item that wants a closed account with a history changes R8 and R14. MG6 did, for a bank with dirty data: its R13 closes such accounts without paying the interest, on purpose;
 - a credential for a corporate customer: CH7. Here a corporate customer is a customer on the corporate products, and no more;
 - the counterparty and the reference text of a movement of money: CH. A transaction of the generator carries an amount, a date and its reference;
-- undone and back-dated transactions, transfers between accounts, dormancy, and every kind of dirty data: LG6 and MG6 (LG roadmap, principle 6);
-- another bank than the default one: the item that first needs it, MG or CX4, adds the way to name its input (R2).
+- undone and back-dated transactions, transfers between accounts, dormancy, and every kind of dirty data: LG6 and MG6 (LG roadmap, principle 6). MG6 took them up, for a bank with dirty data: its R12, R16 and R17 plan long unused accounts, undone transactions and back-dated ones. It plans no transfer between accounts, and none is made (MG6 R9);
+- another bank than the default one: the item that first needs it, MG or CX4, adds the way to name its input (R2). MG6 added it (MG6 R2 to R4).
 
 ## Rules
 

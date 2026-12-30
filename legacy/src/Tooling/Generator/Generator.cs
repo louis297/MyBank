@@ -81,6 +81,38 @@ public static class Generator
         public bool Ended { get; set; }
 
         public long Available => Balance - (Hold?.Amount.Minor ?? 0);
+
+        /// <summary>
+        /// MG6 R16, R17: the steps that moved the balance or the hold, each with the available it left. The last is what
+        /// stands now.
+        /// </summary>
+        private readonly List<(DateOnly Date, Step Step, long Available)> _moved = [];
+
+        public void Moved(DateOnly date, Step step) => _moved.Add((date, step, Available));
+
+        /// <summary>
+        /// MG6 R16: the latest deposit or withdrawal of a date up to <paramref name="until"/> that can be undone. A
+        /// withdrawal always can. A deposit can when what it brought is still there at every step since.
+        /// </summary>
+        public Step? Undoable(DateOnly until)
+        {
+            var since = long.MaxValue;
+            for (var index = _moved.Count - 1; index >= 0; index--)
+            {
+                var (date, step, available) = _moved[index];
+                since = Math.Min(since, available);
+                if (date <= until && (step.Kind == StepKind.Withdrawal || (step.Kind == StepKind.Deposit && step.Amount!.Minor <= since)))
+                {
+                    return step;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>MG6 R17: the lowest available from a day to now: what stood at its end, and what each step since left.</summary>
+        public long LowestSince(DateOnly day) =>
+            _moved.Where(moved => moved.Date >= day).Append(_moved.Last(moved => moved.Date <= day)).Min(moved => moved.Available);
     }
 
     /// <summary>The bank as it stands after the business dates worked out so far.</summary>
@@ -98,8 +130,8 @@ public static class Generator
             var steps = new List<Step>();
 
             void Add(
-                StepKind kind, PlannedCustomer? customer, PlannedAccount? account, PlanAmount? amount = null, string? hold = null, DateOnly? dated = null, string? taxNumber = null, AccountBlock? block = null) =>
-                steps.Add(new Step(Plan.Reference(date, steps.Count + 1), kind, customer, account, amount, hold) { Dated = dated, TaxNumber = taxNumber, Block = block });
+                StepKind kind, PlannedCustomer? customer, PlannedAccount? account, PlanAmount? amount = null, string? hold = null, DateOnly? dated = null, string? taxNumber = null, AccountBlock? block = null, Step? undoes = null) =>
+                steps.Add(new Step(Plan.Reference(date, steps.Count + 1), kind, customer, account, amount, hold) { Dated = dated, TaxNumber = taxNumber, Block = block, Undoes = undoes });
 
             var customers = OpenCustomers(date).ToList();
             foreach (var customer in customers)
@@ -156,6 +188,7 @@ public static class Generator
                 {
                     Add(StepKind.Release, null, account, held.Amount, held.Reference);
                     live.Hold = null;
+                    live.Moved(date, steps[^1]);
                 }
 
                 if (account.InUse)
@@ -167,6 +200,8 @@ public static class Generator
                         {
                             live.Hold = new HoldInPlace(amount, releaseOn!.Value, steps[^1].Reference);
                         }
+
+                        live.Moved(date, steps[^1]);
                     }
                 }
                 else if (account.ClosedOn == date)
@@ -175,9 +210,18 @@ public static class Generator
                     done.Add(number);
                 }
 
-                // MG6 R13, R14: what ends the business of an account comes after its other steps of the date.
+                // MG6 R13 to R17: what the fate of an account adds on a date comes after its other steps.
                 switch (account.Fate)
                 {
+                    case Fate.Undone undone when undone.On == date && live.Undoable(date.AddDays(-2)) is { } undoes:
+                        Add(StepKind.Undo, null, account, undoes.Amount, undoes: undoes);
+                        live.Balance += undoes.Kind == StepKind.Deposit ? -undoes.Amount!.Minor : undoes.Amount!.Minor;
+                        break;
+                    case Fate.BackDated backDated when backDated.On == date:
+                        var (backKind, backAmount) = BackDated(live, backDated.Day);
+                        Add(backKind, null, account, backAmount, dated: backDated.Day);
+                        live.Balance += backKind == StepKind.Deposit ? backAmount.Minor : -backAmount.Minor;
+                        break;
                     case Fate.Closed closing when closing.On == date:
                         Add(StepKind.ClosePaid, null, account);
                         live.Ended = true;
@@ -365,8 +409,33 @@ public static class Generator
                     account.OpenedOn.AddDays((int)Draw($"blocked/{number}").Between(3, 20)),
                     AccountBlock.Three[(int)Draw($"block-word/{number}").Between(0, 2)]),
                 9 => new Fate.NeverActivated(),
+                >= 10 and <= 13 => new Fate.Undone(account.OpenedOn.AddDays((int)Draw($"undone/{number}").Between(8, 25))),
+                >= 14 and <= 17 => BackDated(number, account.OpenedOn, (int)Draw($"back-dated/{number}").Between(8, 25)),
                 _ => Fate.None,
             };
+        }
+
+        /// <summary>MG6 R17: on the date so many after the opening, one more transaction, dated a day from the opening to the one before.</summary>
+        private Fate.BackDated BackDated(string number, DateOnly openedOn, int after)
+        {
+            var on = openedOn.AddDays(after);
+            return new Fate.BackDated(on, on.AddDays(-(int)Draw($"back-dated-by/{number}").Between(1, after)));
+        }
+
+        /// <summary>
+        /// MG6 R17: the deposit or the withdrawal that is dated <paramref name="day"/>. A withdrawal takes no more than
+        /// what was available at every step since then, and becomes a deposit when that is nothing.
+        /// </summary>
+        private (StepKind Kind, PlanAmount Amount) BackDated(Live live, DateOnly day)
+        {
+            var currency = live.Account.Currency;
+            var number = live.Account.Number.ToString();
+            var amount = Draw($"back-dated-amount/{number}");
+            var lowest = live.LowestSince(day);
+            return Draw($"back-dated-withdrawal/{number}").OneIn(2) && lowest > 0
+                ? (StepKind.Withdrawal, new PlanAmount(amount.Between(1, Math.Min(lowest, PlanAmount.MinorUnits(currency, Limits.WithdrawalMost.Ordinary))), currency))
+                : (StepKind.Deposit, new PlanAmount(
+                    amount.Between(PlanAmount.MinorUnits(currency, Limits.DepositLeast.Ordinary), PlanAmount.MinorUnits(currency, Limits.DepositMost.Ordinary)), currency));
         }
 
         /// <summary>MG6 R13: closed on a date and, with one chance in 2, asked for its interest on the first day of the next calendar month.</summary>
