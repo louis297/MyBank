@@ -100,8 +100,21 @@ public abstract class ExtractFixture
     /// <summary>The records of a data file, one line each.</summary>
     protected string[] Lines(string file)
     {
-        var text = File.ReadAllText(Path.Combine(Folder, file));
+        var path = Path.Combine(Folder, file);
+        Assert.That(path, Does.Exist);
+        var text = File.ReadAllText(path);
         return text.Length == 0 ? [] : text.TrimEnd('\n').Split('\n');
+    }
+
+    /// <summary>The body with which the stand-in answers a request that it was sent, asked for once more by the test.</summary>
+    protected async Task<string> Raw(StandInRequest request)
+    {
+        using var http = new HttpClient();
+        using var again = new HttpRequestMessage(HttpMethod.Get, Bank.BaseAddress.AbsoluteUri + request.PathAndQuery);
+        again.Headers.Add("Fineract-Platform-TenantId", Bank.Tenant);
+        again.Headers.Add("Authorization", request.Headers["Authorization"]);
+        using var response = await http.SendAsync(again);
+        return await response.Content.ReadAsStringAsync();
     }
 
     /// <summary>The folder is not there, or is empty (R27).</summary>

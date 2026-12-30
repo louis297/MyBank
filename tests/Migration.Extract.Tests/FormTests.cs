@@ -34,6 +34,13 @@ public sealed class FormTests : ExtractFixture
             "externalId", "status", "legalForm", "firstname", "lastname", "fullname", "displayName", "activationDate", "submittedOnDate", "activatedOnDate", "closedOnDate",
         ],
         ["identifiers.jsonl"] = ["client", "documentType", "documentKey", "status"],
+        ["accounts.jsonl"] =
+        [
+            "externalId", "client", "product", "currency", "status", "subStatus", "submittedOnDate", "approvedOnDate", "activatedOnDate", "closedOnDate",
+            "nominalAnnualInterestRate", "withHoldTax", "allowOverdraft", "taxGroup", "lastActiveTransactionDate", "savingsAmountOnHold", "accountBalance", "availableBalance",
+            "totalDeposits", "totalWithdrawals", "totalInterestEarned", "totalInterestPosted", "totalWithholdTax", "interestNotPosted", "lastInterestCalculationDate",
+            "interestPostedTillDate",
+        ],
     };
 
     [Test]

@@ -28,4 +28,8 @@ internal static class Records
         .Text("documentType", identifier["documentType"]["name"].Text())
         .Text("documentKey", identifier["documentKey"].Text())
         .Text("status", identifier["status"].Text());
+
+    /// <summary>MG4 R18: an account. It holds its number alone yet.</summary>
+    public static JsonLine Account(Member account, string? customer, string? product) =>
+        new JsonLine().Text("externalId", account["externalId"].TextOrNull() ?? customer ?? product);
 }
