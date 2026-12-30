@@ -3,7 +3,7 @@ title: "LG3: The generator"
 status: accepted
 language: en
 created: 2026-12-20
-updated: 2026-12-21
+updated: 2026-12-30
 related:
   - docs/README.md
   - docs/glossary.md
@@ -16,6 +16,7 @@ related:
   - docs/consumers/mywealth.md
   - docs/features/lg1-fineract-running-locally.md
   - docs/features/lg2-reference-data.md
+  - docs/features/mg6-the-bank-that-is-migrated-and-its-dirty-data.md
 ---
 
 # LG3: The generator
@@ -72,8 +73,8 @@ The words of LG1 and LG2 hold here: the tooling, an answer, a refusal, a failure
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R1 | **The input** is three values, and the type `BankInput` in `Tooling` holds them. The **seed**: a whole number from 0 to 2,147,483,647. The **first business date**: a calendar date, not earlier than 2009-01-01, the date of LG2 R6. **Customers**: the number of ordinary customers opened on the first business date, from 1 to 20,000. Values outside these give no input. The plan of a business date follows from the input and that date alone: the generator reads no file, no environment variable, no clock and nothing of Fineract, and keeps nothing between two runs. | LG roadmap, item LG3 and principle 3 | Tests |
-| R2 | **The default bank** is written once, in the code of `Tooling`: the seed `1`, the first business date `2026-11-01`, and `100` customers. The command plans and books the default bank and no other: it takes no argument, no file and no environment variable for the input (LG1 R20). The date is in the past, is the first day of a month, so that the roadmap's five to six weeks cross one month end, and has no 29 February near it. LG4 sets Fineract's business date to it, and kept it when it fixed the stretch (LG4 R5 and R17). Another seed gives another bank (CX4), and more customers give a larger one (MG): the item that first needs one adds the way to name its input. | LG roadmap, section 7 rows 12 and 13 | Tests |
+| R1 | **The input** is four values, and the type `BankInput` in `Tooling` holds them. The **seed**: a whole number from 0 to 2,147,483,647. The **first business date**: a calendar date, not earlier than 2009-01-01, the date of LG2 R6. **Customers**: the number of ordinary customers opened on the first business date, from 1 to 20,000. **Dirty data**: yes or no ([MG6](mg6-the-bank-that-is-migrated-and-its-dirty-data.md) R1). With dirty data the first business date is not earlier than 2011-01-01. Values outside these give no input. The plan of a business date follows from the input and that date alone: the generator reads no file, no environment variable, no clock and nothing of Fineract, and keeps nothing between two runs. | LG roadmap, item LG3 and principle 3 | Tests |
+| R2 | **The default bank** is written once, in the code of `Tooling`: the seed `1`, the first business date `2026-11-01`, `100` customers, and no dirty data. Beside it stands a second, the migration bank ([MG6](mg6-the-bank-that-is-migrated-and-its-dirty-data.md) R2). A command that is told no bank plans and books the default bank. Another is named by input words on the command line (MG6 R3), and by no file and no environment variable (LG1 R20). The date is in the past, is the first day of a month, so that the roadmap's five to six weeks cross one month end, and has no 29 February near it. LG4 sets Fineract's business date to it, and kept it when it fixed the stretch (LG4 R5 and R17). Another seed gives another bank (CX4), and more customers give a larger one. | LG roadmap, section 7 rows 12 and 13 | Tests |
 
 ### A draw
 
@@ -149,13 +150,13 @@ The lines of steps 1, 104 and 105 above are lines of the default bank: its plan 
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R20 | **The verb `plan`.** `dotnet run --project legacy/src/Tooling -- plan <business date>` writes the text of the default bank's plan of that date to standard output, and exits with `0`. The date is written `yyyy-MM-dd`. It asks nothing of Docker and of Fineract, and reads no password store. With no date, with a date in another form, with a date before the first business date, and with one argument too many, it exits with `2`, as LG1 R19 says. | LG roadmap, item LG3: "The plan is made without Fineract" | Tests |
+| R20 | **The verb `plan`.** `dotnet run --project legacy/src/Tooling -- plan <business date>` writes the text of the default bank's plan of that date to standard output, and exits with `0`. With input words after the date it writes the plan of the bank they name (MG6 R3). The date is written `yyyy-MM-dd`. It asks nothing of Docker and of Fineract, and reads no password store. With no date, with a date in another form, with a date before the first business date of the bank, and with a word that is no input word, it exits with `2`, as LG1 R19 says. | LG roadmap, item LG3: "The plan is made without Fineract" | Tests |
 
 ### `book`
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R21 | **The verb `book`**, with no argument, carries out the plan of Fineract's business date: `dotnet run --project legacy/src/Tooling -- book`. Its exit codes and its two outputs are those of LG1 R19, and it uses the client as LG1 R15 says. It does not start Fineract, makes no password, loads no reference data and moves no business date. When Fineract cannot be reached, or the password store has no `api` password, it fails and says that `start` comes first. Booking a business date is one operation of the tooling, which the verb calls, so that the command of LG4 can call it for each business date. | LG roadmap, items LG3 and LG4 | Tests |
+| R21 | **The verb `book`** carries out the plan of Fineract's business date, of the default bank or of the bank that its input words name (MG6 R3): `dotnet run --project legacy/src/Tooling -- book`. Its exit codes and its two outputs are those of LG1 R19, and it uses the client as LG1 R15 says. It does not start Fineract, makes no password, loads no reference data and moves no business date. When Fineract cannot be reached, or the password store has no `api` password, it fails and says that `start` comes first. Booking a business date is one operation of the tooling, which the verb calls, so that the command of LG4 can call it for each business date. | LG roadmap, items LG3 and LG4 | Tests |
 | R22 | **What `book` reads first.** `GET /businessdate`, for the business date `D`. `GET /savingsproducts`, for Fineract's ids of the four products, each found by its `shortName`. `GET /paymenttypes`, for the id of the payment type named `Money Transfer`, which Fineract's image brings and which Fineract asks for with every deposit and withdrawal. `book` is refused, and writes nothing, when Fineract has no business date, when `D` is before the first business date, and when a product or the payment type is missing. It says which, and for a product that `load` comes first. No id of Fineract is written anywhere (LG2 R1). | ADR 0003 point 18; LG2 R1 | Tests |
 | R23 | **The business date before.** A plan relies on every plan before it: its accounts are open, and its withdrawals are covered. So when `D` is not the first business date, `book` first takes the latest earlier business date whose plan has a step, and looks for the last step of that plan, by the look of R25 for its kind, with that plan's date. When that step is not as planned, `book` is refused: it names that business date and writes nothing. Each `book` checks the date before it, so a bank that `book` built has no business date left out. | LG roadmap, principle 2 | Tests |
 | R24 | **One request at a time.** `book` carries out the steps in the order of the plan. It sends one request, waits for its end, and only then sends the next: no two requests are under way at once. Fineract refuses concurrent writes to one account with a conflict, and an order that is always the same keeps a run that stopped easy to take up again (R28). | LG roadmap, item LG3 | Tests |
@@ -234,7 +235,7 @@ All in `Tooling`, and all the tooling's own.
 
 | Type | What it is | What it keeps |
 |---|---|---|
-| `BankInput` | The seed, the first business date and the customers (R1). | It exists only with values inside the limits of R1. Two with the same values are equal. The default bank is one value of it, written once (R2). |
+| `BankInput` | The seed, the first business date, the customers, and whether the bank has dirty data (R1). | It exists only with values inside the limits of R1. Two with the same values are equal. The default bank is one value of it, written once (R2), and the migration bank another (MG6 R2). |
 | A draw | The seed and a name, and the number they give (R3). | The same seed and name always give the same number. A draw from a to b is never outside them, and is refused when a is above b. |
 | A customer of the plan | Its customer number, whether it is a person or an entity, its names, and the business date it is opened on (R5 to R7). | A person has a given name and a family name, an entity one name. A customer number has the form of R5. |
 | An account of the plan | Its account number, its customer, its product, the business date it is opened on, and whether it is in use (R8, R9). | Its number is made from its customer's serial. Its product is one the customer may have. Only an unused account has a closing date. |

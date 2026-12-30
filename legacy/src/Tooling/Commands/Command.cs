@@ -5,7 +5,8 @@ namespace MyBank.Legacy.Tooling;
 /// <summary>
 /// LG1 R19: the command, with the verbs <c>start</c>, <c>stop</c>, <c>remove</c>, <c>load</c> (LG2 R11),
 /// <c>plan &lt;business date&gt;</c> (LG3 R20), <c>book</c> (LG3 R21), <c>open</c> (LG4 R3), <c>advance &lt;business date&gt;</c> (LG4 R16), <c>rebuild</c> (LG4 R18), <c>report</c> (LG5 R20), <c>backup &lt;folder&gt;</c> and
-/// <c>restore &lt;folder&gt;</c>. It exits with 0 when the verb was carried out, 1 when it failed or was refused,
+/// <c>restore &lt;folder&gt;</c>. <c>plan</c>, <c>book</c>, <c>open</c> and <c>rebuild</c> are told their bank by input
+/// words (MG6 R3). It exits with 0 when the verb was carried out, 1 when it failed or was refused,
 /// and 2 when the arguments are wrong. It writes a line to standard output for each thing it did, and to standard
 /// error why it stopped.
 /// </summary>
@@ -16,16 +17,19 @@ public static class Command
     public const int Wrong = 2;
 
     private static readonly string[] VerbsWithFolder = ["backup", "restore"];
-    private static readonly string[] VerbsAlone = ["stop", "remove", "load", "book", "open", "rebuild", "report"];
+    private static readonly string[] VerbsAlone = ["start", "stop", "remove", "load", "report"];
     private static readonly string[] VerbsWithDate = ["plan", "advance"];
+    private static readonly string[] VerbsWithWords = ["plan", "book", "open", "rebuild"];
     private const string DateFormat = "yyyy-MM-dd";
 
     public static async Task<int> Run(IReadOnlyList<string> arguments, ToolingContext context)
     {
-        if (Check(arguments) is { } wrong)
+        var (words, wrong) = Check(arguments);
+        if (wrong is not null)
         {
             await context.Error.WriteLineAsync(wrong);
-            await context.Error.WriteLineAsync("Usage: start | stop | remove | load | plan <business date> | book | open | advance <business date> | rebuild | report | backup <folder> | restore <folder>");
+            await context.Error.WriteLineAsync("Usage: start | stop | remove | load | plan <business date> [words] | book [words] | open [words] | advance <business date> | rebuild [words] | report | backup <folder> | restore <folder>");
+            await context.Error.WriteLineAsync(InputWords.Usage);
             return Wrong;
         }
 
@@ -46,18 +50,18 @@ public static class Command
                     await Load(context);
                     break;
                 case "book":
-                    await Book(context);
+                    await Book(context, words.Input);
                     break;
                 case "open":
-                    await Open(context);
+                    await Open(context, words.Input);
                     break;
                 case "rebuild":
-                    await Rebuild(context);
+                    await Rebuild(context, words);
                     break;
                 case "report":
                     return await Report(context);
                 case "plan":
-                    await context.Output.WriteAsync(Generator.PlanOf(BankInput.Default, ReadDate(arguments[1])!.Value).Text);
+                    await context.Output.WriteAsync(Generator.PlanOf(words.Input, ReadDate(arguments[1])!.Value).Text);
                     break;
                 case "advance":
                     await AdvanceDate(context, ReadDate(arguments[1])!.Value);
@@ -88,61 +92,66 @@ public static class Command
         }
     }
 
-    private static string? Check(IReadOnlyList<string> arguments)
+    /// <summary>
+    /// Checks the arguments, and gives back the bank they name, or what is wrong with them. A verb that takes no input
+    /// word names the default bank and does not look at it.
+    /// </summary>
+    private static (InputWords Words, string? Wrong) Check(IReadOnlyList<string> arguments)
     {
         if (arguments.Count == 0)
         {
-            return "Give a verb.";
+            return (InputWords.None, "Give a verb.");
         }
 
         var verb = arguments[0];
-        if (VerbsWithDate.Contains(verb))
+        var withDate = VerbsWithDate.Contains(verb);
+        var withFolder = VerbsWithFolder.Contains(verb);
+        var withWords = VerbsWithWords.Contains(verb);
+        if (!withDate && !withFolder && !withWords && !VerbsAlone.Contains(verb))
         {
-            return CheckDate(verb, arguments);
+            return (InputWords.None, $"There is no verb {verb}.");
         }
 
-        if (verb != "start" && !VerbsAlone.Contains(verb) && !VerbsWithFolder.Contains(verb))
+        var before = withDate || withFolder ? 2 : 1;
+        if (arguments.Count < before)
         {
-            return $"There is no verb {verb}.";
+            return (InputWords.None, withDate ? $"The verb {verb} needs a business date, written {DateFormat}." : $"The verb {verb} needs a folder.");
         }
 
-        var expected = VerbsWithFolder.Contains(verb) ? 2 : 1;
-        if (arguments.Count < expected)
+        if (!withWords && arguments.Count > before)
         {
-            return $"The verb {verb} needs a folder.";
+            return (InputWords.None, $"One argument too many: {arguments[before]}.");
         }
 
-        return arguments.Count > expected ? $"One argument too many: {arguments[expected]}." : null;
+        var (words, wrong) = withWords ? InputWords.Read(verb, arguments.Skip(before), takesLast: verb == "rebuild") : (InputWords.None, null);
+        return (words, wrong ?? (withDate ? CheckDate(verb, arguments[1], words.Input) : null));
     }
 
     /// <summary>
-    /// LG3 R20, LG4 R16: <c>plan</c> and <c>advance</c> take one business date, written <c>yyyy-MM-dd</c>, not before
-    /// the default bank's first.
+    /// LG3 R20, LG4 R16: a business date written <c>yyyy-MM-dd</c>. For <c>plan</c> it is not before the first of the
+    /// bank it is told. <c>advance</c> knows no plan and no bank: the earliest it takes is 2009-01-01 (MG6 R4).
     /// </summary>
-    private static string? CheckDate(string verb, IReadOnlyList<string> arguments)
+    private static string? CheckDate(string verb, string text, BankInput input)
     {
-        if (arguments.Count < 2)
+        if (ReadDate(text) is not { } date)
         {
-            return $"The verb {verb} needs a business date, written {DateFormat}.";
+            return $"{text} is not a business date written {DateFormat}.";
         }
 
-        if (arguments.Count > 2)
+        if (verb == "advance")
         {
-            return $"One argument too many: {arguments[2]}.";
+            return date < BankInput.EarliestFirstBusinessDate
+                ? $"{text} is before {BusinessDates.Text(BankInput.EarliestFirstBusinessDate)}, the earliest business date of any bank."
+                : null;
         }
 
-        if (ReadDate(arguments[1]) is not { } date)
-        {
-            return $"{arguments[1]} is not a business date written {DateFormat}.";
-        }
-
-        var first = BankInput.Default.FirstBusinessDate;
-        return date < first
-            ? $"{arguments[1]} is before the first business date of the bank, {first.ToString(DateFormat, CultureInfo.InvariantCulture)}."
+        return date < input.FirstBusinessDate
+            ? $"{text} is before the first business date of the bank, {BusinessDates.Text(input.FirstBusinessDate)}."
             : null;
     }
 
-    private static DateOnly? ReadDate(string text) =>
+    /// <summary>A date written <c>yyyy-MM-dd</c>, or null for a text in any other form.</summary>
+    internal static DateOnly? ReadDate(string text) =>
         DateOnly.TryParseExact(text, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
 
     /// <summary>R22: the database server, Fineract, the credential, in this order.</summary>
@@ -175,18 +184,18 @@ public static class Command
         WithFineract(context, client => ReferenceLoad.Run(client, context.Output));
 
     /// <summary>
-    /// LG3 R21: carries out the plan of Fineract's business date. It starts nothing, makes no password, loads no
-    /// reference data and moves no business date.
+    /// LG3 R21: carries out the plan of Fineract's business date, of the bank it is told. It starts nothing, makes no
+    /// password, loads no reference data and moves no business date.
     /// </summary>
-    private static Task Book(ToolingContext context) =>
-        WithFineract(context, client => Booking.Run(client, BankInput.Default, context.Output));
+    private static Task Book(ToolingContext context, BankInput input) =>
+        WithFineract(context, client => Booking.Run(client, input, context.Output));
 
     /// <summary>
-    /// LG4 R3: switches Fineract's jobs off and sets the first business date. It starts nothing, makes no password
-    /// and loads no reference data.
+    /// LG4 R3: switches Fineract's jobs off and sets the first business date of the bank it is told. It starts nothing,
+    /// makes no password and loads no reference data.
     /// </summary>
-    private static Task Open(ToolingContext context) =>
-        WithFineract(context, client => Opening.Run(client, BankInput.Default, context.Output));
+    private static Task Open(ToolingContext context, BankInput input) =>
+        WithFineract(context, client => Opening.Run(client, input, context.Output));
 
     /// <summary>
     /// LG4 R16: ends the business date given, which must be the one Fineract has. It starts nothing and books nothing.
@@ -195,20 +204,21 @@ public static class Command
         WithFineract(context, client => Advance.Run(client, context.Time, date, context.Output));
 
     /// <summary>
-    /// LG4 R18, R19: builds the baseline from nothing. It removes the bank that is there without asking, starts
-    /// Fineract, loads the reference data and opens it, and then books and advances each business date of the stretch
-    /// in order. The first operation that fails or is refused stops it: what it built stays, and is not the baseline.
+    /// LG4 R18, R19: builds the baseline of the bank it is told from nothing. It removes the bank that is there without
+    /// asking, starts Fineract, loads the reference data and opens it, and then books and advances each business date of
+    /// the stretch in order. The first operation that fails or is refused stops it: what it built stays, and is not the
+    /// baseline.
     /// </summary>
-    private static async Task Rebuild(ToolingContext context)
+    private static async Task Rebuild(ToolingContext context, InputWords words)
     {
-        var stretch = Stretch.Default;
+        var (input, stretch) = (words.Input, words.Stretch);
         await Operation("remove", null, () => Remove(context));
         await Operation("start", null, () => Start(context));
         await Operation("the load", null, () => Load(context));
-        await Operation("open", null, () => Open(context));
+        await Operation("open", null, () => Open(context, input));
         foreach (var date in stretch.Dates)
         {
-            await Operation("book", date, () => Book(context));
+            await Operation("book", date, () => Book(context, input));
             await Operation("advance", date, () => AdvanceDate(context, date));
         }
 
