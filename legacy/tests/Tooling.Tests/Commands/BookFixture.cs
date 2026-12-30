@@ -74,7 +74,9 @@ public abstract class BookFixture : CommandFixture
         StepKind.Withdrawal => $"POST {Account(step)}/transactions?command=withdrawal",
         StepKind.Hold => $"POST {Account(step)}/transactions?command=holdAmount",
         StepKind.Release => $"POST {Account(step)}/transactions/external-id/{step.HoldReference}?command=releaseAmount",
-        StepKind.Close => $"POST {Account(step)}?command=close",
+        StepKind.Close or StepKind.ClosePaid => $"POST {Account(step)}?command=close",
+        StepKind.Block => $"POST {Account(step)}?command={step.Block!.Command}",
+        StepKind.PostInterest => $"POST {Account(step)}?command=postInterest",
         _ => throw new ArgumentOutOfRangeException(nameof(step)),
     };
 
@@ -92,6 +94,9 @@ public abstract class BookFixture : CommandFixture
                     yield return "POST /savingsaccounts";
                     yield return $"POST {Account(step)}?command=approve";
                     yield return $"POST {Account(step)}?command=activate";
+                    break;
+                case StepKind.ApplyAccount:
+                    yield return "POST /savingsaccounts";
                     break;
                 case StepKind.TaxNumber:
                     yield return $"POST {Identifiers(step)}";
@@ -117,11 +122,16 @@ public abstract class BookFixture : CommandFixture
                     : $"\"legalFormId\":2,\"fullname\":\"{customer.FullName}\"";
                 yield return JsonNode.Parse($"{{\"officeId\":1,{names},\"externalId\":\"{customer.Number}\",\"active\":true,\"activationDate\":\"{date}\",\"submittedOnDate\":\"{date}\",{Tail}}}")!;
                 break;
-            case StepKind.OpenAccount:
+            case StepKind.OpenAccount or StepKind.ApplyAccount:
                 var account = step.Account!;
                 var clientId = Bank.Customers[account.Customer.Number].Id;
                 var productId = Bank.Products[account.Product.ShortName];
                 yield return JsonNode.Parse($"{{\"clientId\":{clientId},\"productId\":{productId},\"externalId\":\"{account.Number}\",\"submittedOnDate\":\"{date}\",{Tail}}}")!;
+                if (step.Kind == StepKind.ApplyAccount)
+                {
+                    break;
+                }
+
                 yield return JsonNode.Parse($"{{\"approvedOnDate\":\"{date}\",{Tail}}}")!;
                 yield return JsonNode.Parse($"{{\"activatedOnDate\":\"{date}\",{Tail}}}")!;
                 break;
@@ -137,6 +147,15 @@ public abstract class BookFixture : CommandFixture
             case StepKind.Close:
                 yield return JsonNode.Parse($"{{\"closedOnDate\":\"{date}\",{Tail}}}")!;
                 break;
+            case StepKind.ClosePaid:
+                yield return JsonNode.Parse($"{{\"closedOnDate\":\"{date}\",\"withdrawBalance\":true,\"paymentTypeId\":17,{Tail}}}")!;
+                break;
+            case StepKind.Block:
+                yield return JsonNode.Parse($"{{\"reasonForBlock\":\"{step.Reference}\"}}")!;
+                break;
+            case StepKind.PostInterest:
+                yield return null!;
+                break;
             case StepKind.TaxNumber:
                 yield return JsonNode.Parse($"{{\"documentTypeId\":{Bank.IdentifierTypes["IRD number"]},\"documentKey\":\"{step.TaxNumber}\",\"status\":\"Active\"}}")!;
                 break;
@@ -149,8 +168,8 @@ public abstract class BookFixture : CommandFixture
     protected IEnumerable<string> LookOf(Step step, DateOnly date) => step.Kind switch
     {
         StepKind.OpenCustomer => [$"GET /clients/external-id/{step.Customer!.Number}"],
-        StepKind.OpenAccount => [$"GET /clients/external-id/{step.Account!.Customer.Number}", $"GET {Account(step)}"],
-        StepKind.Close => [$"GET {Account(step)}"],
+        StepKind.OpenAccount or StepKind.ApplyAccount => [$"GET /clients/external-id/{step.Account!.Customer.Number}", $"GET {Account(step)}"],
+        StepKind.Close or StepKind.ClosePaid or StepKind.Block => [$"GET {Account(step)}"],
         StepKind.TaxNumber => [$"GET /clients/external-id/{step.Customer!.Number}", $"GET {Identifiers(step)}"],
         _ => [$"GET {Search(Account(step), date)}"],
     };

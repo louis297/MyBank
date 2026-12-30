@@ -13,6 +13,10 @@ public enum StepKind
     Release,
     Close,
     TaxNumber,
+    ApplyAccount,
+    Block,
+    ClosePaid,
+    PostInterest,
 }
 
 /// <summary>
@@ -33,6 +37,9 @@ public sealed record Step(
 
     /// <summary>MG6 R8: the text of the tax number that a step of its kind gives its customer.</summary>
     public string? TaxNumber { get; init; }
+
+    /// <summary>MG6 R14: what a step that blocks its account keeps from it.</summary>
+    public AccountBlock? Block { get; init; }
 
     /// <summary>MG6 R23: the date the step has in Fineract: its own when it is dated, and that of its plan otherwise.</summary>
     public DateOnly DateIn(DateOnly plan) => Dated ?? plan;

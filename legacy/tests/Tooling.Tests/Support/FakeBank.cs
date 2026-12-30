@@ -91,6 +91,9 @@ public sealed class FakeBank
 
         public DateOnly? ClosedOn { get; set; }
 
+        /// <summary>Fineract's command that blocked the account, which is also its field of <c>subStatus</c> (LG6 R72); null when it is not blocked.</summary>
+        public string? Blocked { get; set; }
+
         public List<Transaction> Transactions { get; } = [];
 
         /// <summary>The interest earned and not yet posted that a test sets, and the date Fineract worked it out as at.</summary>
@@ -557,11 +560,48 @@ public sealed class FakeBank
             case StepKind.Release:
                 ReleaseHold(AccountOf(step), step.HoldReference!, date, step.Reference);
                 break;
-            default:
-                var closed = AccountOf(step);
-                closed.Status = 600;
-                closed.ClosedOn = date;
+            case StepKind.Close or StepKind.ClosePaid:
+                Close(AccountOf(step), date);
                 break;
+            case StepKind.ApplyAccount:
+                AddAccount(new Account
+                {
+                    ExternalId = step.Account!.Number.ToString(),
+                    ClientId = Customers[step.Account.Customer.Number].Id,
+                    ProductId = Products[step.Account.Product.ShortName],
+                    SubmittedOn = date,
+                });
+                break;
+            case StepKind.Block:
+                AccountOf(step).Blocked = step.Block!.Command;
+                break;
+            case StepKind.PostInterest:
+                PostInterest(AccountOf(step), date);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(step), step.Kind, "The stand-in knows no such step.");
+        }
+    }
+
+    /// <summary>LG6 R23, R77: pays the balance out, if there is any, as a withdrawal with no external id, and closes the account.</summary>
+    private void Close(Account account, DateOnly date)
+    {
+        if (account.Balance > 0m)
+        {
+            AddTransaction(account, Withdrawal, account.Balance, date, null);
+        }
+
+        account.Status = 600;
+        account.ClosedOn = date;
+    }
+
+    /// <summary>LG6 R79: interest of the stand-in's own making and the tax on it, once for a date.</summary>
+    private void PostInterest(Account account, DateOnly date)
+    {
+        if (!account.Transactions.Any(transaction => transaction.Code == InterestPosting && transaction.Date == date && !transaction.Reversed))
+        {
+            AddTransaction(account, InterestPosting, 2.00m, date, null);
+            AddTransaction(account, WithholdTax, 0.35m, date, null);
         }
     }
 
@@ -1054,9 +1094,27 @@ public sealed class FakeBank
                         break;
                     case "activate":
                         return Refusal(400, "validation.msg.validation.errors.exist", "validation.msg.savingsaccount.activate.not.in.approved.state");
-                    case "close" when commanded.Status == 300 && commanded.Balance == 0:
-                        commanded.Status = 600;
-                        commanded.ClosedOn = BodyDate(body, "closedOnDate");
+                    case "close" when commanded.Status == 300 && commanded.Blocked is not null:
+                        return Refusal(400, "validation.msg.validation.errors.exist", "validation.msg.savingsaccount.account.is.in.blocked.state");
+                    case "close" when commanded.Status == 300 && commanded.OnHoldAmount != 0m:
+                        return Refusal(400, "validation.msg.validation.errors.exist", "validation.msg.savingsaccount.amount.is.on.hold.release.the.amount.to.continue");
+                    case "close" when commanded.Status == 300 && (commanded.Balance == 0 || (bool?)body["withdrawBalance"] == true):
+                        if (commanded.Balance != 0m && body["paymentTypeId"] is null)
+                        {
+                            return Refusal(400, "validation.msg.validation.errors.exist", "validation.msg.paymentTypeId.cannot.be.blank");
+                        }
+
+                        Close(commanded, BodyDate(body, "closedOnDate"));
+                        break;
+                    case "block" or "blockDebit" or "blockCredit" when commanded.Status == 300 && body["reasonForBlock"] is not null:
+                        commanded.Blocked = command;
+                        break;
+                    case "postInterest" when commanded.Status is 300 or 600:
+                        if (BusinessDate is { Day: 1 } first)
+                        {
+                            PostInterest(commanded, first);
+                        }
+
                         break;
                     case "close" when commanded.Status == 300:
                         return Refusal(403, "validation.msg.domain.rule.violation", "validation.msg.savingsaccount.close.results.in.balance.not.zero");
@@ -1178,6 +1236,18 @@ public sealed class FakeBank
             return Refusal(403, "validation.msg.domain.rule.violation", "error.msg.savingsaccount.transaction.insufficient.account.balance");
         }
 
+        var blocked = (account.Blocked, command) switch
+        {
+            ("block", "deposit" or "withdrawal") => "error.msg.saving.account.blocked.transaction.not.allowed",
+            ("blockDebit", "withdrawal") => "error.msg.savings.account.debit.transaction.not.allowed",
+            ("blockCredit", "deposit") => "error.msg.savings.account.credit.transaction.not.allowed",
+            _ => null,
+        };
+        if (blocked is not null)
+        {
+            return Refusal(403, "validation.msg.domain.rule.violation", blocked);
+        }
+
         if (ExternalIdInUse(externalId))
         {
             return Refusal(403, "error.msg.data.integrity.issue");
@@ -1290,6 +1360,19 @@ public sealed class FakeBank
             },
             ["active"] = account.Status == 300,
             ["closed"] = account.Status == 600,
+        };
+        json["subStatus"] = new JsonObject
+        {
+            ["id"] = account.Blocked switch { "block" => 400, "blockCredit" => 500, "blockDebit" => 600, _ => 0 },
+            ["code"] = $"SavingsAccountSubStatusEnum.{account.Blocked ?? "none"}",
+            ["value"] = account.Blocked switch { "block" => "Block", "blockCredit" => "BlockCredit", "blockDebit" => "BlockDebit", _ => "None" },
+            ["none"] = account.Blocked is null,
+            ["inactive"] = false,
+            ["dormant"] = false,
+            ["escheat"] = false,
+            ["block"] = account.Blocked == "block",
+            ["blockCredit"] = account.Blocked == "blockCredit",
+            ["blockDebit"] = account.Blocked == "blockDebit",
         };
         var timeline = new JsonObject { ["submittedOnDate"] = Date(account.SubmittedOn) };
         if (account.ApprovedOn is { } approved)

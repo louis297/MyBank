@@ -37,6 +37,8 @@ public sealed class BookDirtyTests : BookFixture
         Assert.That(WriteRequests, Is.EqualTo(WritesOf(plan.Steps)));
         Assert.That(OutputLines, Is.EqualTo(plan.Steps.Select(planned => planned.Line)));
         var before = WritesOf(plan.Steps.TakeWhile(planned => planned.Reference != step.Reference)).Count();
+        var first = Bank.Requests.Select((request, index) => (request, index)).Where(item => !item.request.StartsWith("GET ", StringComparison.Ordinal)).ElementAt(before).index;
+        Assert.That(Bank.Requests[first - 1], Is.EqualTo(LookOf(step, step.Dated ?? date).Last()), $"{step.Line}: the look comes just before the first write");
         var writes = Bank.Writes.Skip(before).Take(WritesOf([step]).Count()).ToList();
         Assert.That(writes.Select(Body), Is.EqualTo(BodiesOf(step, date)).Using<JsonNode>(JsonNode.DeepEquals), step.Line);
         return writes;
@@ -51,6 +53,102 @@ public sealed class BookDirtyTests : BookFixture
 
         Assert.That(Bank.Requests.Skip(sent).Where(request => !request.StartsWith("GET ", StringComparison.Ordinal)), Is.Empty);
         Assert.That(OutputLines[^1], Is.EqualTo("Nothing was changed."));
+    }
+
+    /// <summary>Books a date that Fineract holds with one thing changed: nothing is written, and the step and the field are named.</summary>
+    private async Task Different(DateOnly date, Step step, Action change, params string[] named)
+    {
+        Bank.Holds(PlansTo(Input, date));
+        Bank.BusinessDate = date;
+        change();
+
+        Assert.That(await BookMigration(), Is.EqualTo(Command.Failed));
+
+        foreach (var name in named.Append(step.Reference))
+        {
+            Assert.That(Error.ToString(), Does.Contain(name));
+        }
+
+        Assert.That(WriteRequests, Is.Empty);
+    }
+
+    private FakeBank.Account Held(Step step) => Bank.Accounts[step.Account!.Number.ToString()];
+
+    // ---- R13: closed with interest, and closed with a balance ----
+
+    [Test]
+    public async Task A_closing_that_pays_out_reads_its_account_and_leaves_it_closed_and_empty()
+    {
+        var (date, step) = FirstOf("that pays out and closes", step => step.Kind == StepKind.ClosePaid);
+
+        await Books(date, step);
+
+        Assert.That((Held(step).Status, Held(step).ClosedOn, Held(step).Balance), Is.EqualTo((600, (DateOnly?)date, 0m)));
+        await BooksNothingAgain();
+    }
+
+    [Test]
+    public async Task An_account_that_was_paid_out_and_closed_on_another_date_is_different()
+    {
+        var (date, step) = FirstOf("that pays out and closes", step => step.Kind == StepKind.ClosePaid);
+
+        await Different(date, step, () => Held(step).ClosedOn = date.AddDays(-1), "timeline.closedOnDate", Text(date), Text(date.AddDays(-1)));
+    }
+
+    [Test]
+    public async Task A_posting_of_interest_searches_its_closed_account_and_is_sent_with_no_body()
+    {
+        var (date, step) = FirstOf("that posts interest to a closed account", step => step.Kind == StepKind.PostInterest);
+
+        await Books(date, step);
+
+        Assert.That(Held(step).Status, Is.EqualTo(600));
+        Assert.That(Held(step).Transactions.Where(transaction => transaction.Code == FakeBank.InterestPosting).Select(transaction => transaction.Date), Is.EqualTo(new[] { date }));
+        await BooksNothingAgain();
+    }
+
+    // ---- R14: blocked ----
+
+    [TestCase("all")]
+    [TestCase("debits")]
+    [TestCase("credits")]
+    public async Task A_block_reads_its_account_and_is_sent_with_the_command_of_its_word(string word)
+    {
+        var (date, step) = FirstOf($"that blocks {word}", step => step.Block?.Word == word);
+
+        await Books(date, step);
+
+        Assert.That(Held(step).Blocked, Is.EqualTo(word switch { "all" => "block", "debits" => "blockDebit", _ => "blockCredit" }));
+        await BooksNothingAgain();
+    }
+
+    [Test]
+    public async Task An_account_that_is_blocked_for_credits_where_the_plan_blocks_debits_is_different()
+    {
+        var (date, step) = FirstOf("that blocks debits", step => step.Block == AccountBlock.Debits);
+
+        await Different(date, step, () => Held(step).Blocked = "blockCredit", "subStatus.blockDebit");
+    }
+
+    // ---- R15: never activated ----
+
+    [Test]
+    public async Task An_account_that_is_applied_for_is_created_and_no_more()
+    {
+        var (date, step) = FirstOf("that applies for an account", step => step.Kind == StepKind.ApplyAccount);
+
+        await Books(date, step);
+
+        Assert.That((Held(step).Status, Held(step).SubmittedOn, Held(step).ApprovedOn), Is.EqualTo((100, date, (DateOnly?)null)));
+        await BooksNothingAgain();
+    }
+
+    [Test]
+    public async Task An_account_that_the_plan_applies_for_and_Fineract_holds_as_active_is_different()
+    {
+        var (date, step) = FirstOf("that applies for an account", step => step.Kind == StepKind.ApplyAccount);
+
+        await Different(date, step, () => Held(step).Status = 300, "status.id", "100", "300");
     }
 
     // ---- R23: dated steps ----
@@ -82,12 +180,7 @@ public sealed class BookDirtyTests : BookFixture
     public async Task A_dated_customer_that_Fineract_holds_with_the_business_date_is_different()
     {
         var (date, step) = FirstOf("that opens a dated customer", step => step.Kind == StepKind.OpenCustomer && step.Dated is not null);
-        Bank.Holds(PlansTo(Input, date));
-        Bank.Customers[step.Customer!.Number].ActivationDate = date;
 
-        Assert.That(await BookMigration(), Is.EqualTo(Command.Failed));
-
-        Assert.That(Error.ToString(), Does.Contain(step.Reference).And.Contain("activationDate").And.Contain(Text(step.Dated!.Value)));
-        Assert.That(WriteRequests, Is.Empty);
+        await Different(date, step, () => Bank.Customers[step.Customer!.Number].ActivationDate = date, "activationDate", Text(step.Dated!.Value));
     }
 }
