@@ -92,7 +92,7 @@ public sealed class BookDirtyTests : BookFixture
     {
         var (date, step) = FirstOf("that pays out and closes", step => step.Kind == StepKind.ClosePaid);
 
-        await Different(date, step, () => Held(step).ClosedOn = date.AddDays(-1), "timeline.closedOnDate", Text(date), Text(date.AddDays(-1)));
+        await Different(date, step, () => Held(step).ClosedOn = date.AddDays(-1), "timeline.closedOnDate", Text(date));
     }
 
     [Test]

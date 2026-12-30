@@ -77,6 +77,9 @@ public static class Generator
 
         public HoldInPlace? Hold { get; set; }
 
+        /// <summary>MG6 R13, R14: paid out and closed, or blocked: the account has no business any more.</summary>
+        public bool Ended { get; set; }
+
         public long Available => Balance - (Hold?.Amount.Minor ?? 0);
     }
 
@@ -94,8 +97,9 @@ public static class Generator
         {
             var steps = new List<Step>();
 
-            void Add(StepKind kind, PlannedCustomer? customer, PlannedAccount? account, PlanAmount? amount = null, string? hold = null, DateOnly? dated = null, string? taxNumber = null) =>
-                steps.Add(new Step(Plan.Reference(date, steps.Count + 1), kind, customer, account, amount, hold) { Dated = dated, TaxNumber = taxNumber });
+            void Add(
+                StepKind kind, PlannedCustomer? customer, PlannedAccount? account, PlanAmount? amount = null, string? hold = null, DateOnly? dated = null, string? taxNumber = null, AccountBlock? block = null) =>
+                steps.Add(new Step(Plan.Reference(date, steps.Count + 1), kind, customer, account, amount, hold) { Dated = dated, TaxNumber = taxNumber, Block = block });
 
             var customers = OpenCustomers(date).ToList();
             foreach (var customer in customers)
@@ -121,10 +125,28 @@ public static class Generator
                 }
             }
 
-            var closed = new List<string>();
+            var done = new List<string>();
             foreach (var (number, live) in _open)
             {
                 var account = live.Account;
+                if (account.Fate is Fate.NeverActivated)
+                {
+                    Add(StepKind.ApplyAccount, null, account);
+                    done.Add(number);
+                    continue;
+                }
+
+                if (live.Ended)
+                {
+                    if (account.Fate is Fate.Closed { InterestOn: { } interestOn } && interestOn == date)
+                    {
+                        Add(StepKind.PostInterest, null, account);
+                        done.Add(number);
+                    }
+
+                    continue;
+                }
+
                 if (account.OpenedOn == date)
                 {
                     Add(StepKind.OpenAccount, null, account, dated: DayOf(account));
@@ -150,11 +172,24 @@ public static class Generator
                 else if (account.ClosedOn == date)
                 {
                     Add(StepKind.Close, null, account);
-                    closed.Add(number);
+                    done.Add(number);
+                }
+
+                // MG6 R13, R14: what ends the business of an account comes after its other steps of the date.
+                switch (account.Fate)
+                {
+                    case Fate.Closed closing when closing.On == date:
+                        Add(StepKind.ClosePaid, null, account);
+                        live.Ended = true;
+                        break;
+                    case Fate.Blocked blocking when blocking.On == date:
+                        Add(StepKind.Block, null, account, block: blocking.Block);
+                        live.Ended = true;
+                        break;
                 }
             }
 
-            foreach (var number in closed)
+            foreach (var number in done)
             {
                 _open.Remove(number);
             }
@@ -217,7 +252,9 @@ public static class Generator
             for (var index = 1; index <= count; index++)
             {
                 var name = $"{number}/{Text(date)}/{index}";
-                var kind = ChooseKind(Draw($"kind/{name}").Between(0, 9), live.Available, live.Hold is not null, currency);
+
+                // MG6 R13: Fineract closes no account with a hold in place, so an account that will be closed gets none.
+                var kind = ChooseKind(Draw($"kind/{name}").Between(0, 9), live.Available, live.Hold is not null || account.Fate is Fate.Closed, currency);
                 var amount = Draw($"amount/{name}");
                 switch (kind)
                 {
@@ -323,8 +360,17 @@ public static class Generator
                 // R12: only the first account of a customer of the first business date.
                 <= 2 when account.Product == Snzd && account.Customer.OpenedOn == input.FirstBusinessDate =>
                     new Fate.LongUnused(input.FirstBusinessDate.AddDays(-(int)Draw($"long-unused/{number}").Between(300, 600))),
+                >= 3 and <= 5 => Closed(number, account.OpenedOn.AddDays((int)Draw($"paid-out/{number}").Between(5, 20))),
+                >= 6 and <= 8 => new Fate.Blocked(
+                    account.OpenedOn.AddDays((int)Draw($"blocked/{number}").Between(3, 20)),
+                    AccountBlock.Three[(int)Draw($"block-word/{number}").Between(0, 2)]),
+                9 => new Fate.NeverActivated(),
                 _ => Fate.None,
             };
         }
+
+        /// <summary>MG6 R13: closed on a date and, with one chance in 2, asked for its interest on the first day of the next calendar month.</summary>
+        private Fate.Closed Closed(string number, DateOnly on) =>
+            new(on, Draw($"interest-after-closing/{number}").OneIn(2) ? new DateOnly(on.Year, on.Month, 1).AddMonths(1) : null);
     }
 }

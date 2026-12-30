@@ -57,6 +57,11 @@ public sealed record Step(
         StepKind.Hold => $"hold {Account!.Number} {Amount!.Text} {Amount.Currency.Code}",
         StepKind.Release => $"release {Account!.Number} {HoldReference}",
         StepKind.TaxNumber => $"tax-number {Customer!.Number} {TaxNumber}",
-        _ => $"close {Account!.Number}",
+        StepKind.Close => $"close {Account!.Number}",
+        StepKind.ApplyAccount => $"apply-account {Account!.Number} {Account.Customer.Number} {Account.Product.ShortName}",
+        StepKind.Block => $"block {Account!.Number} {Block!.Word}",
+        StepKind.ClosePaid => $"close-paid {Account!.Number}",
+        StepKind.PostInterest => $"post-interest {Account!.Number}",
+        _ => throw new InvalidOperationException($"A plan has no step {Kind}."),
     };
 }

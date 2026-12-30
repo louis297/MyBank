@@ -218,7 +218,7 @@ public static class Booking
                     }
 
                     return fields.Look;
-                case StepKind.OpenAccount:
+                case StepKind.OpenAccount or StepKind.ApplyAccount:
                     if (await ClientIdOf(step.Account!.Customer) is not { } clientId)
                     {
                         return step.Account.Customer.OpenedOn < planned ? StepLook.NotBookedBefore : StepLook.Missing;
@@ -232,7 +232,12 @@ public static class Booking
                     var opened = new Fields(account);
                     opened.Long("clientId", clientId);
                     opened.Long("savingsProductId", ids.Products[step.Account.Product.ShortName]);
-                    if (opened.Found is not null)
+                    if (step.Kind == StepKind.ApplyAccount)
+                    {
+                        opened.Long("status.id", 100);
+                    }
+
+                    if (opened.Found is not null || step.Kind == StepKind.ApplyAccount)
                     {
                         return opened.Look;
                     }
@@ -244,7 +249,21 @@ public static class Booking
                         200 => new StepLook(StepState.Approved),
                         _ => Fields.Different("status.id", "300", Json.Held(Json.Property(account, "status"), "id")),
                     };
-                case StepKind.Close:
+                case StepKind.Block:
+                    if (await Read(AccountPath(step)) is not { } blocking)
+                    {
+                        return StepLook.NotBookedBefore;
+                    }
+
+                    if (Json.Bool(Json.Property(blocking, "subStatus"), "none") == true)
+                    {
+                        return StepLook.Missing;
+                    }
+
+                    var blocked = new Fields(blocking);
+                    blocked.Bool($"subStatus.{step.Block!.Command}", true);
+                    return blocked.Look;
+                case StepKind.Close or StepKind.ClosePaid:
                     if (await Read(AccountPath(step)) is not { } closing)
                     {
                         return StepLook.NotBookedBefore;
@@ -298,6 +317,12 @@ public static class Booking
                             searched.Total.ToString(CultureInfo.InvariantCulture));
                     }
 
+                    // MG6 R22: a posting of interest carries no reference, and the plan knows no amount of it.
+                    if (step.Kind == StepKind.PostInterest)
+                    {
+                        return searched.PostedInterest ? StepLook.AsPlanned : StepLook.Missing;
+                    }
+
                     if (!searched.Entries.TryGetValue(step.Reference, out var entry))
                     {
                         return StepLook.Missing;
@@ -314,6 +339,7 @@ public static class Booking
         /// <summary>R25: Fineract's code of the transaction a step makes.</summary>
         private static string CodeOf(StepKind kind) => "savingsAccountTransactionType." + kind switch
         {
+            StepKind.PostInterest => "interestPosting",
             StepKind.Deposit => "deposit",
             StepKind.Withdrawal => "withdrawal",
             StepKind.Hold => "onHold",
@@ -321,7 +347,7 @@ public static class Booking
         };
 
         /// <summary>What the search of an account's transactions of a date gave.</summary>
-        private sealed record Searched(Dictionary<string, JsonElement> Entries, int WithoutReference, long Total);
+        private sealed record Searched(Dictionary<string, JsonElement> Entries, int WithoutReference, long Total, bool PostedInterest);
 
         /// <summary>
         /// R25: one search of an account's transactions of a date, for all of its steps of that date, or null when
@@ -341,10 +367,12 @@ public static class Booking
             {
                 var entries = new Dictionary<string, JsonElement>();
                 var without = 0;
+                var interest = false;
                 if (Json.Property(found, "content") is { ValueKind: JsonValueKind.Array } content)
                 {
                     foreach (var entry in content.EnumerateArray())
                     {
+                        interest |= Json.Text(Json.Property(entry, "transactionType"), "code") == CodeOf(StepKind.PostInterest) && Json.Bool(entry, "reversed") == false;
                         if (Json.Text(entry, "externalId") is not { } reference || !entries.TryAdd(reference, entry))
                         {
                             without++;
@@ -352,7 +380,7 @@ public static class Booking
                     }
                 }
 
-                searched = new Searched(entries, without, Json.Long(found, "total") ?? 0);
+                searched = new Searched(entries, without, Json.Long(found, "total") ?? 0, interest);
             }
 
             _searched[key] = searched;
@@ -409,7 +437,7 @@ public static class Booking
                     _clientIds[customer.Number] = Json.Long(created, "clientId") ?? Json.Long(created, "resourceId")
                         ?? throw Stopped(step, "POST /clients: Fineract's answer names no clientId.", null);
                     break;
-                case StepKind.OpenAccount:
+                case StepKind.OpenAccount or StepKind.ApplyAccount:
                     var account = step.Account!;
                     if (state == StepState.Missing)
                     {
@@ -420,6 +448,11 @@ public static class Booking
                             ["externalId"] = account.Number.ToString(),
                             ["submittedOnDate"] = day,
                         }));
+                    }
+
+                    if (step.Kind == StepKind.ApplyAccount)
+                    {
+                        break;
                     }
 
                     if (state != StepState.Approved)
@@ -464,9 +497,25 @@ public static class Booking
                         ["status"] = "Active",
                     });
                     break;
-                default:
+                case StepKind.Block:
+                    await Write(step, $"{AccountPath(step)}?command={step.Block!.Command}", new JsonObject { ["reasonForBlock"] = step.Reference });
+                    break;
+                case StepKind.PostInterest:
+                    await Write(step, $"{AccountPath(step)}?command=postInterest", null);
+                    break;
+                case StepKind.ClosePaid:
+                    await Write(step, $"{AccountPath(step)}?command=close", Dated(new JsonObject
+                    {
+                        ["closedOnDate"] = day,
+                        ["withdrawBalance"] = true,
+                        ["paymentTypeId"] = ids.PaymentType,
+                    }));
+                    break;
+                case StepKind.Close:
                     await Write(step, $"{AccountPath(step)}?command=close", Dated(new JsonObject { ["closedOnDate"] = day }));
                     break;
+                default:
+                    throw new InvalidOperationException($"book knows no step {step.Kind}.");
             }
         }
 
@@ -497,7 +546,7 @@ public static class Booking
         /// R28: sends one write, once. A refusal or a failure stops
         /// book, which names the step and, for a refusal, Fineract's error codes. It does not try again.
         /// </summary>
-        private async Task<JsonElement> Write(Step step, string path, JsonObject body)
+        private async Task<JsonElement> Write(Step step, string path, JsonObject? body)
         {
             FineractResult result;
             try
@@ -527,7 +576,9 @@ public static class Booking
         {
             StepKind.OpenCustomer => $"the customer {step.Customer!.Number}",
             StepKind.OpenAccount => $"the account {step.Account!.Number}",
-            StepKind.Close => $"the closing of the account {step.Account!.Number}",
+            StepKind.Close or StepKind.ClosePaid => $"the closing of the account {step.Account!.Number}",
+            StepKind.Block => $"the block of the account {step.Account!.Number}",
+            StepKind.PostInterest => $"the interest of the closed account {step.Account!.Number}",
             StepKind.TaxNumber => $"the tax number of the customer {step.Customer!.Number}",
             _ => $"the account {step.Account!.Number}",
         };
