@@ -525,7 +525,7 @@ public sealed partial class StandIn : IAsyncDisposable
         if (request.Path.StartsWith(Products, StringComparison.Ordinal) && Number(request.Path[Products.Length..]) is { } id)
         {
             return _products.Find(product => product.Id == id) is { } found
-                ? (StatusCodes.Status200OK, Bodies.Product(found))
+                ? (StatusCodes.Status200OK, Bodies.Product(found, _glAccounts))
                 : (StatusCodes.Status404NotFound, Bodies.NotFound("error.msg.savingsproduct.id.invalid"));
         }
 
@@ -543,7 +543,7 @@ public sealed partial class StandIn : IAsyncDisposable
                 account, gl, entries.Count, [.. entries.Skip((int)offset).Take((int)limit)], details: request.Parameter("transactionDetails") == "true"));
         }
 
-        return null;
+        return ServeForAnExtract(request);
     }
 
     /// <summary>A transaction read by its external id through its account, or by its id, or null for another path (LG6 R25, R69).</summary>

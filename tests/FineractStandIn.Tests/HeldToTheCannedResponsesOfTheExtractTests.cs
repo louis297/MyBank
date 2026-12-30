@@ -33,7 +33,7 @@ public sealed partial class HeldToTheCannedResponsesTests
     {
         await using var bank = await Empty();
         bank.BusinessDate = First;
-        var account = bank.AddAccount("99-0001-0000045-000", ReferenceData(bank).Savings);
+        var account = bank.AddAccount("99-0001-0000045-000", ReferenceData(bank));
         for (var entries = 0; entries < 3062; entries += 2)
         {
             account.Deposit(1m);
@@ -109,7 +109,7 @@ public sealed partial class HeldToTheCannedResponsesTests
     public async Task For_an_extract_two_accounts_of_the_list_and_the_transactions_of_one()
     {
         await using var bank = await Empty();
-        var savings = ReferenceData(bank).Savings;
+        var savings = ReferenceData(bank);
         var accounts = new List<StandInAccount>();
         for (var number = 1; number <= 170; number++)
         {
@@ -153,7 +153,7 @@ public sealed partial class HeldToTheCannedResponsesTests
     public async Task For_an_extract_the_transactions_of_an_account_with_no_hold()
     {
         await using var bank = await Empty();
-        var account = bank.AddAccount("99-0001-0000045-000", ReferenceData(bank).Savings, id: 8);
+        var account = bank.AddAccount("99-0001-0000045-000", ReferenceData(bank), id: 8);
         Book(bank, First, 25, 47, () => account.Deposit(4731.81m, externalId: "GEN-20261101-00136"));
         Book(bank, new(2026, 11, 9), 335, 601, () => account.Deposit(4272.26m, externalId: "GEN-20261109-00014"));
         Book(bank, new(2026, 11, 24), 938, 1701, () => account.Withdraw(1051.98m, externalId: "GEN-20261124-00017"));
@@ -169,7 +169,7 @@ public sealed partial class HeldToTheCannedResponsesTests
     public async Task For_an_extract_the_latest_journal_entry_of_a_GL_account()
     {
         await using var bank = await Empty();
-        var account = bank.AddAccount("99-0001-0000045-000", ReferenceData(bank).Savings);
+        var account = bank.AddAccount("99-0001-0000045-000", ReferenceData(bank));
         bank.BusinessDate = LastClosed;
         account.Deposit(2_421_927.74m);
         bank.RunJob();
@@ -187,18 +187,21 @@ public sealed partial class HeldToTheCannedResponsesTests
             "extract/journalentries_glAccountId=2_toDate=2026-12-05_" + OneEntry + "_orderBy=entry_date_sortOrder=DESC", 200, ["totalFilteredRecords", "pageItems"]);
     }
 
-    /// <summary>The chart, the tax and the products of the legacy bank (LG2 R3 to R8), with the ids that Fineract gave them.</summary>
-    private static (long Savings, long Dollars) ReferenceData(StandIn bank)
+    /// <summary>
+    /// The chart, the tax and the products of the legacy bank (LG2 R3 to R8), with the ids that Fineract gave them. Gives back
+    /// the product <c>SNZD</c>.
+    /// </summary>
+    private static long ReferenceData(StandIn bank)
     {
         var (nzd, nzdTax) = bank.AddChart("NZD");
         var (usd, usdTax) = bank.AddChart("USD");
         var from = new DateOnly(2009, 1, 1);
         var tax = bank.AddTaxGroup("Withholding tax (NZD)", new StandInTaxComponent("Withholding tax 17.5% (NZD)", 17.5m, nzdTax, from));
         var taxOnDollars = bank.AddTaxGroup("Withholding tax (USD)", new StandInTaxComponent("Withholding tax 17.5% (USD)", 17.5m, usdTax, from));
-        var savings = bank.AddProduct("SNZD", "Savings account (NZD)", "NZD", 3.65m, nzd, tax);
-        var dollars = bank.AddProduct("SUSD", "Savings account (USD)", "USD", 1.825m, usd, taxOnDollars);
-        bank.AddProduct("CNZD", "Corporate account (NZD)", "NZD", 0m, nzd);
-        bank.AddProduct("CUSD", "Corporate account (USD)", "USD", 0m, usd);
-        return (savings, dollars);
+        bank.AddProduct("CNZD", "Corporate account (NZD)", "NZD", 0m, nzd, id: 3);
+        var savings = bank.AddProduct("SNZD", "Savings account (NZD)", "NZD", 3.65m, nzd, tax, id: 1);
+        bank.AddProduct("CUSD", "Corporate account (USD)", "USD", 0m, usd, id: 4);
+        bank.AddProduct("SUSD", "Savings account (USD)", "USD", 1.825m, usd, taxOnDollars, id: 2);
+        return savings;
     }
 }

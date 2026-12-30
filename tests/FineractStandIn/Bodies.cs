@@ -10,7 +10,7 @@ namespace MyBank.FineractStandIn;
 /// The bodies the stand-in answers with, in Fineract's shapes (CH9, "Routes and wire shapes"), as far as the adapter
 /// reads them and a little more. An amount is a number with six decimal places (LG6 R13), a date an array of three.
 /// </summary>
-internal static class Bodies
+internal static partial class Bodies
 {
     public static string BusinessDates(DateOnly? date) => Text(json =>
     {
@@ -57,13 +57,23 @@ internal static class Bodies
         json.WriteEndObject();
     });
 
-    public static string Product(Product product) => Text(json =>
+    public static string Product(Product product, IReadOnlyList<StandInGlAccount> glAccounts) => Text(json =>
     {
         json.WriteStartObject();
         json.WriteNumber("id", product.Id);
         json.WriteString("shortName", product.ShortName);
         Currency(json, product.Currency, product.DecimalPlaces);
-        if (product.ControlAccountId is { } control)
+        if (product.Accounting is { } accounting)
+        {
+            json.WriteStartObject("accountingMappings");
+            foreach (var (name, id) in accounting.Mappings)
+            {
+                GlAccountOf(json, name, glAccounts.Single(account => account.Id == id));
+            }
+
+            json.WriteEndObject();
+        }
+        else if (product.ControlAccountId is { } control)
         {
             json.WriteStartObject("accountingMappings");
             json.WriteStartObject("savingsControlAccount");

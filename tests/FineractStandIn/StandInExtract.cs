@@ -1,8 +1,11 @@
+using Microsoft.AspNetCore.Http;
+
 namespace MyBank.FineractStandIn;
 
 /// <summary>
-/// What the stand-in holds for an extract (MG4 R30, the table "What the stand-in learns"): the customers with
-/// their identifiers, the GL accounts with their running balances, the products with their accounting, and the tax groups.
+/// What the stand-in holds and answers for an extract (MG4 R30, the table "What the stand-in learns"): the customers with
+/// their identifiers, the lists in pages, the search of an account's transactions, the GL accounts with their running
+/// balances, the products with their accounting, and the tax groups.
 /// </summary>
 public sealed partial class StandIn
 {
@@ -116,4 +119,56 @@ public sealed partial class StandIn
 
     private IEnumerable<(StandInAccount Account, StandInEntry Entry)> EveryEntry() =>
         _accounts.SelectMany(account => account.BothSides.Select(entry => (account, entry)));
+
+    /// <summary>The routes that an extract reads and the adapter does not. None fits: null.</summary>
+    private (int Status, string Body)? ServeForAnExtract(StandInRequest request)
+    {
+        var parts = request.Path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var offset = (int)(Number(request.Parameter("offset")) ?? 0);
+        var limit = (int)(Number(request.Parameter("limit")) ?? 0);
+        var byId = request.Parameter("orderBy") == "id" && request.Parameter("sortOrder") == "ASC";
+        return parts switch
+        {
+            ["clients"] when byId => Ok(Bodies.Page("totalFilteredRecords", "pageItems", _customers.Count, _customers.OrderBy(held => held.Id).Skip(offset).Take(limit), Bodies.Customer)),
+            ["clients", var id, "identifiers"] when _customers.Find(held => held.Id == Number(id)) is { } customer => Ok(Bodies.Identifiers(customer)),
+            ["savingsaccounts"] when byId => Ok(Bodies.Page("totalFilteredRecords", "pageItems", _accounts.Count, _accounts.OrderBy(held => held.Id).Skip(offset).Take(limit), Bodies.ListedAccount)),
+            ["savingsaccounts", var id, "transactions", "search"] when byId && _accounts.Find(held => held.Id == Number(id)) is { } account => Ok(Search(account, offset, limit)),
+            ["glaccounts"] => Ok(Bodies.GlAccounts(_glAccounts)),
+            ["taxes", "group"] => Ok(Bodies.TaxGroups(_taxGroups, _glAccounts)),
+            ["savingsproducts"] => Ok(Bodies.Products(_products)),
+            ["journalentries"] when request.Parameter("savingsId") is null => Ok(Entries(request, limit)),
+            _ => null,
+        };
+
+        static (int, string)? Ok(string body) => (StatusCodes.Status200OK, body);
+    }
+
+    /// <summary>The search of an account's transactions, whose <c>offset</c> counts pages (LG5 R6).</summary>
+    private static string Search(StandInAccount account, int page, int limit)
+    {
+        var transactions = account.Transactions.Where(transaction => !transaction.HeldBack).ToList();
+        var balances = account.RunningBalances();
+        return Bodies.Page(
+            "total", "content", transactions.Count, transactions.Skip(page * limit).Take(limit),
+            (json, transaction) => Bodies.SearchedTransaction(json, account, transaction, balances[transaction.Id]));
+    }
+
+    /// <summary>The journal, by the filters and in the orders that an extract asks for (LG5 R4 and R15; LG6 R81).</summary>
+    private string Entries(StandInRequest request, int limit)
+    {
+        DateOnly? Day(string name) => request.Parameter(name) is { } text ? DateOnly.ParseExact(text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) : null;
+        var (from, to, glAccount) = (Day("fromDate"), Day("toDate"), Number(request.Parameter("glAccountId")));
+        var found = EveryEntry()
+            .Where(held => (from is null || held.Entry.TransactionDate >= from) && (to is null || held.Entry.TransactionDate <= to) && (glAccount is null || held.Entry.GlAccountId == glAccount))
+            .ToList();
+
+        // Within one date the entries are in no order of their ids (LG6 R81): here the lowest id comes first.
+        var ordered = request.Parameter("orderBy") == "id"
+            ? found.OrderByDescending(held => held.Entry.Id)
+            : found.OrderByDescending(held => held.Entry.TransactionDate).ThenBy(held => held.Entry.Id);
+        var withBalance = request.Parameter("runningBalance") == "true";
+        return Bodies.Page("totalFilteredRecords", "pageItems", found.Count, ordered.Take(limit), (json, held) => Bodies.JournalEntry(
+            json, held.Account, held.Entry, _glAccounts.Find(account => account.Id == held.Entry.GlAccountId),
+            withBalance ? (_runningBalances.TryGetValue(held.Entry.Id, out var balance), balance) : null));
+    }
 }
