@@ -74,6 +74,48 @@ public sealed class BookDirtyTests : BookFixture
 
     private FakeBank.Account Held(Step step) => Bank.Accounts[step.Account!.Number.ToString()];
 
+    // ---- R10: the rate ----
+
+    [Test]
+    public async Task The_change_of_the_rate_is_the_first_write_and_the_accounts_of_its_date_are_opened_under_the_new_rate()
+    {
+        var (date, step) = FirstOf("that changes a rate", step => step.Kind == StepKind.ChangeRate);
+
+        await Books(date, step);
+
+        Assert.That(Bank.Writes[0].Method, Is.EqualTo("PUT"));
+        decimal[] RatesOf(DateOnly openedOn) =>
+        [
+            .. Banks.StepsOf(Input).Where(item => item.Date == openedOn && item.Step.Kind == StepKind.OpenAccount && item.Step.Account!.Product.ShortName == "SNZD")
+                .Select(item => Held(item.Step).Rate).Distinct(),
+        ];
+        Assert.That(RatesOf(date), Is.EqualTo(new[] { 4.38m }));
+        Assert.That(RatesOf(First), Is.EqualTo(new[] { 3.65m }));
+        await BooksNothingAgain();
+    }
+
+    [Test]
+    public async Task A_product_with_a_third_rate_is_different()
+    {
+        var (date, step) = FirstOf("that changes a rate", step => step.Kind == StepKind.ChangeRate);
+
+        await Different(date, step, () => Bank.Rates["SNZD"] = 5m, "SNZD", "nominalAnnualInterestRate", "4.38");
+    }
+
+    // ---- R18, R19: tax numbers ----
+
+    [TestCase("a text", ' ')]
+    [TestCase("a number spelled with hyphens", '-')]
+    public async Task A_tax_number_is_sent_and_found_as_the_plan_has_it(string what, char sign)
+    {
+        var (date, step) = FirstOf($"that gives {what} as a tax number", step => step.TaxNumber?.Contains(sign) == true);
+
+        await Books(date, step);
+
+        Assert.That(Bank.Customers[step.Customer!.Number].Identifiers.Select(identifier => identifier.Key), Is.EqualTo(new[] { step.TaxNumber }));
+        await BooksNothingAgain();
+    }
+
     // ---- R13: closed with interest, and closed with a balance ----
 
     [Test]

@@ -67,6 +67,9 @@ public abstract class BookFixture : CommandFixture
     /// <summary>MG6 R22: the path of the identifiers of a step's customer, with the id that the stand-in gave it.</summary>
     protected string Identifiers(Step step) => $"/clients/{Bank.Customers[step.Customer!.Number].Id}/identifiers";
 
+    /// <summary>MG6 R22: the path of the product whose rate a step changes, with the id that the stand-in gave it.</summary>
+    protected string Product(Step step) => $"/savingsproducts/{Bank.Products[step.NewRate!.Value.Product.ShortName]}";
+
     /// <summary>The write that carries out a transaction step, a closing, or one of the requests that open an account.</summary>
     public static string WriteOf(Step step) => step.Kind switch
     {
@@ -98,6 +101,9 @@ public abstract class BookFixture : CommandFixture
                     break;
                 case StepKind.ApplyAccount:
                     yield return "POST /savingsaccounts";
+                    break;
+                case StepKind.ChangeRate:
+                    yield return $"PUT {Product(step)}";
                     break;
                 case StepKind.TaxNumber:
                     yield return $"POST {Identifiers(step)}";
@@ -160,6 +166,9 @@ public abstract class BookFixture : CommandFixture
             case StepKind.Undo:
                 yield return new JsonObject();
                 break;
+            case StepKind.ChangeRate:
+                yield return JsonNode.Parse($"{{\"nominalAnnualInterestRate\":{step.NewRate!.Value.Rate.ToString(CultureInfo.InvariantCulture)},\"locale\":\"en\"}}")!;
+                break;
             case StepKind.TaxNumber:
                 yield return JsonNode.Parse($"{{\"documentTypeId\":{Bank.IdentifierTypes["IRD number"]},\"documentKey\":\"{step.TaxNumber}\",\"status\":\"Active\"}}")!;
                 break;
@@ -175,6 +184,7 @@ public abstract class BookFixture : CommandFixture
         StepKind.OpenAccount or StepKind.ApplyAccount => [$"GET /clients/external-id/{step.Account!.Customer.Number}", $"GET {Account(step)}"],
         StepKind.Close or StepKind.ClosePaid or StepKind.Block => [$"GET {Account(step)}"],
         StepKind.TaxNumber => [$"GET /clients/external-id/{step.Customer!.Number}", $"GET {Identifiers(step)}"],
+        StepKind.ChangeRate => [$"GET {Product(step)}"],
         StepKind.Undo => [$"GET {Account(step)}/transactions/external-id/{step.Undoes!.Reference}"],
         _ => [$"GET {Search(Account(step), date)}"],
     };

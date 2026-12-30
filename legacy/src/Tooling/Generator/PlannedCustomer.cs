@@ -9,6 +9,25 @@ public enum CustomerKind
     Entity,
 }
 
+/// <summary>MG6 R19: what the legacy bank holds of a customer's tax number.</summary>
+public enum TaxNumberForm
+{
+    /// <summary>The number of R7, as its digits.</summary>
+    Digits,
+
+    /// <summary>That number, spelled with hyphens.</summary>
+    Spelled,
+
+    /// <summary>A number that fails the check.</summary>
+    Fails,
+
+    /// <summary>A text that is no number.</summary>
+    Text,
+
+    /// <summary>Nothing: the plan has no step that gives the customer a tax number.</summary>
+    None,
+}
+
 /// <summary>
 /// LG3 R5 to R7, R9: a customer of the plan. A person has a given name and a family name, an entity one name. Its
 /// customer number is <c>C</c> and six digits, and its serial is the one its account numbers are made from.
@@ -53,6 +72,12 @@ public sealed record PlannedCustomer
 
     /// <summary>MG6 R7: the customer's tax number, when the plan gives it one.</summary>
     public TaxNumber? TaxNumber { get; init; }
+
+    /// <summary>MG6 R18, R19: how the legacy bank holds it.</summary>
+    public TaxNumberForm TaxNumberForm { get; init; }
+
+    /// <summary>MG6 R18: the customer who is the same person, when this one is a second number.</summary>
+    public PlannedCustomer? SecondNumberOf { get; init; }
 
     /// <summary>A person with two names.</summary>
     public static PlannedCustomer Person(int ordinal, string givenName, string familyName, DateOnly openedOn) =>

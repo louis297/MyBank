@@ -18,6 +18,7 @@ public enum StepKind
     ClosePaid,
     PostInterest,
     Undo,
+    ChangeRate,
 }
 
 /// <summary>
@@ -44,6 +45,9 @@ public sealed record Step(
 
     /// <summary>MG6 R16: the deposit or the withdrawal of an earlier plan that a step undoes.</summary>
     public Step? Undoes { get; init; }
+
+    /// <summary>MG6 R10: the product whose rate a step changes, and the rate it then has, in percent a year.</summary>
+    public (Product Product, decimal Rate)? NewRate { get; init; }
 
     /// <summary>MG6 R23: the date the step has in Fineract: its own when it is dated, and that of its plan otherwise.</summary>
     public DateOnly DateIn(DateOnly plan) => Dated ?? plan;

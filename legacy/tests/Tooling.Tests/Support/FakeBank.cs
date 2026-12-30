@@ -83,6 +83,9 @@ public sealed class FakeBank
 
         public int Status { get; set; } = 100;
 
+        /// <summary>The rate the account was opened with, that of its product then (LG6 R74).</summary>
+        public decimal Rate { get; set; }
+
         public DateOnly SubmittedOn { get; set; }
 
         public DateOnly? ApprovedOn { get; set; }
@@ -396,6 +399,9 @@ public sealed class FakeBank
     /// <summary>The products, by short name, with ids of the stand-in's own.</summary>
     public Dictionary<string, long> Products { get; } = new() { ["SNZD"] = 41, ["SUSD"] = 42, ["CNZD"] = 43, ["CUSD"] = 44 };
 
+    /// <summary>The rate of each product, in percent a year, by short name.</summary>
+    public Dictionary<string, decimal> Rates { get; } = ReferenceData.Products.ToDictionary(product => product.ShortName, product => product.NominalAnnualInterestRate);
+
     /// <summary>The payment types, by name.</summary>
     public Dictionary<string, long> PaymentTypes { get; } = new() { ["Money Transfer"] = 17 };
 
@@ -578,6 +584,9 @@ public sealed class FakeBank
             case StepKind.PostInterest:
                 PostInterest(AccountOf(step), date);
                 break;
+            case StepKind.ChangeRate:
+                Rates[step.NewRate!.Value.Product.ShortName] = step.NewRate.Value.Rate;
+                break;
             case StepKind.Undo:
                 AccountOf(step).Transactions.Single(transaction => transaction.ExternalId == step.Undoes!.Reference).Reversed = true;
                 break;
@@ -631,6 +640,7 @@ public sealed class FakeBank
     public Account AddAccount(Account account)
     {
         account.Id = _nextAccountId++;
+        account.Rate = Rates.GetValueOrDefault(Products.FirstOrDefault(product => product.Value == account.ProductId).Key ?? string.Empty);
         Accounts.Add(account.ExternalId, account);
         return account;
     }
@@ -724,14 +734,20 @@ public sealed class FakeBank
                 var products = new JsonArray();
                 foreach (var product in JsonNode.Parse(Canned.Text("loaded/savingsproducts"))!.AsArray())
                 {
-                    if (Products.TryGetValue((string)product!["shortName"]!, out var id))
+                    var name = (string)product!["shortName"]!;
+                    if (Products.TryGetValue(name, out var id))
                     {
                         product["id"] = id;
+                        product["nominalAnnualInterestRate"] = Number(Rates[name]);
                         products.Add(JsonNode.Parse(product.ToJsonString()));
                     }
                 }
 
                 return Json(200, products.ToJsonString());
+            case ["savingsproducts", var productId]:
+                return Products.FirstOrDefault(product => product.Value.ToString(CultureInfo.InvariantCulture) == productId).Key is { } read
+                    ? Json(200, new JsonObject { ["id"] = Products[read], ["shortName"] = read, ["nominalAnnualInterestRate"] = Number(Rates[read]) }.ToJsonString())
+                    : NotFound();
             case ["paymenttypes"]:
                 var template = JsonNode.Parse(Canned.Text("bank/paymenttypes"))![0]!;
                 var types = new JsonArray();
@@ -1058,6 +1074,14 @@ public sealed class FakeBank
                     OfficeId = (long)body["officeId"]!,
                 });
                 return Json(200, $$"""{"officeId":1,"clientId":{{customer.Id}},"resourceId":{{customer.Id}},"resourceExternalId":"{{externalId}}"}""");
+            case ["savingsproducts", var productId] when method == "PUT":
+                if (Products.FirstOrDefault(product => product.Value.ToString(CultureInfo.InvariantCulture) == productId).Key is not { } changing)
+                {
+                    return NotFound();
+                }
+
+                Rates[changing] = body["nominalAnnualInterestRate"]!.GetValue<decimal>();
+                return Json(200, new JsonObject { ["resourceId"] = Products[changing], ["changes"] = body.DeepClone() }.ToJsonString());
             case ["clients", var identifiedId, "identifiers"]:
                 return CustomerById(identifiedId) is { } identified ? Identify(identified, body) : NotFound();
             case ["savingsaccounts"]:
@@ -1390,6 +1414,7 @@ public sealed class FakeBank
 
         json["clientId"] = account.ClientId;
         json["savingsProductId"] = account.ProductId;
+        json["nominalAnnualInterestRate"] = Number(account.Rate);
         json["savingsProductName"] = ReferenceData.Products.Single(product => product.ShortName == shortName).Name;
         json["status"] = new JsonObject
         {

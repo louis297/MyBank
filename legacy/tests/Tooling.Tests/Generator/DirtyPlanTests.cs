@@ -62,6 +62,16 @@ public sealed partial class DirtyPlanTests
         Assert.That(with.Where(kept => kept.Account.Corporate || !kept.Account.InUse), Is.Empty);
     }
 
+    // ---- R10 ----
+
+    [TestCaseSource(typeof(Banks), nameof(Banks.Dirty))]
+    public void The_plan_of_the_fifteenth_day_after_the_first_begins_with_the_change_of_the_rate_and_no_other_plan_has_one(BankInput input)
+    {
+        var changes = Banks.StepsOf(input).Where(item => item.Step.Kind == StepKind.ChangeRate).Select(item => (item.Date, item.Step.Line)).ToArray();
+
+        Assert.That(changes, Is.EqualTo(new[] { (new DateOnly(2026, 11, 16), "GEN-20261116-00001 change-rate SNZD 4.38") }));
+    }
+
     // ---- R12 ----
 
     [Test]
@@ -361,7 +371,128 @@ public sealed partial class DirtyPlanTests
         }
     }
 
+    // ---- R18 ----
+
+    private static IEnumerable<PlannedCustomer> Ordinary(BankInput input) => Banks.CustomersOf(input).Where(customer => customer.Kind == CustomerKind.Person);
+
+    /// <summary>The text of the step that gives a customer its tax number, for each customer that has such a step.</summary>
+    private static Dictionary<string, string> TaxNumbersOf(BankInput input) =>
+        Banks.StepsOf(input).Where(item => item.Step.Kind == StepKind.TaxNumber).ToDictionary(item => item.Step.Customer!.Number, item => item.Step.TaxNumber!);
+
+    [Test]
+    public void Of_the_ordinary_customers_after_the_first_date_8_to_17_in_a_hundred_are_second_numbers_and_none_of_the_first_date_is()
+    {
+        var later = Ordinary(Banks.Large).Where(customer => customer.OpenedOn > First).ToArray();
+
+        Assert.That(Percent(later.Count(customer => customer.SecondNumberOf is not null), later.Length), Is.InRange(8.0, 17.0));
+        Assert.That(Banks.CustomersOf(Banks.Large).Where(customer => customer.OpenedOn == First && customer.SecondNumberOf is not null), Is.Empty);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void A_second_number_has_the_names_of_a_lower_number_with_its_tax_number_in_the_other_spelling_or_the_names_in_capitals_and_none(bool large)
+    {
+        var input = large ? Banks.Large : Banks.Migration;
+        var customers = Banks.CustomersOf(input).ToDictionary(customer => customer.Number);
+        var texts = TaxNumbersOf(input);
+        var spelled = new HashSet<string>();
+        var forced = 0;
+        foreach (var second in customers.Values.Where(customer => customer.SecondNumberOf is not null))
+        {
+            var first = customers[second.SecondNumberOf!.Number];
+            Assert.That(first.Ordinal, Is.LessThan(second.Ordinal), second.Number);
+            Assert.That((first.Kind, first.SecondNumberOf), Is.EqualTo((CustomerKind.Person, (PlannedCustomer?)null)), second.Number);
+            if (texts.TryGetValue(second.Number, out var text))
+            {
+                Assert.That((second.GivenName, second.FamilyName), Is.EqualTo((first.GivenName, first.FamilyName)), second.Number);
+                Assert.That(text, Is.Not.EqualTo(texts[first.Number]), second.Number);
+                Assert.That(text.Replace("-", "", StringComparison.Ordinal), Is.EqualTo(texts[first.Number].Replace("-", "", StringComparison.Ordinal)), second.Number);
+                Assert.That(IrdNumbers.Passes(text.Replace("-", "", StringComparison.Ordinal)), Is.True, second.Number);
+                Assert.That(spelled.Add(first.Number), Is.True, "Fineract takes no key twice");
+            }
+            else
+            {
+                Assert.That((second.GivenName, second.FamilyName), Is.EqualTo((first.GivenName!.ToUpperInvariant(), first.FamilyName!.ToUpperInvariant())), second.Number);
+                forced += spelled.Contains(first.Number) ? 1 : 0;
+            }
+        }
+
+        var seconds = customers.Values.Where(customer => customer.SecondNumberOf is not null).ToArray();
+        Assert.That(seconds.Select(second => texts.ContainsKey(second.Number)).Distinct(), Is.EquivalentTo(new[] { true, false }));
+        Assert.That(forced, large ? Is.GreaterThan(0) : Is.GreaterThanOrEqualTo(0), "a later second number of a person whose other spelling is taken");
+    }
+
+    // ---- R19 ----
+
+    [Test]
+    public void Of_the_ordinary_customers_that_are_no_second_number_the_chances_of_R19_hold()
+    {
+        var customers = Ordinary(Banks.Large).Where(customer => customer.SecondNumberOf is null).ToArray();
+        var texts = TaxNumbersOf(Banks.Large);
+        var held = customers.Select(customer => texts.GetValueOrDefault(customer.Number)).ToArray();
+
+        Assert.That(Percent(held.Count(text => text is null), customers.Length), Is.InRange(3.0, 7.0));
+        Assert.That(Percent(held.Count(text => text is not null && text.All(char.IsAsciiDigit) && !IrdNumbers.Passes(text)), customers.Length), Is.InRange(1.5, 5.0));
+        Assert.That(Percent(held.Count(text => text?.Contains('-', StringComparison.Ordinal) == true), customers.Length), Is.InRange(5.0, 11.0));
+        Assert.That(Percent(held.Count(text => text?.StartsWith("applied for ", StringComparison.Ordinal) == true), customers.Length), Is.InRange(1.0, 3.5));
+    }
+
+    [GeneratedRegex("^[0-9]{2,3}-[0-9]{3}-[0-9]{3}$")]
+    private static partial Regex Hyphens();
+
+    [TestCaseSource(typeof(Banks), nameof(Banks.Dirty))]
+    public void What_a_customer_holds_of_its_tax_number_is_the_number_of_R7_that_number_spelled_or_failing_or_a_text_with_its_customer_number(BankInput input)
+    {
+        var texts = TaxNumbersOf(input);
+
+        foreach (var customer in Banks.CustomersOf(input))
+        {
+            var text = texts.GetValueOrDefault(customer.Number);
+            var number = customer.TaxNumber?.Text;
+            switch (customer.TaxNumberForm)
+            {
+                case TaxNumberForm.Digits:
+                    Assert.That(text, Is.EqualTo(number), customer.Number);
+                    Assert.That(IrdNumbers.Passes(text!), Is.True, customer.Number);
+                    break;
+                case TaxNumberForm.Spelled:
+                    Assert.That(text, Does.Match(Hyphens()), customer.Number);
+                    Assert.That(text!.Replace("-", "", StringComparison.Ordinal), Is.EqualTo(number), customer.Number);
+                    Assert.That(IrdNumbers.Passes(number!), Is.True, customer.Number);
+                    break;
+                case TaxNumberForm.Fails:
+                    Assert.That(IrdNumbers.Passes(text!), Is.False, customer.Number);
+                    Assert.That((text![..^1], text[^1]), Is.EqualTo((number![..^1], number[^1] == '9' ? '0' : (char)(number[^1] + 1))), customer.Number);
+                    break;
+                case TaxNumberForm.Text:
+                    Assert.That(text, Is.EqualTo($"applied for {customer.Number}"));
+                    break;
+                default:
+                    Assert.That(text, Is.Null, customer.Number);
+                    break;
+            }
+        }
+
+        Assert.That(texts.Values, Is.Unique);
+        Assert.That(Banks.CustomersOf(input).Take(3).Select(customer => customer.TaxNumberForm), Has.All.EqualTo(TaxNumberForm.Digits));
+        Assert.That(Banks.CustomersOf(input).Select(customer => customer.TaxNumberForm).Distinct().Count(), Is.EqualTo(5));
+    }
+
     // ---- R20 ----
+
+    [TestCaseSource(typeof(Banks), nameof(Banks.Dirty))]
+    public void The_change_of_the_rate_comes_first_then_the_customers_then_the_accounts_in_order_and_last_the_tax_numbers(BankInput input)
+    {
+        static int Place(Step step) => step.Kind switch { StepKind.ChangeRate => 0, StepKind.OpenCustomer => 1, StepKind.TaxNumber => 3, _ => 2 };
+
+        foreach (var plan in Banks.PlansOf(input))
+        {
+            Assert.That(plan.Steps.Select(Place), Is.Ordered, plan.Date.ToString());
+            Assert.That(plan.Steps.Where(step => Place(step) is 1 or 3).Select(step => Place(step) + step.Customer!.Number), Is.Ordered.Using((IComparer<string>)StringComparer.Ordinal), plan.Date.ToString());
+            Assert.That(plan.Steps.Where(step => Place(step) == 2).Select(step => step.Account!.Number.ToString()), Is.Ordered.Using((IComparer<string>)StringComparer.Ordinal), plan.Date.ToString());
+            Assert.That(plan.Text, Is.EqualTo(string.Concat(plan.Steps.Select(step => step.Line + "\n"))));
+        }
+    }
 
     [TestCaseSource(typeof(Banks), nameof(Banks.Dirty))]
     public void A_block_a_closing_an_undo_and_a_back_dated_transaction_are_the_last_step_of_their_account_on_their_date_and_a_posting_of_interest_is_its_only_one(BankInput input)
@@ -379,7 +510,7 @@ public sealed partial class DirtyPlanTests
         }
     }
 
-    [GeneratedRegex(@"^GEN-[0-9]{8}-[0-9]{5} (?<step>(open-customer C[0-9]{6} (entity [^ ].*|person [^ ]+ [^ ]+)|open-account 99-0001-[0-9]{7}-[0-9]{3} C[0-9]{6} (SNZD|SUSD|CNZD|CUSD)|(deposit|withdrawal|hold) 99-0001-[0-9]{7}-[0-9]{3} [0-9]+\.[0-9]{2} (NZD|USD)|release 99-0001-[0-9]{7}-[0-9]{3} GEN-[0-9]{8}-[0-9]{5}|(close|close-paid|post-interest) 99-0001-[0-9]{7}-[0-9]{3}|block 99-0001-[0-9]{7}-[0-9]{3} (all|debits|credits)|undo 99-0001-[0-9]{7}-[0-9]{3} GEN-[0-9]{8}-[0-9]{5}|apply-account 99-0001-[0-9]{7}-[0-9]{3} C[0-9]{6} (SNZD|SUSD)))$|^GEN-[0-9]{8}-[0-9]{5} (?<tax>tax-number C[0-9]{6} [^ ].*)$")]
+    [GeneratedRegex(@"^GEN-[0-9]{8}-[0-9]{5} (?<step>(open-customer C[0-9]{6} (entity [^ ].*|person [^ ]+ [^ ]+)|open-account 99-0001-[0-9]{7}-[0-9]{3} C[0-9]{6} (SNZD|SUSD|CNZD|CUSD)|(deposit|withdrawal|hold) 99-0001-[0-9]{7}-[0-9]{3} [0-9]+\.[0-9]{2} (NZD|USD)|release 99-0001-[0-9]{7}-[0-9]{3} GEN-[0-9]{8}-[0-9]{5}|(close|close-paid|post-interest) 99-0001-[0-9]{7}-[0-9]{3}|block 99-0001-[0-9]{7}-[0-9]{3} (all|debits|credits)|change-rate SNZD 4\.38|undo 99-0001-[0-9]{7}-[0-9]{3} GEN-[0-9]{8}-[0-9]{5}|apply-account 99-0001-[0-9]{7}-[0-9]{3} C[0-9]{6} (SNZD|SUSD)))$|^GEN-[0-9]{8}-[0-9]{5} (?<tax>tax-number C[0-9]{6} [^ ].*)$")]
     private static partial Regex LineForm();
 
     [TestCaseSource(typeof(Banks), nameof(Banks.Dirty))]
@@ -398,6 +529,30 @@ public sealed partial class DirtyPlanTests
             Assert.That(line, Does.Match(LineForm()));
             Assert.That(line, Does.StartWith(step.Reference + " "));
         }
+    }
+
+    // ---- R21 ----
+
+    /// <summary>
+    /// R21: the SHA-256 of the texts of the migration bank's first 60 plans, one after the other. A change that moves it
+    /// changes that baseline, and is made on purpose, in the commit that changes it here.
+    /// </summary>
+    private const string SameBank = "written in the commit that plans the whole bank";
+
+    [Test]
+    public void The_SHA_256_of_the_texts_of_the_migration_banks_first_60_plans_is_the_figure_this_test_holds()
+    {
+        var texts = System.Text.Encoding.UTF8.GetBytes(string.Concat(Banks.PlansOf(Banks.Migration).Select(plan => plan.Text)));
+
+        Assert.That(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(texts)), Is.EqualTo(SameBank));
+    }
+
+    [Test]
+    public void The_plan_of_the_30th_business_date_of_the_migration_bank_made_alone_is_the_30th_of_the_plans_made_one_after_the_other()
+    {
+        var alone = Generator.PlanOf(Banks.Migration, First.AddDays(29));
+
+        Assert.That(alone.Text, Is.Not.Empty.And.EqualTo(Banks.PlansOf(Banks.Migration)[29].Text));
     }
 
     [Test]

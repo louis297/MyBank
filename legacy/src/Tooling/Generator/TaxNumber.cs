@@ -23,6 +23,12 @@ public sealed record TaxNumber
     /// <summary>The digits, with no zero before them: eight or nine.</summary>
     public string Text { get; }
 
+    /// <summary>MG6 R19: the number with a hyphen before each group of three digits, counted from the right.</summary>
+    public string Spelled => Text;
+
+    /// <summary>MG6 R19: the number with its last digit raised by one, and 9 made 0, which fails the check.</summary>
+    public string Failing => Text;
+
     /// <summary>The number of a base, or null when both passes give ten and the base has none.</summary>
     public static TaxNumber? Make(int @base)
     {

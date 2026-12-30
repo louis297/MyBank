@@ -40,6 +40,25 @@ public sealed class TaxNumberTests
         Assert.That(without, Is.GreaterThan(0));
     }
 
+    /// <summary>R19.</summary>
+    [TestCase(4_909_185, "49-091-850", "49091851")]
+    [TestCase(13_641_013, "136-410-132", "136410133")]
+    public void A_number_is_spelled_with_a_hyphen_before_each_three_digits_from_the_right_and_fails_with_its_last_digit_raised(int @base, string spelled, string failing)
+    {
+        var number = TaxNumber.Make(@base)!;
+
+        Assert.That((number.Spelled, number.Failing), Is.EqualTo((spelled, failing)));
+    }
+
+    [Test]
+    public void A_last_digit_of_9_is_raised_to_0()
+    {
+        var number = Enumerable.Range(TaxNumber.LeastBase, 100).Select(TaxNumber.Make).First(number => number?.Text[^1] == '9')!;
+
+        Assert.That(number.Failing, Is.EqualTo(number.Text[..^1] + "0"));
+        Assert.That(IrdNumbers.Passes(number.Failing), Is.False);
+    }
+
     [TestCase(TaxNumber.LeastBase - 1)]
     [TestCase(TaxNumber.MostBase + 1)]
     public void A_base_outside_the_range_is_refused(int @base) => Assert.Throws<ArgumentOutOfRangeException>(() => TaxNumber.Make(@base));
