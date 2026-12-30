@@ -192,15 +192,20 @@ internal sealed class BankReader
         }
 
         Keep(DataFile.Accounts, records);
+        var transactions = new List<JsonLine>();
         foreach (var account in accounts)
         {
+            var number = account["externalId"].TextOrNull();
             var id = account["id"].Whole();
             var searched = await ReadPages(page => $"/savingsaccounts/{id}/transactions/search?offset={page}&limit={PageSize}&orderBy=id&sortOrder=ASC", Searches);
             foreach (var transaction in searched)
             {
                 LookAtTransaction(transaction, Named("account", account, "externalId"));
+                transactions.Add(Records.Transaction(number, transaction));
             }
         }
+
+        Keep(DataFile.Transactions, transactions);
     }
 
     /// <summary>

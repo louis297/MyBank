@@ -6,6 +6,9 @@ namespace MyBank.Migration.Extract;
 /// </summary>
 internal static class Records
 {
+    /// <summary>Fineract's code of a hold (R19).</summary>
+    private const string Hold = "savingsAccountTransactionType.onHold";
+
     public static JsonLine Customer(Member customer)
     {
         var timeline = customer["timeline"];
@@ -61,6 +64,22 @@ internal static class Records
             .Text("interestPostedTillDate", summary["interestPostedTillDate"].DateOrNull());
     }
 
-    /// <summary>MG4 R19: a transaction. It holds its account alone yet.</summary>
-    public static JsonLine Transaction(string? account, Member transaction) => new JsonLine().Text("account", account ?? transaction.Path);
+    public static JsonLine Transaction(string? account, Member transaction)
+    {
+        var type = transaction["transactionType"]["code"].Text();
+        return new JsonLine()
+            .Text("account", account)
+            .Text("date", transaction["date"].Date())
+            .Text("submittedOnDate", transaction["submittedOnDate"].Date())
+            .Text("transactionType", type)
+            .Text("entryType", transaction["entryType"].TextOrNull())
+            .Amount("amount", transaction["amount"].Amount())
+            .Amount("runningBalance", transaction["runningBalance"].AmountOrNull())
+            .Flag("reversed", transaction["reversed"].Flag())
+            .Text("externalId", transaction["externalId"].TextOrNull())
+            .Flag("released", type == Hold ? IsReleased(transaction["releaseTransactionId"]) : null);
+    }
+
+    /// <summary>R19: a hold that was released names its release, and one in place names <c>0</c> or nothing.</summary>
+    private static bool IsReleased(Member release) => !release.IsNothing && release.Whole() != 0;
 }
