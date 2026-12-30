@@ -16,6 +16,7 @@ internal sealed class BankReader
     private readonly FineractClient _client;
     private readonly DateOnly _asAt;
     private readonly Findings _findings = new();
+    private readonly Dictionary<string, IReadOnlyList<string>> _records = [];
 
     private BankReader(FineractClient client, DateOnly asAt) => (_client, _asAt) = (client, asAt);
 
@@ -60,8 +61,10 @@ internal sealed class BankReader
         }
 
         var found = _findings.Lines(_asAt);
-        return found.Count > 0 ? new WhatWasFound.Refused(found) : new WhatWasFound.Bank(new BankAsRead(_asAt));
+        return found.Count > 0 ? new WhatWasFound.Refused(found) : new WhatWasFound.Bank(new BankAsRead(_asAt, _records));
     }
+
+    private void Keep(string file, IEnumerable<JsonLine> records) => _records.Add(file, [.. records.Select(record => record.ToString())]);
 
     /// <summary>R9: the business date that is open and the one that was closed last, each null when Fineract gives none.</summary>
     private static async Task<(DateOnly? Open, DateOnly? Closed)> ReadDates(FineractClient client)
@@ -116,6 +119,22 @@ internal sealed class BankReader
     private static string Named(string what, Member entry, string key) =>
         entry[key].TextOrNull() is { Length: > 0 } text ? $"the {what} {text}" : $"the {what} with Fineract's id {entry["id"].Whole()}";
 
+    private void LookAtKeys(string what, IReadOnlyList<Member> entries, string key)
+    {
+        foreach (var group in entries.GroupBy(entry => entry[key].TextOrNull() ?? string.Empty, StringComparer.Ordinal))
+        {
+            var ids = string.Join(", ", group.Select(entry => entry["id"].Whole()));
+            if (group.Key.Length == 0)
+            {
+                _findings.Key($"{what} with no {key}, by Fineract's id: {ids}");
+            }
+            else if (group.Count() > 1)
+            {
+                _findings.Key($"{what} with the one {key} {group.Key}, by Fineract's id: {ids}");
+            }
+        }
+    }
+
     // ---- R16: what is read ----
 
     /// <summary>R21: the products, and the short name of each by Fineract's id.</summary>
@@ -129,11 +148,21 @@ internal sealed class BankReader
     private async Task<Dictionary<long, string?>> ReadCustomers()
     {
         var customers = await ReadPages(offset => $"/clients?offset={offset}&limit={PageSize}&orderBy=id&sortOrder=ASC", Lists);
+        LookAtKeys("customers", customers, "externalId");
         foreach (var customer in customers)
         {
             LookAtTimeline(customer, Named("customer", customer, "externalId"));
         }
 
+        Keep(DataFile.Customers, customers.Select(Records.Customer));
+        var identifiers = new List<JsonLine>();
+        foreach (var customer in customers)
+        {
+            var held = await _client.Get($"/clients/{customer["id"].Whole()}/identifiers");
+            identifiers.AddRange(held.Entries().Select(identifier => Records.Identifier(customer["externalId"].TextOrNull(), identifier)));
+        }
+
+        Keep(DataFile.Identifiers, identifiers);
         return customers.ToDictionary(customer => customer["id"].Whole(), customer => customer["externalId"].TextOrNull());
     }
 

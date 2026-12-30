@@ -67,6 +67,13 @@ internal readonly record struct Member(string Request, string Path, JsonElement 
         }
     }
 
+    public Amount Amount() => AmountOrNull() ?? throw Unexpected("an amount");
+
+    public Amount? AmountOrNull() =>
+        IsNothing ? null
+        : Value.ValueKind == JsonValueKind.Number && Extract.Amount.Of(Value.GetRawText()) is { } amount ? amount
+        : throw Unexpected("an amount of digits, with a point or none");
+
     public long Whole() => Value.ValueKind == JsonValueKind.Number && Value.TryGetInt64(out var number) ? number : throw Unexpected("a whole number");
 
     public bool Flag() => Value.ValueKind switch

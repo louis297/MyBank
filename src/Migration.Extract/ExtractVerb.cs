@@ -11,6 +11,7 @@ internal static class ExtractVerb
 
     public const string Usage = "extract <folder>";
 
+    private const int Done = 0;
     private const int Failed = 1;
     private const int Wrong = 2;
 
@@ -33,24 +34,38 @@ internal static class ExtractVerb
 
         try
         {
+            var folder = Path.GetFullPath(arguments[0]);
+            if (ExtractFolder.WhyNot(folder) is { } why)
+            {
+                return await Say(error, [why], Failed);
+            }
+
             using var handler = FineractClient.Sockets();
             using var client = new FineractClient(settings, handler, time);
-            return await Make(client, error);
+            return await Make(client, folder, error);
         }
         catch (ReadStopped stopped)
         {
             return await Say(error, [stopped.Message, "No file was written. The way on is the same command again."], Failed);
         }
+        catch (Exception exception)
+        {
+            // Whatever else stops the verb, it says so in one line, with no stack trace.
+            var what = $"{Name} failed: {exception.GetType().Name}: {exception.Message.ReplaceLineEndings(" ")}";
+            return await Say(error, [what], Failed);
+        }
     }
 
-    private static async Task<int> Make(FineractClient client, TextWriter error)
+    private static async Task<int> Make(FineractClient client, string folder, TextWriter error)
     {
         switch (await BankReader.Read(client))
         {
             case WhatWasFound.Refused refused:
                 return await Say(error, [.. refused.Lines, "No file was written."], Failed);
             case WhatWasFound.Bank bank:
-                return await Say(error, [$"The bank was read as at {Member.Written(bank.Read.AsAt)}. The verb {Name} does not write it yet."], Failed);
+                var files = ExtractFiles.Of(bank.Read);
+                await ExtractFolder.Write(folder, files);
+                return Done;
             default:
                 throw new InvalidOperationException();
         }

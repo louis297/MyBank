@@ -7,9 +7,13 @@ namespace MyBank.Migration.Extract;
 internal sealed class Findings
 {
     private readonly List<string> _notQuiet = [];
+    private readonly List<string> _keys = [];
 
     /// <summary>R10: something that happened after the date was closed.</summary>
     public void NotQuiet(string what) => Add(_notQuiet, what);
+
+    /// <summary>R22: a thing that cannot be named, or that has the name of another.</summary>
+    public void Key(string what) => Add(_keys, what);
 
     /// <summary>Every finding, with the date the extract would have been as at; or nothing when there is none.</summary>
     public IReadOnlyList<string> Lines(DateOnly asAt)
@@ -21,6 +25,10 @@ internal sealed class Findings
                 _notQuiet,
                 $"Fineract is not quiet: it holds what came after the close of {closed}.",
                 $"An extract is made after the advance that closes {closed}, and before anything is booked on {open}."),
+            .. Section(
+                _keys,
+                "These cannot be named, or cannot be told apart.",
+                "A record of an extract is named by its key: an externalId, a shortName or a glCode."),
         ];
     }
 
