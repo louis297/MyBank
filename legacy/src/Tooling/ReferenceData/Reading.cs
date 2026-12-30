@@ -47,8 +47,11 @@ public sealed record PieceReading(PieceKind Kind, string Key, PieceState State, 
 }
 
 /// <summary>LG2 R12: what the load read of every piece.</summary>
-public sealed class Reading(IReadOnlyList<PieceReading> pieces)
+public sealed class Reading(IReadOnlyList<PieceReading> pieces, long identifierCodeId)
 {
+    /// <summary>MG6 R6: Fineract's id of the code <c>Customer Identifier</c>, which the image brings.</summary>
+    public long IdentifierCodeId { get; } = identifierCodeId;
+
     /// <summary>Every piece, in the order of the reads of R12.</summary>
     public IReadOnlyList<PieceReading> Pieces { get; } = pieces;
 

@@ -139,6 +139,18 @@ public static class ReferenceData
         new("enable-auto-generated-external-id", false, null),
     ];
 
+    /// <summary>MG6 R6: Fineract's code whose values are the types of a client identifier.</summary>
+    public const string IdentifierCode = "Customer Identifier";
+
+    /// <summary>MG6 R6: the type under which Fineract holds a customer's tax number, a code value that the load adds.</summary>
+    public const string TaxNumberType = "IRD number";
+
+    /// <summary>MG6 R6: the place of the type in Fineract's list, after the four of the image.</summary>
+    public const int TaxNumberTypePosition = 5;
+
+    /// <summary>MG6 R6: the path of the code; its values are below it.</summary>
+    public const string IdentifierCodePath = "/codes/name/Customer%20Identifier";
+
     /// <summary>R10: every day of the week is a working day.</summary>
     public const string WorkingDays = "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR,SA,SU";
 

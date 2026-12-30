@@ -3,7 +3,7 @@ title: "LG2: Reference data"
 status: accepted
 language: en
 created: 2026-12-19
-updated: 2026-12-26
+updated: 2026-12-30
 related:
   - docs/README.md
   - docs/glossary.md
@@ -22,6 +22,7 @@ related:
   - docs/features/pe1-products.md
   - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
+  - docs/features/mg6-the-bank-that-is-migrated-and-its-dirty-data.md
 ---
 
 # LG2: Reference data
@@ -81,7 +82,7 @@ The words of LG1 hold here: the tooling, an answer, a refusal, a failure, an err
 | R7 | **The products** are the four of the table below, and no other. A product's key is its `shortName`. In Fineract a product has one currency, so "the product of the corporate customers' accounts" is two products. The two savings products pay interest and withhold tax. The two corporate products pay none and withhold none: their rate is 0 and they have no tax group. A first consumer then sees no interest entry and no tax entry on its accounts. The new core has the same four, by the same codes ([PE1](pe1-products.md) R25), and differs here since [PE4](pe4-rwt-and-what-is-reported-to-inland-revenue.md) (R18 and R31): its two corporate products pay interest, `CNZD` 1.825% a year and `CUSD` 0.73%, and tax is withheld from it. | LG roadmap, item LG2 and section 7 row 10; [../consumers/mywealth.md](../consumers/mywealth.md), section 8 | Tests; live checks |
 | R8 | **What every product has.** The number of decimal places of its currency, from the table of R2: Fineract takes it for each product and not from the currency, and accepts any number from 0 to 6. No "in multiples of". Interest worked out on the daily balance, with 365 days in a year, compounded monthly and posted monthly. No overdraft, no minimum balance, no lien, no lock-in, no charge, no fee on a withdrawal, and no tracking of dormancy. The new core differs in the last: since [PE5](pe5-dormancy-and-other-end-of-day-rules.md) R23 the products `SNZD`, `SUSD` and `TNZD` of a local bank set a dormancy period. What a migration does about the difference is MG's to say. R18 does not compare a lock-in: the load sends none, and one set by hand afterwards is not seen. | ADR 0004 point 3 and "What is left open" | Tests; live checks |
 | R9 | **Cash accounting.** Every product has Fineract's accounting rule "cash based", with the mappings of the table below. Fineract's GL then holds a deposit, a withdrawal, an interest posting and the tax withheld from it, each as money, at the moment it is booked. Interest earned and not yet posted is not in the GL: it is a figure Fineract works out for each account, and the control report reads it from there (LG5). | LG roadmap, section 7 row 9 | Tests; live checks |
-| R10 | **Settings.** The load switches one setting on: `enable-business-date`. It sets no business date: the first one is LG4's. The bank relies on seven more things that Fineract's image brings, in the table "What the load checks and does not change" below. The load changes none of them. It checks each, and a Fineract in which one differs is refused (R13): a hand has changed it, or the image is another one. Nothing else is loaded. Fineract keeps its one office and its payment types as the image brings them. No GL account is named for transfers between accounts, so Fineract refuses such a transfer. | LG roadmap, item LG2; ADR 0003 point 18 | Tests; live checks |
+| R10 | **Settings.** The load switches one setting on: `enable-business-date`. It sets no business date: the first one is LG4's. The bank relies on seven more things that Fineract's image brings, in the table "What the load checks and does not change" below. The load changes none of them. It checks each, and a Fineract in which one differs is refused (R13): a hand has changed it, or the image is another one. One piece more is loaded since [MG6](mg6-the-bank-that-is-migrated-and-its-dirty-data.md) (R6): the value `IRD number` of Fineract's code `Customer Identifier`, the type of client identifier under which a customer's tax number is held. Its key is its name. Nothing else is loaded. Fineract keeps its one office and its payment types as the image brings them. No GL account is named for transfers between accounts, so Fineract refuses such a transfer. | LG roadmap, item LG2; ADR 0003 point 18 | Tests; live checks |
 
 The chart of accounts (R3). The name of each account ends in its currency, as in `Customer deposits (NZD)`.
 
@@ -136,9 +137,9 @@ What the load checks and does not change (R10).
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
 | R11 | **The verb.** The command of LG1 R19 gets the verb `load`, with no argument: `dotnet run --project legacy/src/Tooling -- load`. Its exit codes and its two outputs are those of LG1 R19. It uses the client as LG1 R15 says. It does not start Fineract and makes no password: when Fineract cannot be reached, or the password store has no `api` password, it fails and says that `start` comes first. The load is one operation of the tooling, which the verb calls, so that the command of LG4 can call it too. | LG roadmap, item LG2 | Tests |
-| R12 | **Reading comes first.** The load reads all it needs before it writes anything: `GET /configurations`, `/workingdays`, `/offices`, `/holidays?officeId=1`, `/currencies`, `/glaccounts`, `/taxes/component`, `/taxes/group` and `/savingsproducts`, and `GET /savingsproducts/{id}` for each product it found by its key. From these it says of every piece whether it is as ruled, missing or different. | Principle 2 of the roadmap | Tests |
+| R12 | **Reading comes first.** The load reads all it needs before it writes anything: `GET /configurations`, `/workingdays`, `/offices`, `/holidays?officeId=1`, `/currencies`, `/glaccounts`, `/taxes/component`, `/taxes/group` and `/savingsproducts`, and `GET /savingsproducts/{id}` for each product it found by its key; and last `GET /codes/name/Customer%20Identifier` and the same path with `/codevalues` (MG6 R6). From these it says of every piece whether it is as ruled, missing or different. | Principle 2 of the roadmap | Tests |
 | R13 | **A different Fineract is refused.** When a piece is different, the load writes nothing and exits with `1`. It reports every difference, not only the first: the piece by its key, the field, what the rule gives and what Fineract holds. A key that Fineract holds twice is a difference. So is a checked setting of R10 that is not as the image brings it. The selection of currencies and `enable-business-date` are not refused when they differ: the load sets them (R14). The load never changes a GL account, a tax component, a tax group or a product that exists: the bank is rebuilt, not kept, and the way on is `remove`, `start` and `load`. | LG roadmap, principle 2 | Tests |
-| R14 | **Writing what is missing.** When nothing is different, the load writes in this order, and only where needed: it switches `enable-business-date` on, if it is off; it selects the two currencies, if the selection is not exactly these two; then it creates each missing GL account, in the order of R3's table, NZD first; each missing tax component; each missing tax group; and each missing product, in the order of R7's table. Each is one request. A piece that is as ruled is sent nothing. The id of a piece that another piece needs is taken from what was read, or from the answer that created it. | LG roadmap, item LG2 | Tests |
+| R14 | **Writing what is missing.** When nothing is different, the load writes in this order, and only where needed: it switches `enable-business-date` on, if it is off; it selects the two currencies, if the selection is not exactly these two; then it creates each missing GL account, in the order of R3's table, NZD first; each missing tax component; each missing tax group; each missing product, in the order of R7's table; and last the code value `IRD number`, by `POST /codes/{id}/codevalues` (MG6 R6). Each is one request. A piece that is as ruled is sent nothing. The id of a piece that another piece needs is taken from what was read, or from the answer that created it. | LG roadmap, item LG2 | Tests |
 | R15 | **A load that stops.** A refusal or a failure in a request of R14 stops the load. It exits with `1` and says which piece it was writing and, for a refusal, Fineract's error codes. It does not try again (LG1 R18). What it has created stays. The next `load` finds those pieces as ruled and goes on with the rest. | LG roadmap, item LG3: safe to repeat | Tests |
 | R16 | **A second load changes nothing.** On a Fineract in which every piece is as ruled, the load sends no request but those of R12, and writes that nothing was changed. | LG roadmap, item LG2 | Tests; by hand |
 | R17 | **No `Idempotency-Key`.** The load looks before it creates, by key, so a request whose answer was lost is not sent again: the next run finds what it made. Fineract itself keeps `glCode`, and the name and short name of a product, unique. It does not keep the name of a GL account, of a tax component or of a tax group unique, so for those the look is the only guard. Two loads at the same time are not guarded against. | LG1, "LG1 leaves these to later items" | Tests |
@@ -156,6 +157,7 @@ The fields compared (R18). A field of Fineract's answer is named as Fineract nam
 | A tax component | `percentage` 17.5, `creditAccount.id` is the id of `2030-<CUR>`, `startDate` 2009-01-01. Not `creditAccountType`: Fineract was seen to answer "equity" there whatever it was sent. |
 | A tax group | `taxAssociations` has one entry, whose `taxComponent.id` is the id of the component of R6 and whose `startDate` is 2009-01-01. |
 | A product | `name`; `currency.code`; `currency.decimalPlaces`; no `currency.inMultiplesOf`; `nominalAnnualInterestRate`; `interestCompoundingPeriodType.id` 4; `interestPostingPeriodType.id` 4; `interestCalculationType.id` 1; `interestCalculationDaysInYearType.id` 365; `accountingRule.id` 2; `withHoldTax`, and `taxGroup.id` when it is true; `allowOverdraft`, `enforceMinRequiredBalance`, `lienAllowed`, `withdrawalFeeForTransfers` and `isDormancyTrackingActive` all false; `charges` empty; and in `accountingMappings` the nine accounts of R9, each by its `glCode`. |
+| The code value `IRD number` | `active` is true (MG6 R6). |
 
 ### The account number
 
@@ -383,10 +385,10 @@ All tests are in `Tooling.Tests`, and are written as LG1's are: a handler in pla
 
 ### R11, R14, R19 Loading an empty Fineract
 
-- From the image, the handler saw, after the reads and in this order: the `PUT` that switches the business date on; the `PUT` of the two currencies; sixteen `POST /glaccounts`, in the order of R3's table, NZD first; two `POST /taxes/component`; two `POST /taxes/group`; four `POST /savingsproducts`, in the order of R7's table. 26 writes, and no other request that is not a `GET`.
+- From the image, the handler saw, after the reads and in this order, with the `POST` of the code value `IRD number` as the last (MG6 R6): the `PUT` that switches the business date on; the `PUT` of the two currencies; sixteen `POST /glaccounts`, in the order of R3's table, NZD first; two `POST /taxes/component`; two `POST /taxes/group`; four `POST /savingsproducts`, in the order of R7's table. 26 writes, and no other request that is not a `GET`.
 - Each body sent is the one under "Routes and wire shapes" for its piece, with the ids the canned answers gave: the tax component names the id that the answer to `POST /glaccounts` gave for `2030-<CUR>`, the tax group names the id of its component, and each product names the ids of its nine GL accounts and, for a savings product, of its tax group.
 - No request sets a business date, and none goes to a route of R12's list with another method than those above.
-- The command exits with `0` and wrote 26 lines, each naming its piece by its key.
+- The command exits with `0` and wrote 27 lines, each naming its piece by its key.
 - With no verb and with `load extra`, the command exits with `2`, as LG1 R19 says, and the usage it writes names `load`.
 - When the handler fails to connect, `load` exits with `1` and names `start`. When the password store has no `api` password, the same, and no store was made or changed.
 - When Fineract answers `401`, `load` exits with `1`.
@@ -424,7 +426,7 @@ No automated test. R24 and R25 bind LG3, whose tests open accounts. R27 is for r
 
 What the tests above cannot show of the load is shown by hand, once, on a Fineract that `start` has just built, and again by the closing demo of the roadmap:
 
-1. `load` exits with `0` and writes 26 lines.
+1. `load` exits with `0` and writes 27 lines (26 until MG6 R6).
 2. A second `load` writes that nothing was changed.
 3. With `MYBANK_LEGACY_TEST_FINERACT` set, the live checks of LG1 and LG2 run and pass.
 4. The name of one GL account is changed by hand, through Fineract's API. `load` exits with `1`, names the account and both names, and changes nothing. `remove`, `start` and `load` give a bank that the live checks pass again.

@@ -545,17 +545,17 @@ R29, R42, and what the tests above cannot show of the verbs, are shown by hand, 
 
 ## Behaviour commits
 
-Steps marked "wiring" have no logic and are exempt from test-first. After every commit but a red one, `dotnet test` passes at the root and in `legacy/`.
+A step of a plan is booked in the behaviour that plans it: `book` carries out every plan, so a plan with a step that `book` does not know would leave its tests failing between two commits. (The spec as it was accepted had the plan in steps 3 and 5 to 8, and the booking in 4 and 9.) Steps marked "wiring" have no logic and are exempt from test-first. After every commit but a red one, `dotnet test` passes at the root and in `legacy/`.
 
 1. **What LG6 gains** (R38, R39). Behaviour checks and no production code, so no red: each check is shown to assert, by one run with an expected figure or error code changed, and is then shown to be skipped without each variable and to pass against a baseline (LG6, "Behaviour commits"). LG6 gets R73 to R83 in this commit, and a rule that a check shows to be wrong is corrected in it.
 2. **The input, and the input words** (R1 to R5). Red, then green.
-3. **The tax number of the plan** (R7, R8): `TaxNumber`, the draw, and the step in the plan and in its text. The figure of LG3 R19 changes in the green commit. Red, then green.
-4. **The tax number in Fineract** (R6, R22, R24): the code value in `load`, and the step in `book`. The stand-in learns the code and the identifiers. Red, then green.
-5. **Dated steps and the long unused** (R9, R11, R12, R23). Red, then green.
-6. **Closed, blocked and never activated** (R13 to R15). Red, then green.
-7. **Undone and back-dated** (R16, R17). Red, then green.
-8. **Second numbers, tax numbers of dirty data, and the rate** (R10, R18 to R21). The figure of R21 is written into its test in the green commit. Red, then green.
-9. **Booking the new steps** (R22 to R24). Red, then green.
+3. **The type of a tax number** (R6): the code value in `load`. The stand-ins learn the code. Red, then green.
+4. **The tax number, planned and booked** (R7, R8, R22, R24): `TaxNumber`, the draw, the step in the plan and in its text, and the step in `book`. The figure of LG3 R19 changes in the green commit. The stand-in learns the identifiers. Red, then green.
+5. **Dated steps and the long unused**, planned and booked (R9, R11, R12, R23). Red, then green.
+6. **Closed, blocked and never activated**, planned and booked (R13 to R15, R22). Red, then green.
+7. **Undone and back-dated**, planned and booked (R16, R17, R22). Red, then green.
+8. **Second numbers, tax numbers of dirty data, and the rate**, planned and booked (R10, R18 to R22). The figure of R21 is written into its test in the green commit. Red, then green.
+9. **Booking a bank with every kind** (R22 to R24): each kind different, a run that stops, a lost answer, and the business date before. Red, then green where a rule is not kept yet.
 10. **The dirty data list and `dirt`** (R30, R31), without the two kinds of R25. LG1 R19 names the verb in the green commit. Red, then green.
 11. **Impossible states and `corrupt`** (R25 to R29), with their two kinds in the list. LG1 R19 names the verb in the green commit. Red, then green.
 12. **`rebuild` by input** (R4, R32). Red, then green.
