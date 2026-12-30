@@ -27,7 +27,8 @@ public sealed class ReferenceReaderTests
         await Read();
 
         Assert.That(fineract.Requests, Is.EqualTo(FakeFineract.Reads.Select(path => "GET " + path)
-            .Concat(new[] { "GET /savingsproducts/1", "GET /savingsproducts/2", "GET /savingsproducts/3", "GET /savingsproducts/4" })));
+            .Concat(new[] { "GET /savingsproducts/1", "GET /savingsproducts/2", "GET /savingsproducts/3", "GET /savingsproducts/4" })
+            .Concat(FakeFineract.CodeReads.Select(path => "GET " + path))));
     }
 
     [Test]
@@ -56,13 +57,14 @@ public sealed class ReferenceReaderTests
         Assert.That(Of(reading, PieceKind.TaxComponent).Count(), Is.EqualTo(2));
         Assert.That(Of(reading, PieceKind.TaxGroup).Count(), Is.EqualTo(2));
         Assert.That(Of(reading, PieceKind.Product).Select(piece => piece.Key), Is.EqualTo(new[] { "SNZD", "SUSD", "CNZD", "CUSD" }));
-        foreach (var kind in new[] { PieceKind.GlAccount, PieceKind.TaxComponent, PieceKind.TaxGroup, PieceKind.Product })
+        Assert.That(Of(reading, PieceKind.CodeValue).Select(piece => piece.Key), Is.EqualTo(new[] { "IRD number" }));
+        foreach (var kind in new[] { PieceKind.GlAccount, PieceKind.TaxComponent, PieceKind.TaxGroup, PieceKind.Product, PieceKind.CodeValue })
         {
             Assert.That(Of(reading, kind).Select(piece => piece.State), Has.All.EqualTo(PieceState.Missing), kind.ToString());
         }
 
         Assert.That(reading.Refused, Is.Empty);
-        Assert.That(fineract.Requests, Is.EqualTo(FakeFineract.Reads.Select(path => "GET " + path)));
+        Assert.That(fineract.Requests, Is.EqualTo(FakeFineract.Reads.Concat(FakeFineract.CodeReads).Select(path => "GET " + path)));
     }
 
     [Test]
@@ -73,7 +75,7 @@ public sealed class ReferenceReaderTests
         var reading = await Read();
 
         Assert.That(reading.Pieces.Where(piece => piece.State != PieceState.AsRuled).Select(piece => $"{piece.Key}: {string.Join("; ", piece.Differences)}"), Is.Empty);
-        Assert.That(reading.Pieces, Has.Count.EqualTo(1 + 6 + 3 + 16 + 2 + 2 + 4));
+        Assert.That(reading.Pieces, Has.Count.EqualTo(1 + 6 + 3 + 16 + 2 + 2 + 4 + 1));
         Assert.That(reading[PieceKind.GlAccount, "2030-NZD"].Id, Is.EqualTo(4));
         Assert.That(reading[PieceKind.GlAccount, "5900-USD"].Id, Is.EqualTo(16));
         Assert.That(reading[PieceKind.TaxComponent, "Withholding tax 17.5% (USD)"].Id, Is.EqualTo(2));

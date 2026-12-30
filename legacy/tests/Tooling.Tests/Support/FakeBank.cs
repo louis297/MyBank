@@ -279,6 +279,7 @@ public sealed class FakeBank
             BusinessDateEnabled = false;
             BusinessDate = null;
             Products.Clear();
+            IdentifierTypes.Remove("IRD number");
             Customers.Clear();
             Accounts.Clear();
             InterestRequests.Clear();
@@ -380,6 +381,11 @@ public sealed class FakeBank
 
     /// <summary>The payment types, by name.</summary>
     public Dictionary<string, long> PaymentTypes { get; } = new() { ["Money Transfer"] = 17 };
+
+    /// <summary>The values of the code <c>Customer Identifier</c>, by name, with ids of the stand-in's own: the four of the image, and the type that <c>load</c> adds (MG6 R6).</summary>
+    public Dictionary<string, long> IdentifierTypes { get; } = new(ImageIdentifierTypes) { ["IRD number"] = 31 };
+
+    private static readonly Dictionary<string, long> ImageIdentifierTypes = new() { ["Passport"] = 1, ["Id"] = 2, ["Drivers License"] = 3, ["Any Other Id Type"] = 4 };
 
     public Dictionary<string, Customer> Customers { get; } = [];
 
@@ -704,6 +710,17 @@ public sealed class FakeBank
                     ["totalFilteredRecords"] = Accounts.Count,
                     ["pageItems"] = new JsonArray([.. ordered.Skip(offset).Take(accountLimit).Select(held => JsonNode.Parse(AccountJson(held)))]),
                 }.ToJsonString());
+            case ["codes", "name", "Customer%20Identifier"]:
+                return Json(200, Canned.Text("loaded/identifier-code"));
+            case ["codes", "name", "Customer%20Identifier", "codevalues"]:
+                return Json(200, new JsonArray([.. IdentifierTypes.Select((type, index) => new JsonObject
+                {
+                    ["id"] = type.Value,
+                    ["name"] = type.Key,
+                    ["position"] = index + 1,
+                    ["active"] = true,
+                    ["mandatory"] = false,
+                })]).ToJsonString());
             case ["glaccounts"]:
                 return Json(200, GlAccounts.ToJsonString());
             case ["journalentries"]:
@@ -886,6 +903,14 @@ public sealed class FakeBank
                 }
 
                 return Json(200, answer.ToJsonString());
+            case ["codes", "1", "codevalues"]:
+                var typeName = (string)body["name"]!;
+                if (!IdentifierTypes.TryAdd(typeName, 31))
+                {
+                    return Refusal(403, "error.msg.code.value.duplicate.label");
+                }
+
+                return Json(200, """{"resourceId":1,"subResourceId":31}""");
             case ["clients"]:
                 var externalId = (string)body["externalId"]!;
                 if (Customers.ContainsKey(externalId))

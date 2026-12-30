@@ -19,6 +19,9 @@ public sealed class FakeFineract
         "/glaccounts", "/taxes/component", "/taxes/group", "/savingsproducts",
     ];
 
+    /// <summary>The two reads of the code <c>Customer Identifier</c> (MG6 R6), after the products' own.</summary>
+    public static readonly string[] CodeReads = ["/codes/name/Customer%20Identifier", "/codes/name/Customer%20Identifier/codevalues"];
+
     private static readonly Dictionary<string, string> Files = new()
     {
         ["/configurations"] = "configurations",
@@ -30,6 +33,8 @@ public sealed class FakeFineract
         ["/taxes/component"] = "taxes-component",
         ["/taxes/group"] = "taxes-group",
         ["/savingsproducts"] = "savingsproducts",
+        ["/codes/name/Customer%20Identifier"] = "identifier-code",
+        ["/codes/name/Customer%20Identifier/codevalues"] = "identifier-types",
     };
 
     private readonly CannedHandler _handler;
@@ -102,6 +107,11 @@ public sealed class FakeFineract
         return (JsonObject)Answers[$"/savingsproducts/{id}"]!;
     }
 
+    /// <summary>The values of the code <c>Customer Identifier</c>.</summary>
+    public JsonArray IdentifierTypes => Answers["/codes/name/Customer%20Identifier/codevalues"]!.AsArray();
+
+    public JsonObject IdentifierType(string name) => (JsonObject)IdentifierTypes.Single(type => (string?)type!["name"] == name)!;
+
     public JsonArray Settings => Answers["/configurations"]!["globalConfiguration"]!.AsArray();
 
     public JsonObject Setting(string name) => (JsonObject)Settings.Single(setting => (string?)setting!["name"] == name)!;
@@ -140,6 +150,7 @@ public sealed class FakeFineract
                 Json(200, """{"resourceId":44,"changes":{"enabled":true}}"""),
             ("PUT", "/currencies") =>
                 Json(200, """{"currencies":["NZD","USD"],"changes":{"currencies":["NZD","USD"]}}"""),
+            ("POST", "/codes/1/codevalues") => Json(200, """{"resourceId":1,"subResourceId":23}"""),
             ("POST", _) => Json(200, $$"""{"resourceId":{{NextResourceId++}}}"""),
             _ => CannedHandler.CannedResponse(404, "other-shape-404"),
         };

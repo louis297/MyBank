@@ -27,6 +27,7 @@ public sealed class LoadStopsTests : LoadFixture
         Fineract.TaxComponents.Clear();
         Fineract.TaxGroups.Clear();
         Fineract.ProductList.Clear();
+        Fineract.IdentifierTypes.Remove(Fineract.IdentifierType("IRD number"));
 
         var exit = await Load();
 
@@ -36,7 +37,22 @@ public sealed class LoadStopsTests : LoadFixture
         Assert.That(writes.Take(6).Select(write => (string?)Body(write)!["glCode"]), Is.EqualTo(Chart.Skip(10).Select(row => row.Code)));
         Assert.That(Body(writes[6])!["creditAccountId"]!.GetValue<long>(), Is.EqualTo(4), "the id read for 2030-NZD");
         Assert.That(Body(writes[7])!["creditAccountId"]!.GetValue<long>(), Is.EqualTo(102), "the id the answer gave 2030-USD");
-        Assert.That(OutputLines, Has.Length.EqualTo(14));
+        Assert.That(OutputLines, Has.Length.EqualTo(15));
+    }
+
+    /// <summary>MG6 R6: a bank of before MG6 lacks the type alone, and the load adds it.</summary>
+    [Test]
+    public async Task With_the_type_IRD_number_alone_missing_the_load_creates_it_and_names_it()
+    {
+        Fineract = FakeFineract.Loaded(Network);
+        Fineract.IdentifierTypes.Remove(Fineract.IdentifierType("IRD number"));
+
+        var exit = await Load();
+
+        Assert.That(exit, Is.EqualTo(Command.Done), Error.ToString());
+        Assert.That(Fineract.Requests, Is.EqualTo(LoadedReads.Append("POST /codes/1/codevalues")));
+        Assert.That(OutputLines, Has.Length.EqualTo(1));
+        Assert.That(OutputLines[0], Does.Contain("IRD number"));
     }
 
     [Test]

@@ -12,6 +12,9 @@ public enum PieceKind
     TaxComponent,
     TaxGroup,
     Product,
+
+    /// <summary>MG6 R6: the type of client identifier under which Fineract holds a tax number.</summary>
+    CodeValue,
 }
 
 /// <summary>LG2 R12: whether Fineract holds a piece as the rules give it.</summary>
