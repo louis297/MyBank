@@ -11,6 +11,8 @@ internal sealed class ProfileFindings
     private readonly IReadOnlyList<ReadRecord> _customers;
     private readonly IReadOnlyList<ReadRecord> _accounts;
     private readonly IReadOnlyDictionary<string, ReadRecord> _products;
+    private readonly IReadOnlyList<ReadRecord> _glAccounts;
+    private readonly ILookup<string, ReadRecord> _transactions;
 
     /// <summary>What each identifier of the type of a tax number is, by its customer.</summary>
     private readonly ILookup<string, TaxNumber> _taxNumbers;
@@ -20,6 +22,8 @@ internal sealed class ProfileFindings
         _customers = extract.Records[DataFile.Customers];
         _accounts = extract.Records[DataFile.Accounts];
         _products = extract.Records[DataFile.Products].ToDictionary(product => product.Text("shortName"));
+        _glAccounts = extract.Records[DataFile.GlAccounts];
+        _transactions = extract.Records[DataFile.Transactions].ToLookup(transaction => transaction.Text("account"));
         _taxNumbers = extract.Records[DataFile.Identifiers]
             .Where(identifier => identifier.Text("documentType") == TaxNumber.IdentifierType)
             .ToLookup(identifier => identifier.Text("client"), identifier => TaxNumber.Of(identifier.Text("documentKey")));
@@ -46,11 +50,11 @@ internal sealed class ProfileFindings
             Finding("blocked", findings.BlockedAccounts()),
             Finding("closed-with-balance", findings.ClosedAccountsThatShow("accountBalance")),
             Finding("closed-with-interest", findings.ClosedAccountsThatShow("interestNotPosted")),
-            Finding("balance-below-zero", []),
-            Finding("balance-fraction", []),
-            Finding("balance-not-transactions", []),
-            Finding("on-hold-not-holds", []),
-            Finding("accounts-not-gl", []),
+            Finding("balance-below-zero", findings.AccountsWhoseBalance((_, balance) => balance < 0)),
+            Finding("balance-fraction", findings.AccountsWhoseBalance((product, balance) => ReadAmount.Places(balance) > product.Whole("decimalPlaces"))),
+            Finding("balance-not-transactions", findings.AccountsThatDiffer("accountBalance", AccountMoney.Given)),
+            Finding("on-hold-not-holds", findings.AccountsThatDiffer("savingsAmountOnHold", AccountMoney.OnHold)),
+            Finding("accounts-not-gl", findings.GlAccountsThatDiffer()),
             Finding("unused-a-year", []),
             Finding("last-use-not-transactions", []),
             Finding("back-dated", []),
@@ -104,6 +108,34 @@ internal sealed class ProfileFindings
         from account in _accounts
         where account.Text("status") == LegacyCodes.Closed && Figure(account, figure) != 0
         select Line(account, ReadAmount.Plain(Figure(account, figure)));
+
+    private IEnumerable<string> AccountsWhoseBalance(Func<ReadRecord, decimal, bool> isFound) =>
+        from account in _accounts
+        let balance = Figure(account, "accountBalance")
+        where isFound(_products[account.Text("product")], balance)
+        select Line(account, ReadAmount.Plain(balance));
+
+    /// <summary>R16: the accounts with a figure that is not what their transactions say, with both.</summary>
+    private IEnumerable<string> AccountsThatDiffer(string figure, Func<IEnumerable<ReadRecord>, decimal> said) =>
+        from account in _accounts
+        let figures = (Shown: Figure(account, figure), Said: said(_transactions[Number(account)]))
+        where figures.Shown != figures.Said
+        select Line(account, ReadAmount.Plain(figures.Shown), ReadAmount.Plain(figures.Said));
+
+    /// <summary>R16: the GL accounts that a product names as its control account, and that the accounts of those products do not add up to.</summary>
+    private IEnumerable<string> GlAccountsThatDiffer()
+    {
+        var under = _products.Values
+            .SelectMany(product => product.Pairs("accountingMappings").Where(pair => pair.Name == "savingsControlAccount").Select(pair => (Code: pair.Value, Product: product.Text("shortName"))))
+            .ToLookup(pair => pair.Code, pair => pair.Product);
+        return from glAccount in _glAccounts
+               let code = glAccount.Text("glCode")
+               where under.Contains(code)
+               let sum = _accounts.Where(account => under[code].Contains(account.Text("product"))).Sum(account => Figure(account, "accountBalance"))
+               let balance = Figure(glAccount, "runningBalance")
+               where sum != balance
+               select $"{ProfileText.Key(code)} {ReadAmount.Plain(sum)} {ReadAmount.Plain(balance)}";
+    }
 
     /// <summary>The customers that share something with one of a lower number, each with the lowest of its group. Nothing is shared by those that have none.</summary>
     private static IEnumerable<string> AllButTheLowest(IEnumerable<(string Customer, string? Shared)> customers) =>
