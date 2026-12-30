@@ -204,4 +204,4 @@ What is left open or is weaker than it looks:
 
 ## Amendments
 
-None.
+- **2026-12-30, with the [MG6 spec](../features/mg6-the-bank-that-is-migrated-and-its-dirty-data.md).** Point 34, and Context: the user decided that the legacy bank holds tax numbers. Every customer of every bank that the legacy tooling builds has an IRD number, which Fineract keeps as a client identifier, and in a bank with dirty data some customers have none, or one that does not pass, or a text (MG6 R6 to R8, R18 and R19). What tax data a migrated customer then has is still MG2's to say.

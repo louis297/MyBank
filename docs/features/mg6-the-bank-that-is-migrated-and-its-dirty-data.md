@@ -1,6 +1,6 @@
 ---
 title: "MG6: The bank that is migrated, and its dirty data"
-status: draft
+status: accepted
 language: en
 created: 2026-12-30
 updated: 2026-12-30
@@ -49,7 +49,7 @@ It adds:
 
 It changes nothing under `src/`, `tests/` or `database/`, and no route.
 
-It makes the choices the roadmap left to it (MG roadmap, section 7). While this spec is a `draft` they are proposals.
+It makes the choices the roadmap left to it (MG roadmap, section 7).
 
 | Row | Choice | Rule |
 |---|---|---|
@@ -60,11 +60,11 @@ It makes the choices the roadmap left to it (MG roadmap, section 7). While this 
 | Item MG6 | A closed account that holds a balance needs no write to the database. Fineract posts interest to a closed account when it is asked to (LG6 R79). | R13 |
 | Item MG6 | The control report of a bank whose checks differ is still made, says both figures, and exits with a status of its own. Whether a batch may take control totals from it is MG9's to say. | R34, R36 |
 
-One choice is the user's, and this spec is written on the roadmap's suggestion for it:
+One choice was the user's, who decided it with this spec, on 2026-12-30, as the roadmap suggested:
 
-| Row | Proposed | Rule |
+| Row | Decided | Rule |
 |---|---|---|
-| 20 | The legacy bank gets tax numbers, as a real bank has them: an IRD number for each customer, kept as a client identifier. If the user decides that it gets none, R6 to R8, R18's tax numbers, R19, the step `tax-number` and the line `tax-numbers` of the control report fall away, and every migrated customer is taxed at 45% (PE4 R10). | R6 to R8, R19 |
+| 20 | The legacy bank gets tax numbers, as a real bank has them: an IRD number for each customer, kept as a client identifier. | R6 to R8, R19 |
 
 Row 29, what the corporate products do in a migration, stays the user's. This spec gives each corporate customer a tax number that passes, in every bank, and decides nothing else of that row.
 
@@ -107,9 +107,9 @@ The words of LG1 to LG6 hold here: the tooling, an answer, a refusal, a failure,
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R6 | **Where Fineract holds a tax number.** As a client identifier (LG6 R73): its type is the code value `IRD number` of Fineract's code `Customer Identifier`, its key is the tax number as text, and its status is active. A customer has one at most. The code value is one more piece of reference data. `load` reads `GET /codes/name/Customer%20Identifier` and the code's values, creates the value when no value has the name, as the last thing that it creates (LG2 R14), and finds it as ruled when one has the name and is active. Its key is its name (LG2). A value of that name that is not active is different, and the load is refused (LG2 R13). The tooling writes Fineract's id of the value nowhere (LG2 R1). This changes LG2 R10, R12, R14 and R18. | MG roadmap, section 7, row 20, as proposed; ADR 0010 point 34; LG2 R1 and R10 | Tests; live checks |
+| R6 | **Where Fineract holds a tax number.** As a client identifier (LG6 R73): its type is the code value `IRD number` of Fineract's code `Customer Identifier`, its key is the tax number as text, and its status is active. A customer has one at most. The code value is one more piece of reference data. `load` reads `GET /codes/name/Customer%20Identifier` and the code's values, creates the value when no value has the name, as the last thing that it creates (LG2 R14), and finds it as ruled when one has the name and is active. Its key is its name (LG2). A value of that name that is not active is different, and the load is refused (LG2 R13). The tooling writes Fineract's id of the value nowhere (LG2 R1). This changes LG2 R10, R12, R14 and R18. | MG roadmap, section 7, row 20; ADR 0010 point 34; LG2 R1 and R10 | Tests; live checks |
 | R7 | **A tax number of the plan.** `TaxNumber`, in `Tooling`, is the tooling's own code for an IRD number, and shares none with `Core.Interest` (ADR 0001 point 48). It makes a number from a **base**, a whole number from 1,000,000 to 19,999,999: the base, followed by the check digit that PE4 R9's steps give it. A base to which the steps give no check digit has no number. Its text is the digits, with no zero before them: eight or nine. The plan gives a customer the number of a base that it draws for that customer. When the base has no number, or an earlier customer of the bank has that base, it draws again, under the next name, until it has one. So no two customers of a bank have the same number, which Fineract would refuse (LG6 R73). The three corporate customers have a tax number that passes in every bank, whatever R19 says of other customers. | PE4 R9; ADR 0001 point 48; LG3 R3 and R4; MG roadmap, section 7, row 29 | Tests |
-| R8 | **The step `tax-number`.** It gives one customer its tax number, by one request (R22). The plan of the business date on which a customer is opened has the step, unless R18 or R19 gives the customer none. These steps are the last of a plan, in the order of the customer numbers (R20). So no step of LG3 changes its place or its generator reference. A step of this kind has a generator reference, and carries it nowhere: an identifier has no external id. This changes LG3 R16 to R19: the plan of the default bank's first business date has 431 steps, the 328 of before and the 103 tax numbers after them, and the figure of LG3 R19 changes on purpose. A baseline then holds one code value and 137 identifiers more, and its control report has one line more (R34). | MG roadmap, section 7, row 20, as proposed; LG3 R16 to R19 | Tests |
+| R8 | **The step `tax-number`.** It gives one customer its tax number, by one request (R22). The plan of the business date on which a customer is opened has the step, unless R18 or R19 gives the customer none. These steps are the last of a plan, in the order of the customer numbers (R20). So no step of LG3 changes its place or its generator reference. A step of this kind has a generator reference, and carries it nowhere: an identifier has no external id. This changes LG3 R16 to R19: the plan of the default bank's first business date has 431 steps, the 328 of before and the 103 tax numbers after them, and the figure of LG3 R19 changes on purpose. A baseline then holds one code value and 137 identifiers more, and its control report has one line more (R34). | MG roadmap, section 7, row 20; LG3 R16 to R19 | Tests |
 
 Values of R7, for the tests. `49091850`, `35901981`, `49098576` and `136410132` pass, and the third needs the second weights. `136410133` does not pass, and `9125568` is below the range. The base `4909185` gives `49091850`.
 
@@ -569,9 +569,10 @@ MG6 changes these documents. An `accepted` spec is changed in the same commit as
 
 | When | Document | Change |
 |---|---|---|
-| With this spec | [../roadmaps/mg-migration.md](../roadmaps/mg-migration.md) | Section 7, rows 11 and 12, which this spec proposes; row 13, what MG4 has to know of `corrupt`; row 20, what the suggestion comes to if the user takes it; row 24, that the report of the migration bank has checks that differ. The tracking table. |
+| With this spec | [../roadmaps/mg-migration.md](../roadmaps/mg-migration.md) | Section 7, rows 11 and 12, which this spec decides; row 13, what MG4 has to know of `corrupt`; row 20, what the user decided and what it comes to; row 24, that the report of the migration bank has checks that differ. The tracking table. |
 | With this spec | [../glossary.md](../glossary.md) | The term "Migration bank". |
 | With this spec | [../README.md](../README.md) | "Current work": the open spec. |
+| With this spec | [../adr/0010-what-a-migration-brings-into-the-new-core.md](../adr/0010-what-a-migration-brings-into-the-new-core.md), Amendments | Point 34: the user decided that the legacy bank holds tax numbers. |
 | Step 1 | [lg6-verifying-fineracts-behaviour.md](lg6-verifying-fineracts-behaviour.md) | R73 to R83, with their checks in its test list. R4 and R5: the keys `CHK-I-`, and `KRNZ`. R43: that R81 makes it a rule for every GL account. R60: that MG6 goes against it, on purpose. "LG6 leaves these to later items": what MG6 took up. |
 | Step 2 | [lg1-fineract-running-locally.md](lg1-fineract-running-locally.md), [lg3-the-generator.md](lg3-the-generator.md), [lg4-advancing-the-business-date.md](lg4-advancing-the-business-date.md) | LG1 R19 and R20: input words. LG3 R1, R2, R20 and R21: the fourth value, the two banks, and the bank a verb is told. LG4 R3 to R5 and R16: `open` and `advance` with a bank that is told. |
 | Steps 3 and 4 | [lg2-reference-data.md](lg2-reference-data.md), [lg3-the-generator.md](lg3-the-generator.md) | LG2 R10, R12, R14 and R18: the code value. LG3 R7: a customer has a tax number. LG3 R16 to R19, R22, R23 and R25: the step, its place, its look, and the new figure. LG3 R32: 431 steps. |
