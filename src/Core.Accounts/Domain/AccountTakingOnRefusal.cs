@@ -28,6 +28,9 @@ public abstract record AccountTakingOnRefusal
     /// <summary>The day on which it was first opened, or the day since which it was unused, is after the day as at.</summary>
     public sealed record DayAfterTheDayAsAt() : AccountTakingOnRefusal("dayAfterTheDayAsAt");
 
+    /// <summary>Its holds add up to more than its balance (R17). Their sum is given.</summary>
+    public sealed record HoldsAboveBalance(Money OnHold) : AccountTakingOnRefusal("holdsAboveBalance");
+
     /// <summary>
     /// It brings a balance, and the caller named no migration transit account for the currency, or one that the chart does not have, that is in another currency or
     /// that accounts stand under (R7).

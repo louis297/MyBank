@@ -35,6 +35,12 @@ public sealed record AccountToTakeOn
             : value ?? throw new ArgumentNullException(nameof(value));
     }
 
+    /// <summary>Its holds that were in place, in the order in which they are to be placed.</summary>
+    public IReadOnlyList<HoldToTakeOn> Holds { get; init; } = [];
+
+    /// <summary>Its account freeze that was in place, or null.</summary>
+    public AccountFreezeToTakeOn? Freeze { get; init; }
+
     /// <summary>The first reason to refuse it that what it brings gives, or null when there is none.</summary>
     /// <param name="currency">The currency of its product.</param>
     /// <param name="asAt">The day as at.</param>

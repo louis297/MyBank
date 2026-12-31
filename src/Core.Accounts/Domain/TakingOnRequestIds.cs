@@ -1,3 +1,5 @@
+using MyBank.Core.Ledger.Domain;
+
 namespace MyBank.Core.Accounts.Domain;
 
 /// <summary>
@@ -24,4 +26,11 @@ public static class TakingOnRequestIds
         ArgumentNullException.ThrowIfNull(account);
         return RequestId.Of($"{Prefix}A-{account}");
     }
+    /// <summary>The request id of a hold that an account brought.</summary>
+    /// <param name="account">The account id that the core gave the account.</param>
+    /// <param name="place">The place of the hold among those that it brought, from 1.</param>
+    public static RequestId OfAHold(AccountId account, int place) => throw new NotImplementedException();
+
+    /// <summary>The request id of the account freeze that an account brought.</summary>
+    public static RequestId OfAnAccountFreeze(AccountId account) => throw new NotImplementedException();
 }
