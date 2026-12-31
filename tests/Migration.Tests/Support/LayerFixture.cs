@@ -21,6 +21,13 @@ public abstract class LayerFixture : PackageFixture
     /// <summary>One of its figures, by its name and its keys.</summary>
     private protected static string TextOf(Layer layer, string figure) => TextOf(layer.Figures.Single(its => $"{its.Name} {its.Keys}".TrimEnd() == figure));
 
+    /// <summary>The records that a layer lists, as texts such as <c>account 99-0001-0000037-000 balance 1 2, holds</c>.</summary>
+    private protected static IReadOnlyList<string> TextOfRecords(Layer layer) =>
+        [.. layer.Compared.SelectMany(its => its.Differing).Select(record => $"{record.Kind} {record.Number} {string.Join(", ", record.Words.Select(TextOf))}")];
+
+    private static string TextOf(DifferingWord word) =>
+        word.Figures is { } its ? $"{word.Word} {PlainAmount.Text(its.Package)} {(its.Core is { } core ? PlainAmount.Text(core) : "none")}" : word.Word;
+
     private static string TextOf(Figure figure)
     {
         var stated = figure.Stated.Count == 0 ? "-" : string.Join(", ", figure.Stated.Select(change => $"{change.By} {PlainAmount.Text(change.Amount)}"));
