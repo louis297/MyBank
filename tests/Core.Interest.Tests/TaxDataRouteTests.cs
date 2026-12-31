@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using MyBank.Channels.Tests.Support;
 using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Interest.Tax.Domain;
 using MyBank.Core.Interest.Tests.Support;
 using MyBank.Testing;
 
@@ -55,6 +56,36 @@ public sealed class TaxDataRouteTests : InterestFixture
             $$$"""{"taxDataNumber":2,"holdsFromDate":"2026-11-05","replacedBy":3,"taxNumber":"49091850","chosenRate":"33","exempt":false,{{{Set}}}},""" +
             $$$"""{"taxDataNumber":3,"holdsFromDate":"2026-11-05","holdsToDate":"2026-11-08","taxNumber":"49091850","chosenRate":"30","exempt":false,{{{Set}}}},""" +
             $$$"""{"taxDataNumber":4,"holdsFromDate":"2026-11-09","exempt":false,{{{Set}}}}],"holdsNow":1,"treatment":"chosenRate","rate":"17.5"}""")));
+    }
+
+    [Test]
+    public void The_request_id_of_the_tax_data_that_a_taking_on_brings_has_the_customer_number()
+    {
+        Assert.That(() => TaxDataRequestId.OfATakingOn(CustomerNumber.Of("C000123")).Value, Is.EqualTo("TKO-T-C000123"));
+        Assert.That(() => TaxDataRequestId.OfATakingOn(CustomerNumber.Of("C000123")).IsOfATakingOn, Is.True);
+        Assert.That(() => new[] { "TKO", "tko-1", "XTKO-1" }.Where(text => TaxDataRequestId.Of(text).IsOfATakingOn), Is.Empty);
+    }
+
+    /// <summary>MG5 R16: were an operator to use one first, a load could not set what it is for.</summary>
+    [Test]
+    public async Task A_request_id_of_a_taking_on_is_no_operators_to_give()
+    {
+        var customer = await ACustomerAndTheProgram();
+        var body = Asking();
+        foreach (var request in new[] { "TKO-T-C000123", "TKO-1" })
+        {
+            body["requestId"] = request;
+            var (status, answer) = await Program.Post(Of(customer), body.ToJsonString());
+            Assert.That((status, Kind(answer)), Is.EqualTo((HttpStatusCode.BadRequest, "invalidRequest")), request);
+            Assert.That(answer, Does.Contain("requestId").And.Contain("TKO-"));
+        }
+
+        Assert.That((await Program.Get(Of(customer))).Body, Does.Contain("\"taxData\":[]"), "nothing is written");
+        foreach (var request in new[] { "TKO", "XTKO-1" })
+        {
+            body["requestId"] = request;
+            Assert.That((await Program.Post(Of(customer), body.ToJsonString())).Body, Does.Contain("\"set\""), request);
+        }
     }
 
     [Test]
