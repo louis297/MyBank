@@ -3,13 +3,14 @@ title: Glossary
 status: draft
 language: en
 created: 2026-12-16
-updated: 2026-12-31
+updated: 2027-01-01
 related:
   - docs/README.md
   - docs/consumers/mywealth.md
   - docs/features/pe1-products.md
   - docs/features/mg3-the-load-path-in-the-new-core.md
   - docs/features/mg9-transform-and-package.md
+  - docs/features/mg5-load-and-the-migration-reconciliation.md
 ---
 
 # Glossary
@@ -329,6 +330,8 @@ The terms every document, commit and identifier in this repository uses. One row
 | Impossible state | A state of a legacy record that the legacy core's own rules refuse, such as a balance below zero with no overdraft, or a balance with a fraction of a cent. The legacy tooling writes two such states into Fineract's database, by one command and as the last write to a bank (MG6 R25). | A state that is unusual and that the legacy core makes itself, such as a closed account that holds a balance. |
 | Control report | The text in which the legacy tooling says what Fineract holds as at the business date it last closed: counts, sums and the trial balance, each read from Fineract itself, with checks that they agree with each other (LG5). The source of control totals. | Part of the migration tool. Not made from what the generator planned. Not one of Fineract's own reports, though it reads one. |
 | Migration reconciliation | The layered comparison after a load: counts, totals, balance per account, trial balance, accrued interest. | The backend balance check. |
+| Reconciliation report | The file in which the migration reconciliation says what it found: for each of its five layers every figure, with its two sides, what a cleansing rule or the opening accrued interest states between them, and whether it agrees, and each record of the package that the new core holds otherwise. It has no tolerance, holds no time, no name and no tax number, and is the same for the same package and the same core (MG5, a `draft`). | The control report, which the legacy tooling writes of the legacy bank. Not the cleansing report, which is a file of the package and says what the transform did. Not a proof run, which is a record of the new core about its own books. |
+| Record of a batch | Two rows of the new core's database, each written once: that a load began to bring a batch in, with the SHA-256 of the control file of its package and the day as at, and that the load ended. It is the first thing that a batch writes. By it a batch number that has ended is refused, a load that stopped goes on with the same package, and the same batch number with another package is refused (MG5, a `draft`). | A take-on record, which stands beside one customer or one account. Not a count of what the batch brought, and not proof that the batch is right: the migration reconciliation says that. |
 | Mock run | A full migration rehearsal, run locally with one command, as many times as needed. | The real migration. |
 | Parallel run | Running the legacy core and the new core forward from the same migrated state for several business dates and comparing interest, tax and balances per account. | A comparison of balances on migration day only. |
 | Cutover | The switch of the channel layer's backend from the legacy core to the new core. | The load. Data can be loaded and checked before the switch. |
