@@ -10,10 +10,12 @@
 
   <ItemGroup>
     <ProjectReference Include="../Primitives/MyBank.Primitives.csproj" />
+    <ProjectReference Include="../Platform/MyBank.Platform.csproj" />
     <ProjectReference Include="../Core.Ledger/MyBank.Core.Ledger.csproj" />
     <ProjectReference Include="../Core.Products/MyBank.Core.Products.csproj" />
     <ProjectReference Include="../Core.Accounts/MyBank.Core.Accounts.csproj" />
     <ProjectReference Include="../Core.Interest/MyBank.Core.Interest.csproj" />
+    <ProjectReference Include="../SchemaApplicator/MyBank.SchemaApplicator.csproj" />
     <ProjectReference Include="../Migration.Extract/MyBank.Migration.Extract.csproj" />
   </ItemGroup>
 

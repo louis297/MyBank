@@ -3,7 +3,7 @@ title: "SK1: Solution, projects and the reference checks"
 status: accepted
 language: en
 created: 2026-12-18
-updated: 2026-12-30
+updated: 2027-01-01
 related:
   - docs/README.md
   - docs/glossary.md
@@ -14,6 +14,7 @@ related:
   - docs/features/pe2-accrual-and-interest-payment.md
   - docs/features/mg1-the-new-core-as-the-second-backend.md
   - docs/features/mg4-the-extract.md
+  - docs/features/mg5-load-and-the-migration-reconciliation.md
 ---
 
 # SK1: Solution, projects and the reference checks
@@ -71,7 +72,7 @@ Two words are used below.
 | R4 | `Directory.Build.props` at the root sets, for every project: the target framework `net10.0`, nullable reference types on, implicit usings on, and warnings treated as errors. No project file sets a target framework of its own. | ADR 0001 point 2 | The build; the architecture test for the last sentence |
 | R5 | Package versions are kept in `Directory.Packages.props` at the root (central package management). A project file names a package without a version. | SK roadmap, section 7 row 6 | The build |
 | R6 | A reference is declared in a project file and nowhere else. A shared build file holds no `ProjectReference`, `PackageReference` or `GlobalPackageReference`. A project file under `src/` holds no `Import` and no `Reference` item. A condition does not hide an item: the checks count every item in a file, whatever condition it or its group carries. | Needed by R7 and R8: the test reads the files as XML and does not evaluate them | Architecture test |
-| R7 | Every `ProjectReference` in a project under `src/` points to a project that the table of ADR 0001 point 5 allows for it. "Any project above the hosts" means the twelve rows above `BankApi`, with `Core.Products` among them since [PE1](pe1-products.md) (R1), `Core.Eod` since [PE3](pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) (R1) and `Core.Interest` since [PE2](pe2-accrual-and-interest-payment.md) (R1). `Backends.NewCore`, which was in the table from the start, is there as a project since [MG1](mg1-the-new-core-as-the-second-backend.md) (R1), and so is `Migration` since [MG4](mg4-the-extract.md) (R1). `Migration.Extract`, the nineteenth row, is not above the hosts: only `Migration` may reference it, and it may reference `Primitives` alone (MG4 R2). Anything else fails: a project the table does not allow, a test project, `Testing`, a path outside `src/`, a file that does not exist. | ADR 0001 points 5 to 10, 17 and 46 | Architecture test |
+| R7 | Every `ProjectReference` in a project under `src/` points to a project that the table of ADR 0001 point 5 allows for it. "Any project above the hosts" means the twelve rows above `BankApi`, with `Core.Products` among them since [PE1](pe1-products.md) (R1), `Core.Eod` since [PE3](pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) (R1) and `Core.Interest` since [PE2](pe2-accrual-and-interest-payment.md) (R1). `Backends.NewCore`, which was in the table from the start, is there as a project since [MG1](mg1-the-new-core-as-the-second-backend.md) (R1), and so is `Migration` since [MG4](mg4-the-extract.md) (R1), which references six of them, `SchemaApplicator` and `Migration.Extract` since [MG5](mg5-load-and-the-migration-reconciliation.md) (R1). `Migration.Extract`, the nineteenth row, is not above the hosts: only `Migration` may reference it, and it may reference `Primitives` alone (MG4 R2). Anything else fails: a project the table does not allow, a test project, `Testing`, a path outside `src/`, a file that does not exist. | ADR 0001 points 5 to 10, 17 and 46 | Architecture test |
 | R8 | `Primitives` declares no package. A package whose id begins with `Aspire.`, and an SDK whose name begins with `Aspire.`, appear only in `AppHost` and `ServiceDefaults`. | ADR 0001 points 11 and 43 | Architecture test |
 | R9 | No project file or shared build file outside `legacy/` names a path that leads into `legacy/`. No project file or shared build file under `legacy/` names a path that leads into `src/` or `tests/`. A path is looked for in every attribute value, and in the text of every element that has no child element. The value is split at `;`, and each piece is read as a path from the file's own folder, with `/` and `\` both taken as separators. | ADR 0001 points 44 and 48 | Architecture test |
 | R10 | A broken rule is reported as a failure that names the file by its path from the root, what was found in it, and the ADR point it breaks. A check reports every failure it finds, not only the first. The architecture test runs every check on the real repository and expects no failure. It finds the root by walking up from its own assembly to the folder that holds `MyBank.slnx`. | ADR 0001 point 44 | Architecture test |
