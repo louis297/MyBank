@@ -123,12 +123,12 @@ public sealed class PackageLinesTests : PackageFixture
         yield return Of("form 3", "form", control => control["form"] = 3);
         yield return Of("no form", "form", control => control.Remove("form"));
         yield return Of("a member more", "controlTotals", control => control["more"] = 1);
-        yield return Of("two members in another order", "asAt", control => { var number = control["batchNumber"]!.DeepClone(); control.Remove("batchNumber"); control.Insert(2, "batchNumber", number); }, "batchNumber");
+        yield return Of("two members in another order", "batchNumber", control => { var number = control["batchNumber"]!.DeepClone(); control.Remove("batchNumber"); control.Insert(2, "batchNumber", number); });
         yield return Of("a batch number as a text", "batchNumber", control => control["batchNumber"] = "1");
         yield return Of("a SHA-256 in capital letters", "extract", control => control["extract"] = new string('E', 64));
         yield return Of("a SHA-256 cut short", "controlReport", control => control["controlReport"] = new string('c', 63));
         yield return Of("a file less", "files", control => control["files"]!.AsArray().RemoveAt(4));
-        yield return Of("two files in another order", "files[0].name", control => { var files = control["files"]!.AsArray(); var first = files[0]; files.RemoveAt(0); files.Insert(1, first); });
+        yield return Of("two files in another order", "files", control => { var files = control["files"]!.AsArray(); var first = files[0]; files.RemoveAt(0); files.Insert(1, first); });
         yield return Of("a count written as a text", "controlTotals.customers.count", control => control["controlTotals"]!["customers"]!["count"] = "8");
         yield return Of("a count below zero", "controlTotals.taxNumbersHeld", control => control["controlTotals"]!["taxNumbersHeld"] = -1);
         yield return Of("an amount written as a number", "controlTotals.balances[0].amount", control => control["controlTotals"]!["balances"]![0]!["amount"] = 1.5);
@@ -137,16 +137,16 @@ public sealed class PackageLinesTests : PackageFixture
         yield return Of("a currency twice", "controlTotals.onHold[1]", control => control["controlTotals"]!["onHold"]![1]!["currency"] = "NZD");
         yield return Of("a control total less", "controlTotals.trialBalance", control => control["controlTotals"]!.AsObject().Remove("trialBalance"));
 
-        static TestCaseData Of(string name, string member, Action<JsonObject> change, string? orThis = null) => new TestCaseData(change, member, orThis ?? member).SetArgDisplayNames(name);
+        static TestCaseData Of(string name, string member, Action<JsonObject> change) => new TestCaseData(change, member).SetArgDisplayNames(name);
     }
 
     [TestCaseSource(nameof(ControlFilesOfAnotherForm))]
-    public async Task A_control_file_that_is_not_in_the_form_is_refused_and_the_member_is_named(Action<JsonObject> change, string member, string orThis)
+    public async Task A_control_file_that_is_not_in_the_form_is_refused_and_the_member_is_named(Action<JsonObject> change, string member)
     {
         var small = SmallPackage.Write();
         small.Control = change;
 
-        Assert.That(await Refusal(small), Does.StartWith($"{Control}, line 1, ").And.Contain(member).Or.Contain(orThis));
+        Assert.That(await Refusal(small), Does.StartWith($"{Control}, line 1, {member}:"));
     }
 
     [Test]
@@ -195,7 +195,7 @@ public sealed class PackageLinesTests : PackageFixture
         // The cleansing report.
         yield return Of("a report of form 1", $"{Cleansing}, line 1:", Cleansing, lines => lines[0] = "cleansing-report 1");
         yield return Of("a number that is not that of its lines", $"{Cleansing}, line 2,", Cleansing, lines => lines[1] = "rule CR1 3");
-        yield return Of("a rule less", $"{Cleansing}, line {LastRule}:", Cleansing, lines => lines.RemoveAt(lines.Count - 1));
+        yield return Of("a rule less", $"{Cleansing}, line {LastRule - 1}:", Cleansing, lines => lines.RemoveAt(lines.Count - 1));
         yield return Of("a rule in another place", $"{Cleansing}, line 2:", Cleansing, lines => lines[1] = "rule CR2 2");
         yield return Of("a line more", $"{Cleansing}, line {LastRule + 1}:", Cleansing, lines => lines.Add("rule CR12 0"));
         yield return Of("two spaces", $"{Cleansing}, line 2:", Cleansing, lines => lines[1] = "rule  CR1 2");

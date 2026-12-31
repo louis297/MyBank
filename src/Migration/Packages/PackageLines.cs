@@ -26,7 +26,44 @@ internal sealed record PackageLines
     /// <summary>Reads a package whole, and writes nothing. Throws <see cref="PackageRefused"/> at the first thing that is not as the form says.</summary>
     /// <param name="folder">The folder of the package.</param>
     /// <param name="cancellationToken">Ends the reading.</param>
-    public static Task<PackageLines> Read(string folder, CancellationToken cancellationToken) => throw new NotImplementedException();
+    public static async Task<PackageLines> Read(string folder, CancellationToken cancellationToken)
+    {
+        var files = await PackageOnDisk.Read(folder, cancellationToken);
+        return new PackageLines
+        {
+            Name = files.Name,
+            Control = files.Control,
+            Customers = DataFile.Read(files, PackageFile.Customers, "customerNumber", Customer, customer => customer.CustomerNumber),
+            Accounts = DataFile.Read(files, PackageFile.Accounts, "accountNumber", Account, account => account.AccountNumber),
+            GlBalances = DataFile.Read(files, PackageFile.GlBalances, "glAccountNumber", GlBalance, balance => balance.GlAccountNumber),
+            Products = DataFile.Read(files, PackageFile.Products, "productCode", Product, product => product.ProductCode),
+            Cleansing = CleansingLines.Read(TextLines.Of(PackageFile.Cleansing, files.BytesOf(PackageFile.Cleansing))),
+        };
+    }
+
+    // The members of each record are read in the order of its table, which is the order in which they stand here.
+    private static CustomerLine Customer(Place at, Members members) =>
+        new(at, members.Text("customerNumber"), members.Text("kind"), members.Text("name"), members.ObjectOrNull("taxData", TaxData));
+
+    private static TaxDataMembers TaxData(Members members) => new(members.Text("taxNumber"), members.AmountOrNull("chosenRate"), members.Flag("exempt"));
+
+    private static AccountLine Account(Place at, Members members) => new(
+        at,
+        members.Text("accountNumber"),
+        members.Text("customerNumber"),
+        members.Text("productCode"),
+        members.Text("currency"),
+        members.Day("firstOpenedOn"),
+        members.Day("unusedSince"),
+        members.Amount("balance"),
+        members.Amount("openingAccruedInterest"),
+        members.ObjectOrNull("freeze", freeze => new FreezeMembers(freeze.Text("blocks"), freeze.Text("statedReason"))),
+        members.Array("holds", hold => new HoldMembers(hold.Amount("amount"), hold.Text("statedReason"))));
+
+    private static GlBalanceLine GlBalance(Place at, Members members) =>
+        new(at, members.Text("glAccountNumber"), members.Text("type"), members.Text("currency"), members.Amount("balance"));
+
+    private static ProductLine Product(Place at, Members members) => new(at, members.Text("productCode"), members.Text("currency"), members.AmountOrNull("rate"));
 }
 
 /// <summary>The control file, but for the files that it names, which were held to it (MG9 R17).</summary>
