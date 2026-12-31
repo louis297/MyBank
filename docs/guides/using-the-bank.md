@@ -3,7 +3,7 @@ title: Using the bank
 status: note
 language: en
 created: 2026-12-24
-updated: 2026-12-31
+updated: 2027-01-01
 related:
   - docs/guides/local-run.md
   - docs/operator-routes.md
@@ -271,7 +271,7 @@ for currency in NZD USD; do
 done
 ```
 
-No request loads a bank: a load is a program of its own, which is not built yet. The local bank that nothing is loaded into has neither of the two.
+No request loads a bank: a load is a command, `load` of the [migration tool](migration-tool.md), which also says what else a core has to hold before it. Set the first business date to the business date of the load before the chart is made. The local bank that nothing is loaded into has neither of the two.
 
 A GL posting then moves money between two GL accounts or more. For each currency its debits add up to its credits:
 

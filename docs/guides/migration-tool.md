@@ -14,11 +14,12 @@ related:
   - docs/features/mg6-the-bank-that-is-migrated-and-its-dirty-data.md
   - docs/adr/0010-what-a-migration-brings-into-the-new-core.md
   - docs/features/mg5-load-and-the-migration-reconciliation.md
+  - docs/guides/using-the-bank.md
 ---
 
 # The migration tool
 
-How to run the migration tool, the command that moves a bank from the legacy core to the new core. So far it has three verbs. `extract` reads the legacy bank whole and writes what it read into a folder of files. `profile` reads such a folder and writes down what is in it. `package` reads such a folder and a control report, and writes what a load into the new core will be given. The later steps of a migration come with the later items of the [MG roadmap](../roadmaps/mg-migration.md).
+How to run the migration tool, the command that moves a bank from the legacy core to the new core. It has five verbs. Three are of the legacy side. `extract` reads the legacy bank whole and writes what it read into a folder of files. `profile` reads such a folder and writes down what is in it. `package` reads such a folder and a control report, and writes what a load into the new core will be given. Two are of the bank's side. `load` has the new core take a package on. `reconcile` sets the loaded core against the control totals of the package, and writes a report. The later steps of a migration come with the later items of the [MG roadmap](../roadmaps/mg-migration.md).
 
 It is a command that runs and exits, and no host. From the repository root:
 
@@ -26,13 +27,16 @@ It is a command that runs and exits, and no host. From the repository root:
 dotnet run --project src/Migration -- extract <folder>
 dotnet run --project src/Migration -- profile <extract> <file>
 dotnet run --project src/Migration -- package <extract> <control report> <batch number> <package>
+dotnet run --project src/Migration -- load <package>
+dotnet run --project src/Migration -- reconcile <package> <file>
 ```
 
 | Exit code | Means |
 |---|---|
 | `0` | The verb was carried out. |
-| `1` | It was refused, or it failed. Standard error says why. No file was written, unless `extract` or `package` stopped while it was writing (see below). |
-| `2` | The arguments or the settings are wrong. Nothing was asked of Fineract. |
+| `1` | It was refused, it stopped, or it failed. Standard error says why. No file was written, unless `extract` or `package` stopped while it was writing (see below). A `load` that stopped has taken on what it had asked for until then. |
+| `2` | The arguments or the settings are wrong. Nothing was asked of Fineract, no file was read, and nothing connected to a database. |
+| `3` | Only `load` and `reconcile`. The verb was carried out, and what it found does not agree. `load`: a migration transit account is not at zero. `reconcile`: the report was written, and the reconciliation fails. |
 
 ## Before an extract
 
@@ -45,7 +49,7 @@ A bank that `rebuild` built is both, and so is one that `restore` put back from 
 
 An extract only reads. It sends Fineract nothing but `GET` requests, and the legacy bank is afterwards what it was.
 
-## The settings
+## The settings of an extract
 
 Four environment variables, the same four that a host takes for its Fineract backend ([host-configuration.md](host-configuration.md)):
 
@@ -172,7 +176,7 @@ dotnet run --project src/Migration -- package ~/mybank-extracts/2026-12-05 ~/myb
 
 **The control report comes from the legacy tooling**, which makes it from Fineract's own GL and reports, by another path than the extract ([`legacy/README.md`](../../legacy/README.md)). Make both of the same quiet Fineract, after the same advance. `report` exits with `3` for a bank whose checks differ, as those of the migration bank do. Such a report is taken when it is `deposits` or `movements` that differs.
 
-**The batch number** is a whole number from 1 to 999999. The verb writes the one that it is given. A load will refuse one that was loaded before.
+**The batch number** is a whole number from 1 to 999999. The verb writes the one that it is given. A load refuses one that was loaded before.
 
 The folder must not exist yet, or must be empty. On standard output the verb writes the business date, the batch number, the number of records of each data file, the number of `named` lines of the cleansing report, and last `package` with the SHA-256 of the control file. **Two packages are the same when that one figure is.** The same extract, control report and batch number give the same package, byte for byte. Another batch number changes `control.json` and no other file.
 
@@ -211,7 +215,7 @@ The cleansing report has these lines:
 
 To see what one rule did: `grep ' CR7 ' cleansing.txt`.
 
-**A package is made whatever the reconciliation will say.** The verb sets nothing of the extract against the control report but the date: an extract of one bank and a report of another make a package too. The migration reconciliation compares the two with the loaded core, and is still to be built.
+**A package is made whatever the reconciliation will say.** The verb sets nothing of the extract against the control report but the date: an extract of one bank and a report of another make a package too. The migration reconciliation compares the two with the loaded core (see below).
 
 **Keep a package outside the repository, with the extract that it was made from, and hand it to no one.** It holds the name, the tax number and the balance of every customer that is brought. The verb takes no folder in a working tree of git, none in an extract and none in another package, and makes the folder and its files for their owner alone. Once `control.json` is there, nothing writes into the folder again.
 
@@ -252,6 +256,115 @@ What the words of a stop mean. The verb guesses nothing and leaves nothing out s
 | `accounts-not-gl` | The accounts that are brought, with what `CR3` left out, are not the balance of `2010-<CUR>`. An account is missing, or the legacy bank's accounts and its GL have gone apart. The three figures are named. |
 
 When the disk is full or the command is killed while it writes, the folder is left without `control.json`: it is not a package. Delete it.
+
+## The load
+
+`load` reads a package, looks at the core, and has the core take the package on: the customers with their tax data, then the accounts, then the balances of the GL accounts. It asks nothing of Fineract, and needs neither the extract nor the control report.
+
+### What a core has to hold before a load
+
+The load makes no reference data and closes no date. An operator does this first, in this order, by the requests of [using-the-bank.md](using-the-bank.md):
+
+1. **The first business date**: the day after the day as at of the package. A package as at 2026-12-05 is loaded on 2026-12-06. Set it before anything else: a core takes no currency and no GL account without one.
+2. **The two currencies and the chart of a core that a bank is loaded into**: `1010`, `2010`, `2020`, `2030`, `2040`, `5010` and `1090` for each currency ("The books of the new core").
+3. **The products that the package names**, in `products.jsonl`: each with that code, in that currency, and with one tier from zero at that rate where the record has one ("The products of the new core, and their rates"). For the bank that the legacy tooling makes with `rebuild` these are the first four of the local bank. For the migration bank `SNZD` pays 4.38, and there is a fifth, `SNZD-OLD`, at 3.65.
+
+### The settings of `load` and `reconcile`
+
+Environment variables, with the names that a host has for the same things ([host-configuration.md](host-configuration.md)):
+
+| Variable | Holds |
+|---|---|
+| `ConnectionStrings__Core` | The connection string of the module login `mybank_core`, with its password, to the bank's database. |
+| `Bank__TimeZone` | `Pacific/Auckland`. It has no default. |
+| `Core__Eod__StartTime` (optional) | The EOD start time, when the hosts have one. |
+| `Migration__TransitAccounts__<currency>` | The migration transit account of the currency: `Migration__TransitAccounts__NZD` with `1090-NZD`, and `Migration__TransitAccounts__USD` with `1090-USD`. |
+
+Give `reconcile` what the load was given. The tool refuses to run with `ConnectionStrings__Owner` or `ConnectionStrings__Admin` set: it holds neither. A wrong setting is named, and never with its value. Before it reads the package it makes the start-up check of a host: the database has exactly the scripts of this build.
+
+```sh
+export Bank__TimeZone=Pacific/Auckland Migration__TransitAccounts__NZD=1090-NZD Migration__TransitAccounts__USD=1090-USD
+export ConnectionStrings__Core='<the connection string of mybank_core>'
+dotnet run --project src/Migration -- load ~/mybank-packages/2026-12-05
+```
+
+### What it writes
+
+One line each on standard output, in this order:
+
+| Line | Says |
+|---|---|
+| `package`, `batch`, `as-at`, `business-date` | The name of the package, which is the SHA-256 of its control file; the batch number; the day as at; and the business date of the load. |
+| `batch begun`, or `batch going-on` | Whether this load began the batch, or goes on with one that stopped. |
+| `customers`, `tax-data`, `accounts`, `gl-balances` | Two numbers each: how many the core took on in this run, and how many it had already. |
+| `batch ended` | The core has every record of the package. |
+| `transit <currency> <GL account number> <balance>` | What each migration transit account holds. Zero says that the whole trial balance came. |
+
+**A load that stopped is run again, with the same package.** That is the way on after a kill, a lost connection or a core that took no business for a while. It asks for every page from the first, the core says what it has already, and nothing is there twice. Two loads at once do no harm either. A batch that has ended is not loaded again. The way back from a load is a reset of the database, or a restore: nothing is taken back.
+
+### When a load does not end
+
+| Standard error says | Do |
+|---|---|
+| `Start-up check: …` | The database was made by another build. Start the bank of this build once, or apply its scripts. |
+| `The package is refused. …`, with a file | The package was changed after it was made, is of form `1`, or holds something that the core would refuse. Make the package anew. |
+| `business-date: the core has none`, or `that of the core is …`, with the two dates | Set the first business date to the one that is named. A core that is past it cannot take the package on: reset it. |
+| `product …`, `gl-account …`, or `currency …` | What the core or the settings lack, one line for each. Nothing was written. A product and a GL account never change: when one is wrong, reset, and make the reference data anew. |
+| `batch <number>: batchLoaded` | This batch was loaded, on the date that is named. |
+| `batch <number>: otherPackage` | The batch number was used for another package. Give the new package another number, or reset. |
+| `customer <number>: customerNumberUsed`, or `account <number>: …`, or `tax-data …`, or `gl-account <number>: …` | The core holds that number for something else, or refuses the record. The core was not empty: reset it. |
+| `notTheDayBefore` | The business date was closed while the load went on, or between two runs. The load cannot go on: reset. |
+| `The core is taking no business, or did not grant a lock` | Run the load again. |
+| `load failed: …` | The database did not answer, or the disk did not. Put that right, and run the load again. |
+
+**The exit status `3`** says that the package was taken on whole and does not balance: something is missing from it, or is in it twice. Run `reconcile`: its layer `trial-balance` says by how much each GL account differs. No posting is made to bring a migration transit account to zero.
+
+## The migration reconciliation
+
+`reconcile` sets the loaded core against the control totals of the package, which are the legacy core's own figures, with what the cleansing rules state between the two. Run it after the load and **before the business date of the load is closed**: the first close accrues every account, and the books are then no longer those of the day as at. Nothing is booked in between either.
+
+```sh
+mkdir -p ~/mybank-reconciliations
+dotnet run --project src/Migration -- reconcile ~/mybank-packages/2026-12-05 ~/mybank-reconciliations/2026-12-05.txt
+```
+
+On standard output it writes whether each of the five layers passes, whether the core's own books agree, and last `reconciliation passes` or `reconciliation fails`. There is no tolerance: one cent fails. The file is **the reconciliation report**, which has every figure. The same package and the same core give the same report, byte for byte.
+
+| Layer | Sets against the core |
+|---|---|
+| `counts` | How many customers, tax numbers, accounts, blocks and accounts on hold the legacy bank had, and by their SHA-256 that the customers and the accounts are the same ones. |
+| `totals` | The balances and what is on hold, for each currency. |
+| `records` | Every customer and every account of the package, one by one. It shows that the load is right, and not that the extract is. |
+| `trial-balance` | The legacy bank's trial balance, GL account for GL account, and that the migration transit accounts hold zero. |
+| `accrued-interest` | What each account had earned and was not paid, and the sum. |
+
+The lines of the report:
+
+| Line | Says |
+|---|---|
+| `reconciliation 1` | The number of the form. |
+| `batch`, `as-at`, `business-date`, `package`, `extract`, `control-report` | What was reconciled. The last three are SHA-256: of the control file, of the extract's manifest and of the control report. |
+| `layer <name> <first side> core <passes or fails> <number>` | A layer, and how many of its figures and records differ. The lines below follow it. |
+| `numbers <customers or accounts> <SHA-256> <SHA-256> <agrees or differs>` | Whether they are the same ones: the control total, and the core with those that a rule left out. |
+| `compared <what> <in the package> <in the core> <number>` | How many were set against each other one by one, and how many differ. |
+| `differs <customer or account> <number> <word>` | One thing that differs, such as `balance`, with the figure of the package and that of the core after it. A name, a tax number and a stated reason are never written. |
+| `figure <name> <keys> <first side> <stated> <core> <agrees or differs> <difference>` | One count or sum: what the legacy bank had, what is stated between, and what the core has. |
+| `stated <name> <keys> <by> <change>` | What states the change of the figure above: a cleansing rule, or `opening-accrued-interest`, which the legacy bank's books do not hold. |
+| `core subledger`, `core interest` | What the core says of its own books. |
+| `result <passes or fails>` | The whole. |
+
+To see what is wrong: `grep -E ' differs|^differs' <file>`.
+
+**The exit status `3`** says that the report was written and something differs. A figure of `counts` or `totals` that differs beside a layer `records` that passes: the load is right, and the extract or the control report is not of this bank, or a cleansing rule is wrong. A layer `records` that lists something: the core does not hold what the package says, because something was booked after the load, or the load is wrong.
+
+**Keep a report outside the repository, with its package.** It holds account numbers and balances, and no name. The verb takes no file that exists, none in a working tree of git and none in the folder of an extract or of a package, and makes the file for its owner alone.
+
+| Standard error says | Do |
+|---|---|
+| `exists`, `does not exist`, or `lies in …` | Name another file. |
+| `batch <number>: it was never begun`, or `it was begun and has not ended` | Load the package, to its end. |
+| `batch <number>: it was begun with another package` | Name the package that was loaded. |
+| `business-date: the core has closed …` | It is too late for this core. Reset it, load again, and reconcile before the close. |
 
 ## How long it takes
 
