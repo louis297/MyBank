@@ -5,7 +5,7 @@ using MyBank.Testing.Tests.Support;
 namespace MyBank.Testing.Tests;
 
 /// <summary>
-/// CL3 R28, CL4 R16 and CL6 R18: the check finds each way in which the books are not whole. The tests write the postings themselves, as the owner login,
+/// CL3 R28, CL4 R16, CL6 R18 and MG3 R34: the check finds each way in which the books are not whole. The tests write the postings themselves, as the owner login,
 /// into a database of their own: the engine would write none of the wrong ones.
 /// </summary>
 [Parallelizable(ParallelScope.Children)]
@@ -58,7 +58,64 @@ public sealed class LedgerBooksTests
     [TestCaseSource(nameof(Books))]
     public async Task The_check_names_the_posting_that_is_wrong(string[] postings, string? wrong, string? found)
     {
-        await using var database = await TestRun.FreshDatabase(first: new FirstBusinessDate(BusinessDate.Of(2027, 3, 1), CalendarMode.FastForward), currencies: [Nzd, Usd]);
+        await using var database = await With(postings);
+
+        var problems = await LedgerBooks.Problems(database);
+
+        Assert.That(problems, wrong is null ? Is.Empty : Is.Not.Empty.And.All.Contains($"({wrong}):").And.Some.Contains(found!));
+        Assert.That(await EodRuns.Problems(database), Is.Empty);
+        Assert.That(await InterestBooks.Problems(database), found == "interest" ? Has.One.Items : Is.Empty);
+    }
+
+    /// <summary>MG3 R34. The postings are written as above. None is of an account that is there: what an opening posting is to its account is for the check of the subledger.</summary>
+    private static IEnumerable<TestCaseData> Openings()
+    {
+        const string ofAnAccount = "1 cash debit 100, 2 deposits credit 100 7001";
+        yield return Case("Whole books of what was taken on", null, null,
+            $"OPN-000001-A-7001 01 01 opening: {ofAnAccount}",
+            $"OPN-000001-G-1010-NZD 01 01 opening: {Two}",
+            $"OPN-999999-G-1010-NZD 02 02 opening: {TwoBack}",
+            $"OPN-000001-I-7001 01 01 accrual: {Two}, 3 cash-usd debit 5, 4 capital-usd credit 5");
+        yield return Case("An opening posting with three lines", "OPN-000001-G-1", "it is an opening posting, and has 3 lines",
+            "OPN-000001-G-1 01 01 opening: 1 cash debit 100, 2 capital credit 60, 3 capital credit 40");
+        yield return Case("An opening posting that counts from another day", "OPN-000001-G-1", "its value date 2027-03-01 is not its booking date 2027-03-02", $"OPN-000001-G-1 02 01 opening: {Two}");
+        yield return Case("An opening posting of two accounts", "OPN-000001-A-7001", "names 2 accounts",
+            "OPN-000001-A-7001 01 01 opening: 1 deposits debit 100 7002, 2 deposits credit 100 7001");
+        yield return Case("An opening posting that is reversed", "OPN-000001-G-1", "it is an opening posting, and the posting 2 (OPN-000001-G-2) reverses it",
+            $"OPN-000001-G-1 01 01 opening: {Two}", $"OPN-000001-G-2>OPN-000001-G-1 01 01 opening: {TwoBack}");
+        yield return Case("An opening posting that reverses one", "OPN-000001-G-2", "it is an opening posting, and reverses the posting 1 (OPN-000001-G-1)",
+            $"OPN-000001-G-1 01 01 opening: {Two}", $"OPN-000001-G-2>OPN-000001-G-1 01 01 opening: {TwoBack}");
+        foreach (var reference in new[]
+        {
+            "OP-1", "OPN-1-A-7001", "OPN-000000-A-7001", "OPN-000001-A-07001", "OPN-000001-A-12345678901234567", "OPN-000001-A-1010-NZD", "OPN-000001-B-7001", "OPN-000001-I-7001",
+            "OPN-000001-G-ABCDEFGHIJ-1234567890",
+        })
+        {
+            yield return Case($"An opening posting under {reference}", reference, "its reference is not one of an opening posting", $"{reference} 01 01 opening: {ofAnAccount}");
+        }
+
+        yield return Case("A movement under a reference of a taking on", "OPN-000001-A-7001", "it is no opening posting, and has a reference of a taking on", $"OPN-000001-A-7001 01 01: {ofAnAccount}");
+        yield return Case("An accrual under a reference of an account that was taken on", "OPN-000001-A-7001", "has a reference of a taking on", $"OPN-000001-A-7001 01 01 accrual: {Two}");
+        yield return Case("A movement under a reference of a page", "OPN-000001-I-7001", "has a reference of a taking on", $"OPN-000001-I-7001 01 01: {Two}");
+    }
+
+    [TestCaseSource(nameof(Openings))]
+    public async Task The_check_names_the_posting_of_a_taking_on_that_is_wrong(string[] postings, string? wrong, string? found)
+    {
+        await using var database = await With(postings);
+
+        var problems = await LedgerBooks.Problems(database);
+
+        // Of a reversal of an opening posting both postings are wrong, each for its own reason.
+        var ofThis = found is null ? problems : [.. problems.Where(problem => problem.Contains(found, StringComparison.Ordinal))];
+        Assert.That(ofThis, wrong is null ? Is.Empty : Has.One.Items.And.All.Contains($"({wrong}): "), string.Join('\n', problems));
+        Assert.That(problems, Has.Count.EqualTo(wrong is null ? 0 : found!.Contains("revers", StringComparison.Ordinal) ? 2 : 1));
+    }
+
+    /// <summary>A database of the test's own, on 2027-03-02, with a chart and these postings.</summary>
+    private static async Task<TestDatabase> With(string[] postings)
+    {
+        var database = await TestRun.FreshDatabase(first: new FirstBusinessDate(BusinessDate.Of(2027, 3, 1), CalendarMode.FastForward), currencies: [Nzd, Usd]);
         var chart = new Dictionary<string, GlAccountNumber>
         {
             ["cash"] = await database.OpenGlAccount(GlAccountType.Asset, Nzd),
@@ -73,11 +130,7 @@ public sealed class LedgerBooksTests
             await Write(database, chart, posting);
         }
 
-        var problems = await LedgerBooks.Problems(database);
-
-        Assert.That(problems, wrong is null ? Is.Empty : Is.Not.Empty.And.All.Contains($"({wrong}):").And.Some.Contains(found!));
-        Assert.That(await EodRuns.Problems(database), Is.Empty);
-        Assert.That(await InterestBooks.Problems(database), found == "interest" ? Has.One.Items : Is.Empty);
+        return database;
     }
 
     [Test]

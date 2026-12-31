@@ -101,7 +101,7 @@ public abstract class AccountsFixture
             }
 
             Assert.That(await LedgerBooks.Problems(database), Is.Empty);
-            Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
+            Assert.That(await SubledgerBooks.Problems(database, Rule), Is.Empty);
             Assert.That(await ProductBooks.Problems(database), Is.Empty);
         }
     }

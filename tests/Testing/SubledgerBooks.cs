@@ -1,5 +1,6 @@
 using System.Data;
 using Microsoft.Data.SqlClient;
+using MyBank.Core.Accounts.Domain;
 
 namespace MyBank.Testing;
 
@@ -26,8 +27,11 @@ public static class SubledgerBooks
     /// open that was due on a date for which the dormancy step ended.
     /// </summary>
     /// <remarks>It reads the tables itself, in one SNAPSHOT transaction, and not through the code that it checks.</remarks>
-    public static async Task<IReadOnlyList<string>> Problems(TestDatabase database)
+    /// <param name="database">The test database.</param>
+    /// <param name="rule">The account number rule of the test, which says whose serials the core issues. None is New Zealand's as the hosts compose it.</param>
+    public static async Task<IReadOnlyList<string>> Problems(TestDatabase database, IAccountNumberRule? rule = null)
     {
+        rule ??= NewZealandAccountNumberRule.OfTheNewCore;
         ArgumentNullException.ThrowIfNull(database);
         await using var connection = new SqlConnection(database.Core);
         await connection.OpenAsync();

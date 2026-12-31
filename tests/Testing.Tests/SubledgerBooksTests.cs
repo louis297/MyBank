@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Accounts.Store;
@@ -13,7 +14,7 @@ using MyBank.Testing.Tests.Support;
 namespace MyBank.Testing.Tests;
 
 /// <summary>
-/// CL7 R24, CL4 R16, CL5 R25 and PE5 R21: the check finds each way in which the subledger is not whole. The tests write the postings and move the balance rows
+/// CL7 R24, CL4 R16, CL5 R25, PE5 R21 and MG3 R34: the check finds each way in which the subledger is not whole. The tests write the postings and move the balance rows
 /// themselves, as the owner login, into a database of their own: the use cases would write none of the wrong ones.
 /// </summary>
 [Parallelizable(ParallelScope.Children)]
@@ -351,6 +352,151 @@ public sealed class SubledgerBooksTests
 
         Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
     }
+
+    /// <summary>
+    /// What was taken on, by statements that the test runs as the owner login, and every line that the check gives (MG3 R34). The account has a number that the
+    /// core does not issue and a product with a dormancy period of 3, and its opening date is 2027-03-01, the first business date.
+    /// </summary>
+    private static IEnumerable<TestCaseData> WhatWasTakenOn()
+    {
+        const string unused = "UnusedSince = '2025-09-09'";
+        const string another = "OPN-000001-A-7001";
+        yield return OfATakingOn(
+            "Taken on with money, two holds and an account freeze",
+            [TakenOn(), Opening(100), BroughtHold(1, 60), BroughtHold(2, 40), BroughtFreeze(), Now($"KeptBalance = 100, LastLineNumber = 1, AmountOnHold = 100, AccountFreezeId = 1, FreezeBlocks = N'debits', {unused}")]);
+        yield return OfATakingOn("Taken on with nothing", [TakenOn(), Now(unused)]);
+        yield return OfATakingOn(
+            "Taken on, made dormant by EOD on its opening date, and made open again",
+            [TakenOn(), Now("UnusedSince = '2027-03-05'"), EodChange(1, since: 1).Replace("Unused since 2027-03-01", "Unused since 2025-09-09", StringComparison.Ordinal), Change("dormant", "open", day: 5)]);
+        yield return OfATakingOn(
+            "Taken on with a hold and an account freeze which were released and lifted since",
+            [TakenOn(), Opening(100), BroughtHold(1, 60), BroughtFreeze(), Release(1, day: 2), Lift(1, day: 3), Now($"KeptBalance = 100, LastLineNumber = 1, {unused}")]);
+        yield return OfATakingOn(
+            "An opening posting of an account that was not taken on",
+            [Opening(100), Now("KeptBalance = 100, LastLineNumber = 1")],
+            "its line 1 is of an opening posting, and it was not taken on.");
+        yield return OfATakingOn(
+            "An opening posting that debits its account",
+            [TakenOn(), Opening(100, side: "debit"), Now($"KeptBalance = -100, LastLineNumber = 1, {unused}")],
+            "its line 1 is of an opening posting, and is a debit.");
+        yield return OfATakingOn(
+            "An opening posting that is not the first line of its account",
+            [TakenOn(), Opening(5, reference: "'P-1'", kind: "interest"), Opening(100, line: 2), Now($"KeptBalance = 105, LastLineNumber = 2, {unused}")],
+            "its line 2 is of an opening posting, which makes the first line of an account.");
+        yield return OfATakingOn(
+            "An opening posting that was booked after the opening date of its account",
+            [TakenOn(), Opening(100, day: 2), Now($"KeptBalance = 100, LastLineNumber = 1, {unused}")],
+            "its line 1 is of an opening posting that was booked on 2027-03-02, and it was opened on 2027-03-01.");
+        yield return OfATakingOn(
+            "An opening posting that names another batch than the take-on record",
+            [TakenOn(batch: 2), Opening(100), Now($"KeptBalance = 100, LastLineNumber = 1, {unused}")],
+            "its line 1 is of the opening posting OPN-000001-A-{id}, and it was taken on under OPN-000002-A-{id}.");
+        yield return OfATakingOn(
+            "An opening posting that names another account",
+            [TakenOn(), Opening(100, reference: $"'{another}'"), Now($"KeptBalance = 100, LastLineNumber = 1, {unused}")],
+            $"its line 1 is of the opening posting {another}, and it was taken on under OPN-000001-A-{{id}}.");
+        yield return OfATakingOn(
+            "A hold and an account freeze of a taking on, on an account that was not taken on",
+            [BroughtHold(1, 60), BroughtFreeze(), Now("AmountOnHold = 60, AccountFreezeId = 1, FreezeBlocks = N'debits'")],
+            "its hold 1 has the request id TKO-H-{id}-1, and it was not taken on.",
+            "its account freeze 1 has the request id TKO-F-{id}, and it was not taken on.",
+            "the holds that it was taken on with add up to 60, and its opening posting is of 0.");
+        yield return OfATakingOn(
+            "A hold and an account freeze of a taking on that were placed after the opening date",
+            [TakenOn(), Opening(100), BroughtHold(1, 60, day: 2), BroughtFreeze(day: 3), Now($"KeptBalance = 100, LastLineNumber = 1, AmountOnHold = 60, AccountFreezeId = 1, FreezeBlocks = N'debits', {unused}")],
+            "its hold 1 has the request id TKO-H-{id}-1, and was placed on 2027-03-02, and not on its opening date 2027-03-01.",
+            "its account freeze 1 has the request id TKO-F-{id}, and was placed on 2027-03-03, and not on its opening date 2027-03-01.");
+        yield return OfATakingOn(
+            "A hold and an account freeze under the request ids of a taking on of another account",
+            [TakenOn(), Opening(100), BroughtHold(1, 60, account: "7001"), BroughtFreeze(account: "7001"), Now($"KeptBalance = 100, LastLineNumber = 1, AmountOnHold = 60, AccountFreezeId = 1, FreezeBlocks = N'debits', {unused}")],
+            "its hold 1 has the request id TKO-H-7001-1, which is none of its own.",
+            "its account freeze 1 has the request id TKO-F-7001, which is none of its own.");
+        yield return OfATakingOn(
+            "Holds that add up to more than the opening posting, which a later credit covers",
+            [TakenOn(), Opening(100), BroughtHold(1, 60), BroughtHold(2, 41), Opening(5, reference: "'P-1'", kind: "interest", line: 2), Now($"KeptBalance = 105, LastLineNumber = 2, AmountOnHold = 101, {unused}")],
+            "the holds that it was taken on with add up to 101, and its opening posting is of 100.");
+        yield return OfATakingOn(
+            "Holds of an account that was taken on with nothing",
+            [TakenOn(), BroughtHold(1, 60), Now($"AmountOnHold = 60, {unused}")],
+            "the holds that it was taken on with add up to 60, and its opening posting is of 0.");
+        yield return OfATakingOn(
+            "A balance row with the opening date in the place of the day that the account brought",
+            [TakenOn()],
+            "its balance row says that it is unused since 2027-03-01, and its records say 2025-09-09.");
+        yield return OfATakingOn(
+            "Made dormant by EOD before the dormancy date that the day which it brought gives",
+            [TakenOn(unusedSince: "2027-02-28"), EodChange(2, since: 1).Replace("Unused since 2027-03-01", "Unused since 2027-02-28", StringComparison.Ordinal), Now("AccountState = N'dormant', UnusedSince = '2027-02-28'")],
+            "its change of state 1 is EOD's, and was made on 2027-03-02, before its dormancy date 2027-03-03.");
+    }
+
+    private static TestCaseData OfATakingOn(string name, string[] statements, params string[] expected) => new TestCaseData(statements, expected).SetName(name);
+
+    [TestCaseSource(nameof(WhatWasTakenOn))]
+    public async Task The_check_names_an_account_that_was_not_taken_on_as_the_rules_say(string[] statements, string[] expected)
+    {
+        await using var database = await OfTwoCurrencies();
+        await database.OpenGlAccount(GlAccountType.Asset, Nzd);
+        var opened = await database.OpenAccount(await database.OpenProduct(Nzd, dormancyPeriod: DormancyPeriod.Of(3)));
+        await CloseAlone(database, 9);
+        await Run(database, OfTheLegacyBank, $"UPDATE core.Account SET AccountNumber = N'{OfTheLegacyBank}' WHERE AccountNumber = N'{opened}'");
+
+        await Run(database, OfTheLegacyBank, statements);
+
+        var id = await Sql.Scalar(database.Owner, "SELECT AccountId FROM core.Account");
+        Assert.That(
+            await SubledgerBooks.Problems(database),
+            Is.EqualTo(expected.Select(line => $"the account {OfTheLegacyBank}: {line.Replace("{id}", $"{id}", StringComparison.Ordinal)}")));
+        Assert.That(await LedgerBooks.Problems(database), Is.Empty, "the check of the ledger sees nothing of it");
+    }
+
+    /// <summary>MG3 R11 and R34: which numbers are the core's the check asks the account number rule that the test gives.</summary>
+    [Test]
+    public async Task A_customer_and_an_account_that_were_taken_on_with_a_number_that_the_core_issues_are_named()
+    {
+        await using var database = await OfTwoCurrencies();
+        await database.TakeOnCustomer("C000001");
+        var (customer, account) = (await database.OpenCustomer(), await database.OpenAccount(Nzd));
+        await Run(database, account.Value, TakenOn(), Now("UnusedSince = '2025-09-09'"), $"INSERT INTO core.CustomerTakenOn (CustomerNumber, BatchNumber) VALUES (N'{customer}', 1)");
+
+        Assert.That(await SubledgerBooks.Problems(database), Is.EqualTo(new[]
+        {
+            $"the customer {customer}: it was taken on, and its number is one that the core issues.", $"the account {account}: it was taken on, and its number is one that the core issues.",
+        }));
+
+        var another = new NewZealandAccountNumberRule("99", "0001", 0, 49_999);
+        Assert.That(await SubledgerBooks.Problems(database, another), Is.EqualTo(new[] { $"the customer {customer}: it was taken on, and its number is one that the core issues." }));
+
+        await Run(database, account.Value, $"UPDATE core.Account SET AccountNumber = N'{OfTheLegacyBank}' WHERE AccountNumber = N'{account}'", "DELETE FROM core.CustomerTakenOn WHERE CustomerNumber LIKE N'C1%'");
+        Assert.That(await SubledgerBooks.Problems(database), Is.Empty);
+        Assert.That(
+            await SubledgerBooks.Problems(database, another), Is.EqualTo(new[] { $"the account {OfTheLegacyBank}: it was taken on, and its number is one that the core issues." }));
+    }
+
+    /// <summary>An account number that the core does not issue.</summary>
+    private const string OfTheLegacyBank = "99-0001-0000037-000";
+
+    private static string TakenOn(int batch = 1, string unusedSince = "2025-09-09") =>
+        $"INSERT INTO core.AccountTakenOn (AccountId, BatchNumber, AsAt, FirstOpenedOn, UnusedSince) VALUES ({Its}, {batch}, '2027-02-28', '2025-03-22', '{unusedSince}')";
+
+    /// <summary>An opening posting of the account, or a posting of the bank's own that is none.</summary>
+    private static string Opening(decimal amount, string side = "credit", int line = 1, int day = 1, string? reference = null, string kind = "opening")
+    {
+        var posting =
+            "INSERT INTO core.Posting (PostingReference, PostingKind, BookingDate, ValueDate, RecordedAt, AskedBy, Narrative, ReversesPostingId) " +
+            $"VALUES ({reference ?? $"CONCAT(N'OPN-000001-A-', {Its})"}, N'{kind}', '2027-03-0{day}', '2027-03-0{day}', {At}, N'test', NULL, NULL); DECLARE @posting bigint = SCOPE_IDENTITY(); ";
+        string Line(int place, bool ofTheAccount) =>
+            "INSERT INTO core.PostingLine (PostingId, Place, GlAccountId, Side, Amount, Currency, HasSubledger, AccountId, LineNumber) " +
+            FormattableString.Invariant($"SELECT @posting, {place}, GlAccountId, N'{(place == 1 ? "debit" : "credit")}', {amount}, Currency, HasSubledger, ") +
+            $"{(ofTheAccount ? $"{Its}, {line}" : "NULL, NULL")} FROM core.GlAccount WHERE GlAccountNumber = " +
+            $"{(ofTheAccount ? $"(SELECT GlAccountNumber FROM core.Account WHERE AccountId = {Its})" : "(SELECT MIN(GlAccountNumber) FROM core.GlAccount WHERE GlAccountType = N'asset')")}; ";
+        return posting + Line(1, side == "debit") + Line(2, side == "credit");
+    }
+
+    private static string BroughtHold(int place, decimal amount, int day = 1, string? account = null) => Hold(amount, day).Replace(
+        "CONVERT(nvarchar(35), ABS(CHECKSUM(NEWID())))", $"CONCAT(N'TKO-H-', {account ?? Its}, N'-{place}')", StringComparison.Ordinal);
+
+    private static string BroughtFreeze(int day = 1, string? account = null) => Freeze(day: day).Replace(
+        "CONVERT(nvarchar(35), ABS(CHECKSUM(NEWID())))", $"CONCAT(N'TKO-F-', {account ?? Its})", StringComparison.Ordinal);
 
     /// <summary>A change of state as EOD makes one, but for what the test gives otherwise.</summary>
     private static string EodChange(int day, int since, int days = 3, string from = "open", string to = "dormant", string by = "eod", string? request = null) =>

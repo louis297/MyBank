@@ -129,6 +129,15 @@ public sealed class CustomersTakingOnTests : AccountsFixture
     }
 
     [Test]
+    public async Task An_account_is_opened_for_a_customer_that_was_taken_on_with_a_number_that_the_core_issues()
+    {
+        await InFastForward();
+        var customer = await Database.TakeOnCustomer("C000001", clock: Clock);
+
+        Assert.That(await Account(new AccountContent(customer, await Product())), Is.EqualTo(AccountNumber.Of("99-0001-0500007-000")));
+    }
+
+    [Test]
     public async Task While_the_core_is_not_taking_business_none_is_taken_on()
     {
         await InFastForward();
