@@ -2,7 +2,7 @@ using MyBank.Migration.Extract.Tests.Support;
 
 namespace MyBank.Migration.Extract.Tests;
 
-/// <summary>MG9 R15 and R16: the cleansing report of a package, as text.</summary>
+/// <summary>MG9 R15 and R16, and MG5 R35: the cleansing report of a package, as text, in form 2.</summary>
 public sealed class CleansingReportTests : PackageFixture
 {
     private const string Report = "cleansing.txt";
@@ -12,7 +12,7 @@ public sealed class CleansingReportTests : PackageFixture
     {
         Assert.That(await LinesOf(Report, WrittenExtract.Small()), Is.EqualTo(new[]
         {
-            "cleansing-report 1",
+            "cleansing-report 2",
             "rule CR1 0",
             "rule CR2 0", "sum CR2 NZD 0", "sum CR2 USD 0",
             "rule CR3 0", "sum CR3 NZD 0", "sum CR3 USD 0",
@@ -32,9 +32,9 @@ public sealed class CleansingReportTests : PackageFixture
     {
         Assert.That(await LinesOf(Report, WithEveryRule()), Is.EqualTo(new[]
         {
-            "cleansing-report 1",
+            "cleansing-report 2",
             "rule CR1 1",
-            "named CR1 99-0001-0000061-000",
+            "named CR1 99-0001-0000061-000 NZD",
             "rule CR2 2",
             "named CR2 99-0001-0000061-001 USD 0.79 2026-11-18",
             "named CR2 99-0001-0000061-002 NZD 1.53 none",
@@ -45,11 +45,11 @@ public sealed class CleansingReportTests : PackageFixture
             "sum CR3 NZD 0.87",
             "sum CR3 USD 0",
             "rule CR4 1",
-            "named CR4 99-0001-0000061-004",
+            "named CR4 99-0001-0000061-004 NZD",
             "rule CR5 3",
-            "named CR5 99-0001-0000037-000 3.65 4.38 SNZD-OLD",
-            "named CR5 99-0001-0000045-000 3.65 4.38 SNZD-OLD",
-            "named CR5 99-0001-0000053-000 3.65 4.38 SNZD-OLD",
+            "named CR5 99-0001-0000037-000 3.65 4.38 SNZD SNZD-OLD",
+            "named CR5 99-0001-0000045-000 3.65 4.38 SNZD SNZD-OLD",
+            "named CR5 99-0001-0000053-000 3.65 4.38 SNZD SNZD-OLD",
             "rule CR6 1",
             "named CR6 99-0001-0000045-000",
             "rule CR7 2",
@@ -81,6 +81,20 @@ public sealed class CleansingReportTests : PackageFixture
         var lines = await LinesOf(Report, Balanced(extract));
 
         Assert.That(lines.Where(line => line.StartsWith("named", StringComparison.Ordinal)), Is.EqualTo(new[] { "named CR3 99\\u00201 X\\u00201 NZD 0.87", "named CR8 X\\u00201 none" }));
+    }
+
+    /// <summary>MG5 R35: the control totals count the accounts of each currency, in any state.</summary>
+    [Test]
+    public async Task An_account_in_dollars_that_CR1_or_CR4_leaves_out_is_named_with_its_currency()
+    {
+        var extract = WrittenExtract.Small();
+        extract.AddAccount("99-0001-0000061-000", WrittenExtract.First, "SUSD", status: "closed");
+        extract.AddAccount("99-0001-0000061-001", WrittenExtract.First, "SUSD", status: "submitted.and.pending.approval");
+
+        var lines = await LinesOf(Report, extract);
+
+        Assert.That(
+            lines.Where(line => line.StartsWith("named", StringComparison.Ordinal)), Is.EqualTo(new[] { "named CR1 99-0001-0000061-000 USD", "named CR4 99-0001-0000061-001 USD" }));
     }
 
     [Test]
