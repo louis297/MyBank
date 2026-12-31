@@ -75,7 +75,7 @@ MG6 leaves these to later items:
 
 - reading the migration bank: the extract, and each account's interest as at one date (MG4). R29 says what MG4 has to know: a write to an account after `corrupt` undoes what `corrupt` wrote there;
 - finding the dirty data in what Fineract holds, and saying what becomes of each kind: the data profile, the mapping spec and the cleansing rules, which [MG2](mg2-data-profiling-and-the-mapping-spec.md) brought, and the transform (MG9). This spec names no cleansing rule. The data profile finds every record of every kind. Beside the accounts that keep an old rate it lists the two that were never activated, which have it too, and of the seven second numbers of R18 it proves only two;
-- which figures of the control report a batch takes, and whether it takes them from a report whose checks differ (MG9; MG roadmap, section 7, row 24);
+- which figures of the control report a batch takes, and whether it takes them from a report whose checks differ. [MG9](mg9-transform-and-package.md) decided both: it takes them when it is `deposits` or `movements` that differs (its R21 and R22; MG roadmap, section 7, row 24);
 - the business of the dates after the stretch, as a file for the parallel run, and what the parallel run does with dirty data (MG8). The plan of a date after the stretch follows from R9 to R19 as the plan of any date does;
 - one command over the legacy tooling and the migration tool (MG7);
 - a second set of legacy data (CX4). Another seed is another bank, by R3;
