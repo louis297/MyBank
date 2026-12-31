@@ -14,6 +14,11 @@
     <PackageReference Include="NUnit3TestAdapter" />
   </ItemGroup>
 
+  <!-- The extract and the control report of the whole way (MG5 R36). -->
+  <ItemGroup>
+    <None Include="WholeWay/**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <Using Include="NUnit.Framework" />
   </ItemGroup>

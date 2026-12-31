@@ -1,0 +1,8 @@
+{"glCode":"1010-NZD","name":"Settlement (NZD)","type":"accountType.asset","usage":"accountUsage.detail","disabled":false,"manualEntriesAllowed":false,"runningBalance":"2050.370000","runningBalanceDate":"2026-12-05"}
+{"glCode":"1010-USD","name":"Settlement (USD)","type":"accountType.asset","usage":"accountUsage.detail","disabled":false,"manualEntriesAllowed":false,"runningBalance":"500.000000","runningBalanceDate":"2026-12-05"}
+{"glCode":"2010-NZD","name":"Customer deposits (NZD)","type":"accountType.liability","usage":"accountUsage.detail","disabled":false,"manualEntriesAllowed":false,"runningBalance":"2052.560000","runningBalanceDate":"2026-12-05"}
+{"glCode":"2010-USD","name":"Customer deposits (USD)","type":"accountType.liability","usage":"accountUsage.detail","disabled":false,"manualEntriesAllowed":false,"runningBalance":"500.000000","runningBalanceDate":"2026-12-05"}
+{"glCode":"2030-NZD","name":"Withholding tax payable (NZD)","type":"accountType.liability","usage":"accountUsage.detail","disabled":false,"manualEntriesAllowed":false,"runningBalance":"0.470000","runningBalanceDate":"2026-12-05"}
+{"glCode":"2030-USD","name":"Withholding tax payable (USD)","type":"accountType.liability","usage":"accountUsage.detail","disabled":false,"manualEntriesAllowed":false,"runningBalance":"0","runningBalanceDate":"2026-12-05"}
+{"glCode":"5010-NZD","name":"Interest expense (NZD)","type":"accountType.expense","usage":"accountUsage.detail","disabled":false,"manualEntriesAllowed":false,"runningBalance":"2.660000","runningBalanceDate":"2026-12-05"}
+{"glCode":"5010-USD","name":"Interest expense (USD)","type":"accountType.expense","usage":"accountUsage.detail","disabled":false,"manualEntriesAllowed":false,"runningBalance":"0","runningBalanceDate":"2026-12-05"}
