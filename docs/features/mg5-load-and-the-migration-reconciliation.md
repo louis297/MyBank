@@ -497,7 +497,7 @@ Owned by `Core.Ledger`. One row for each batch that a load began (R9, R10).
 | Column | Type | Null | Holds |
 |---|---|---|---|
 | `BatchNumber` | `int` | No | The batch number, from 1 to 999,999. The key. |
-| `Package` | `char(64)` | No | The name of the package: the SHA-256 of its control file, in lower case. |
+| `Package` | `nvarchar(64)` | No | The name of the package: the SHA-256 of its control file, in lower case. It is `nvarchar` as every text but a currency code is (CH2 R12). |
 | `AsAt` | `date` | No | The day as at. |
 | `BegunOn` | Computed, kept | No | The day after `AsAt`: the business date on which the batch was begun. No code writes it. |
 | `BegunBy` | `nvarchar(35)` | No | The name of who asked. |
@@ -516,7 +516,7 @@ Owned by `Core.Ledger`. One row for each batch that ended (R11).
 
 ### The script
 
-`0033_batches.sql`, as it is proposed. It was not run for this spec.
+`0033_batches.sql`, as it was built. The spec first had `Package` as `char(64)`, which CH2 R12 keeps for a currency code: a text of any other kind is `nvarchar`. It was corrected with the script, on 2027-01-01.
 
 ```sql
 -- owner: Core.Ledger
@@ -526,7 +526,7 @@ Owned by `Core.Ledger`. One row for each batch that ended (R11).
 CREATE TABLE core.BatchBegun
 (
     BatchNumber int NOT NULL,
-    Package char(64) COLLATE Latin1_General_100_BIN2 NOT NULL,
+    Package nvarchar(64) COLLATE Latin1_General_100_BIN2 NOT NULL,
     AsAt date NOT NULL,
     BegunOn AS DATEADD(day, 1, AsAt) PERSISTED NOT NULL,
     BegunBy nvarchar(35) COLLATE Latin1_General_100_BIN2 NOT NULL,
@@ -534,7 +534,7 @@ CREATE TABLE core.BatchBegun
     CONSTRAINT PK_BatchBegun PRIMARY KEY (BatchNumber),
     CONSTRAINT UQ_BatchBegun_BatchNumber_BegunOn UNIQUE (BatchNumber, BegunOn),
     CONSTRAINT CK_BatchBegun_BatchNumber CHECK (BatchNumber >= 1 AND BatchNumber <= 999999),
-    CONSTRAINT CK_BatchBegun_Package CHECK (DATALENGTH(Package) = 64 AND Package NOT LIKE '%[^0-9a-f]%'),
+    CONSTRAINT CK_BatchBegun_Package CHECK (DATALENGTH(Package) = 128 AND Package NOT LIKE N'%[^0-9a-f]%'),
     CONSTRAINT CK_BatchBegun_BegunBy CHECK (DATALENGTH(BegunBy) > 0)
 );
 

@@ -8,8 +8,19 @@ namespace MyBank.Core.Ledger.Batches;
 public sealed class BatchReading(ModuleContexts<LedgerDbContext> contexts)
 {
     /// <summary>The record of the batch, or null when there is no such batch.</summary>
-    public Task<Batch?> Read(BatchNumber number, CancellationToken cancellationToken) => throw new NotImplementedException($"Not built yet, over {contexts}.");
+    public async Task<Batch?> Read(BatchNumber number, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(number);
+        await using var context = contexts.Create();
+        return await BatchRows.Read(context, number, cancellationToken);
+    }
 
     /// <summary>The same, in a picture that the caller made.</summary>
-    public Task<Batch?> Read(ModuleTransaction picture, BatchNumber number, CancellationToken cancellationToken) => throw new NotImplementedException();
+    public async Task<Batch?> Read(ModuleTransaction picture, BatchNumber number, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(picture);
+        ArgumentNullException.ThrowIfNull(number);
+        await using var context = picture.LedgerContext();
+        return await BatchRows.Read(context, number, cancellationToken);
+    }
 }

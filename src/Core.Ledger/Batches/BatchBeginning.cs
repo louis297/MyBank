@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Store;
 using MyBank.Platform;
 using MyBank.Primitives;
 
@@ -38,6 +39,65 @@ public sealed class BatchBeginning(ModuleTransactions transactions, BusinessDate
     /// <param name="asAt">The day at whose close everything that the package brings was true.</param>
     /// <param name="askedBy">Who asks.</param>
     /// <param name="cancellationToken">Ends the use case.</param>
-    public Task<BeginBatchOutcome> Begin(BatchNumber number, PackageName package, BusinessDate asAt, AskedBy askedBy, CancellationToken cancellationToken) =>
-        throw new NotImplementedException($"Not built yet, over {transactions}, {taking}, {time} and {logger}.");
+    public async Task<BeginBatchOutcome> Begin(BatchNumber number, PackageName package, BusinessDate asAt, AskedBy askedBy, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(number);
+        ArgumentNullException.ThrowIfNull(package);
+        ArgumentNullException.ThrowIfNull(askedBy);
+        var run = await transactions.RecordOnce((transaction, token) => Record(transaction, number, package, asAt, askedBy, token), cancellationToken);
+        var outcome = run is UseCaseOutcome<BeginBatchOutcome>.Done { Value: var answer } ? answer : new BeginBatchOutcome.TryAgainLater();
+        switch (outcome)
+        {
+            case BeginBatchOutcome.Begun:
+                logger.LogInformation(
+                    "Began the batch {BatchNumber} as at {AsAt} with the package {Package}, which {AskedBy} asked for.", number.Value, asAt, package.ToLogText(), askedBy.Name);
+                break;
+            case BeginBatchOutcome.AlreadyBegun:
+                logger.LogInformation("The batch {BatchNumber} goes on with the package {Package}, which {AskedBy} asked for.", number.Value, package.ToLogText(), askedBy.Name);
+                break;
+            case BeginBatchOutcome.Refused { Reason: var reason }:
+                logger.LogRefusal(number, package, reason);
+                break;
+        }
+
+        return outcome;
+    }
+
+    private async Task<BeginBatchOutcome> Record(
+        ModuleTransaction transaction, BatchNumber number, PackageName package, BusinessDate asAt, AskedBy askedBy, CancellationToken cancellationToken)
+    {
+        var took = await taking.Take(transaction, cancellationToken);
+        await using var context = transaction.LedgerContext();
+        var batch = await BatchRows.Read(context, number, cancellationToken);
+
+        // What the number was used for is told whatever the state of the business date.
+        if (batch is not null && (batch.Package != package || batch.AsAt != asAt))
+        {
+            return new BeginBatchOutcome.Refused(new BatchRefusal.OtherPackage());
+        }
+
+        if (batch?.Ended is { } ended)
+        {
+            return new BeginBatchOutcome.Refused(new BatchRefusal.BatchLoaded(ended.On));
+        }
+
+        if (took is not TakeBusinessDateOutcome.Taken { Date: var businessDate })
+        {
+            return new BeginBatchOutcome.TryAgainLater();
+        }
+
+        if (!DayAsAt.IsTheDayBefore(asAt, businessDate))
+        {
+            return new BeginBatchOutcome.Refused(new BatchRefusal.NotTheDayBefore(businessDate));
+        }
+
+        if (batch is not null)
+        {
+            return new BeginBatchOutcome.AlreadyBegun(batch.Begun.On);
+        }
+
+        context.BatchesBegun.Add(new BatchBegunRecord { BatchNumber = number.Value, Package = package.Value, AsAt = asAt, BegunBy = askedBy.Name, BegunAt = time.GetUtcNow() });
+        await context.SaveChangesAsync(cancellationToken);
+        return new BeginBatchOutcome.Begun(businessDate);
+    }
 }
