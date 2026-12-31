@@ -4,6 +4,7 @@ using MyBank.Core.Accounts.TakingOn;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Store;
+using MyBank.Primitives;
 
 namespace MyBank.Testing;
 
@@ -18,7 +19,26 @@ public static class TakingOnFixtures
 
     private static readonly BankCalendar Calendar = new(FirstBusinessDate.Zone, EodStartTime.Midnight);
     private static readonly AskedBy Fixture = AskedBy.Of(FirstBusinessDate.SetBy);
+    private static readonly NewZealandAccountNumberRule KeptElsewhere = new("99", "0001", 0, 49_999);
     private static readonly CustomerContent Someone = new(CustomerKind.Person, CustomerName.Of("Customer that was taken on"));
+
+    /// <summary>An account number of the bank that the core does not issue: the one at this place, from 0, of a rule with the serials below the core's.</summary>
+    public static AccountNumber NumberKeptElsewhere(int place) =>
+        Enumerable.Range(0, 50_000).Select(KeptElsewhere.Issue).OfType<IssuedAccountNumber.Issued>().ElementAt(place).Number;
+
+    /// <summary>The number of the migration transit account of a currency, as the chart of a core that is loaded has it (MG3 R36).</summary>
+    public static GlAccountNumber MigrationTransit(Currency currency)
+    {
+        ArgumentNullException.ThrowIfNull(currency);
+        return GlAccountNumber.Of($"1090-{currency.Code}");
+    }
+
+    /// <summary>Opens the migration transit account of a currency, an asset with no subledger, and gives its number.</summary>
+    /// <param name="database">The test database, which takes business.</param>
+    /// <param name="currency">The currency, a ledger currency of the test database.</param>
+    /// <param name="clock">The system time. None is the real one.</param>
+    public static Task<GlAccountNumber> OpenMigrationTransit(this TestDatabase database, Currency currency, TimeProvider? clock = null) =>
+        database.OpenGlAccount(GlAccountType.Asset, currency, clock: clock, @as: MigrationTransit(currency));
 
     /// <summary>
     /// Takes a customer on, and gives its number. It has tax data that says it is exempt, as a customer that the fixture opens does (PE2 R36).
