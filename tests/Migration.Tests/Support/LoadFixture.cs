@@ -35,6 +35,9 @@ public abstract class LoadFixture : PackageFixture
         return variables;
     }
 
+    /// <summary>The file of the reconciliation report, unless a test names another.</summary>
+    protected string Report => Path.Combine(Place, "report.txt");
+
     protected string Output { get; private set; } = string.Empty;
 
     protected string Error { get; private set; } = string.Empty;
@@ -108,6 +111,9 @@ public abstract class LoadFixture : PackageFixture
     /// <summary>Runs <c>load</c> with a package that is there.</summary>
     private protected Task<int> LoadAgain(string folder, PageSizes? sizes = null, Func<ICoreOfALoad, ICoreOfALoad>? around = null) =>
         Run(new LoadSetup(sizes ?? PageSizes.Usual, around ?? (core => core)), "load", folder);
+
+    /// <summary>Runs <c>reconcile</c> with the package that is there.</summary>
+    protected Task<int> Reconcile(string? file = null) => Run("reconcile", Folder, file ?? Report);
 
     /// <summary>The first column of a query, as text, in the core of the test.</summary>
     protected Task<IReadOnlyList<string>> Rows(string query) => Rows(Database.Core, query);
