@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.TakingOn;
 using MyBank.Core.Interest.Domain;
@@ -25,6 +26,9 @@ internal sealed class Calls(ICoreOfALoad core, Func<int, Task>? before = null, F
 {
     private readonly List<string> _asked = [];
 
+    /// <summary>How long the calls of each kind took, and how many there were, in the order in which each kind came first.</summary>
+    public OrderedDictionary<string, (int Calls, TimeSpan Took)> Times { get; } = [];
+
     /// <summary>One text for each call: what it was, and the numbers that it named.</summary>
     public IReadOnlyList<string> Asked => _asked;
 
@@ -50,7 +54,11 @@ internal sealed class Calls(ICoreOfALoad core, Func<int, Task>? before = null, F
         _asked.Add(what);
         var number = _asked.Count;
         await (before?.Invoke(number) ?? Task.CompletedTask);
+        var began = Stopwatch.GetTimestamp();
         var answer = await call();
+        var kind = what.Split(' ')[0];
+        var (calls, took) = Times.GetValueOrDefault(kind);
+        Times[kind] = (calls + 1, took + Stopwatch.GetElapsedTime(began));
         await (after?.Invoke(number) ?? Task.CompletedTask);
         return answer;
     }

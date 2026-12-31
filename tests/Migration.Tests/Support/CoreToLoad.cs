@@ -64,6 +64,7 @@ public sealed class CoreToLoad
                 tiers,
                 interestGlAccounts: tiers is null ? null : new InterestGlAccounts(Of("5010"), Of("2020")),
                 taxPayable: tiers is null ? null : Of("2030"),
+                dormancyPeriod: product.DormancyDays is { } days ? DormancyPeriod.Of(days) : null,
                 @as: ProductCode.Of(code));
         }
 
@@ -78,4 +79,8 @@ public sealed class CoreToLoad
 public sealed record GlAccountToOpen(GlAccountType Type, string Currency, bool HasSubledger = false);
 
 /// <summary>A product of a core that a test makes. One with no tier pays no interest.</summary>
-public sealed record ProductToOpen(string Currency, params (decimal From, decimal Rate)[] Tiers);
+public sealed record ProductToOpen(string Currency, params (decimal From, decimal Rate)[] Tiers)
+{
+    /// <summary>Its dormancy period in days, or null for a product that sets none.</summary>
+    public int? DormancyDays { get; init; }
+}

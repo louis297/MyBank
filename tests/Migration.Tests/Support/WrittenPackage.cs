@@ -14,7 +14,8 @@ namespace MyBank.Migration.Tests.Support;
 /// </summary>
 public sealed class WrittenPackage
 {
-    public const string AsAt = "2026-12-05";
+    /// <summary>The day as at, unless a test names another.</summary>
+    public string AsAt { get; init; } = "2026-12-05";
 
     public static readonly string[] Currencies = ["NZD", "USD"];
 
