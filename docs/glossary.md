@@ -9,6 +9,7 @@ related:
   - docs/consumers/mywealth.md
   - docs/features/pe1-products.md
   - docs/features/mg3-the-load-path-in-the-new-core.md
+  - docs/features/mg9-transform-and-package.md
 ---
 
 # Glossary
@@ -319,6 +320,7 @@ The terms every document, commit and identifier in this repository uses. One row
 | Data profile | The text in which the migration tool says what an extract holds: the number of records of each file, for each member how often it is empty and which values, dates, amounts or shapes it has, and the findings, each with the records that it was found on. It names a customer by the customer number and an account by the account number, and holds no name and no tax number (MG2). | The control report, which the legacy tooling makes from Fineract by another path, and which is the source of control totals. Not a judgement: it leaves no record out and changes none. |
 | Finding | One thing that a data profile looks for in an extract and names record by record, by a word such as `balance-not-transactions`: something that a mapping has to know. | A cleansing rule, which says what is done about it. Not a kind of dirty data: the profile is not told what was made, and finds what the files show. |
 | Cleansing rule | A stated rule for what to do with one kind of dirty data, with an id such as `CR3` that never changes. It says which records it holds for, what it does, what it counts and what it names. There are eleven (MG2 R35 and R36). | A silent fix. Not a finding, which only says that something is there. |
+| Cleansing report | The file of a package in which the transform says what each cleansing rule did: for each of the rules the number of records that it held for, each of them by its customer number or its account number, and for a rule that moves money the amounts and their sum for each currency. It holds no name and no tax number. The migration reconciliation reads it to say what stands between a control total and the new core (MG9, a `draft`). | The data profile, which says what an extract holds and decides nothing. Not the dirty data list of the legacy tooling, which says what was made and which the migration tool is never given. |
 | Dirty data | Legacy data the new core would not have produced: duplicates, missing fields, impossible states, rules that differ. Put there on purpose, to practise. The migration bank has fifteen kinds, which its dirty data list names record by record (MG6 R30). | A bug in the generator. |
 | Package | What one migration batch delivers: data files and a control file. | A database connection. Nothing writes to the target's tables from outside. |
 | Control file | The file in a package with the batch number, each data file's hash, and the control totals. | |
