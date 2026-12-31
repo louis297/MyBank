@@ -40,6 +40,7 @@ related:
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
   - docs/features/pe7-the-dcs-single-customer-view.md
   - docs/features/mg1-the-new-core-as-the-second-backend.md
+  - docs/features/mg3-the-load-path-in-the-new-core.md
 ---
 
 # PE2: Accrual and interest payment

@@ -86,17 +86,7 @@ public static class OperatorRoutes
         }
 
         return await request.Services.GetRequiredService<CustomerReading>().Read(number, cancellationToken) is { } customer
-            ? new OperatorAnswer.Result(new
-            {
-                outcome = "found",
-                customerNumber = customer.Number.Value,
-                customerKind = customer.Content.Kind.Word(),
-                name = customer.Content.Name.Value,
-                openedDate = customer.OpenedOn.ToString(),
-                openedBy = customer.OpenedBy,
-                openedDateTime = InstantText.Of(customer.OpenedAt),
-                accounts = customer.Accounts.Select(AccountOfCustomerBody.Of),
-            })
+            ? new OperatorAnswer.Result(CustomerBody.Of(customer))
             : new OperatorAnswer.Result(new { outcome = "unknownCustomer" });
     }
 

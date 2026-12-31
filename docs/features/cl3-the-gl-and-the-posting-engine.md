@@ -34,6 +34,7 @@ related:
   - docs/features/pe6-interest-after-a-back-dated-posting.md
   - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
   - docs/features/mg2-data-profiling-and-the-mapping-spec.md
+  - docs/features/mg3-the-load-path-in-the-new-core.md
 ---
 
 # CL3: The GL and the posting engine

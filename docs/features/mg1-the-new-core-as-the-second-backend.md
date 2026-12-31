@@ -42,6 +42,7 @@ related:
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
   - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
+  - docs/features/mg3-the-load-path-in-the-new-core.md
 ---
 
 # MG1: The new core as the second backend

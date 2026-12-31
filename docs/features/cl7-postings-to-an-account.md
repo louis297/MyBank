@@ -31,6 +31,7 @@ related:
   - docs/features/pe2-accrual-and-interest-payment.md
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
   - docs/features/mg1-the-new-core-as-the-second-backend.md
+  - docs/features/mg3-the-load-path-in-the-new-core.md
 ---
 
 # CL7: Postings to an account

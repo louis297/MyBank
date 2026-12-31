@@ -9,5 +9,9 @@ public static class TakingOnRequestIds
     public const string Prefix = "TKO-";
 
     /// <summary>The request id of a customer that is taken on.</summary>
-    public static RequestId OfACustomer(CustomerNumber customer) => throw new NotImplementedException();
+    public static RequestId OfACustomer(CustomerNumber customer)
+    {
+        ArgumentNullException.ThrowIfNull(customer);
+        return RequestId.Of($"{Prefix}C-{customer}");
+    }
 }

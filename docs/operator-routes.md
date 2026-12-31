@@ -3,7 +3,7 @@ title: Operator routes
 status: note
 language: en
 created: 2026-12-22
-updated: 2026-12-29
+updated: 2026-12-31
 related:
   - docs/adr/0007-operator-routes.md
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
@@ -24,6 +24,7 @@ related:
   - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
   - docs/features/pe7-the-dcs-single-customer-view.md
+  - docs/features/mg3-the-load-path-in-the-new-core.md
 ---
 
 # Operator routes
@@ -71,7 +72,7 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `POST` | `/operator/core/products/{productCode}/rate-sets` | Changes the rates of a product, from a business date that has not come. The rates of a date that has come never change. A change that cannot be is `refused`, with the reason. A repeat with the same request id is harmless: it answers `alreadyChanged`, with the same number. | [PE1](features/pe1-products.md) R12 |
 | `GET` | `/operator/core/products/{productCode}/rates/{businessDate}` | Reads what a product pays on a date: the rate set that holds, its tiers, the part of a year that the date counts as, and the GL accounts of its interest and of the tax on it. | [PE1](features/pe1-products.md) R13, [PE2](features/pe2-accrual-and-interest-payment.md) R9, [PE4](features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R4 |
 | `POST` | `/operator/core/customers` | Opens a customer of the new core, which gives it a customer number. Nothing of it ever changes. A repeat with the same request id is harmless: it answers `alreadyOpened`, with the same number. | [CL2](features/cl2-customers-and-accounts.md) R7 |
-| `GET` | `/operator/core/customers/{customerNumber}` | Reads one customer, with its accounts and the product of each, in the order in which they were opened. | [CL2](features/cl2-customers-and-accounts.md) R8 |
+| `GET` | `/operator/core/customers/{customerNumber}` | Reads one customer, with its accounts and the product of each, in the order in which they were opened, and, for a customer that was taken on, the number of the batch that brought it. | [CL2](features/cl2-customers-and-accounts.md) R8, [MG3](features/mg3-the-load-path-in-the-new-core.md) R29 |
 | `POST` | `/operator/core/customers/{customerNumber}/tax-data` | Sets what a customer gave the bank for the tax office: a tax number, a tax rate that the customer chose, and whether the customer is exempt. It holds from the business date or from a later one, and is never changed: another from the same date replaces it. No tax that was withheld changes by it. What cannot be is `refused`, with the reason. A repeat with the same request id is harmless: it answers `alreadySet`, with the same number. | [PE4](features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R13 |
 | `GET` | `/operator/core/customers/{customerNumber}/tax-data` | Reads the tax data of a customer, every record of it, with how long each holds, and how an interest payment of today would be taxed. The answer holds a tax number, which is personal data. | [PE4](features/pe4-rwt-and-what-is-reported-to-inland-revenue.md) R14 |
 | `POST` | `/operator/core/accounts` | Opens an account for a customer of the new core under a product, which gives it its currency and the GL account that it stands under. The core gives it an account number. An account that cannot be is `refused`, with the reason. A repeat with the same request id is harmless: it answers `alreadyOpened`, with the same number. | [CL2](features/cl2-customers-and-accounts.md) R12, [PE1](features/pe1-products.md) R17 |

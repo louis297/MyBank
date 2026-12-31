@@ -45,7 +45,8 @@ public sealed class CustomerReading(ModuleContexts<AccountsDbContext> contexts)
             return null;
         }
 
-        // Nothing of the customer has changed since, so the two statements give one picture.
+        // Nothing of the customer has changed since, and its take-on record was written with it, so the statements give one picture.
+        var takenOn = await context.CustomersTakenOn.AsNoTracking().SingleOrDefaultAsync(row => row.CustomerNumber == number.Value, cancellationToken);
         var accounts = await context.Accounts.AsNoTracking()
             .Where(row => row.CustomerNumber == number.Value)
             .OrderBy(row => row.AccountId)
@@ -56,7 +57,7 @@ public sealed class CustomerReading(ModuleContexts<AccountsDbContext> contexts)
             customer.OpenedOn,
             customer.OpenedBy,
             customer.OpenedAt,
-            TakenOnBatch: null,
+            takenOn is null ? null : BatchNumber.Of(takenOn.BatchNumber),
             accounts.ConvertAll(row => new AccountOfCustomer(AccountNumber.Of(row.AccountNumber), row.Product(), row.Currency, row.OpenedOn)));
     }
 }

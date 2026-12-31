@@ -189,11 +189,11 @@ public sealed class CustomersTakingOnTests : AccountsFixture
     private async Task<List<string>> Rows()
     {
         await using var context = Context();
-        return await context.CustomersTakenOn.AsNoTracking()
-            .Join(context.Customers, takenOn => takenOn.CustomerNumber, customer => customer.CustomerNumber, (takenOn, customer) => new { takenOn, customer })
-            .OrderBy(its => its.customer.CustomerNumber)
-            .Select(its => its.customer.CustomerNumber + " " + its.customer.Name + " " + its.customer.OpenedBy + " " + its.takenOn.BatchNumber)
+        var rows = await context.CustomersTakenOn.AsNoTracking()
+            .Join(context.Customers, takenOn => takenOn.CustomerNumber, customer => customer.CustomerNumber, (takenOn, customer) => new { takenOn.BatchNumber, Customer = customer })
+            .OrderBy(its => its.Customer.CustomerNumber)
             .ToListAsync();
+        return rows.ConvertAll(its => $"{its.Customer.CustomerNumber} {its.Customer.Name} {its.Customer.OpenedBy} {its.BatchNumber}");
     }
 
     private (LogLevel Level, string Message)[] Logged() => [.. Log.Entries.Select(entry => (entry.Level, entry.Message))];
