@@ -1,4 +1,6 @@
+using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Accounts.Store;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Platform;
 
@@ -28,6 +30,23 @@ public sealed class CustomersOfABatchReading(ModuleTransactions transactions)
         transactions.Picture((picture, token) => Read(picture, batch, after, size, token), cancellationToken);
 
     /// <summary>The same, in a picture that the caller made.</summary>
-    public Task<IReadOnlyList<CustomerOfABatch>> Read(ModuleTransaction picture, BatchNumber batch, CustomerNumber? after, int size, CancellationToken cancellationToken) =>
-        throw new NotImplementedException();
+    public async Task<IReadOnlyList<CustomerOfABatch>> Read(ModuleTransaction picture, BatchNumber batch, CustomerNumber? after, int size, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(picture);
+        ArgumentNullException.ThrowIfNull(batch);
+        ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(size, LargestPage);
+        await using var context = picture.AccountsContext();
+        var takenOn = context.CustomersTakenOn.AsNoTracking().Where(row => row.BatchNumber == batch.Value);
+        if (after is not null)
+        {
+            takenOn = takenOn.Where(row => string.Compare(row.CustomerNumber, after.Value) > 0);
+        }
+
+        var rows = await takenOn.OrderBy(row => row.CustomerNumber).Take(size)
+            .Join(context.Customers.AsNoTracking(), its => its.CustomerNumber, customer => customer.CustomerNumber, (its, customer) => customer)
+            .OrderBy(row => row.CustomerNumber)
+            .ToListAsync(cancellationToken);
+        return rows.ConvertAll(row => new CustomerOfABatch(CustomerNumber.Of(row.CustomerNumber), row.CustomerKind, CustomerName.Of(row.Name)));
+    }
 }

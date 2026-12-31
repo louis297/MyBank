@@ -1,3 +1,6 @@
+using Microsoft.EntityFrameworkCore;
+using MyBank.Core.Interest.Domain;
+using MyBank.Core.Interest.Store;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Platform;
 using MyBank.Primitives;
@@ -26,6 +29,19 @@ public sealed class OpeningInterestReading(ModuleTransactions transactions)
         transactions.Picture((picture, token) => Read(picture, accounts, token), cancellationToken);
 
     /// <summary>The same, in a picture that the caller made.</summary>
-    public Task<IReadOnlyDictionary<AccountId, OpeningInterestOfAnAccount>> Read(
-        ModuleTransaction picture, IReadOnlyCollection<AccountId> accounts, CancellationToken cancellationToken) => throw new NotImplementedException();
+    public async Task<IReadOnlyDictionary<AccountId, OpeningInterestOfAnAccount>> Read(
+        ModuleTransaction picture, IReadOnlyCollection<AccountId> accounts, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(picture);
+        ArgumentNullException.ThrowIfNull(accounts);
+        if (accounts.Count is < 1 or > LargestList)
+        {
+            throw new ArgumentException($"A list has 1 to {LargestList} accounts, not {accounts.Count}.", nameof(accounts));
+        }
+
+        await using var context = picture.InterestContext();
+        var ids = accounts.Select(account => account.Value).ToList();
+        var rows = await context.OpeningAccruedInterest.AsNoTracking().Where(row => ids.Contains(row.AccountId)).ToListAsync(cancellationToken);
+        return rows.ToDictionary(row => AccountId.Of(row.AccountId), row => new OpeningInterestOfAnAccount(row.Amount, AccruedMoney.Rounded(row.Amount), row.AsAt));
+    }
 }

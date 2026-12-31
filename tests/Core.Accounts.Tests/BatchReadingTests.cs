@@ -126,7 +126,7 @@ public sealed class BatchReadingTests : TakingOnFixture
 
     private Task<IReadOnlyList<AccountOfABatch>> AccountsOf(BatchNumber batch, AccountId? after, int size) => Accounts.Read(batch, after, size, CancellationToken.None);
 
-    private static AccountNumber Number(int place) => TakingOnFixtures.NumberKeptElsewhere(place);
+    private static AccountNumber Number(int place) => TakingOnFixtures.NumberKeptElsewhere(100 + place);
 
     private static HoldToTakeOn Hold(decimal amount, string reason) => new(NzdOf(amount), StatedReason.Of(reason));
 

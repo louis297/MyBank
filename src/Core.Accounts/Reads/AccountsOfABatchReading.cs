@@ -1,4 +1,6 @@
+using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Accounts.Store;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Products.Domain;
 using MyBank.Platform;
@@ -47,6 +49,46 @@ public sealed class AccountsOfABatchReading(ModuleTransactions transactions)
         transactions.Picture((picture, token) => Read(picture, batch, after, size, token), cancellationToken);
 
     /// <summary>The same, in a picture that the caller made.</summary>
-    public Task<IReadOnlyList<AccountOfABatch>> Read(ModuleTransaction picture, BatchNumber batch, AccountId? after, int size, CancellationToken cancellationToken) =>
-        throw new NotImplementedException();
+    public async Task<IReadOnlyList<AccountOfABatch>> Read(ModuleTransaction picture, BatchNumber batch, AccountId? after, int size, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(picture);
+        ArgumentNullException.ThrowIfNull(batch);
+        ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(size, LargestPage);
+        await using var context = picture.AccountsContext();
+        var before = after?.Value ?? 0;
+        var rows = await context.AccountsTakenOn.AsNoTracking()
+            .Where(row => row.BatchNumber == batch.Value && row.AccountId > before)
+            .OrderBy(row => row.AccountId)
+            .Take(size)
+            .Join(context.Accounts.AsNoTracking(), its => its.AccountId, account => account.AccountId, (its, account) => new { TakenOn = its, Account = account })
+            .Join(context.AccountBalances.AsNoTracking(), its => its.Account.AccountId, balance => balance.AccountId, (its, balance) => new { its.TakenOn, its.Account, Balance = balance })
+            .LeftJoin(
+                context.AccountFreezes.AsNoTracking(), its => its.Balance.AccountFreezeId, freeze => freeze.AccountFreezeId, (its, freeze) => new { its.TakenOn, its.Account, its.Balance, Freeze = freeze })
+            .OrderBy(its => its.Account.AccountId)
+            .ToListAsync(cancellationToken);
+        if (rows.Count == 0)
+        {
+            return [];
+        }
+
+        // The picture makes the second statement one with the first.
+        var (first, last) = (rows[0].Account.AccountId, rows[^1].Account.AccountId);
+        var holds = (await context.Holds.AsNoTracking()
+            .Where(row => row.AccountId >= first && row.AccountId <= last && !context.HoldReleases.Any(release => release.HoldId == row.HoldId))
+            .Where(row => context.AccountsTakenOn.Any(its => its.AccountId == row.AccountId && its.BatchNumber == batch.Value))
+            .OrderBy(row => row.HoldId)
+            .ToListAsync(cancellationToken)).ToLookup(row => row.AccountId, row => row.InPlace());
+        return rows.ConvertAll(row => new AccountOfABatch(
+            AccountId.Of(row.Account.AccountId),
+            AccountNumber.Of(row.Account.AccountNumber),
+            CustomerNumber.Of(row.Account.CustomerNumber),
+            row.Account.Product(),
+            row.Account.Currency,
+            row.Account.OpenedOn,
+            row.TakenOn.TakeOn(),
+            row.Balance.Balance(),
+            [.. holds[row.Account.AccountId]],
+            row.Freeze?.InPlace()));
+    }
 }

@@ -65,6 +65,9 @@ public sealed class AccountTakenOnRecord
 
     /// <summary>The day since which it was unused there.</summary>
     public required BusinessDate UnusedSince { get; set; }
+
+    /// <summary>What it says.</summary>
+    public Reads.AccountTakeOn TakeOn() => new(Ledger.Domain.BatchNumber.Of(BatchNumber), AsAt, FirstOpenedOn, UnusedSince);
 }
 
 /// <summary>One row of <c>core.Account</c> (CL2 R11). Never changed: what changes of an account is kept beside it.</summary>
@@ -274,6 +277,9 @@ public sealed class AccountFreezeRecord
 
     /// <summary>What was asked for when it was placed.</summary>
     public AccountFreezeContent Content() => new(Ledger.Domain.AccountId.Of(AccountId), Blocks, StatedReason.Of(Reason));
+
+    /// <summary>What it says while it has no lifting.</summary>
+    public Reads.AccountFreeze InPlace() => new(Domain.AccountFreezeId.Of(AccountFreezeId), Blocks, StatedReason.Of(Reason), PlacedOn, PlacedBy, PlacedAt);
 }
 
 /// <summary>One row of <c>core.AccountFreezeLift</c> (CL5 R13): the lifting of an account freeze, once. A freeze with none is in place.</summary>
