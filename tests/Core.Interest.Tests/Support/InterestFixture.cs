@@ -207,14 +207,14 @@ public abstract class InterestFixture
     /// <summary>Writes a product past the use case that pays interest and names no GL accounts of it, as one that was opened before there was interest.</summary>
     protected async Task<ProductCode> ProductOfBefore()
     {
-        var (code, at) = (ProductsFixtures.ProductCode(), Clock.GetUtcNow());
+        var (code, today, at) = (ProductsFixtures.ProductCode(), await Today(), Clock.GetUtcNow());
         await using var context = ProductsStore.Contexts(Database.Core).Create();
         context.Add(new ProductRecord
         {
-            ProductCode = code.Value, Name = "Savings account", Currency = Nzd, GlAccountNumber = Deposits.Value, PaysInterest = true, DayCount = "actual365", OpenedOn = First,
+            ProductCode = code.Value, Name = "Savings account", Currency = Nzd, GlAccountNumber = Deposits.Value, PaysInterest = true, DayCount = "actual365", OpenedOn = today,
             OpenedBy = "local", OpenedAt = at,
         });
-        context.Add(new RateSetRecord { ProductCode = code.Value, RateSetNumber = 1, Currency = Nzd, HoldsFrom = First, SetOn = First, SetBy = "local", SetAt = at });
+        context.Add(new RateSetRecord { ProductCode = code.Value, RateSetNumber = 1, Currency = Nzd, HoldsFrom = today, SetOn = today, SetBy = "local", SetAt = at });
         context.Add(new RateTierRecord { ProductCode = code.Value, RateSetNumber = 1, Place = 1, Currency = Nzd, FromAmount = NzdOf(0m), AnnualRate = 3.65m });
         await context.SaveChangesAsync();
         return code;

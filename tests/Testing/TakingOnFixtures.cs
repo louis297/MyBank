@@ -1,9 +1,15 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.TakingOn;
+using MyBank.Core.Interest.Domain;
+using MyBank.Core.Interest.TakingOn;
 using MyBank.Core.Ledger.BusinessDates;
+using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Postings;
 using MyBank.Core.Ledger.Store;
+using MyBank.Core.Products.Reads;
+using MyBank.Core.Products.Store;
 using MyBank.Primitives;
 
 namespace MyBank.Testing;
@@ -62,5 +68,51 @@ public static class TakingOnFixtures
 
         await database.SayExempt(customer, clock);
         return customer;
+    }
+
+    /// <summary>
+    /// Takes an account on with its opening accrued interest, as at the day before the business date, and gives its number. It opens the migration transit account of
+    /// the currency when the test database has none.
+    /// </summary>
+    /// <param name="database">The test database, which takes business.</param>
+    /// <param name="account">The account, under a number that the core does not issue.</param>
+    /// <param name="openingAccruedInterest">What it had earned and had not been paid, in the currency of its balance.</param>
+    /// <param name="clock">The system time. None is the real one.</param>
+    public static async Task<AccountNumber> TakeOnAccount(this TestDatabase database, AccountToTakeOn account, decimal openingAccruedInterest = 0m, TimeProvider? clock = null)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        var brought = new AccountWithInterest(account, UnroundedAmount.FromCalculation(openingAccruedInterest, account.Balance.Currency));
+        return await database.TakeOnAccounts([brought], clock) is TakeAccountsOnOutcome.Answered { Answers: [TakeAccountOnAnswer.TakenOn] }
+            ? account.Number
+            : throw new InvalidOperationException($"The account {account.Number} was not taken on.");
+    }
+
+    /// <summary>Asks for a page of accounts to be taken on, as at the day before the business date, and gives what the use case gave.</summary>
+    /// <param name="database">The test database, which takes business.</param>
+    /// <param name="page">The accounts.</param>
+    /// <param name="clock">The system time. None is the real one.</param>
+    public static async Task<TakeAccountsOnOutcome> TakeOnAccounts(this TestDatabase database, IReadOnlyList<AccountWithInterest> page, TimeProvider? clock = null)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        ArgumentNullException.ThrowIfNull(page);
+        var (time, ledger) = (clock ?? TimeProvider.System, LedgerStore.Contexts(database.Core));
+        var (taking, chart, products) = (new BusinessDateTaking(Calendar, time), new ChartReading(ledger), new ProductReading(ProductsStore.Contexts(database.Core)));
+        var engine = new PostingEngine(taking, time);
+        var transit = new List<MigrationTransitAccount>();
+        foreach (var currency in page.Select(its => its.Account.Balance.Currency).Distinct())
+        {
+            var number = MigrationTransit(currency);
+            transit.Add(new MigrationTransitAccount(currency, await chart.Read(number, CancellationToken.None) is null ? await database.OpenMigrationTransit(currency, clock) : number));
+        }
+
+        var takingOn = new TakingOnAccounts(
+            LedgerStore.Transactions(database.Core),
+            taking,
+            products,
+            new AccountsTakingOn(taking, engine, new PostingReading(ledger), chart, products, NewZealandAccountNumberRule.OfTheNewCore, time),
+            engine,
+            NullLogger<TakingOnAccounts>.Instance);
+        var today = (await new BusinessDateReading(ledger, Calendar, time).Picture(CancellationToken.None)).Current!.Date;
+        return await takingOn.TakeOn(Batch, today.AddDays(-1), transit, page, Fixture, CancellationToken.None);
     }
 }
