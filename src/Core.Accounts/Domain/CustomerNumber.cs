@@ -18,6 +18,9 @@ public sealed record CustomerNumber
 
     public string Value { get; }
 
+    /// <summary>Whether it is in the range from which the core issues (MG3 R11). A customer is taken on only with a number that is not.</summary>
+    public bool IsInTheRangeOfTheCore => throw new NotImplementedException();
+
     /// <summary>The number of the text, or false when the text is none.</summary>
     public static bool TryOf(string? text, [NotNullWhen(true)] out CustomerNumber? number)
     {

@@ -37,6 +37,14 @@ public sealed class CustomerFormTests
     [TestCase(900_000, null)]
     public void A_serial_gives_its_customer_number_until_the_last(int serial, string? number) => Assert.That(CustomerNumber.OfSerial(serial)?.Value, Is.EqualTo(number));
 
+    /// <summary>MG3 R11: the core never issues a number up to C100000, and a customer is taken on only with one of those.</summary>
+    [TestCase("C000001", false)]
+    [TestCase("C100000", false)]
+    [TestCase("C100001", true)]
+    [TestCase("C999999", true)]
+    public void A_customer_number_says_whether_it_is_in_the_range_of_the_core(string text, bool isInTheRange) =>
+        Assert.That(() => CustomerNumber.Of(text).IsInTheRangeOfTheCore, Is.EqualTo(isInTheRange));
+
     [TestCase("person", CustomerKind.Person)]
     [TestCase("organisation", CustomerKind.Organisation)]
     public void A_kind_has_its_word(string word, CustomerKind kind)
