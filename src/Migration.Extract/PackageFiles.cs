@@ -4,6 +4,7 @@ namespace MyBank.Migration.Extract;
 internal static class PackageFile
 {
     public const string Accounts = "accounts.jsonl";
+    public const string Cleansing = "cleansing.txt";
     public const string Customers = "customers.jsonl";
     public const string GlBalances = "gl-balances.jsonl";
     public const string Products = "products.jsonl";
@@ -18,6 +19,7 @@ internal static class PackageFiles
     public static IReadOnlyList<WrittenFile> Of(Transformed.Brought brought) =>
     [
         WrittenFile.Of(PackageFile.Accounts, brought.Accounts.Select(PackageRecords.Account)),
+        WrittenFile.InThisOrder(PackageFile.Cleansing, CleansingReport.Of(brought.Rules)),
         WrittenFile.Of(PackageFile.Customers, brought.Customers.Select(PackageRecords.Customer)),
         WrittenFile.Of(PackageFile.GlBalances, brought.GlBalances.Select(PackageRecords.GlBalance)),
         WrittenFile.Of(PackageFile.Products, brought.Products.Select(PackageRecords.Product)),
