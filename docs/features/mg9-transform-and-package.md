@@ -1,6 +1,6 @@
 ---
 title: "MG9: Transform and package"
-status: draft
+status: accepted
 language: en
 created: 2026-12-31
 updated: 2026-12-31
@@ -30,7 +30,7 @@ related:
 
 The sixth item of the [MG roadmap](../roadmaps/mg-migration.md), and the last on the legacy side of a package. It stands on [MG2](mg2-data-profiling-and-the-mapping-spec.md) R20 to R38 for the mapping spec and the cleansing rules, which it carries out, and on MG2 R2 for the one reader of an extract; on [MG4](mg4-the-extract.md) R24 to R28 for the files of an extract and for where anything of a migration is kept; on [MG3](mg3-the-load-path-in-the-new-core.md) R5, R9, R13, R14 and R24 for what the new core takes on, which a package has to be able to say; on [LG5](lg5-control-reports.md) R14 and R16 to R19 and [MG6](mg6-the-bank-that-is-migrated-and-its-dirty-data.md) R34 to R36 for the control report; on [ADR 0010](../adr/0010-what-a-migration-brings-into-the-new-core.md) points 1, 4, 7, 9, 24, 31 and 42 for what a package is to a migration; on [ADR 0004](../adr/0004-money-currency-and-rounding.md) points 16 and 17 for an amount in a package; and on [ADR 0001](../adr/0001-modules-and-hosts.md) points 5, 9 and 48 for where the code is and what it may know.
 
-This spec was written on 2026-12-31, when MG3 had landed. It is a `draft`: it proposes, and nothing is built from it.
+This spec was written on 2026-12-31, when MG3 had landed, and was accepted on that day.
 
 ## Summary
 
@@ -65,7 +65,7 @@ It makes the choices the roadmap left to it (MG roadmap, section 7).
 | Item MG9 | The cleansing report is a file of the package, text in a fixed form like the data profile, with its SHA-256 in the control file. It holds no name and no tax number (MG2 R35). | R15, R16 |
 | MG2 R34 | **A package says what it asks of the products that it names**: for each product code that an account names, its currency, and the rate that the product has to pay for those accounts to earn what they earned. It brings no product: reference data is not migrated (MG2 R31). The rate of `SNZD` is not the same in the two banks, so whoever makes the reference data of MG2 R32 has to be told it, and a load can hold a core to it. Whether a load does is still MG5's to decide. | R8, R14 |
 
-Three of these go further than the roadmap asked, and are for the user to read: the control totals in the bank's words (R22), the file of the products that a package names (R14), and that the verb compares nothing with the control report (R24).
+Three of these go further than the roadmap asked. The user accepted them with this spec, on 2026-12-31: the control totals in the bank's words (R22), the file of the products that a package names (R14), and that the verb compares nothing with the control report (R24).
 
 MG9 leaves these to later items:
 
