@@ -17,7 +17,7 @@ internal static class Transform
         var takenOn = extract.Records[DataFile.Accounts].Where(account => account.Text("status") == LegacyCodes.Active).ToList();
         var accounts = AccountTransform.Of(extract, done);
         var customers = CustomerTransform.Of(extract, takenOn, done);
-        return done.Stops.Count > 0 ? new Transformed.Stopped(done.Stops) : new Transformed.Brought(customers, accounts, done.Rules);
+        return done.Stops.Count > 0 ? new Transformed.Stopped(done.Stops) : new Transformed.Brought(customers, accounts, [], [], done.Rules);
     }
 }
 

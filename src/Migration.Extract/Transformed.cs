@@ -10,11 +10,21 @@ internal abstract class Transformed
     {
     }
 
-    public sealed class Brought(IReadOnlyList<BroughtCustomer> customers, IReadOnlyList<BroughtAccount> accounts, IReadOnlyList<CleansingRule> rules) : Transformed
+    public sealed class Brought(
+        IReadOnlyList<BroughtCustomer> customers,
+        IReadOnlyList<BroughtAccount> accounts,
+        IReadOnlyList<GlBalance> glBalances,
+        IReadOnlyList<NamedProduct> products,
+        IReadOnlyList<CleansingRule> rules) : Transformed
     {
         public IReadOnlyList<BroughtCustomer> Customers { get; } = customers;
 
         public IReadOnlyList<BroughtAccount> Accounts { get; } = accounts;
+
+        public IReadOnlyList<GlBalance> GlBalances { get; } = glBalances;
+
+        /// <summary>One for each product code that an account names, and no other.</summary>
+        public IReadOnlyList<NamedProduct> Products { get; } = products;
 
         /// <summary>The eleven cleansing rules, in their order.</summary>
         public IReadOnlyList<CleansingRule> Rules { get; } = rules;
@@ -60,6 +70,18 @@ internal sealed record AccountFreeze(string Blocks, string StatedReason);
 
 /// <summary>MG2 R27: a hold that an account is taken on with.</summary>
 internal sealed record BroughtHold(decimal Amount, string StatedReason);
+
+/// <summary>
+/// MG9 R14: the balance that a GL account of the new core brings by an opening posting of its own: other than zero, and above zero on
+/// the side that raises a GL account of its type.
+/// </summary>
+internal sealed record GlBalance(string GlAccountNumber, string Type, string Currency, decimal Balance);
+
+/// <summary>
+/// MG9 R8 and R14: what the accounts of a package ask of a product that they name: its currency, and the rate that it has to pay for
+/// them to earn what they earned, or null where the mapping asks none.
+/// </summary>
+internal sealed record NamedProduct(string ProductCode, string Currency, decimal? Rate);
 
 /// <summary>
 /// MG9 R6 and R16: what one cleansing rule did: its id, and for each record that it held for the key with what the rule names beside
