@@ -1,4 +1,5 @@
 using Microsoft.Data.SqlClient;
+using MyBank.Migration.Loading;
 using MyBank.Testing;
 
 namespace MyBank.Migration.Tests.Support;
@@ -61,25 +62,34 @@ public abstract class LoadFixture : PackageFixture
     }
 
     /// <summary>Runs the command, and gives its exit code.</summary>
-    protected async Task<int> Run(params string[] arguments)
+    protected Task<int> Run(params string[] arguments) => Run(LoadSetup.Usual, arguments);
+
+    private async Task<int> Run(LoadSetup load, params string[] arguments)
     {
         await using var output = new StringWriter { NewLine = "\n" };
         await using var error = new StringWriter { NewLine = "\n" };
-        var exit = await Command.Run(arguments, Variables, output, error, TimeProvider.System);
+        var exit = await Command.Run(arguments, Variables, output, error, TimeProvider.System, load);
         (Output, Error) = (output.ToString(), error.ToString());
         return exit;
     }
 
     /// <summary>Writes a package, the small one unless the test gives another, and runs <c>load</c>.</summary>
-    protected Task<int> Load(WrittenPackage? package = null)
+    /// <param name="package">The package.</param>
+    /// <param name="sizes">How much a page holds. None is as much as the core takes.</param>
+    /// <param name="around">What the test puts around the core, to see or to stop a call.</param>
+    private protected Task<int> Load(WrittenPackage? package = null, PageSizes? sizes = null, Func<ICoreOfALoad, ICoreOfALoad>? around = null)
     {
         if (Directory.Exists(Folder))
         {
             Directory.Delete(Folder, recursive: true);
         }
 
-        return Run("load", (package ?? SmallPackage.Write()).Write(Folder));
+        return LoadAgain((package ?? SmallPackage.Write()).Write(Folder), sizes, around);
     }
+
+    /// <summary>Runs <c>load</c> with a package that is there.</summary>
+    private protected Task<int> LoadAgain(string folder, PageSizes? sizes = null, Func<ICoreOfALoad, ICoreOfALoad>? around = null) =>
+        Run(new LoadSetup(sizes ?? PageSizes.Usual, around ?? (core => core)), "load", folder);
 
     /// <summary>The first column of a query, as text, in the core of the test.</summary>
     protected Task<IReadOnlyList<string>> Rows(string query) => Rows(Database.Core, query);

@@ -27,6 +27,7 @@ internal static class CoreComposition
         .AddSingleton<TaxDataSetting>()
         .AddSingleton<PackageReading>()
         .AddSingleton<WhatALoadNeeds>()
+        .AddSingleton<ICoreOfALoad, CoreOfALoad>()
         .BuildServiceProvider();
 }
 

@@ -1,4 +1,5 @@
 using MyBank.Migration.Extract;
+using MyBank.Migration.Loading;
 
 namespace MyBank.Migration;
 
@@ -8,7 +9,9 @@ namespace MyBank.Migration;
 /// <param name="Output">What the verb did.</param>
 /// <param name="Error">Why it did not.</param>
 /// <param name="Time">The clock.</param>
-internal sealed record VerbRun(IReadOnlyList<string> Arguments, IReadOnlyDictionary<string, string?> Environment, TextWriter Output, TextWriter Error, TimeProvider Time);
+/// <param name="Load">How a load asks the core.</param>
+internal sealed record VerbRun(
+    IReadOnlyList<string> Arguments, IReadOnlyDictionary<string, string?> Environment, TextWriter Output, TextWriter Error, TimeProvider Time, LoadSetup Load);
 
 /// <summary>A verb of the command: of the legacy side, or of the bank's.</summary>
 /// <param name="Name">Its name, as it is written after the command.</param>

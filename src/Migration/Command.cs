@@ -12,8 +12,14 @@ internal static class Command
 {
     private static readonly IReadOnlyList<Verb> Verbs = [.. LegacySideVerb.All.Select(Verb.Of), LoadVerb.Verb, ReconcileVerb.Verb];
 
+    /// <param name="arguments">The verb and its arguments.</param>
+    /// <param name="environment">The environment variables, by their names.</param>
+    /// <param name="output">What the verb did.</param>
+    /// <param name="error">Why it did not.</param>
+    /// <param name="time">The clock.</param>
+    /// <param name="load">How a load asks the core, or null for the usual way. Only a test gives another.</param>
     public static async Task<int> Run(
-        IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string?> environment, TextWriter output, TextWriter error, TimeProvider time)
+        IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string?> environment, TextWriter output, TextWriter error, TimeProvider time, LoadSetup? load = null)
     {
         var verb = arguments.Count == 0 ? null : Verbs.FirstOrDefault(offered => offered.Name == arguments[0]);
         IReadOnlyList<string> rest = [.. arguments.Skip(1)];
@@ -22,7 +28,7 @@ internal static class Command
             : $"There is no verb {arguments[0]}.";
         if (wrong is null)
         {
-            return await verb!.Run(new VerbRun(rest, environment, output, error, time));
+            return await verb!.Run(new VerbRun(rest, environment, output, error, time, load ?? LoadSetup.Usual));
         }
 
         await error.WriteLineAsync(wrong);
