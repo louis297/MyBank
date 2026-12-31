@@ -7,7 +7,7 @@ using MyBank.Primitives;
 namespace MyBank.Testing;
 
 /// <summary>
-/// The check of interest (PE2 R37, PE6 R31, PE4 R29, ADR 0009 point 43), written once. A test that closes a business date, asks for an interest payment or closes an account
+/// The check of interest (PE2 R37, PE6 R31, PE4 R29, MG3 R34, ADR 0009 point 43), written once. A test that closes a business date, asks for an interest payment or closes an account
 /// runs it on its database after its own assertions, beside the check of the history (<see cref="BusinessDateHistory"/>), that of the ledger
 /// (<see cref="LedgerBooks"/>), that of the subledger (<see cref="SubledgerBooks"/>), that of the products (<see cref="ProductBooks"/>) and that of the runs
 /// (<see cref="EodRuns"/>).
@@ -25,6 +25,8 @@ public static class InterestBooks
     /// expense. An account that earns interest has an interest adjustment for each date whose adjustment step ended and on which a line with an earlier value date
     /// was booked to it. That says the earliest of those value dates, and has a day for each accrual from there to the day before, with the two balances that the
     /// lines give and the rate set of the accrual, and is what its days add up to. What is held of tax is written in <c>TaxBooks</c>.
+    /// Of the accounts that were taken on, those whose product names its GL accounts of interest have an opening accrued interest, and no other account has. It
+    /// counts in the sums as an accrual of the day as at, and an account with no accrual yet has it as its interest row.
     /// </summary>
     /// <remarks>
     /// It reads the tables itself, in one SNAPSHOT transaction, and not through the code that it checks. It works out a day's interest by an arithmetic of its own,
@@ -66,6 +68,9 @@ public static class InterestBooks
             row => new Accrual(row.GetInt64(0), Date(row, 1), row.GetDecimal(2), row.GetDecimal(3), row.GetInt32(4)))).ToLookup(accrual => accrual.AccountId);
         var interestRows = (await Rows(
             "SELECT AccountId, Amount, AccruedThrough FROM core.AccruedInterest", row => new InterestRow(row.GetInt64(0), row.GetDecimal(1), Date(row, 2)))).ToDictionary(row => row.AccountId);
+        var openings = (await Rows(
+            "SELECT AccountId, Amount, AsAt FROM core.OpeningAccruedInterest", row => new Opening(row.GetInt64(0), row.GetDecimal(1), Date(row, 2)))).ToDictionary(row => row.AccountId);
+        var takenOn = (await Rows("SELECT AccountId FROM core.AccountTakenOn", row => row.GetInt64(0))).ToHashSet();
         var payments = (await Rows(
             "SELECT AccountId, BusinessDate, AccruedInterest, Amount, PostingId, PaidBy FROM core.InterestPayment ORDER BY AccountId, BusinessDate",
             row => new Payment(row.GetInt64(0), Date(row, 1), row.GetDecimal(2), row.GetDecimal(3), row.GetInt64(4), row.GetString(5)))).ToLookup(payment => payment.AccountId);
@@ -114,6 +119,8 @@ public static class InterestBooks
                     account,
                     account.ProductCode is { } code ? productOf.GetValueOrDefault(code) : null,
                     [.. accruals[account.Id]],
+                    takenOn.Contains(account.Id),
+                    openings.GetValueOrDefault(account.Id),
                     interestRows.GetValueOrDefault(account.Id),
                     [.. payments[account.Id]],
                     [.. adjustments[account.Id]],
@@ -148,10 +155,20 @@ public static class InterestBooks
     /// <param name="dayCounts">The day counts of the core.</param>
     private static IEnumerable<string> OfAnAccount(Interest its, DateOnly businessDate, ILookup<string, DateOnly> ended, Dictionary<long, Posting> postings, DayCounts dayCounts)
     {
-        var (account, product, accruals, row, payments, _, writeOffs, _) = its;
+        var (account, product, accruals, takenOn, opening, row, payments, _, writeOffs, _) = its;
         if (accruals.Count > 0 && product is null)
         {
             yield return "it has accruals, and no product that names the GL accounts of its interest.";
+        }
+
+        if (opening is not null && product is null)
+        {
+            yield return "it has an opening accrued interest, and no product that names the GL accounts of its interest.";
+        }
+
+        if (opening is null && takenOn && product is not null)
+        {
+            yield return "it was taken on under a product that pays interest, and has no opening accrued interest.";
         }
 
         foreach (var problem in accruals.SelectMany(accrual => OfAnAccrual(accrual, its, businessDate).Concat(product is null ? [] : OfItsAmount(accrual, account, product, dayCounts))))
@@ -171,12 +188,17 @@ public static class InterestBooks
             {
                 yield return "it has accruals, and no interest row.";
             }
+            else if (opening is not null)
+            {
+                yield return "it has an opening accrued interest, and no interest row.";
+            }
         }
         else
         {
-            if (accruals.Count == 0 || accruals[^1].Date != row.Through)
+            if ((accruals.Count > 0 ? accruals[^1].Date : opening?.AsAt) != row.Through)
             {
-                var last = accruals.Count == 0 ? "it has no accrual" : Invariant($"its last accrual is of {accruals[^1].Date:yyyy-MM-dd}");
+                var last = accruals.Count > 0 ? Invariant($"its last accrual is of {accruals[^1].Date:yyyy-MM-dd}")
+                    : opening is null ? "it has no accrual" : Invariant($"its opening accrued interest is as at {opening.AsAt:yyyy-MM-dd}");
                 yield return Invariant($"its interest row says {row.Through:yyyy-MM-dd}, and {last}.");
             }
 
@@ -499,6 +521,9 @@ public static class InterestBooks
 
     private sealed record Accrual(long AccountId, DateOnly Date, decimal Amount, decimal Balance, int RateSet);
 
+    /// <summary>The opening accrued interest of an account that was taken on.</summary>
+    private sealed record Opening(long AccountId, decimal Amount, DateOnly AsAt);
+
     private sealed record InterestRow(long AccountId, decimal Amount, DateOnly Through);
 
     private sealed record Payment(long AccountId, DateOnly Date, decimal Accrued, decimal Amount, long PostingId, string PaidBy);
@@ -524,6 +549,8 @@ public static class InterestBooks
         Account Account,
         Product? Product,
         IReadOnlyList<Accrual> Accruals,
+        bool WasTakenOn,
+        Opening? Opening,
         InterestRow? Row,
         IReadOnlyList<Payment> Payments,
         IReadOnlyList<Adjustment> Adjustments,
@@ -532,12 +559,15 @@ public static class InterestBooks
     {
         /// <summary>
         /// The accrued interest as a date found it: the accruals and the interest adjustments before that date, from the interest payment or the write-off that came
-        /// last before it (PE6 R12). Those of the date on which it started again count: they are made when that date closes.
+        /// last before it (PE6 R12). Those of the date on which it started again count: they are made when that date closes. An opening accrued interest is an accrual
+        /// of the day as at, which is before every date on which it can start again (MG3 R22).
         /// </summary>
         public decimal AccruedBefore(DateOnly date)
         {
             var from = Payments.Select(payment => payment.Date).Concat(WriteOffs.Select(writeOff => writeOff.Date)).Where(restart => restart < date).DefaultIfEmpty(DateOnly.MinValue).Max();
-            return Accruals.Where(accrual => accrual.Date >= from && accrual.Date < date).Sum(accrual => accrual.Amount)
+            var brought = Opening is { } opening && opening.AsAt >= from && opening.AsAt < date ? opening.Amount : 0m;
+            return brought
+                + Accruals.Where(accrual => accrual.Date >= from && accrual.Date < date).Sum(accrual => accrual.Amount)
                 + Adjustments.Where(adjustment => adjustment.Date >= from && adjustment.Date < date).Sum(adjustment => adjustment.Amount);
         }
     }
