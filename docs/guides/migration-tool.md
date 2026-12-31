@@ -10,25 +10,27 @@ related:
   - docs/roadmaps/mg-migration.md
   - docs/features/mg4-the-extract.md
   - docs/features/mg2-data-profiling-and-the-mapping-spec.md
+  - docs/features/mg9-transform-and-package.md
   - docs/features/mg6-the-bank-that-is-migrated-and-its-dirty-data.md
   - docs/adr/0010-what-a-migration-brings-into-the-new-core.md
 ---
 
 # The migration tool
 
-How to run the migration tool, the command that moves a bank from the legacy core to the new core. So far it has two verbs. `extract` reads the legacy bank whole and writes what it read into a folder of files. `profile` reads such a folder and writes down what is in it. The later steps of a migration come with the later items of the [MG roadmap](../roadmaps/mg-migration.md).
+How to run the migration tool, the command that moves a bank from the legacy core to the new core. So far it has three verbs. `extract` reads the legacy bank whole and writes what it read into a folder of files. `profile` reads such a folder and writes down what is in it. `package` reads such a folder and a control report, and writes what a load into the new core will be given. The later steps of a migration come with the later items of the [MG roadmap](../roadmaps/mg-migration.md).
 
 It is a command that runs and exits, and no host. From the repository root:
 
 ```sh
 dotnet run --project src/Migration -- extract <folder>
 dotnet run --project src/Migration -- profile <extract> <file>
+dotnet run --project src/Migration -- package <extract> <control report> <batch number> <package>
 ```
 
 | Exit code | Means |
 |---|---|
 | `0` | The verb was carried out. |
-| `1` | It was refused, or it failed. Standard error says why. No file was written, unless `extract` stopped while it was writing (see below). |
+| `1` | It was refused, or it failed. Standard error says why. No file was written, unless `extract` or `package` stopped while it was writing (see below). |
 | `2` | The arguments or the settings are wrong. Nothing was asked of Fineract. |
 
 ## Before an extract
@@ -146,18 +148,113 @@ The findings, and what stands beside the key:
 
 What becomes of each kind of record that is found is said by the mapping and its cleansing rules, in the [MG2 spec](../features/mg2-data-profiling-and-the-mapping-spec.md). To see one finding alone: `grep '^found blocked ' <file>`.
 
-**A data profile holds no name and no tax number. Keep it outside the repository all the same.** It holds balances beside account numbers. The verb takes no file in a working tree of git and none in the folder of an extract, and makes the file for its owner alone.
+**A data profile holds no name and no tax number. Keep it outside the repository all the same.** It holds balances beside account numbers. The verb takes no file in a working tree of git and none in the folder of an extract or of a package, and makes the file for its owner alone.
 
 | Standard error says | Do |
 |---|---|
 | `exists`, or `the folder … does not exist` | Name a new file in a folder that is there. |
-| `lies in a working tree of git`, or `lies in the folder of an extract` | Put the file somewhere else. |
+| `lies in a working tree of git`, or `lies in the folder of an extract` or `of a package` | Put the file somewhere else. |
 | `extract.json: … is not an extract` | The first argument is not the folder of an extract, or `extract` stopped while it wrote it. Delete that folder and extract again. |
 | `it is not of the form 1` | The extract was made by another version of the tool. Extract again. |
 | `it has … bytes`, or `its SHA-256 is not the one that the manifest gives` | The file was changed after the extract was made. Extract again. |
 | `<file>, line <number>: …` | The file agrees with the manifest, and the line is no record of its table, or names something that the extract does not have: someone changed both the file and the manifest. The message does not hold the text of the line. |
 
+## The package
+
+`package` reads an extract and a control report, and nothing else: it needs no Fineract and no setting. It carries out the mapping and the eleven cleansing rules of the [MG2 spec](../features/mg2-data-profiling-and-the-mapping-spec.md), and writes **a package**: everything that a load into the new core will be given, in the bank's words.
+
+```sh
+mkdir -p ~/mybank-reports ~/mybank-packages
+dotnet run --project legacy/src/Tooling -- report > ~/mybank-reports/2026-12-05.txt
+dotnet run --project src/Migration -- package ~/mybank-extracts/2026-12-05 ~/mybank-reports/2026-12-05.txt 1 ~/mybank-packages/2026-12-05
+```
+
+**The control report comes from the legacy tooling**, which makes it from Fineract's own GL and reports, by another path than the extract ([`legacy/README.md`](../../legacy/README.md)). Make both of the same quiet Fineract, after the same advance. `report` exits with `3` for a bank whose checks differ, as those of the migration bank do. Such a report is taken when it is `deposits` or `movements` that differs.
+
+**The batch number** is a whole number from 1 to 999999. The verb writes the one that it is given. A load will refuse one that was loaded before.
+
+The folder must not exist yet, or must be empty. On standard output the verb writes the business date, the batch number, the number of records of each data file, the number of `named` lines of the cleansing report, and last `package` with the SHA-256 of the control file. **Two packages are the same when that one figure is.** The same extract, control report and batch number give the same package, byte for byte. Another batch number changes `control.json` and no other file.
+
+| File | Holds |
+|---|---|
+| `accounts.jsonl` | One account that is taken on, on each line, whole: its customer, its product, the two days that it brings, its balance, its opening accrued interest, its account freeze and its holds. |
+| `customers.jsonl` | One customer on each line, with the tax data or `null`. |
+| `gl-balances.jsonl` | One balance of a GL account that no account stands under. `2040-<CUR>` is what closed accounts still held. |
+| `products.jsonl` | One product code that the accounts name, with the currency and the rate that the product of the new core has to have. |
+| `cleansing.txt` | The cleansing report: what each cleansing rule did. |
+| `control.json` | The control file, written last: the batch number, the business date, the SHA-256 of the extract's manifest and of the control report, the size and the SHA-256 of each other file, and the control totals, which are figures of the control report digit for digit. |
+
+The members of each record and the control totals are in the [MG9 spec](../features/mg9-transform-and-package.md).
+
+The cleansing report has these lines:
+
+| Line | Says |
+|---|---|
+| `cleansing-report 1` | The number of the form. |
+| `rule <id> <number>` | How many records a rule held for. Each of the eleven has this line, also with `0`. |
+| `named <id> <key> …` | One record that the rule held for, by its account number or its customer number, with what the rule names beside it. |
+| `sum <id> <currency> <amount>` | For `CR2`, `CR3` and `CR7`: what the rule moved. |
+
+| Rule | Named are | Beside the key |
+|---|---|---|
+| `CR1`, `CR4` | Closed accounts that hold nothing, and applications that were never approved. Both are left out. | |
+| `CR2` | Closed accounts with interest that was never posted. The interest is not brought. | The currency, the figure and its date. |
+| `CR3` | Closed accounts that still hold money. The bank owes it to the customer, and it goes to `2040-<CUR>`. | The customer number, the currency and the balance. |
+| `CR5` | Accounts that earn another rate than their product says. | The account's rate, the product's, and the product code that it gets. |
+| `CR6` | Accounts that were blocked for credits alone, and are now frozen for all activity. | |
+| `CR7` | Accounts whose balance was not what their transactions give. It is taken from the transactions. | The currency, the balance that was shown, the one that is brought, and the difference. |
+| `CR8` | Customers with no account that is taken on. They are left out. | `held` or `none`: whether the legacy bank held a tax number. |
+| `CR9` | Customers whose tax number was spelled with hyphens. | |
+| `CR10` | Customers who get no tax data. | `none`, `fails` or `text`: what the legacy bank held. |
+| `CR11` | Customers who share a tax number. All are brought. | The others. |
+
+To see what one rule did: `grep ' CR7 ' cleansing.txt`.
+
+**A package is made whatever the reconciliation will say.** The verb sets nothing of the extract against the control report but the date: an extract of one bank and a report of another make a package too. The migration reconciliation compares the two with the loaded core, and is still to be built.
+
+**Keep a package outside the repository, with the extract that it was made from, and hand it to no one.** It holds the name, the tax number and the balance of every customer that is brought. The verb takes no folder in a working tree of git, none in an extract and none in another package, and makes the folder and its files for their owner alone. Once `control.json` is there, nothing writes into the folder again.
+
+### When a package is not made
+
+The verb exits with `1`, and no file was written.
+
+| Standard error says | Do |
+|---|---|
+| `is not empty`, `lies in a working tree of git`, or `lies in the folder of an extract` or `of a package` | Name another folder. |
+| `extract.json: …`, or `<file>, line <number>: …` | The extract is refused, as by `profile` (see above). |
+| `The control report, line <number>: …` | The line is not of form `2`, or not in its place: the file was cut short or changed, or was written by another version of the legacy tooling. Make the report again. |
+| `it is as at <date>, and the extract as at <date>` | The two were not made after the same advance. Make both again of one Fineract. |
+| `The control report, lines <numbers>: …` | Figures of the report do not agree with each other, which no report of the legacy tooling does. The file was changed. Make it again. |
+| `the check trial-balance differs`, or `running-balances` | The legacy bank's own GL is not in order. Look into the legacy bank: no cleansing rule can explain it. |
+| `the mapping has no row for …`, or `holds a figure, and the mapping gives it no GL account` | The report names a product, a block or a GL account that the mapping does not have. The mapping needs a row first, by a change to the MG2 spec. |
+| `The transform stopped …`, and lines `stopped <word> <key>` | Records that no row of the mapping and no cleansing rule covers. Every one is listed. |
+
+What the words of a stop mean. The verb guesses nothing and leaves nothing out silently: each of these is put right in the legacy bank, or gets a row or a rule in the MG2 spec, and the extract and the package are made again.
+
+| Word | Look at |
+|---|---|
+| `customer-number-unread`, `account-number-unread` | A number that is none of the bank's. |
+| `customer-number-issued`, `account-number-issued` | A number that the new core would issue itself. It can be brought only under another. |
+| `customer-not-active`, `customer-closed` | A customer that is not in use and has an active account. |
+| `legal-form-unknown`, `name-not-taken` | A customer that is neither a person nor an entity, or with a name that is empty, longer than 140 characters or holds a control character. |
+| `identifier-type-unknown`, `identifier-not-active`, `two-tax-numbers` | A customer's identifiers: the mapping knows one active `IRD number` for each. |
+| `chosen-rate-unread` | A person with a tax number from whom the legacy bank did not withhold at 17.5%. |
+| `state-unknown`, `block-unknown` | An account in a state, or with a block, that the mapping does not have. It is named beside the key. |
+| `closed-not-money`, `closed-interest-below-zero`, `closed-with-hold`, `closed-currency-unknown` | A closed account with a figure that no cleansing rule covers, or with a hold still in place. |
+| `pending-not-empty` | An application that was never approved, with business on it. |
+| `currency-not-products`, `overdraft-allowed`, `opened-on-unread`, `last-use-unread` | An active account that is not like its product, may be overdrawn, or has no day of its opening or its last use up to the business date. |
+| `product-unknown`, `product-not-as-mapped` | A product, or a rate, with no row in the mapping. Or a product that works in another way than the mapping was written for: the member is named. |
+| `balance-not-money`, `entry-type-unknown` | An active account whose transactions do not add up to an amount of money, or hold one that is neither a credit nor a debit. |
+| `interest-below-zero`, `interest-not-as-at` | An active account whose figure of interest is not as at the business date, or is below zero. |
+| `holds-not-on-hold`, `holds-above-balance`, `hold-not-money` | An active account whose holds are not its amount on hold, or are more than its balance. |
+| `gl-account-unknown`, `gl-type-not-as-mapped`, `gl-balance-fraction` | A GL account that holds a balance and has no row, is of another type, or holds a fraction of a cent. |
+| `accounts-not-gl` | The accounts that are brought, with what `CR3` left out, are not the balance of `2010-<CUR>`. An account is missing, or the legacy bank's accounts and its GL have gone apart. The three figures are named. |
+
+When the disk is full or the command is killed while it writes, the folder is left without `control.json`: it is not a package. Delete it.
+
 ## How long it takes
+
+On the machine MG9 was built on, a package takes about half a second for the migration bank, with about 800 records, and less for the default bank.
 
 On the machine MG2 was built on, a data profile takes about half a second: 5,600 records for the migration bank, and 2,192 for the default bank.
 

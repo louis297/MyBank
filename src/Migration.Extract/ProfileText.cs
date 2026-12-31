@@ -15,6 +15,9 @@ internal static class ProfileText
     /// <summary>A key, with fields after it.</summary>
     public static string Key(string text) => Written(text, c => c == ' ' || char.IsControl(c));
 
+    /// <summary>A date, or the word that stands for one that is not there.</summary>
+    public static string DateOrNone(DateOnly? date) => date is { } day ? Member.Written(day) : "none";
+
     public static string Number(int number) => number.ToString(CultureInfo.InvariantCulture);
 
     private static string Written(string text, Func<char, bool> escaped) =>

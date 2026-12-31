@@ -33,6 +33,7 @@ related:
   - docs/features/pe6-interest-after-a-back-dated-posting.md
   - docs/features/mg2-data-profiling-and-the-mapping-spec.md
   - docs/features/mg3-the-load-path-in-the-new-core.md
+  - docs/features/mg9-transform-and-package.md
 ---
 
 # What a migration brings into the new core
@@ -223,3 +224,5 @@ What is left open or is weaker than it looks:
 - **2026-12-31, with the [MG3 spec](../features/mg3-the-load-path-in-the-new-core.md).** Point 37: the comparison of the subledger with the GL reads the take-on record in the place of the opening date (MG3 R18).
 - **2026-12-31, with the [MG3 spec](../features/mg3-the-load-path-in-the-new-core.md).** "What is left open", the holds and the account freeze that an account came with: each is a row of CL5 like any other, written in the transaction that takes the account on. The holds add up to no more than the balance, and the account freeze does not stand in the way of the holds (MG3 R17).
 - **2026-12-31, with the [MG3 spec](../features/mg3-the-load-path-in-the-new-core.md).** Point 47: MG3 builds no record of a batch and no read of what a batch took on. Both are MG5's, and the take-on records hold the batch number so that the reads can be made (MG3 R5 and R29).
+- **2026-12-31, with the [MG9 spec](../features/mg9-transform-and-package.md).** Point 4: a package names the extract that it was made from by the SHA-256 of the extract's manifest, which is in its control file. So an archive of extracts can be searched for the one behind a package, and the package holds no transaction itself (MG9 R17).
+- **2026-12-31, with the [MG9 spec](../features/mg9-transform-and-package.md).** Point 42: the batch number is given when a package is made, as an argument of the verb `package`, and is in the control file and in no other file of the package. The verb keeps no list of the numbers that it was given. That a number loads once is for the load to keep, in the database that it loads into (MG9 R4 and R17).

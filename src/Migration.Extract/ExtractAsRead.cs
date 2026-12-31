@@ -20,6 +20,9 @@ internal sealed class ReadRecord(IReadOnlyDictionary<string, object?> values)
 
     public ReadAmount? AmountOrNull(string member) => (ReadAmount?)values[member];
 
+    /// <summary>A figure that Fineract does not give counts as zero (MG2 R15).</summary>
+    public decimal Figure(string member) => AmountOrNull(member)?.Value ?? 0;
+
     public bool? FlagOrNull(string member) => (bool?)values[member];
 
     public long Whole(string member) => (long)(values[member] ?? throw Missing(member));

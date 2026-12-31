@@ -66,7 +66,7 @@ internal static class ExtractVerb
                 return await Say(error, [.. refused.Lines, "No file was written."], Failed);
             case WhatWasFound.Bank bank:
                 var files = ExtractFiles.Of(bank.Read);
-                await ExtractFolder.Write(folder, files);
+                await ExtractFolder.Write(folder, files.Data.Append(files.Manifest));
                 return await Say(
                     output,
                     [

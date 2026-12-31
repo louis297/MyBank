@@ -2,7 +2,7 @@ namespace MyBank.Migration.Extract;
 
 /// <summary>
 /// MG2 R3: the file of a data profile. It must not exist, its folder must, and it lies neither in a working tree of git nor
-/// in the folder of an extract: it holds the balance of an account beside its account number.
+/// in the folder of an extract or of a package: it holds the balance of an account beside its account number.
 /// </summary>
 internal static class ProfileFile
 {
@@ -22,6 +22,7 @@ internal static class ProfileFile
 
         return ExtractFolder.WorkingTreeAbove(folder) is { } tree ? $"{file} lies in a working tree of git ({tree}). A data profile holds the balances of accounts: put it outside."
             : ExtractFolder.ExtractAbove(folder) is { } extract ? $"{file} lies in the folder of an extract ({extract}). Nothing is written there: put it beside."
+            : PackageFolder.Above(folder) is { } package ? $"{file} lies in the folder of a package ({package}). Nothing is written there: put it beside."
             : null;
     }
 
