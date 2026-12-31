@@ -5,7 +5,7 @@ namespace MyBank.Core.Accounts.Domain;
 
 /// <summary>
 /// The number by which a customer is named (CL2 R6): the letter <c>C</c> and six digits, matched exactly. It takes every such text,
-/// also one of the legacy bank's. Only the issuing knows the range of the core.
+/// also one that the core never issues. A property says whether one is in the range of the core.
 /// </summary>
 public sealed record CustomerNumber
 {
@@ -19,7 +19,7 @@ public sealed record CustomerNumber
     public string Value { get; }
 
     /// <summary>Whether it is in the range from which the core issues (MG3 R11). A customer is taken on only with a number that is not.</summary>
-    public bool IsInTheRangeOfTheCore => throw new NotImplementedException();
+    public bool IsInTheRangeOfTheCore => int.Parse(Value.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture) > BeforeTheFirst;
 
     /// <summary>The number of the text, or false when the text is none.</summary>
     public static bool TryOf(string? text, [NotNullWhen(true)] out CustomerNumber? number)
