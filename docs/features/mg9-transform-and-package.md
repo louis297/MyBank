@@ -346,7 +346,7 @@ A control report, held to itself (R20). Each row holds for every report that the
 | Whether the two figures of `trial-balance` of a currency are equal. | Whether `check <currency> trial-balance` says `agrees`. |
 | Whether the amount of `balances` of a currency is the figure of `gl 2010-<CUR>`. | Whether `check <currency> deposits` says `agrees`. When it says `differs`, the two figures after it are those two, in that order. |
 | The amount of `balances` of a currency. | The second figure of `check <currency> movements`, when it says `differs`. |
-| The side of a `gl` line. | `debit` for a `glCode` whose row of MG2 R30 is an asset or an expense, and `credit` for any other. |
+| The side of a `gl` line. | `debit` for the `glCode` of an asset or an expense, which are `1010`, `1900`, `5010` and `5900` in each currency, and `credit` for any other. MG2 R30 gives the four that hold no entry no type, and the report gives a side to each. |
 
 The control totals (R22, R23). "Set against" says what of a loaded core the figure is for, and which cleansing rules stand between (MG2 R38). It is no rule of this spec: the migration reconciliation is MG5's.
 

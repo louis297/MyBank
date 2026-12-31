@@ -190,7 +190,6 @@ public sealed class ControlReportTests
         Assert.That(read.Of("balances")[0].Fields[2], Is.EqualTo("1000.215"));
     }
 
-    /// <summary>Only a whole line would be its text: a figure and a word of a line are named.</summary>
     [Test]
     public void The_form_allows_an_amount_below_zero_and_one_with_up_to_six_places()
     {
@@ -202,7 +201,7 @@ public sealed class ControlReportTests
 
     private static ControlReport Read(string text) => ControlReport.Read(Encoding.UTF8.GetBytes(text), D);
 
-    /// <summary>The report is refused, each text is named, and no line of it is in the message.</summary>
+    /// <summary>The report is refused, each text is named, and no whole line of it is in the message: a word or a figure of one may be.</summary>
     private static void IsRefused(string text, params string[] named)
     {
         var refused = Assert.Throws<ControlReportRefused>(() => Read(text));

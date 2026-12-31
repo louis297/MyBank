@@ -3,7 +3,7 @@ title: "LG5: Control reports"
 status: accepted
 language: en
 created: 2026-12-20
-updated: 2026-12-30
+updated: 2026-12-31
 related:
   - docs/README.md
   - docs/glossary.md
@@ -18,6 +18,7 @@ related:
   - docs/features/lg6-verifying-fineracts-behaviour.md
   - docs/features/mg6-the-bank-that-is-migrated-and-its-dirty-data.md
   - docs/features/mg4-the-extract.md
+  - docs/features/mg9-transform-and-package.md
 ---
 
 # LG5: Control reports
@@ -104,7 +105,7 @@ The words of LG1 to LG4 hold here: the tooling, an answer, a refusal, a failure,
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
 | R16 | **The checks.** For each currency of the currency table the report makes the four checks of the table below, and writes one line for each: the currency, the name of the check, and `agrees` or `differs`. Two figures agree when they are equal as decimals. There is no tolerance. The roadmap asks for `deposits`. The other three compare figures that the report has in any case. | LG roadmap, item LG5 and closing demo, step 2 | Tests; live checks |
-| R17 | **A check that differs** does not stop the report. The whole text is written, with `differs` in the line of that check. On standard error the tooling writes one line for each check that differs: the currency, the name, and both figures, and for `running-balances` the `glCode` of each GL account concerned. The verb then exits with `3`, which no other verb uses (MG6 R36). A bank in which a check differs is looked into before anything is taken from it. In a bank with dirty data `deposits` and `movements` differ on purpose, by what `corrupt` wrote. Whether a batch takes control totals from such a report is MG9's to say. | LG roadmap, item LG5 | Tests |
+| R17 | **A check that differs** does not stop the report. The whole text is written, with `differs` in the line of that check. On standard error the tooling writes one line for each check that differs: the currency, the name, and both figures, and for `running-balances` the `glCode` of each GL account concerned. The verb then exits with `3`, which no other verb uses (MG6 R36). A bank in which a check differs is looked into before anything is taken from it. In a bank with dirty data `deposits` and `movements` differ on purpose, by what `corrupt` wrote. A batch takes its control totals from a report in which `deposits` or `movements` differs, because a cleansing rule may change a balance and says by how much. From one in which `trial-balance` or `running-balances` differs it takes none ([MG9](mg9-transform-and-package.md) R21). | LG roadmap, item LG5 | Tests |
 
 The checks (R16). Each is made for one currency.
 
@@ -119,7 +120,7 @@ The checks (R16). Each is made for one currency.
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R18 | **The form.** The control report is text in UTF-8. Each line ends with a line feed, and its fields are separated by one space. The kinds of line come in the order of the table below. Within one kind, the lines are in the ordinal order of their text. A line whose count would be zero is left out, except for the lines the table marks "always". A date is written `yyyy-MM-dd`, and an amount as R7 says. A SHA-256 is that of the external ids, each followed by a line feed, in ordinal order, in UTF-8, written as 64 hexadecimal digits in lower case. The first line gives the number of the form, `2`: a change to the form changes that number, and MG6 R34 made it `2`. | LG roadmap, item LG5: "One file in a fixed form" | Tests |
+| R18 | **The form.** The control report is text in UTF-8. Each line ends with a line feed, and its fields are separated by one space. The kinds of line come in the order of the table below. Within one kind, the lines are in the ordinal order of their text. A line whose count would be zero is left out, except for the lines the table marks "always". A date is written `yyyy-MM-dd`, and an amount as R7 says. A SHA-256 is that of the external ids, each followed by a line feed, in ordinal order, in UTF-8, written as 64 hexadecimal digits in lower case. The first line gives the number of the form, `2`: a change to the form changes that number, and MG6 R34 made it `2`. The migration tool reads this form by a reader of its own (MG9 R18 and R19), so a change of the form is a change of both. | LG roadmap, item LG5: "One file in a fixed form" | Tests |
 | R19 | **The same bank, the same text.** The text holds nothing that differs between two builds of the same bank: no id that Fineract gave, no `accountNo`, no time of the system time, no name of a customer, of a user or of a machine, and no figure taken from the order in which Fineract happened to answer. So two rebuilds give the same text, byte for byte, and the closing demo compares two files. A live check holds the SHA-256 of the baseline's text (R24). A change to the tooling that moves that figure has changed the baseline or the form, and is made on purpose, in the commit that also changes the figure in the check. | LG roadmap, section 7 row 3, principle 3 and closing demo, step 3; LG4 R20 | Live checks; by hand; the closing demo |
 
 The lines of the control report, in their order (R18).
