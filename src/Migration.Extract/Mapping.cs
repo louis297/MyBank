@@ -4,29 +4,53 @@ namespace MyBank.Migration.Extract;
 
 /// <summary>
 /// The tables of the mapping spec (MG2 R20 to R30), as code: one row for each of their rows, and none that they do not have. A
-/// value with no row stops whoever asks, and is never guessed.
+/// value with no row stops whoever asks, and is never guessed. The control totals take their names from the same rows (MG9 R23).
 /// </summary>
 internal static class Mapping
 {
+    /// <summary>MG2 R25, the first table: the product of an account whose rate is its product's.</summary>
+    private static readonly ProductRow[] Products = [new("SNZD", "SNZD"), new("SUSD", "SUSD"), new("CNZD", "CNZD"), new("CUSD", "CUSD")];
+
+    /// <summary>MG2 R27: the sub-statuses that block an account.</summary>
+    private static readonly BlockRow[] Blocks =
+    [
+        new(LegacyCodes.AccountSubStatusStart + "blockDebit", "debits"),
+        new(LegacyCodes.AccountSubStatusStart + "block", "allActivity"),
+        new(LegacyCodes.AccountSubStatusStart + "blockCredit", "credits"),
+    ];
+
     /// <summary>MG2 R30: the GL accounts of the legacy bank, in the ordinal order of their codes.</summary>
     public static IReadOnlyList<GlRow> GlAccounts { get; } =
     [
-        .. new (string Code, string Side)[]
+        .. new (string Code, string Side, bool IsKept)[]
         {
-            ("1010", GlRow.Debit), ("1900", GlRow.Debit), ("2010", GlRow.Credit), ("2030", GlRow.Credit),
-            ("2900", GlRow.Credit), ("4900", GlRow.Credit), ("5010", GlRow.Debit), ("5900", GlRow.Debit),
-        }.SelectMany(row => MappingCurrency.All.Select(currency => new GlRow($"{row.Code}-{currency.Code}", currency, row.Side))),
+            ("1010", GlRow.Debit, true), ("1900", GlRow.Debit, false), ("2010", GlRow.Credit, true), ("2030", GlRow.Credit, true),
+            ("2900", GlRow.Credit, false), ("4900", GlRow.Credit, false), ("5010", GlRow.Debit, true), ("5900", GlRow.Debit, false),
+        }.SelectMany(row => MappingCurrency.All.Select(currency => Gl($"{row.Code}-{currency.Code}", currency, row.Side, row.IsKept))),
     ];
+
+    public static ProductRow? FindProduct(string shortName) => Array.Find(Products, row => row.ShortName == shortName);
+
+    public static BlockRow? FindBlock(string subStatus) => Array.Find(Blocks, row => row.SubStatus == subStatus);
 
     /// <summary>The GL account that the accounts of a currency stand under, in both banks.</summary>
     public static string DepositsOf(MappingCurrency currency) => $"2010-{currency.Code}";
+
+    /// <summary>A GL account that is kept has the same number in the new core.</summary>
+    private static GlRow Gl(string code, MappingCurrency currency, string side, bool isKept) => new(code, currency, side, isKept ? code : null);
 }
 
+/// <summary>One row of the first table of MG2 R25: the short name of a legacy product, and the product code of the new core.</summary>
+internal sealed record ProductRow(string ShortName, string ProductCode);
+
+/// <summary>One row of the table of MG2 R27 that blocks something: Fineract's sub-status, and what it blocks in the bank's words.</summary>
+internal sealed record BlockRow(string SubStatus, string Blocks);
+
 /// <summary>
-/// One row of the table of MG2 R30 for one currency: a <c>glCode</c>, its currency, and the side that raises it, on which a control
-/// report gives its figure (LG5 R14).
+/// One row of the table of MG2 R30 for one currency: a <c>glCode</c>, its currency, the side that raises it, on which a control
+/// report gives its figure (LG5 R14), and the GL account of the new core that it becomes, or null for one that holds no entry.
 /// </summary>
-internal sealed record GlRow(string Code, MappingCurrency Currency, string Side)
+internal sealed record GlRow(string Code, MappingCurrency Currency, string Side, string? GlAccountNumber)
 {
     public const string Debit = "debit";
 
