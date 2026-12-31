@@ -3,7 +3,7 @@ title: What a migration brings into the new core
 status: accepted
 language: en
 created: 2026-12-30
-updated: 2026-12-31
+updated: 2027-01-01
 related:
   - docs/README.md
   - docs/glossary.md
@@ -34,6 +34,7 @@ related:
   - docs/features/mg2-data-profiling-and-the-mapping-spec.md
   - docs/features/mg3-the-load-path-in-the-new-core.md
   - docs/features/mg9-transform-and-package.md
+  - docs/features/mg5-load-and-the-migration-reconciliation.md
 ---
 
 # What a migration brings into the new core
@@ -226,3 +227,8 @@ What is left open or is weaker than it looks:
 - **2026-12-31, with the [MG3 spec](../features/mg3-the-load-path-in-the-new-core.md).** Point 47: MG3 builds no record of a batch and no read of what a batch took on. Both are MG5's, and the take-on records hold the batch number so that the reads can be made (MG3 R5 and R29).
 - **2026-12-31, with the [MG9 spec](../features/mg9-transform-and-package.md).** Point 4: a package names the extract that it was made from by the SHA-256 of the extract's manifest, which is in its control file. So an archive of extracts can be searched for the one behind a package, and the package holds no transaction itself (MG9 R17).
 - **2026-12-31, with the [MG9 spec](../features/mg9-transform-and-package.md).** Point 42: the batch number is given when a package is made, as an argument of the verb `package`, and is in the control file and in no other file of the package. The verb keeps no list of the numbers that it was given. That a number loads once is for the load to keep, in the database that it loads into (MG9 R4 and R17).
+- **2027-01-01, with the [MG5 spec](../features/mg5-load-and-the-migration-reconciliation.md).** Point 14: an operator sets the first business date before a load, and before the reference data: a GL account and a product are opened on a business date. The load sets none. It is refused when the core has no business date, or one that is not the day after `D` (MG5 R14).
+- **2027-01-01, with the [MG5 spec](../features/mg5-load-and-the-migration-reconciliation.md).** Points 16 and 44: a load ends when the core has answered every record of the package as taken on or as there already, and says so by a use case of its own. A load that finds the business date of its batch closed cannot go on, and stops. No close is held back. A migration reconciliation is refused once the date of the load is closed, because the books are then no longer as at `D`: the first close accrues every account (MG5 R11, R18 and R25).
+- **2027-01-01, with the [MG5 spec](../features/mg5-load-and-the-migration-reconciliation.md).** Point 23: a load reads what each migration transit account holds when the batch has ended, writes it, and says by its exit status whether each is zero. It makes no posting to bring one there. The migration reconciliation then says by how much the two sides differ, and where (MG5 R20 and R31).
+- **2027-01-01, with the [MG5 spec](../features/mg5-load-and-the-migration-reconciliation.md).** Points 42 to 44, the record of a batch: two tables of the module schema `core`, owned by `Core.Ledger`, each written once. One says that a batch was begun, with the SHA-256 of the control file of its package and the day as at, and the other that it ended. Beginning a batch is the first thing that a load writes, in a transaction of its own. A batch number that has ended is refused, one that was begun with another package is refused, and one that was begun with the same package and has not ended goes on. That a batch has ended says that a load said so: the core does not know whether a batch is whole. The takings on do not read the record (MG5 R9 to R12 and R19).
+- **2027-01-01, with the [MG5 spec](../features/mg5-load-and-the-migration-reconciliation.md).** "What is left open", the balance of each account: the layer `records` of the migration reconciliation sets every customer and every account of the package against the core, with all that each brought, and finds two accounts whose balances were exchanged. That nothing holds a close back while a batch is loaded in part is as it was (MG5 R12 and R30).

@@ -1,6 +1,6 @@
 ---
 title: "MG5: Load, and the migration reconciliation"
-status: draft
+status: accepted
 language: en
 created: 2027-01-01
 updated: 2027-01-01
@@ -40,7 +40,7 @@ related:
 
 The seventh item of the [MG roadmap](../roadmaps/mg-migration.md), and the first that brings a legacy bank into the new core. It stands on [MG9](mg9-transform-and-package.md) R9 to R17 and R22 for the files of a package and for the control totals; on [MG3](mg3-the-load-path-in-the-new-core.md) R5 to R9, R13, R19 and R24 to R26 for what the new core takes on; on [MG2](mg2-data-profiling-and-the-mapping-spec.md) R31, R32, R34 and R38 for the reference data of a core that is loaded and for what each cleansing rule changes of a figure; on [ADR 0010](../adr/0010-what-a-migration-brings-into-the-new-core.md) points 7, 8, 13 to 16, 23, 30 and 42 to 45, which its point 47 gives to MG5; on [ADR 0002](../adr/0002-database-and-schema-management.md) points 10, 13, 21 and 43 for the login, the tables that are written once, the start-up check and work in pages; on [ADR 0001](../adr/0001-modules-and-hosts.md) points 5, 20, 27 and 36 for what the migration tool may reference and how it reaches the core; on [PE4](pe4-rwt-and-what-is-reported-to-inland-revenue.md) R9, R10 and R13 for tax data; and on [CL6](cl6-the-subledger-against-the-gl-and-the-trial-balance.md) R4 and R7 and [PE2](pe2-accrual-and-interest-payment.md) R30 for the trial balance and the two comparisons of the core.
 
-This spec was written on 2027-01-01, when MG9 had landed. It is a `draft`: it is no build contract, and what it says it decides is proposed until the user accepts it.
+This spec was written on 2027-01-01, when MG9 had landed, and was accepted on that day.
 
 ## Summary
 
@@ -83,7 +83,7 @@ It makes the choices the roadmap and the specs before it left to it.
 | Item MG5 | **Two verbs, and not one.** A load ends when the package is in the core, whatever a reconciliation will say of it. The mock run asks for one after the other (MG7). | R2 |
 | Row 31 | What a load and the first closes cost is measured once, by a test that runs only when it is asked for, with 100,000 accounts. | R39 |
 
-Five of these go further than the roadmap asked, and are for the user to read before this spec is accepted.
+Five of these go further than the roadmap asked. The user accepted them with this spec, on 2027-01-01.
 
 1. **The cleansing report and the package get form `2`** (R35). This changes code of MG9, which has landed, and the two baseline packages are made anew. The reason is under "What was found while this spec was written".
 2. **`reconcile` is refused unless the batch has ended and the business date of the load is still the core's business date** (R25). After a close the books are no longer as at `D`.

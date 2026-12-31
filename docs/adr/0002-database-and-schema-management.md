@@ -3,7 +3,7 @@ title: Database and schema management
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-31
+updated: 2027-01-01
 related:
   - docs/README.md
   - docs/glossary.md
@@ -28,6 +28,7 @@ related:
   - docs/features/pe6-interest-after-a-back-dated-posting.md
   - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
   - docs/features/mg3-the-load-path-in-the-new-core.md
+  - docs/features/mg5-load-and-the-migration-reconciliation.md
 ---
 
 # Database and schema management
@@ -258,3 +259,6 @@ What is left open or is weaker than it looks:
 - **2026-12-27, Consequences, the memory that a run of the tests needs** ([PE2](../features/pe2-accrual-and-interest-payment.md) R38; PE roadmap, section 7, row 31). It was looked at on 2026-12-26, with the tests of PE2. The test server on tmpfs held 12.4 GB at the peak of a full run, of which 3.0 GB were the files of the test databases. That is more than the 3 to 6 GB that were expected, and below the limit of 16 GB that point 26 has since 2026-12-25. But the server had been up for a day and held 10.9 GB before the run began, so the figure is what a server comes to hold over many runs. What one run needs, on a server that was just started, is still not measured.
 - **2026-12-30, Consequences, how a load records a batch** ([ADR 0010](0010-what-a-migration-brings-into-the-new-core.md) points 42 to 44). What was left to the MG roadmap is settled as a direction. A batch is one package, with a batch number, and a batch number loads once. That a batch was begun is a record in the database that it is loaded into, written in the transaction of the first thing that the batch writes. So the record and what was loaded are backed up, restored and reset together (points 36 and 37). A load that stopped is run again with the same package and goes on: a page that was written is found by keys that the new core already has (point 43). The same batch number with another package is refused. Which table holds the record, and in which module schema, is MG5's to say.
 - **2026-12-31, point 13, three more tables that are written once** ([MG3](../features/mg3-the-load-path-in-the-new-core.md) R1 and R2). The take-on record of a customer, the take-on record of an account and the opening accrued interest of an account are append-only by their spec, and their scripts deny update and delete to the module's role. The database also keeps that an account was taken on as at the day before its opening date, by a computed column of the take-on record in a foreign key to the account.
+- **2027-01-01, points 10 and 21, the login and the start-up check of the migration tool** ([MG5](../features/mg5-load-and-the-migration-reconciliation.md) R1, R3 and R4). The two verbs of the bank's side, `load` and `reconcile`, compose the module `core` and no other, so the tool is given one module connection string, that of the module login of `core`, and is refused when it finds the owner's or an administrator's. Before either verb reads a package, it compares the schema journal with the scripts of its build, as that login, and reads nothing when they differ. The verbs of the legacy side connect to no database and make no check.
+- **2027-01-01, point 13, two more tables that are written once** ([MG5](../features/mg5-load-and-the-migration-reconciliation.md) R9). The record that a batch was begun and the record that it ended are append-only by their spec, and their script denies update and delete to the module's role. The database also keeps that a batch ended only when it was begun, and on the business date on which it was begun, by a computed column in a foreign key.
+- **2027-01-01, Consequences, how a load records a batch** ([MG5](../features/mg5-load-and-the-migration-reconciliation.md) R9 to R12). What was left to MG5 is settled: the record is the two tables `core.BatchBegun` and `core.BatchEnded` of `Core.Ledger`. The migration tool has no schema and owns no table.
