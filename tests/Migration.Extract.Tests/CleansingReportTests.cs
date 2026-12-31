@@ -70,6 +70,19 @@ public sealed class CleansingReportTests : PackageFixture
         }));
     }
 
+    /// <summary>Nothing holds the number of what is left out to its form, and a field of a line has no space.</summary>
+    [Test]
+    public async Task A_number_with_a_space_of_a_customer_that_is_left_out_stays_one_field()
+    {
+        var extract = WrittenExtract.Small();
+        extract.AddPerson("X 1", "Tom", "Black");
+        extract.AddAccount("99 1", "X 1", balance: "0.870000", status: "closed");
+
+        var lines = await LinesOf(Report, Balanced(extract));
+
+        Assert.That(lines.Where(line => line.StartsWith("named", StringComparison.Ordinal)), Is.EqualTo(new[] { "named CR3 99\\u00201 X\\u00201 NZD 0.87", "named CR8 X\\u00201 none" }));
+    }
+
     [Test]
     public async Task It_holds_no_name_and_no_tax_number()
     {
