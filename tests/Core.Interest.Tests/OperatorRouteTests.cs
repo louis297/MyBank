@@ -3,12 +3,14 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Interest.Tests.Support;
+using MyBank.Core.Ledger.Domain;
+using MyBank.Primitives;
 using MyBank.Testing;
 using static MyBank.Core.Ledger.Tests.Support.Statements;
 
 namespace MyBank.Core.Interest.Tests;
 
-/// <summary>PE2 R33, PE6 R27, PE4 R25 and PE7 R10: the operator routes of interest, in the operator frame. Ana is the operator.</summary>
+/// <summary>PE2 R33, PE6 R27, PE4 R25, PE7 R10 and MG3 R29: the operator routes of interest, in the operator frame. Ana is the operator.</summary>
 public sealed class OperatorRouteTests : InterestFixture
 {
     private const string Accounts = "/operator/core/accounts";
@@ -192,6 +194,40 @@ public sealed class OperatorRouteTests : InterestFixture
         }
 
         AnswersInvalid(await Program.Post(WriteOffs, body.ToJsonString()), field);
+    }
+
+    /// <summary>MG3 R29: the figures are the opening accrued interest of its accounts in each currency, each rounded by itself.</summary>
+    [Test]
+    public async Task The_comparison_of_interest_agrees_on_a_bank_that_was_taken_on()
+    {
+        await Start(BusinessDate.Of(2026, 12, 6), Currency.FromCode("USD"));
+        await (await SmallBank.Prepare(Database, Clock)).TakeOn(Database, Clock);
+        await StartTheProgram();
+
+        var (status, body) = await Program.Get(Comparison);
+
+        Assert.That(status, Is.EqualTo(HttpStatusCode.OK), body);
+        foreach (var (payable, amount, currency) in new[] { ("2020-NZD", "16.70", "NZD"), ("2020-USD", "8.13", "USD") })
+        {
+            var money = $$"""{"amount":"{{amount}}","currency":"{{currency}}"}""";
+            Assert.That(
+                body,
+                Does.Contain($$$"""{"glAccountNumber":"{{{payable}}}","glBalance":{{{money}}},"accruedInterest":{{{money}}},"difference":{"amount":"0.00","currency":"{{{currency}}}"},"agrees":true}"""));
+        }
+
+        Assert.That(body, Does.StartWith("""{"interest":"agree",""").And.EndWith(""","differingAccounts":0,"differingAccountNumbers":[]}"""));
+    }
+
+    [Test]
+    public async Task The_interest_of_an_account_that_was_taken_on_says_what_it_brought()
+    {
+        await Start();
+        var account = await AccountTakenOn(1000m, 13.16m);
+        await StartTheProgram();
+
+        await Reads(
+            $"{account}/interest",
+            $$$"""{"outcome":"found","accountNumber":"{{{account}}}","productCode":"{{{Snzd}}}","accruedInterest":{"amount":"13.16000000","currency":"NZD"},"roundedAccruedInterest":{"amount":"13.16","currency":"NZD"},"accruedThroughDate":"2026-10-31","openingAccruedInterest":{"amount":"13.16000000","currency":"NZD"},"openingAsAtDate":"2026-10-31"}""");
     }
 
     [Test]

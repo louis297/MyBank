@@ -68,7 +68,7 @@ public sealed class PostingAskedTests
         Assert.That(Enum.GetValues<GlAccountType>().Select(type => StoreWords.GlAccountTypeOf(StoreWords.Of(type))), Is.EqualTo(Enum.GetValues<GlAccountType>()));
         Assert.That(Enum.GetValues<Side>().Select(StoreWords.Of), Is.EqualTo(new[] { "debit", "credit" }));
         Assert.That(Enum.GetValues<Side>().Select(side => StoreWords.SideOf(StoreWords.Of(side))), Is.EqualTo(Enum.GetValues<Side>()));
-        Assert.That(Enum.GetValues<PostingKind>().Select(StoreWords.Of), Is.EqualTo(new[] { "movement", "accrual", "interest", "tax" }));
+        Assert.That(Enum.GetValues<PostingKind>().Select(StoreWords.Of), Is.EqualTo(new[] { "movement", "accrual", "interest", "tax", "opening" }));
         Assert.That(Enum.GetValues<PostingKind>().Select(kind => StoreWords.PostingKindOf(StoreWords.Of(kind))), Is.EqualTo(Enum.GetValues<PostingKind>()));
     }
 

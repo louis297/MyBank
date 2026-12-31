@@ -10,7 +10,7 @@ using MyBank.Primitives;
 namespace MyBank.Core.Accounts.Proofs;
 
 /// <summary>
-/// The comparison of the subledger with the GL (CL6 R7 and R8, PE5 R8, ADR 0008 points 36 and 40). It takes no lock and changes nothing, and is
+/// The comparison of the subledger with the GL (CL6 R7 and R8, PE5 R8, MG3 R18, ADR 0008 points 36 and 40). It takes no lock and changes nothing, and is
 /// answered whatever the state of the business date. It is of the books as they stand: there is no kept balance for a past date. What it
 /// needs of the ledger it reads through the ledger, in the same picture as its own tables.
 /// </summary>
@@ -42,6 +42,7 @@ public sealed class SubledgerComparing(ModuleTransactions transactions, TrialBal
             .Where(row => !context.AccountStateChanges.Any(
                 later => later.AccountId == row.AccountId && later.ToState == AccountState.Open && later.AccountStateChangeId > row.AccountStateChangeId))
             .ToDictionaryAsync(row => row.AccountId, row => row.ChangedOn, cancellationToken);
+        var takenOn = await context.AccountsTakenOn.ToDictionaryAsync(row => row.AccountId, row => row.UnusedSince, cancellationToken);
         var freezes = (await context.AccountFreezes
                 .Where(row => !context.AccountFreezeLifts.Any(lift => lift.AccountFreezeId == row.AccountFreezeId))
                 .Select(row => new { row.AccountId, row.AccountFreezeId })
@@ -78,7 +79,8 @@ public sealed class SubledgerComparing(ModuleTransactions transactions, TrialBal
             changes.TryGetValue(account.Id.Value, out var state) ? state : null,
             [.. freezes[account.Id.Value]],
             account.OpenedOn,
-            openings.TryGetValue(account.Id.Value, out var madeOpen) ? madeOpen : null);
+            openings.TryGetValue(account.Id.Value, out var madeOpen) ? madeOpen : null,
+            takenOn.TryGetValue(account.Id.Value, out var brought) ? brought : null);
     }
 
     private static DifferingAccount Compared(PostingAccount account, AccountBalance? balance, AccountRecords records) => new(

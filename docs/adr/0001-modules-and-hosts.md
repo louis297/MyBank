@@ -3,7 +3,7 @@ title: Modules and hosts
 status: accepted
 language: en
 created: 2026-12-16
-updated: 2026-12-30
+updated: 2026-12-31
 related:
   - docs/README.md
   - docs/glossary.md
@@ -33,6 +33,7 @@ related:
   - docs/features/pe7-the-dcs-single-customer-view.md
   - docs/features/mg1-the-new-core-as-the-second-backend.md
   - docs/features/mg4-the-extract.md
+  - docs/features/mg3-the-load-path-in-the-new-core.md
 ---
 
 # Modules and hosts
@@ -295,3 +296,5 @@ What is left open or is weaker than it looks:
 
   Point 9 with it: "the extract part of `Migration`" means `Migration.Extract`. It does not reference `Backends.Fineract` and shares no code with it, so nothing but the hosts references the adapter. Point 10: nothing references `Migration`, and only `Migration` references `Migration.Extract`.
 - **2026-12-30, point 9, the check** ([MG4](../features/mg4-the-extract.md) R3; [CH9](../features/ch9-the-fineract-adapter-reading.md) R6). Fineract's name may stand in two projects, `Backends.Fineract` and `Migration.Extract`. The architecture test looks into every other project above the hosts, and into `Migration`. It looks into `Migration.Extract` for a read of the operating system's clock, as into the projects above the hosts, and not into `Migration`, as not into a host (SK4 R5).
+- **2026-12-31, point 20, what the core took on** ([MG3](../features/mg3-the-load-path-in-the-new-core.md) R3, R19 and R24). The take-on records of a customer and of an account are tables of `Core.Accounts`, and the opening accrued interest is a table of `Core.Interest`. An account is taken on in one module transaction that both write in: `Core.Interest` has the use case, and asks `Core.Accounts` for the account, its balance row, its holds, its account freeze and its opening posting, by one operation that works in the transaction of its caller and that nothing else calls. Neither maps a table of the other.
+- **2026-12-31, point 36, the public interface that a load calls** ([MG3](../features/mg3-the-load-path-in-the-new-core.md) R9, R13, R24 and R30). It is three use cases, in three core projects: taking on customers, of `Core.Accounts`; taking on accounts, of `Core.Interest`; and the opening posting of a GL account, of `Core.Ledger`. Tax data is set by the use case that an operator's request reaches (PE4 R13). No operator route reaches the three, and no host calls them.

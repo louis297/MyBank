@@ -28,7 +28,8 @@ public sealed record AccountBalance
 
     /// <summary>
     /// The business date since which the account is unused (PE5 R5): the latest of its opening date, the booking date of its last credit, debit or
-    /// transfer, and the business date on which it was last made open again. It never moves back.
+    /// transfer, and the business date on which it was last made open again. For an account that was taken on, the day that it brought stands in the place of its
+    /// opening date (MG3 R18). It never moves back.
     /// </summary>
     public BusinessDate UnusedSince { get; private init; }
 
@@ -104,6 +105,20 @@ public sealed record AccountBalance
 
     /// <summary>The balance of an account that was opened on this business date: no money, no line, open, with nothing on hold and no account freeze, and unused since that date.</summary>
     public static AccountBalance OfANewAccount(Currency currency, BusinessDate openedOn) => Of(Money.Zero(currency), 0, openedOn);
+
+    /// <summary>
+    /// The balance of an account that is taken on (MG3 R16 to R18): what its opening posting gives it, or nothing when it has none, open, with what it brings on hold
+    /// and its account freeze, and unused since the day that it brings.
+    /// </summary>
+    /// <param name="account">The account.</param>
+    /// <param name="currency">Its currency.</param>
+    /// <param name="opening">The lines of its opening posting, or none.</param>
+    /// <param name="onHold">The sum of the money of the holds that it brings.</param>
+    /// <param name="freeze">The account freeze that it brings, as it was placed, or null.</param>
+    /// <param name="unusedSince">The day that it brings.</param>
+    public static AccountBalance OfAnAccountTakenOn(
+        AccountId account, Currency currency, IReadOnlyList<PostingLine> opening, Money onHold, AccountFreezeInPlace? freeze, BusinessDate unusedSince) =>
+        Of(Money.Zero(currency), 0, onHold, AccountState.Open, freeze, unusedSince).After(account, opening);
 
     /// <summary>Whether the account covers a debit of this money (R14): it is no more than what is available. The money is in the currency of the account.</summary>
     public bool Covers(Money debit)

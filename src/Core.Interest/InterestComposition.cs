@@ -8,6 +8,7 @@ using MyBank.Core.Interest.Protection;
 using MyBank.Core.Interest.Reads;
 using MyBank.Core.Interest.States;
 using MyBank.Core.Interest.Store;
+using MyBank.Core.Interest.TakingOn;
 using MyBank.Core.Interest.Tax;
 using MyBank.Core.Interest.WriteOffs;
 using MyBank.Core.Ledger.Store;
@@ -22,12 +23,14 @@ public static class InterestComposition
 {
     /// <summary>
     /// Adds the store of Core.Interest, over the module connection string of the new core, and the three operations that the steps of EOD call: paying the
-    /// interest of a business date, accruing it, and adjusting that of the days before it, with the tax rule. Adds the protection rule too. The host has checked its settings.
+    /// interest of a business date, accruing it, and adjusting that of the days before it, with the tax rule. Adds the protection rule too, and the use case that takes
+    /// accounts on, which a load calls and no host does (MG3 R24 and R32). The host has checked its settings.
     /// </summary>
     public static IServiceCollection AddInterest(this IServiceCollection services, IConfiguration configuration) => services
         .AddSingleton(_ => InterestStore.Contexts(configuration.GetConnectionString(LedgerStore.ConnectionStringName) ?? string.Empty))
         .AddTax()
         .AddProtection()
+        .AddSingleton<TakingOnAccounts>()
         .AddSingleton<Paying>()
         .AddSingleton<Accruing>()
         .AddSingleton<Adjusting>();

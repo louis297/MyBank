@@ -17,7 +17,7 @@ using MyBank.Testing;
 
 namespace MyBank.Core.Interest.Tests;
 
-/// <summary>PE2 R30 and PE6 R24: the comparison of what the GL owes as interest with what the accounts have accrued.</summary>
+/// <summary>PE2 R30, PE6 R24 and MG3 R29: the comparison of what the GL owes as interest with what the accounts have accrued.</summary>
 public sealed class InterestComparingTests : InterestFixture
 {
     [Test]
@@ -33,6 +33,43 @@ public sealed class InterestComparingTests : InterestFixture
         await CloseUpTo(Day(32));
         Assert.That(await PaymentsOf(account), Has.Count.EqualTo(1));
         await Agrees(0.39m);
+    }
+
+    /// <summary>MG3 R22 and R29: what an account was taken on with counts as an accrual of the day before its first, until it is paid.</summary>
+    [Test]
+    public async Task It_agrees_on_an_account_that_was_taken_on_from_the_first_moment_and_after_its_first_payment()
+    {
+        await Start(Day(2));
+        var account = await AccountTakenOn(1000m, 13.164m);
+        await AccountTakenOn(0m, 0m);
+        await AccountTakenOn(1000m, 0m, await ProductThatPaysNone());
+
+        await Agrees(13.16m);
+
+        await CloseUpTo(Day(3));
+        Assert.That(await AccruedOf(account), Is.EqualTo("13.26400000"));
+        await Agrees(13.26m);
+
+        await PayOffCycle(account);
+        await Agrees(0m);
+        await CloseUpTo(Day(4));
+        await Agrees(0.10m);
+    }
+
+    [Test]
+    public async Task An_account_that_was_taken_on_differs_when_its_accrued_interest_is_not_what_it_brought()
+    {
+        await Start();
+        WroteWrongInterest = true;
+        var account = await AccountTakenOn(1000m, 13.16m);
+        await AccountTakenOn(1000m, 7m);
+
+        // It still rounds to what it did, so the GL account agrees.
+        await AsTheOwner("UPDATE core.AccruedInterest SET Amount = 13.1601 WHERE Amount = 13.16");
+
+        var comparison = await Compare();
+        Assert.That(comparison.DifferingAccountNumbers, Is.EqualTo(new[] { account }));
+        Assert.That(comparison.GlAccounts.Single().Agrees, Is.True);
     }
 
     [Test]

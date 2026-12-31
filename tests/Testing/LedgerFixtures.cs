@@ -32,11 +32,12 @@ public static class LedgerFixtures
     /// <param name="currency">The currency.</param>
     /// <param name="hasSubledger">Whether accounts are to stand under it.</param>
     /// <param name="clock">The system time. None is the real one.</param>
+    /// <param name="as">Its number. None is one that no other test has.</param>
     public static async Task<GlAccountNumber> OpenGlAccount(
-        this TestDatabase database, GlAccountType type, Currency currency, bool hasSubledger = false, TimeProvider? clock = null)
+        this TestDatabase database, GlAccountType type, Currency currency, bool hasSubledger = false, TimeProvider? clock = null, GlAccountNumber? @as = null)
     {
         ArgumentNullException.ThrowIfNull(database);
-        var (number, time) = (GlAccountNumber(), clock ?? TimeProvider.System);
+        var (number, time) = (@as ?? GlAccountNumber(), clock ?? TimeProvider.System);
         var opening = new GlAccountOpening(LedgerStore.Transactions(database.Core), new BusinessDateTaking(Calendar, time), time, NullLogger<GlAccountOpening>.Instance);
         var content = new GlAccountContent(GlAccountName.Of($"{type} of a test"), type, currency, hasSubledger);
         return await opening.Open(number, content, Fixture, CancellationToken.None) is var outcome and not OpenGlAccountOutcome.Opened

@@ -1,10 +1,12 @@
 using System.Data;
+using System.Globalization;
 using Microsoft.Data.SqlClient;
+using MyBank.Core.Accounts.Domain;
 
 namespace MyBank.Testing;
 
 /// <summary>
-/// The check of the subledger (CL7 R24, CL4 R16, CL5 R25, PE5 R21, ADR 0008 points 40 and 50), written once. A test that changes anything of an account
+/// The check of the subledger (CL7 R24, CL4 R16, CL5 R25, PE5 R21, MG3 R34, ADR 0008 points 40 and 50), written once. A test that changes anything of an account
 /// runs it on its database after its own assertions, beside the check of the ledger (<see cref="LedgerBooks"/>) and that of the history (<see cref="BusinessDateHistory"/>). Only a
 /// test of the engine that gives a line an account of its own making leaves it out.
 /// </summary>
@@ -12,6 +14,8 @@ public static class SubledgerBooks
 {
     /// <summary>The name of the dormancy step (PE5 R11).</summary>
     private const string DormancyStep = "makeDormant";
+
+    private const string NumberOfTheCore = "it was taken on, and its number is one that the core issues.";
 
     /// <summary>
     /// What is wrong with the balance rows and with the lines that name an account, each as one line that names the account or the GL
@@ -24,10 +28,17 @@ public static class SubledgerBooks
     /// The date since which an account is unused is the latest of its opening, its last movement that is no reversal and its last change to open. A
     /// change of state of EOD's is one from open to dormant of an account that was due, with the date and the period that say so. And no account is
     /// open that was due on a date for which the dormancy step ended.
+    /// An account that was taken on is unused since the day that it brought, in the place of its opening. A customer and an account that were taken on have numbers
+    /// that the core does not issue. An opening posting credits an account that was taken on, as its first line, on its opening date and under the reference of its
+    /// batch and its id. And a hold or an account freeze under a request id of a taking on is of such an account, placed on its opening date, where the holds add up
+    /// to no more than the opening posting.
     /// </summary>
     /// <remarks>It reads the tables itself, in one SNAPSHOT transaction, and not through the code that it checks.</remarks>
-    public static async Task<IReadOnlyList<string>> Problems(TestDatabase database)
+    /// <param name="database">The test database.</param>
+    /// <param name="rule">The account number rule of the test, which says whose serials the core issues. None is New Zealand's as the hosts compose it.</param>
+    public static async Task<IReadOnlyList<string>> Problems(TestDatabase database, IAccountNumberRule? rule = null)
     {
+        rule ??= NewZealandAccountNumberRule.OfTheNewCore;
         ArgumentNullException.ThrowIfNull(database);
         await using var connection = new SqlConnection(database.Core);
         await connection.OpenAsync();
@@ -35,8 +46,10 @@ public static class SubledgerBooks
 
         var accounts = await Rows(
             "SELECT account.AccountId, account.AccountNumber, account.GlAccountNumber, account.OpenedOn, balance.KeptBalance, balance.LastLineNumber, " +
-            "balance.AmountOnHold, balance.AccountState, balance.AccountFreezeId, balance.UnusedSince, account.ProductCode, product.DormancyPeriodDays " +
+            "balance.AmountOnHold, balance.AccountState, balance.AccountFreezeId, balance.UnusedSince, account.ProductCode, product.DormancyPeriodDays, " +
+            "takenOn.BatchNumber, takenOn.UnusedSince " +
             "FROM core.Account AS account LEFT JOIN core.AccountBalance AS balance ON balance.AccountId = account.AccountId " +
+            "LEFT JOIN core.AccountTakenOn AS takenOn ON takenOn.AccountId = account.AccountId " +
             "LEFT JOIN core.Product AS product ON product.ProductCode = account.ProductCode ORDER BY account.AccountId",
             row => new Account(
                 row.GetInt64(0),
@@ -47,29 +60,31 @@ public static class SubledgerBooks
                     ? null
                     : new Balance(row.GetDecimal(4), row.GetInt64(5), row.GetDecimal(6), row.GetString(7), row.IsDBNull(8) ? null : row.GetInt64(8), row.GetFieldValue<DateOnly>(9)),
                 !row.IsDBNull(10),
-                row.IsDBNull(11) ? null : row.GetInt32(11)),
+                row.IsDBNull(11) ? null : row.GetInt32(11),
+                row.IsDBNull(12) ? null : new TakenOn(row.GetInt32(12), row.GetFieldValue<DateOnly>(13))),
             connection,
             transaction);
         var lines = (await Rows(
             "SELECT line.AccountId, line.LineNumber, its.GlAccountNumber, IIF(line.Side = N'credit', line.Amount, -line.Amount), posting.ValueDate, posting.BookingDate, " +
-            "IIF(posting.PostingKind = N'movement' AND posting.ReversesPostingId IS NULL, 1, 0) " +
+            "IIF(posting.PostingKind = N'movement' AND posting.ReversesPostingId IS NULL, 1, 0), IIF(posting.PostingKind = N'opening', posting.PostingReference, NULL) " +
             "FROM core.PostingLine AS line INNER JOIN core.GlAccount AS its ON its.GlAccountId = line.GlAccountId " +
             "INNER JOIN core.Posting AS posting ON posting.PostingId = line.PostingId WHERE line.AccountId IS NOT NULL ORDER BY line.LineNumber",
             row => new Line(
-                row.GetInt64(0), row.GetInt64(1), row.GetString(2), row.GetDecimal(3), row.GetFieldValue<DateOnly>(4), row.GetFieldValue<DateOnly>(5), row.GetInt32(6) == 1),
+                row.GetInt64(0), row.GetInt64(1), row.GetString(2), row.GetDecimal(3), row.GetFieldValue<DateOnly>(4), row.GetFieldValue<DateOnly>(5), row.GetInt32(6) == 1,
+                row.IsDBNull(7) ? null : row.GetString(7)),
             connection,
             transaction)).ToLookup(line => line.AccountId);
 
         var holds = (await Rows(
-            "SELECT hold.AccountId, hold.HoldId, hold.Amount, hold.PlacedOn, release.ReleasedOn " +
+            "SELECT hold.AccountId, hold.HoldId, hold.Amount, hold.PlacedOn, release.ReleasedOn, hold.RequestId " +
             "FROM core.Hold AS hold LEFT JOIN core.HoldRelease AS release ON release.HoldId = hold.HoldId ORDER BY hold.HoldId",
-            row => (AccountId: row.GetInt64(0), Its: new Placed(row.GetInt64(1), row.GetDecimal(2), row.GetFieldValue<DateOnly>(3), row.IsDBNull(4) ? null : row.GetFieldValue<DateOnly>(4))),
+            row => (AccountId: row.GetInt64(0), Its: new Placed(row.GetInt64(1), row.GetDecimal(2), row.GetFieldValue<DateOnly>(3), row.IsDBNull(4) ? null : row.GetFieldValue<DateOnly>(4), row.GetString(5))),
             connection,
             transaction)).ToLookup(row => row.AccountId, row => row.Its);
         var freezes = (await Rows(
-            "SELECT freeze.AccountId, freeze.AccountFreezeId, freeze.PlacedOn, lift.LiftedOn " +
+            "SELECT freeze.AccountId, freeze.AccountFreezeId, freeze.PlacedOn, lift.LiftedOn, freeze.RequestId " +
             "FROM core.AccountFreeze AS freeze LEFT JOIN core.AccountFreezeLift AS lift ON lift.AccountFreezeId = freeze.AccountFreezeId ORDER BY freeze.AccountFreezeId",
-            row => (AccountId: row.GetInt64(0), Its: new Placed(row.GetInt64(1), Amount: 0, row.GetFieldValue<DateOnly>(2), row.IsDBNull(3) ? null : row.GetFieldValue<DateOnly>(3))),
+            row => (AccountId: row.GetInt64(0), Its: new Placed(row.GetInt64(1), Amount: 0, row.GetFieldValue<DateOnly>(2), row.IsDBNull(3) ? null : row.GetFieldValue<DateOnly>(3), row.GetString(4))),
             connection,
             transaction)).ToLookup(row => row.AccountId, row => row.Its);
         var changes = (await Rows(
@@ -95,12 +110,14 @@ public static class SubledgerBooks
             connection,
             transaction);
 
-        var problems = accounts
+        var customers = await Rows("SELECT CustomerNumber FROM core.CustomerTakenOn ORDER BY CustomerNumber", row => CustomerNumber.Of(row.GetString(0)), connection, transaction);
+        var problems = customers.Where(number => number.IsInTheRangeOfTheCore).Select(number => $"the customer {number}: {NumberOfTheCore}").ToList();
+        problems.AddRange(accounts
             .SelectMany(account => OfAnAccount(account, [.. lines[account.Id]])
+                .Concat(OfATakingOn(account, rule, [.. lines[account.Id].Where(line => line.OpeningReference is not null)], [.. holds[account.Id]], [.. freezes[account.Id]]))
                 .Concat(OfWhatItIsNow(account.Balance, [.. holds[account.Id]], [.. freezes[account.Id]], [.. changes[account.Id]], lines[account.Id]))
                 .Concat(OfItsDormancy(account, [.. changes[account.Id]], [.. lines[account.Id].Where(line => line.IsAUse)], madeDormantUpTo))
-                .Select(problem => $"the account {account.Number}: {problem}"))
-            .ToList();
+                .Select(problem => $"the account {account.Number}: {problem}")));
         var ids = accounts.Select(account => account.Id).ToHashSet();
         problems.AddRange(lines.Where(its => !ids.Contains(its.Key)).Select(its => Invariant($"the account with the id {its.Key}: {its.Count()} lines name it, and there is no such account.")));
         foreach (var (number, balance) in glAccounts)
@@ -148,6 +165,84 @@ public static class SubledgerBooks
         {
             yield return Invariant($"its kept balance is {balance.Kept:0.####}, and its lines add up to {sum:0.####}.");
         }
+    }
+
+    /// <summary>What is wrong with what an account was taken on with, and with what says so of an account that was not (MG3 R34).</summary>
+    /// <param name="account">The account.</param>
+    /// <param name="rule">The account number rule.</param>
+    /// <param name="openings">Its lines of an opening posting.</param>
+    /// <param name="holds">Every hold of it, also one that was released.</param>
+    /// <param name="freezes">Every account freeze of it, also one that was lifted.</param>
+    private static IEnumerable<string> OfATakingOn(
+        Account account, IAccountNumberRule rule, IReadOnlyList<Line> openings, IReadOnlyList<Placed> holds, IReadOnlyList<Placed> freezes)
+    {
+        if (account.TakenOn is not null && rule.IsOfItsSerials(AccountNumber.Of(account.Number)))
+        {
+            yield return NumberOfTheCore;
+        }
+
+        foreach (var line in openings)
+        {
+            if (account.TakenOn is not { } takenOn)
+            {
+                yield return $"its line {line.Number} is of an opening posting, and it was not taken on.";
+                continue;
+            }
+
+            if (line.Raises <= 0)
+            {
+                yield return $"its line {line.Number} is of an opening posting, and is a debit.";
+            }
+
+            if (line.Number != 1)
+            {
+                yield return $"its line {line.Number} is of an opening posting, which makes the first line of an account.";
+            }
+
+            if (line.BookingDate != account.OpenedOn)
+            {
+                yield return Invariant($"its line {line.Number} is of an opening posting that was booked on {line.BookingDate:yyyy-MM-dd}, and it was opened on {account.OpenedOn:yyyy-MM-dd}.");
+            }
+
+            var reference = Invariant($"OPN-{takenOn.Batch:D6}-A-{account.Id}");
+            if (line.OpeningReference != reference)
+            {
+                yield return $"its line {line.Number} is of the opening posting {line.OpeningReference}, and it was taken on under {reference}.";
+            }
+        }
+
+        var brought = holds.Where(IsOfATakingOn).ToList();
+        foreach (var (what, itsOwn, placed) in brought.Select(its => ("hold", Invariant($"TKO-H-{account.Id}-"), its))
+            .Concat(freezes.Where(IsOfATakingOn).Select(its => ("account freeze", Invariant($"TKO-F-{account.Id}"), its))))
+        {
+            var begins = $"its {what} {placed.Id} has the request id {placed.Request},";
+            if (account.TakenOn is null)
+            {
+                yield return $"{begins} and it was not taken on.";
+                continue;
+            }
+
+            var isItsOwn = itsOwn.EndsWith('-')
+                ? placed.Request.StartsWith(itsOwn, StringComparison.Ordinal) && int.TryParse(placed.Request.AsSpan(itsOwn.Length), NumberStyles.None, CultureInfo.InvariantCulture, out _)
+                : placed.Request == itsOwn;
+            if (!isItsOwn)
+            {
+                yield return $"{begins} which is none of its own.";
+            }
+
+            if (placed.PlacedOn != account.OpenedOn)
+            {
+                yield return Invariant($"{begins} and was placed on {placed.PlacedOn:yyyy-MM-dd}, and not on its opening date {account.OpenedOn:yyyy-MM-dd}.");
+            }
+        }
+
+        var (onHold, opened) = (brought.Sum(hold => hold.Amount), openings.Sum(line => line.Raises));
+        if (onHold > opened && brought.Count > 0)
+        {
+            yield return Invariant($"the holds that it was taken on with add up to {onHold:0.####}, and its opening posting is of {opened:0.####}.");
+        }
+
+        static bool IsOfATakingOn(Placed placed) => placed.Request.StartsWith("TKO-", StringComparison.Ordinal);
     }
 
     /// <summary>What is wrong with its holds, its account freezes and its changes of state, and with what its balance row says of them (CL5 R25).</summary>
@@ -268,7 +363,7 @@ public static class SubledgerBooks
         }
 
         DateOnly UnusedSince(IEnumerable<Change> upTo, IEnumerable<Line> used) =>
-            used.Select(line => line.BookingDate).Concat(upTo.Where(change => change.To == "open").Select(change => change.ChangedOn)).Append(account.OpenedOn).Max();
+            used.Select(line => line.BookingDate).Concat(upTo.Where(change => change.To == "open").Select(change => change.ChangedOn)).Append(account.TakenOn?.UnusedSince ?? account.OpenedOn).Max();
     }
 
     private static async Task<List<T>> Rows<T>(string query, Func<SqlDataReader, T> read, SqlConnection connection, SqlTransaction transaction)
@@ -286,7 +381,12 @@ public static class SubledgerBooks
 
     private static string Invariant(FormattableString text) => FormattableString.Invariant(text);
 
-    private sealed record Account(long Id, string Number, string GlAccountNumber, DateOnly OpenedOn, Balance? Balance, bool HasAProduct, int? DormancyPeriodDays);
+    private sealed record Account(long Id, string Number, string GlAccountNumber, DateOnly OpenedOn, Balance? Balance, bool HasAProduct, int? DormancyPeriodDays, TakenOn? TakenOn);
+
+    /// <summary>A take-on record.</summary>
+    /// <param name="Batch">The batch number.</param>
+    /// <param name="UnusedSince">The day that the account brought.</param>
+    private sealed record TakenOn(int Batch, DateOnly UnusedSince);
 
     /// <param name="Kept">The kept balance.</param>
     /// <param name="LastLineNumber">The last line number.</param>
@@ -301,7 +401,8 @@ public static class SubledgerBooks
     /// <param name="Amount">The money of a hold.</param>
     /// <param name="PlacedOn">The business date on which it was placed.</param>
     /// <param name="EndedOn">The business date on which it was released or lifted, or null while it is in place.</param>
-    private sealed record Placed(long Id, decimal Amount, DateOnly PlacedOn, DateOnly? EndedOn);
+    /// <param name="Request">The request id under which it was placed.</param>
+    private sealed record Placed(long Id, decimal Amount, DateOnly PlacedOn, DateOnly? EndedOn, string Request);
 
     private sealed record Change(long Id, string From, string To, DateOnly ChangedOn, string Reason, string By, string Request);
 
@@ -312,5 +413,7 @@ public static class SubledgerBooks
     /// <param name="ValueDate">The value date of its posting.</param>
     /// <param name="BookingDate">The booking date of its posting.</param>
     /// <param name="IsAUse">Whether its posting is a movement and no reversal.</param>
-    private sealed record Line(long AccountId, long Number, string GlAccountNumber, decimal Raises, DateOnly ValueDate, DateOnly BookingDate, bool IsAUse);
+    /// <param name="OpeningReference">The posting reference of an opening posting, or null for a line of any other.</param>
+    private sealed record Line(
+        long AccountId, long Number, string GlAccountNumber, decimal Raises, DateOnly ValueDate, DateOnly BookingDate, bool IsAUse, string? OpeningReference);
 }

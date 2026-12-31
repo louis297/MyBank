@@ -77,6 +77,9 @@ public abstract class LedgerFixture
     /// <param name="currencies">The codes of its ledger currencies.</param>
     protected async Task InFastForward(params string[] currencies) => _database = await Started(CalendarMode.FastForward, currencies);
 
+    /// <summary>The same, with this first business date.</summary>
+    protected async Task InFastForwardFrom(BusinessDate first, params string[] currencies) => _database = await Started(CalendarMode.FastForward, currencies, first);
+
     /// <summary>Makes the test's database, a core in fast-forward that keeps its books in NZD, for a test that gives lines accounts of its own making.</summary>
     protected async Task InFastForwardWithMadeUpAccounts()
     {
@@ -88,8 +91,8 @@ public abstract class LedgerFixture
     /// <param name="currencies">The codes of its ledger currencies.</param>
     protected async Task OnTheRealCalendar(params string[] currencies) => _database = await Started(CalendarMode.RealCalendar, currencies);
 
-    private Task<TestDatabase> Started(CalendarMode mode, string[] currencies) =>
-        TestRun.FreshDatabase(first: new FirstBusinessDate(First, mode, Clock), currencies: [.. currencies.Select(Currency.FromCode)]);
+    private Task<TestDatabase> Started(CalendarMode mode, string[] currencies, BusinessDate? first = null) =>
+        TestRun.FreshDatabase(first: new FirstBusinessDate(first ?? First, mode, Clock), currencies: [.. currencies.Select(Currency.FromCode)]);
 
     /// <summary>
     /// Takes the shared test database, a core in fast-forward that keeps every currency, for a test that closes no date and gives no

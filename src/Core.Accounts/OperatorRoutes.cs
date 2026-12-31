@@ -52,9 +52,9 @@ public static class OperatorRoutes
 
     private static async Task<OperatorAnswer> OpenCustomer(OperatorRequest request, CancellationToken cancellationToken)
     {
-        if (!RequestId.TryOf(RouteValues.TextOf(request, RouteValues.RequestIdField), out var id))
+        if (RouteValues.RequestIdProblem(request, out var id) is { } problem)
         {
-            return RouteValues.NoRequestId();
+            return problem;
         }
 
         if (!CustomerKinds.TryOf(RouteValues.TextOf(request, RouteValues.CustomerKindField), out var kind))
@@ -68,7 +68,7 @@ public static class OperatorRoutes
         }
 
         var opening = request.Services.GetRequiredService<CustomerOpening>();
-        return await opening.Open(id, new CustomerContent(kind, name), AskedBy.Of(request.OperatorName), cancellationToken) switch
+        return await opening.Open(id!, new CustomerContent(kind, name), AskedBy.Of(request.OperatorName), cancellationToken) switch
         {
             OpenCustomerOutcome.Opened opened => new OperatorAnswer.Result(new { outcome = "opened", customerNumber = opened.Number.Value }),
             OpenCustomerOutcome.AlreadyOpened opened => new OperatorAnswer.Result(new { outcome = "alreadyOpened", customerNumber = opened.Number.Value }),
@@ -86,25 +86,15 @@ public static class OperatorRoutes
         }
 
         return await request.Services.GetRequiredService<CustomerReading>().Read(number, cancellationToken) is { } customer
-            ? new OperatorAnswer.Result(new
-            {
-                outcome = "found",
-                customerNumber = customer.Number.Value,
-                customerKind = customer.Content.Kind.Word(),
-                name = customer.Content.Name.Value,
-                openedDate = customer.OpenedOn.ToString(),
-                openedBy = customer.OpenedBy,
-                openedDateTime = InstantText.Of(customer.OpenedAt),
-                accounts = customer.Accounts.Select(AccountOfCustomerBody.Of),
-            })
+            ? new OperatorAnswer.Result(CustomerBody.Of(customer))
             : new OperatorAnswer.Result(new { outcome = "unknownCustomer" });
     }
 
     private static async Task<OperatorAnswer> OpenAccount(OperatorRequest request, CancellationToken cancellationToken)
     {
-        if (!RequestId.TryOf(RouteValues.TextOf(request, RouteValues.RequestIdField), out var id))
+        if (RouteValues.RequestIdProblem(request, out var id) is { } problem)
         {
-            return RouteValues.NoRequestId();
+            return problem;
         }
 
         if (!CustomerNumber.TryOf(RouteValues.TextOf(request, RouteValues.CustomerNumberField), out var customer))
@@ -118,7 +108,7 @@ public static class OperatorRoutes
         }
 
         var opening = request.Services.GetRequiredService<AccountOpening>();
-        return await opening.Open(id, new AccountContent(customer, product), AskedBy.Of(request.OperatorName), cancellationToken) switch
+        return await opening.Open(id!, new AccountContent(customer, product), AskedBy.Of(request.OperatorName), cancellationToken) switch
         {
             OpenAccountOutcome.Opened opened => new OperatorAnswer.Result(new { outcome = "opened", accountNumber = opened.Number.Value }),
             OpenAccountOutcome.AlreadyOpened opened => new OperatorAnswer.Result(new { outcome = "alreadyOpened", accountNumber = opened.Number.Value }),

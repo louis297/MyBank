@@ -18,6 +18,7 @@ public sealed class LineItemTests
         [PostingKind.Movement] = MovementKind.Ordinary,
         [PostingKind.Interest] = MovementKind.Interest,
         [PostingKind.Tax] = MovementKind.Tax,
+        [PostingKind.Opening] = MovementKind.Ordinary,
         [PostingKind.Accrual] = null,
     };
 
@@ -55,6 +56,13 @@ public sealed class LineItemTests
             LineItem.Of(Line(kind, side)),
             Is.EqualTo(Movement.Of(Source("8812.2"), side == Side.Credit ? Direction.Credit : Direction.Debit, Amount, Booked, Earlier, expected)));
     }
+
+    /// <summary>MG3 R28: what a feed that starts on an account that was taken on begins with.</summary>
+    [Test]
+    public void The_line_of_an_opening_posting_is_an_ordinary_movement_with_no_booking_reference() =>
+        Assert.That(
+            LineItem.Of(Line(PostingKind.Opening, reference: "OPN-000001-A-57")),
+            Is.EqualTo(Movement.Of(Source("8812.2"), Direction.Credit, Amount, Booked, Earlier, MovementKind.Ordinary)));
 
     [Test]
     public void A_line_of_a_reversal_is_an_undoing_of_the_line_at_the_same_place_whatever_its_kind_and_side(

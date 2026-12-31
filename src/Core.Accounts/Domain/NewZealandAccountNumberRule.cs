@@ -76,6 +76,13 @@ public sealed class NewZealandAccountNumberRule : IAccountNumberRule
             : new IssuedAccountNumber.Issued(AccountNumber.Of(string.Create(CultureInfo.InvariantCulture, $"{lacksItsCheck}{check}-{SuffixOfANewAccount}")));
     }
 
+    public bool IsOfItsSerials(AccountNumber number)
+    {
+        ArgumentNullException.ThrowIfNull(number);
+        var serial = BaseOf(number.Value) / 10;
+        return serial >= _firstSerial && serial <= _lastSerial;
+    }
+
     private static bool AreDigits(string? text, int count) => text is not null && text.Length == count && text.All(char.IsAsciiDigit);
 
     private static bool HasTheForm(string text) =>

@@ -16,7 +16,7 @@ public sealed class AccountDifferenceTests
     private static AccountTotal Lines(decimal credits, decimal debits, long lines, long last, GlAccountNumber? against = null, string currency = "NZD", BusinessDate? lastMovement = null) =>
         new(AccountId.Of(7), against ?? Deposits, Money.Of(debits, Currency.FromCode(currency)), Money.Of(credits, Currency.FromCode(currency)), lines, LineNumber.Of(last), lastMovement);
 
-    private static AccountRecords Records(params AccountTotal[] lines) => new(Deposits, Nzd, lines, NzdOf(0m), LastChangeTo: null, FreezesInPlace: [], OpenedOn, LastMadeOpenOn: null);
+    private static AccountRecords Records(params AccountTotal[] lines) => new(Deposits, Nzd, lines, NzdOf(0m), LastChangeTo: null, FreezesInPlace: [], OpenedOn, LastMadeOpenOn: null, BroughtUnusedSince: null);
 
     /// <summary>The records of an account that holds 100.00 by one line, and what its holds, its account freezes and its changes of state say.</summary>
     private static AccountRecords Restrained(decimal holds = 0m, AccountState? lastChangeTo = null, params long[] freezes) =>
@@ -128,6 +128,24 @@ public sealed class AccountDifferenceTests
         {
             Assert.That(Words(Row(unusedSince: other), records), Is.EqualTo(new[] { "unusedSince" }), $"{other}");
         }
+    }
+
+    /// <summary>MG3 R18: the day that an account brought stands in the place of its opening date, which is not among the dates of such an account.</summary>
+    [TestCase(null, null, "2025-09-09")]
+    [TestCase(9, null, "2026-11-09")]
+    [TestCase(null, 7, "2026-11-07")]
+    [TestCase(5, 7, "2026-11-07")]
+    public void The_day_that_an_account_brought_stands_in_the_place_of_its_opening_date(int? lastMovement, int? madeOpen, string since)
+    {
+        static BusinessDate? November(int? day) => day is { } its ? BusinessDate.Of(2026, 11, its) : null;
+        var records = Records(Lines(100m, 0m, 1, 1, lastMovement: November(lastMovement))) with
+        {
+            LastMadeOpenOn = November(madeOpen), BroughtUnusedSince = BusinessDate.Of(2025, 9, 9),
+        };
+
+        Assert.That(records.UnusedSince.ToString(), Is.EqualTo(since));
+        Assert.That(Words(Row(unusedSince: records.UnusedSince), records), Is.Empty);
+        Assert.That(Words(Row(), records), Is.EqualTo(new[] { "unusedSince" }), "the opening date");
     }
 
     [Test]

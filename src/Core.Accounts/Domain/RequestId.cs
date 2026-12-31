@@ -20,6 +20,9 @@ public sealed record RequestId
     /// <summary>Whether it is one of EOD's own (PE5 R12): it begins with <c>EOD-</c>. No operator's request takes one.</summary>
     public bool IsOfEod => Value.StartsWith(PrefixOfEod, StringComparison.Ordinal);
 
+    /// <summary>Whether it is one of a taking on (MG3 R20): it begins with <c>TKO-</c>. No operator's request takes one.</summary>
+    public bool IsOfATakingOn => Value.StartsWith(TakingOnRequestIds.Prefix, StringComparison.Ordinal);
+
     /// <summary>The id, or false when the text is none.</summary>
     public static bool TryOf(string? text, [NotNullWhen(true)] out RequestId? id)
     {

@@ -1,4 +1,5 @@
 using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Accounts.Tests.Support;
 
 namespace MyBank.Core.Accounts.Tests;
 
@@ -114,6 +115,39 @@ public sealed class AccountNumberRuleTests
 
         Assert.That(legacy.Issue(3), Is.EqualTo(Issued("99-0001-0000037-000")));
         Assert.That(legacy.Issue(7), Is.EqualTo(new IssuedAccountNumber.NoneForThisSerial()));
+    }
+
+    /// <summary>MG3 R11: an account is taken on only with a number that no serial of the rule will ever give.</summary>
+    [TestCase(First, true)]
+    [TestCase("99-0001-0500007-001", true, Description = "whatever its suffix")]
+    [TestCase("99-0001-0989981-000", true, Description = "the last that the rule issues")]
+    [TestCase("99-0001-0000037-000", false, Description = "an account number of the legacy bank")]
+    public void An_account_number_is_one_of_the_rules_own_serials_or_not(string text, bool isIts) =>
+        Assert.That(() => Rule.IsOfItsSerials(AccountNumber.Of(text)), Is.EqualTo(isIts));
+
+    [Test]
+    public void The_last_account_number_before_the_first_serial_is_none_of_the_rules_own()
+    {
+        var before = new NewZealandAccountNumberRule("99", "0001", 0, 49_999);
+        var last = Enumerable.Range(0, 50_000).Select(before.Issue).OfType<IssuedAccountNumber.Issued>().Last().Number;
+
+        Assert.That(Rule.Read(last.Value), Is.EqualTo(last));
+        Assert.That(() => Rule.IsOfItsSerials(last), Is.False);
+        Assert.That(() => before.IsOfItsSerials(last), Is.True, "a rule with other serials answers by its own");
+        Assert.That(() => before.IsOfItsSerials(AccountNumber.Of(First)), Is.False);
+    }
+
+    [Test]
+    public void What_the_rule_issues_it_calls_its_own() => Assert.That(
+        () => Enumerable.Range(0, 49_000).Select(Rule.Issue).OfType<IssuedAccountNumber.Issued>().Count(issued => !Rule.IsOfItsSerials(issued.Number)), Is.Zero);
+
+    [Test]
+    public void A_rule_of_another_form_answers_by_its_own_serials()
+    {
+        var another = new AnotherRule();
+
+        Assert.That(another.IsOfItsSerials(AccountNumber.Of("T00000001")), Is.True);
+        Assert.That(another.IsOfItsSerials(AccountNumber.Of("T50000000")), Is.False);
     }
 
     [TestCase("9", "0001", 0, 1)]

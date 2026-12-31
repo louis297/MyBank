@@ -13,7 +13,7 @@ using MyBank.Core.Products.Domain;
 
 namespace MyBank.Core.Interest.Tests;
 
-/// <summary>PE2 R27 to R29, and PE4 R20: the reads of the interest of an account, of its accruals and of its interest payments.</summary>
+/// <summary>PE2 R27 to R29, PE4 R20 and MG3 R29: the reads of the interest of an account, of its accruals and of its interest payments.</summary>
 public sealed class InterestReadsTests : InterestFixture
 {
     private static readonly AccountNumber Nobodys = AccountNumber.Of("99-0001-0989981-001");
@@ -57,6 +57,34 @@ public sealed class InterestReadsTests : InterestFixture
 
         Assert.That(await InterestOf(paysNone), Is.EqualTo(new AccountInterest(paysNone, none, Unrounded(0m), NzdOf(0m), null)));
         Assert.That(await InterestOf(ofCl), Is.EqualTo(new AccountInterest(ofCl, null, Unrounded(0m), NzdOf(0m), null)));
+    }
+
+    [Test]
+    public async Task An_account_that_was_taken_on_says_what_it_brought_beside_what_it_has_accrued()
+    {
+        await Start(Day(2));
+        var (account, nothing) = (await AccountTakenOn(1000m, 13.16m), await AccountTakenOn(0m, 0m));
+        var opening = new OpeningAccrued(Unrounded(13.16m), Day(1));
+
+        Assert.That(await InterestOf(account), Is.EqualTo(new AccountInterest(account, Snzd, Unrounded(13.16m), NzdOf(13.16m), Day(1)) { Opening = opening }));
+        Assert.That(
+            await InterestOf(nothing), Is.EqualTo(new AccountInterest(nothing, Snzd, Unrounded(0m), NzdOf(0m), Day(1)) { Opening = new OpeningAccrued(Unrounded(0m), Day(1)) }));
+
+        await CloseUpTo(Day(3));
+        Assert.That(await InterestOf(account), Is.EqualTo(new AccountInterest(account, Snzd, Unrounded(13.26m), NzdOf(13.26m), Day(2)) { Opening = opening }));
+
+        await PayOffCycle(account);
+        Assert.That(await InterestOf(account), Is.EqualTo(new AccountInterest(account, Snzd, Unrounded(0m), NzdOf(0m), Day(2)) { Opening = opening }), "what it brought does not change");
+    }
+
+    [Test]
+    public async Task An_account_that_was_taken_on_under_a_product_that_pays_no_interest_brought_none()
+    {
+        await Start();
+        var none = await ProductThatPaysNone();
+        var account = await AccountTakenOn(1000m, 0m, none);
+
+        Assert.That(await InterestOf(account), Is.EqualTo(new AccountInterest(account, none, Unrounded(0m), NzdOf(0m), null)));
     }
 
     [Test]

@@ -6,8 +6,8 @@ using MyBank.Platform;
 namespace MyBank.Core.Interest.Store;
 
 /// <summary>
-/// The context of the store of Core.Interest (PE2 R7, PE6 R3, PE4 R3): the three tables of <c>0024_interest.sql</c>, the three of
-/// <c>0026_interest_adjustments.sql</c> and the two of <c>0028_tax.sql</c> in the module schema <c>core</c>, and no other: none of the accounts and none of the ledger, to which their rows point. It is made through Platform, from <c>ConnectionStrings:Core</c>.
+/// The context of the store of Core.Interest (PE2 R7, PE6 R3, PE4 R3, MG3 R3): the three tables of <c>0024_interest.sql</c>, the three of
+/// <c>0026_interest_adjustments.sql</c>, the two of <c>0028_tax.sql</c> and the one of <c>0032_opening_accrued_interest.sql</c> in the module schema <c>core</c>, and no other: none of the accounts and none of the ledger, to which their rows point. It is made through Platform, from <c>ConnectionStrings:Core</c>.
 /// </summary>
 public sealed class InterestDbContext(DbContextOptions<InterestDbContext> options) : DbContext(options)
 {
@@ -15,8 +15,11 @@ public sealed class InterestDbContext(DbContextOptions<InterestDbContext> option
 
     public DbSet<AccrualRecord> Accruals => Set<AccrualRecord>();
 
-    /// <summary>The interest rows: one for each account that has had an accrual (R19).</summary>
+    /// <summary>The interest rows: one for each account that has had an accrual, or was taken on with an opening accrued interest (R19; MG3 R22).</summary>
     public DbSet<AccruedInterestRecord> AccruedInterest => Set<AccruedInterestRecord>();
+
+    /// <summary>The opening accrued interest: one for each account that was taken on under a product that pays interest (MG3 R21).</summary>
+    public DbSet<OpeningAccruedInterestRecord> OpeningAccruedInterest => Set<OpeningAccruedInterestRecord>();
 
     public DbSet<InterestPaymentRecord> InterestPayments => Set<InterestPaymentRecord>();
 
@@ -37,6 +40,7 @@ public sealed class InterestDbContext(DbContextOptions<InterestDbContext> option
     {
         modelBuilder.Entity<AccrualRecord>(Accrual);
         modelBuilder.Entity<AccruedInterestRecord>(Accrued);
+        modelBuilder.Entity<OpeningAccruedInterestRecord>(Opening);
         modelBuilder.Entity<InterestPaymentRecord>(Payment);
         modelBuilder.Entity<InterestAdjustmentRecord>(Adjustment);
         modelBuilder.Entity<InterestAdjustmentDayRecord>(AdjustedDay);
@@ -66,6 +70,16 @@ public sealed class InterestDbContext(DbContextOptions<InterestDbContext> option
         // A write names the accrued interest that it changes from (R19).
         accrued.Unrounded(nameof(AccruedInterestRecord.Amount), "_amount", nameof(AccruedInterestRecord.Currency)).IsConcurrencyToken();
         accrued.Property(row => row.AccruedThrough).AsBusinessDate();
+    }
+
+    private static void Opening(EntityTypeBuilder<OpeningAccruedInterestRecord> opening)
+    {
+        opening.ToTable("OpeningAccruedInterest", Schema);
+        opening.HasKey(row => row.AccountId);
+        opening.Property(row => row.AccountId).ValueGeneratedNever();
+        opening.Property(row => row.Currency).AsCurrency();
+        opening.Unrounded(nameof(OpeningAccruedInterestRecord.Amount), "_amount", nameof(OpeningAccruedInterestRecord.Currency));
+        opening.Property(row => row.AsAt).AsBusinessDate();
     }
 
     private static void Payment(EntityTypeBuilder<InterestPaymentRecord> payment)

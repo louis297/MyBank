@@ -1,5 +1,6 @@
 using System.Reflection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Accounts.Tests.Support;
@@ -52,6 +53,19 @@ public sealed class PostingReversingTests : AccountPostingFixture
         await Refuses(Refused(new AccountPostingRefusal.NotAMovement(kind)), reference => Reverse(its.Id, reference), account);
 
         Assert.That(ReversingLog.Entries.Single().Message, Does.EndWith(": notAMovement."));
+    }
+
+    /// <summary>MG3 R10: a balance that was brought wrongly is put right as money, and never by a reversal.</summary>
+    [Test]
+    public async Task An_opening_posting_is_not_reversed()
+    {
+        await InFastForward();
+        var opened = await new GlOpeningPostings(Transactions(), Taking, new PostingEngine(Taking, Clock), NullLogger<GlOpeningPostings>.Instance).Post(
+            BatchNumber.Of(1), First.AddDays(-1), await Cash(), NzdOf(500m), await Cash(), AskedBy.Of("load"), CancellationToken.None);
+        Assert.That(opened, Is.InstanceOf<GlOpeningPostingOutcome.Posted>());
+
+        await Refuses(
+            Refused(new AccountPostingRefusal.NotAMovement(PostingKind.Opening)), reference => Reverse(((GlOpeningPostingOutcome.Posted)opened).PostingId, reference));
     }
 
     [Test]

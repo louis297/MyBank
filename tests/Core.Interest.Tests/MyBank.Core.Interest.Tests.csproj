@@ -22,10 +22,11 @@
     <Using Include="NUnit.Framework" />
   </ItemGroup>
 
-  <!-- What the tests of the ledger and of the accounts have: statements that a test sends itself, and locks that it holds. -->
+  <!-- What the tests of the ledger and of the accounts have: statements that a test sends itself, locks that it holds, and a clock at which two use cases meet. -->
   <ItemGroup>
     <Compile Include="../Core.Ledger.Tests/Support/Statements.cs" Link="Support/Core.Ledger/Statements.cs" />
     <Compile Include="../Core.Ledger.Tests/Support/HeldLock.cs" Link="Support/Core.Ledger/HeldLock.cs" />
+    <Compile Include="../Core.Ledger.Tests/Support/MeetingClock.cs" Link="Support/Core.Ledger/MeetingClock.cs" />
     <Compile Include="../Core.Accounts.Tests/Support/HeldBalance.cs" Link="Support/Core.Accounts/HeldBalance.cs" />
   </ItemGroup>
 

@@ -12,6 +12,7 @@ namespace MyBank.Core.Accounts.Domain;
 /// <param name="FreezesInPlace">Its account freezes that have no lifting. By code it has one at most.</param>
 /// <param name="OpenedOn">The business date on which it was opened.</param>
 /// <param name="LastMadeOpenOn">The business date of its last change of state that went to open, or null when it has none.</param>
+/// <param name="BroughtUnusedSince">The day since which it was unused where it was kept before, by its take-on record, or null for one that the core opened (MG3 R18).</param>
 public sealed record AccountRecords(
     GlAccountNumber StandsUnder,
     Currency Currency,
@@ -20,7 +21,8 @@ public sealed record AccountRecords(
     AccountState? LastChangeTo,
     IReadOnlyList<AccountFreezeId> FreezesInPlace,
     BusinessDate OpenedOn,
-    BusinessDate? LastMadeOpenOn)
+    BusinessDate? LastMadeOpenOn,
+    BusinessDate? BroughtUnusedSince)
 {
     /// <summary>
     /// The credits less the debits of the lines that name the account, and zero when none does. A line in another currency is against another
@@ -32,9 +34,9 @@ public sealed record AccountRecords(
 
     /// <summary>
     /// The date since which the account is unused, by the records (PE5 R5 and R8): the latest of its opening date, its last movement date in the ledger and
-    /// the date of its last change to open.
+    /// the date of its last change to open. The day that an account brought stands in the place of its opening date (MG3 R18).
     /// </summary>
-    public BusinessDate UnusedSince => Lines.Select(its => its.LastMovementOn).Append(LastMadeOpenOn).Append(OpenedOn).OfType<BusinessDate>().Max();
+    public BusinessDate UnusedSince => Lines.Select(its => its.LastMovementOn).Append(LastMadeOpenOn).Append(BroughtUnusedSince ?? OpenedOn).OfType<BusinessDate>().Max();
 
     /// <summary>By what the account differs, in the order of the things, and empty when its balance row says what its records say.</summary>
     /// <param name="row">What its balance row says, or null when it has none.</param>

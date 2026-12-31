@@ -68,6 +68,7 @@ public abstract class InterestFixture
     private InterestGlAccounts? _pair;
     private GlAccountNumber? _taxPayable;
     private ProductCode? _snzd;
+    private int _takenOn;
 
     protected TestDatabase Database => _database ?? throw new InvalidOperationException("The test made no database.");
 
@@ -207,14 +208,14 @@ public abstract class InterestFixture
     /// <summary>Writes a product past the use case that pays interest and names no GL accounts of it, as one that was opened before there was interest.</summary>
     protected async Task<ProductCode> ProductOfBefore()
     {
-        var (code, at) = (ProductsFixtures.ProductCode(), Clock.GetUtcNow());
+        var (code, today, at) = (ProductsFixtures.ProductCode(), await Today(), Clock.GetUtcNow());
         await using var context = ProductsStore.Contexts(Database.Core).Create();
         context.Add(new ProductRecord
         {
-            ProductCode = code.Value, Name = "Savings account", Currency = Nzd, GlAccountNumber = Deposits.Value, PaysInterest = true, DayCount = "actual365", OpenedOn = First,
+            ProductCode = code.Value, Name = "Savings account", Currency = Nzd, GlAccountNumber = Deposits.Value, PaysInterest = true, DayCount = "actual365", OpenedOn = today,
             OpenedBy = "local", OpenedAt = at,
         });
-        context.Add(new RateSetRecord { ProductCode = code.Value, RateSetNumber = 1, Currency = Nzd, HoldsFrom = First, SetOn = First, SetBy = "local", SetAt = at });
+        context.Add(new RateSetRecord { ProductCode = code.Value, RateSetNumber = 1, Currency = Nzd, HoldsFrom = today, SetOn = today, SetBy = "local", SetAt = at });
         context.Add(new RateTierRecord { ProductCode = code.Value, RateSetNumber = 1, Place = 1, Currency = Nzd, FromAmount = NzdOf(0m), AnnualRate = 3.65m });
         await context.SaveChangesAsync();
         return code;
@@ -255,6 +256,22 @@ public abstract class InterestFixture
         }
 
         return account;
+    }
+
+    /// <summary>Takes an account on as at the day before the business date, under a product, SNZD unless another is given, with a balance and with what it had earned.</summary>
+    protected async Task<AccountNumber> AccountTakenOn(decimal balance, decimal interest, ProductCode? product = null, CustomerNumber? customer = null)
+    {
+        var asAt = (await Today()).AddDays(-1);
+        var account = new AccountToTakeOn
+        {
+            Number = TakingOnFixtures.NumberKeptElsewhere(++_takenOn),
+            Customer = customer ?? await Database.OpenCustomer(clock: Clock),
+            Product = product ?? Snzd,
+            FirstOpenedOn = BusinessDate.Of(2025, 3, 22),
+            UnusedSince = asAt,
+            Balance = NzdOf(balance),
+        };
+        return await Database.TakeOnAccount(account, interest, Clock);
     }
 
     /// <summary>Writes an account past the use cases that has no product, as one that was opened before there were any, with its balance row.</summary>

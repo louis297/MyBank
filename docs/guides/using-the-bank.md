@@ -3,7 +3,7 @@ title: Using the bank
 status: note
 language: en
 created: 2026-12-24
-updated: 2026-12-30
+updated: 2026-12-31
 related:
   - docs/guides/local-run.md
   - docs/operator-routes.md
@@ -23,6 +23,7 @@ related:
   - docs/features/pe6-interest-after-a-back-dated-posting.md
   - docs/features/pe7-the-dcs-single-customer-view.md
   - docs/features/mg1-the-new-core-as-the-second-backend.md
+  - docs/features/mg3-the-load-path-in-the-new-core.md
 ---
 
 # Using the bank
@@ -254,6 +255,24 @@ core $books/gl-accounts   # read the chart
 
 Each is harmless to send again by what it asks for. Nothing of a GL account ever changes, and no GL account and no currency is ever removed: one that was made wrongly goes with a reset.
 
+**The chart of a core that a bank is loaded into** is another one. It is made before the load, on a core that has nothing on it yet. It has the chart above without `3010`, since the bank that is loaded has no capital account, and two GL accounts more for each currency:
+
+| GL account number | Name | Type | Accounts stand under it |
+|---|---|---|---|
+| `2040-NZD`, `2040-USD` | `Balances of closed accounts (NZD)`, `Balances of closed accounts (USD)` | `liability` | no |
+| `1090-NZD`, `1090-USD` | `Migration transit (NZD)`, `Migration transit (USD)` | `asset` | no |
+
+`2040` is what the bank still owes on accounts that it had closed. `1090` is the migration transit account: the other side of every balance that is brought. It holds zero when the whole bank is there, and anything else says that some of it is missing. With `core` and `books` as above:
+
+```sh
+for currency in NZD USD; do
+  core $books/gl-accounts -d "{\"glAccountNumber\": \"2040-$currency\", \"name\": \"Balances of closed accounts ($currency)\", \"glAccountType\": \"liability\", \"currency\": \"$currency\", \"hasSubledger\": false}"
+  core $books/gl-accounts -d "{\"glAccountNumber\": \"1090-$currency\", \"name\": \"Migration transit ($currency)\", \"glAccountType\": \"asset\", \"currency\": \"$currency\", \"hasSubledger\": false}"
+done
+```
+
+No request loads a bank: a load is a program of its own, which is not built yet. The local bank that nothing is loaded into has neither of the two.
+
 A GL posting then moves money between two GL accounts or more. For each currency its debits add up to its credits:
 
 ```sh
@@ -352,6 +371,8 @@ core $books/accounts/99-0001-0500007-000
 Each opening is answered `opened`, with the number. The same request again is answered `alreadyOpened` with the same number, on any later day, and opens nothing: so a request whose answer was lost is sent again as it was. The same request id with anything else in the request is answered `409`, `requestIdReused`. An account that cannot be opened is `refused`, and the answer says why: `unknownCustomer` or `unknownProduct`. A core that has issued every number that it has answers `noCustomerNumberLeft` or `noAccountNumberLeft`. A refusal uses up neither the request id nor a number.
 
 Nothing of a customer changes, and of an account only what an operator restrains it by, below. Neither is ever removed: a customer that was opened wrongly goes with a reset, and an account can be closed. The numbers of two accounts that were opened one after the other may leave a gap, since not every serial gives an account number. While the business date is closing, a new opening is answered `503`, and the repeat of an earlier one is answered as before.
+
+**A customer or an account that came with a load** was kept elsewhere before, and has the number that it had there. The read of such a customer has `takenOnBatchNumber`, the number of the batch that brought it. The read of such an account has `takenOn`: the `batchNumber`; `asAtDate`, the day at whose close it was as it was brought; `firstOpenedDate`, the day on which it was first opened; and `unusedSinceDate`, the day since which nobody had used it there. None of the four ever changes. Its `openedDate` is the business date of the load. Its first line is a credit of the whole balance that it brought, of the posting kind `opening`. A `requestId` that begins with `TKO-` belongs to a load, and an operator who sends one is answered `400`.
 
 ## Money on the accounts of the new core
 
@@ -498,6 +519,8 @@ core $books/interest-comparison
 ```
 
 The first gives `accruedInterest`, with its eight decimal places, and `roundedAccruedInterest`, which is what a payment would pay now. An accrual has the `balance` that it was worked out from and the `rateSetNumber` of the rates that held. An interest payment has the `accruedInterest` that it paid, the `amount`, the `tax` that was withheld from it, and the `netAmount` that the customer kept. An accrual and an interest payment never change.
+
+For an account that came with a load, the first also gives `openingAccruedInterest`, what the account had earned and had not been paid when it came, and `openingAsAtDate`, the day up to which that is. It is in `accruedInterest` from the start, and the first interest payment pays it with the accruals.
 
 At each close the bank also books what it owes: a debit of `5010` and a credit of `2020`, for all accounts together. An interest payment is a debit of `2020` and a credit of the account. So `2020` always holds what the accounts have accrued, each rounded by itself, and the fourth request reads `agree`. It reads `differ` when something else posted to `2020`, for example a GL posting of an operator. A difference stops nothing.
 

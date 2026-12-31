@@ -6,8 +6,8 @@ using MyBank.Platform;
 namespace MyBank.Core.Accounts.Store;
 
 /// <summary>
-/// The context of the store of Core.Accounts (CL2 R4, CL7 R4, CL5 R4, CL6 R3): the three tables of <c>0016_customers_and_accounts.sql</c>, the one
-/// of <c>0017_kept_balances.sql</c>, the five of <c>0018_holds_freezes_and_states.sql</c> and the one of <c>0019_proof_runs.sql</c> in the
+/// The context of the store of Core.Accounts (CL2 R4, CL7 R4, CL5 R4, CL6 R3, MG3 R3): the three tables of <c>0016_customers_and_accounts.sql</c>, the one
+/// of <c>0017_kept_balances.sql</c>, the five of <c>0018_holds_freezes_and_states.sql</c>, the one of <c>0019_proof_runs.sql</c> and the two of <c>0031_taken_on.sql</c> in the
 /// module schema <c>core</c>, and no other: none of the ledger, and none of the products. It is made through Platform, from <c>ConnectionStrings:Core</c>.
 /// </summary>
 public sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> options) : DbContext(options)
@@ -21,7 +21,11 @@ public sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> option
 
     public DbSet<CustomerRecord> Customers => Set<CustomerRecord>();
 
+    public DbSet<CustomerTakenOnRecord> CustomersTakenOn => Set<CustomerTakenOnRecord>();
+
     public DbSet<AccountRecord> Accounts => Set<AccountRecord>();
+
+    public DbSet<AccountTakenOnRecord> AccountsTakenOn => Set<AccountTakenOnRecord>();
 
     public DbSet<AccountBalanceRecord> AccountBalances => Set<AccountBalanceRecord>();
 
@@ -41,7 +45,9 @@ public sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> option
     {
         modelBuilder.Entity<NumberSeriesRecord>(Series);
         modelBuilder.Entity<CustomerRecord>(Customer);
+        modelBuilder.Entity<CustomerTakenOnRecord>(CustomerTakenOn);
         modelBuilder.Entity<AccountRecord>(Account);
+        modelBuilder.Entity<AccountTakenOnRecord>(AccountTakenOn);
         modelBuilder.Entity<AccountBalanceRecord>(AccountBalance);
         modelBuilder.Entity<HoldRecord>(Hold);
         modelBuilder.Entity<HoldReleaseRecord>(HoldRelease);
@@ -71,6 +77,13 @@ public sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> option
         Text(customer.Property(row => row.RequestId), 35);
     }
 
+    private static void CustomerTakenOn(EntityTypeBuilder<CustomerTakenOnRecord> takenOn)
+    {
+        takenOn.ToTable("CustomerTakenOn", Schema);
+        takenOn.HasKey(row => row.CustomerNumber);
+        Text(takenOn.Property(row => row.CustomerNumber).ValueGeneratedNever(), 7);
+    }
+
     private static void Account(EntityTypeBuilder<AccountRecord> account)
     {
         account.ToTable("Account", Schema);
@@ -85,6 +98,17 @@ public sealed class AccountsDbContext(DbContextOptions<AccountsDbContext> option
         Text(account.Property(row => row.OpenedBy), 35);
         account.Property(row => row.OpenedAt).AsInstant();
         Text(account.Property(row => row.RequestId), 35);
+    }
+
+    private static void AccountTakenOn(EntityTypeBuilder<AccountTakenOnRecord> takenOn)
+    {
+        takenOn.ToTable("AccountTakenOn", Schema);
+        takenOn.HasKey(row => row.AccountId);
+        takenOn.Property(row => row.AccountId).ValueGeneratedNever();
+        takenOn.Property(row => row.AsAt).AsBusinessDate();
+        takenOn.Property(row => row.OpenedOn).AsBusinessDate().ValueGeneratedOnAddOrUpdate();
+        takenOn.Property(row => row.FirstOpenedOn).AsBusinessDate();
+        takenOn.Property(row => row.UnusedSince).AsBusinessDate();
     }
 
     private static void AccountBalance(EntityTypeBuilder<AccountBalanceRecord> balance)

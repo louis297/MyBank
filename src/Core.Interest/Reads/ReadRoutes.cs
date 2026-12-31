@@ -33,7 +33,14 @@ internal static class ReadRoutes
 
         return await request.Services.GetRequiredService<InterestReading>().Read(account!, cancellationToken) is { } its
             ? new OperatorAnswer.Result(new InterestBody(
-                "found", its.Number.Value, its.Product?.Value, AmountBody.Of(its.Accrued), AmountBody.Of(its.Rounded), its.AccruedThrough?.ToString()))
+                "found",
+                its.Number.Value,
+                its.Product?.Value,
+                AmountBody.Of(its.Accrued),
+                AmountBody.Of(its.Rounded),
+                its.AccruedThrough?.ToString(),
+                its.Opening is { } opening ? AmountBody.Of(opening.Accrued) : null,
+                its.Opening?.AsAt.ToString()))
             : UnknownAccount;
     }
 
@@ -179,12 +186,17 @@ internal static class ReadRoutes
             : UnknownAccount;
     }
 
-    /// <summary>The interest of an account on the wire. The product is left out for an account that has none, and the date when it has had no accrual.</summary>
+    /// <summary>
+    /// The interest of an account on the wire. The product is left out for an account that has none, the date when it has had no accrual, and the last two for an
+    /// account that has no opening accrued interest.
+    /// </summary>
     private sealed record InterestBody(
         string Outcome,
         string AccountNumber,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ProductCode,
         AmountBody AccruedInterest,
         AmountBody RoundedAccruedInterest,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AccruedThroughDate);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AccruedThroughDate,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AmountBody? OpeningAccruedInterest,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OpeningAsAtDate);
 }

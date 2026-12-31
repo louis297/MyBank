@@ -12,7 +12,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Interest.Comparisons;
 
-/// <summary>The comparison of interest (PE2 R30, PE6 R24), of the books at one moment.</summary>
+/// <summary>The comparison of interest (PE2 R30, PE6 R24, MG3 R29), of the books at one moment.</summary>
 /// <param name="GlAccounts">Each GL account that a product names as its interest payable, in the order of the GL account numbers.</param>
 /// <param name="DifferingAccounts">The number of the accounts, not closed, whose accrued interest is not the sum of their accruals and interest adjustments since it last started again, at an interest payment or at a write-off.</param>
 /// <param name="DifferingAccountNumbers">Their account numbers, in the order of the account ids, <see cref="AtMost"/> at most.</param>
@@ -65,7 +65,7 @@ public sealed class InterestComparing(ModuleTransactions transactions, ProductRe
         return new InterestComparison(compared, differing.Count, [.. differing.Take(InterestComparison.AtMost)]);
     }
 
-    /// <summary>The accrued interest that is kept for each account that has an interest row, and what the accruals and the interest adjustments of each add up to since it last started again (PE6 R12).</summary>
+    /// <summary>The accrued interest that is kept for each account that has an interest row, and what the accruals and the interest adjustments of each add up to since it last started again (PE6 R12), with its opening accrued interest.</summary>
     /// <remarks>An interest payment or a write-off of a date is of the accruals and the interest adjustments before that date. Those of the date itself are made after it.</remarks>
     private static async Task<(Dictionary<long, UnroundedAmount> Kept, Dictionary<long, decimal> Sums)> Accrued(ModuleTransaction picture, CancellationToken cancellationToken)
     {
@@ -82,7 +82,13 @@ public sealed class InterestComparing(ModuleTransactions transactions, ProductRe
             .GroupBy(row => row.AccountId)
             .Select(its => new { its.Key, Sum = its.Sum(row => EF.Property<decimal>(row, "_amount")) })
             .ToListAsync(cancellationToken);
-        foreach (var its in adjusted)
+
+        // The opening accrued interest counts as an accrual of the day as at, so until the account is paid or written off for the first time (MG3 R22).
+        var brought = await context.OpeningAccruedInterest
+            .Where(row => !starts.Any(start => start.AccountId == row.AccountId && start.BusinessDate > row.AsAt))
+            .Select(row => new { Key = row.AccountId, Sum = EF.Property<decimal>(row, "_amount") })
+            .ToListAsync(cancellationToken);
+        foreach (var its in adjusted.Concat(brought))
         {
             sums[its.Key] = sums.GetValueOrDefault(its.Key) + its.Sum;
         }
