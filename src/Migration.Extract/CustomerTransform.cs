@@ -6,9 +6,6 @@ namespace MyBank.Migration.Extract;
 /// <summary>MG2 R22 and R23, and the cleansing rules CR8 to CR11: the customers that a package brings, each with its tax data.</summary>
 internal sealed class CustomerTransform
 {
-    /// <summary>The most characters of a name that the new core takes (CL2 R5), counted in Unicode as it counts them.</summary>
-    private const int LongestName = 140;
-
     private readonly ILookup<string, ReadRecord> _identifiers;
     private readonly ILookup<string, ReadRecord> _takenOn;
 
@@ -74,7 +71,7 @@ internal sealed class CustomerTransform
         }
 
         var name = customer.TextOrNull("displayName") ?? string.Empty;
-        if (name.EnumerateRunes().Count() is 0 or > LongestName || name.EnumerateRunes().Any(Rune.IsControl))
+        if (name.EnumerateRunes().Count() is 0 or > Mapping.LongestText || name.EnumerateRunes().Any(Rune.IsControl))
         {
             _done.Stop("name-not-taken", number);
         }

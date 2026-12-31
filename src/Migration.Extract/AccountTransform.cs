@@ -131,6 +131,7 @@ internal sealed class AccountTransform
             _done.Stop("currency-not-products", number);
         }
 
+        var balance = BalanceOf(account, product);
         return new BroughtAccount(
             number,
             account.Text("client"),
@@ -138,10 +139,10 @@ internal sealed class AccountTransform
             product.Text("currency"),
             DayOf(account, "activatedOnDate", "opened-on-unread"),
             DayOf(account, "lastActiveTransactionDate", "last-use-unread"),
-            BalanceOf(account, product),
+            balance,
             InterestOf(account),
-            null,
-            []);
+            FreezeOf(account),
+            HoldsOf(account, balance));
     }
 
     /// <summary>MG2 R25: the product code that pays the rate that the account has. CR5 names an account whose rate is not its product's.</summary>
@@ -216,6 +217,62 @@ internal sealed class AccountTransform
         }
 
         return interest;
+    }
+
+    /// <summary>MG2 R27: a block becomes an account freeze. CR6 names an account whose freeze blocks more than its block did.</summary>
+    private AccountFreeze? FreezeOf(ReadRecord account)
+    {
+        var subStatus = account.Text("subStatus");
+        if (subStatus == LegacyCodes.NotBlocked)
+        {
+            return null;
+        }
+
+        if (Mapping.FindBlock(subStatus) is not { } block)
+        {
+            _done.Stop("block-unknown", Number(account), LegacyCodes.Without(LegacyCodes.AccountSubStatusStart, subStatus));
+            return null;
+        }
+
+        if (block.Blocks != block.Freeze.Blocks)
+        {
+            _done.Named(6, Number(account));
+        }
+
+        return block.Freeze;
+    }
+
+    /// <summary>MG2 R27: the holds in place, in the order of their lines in the extract (R8). They are the amount on hold, and no more than the balance.</summary>
+    private IReadOnlyList<BroughtHold> HoldsOf(ReadRecord account, decimal balance)
+    {
+        var (number, onHold) = (Number(account), account.Figure("savingsAmountOnHold"));
+        var holds = AccountMoney.HoldsInPlace(_transactions[number]).Select(hold => new BroughtHold(hold.Figure("amount"), ReasonOf(hold))).ToList();
+        foreach (var hold in holds.Where(hold => hold.Amount <= 0 || !MappingCurrency.IsInMinorUnits(hold.Amount)))
+        {
+            _done.Stop("hold-not-money", number, ReadAmount.Plain(hold.Amount));
+        }
+
+        var sum = holds.Sum(hold => hold.Amount);
+        if (sum != onHold)
+        {
+            _done.Stop("holds-not-on-hold", number, ReadAmount.Plain(onHold), ReadAmount.Plain(sum));
+        }
+
+        // An account that is brought with no money has a stop of its own, and there is nothing to set its holds against.
+        if (balance >= 0 && sum > balance)
+        {
+            _done.Stop("holds-above-balance", number, ReadAmount.Plain(sum), ReadAmount.Plain(balance));
+        }
+
+        return holds;
+    }
+
+    /// <summary>Why the hold is there, as far as the extract says it: its date, and its reference where there is one and room for it.</summary>
+    private static string ReasonOf(ReadRecord hold)
+    {
+        var reason = $"Taken on: hold of {ProfileText.DateOrNone(hold.DateOrNull("date"))}";
+        var whole = $"{reason}, reference {hold.TextOrNull("externalId")}";
+        return string.IsNullOrEmpty(hold.TextOrNull("externalId")) || whole.EnumerateRunes().Count() > Mapping.LongestText ? reason : whole;
     }
 
     /// <summary>MG2 R25: a product that an account is taken on from is what the mapping was written for.</summary>

@@ -39,7 +39,9 @@ internal static class PackageRecords
         .Text("firstOpenedOn", Member.Written(account.FirstOpenedOn))
         .Text("unusedSince", Member.Written(account.UnusedSince))
         .Text("balance", Amount(account.Balance))
-        .Text("openingAccruedInterest", Amount(account.OpeningAccruedInterest));
+        .Text("openingAccruedInterest", Amount(account.OpeningAccruedInterest))
+        .Object("freeze", account.Freeze is { } freeze ? new JsonLine().Text("blocks", freeze.Blocks).Text("statedReason", freeze.StatedReason) : null)
+        .Array("holds", account.Holds.Select(hold => new JsonLine().Text("amount", Amount(hold.Amount)).Text("statedReason", hold.StatedReason)));
 
     /// <summary>An amount in a package (MG9, "Rules"): the form that a data profile writes one in.</summary>
     private static string Amount(decimal amount) => ReadAmount.Plain(amount);

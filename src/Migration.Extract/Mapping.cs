@@ -8,8 +8,15 @@ namespace MyBank.Migration.Extract;
 /// </summary>
 internal static class Mapping
 {
+    /// <summary>The most characters of a name (MG2 R22) and of a stated reason (MG2 R27), counted in Unicode as the new core counts them (CL2 R5).</summary>
+    public const int LongestText = 140;
+
     /// <summary>The accounting mapping of a product that names the GL account of its accounts.</summary>
     private const string ControlAccount = "savingsControlAccount";
+
+    private const string Debits = "debits";
+
+    private const string AllActivity = "allActivity";
 
     /// <summary>MG2 R22: the customer kind of a person, who alone has a chosen rate (MG2 R23).</summary>
     public const string Person = "person";
@@ -35,12 +42,12 @@ internal static class Mapping
         ("accountingRule", "accountingRuleType.cash"),
     ];
 
-    /// <summary>MG2 R27: the sub-statuses that block an account.</summary>
+    /// <summary>MG2 R27: the sub-statuses that block an account. The new core has no freeze that blocks credits alone.</summary>
     private static readonly BlockRow[] Blocks =
     [
-        new(LegacyCodes.AccountSubStatusStart + "blockDebit", "debits"),
-        new(LegacyCodes.AccountSubStatusStart + "block", "allActivity"),
-        new(LegacyCodes.AccountSubStatusStart + "blockCredit", "credits"),
+        new(LegacyCodes.AccountSubStatusStart + "blockDebit", Debits, new(Debits, "Taken on with a block on debits")),
+        new(LegacyCodes.AccountSubStatusStart + "block", AllActivity, new(AllActivity, "Taken on with a block on all activity")),
+        new(LegacyCodes.AccountSubStatusStart + "blockCredit", "credits", new(AllActivity, "Taken on with a block on credits, kept as a block on all activity")),
     ];
 
     /// <summary>MG2 R30: the GL accounts of the legacy bank, in the ordinal order of their codes.</summary>
@@ -96,8 +103,11 @@ internal sealed record ProductRow(string ShortName, string ProductCode);
 /// <summary>One row of the second table of MG2 R25: a short name, the rate that an account has, and the product code that pays it.</summary>
 internal sealed record RateRow(string ShortName, decimal Rate, string ProductCode);
 
-/// <summary>One row of the table of MG2 R27 that blocks something: Fineract's sub-status, and what it blocks in the bank's words.</summary>
-internal sealed record BlockRow(string SubStatus, string Blocks);
+/// <summary>
+/// One row of the table of MG2 R27 that blocks something: Fineract's sub-status, what it blocks in the bank's words, and the account
+/// freeze that it becomes.
+/// </summary>
+internal sealed record BlockRow(string SubStatus, string Blocks, AccountFreeze Freeze);
 
 /// <summary>
 /// One row of the table of MG2 R30 for one currency: a <c>glCode</c>, its currency, the side that raises it, on which a control
