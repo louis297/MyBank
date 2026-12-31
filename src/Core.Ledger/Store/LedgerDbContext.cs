@@ -5,8 +5,8 @@ using MyBank.Platform;
 namespace MyBank.Core.Ledger.Store;
 
 /// <summary>
-/// The context of the ledger's store (CL1 R7, CL3 R6): the three tables of <c>0013_business_date.sql</c> and the four of
-/// <c>0014_chart_and_postings.sql</c> in the module schema <c>core</c>, and no other. It is made through Platform, from <c>ConnectionStrings:Core</c>.
+/// The context of the ledger's store (CL1 R7, CL3 R6): the three tables of <c>0013_business_date.sql</c>, the four of
+/// <c>0014_chart_and_postings.sql</c> and the two of <c>0033_batches.sql</c> in the module schema <c>core</c>, and no other. It is made through Platform, from <c>ConnectionStrings:Core</c>.
 /// </summary>
 public sealed class LedgerDbContext(DbContextOptions<LedgerDbContext> options) : DbContext(options)
 {
@@ -26,6 +26,10 @@ public sealed class LedgerDbContext(DbContextOptions<LedgerDbContext> options) :
 
     public DbSet<PostingLineRecord> PostingLines => Set<PostingLineRecord>();
 
+    public DbSet<BatchBegunRecord> BatchesBegun => Set<BatchBegunRecord>();
+
+    public DbSet<BatchEndedRecord> BatchesEnded => Set<BatchEndedRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<FirstBusinessDateRecord>(FirstBusinessDate);
@@ -35,6 +39,8 @@ public sealed class LedgerDbContext(DbContextOptions<LedgerDbContext> options) :
         modelBuilder.Entity<GlAccountRecord>(GlAccount);
         modelBuilder.Entity<PostingRecord>(Posting);
         modelBuilder.Entity<PostingLineRecord>(PostingLine);
+        modelBuilder.Entity<BatchBegunRecord>(BatchBegun);
+        modelBuilder.Entity<BatchEndedRecord>(BatchEnded);
     }
 
     private static void FirstBusinessDate(EntityTypeBuilder<FirstBusinessDateRecord> first)
@@ -116,6 +122,28 @@ public sealed class LedgerDbContext(DbContextOptions<LedgerDbContext> options) :
         Text(line.Property(row => row.Side).HasConversion(side => StoreWords.Of(side), word => StoreWords.SideOf(word)), 6);
         line.Property(row => row.Currency).AsCurrency();
         line.Amount("Amount", "_amount", nameof(PostingLineRecord.Currency));
+    }
+
+    private static void BatchBegun(EntityTypeBuilder<BatchBegunRecord> batch)
+    {
+        batch.ToTable("BatchBegun", Schema);
+        batch.HasKey(row => row.BatchNumber);
+        batch.Property(row => row.BatchNumber).ValueGeneratedNever();
+        Text(batch.Property(row => row.Package), 64);
+        batch.Property(row => row.AsAt).AsBusinessDate();
+        batch.Property(row => row.BegunOn).AsBusinessDate().ValueGeneratedOnAddOrUpdate();
+        Text(batch.Property(row => row.BegunBy), 35);
+        batch.Property(row => row.BegunAt).AsInstant();
+    }
+
+    private static void BatchEnded(EntityTypeBuilder<BatchEndedRecord> batch)
+    {
+        batch.ToTable("BatchEnded", Schema);
+        batch.HasKey(row => row.BatchNumber);
+        batch.Property(row => row.BatchNumber).ValueGeneratedNever();
+        batch.Property(row => row.EndedOn).AsBusinessDate();
+        Text(batch.Property(row => row.EndedBy), 35);
+        batch.Property(row => row.EndedAt).AsInstant();
     }
 
     /// <summary>
