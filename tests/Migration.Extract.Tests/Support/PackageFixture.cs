@@ -1,4 +1,6 @@
 using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
 
 namespace MyBank.Migration.Extract.Tests.Support;
 
@@ -66,6 +68,56 @@ public abstract class PackageFixture
 
         Assert.That(Output, Is.Empty);
         Assert.That(Folder, Does.Not.Exist);
+    }
+
+    /// <summary>The records of a data file of the package of an extract, which is written.</summary>
+    protected async Task<JsonObject[]> RecordsOf(string file, WrittenExtract extract) =>
+        [.. (await LinesOf(file, extract)).Select(line => JsonNode.Parse(line)!.AsObject())];
+
+    /// <summary>The lines of a file of the package of an extract, which is written.</summary>
+    protected async Task<string[]> LinesOf(string file, WrittenExtract extract)
+    {
+        Write(extract);
+        Assert.That(await Package(), Is.Zero, Error);
+        return LinesOf(file);
+    }
+
+    /// <summary>The lines of a file of the package that was written: UTF-8 with no byte order mark, each line ended by a line feed.</summary>
+    protected string[] LinesOf(string file)
+    {
+        Assert.That(Path.Combine(Folder, file), Does.Exist);
+        var bytes = File.ReadAllBytes(Path.Combine(Folder, file));
+        var text = new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes);
+        Assert.That(text, Does.Not.StartWith("\uFEFF").And.Not.Contain('\r'));
+        Assert.That(text, text.Length == 0 ? Is.Empty : Does.EndWith("\n"));
+        return text.Split('\n')[..^1];
+    }
+
+    /// <summary>What a cleansing rule named, as the transform gives it for an extract that it does not stop at (R6).</summary>
+    protected async Task<IReadOnlyList<string>> NamedBy(string rule, WrittenExtract extract) => (await Brought(extract)).Rules.Single(done => done.Id == rule).Named;
+
+    /// <summary>What the transform brings of an extract, with no verb run.</summary>
+    private protected async Task<Transformed.Brought> Brought(WrittenExtract extract)
+    {
+        var transformed = Transform.Of(await ExtractReader.Read(extract.Write(ExtractFolder)));
+        Assert.That(transformed, Is.InstanceOf<Transformed.Brought>(), string.Join('\n', (transformed as Transformed.Stopped)?.Stops.Select(stop => stop.Line) ?? []));
+        return (Transformed.Brought)transformed;
+    }
+
+    /// <summary>
+    /// The lines <c>stopped</c> of an extract that stops the transform, each after that word: they follow one line with their number,
+    /// in ordinal order, and no package is written.
+    /// </summary>
+    protected async Task<string[]> StopsOf(WrittenExtract extract)
+    {
+        Write(extract);
+        await IsRefused();
+        var lines = Error.Split('\n')[..^1];
+        var stops = lines[1..];
+        Assert.That(lines[0], Does.Match($@"\b{stops.Length}\b"));
+        Assert.That(stops, Is.Not.Empty.And.All.StartsWith("stopped "));
+        Assert.That(stops, Is.Ordered.Using((IComparer<string>)StringComparer.Ordinal));
+        return [.. stops.Select(line => line["stopped ".Length..])];
     }
 
     /// <summary>What is held at some paths: each file with the hash of its bytes.</summary>
