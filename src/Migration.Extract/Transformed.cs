@@ -10,9 +10,11 @@ internal abstract class Transformed
     {
     }
 
-    public sealed class Brought(IReadOnlyList<BroughtCustomer> customers, IReadOnlyList<CleansingRule> rules) : Transformed
+    public sealed class Brought(IReadOnlyList<BroughtCustomer> customers, IReadOnlyList<BroughtAccount> accounts, IReadOnlyList<CleansingRule> rules) : Transformed
     {
         public IReadOnlyList<BroughtCustomer> Customers { get; } = customers;
+
+        public IReadOnlyList<BroughtAccount> Accounts { get; } = accounts;
 
         /// <summary>The eleven cleansing rules, in their order.</summary>
         public IReadOnlyList<CleansingRule> Rules { get; } = rules;
@@ -45,11 +47,16 @@ internal sealed class TaxData(string taxNumber, decimal? chosenRate)
     public decimal? ChosenRate { get; } = chosenRate;
 }
 
+/// <summary>MG9 R13: an account that is taken on, with everything that it brings. Its currency is that of its legacy product.</summary>
+internal sealed record BroughtAccount(
+    string Number, string Customer, string ProductCode, string Currency, DateOnly FirstOpenedOn, DateOnly UnusedSince, decimal Balance, decimal OpeningAccruedInterest);
+
 /// <summary>
 /// MG9 R6 and R16: what one cleansing rule did: its id, and for each record that it held for the key with what the rule names beside
-/// it, in ordinal order. It holds no name of a customer and no tax number.
+/// it, in ordinal order. A rule that moves money has a sum for each of the mapping's currencies, and any other has none. It holds no
+/// name of a customer and no tax number.
 /// </summary>
-internal sealed record CleansingRule(string Id, IReadOnlyList<string> Named);
+internal sealed record CleansingRule(string Id, IReadOnlyList<string> Named, IReadOnlyList<(string Currency, decimal Amount)> Sums);
 
 /// <summary>MG9 R7: one record that no row of the mapping and no cleansing rule covers: a word, its key, and what stands beside the key.</summary>
 internal sealed record Stop(string Word, string Key, string Beside)

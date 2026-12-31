@@ -14,7 +14,7 @@ internal static class Transform
         // MG2 R21: an account is taken on when it is active, and a customer is brought when one of its accounts is taken on.
         var takenOn = extract.Records[DataFile.Accounts].Where(account => account.Text("status") == LegacyCodes.Active).ToList();
         var customers = CustomerTransform.Of(extract, takenOn, done);
-        return done.Stops.Count > 0 ? new Transformed.Stopped(done.Stops) : new Transformed.Brought(customers, done.Rules);
+        return done.Stops.Count > 0 ? new Transformed.Stopped(done.Stops) : new Transformed.Brought(customers, [], done.Rules);
     }
 }
 
@@ -30,7 +30,7 @@ internal sealed class WhatWasDone
     public IReadOnlyList<Stop> Stops => [.. _stops.OrderBy(stop => stop.Line, StringComparer.Ordinal)];
 
     /// <summary>The eleven cleansing rules, in the order of their numbers, also one that held for no record.</summary>
-    public IReadOnlyList<CleansingRule> Rules => [.. _named.Select((named, at) => new CleansingRule($"CR{ProfileText.Number(at + 1)}", [.. named.Order(StringComparer.Ordinal)]))];
+    public IReadOnlyList<CleansingRule> Rules => [.. _named.Select((named, at) => new CleansingRule($"CR{ProfileText.Number(at + 1)}", [.. named.Order(StringComparer.Ordinal)], []))];
 
     /// <summary>R7: no row of the mapping and no cleansing rule covers a record.</summary>
     public void Stop(string word, string key, params string[] beside) => _stops.Add(new Stop(word, ProfileText.Key(key), ProfileText.Last(string.Join(' ', beside))));

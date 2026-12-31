@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -93,6 +94,34 @@ public abstract class PackageFixture
         Assert.That(text, text.Length == 0 ? Is.Empty : Does.EndWith("\n"));
         return text.Split('\n')[..^1];
     }
+
+    /// <summary>
+    /// The extract, with the GL account of its accounts holding what their transactions give, and what the closed ones hold: the
+    /// legacy bank's GL holds that also where an account shows another balance (MG6 R25).
+    /// </summary>
+    protected static WrittenExtract Balanced(WrittenExtract extract)
+    {
+        foreach (var currency in new[] { "NZD", "USD" })
+        {
+            var sum = 0m;
+            foreach (var account in extract.Records["accounts.jsonl"].Where(account => (string?)account["currency"] == currency))
+            {
+                sum += (string?)account["status"] == "savingsAccountStatusType.active"
+                    ? extract.Records["transactions.jsonl"].Where(transaction => (string?)transaction["account"] == (string?)account["externalId"]).Sum(Moved)
+                    : Read((string?)account["accountBalance"]);
+            }
+
+            extract.GlAccount($"2010-{currency}")["runningBalance"] = sum.ToString("0.000000", CultureInfo.InvariantCulture);
+        }
+
+        return extract;
+    }
+
+    private static decimal Moved(JsonObject transaction) =>
+        (bool)transaction["reversed"]! || ((string)transaction["transactionType"]!).Split('.')[1] is "onHold" or "release" ? 0
+        : Read((string?)transaction["amount"]) * ((string?)transaction["entryType"] switch { "CREDIT" => 1, "DEBIT" => -1, _ => 0 });
+
+    private static decimal Read(string? amount) => amount is null ? 0 : decimal.Parse(amount, CultureInfo.InvariantCulture);
 
     /// <summary>What a cleansing rule named, as the transform gives it for an extract that it does not stop at (R6).</summary>
     protected async Task<IReadOnlyList<string>> NamedBy(string rule, WrittenExtract extract) => (await Brought(extract)).Rules.Single(done => done.Id == rule).Named;
