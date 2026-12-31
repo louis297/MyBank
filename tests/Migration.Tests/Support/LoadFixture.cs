@@ -1,0 +1,105 @@
+using Microsoft.Data.SqlClient;
+using MyBank.Testing;
+
+namespace MyBank.Migration.Tests.Support;
+
+/// <summary>
+/// What the tests of the two verbs of the bank's side share (MG5 R36): a core of the test's own, the environment variables, and the command. After each test the
+/// books of the core hold.
+/// </summary>
+public abstract class LoadFixture : PackageFixture
+{
+    private TestDatabase? _database;
+
+    protected TestDatabase Database => _database ?? throw new InvalidOperationException("The test made no core.");
+
+    /// <summary>The environment variables that the command is given. A test changes them before it runs it.</summary>
+    protected Dictionary<string, string?> Variables { get; } = new(StringComparer.Ordinal)
+    {
+        ["Bank__TimeZone"] = "Pacific/Auckland",
+        ["Migration__TransitAccounts__NZD"] = "1090-NZD",
+        ["Migration__TransitAccounts__USD"] = "1090-USD",
+        ["PATH"] = "/usr/bin",
+    };
+
+    protected string Output { get; private set; } = string.Empty;
+
+    protected string Error { get; private set; } = string.Empty;
+
+    protected string[] OutputLines => Output.Split('\n')[..^1];
+
+    protected string[] ErrorLines => Error.Split('\n')[..^1];
+
+    /// <summary>Whether the test wrote rows past the code, which the checks after it would find.</summary>
+    protected bool WroteWrongRows { get; set; }
+
+    /// <summary>MG3 R34 and PE3 R30: the checks of the books, after the assertions of the test.</summary>
+    [TearDown]
+    public async Task TheBooksHold()
+    {
+        if (_database is not null)
+        {
+            await using var database = _database;
+            if (!WroteWrongRows)
+            {
+                Assert.That(await ProblemsOf(database), Is.Empty);
+            }
+        }
+    }
+
+    private protected static async Task<IReadOnlyList<string>> ProblemsOf(TestDatabase database) =>
+    [
+        .. await BusinessDateHistory.Problems(database), .. await EodRuns.Problems(database), .. await LedgerBooks.Problems(database),
+        .. await SubledgerBooks.Problems(database), .. await ProductBooks.Problems(database), .. await InterestBooks.Problems(database),
+    ];
+
+    /// <summary>Makes the core of the test, and names it in the environment variables.</summary>
+    protected async Task Make(CoreToLoad? core = null)
+    {
+        _database = await (core ?? new CoreToLoad()).Make();
+        Variables["ConnectionStrings__Core"] = _database.Core;
+    }
+
+    /// <summary>Runs the command, and gives its exit code.</summary>
+    protected async Task<int> Run(params string[] arguments)
+    {
+        await using var output = new StringWriter { NewLine = "\n" };
+        await using var error = new StringWriter { NewLine = "\n" };
+        var exit = await Command.Run(arguments, Variables, output, error, TimeProvider.System);
+        (Output, Error) = (output.ToString(), error.ToString());
+        return exit;
+    }
+
+    /// <summary>Writes a package, the small one unless the test gives another, and runs <c>load</c>.</summary>
+    protected Task<int> Load(WrittenPackage? package = null)
+    {
+        if (Directory.Exists(Folder))
+        {
+            Directory.Delete(Folder, recursive: true);
+        }
+
+        return Run("load", (package ?? SmallPackage.Write()).Write(Folder));
+    }
+
+    /// <summary>The first column of a query, as text, in the core of the test.</summary>
+    protected Task<IReadOnlyList<string>> Rows(string query) => Rows(Database.Core, query);
+
+    protected static async Task<IReadOnlyList<string>> Rows(string connectionString, string query)
+    {
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = new SqlCommand(query, connection);
+        await using var reader = await command.ExecuteReaderAsync();
+        var rows = new List<string>();
+        while (await reader.ReadAsync())
+        {
+            rows.Add(Convert.ToString(reader.GetValue(0), System.Globalization.CultureInfo.InvariantCulture)!);
+        }
+
+        return rows;
+    }
+
+    /// <summary>How many customers, accounts, postings and records of a batch the core holds.</summary>
+    protected async Task<string> Counts() => (await Rows(
+        "SELECT CONCAT((SELECT COUNT(*) FROM core.Customer), ' ', (SELECT COUNT(*) FROM core.Account), ' ', (SELECT COUNT(*) FROM core.Posting), ' ', (SELECT COUNT(*) FROM core.BatchBegun))")).Single();
+}

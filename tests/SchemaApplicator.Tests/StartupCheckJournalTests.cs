@@ -191,6 +191,19 @@ public sealed class StartupCheckJournalTests
         Assert.That(outcome.Problems, Has.None.Contain("NotARealPassword1"));
     }
 
+    /// <summary>MG5 R4: the migration tool composes the module core and no other.</summary>
+    [Test]
+    public async Task For_the_core_alone_the_journal_is_compared_in_the_same_way()
+    {
+        await using var database = await TestRun.FreshDatabase();
+
+        var passed = await StartupCheck.RunAsCoreAsync(database.Core, ScriptSet.Carried);
+        var refused = await StartupCheck.RunAsCoreAsync(database.Core, new ScriptSet([.. ScriptSet.Carried, More]));
+
+        Assert.That((passed.Result, passed.Problems.Count), Is.EqualTo((StartupCheckResult.Passed, 0)));
+        Assert.That((refused.Result, refused.Problems), Is.EqualTo((StartupCheckResult.Refused, (await Check(database, new ScriptSet([.. ScriptSet.Carried, More]))).Problems)));
+    }
+
     private static Task<StartupCheckOutcome> Check(TestDatabase database, ScriptSet scripts) =>
         StartupCheck.RunAsync(ModuleStrings(database.Core, database.Channels, database.Payments), scripts);
 

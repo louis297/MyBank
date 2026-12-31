@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../FineractStandIn/MyBank.FineractStandIn.csproj" />
+    <ProjectReference Include="../Testing/MyBank.Testing.csproj" />
     <ProjectReference Include="../../src/Migration/MyBank.Migration.csproj" />
   </ItemGroup>
 

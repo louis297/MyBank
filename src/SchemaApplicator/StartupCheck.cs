@@ -95,6 +95,12 @@ public static class StartupCheck
             : new StartupCheckOutcome(StartupCheckResult.Refused, problems);
     }
 
+    /// <summary>
+    /// The same for a command that composes the module <c>core</c> and no other, which has one module connection string (MG5 R4).
+    /// </summary>
+    public static Task<StartupCheckOutcome> RunAsCoreAsync(string? connectionString, ScriptSet scripts, CancellationToken cancellationToken = default) =>
+        throw new NotImplementedException();
+
     /// <summary>SK3 R3: every row of the journal, read as one module login.</summary>
     private static async Task<IReadOnlyList<JournalRow>> ReadJournal(ModuleConnection module, CancellationToken cancellationToken)
     {
