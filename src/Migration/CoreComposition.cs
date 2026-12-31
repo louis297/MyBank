@@ -7,6 +7,7 @@ using MyBank.Core.Ledger;
 using MyBank.Core.Products;
 using MyBank.Migration.Loading;
 using MyBank.Migration.Packages;
+using MyBank.Migration.Reconciling;
 
 namespace MyBank.Migration;
 
@@ -28,6 +29,7 @@ internal static class CoreComposition
         .AddSingleton<PackageReading>()
         .AddSingleton<WhatALoadNeeds>()
         .AddSingleton<ICoreOfALoad, CoreOfALoad>()
+        .AddSingleton<CoreReading>()
         .BuildServiceProvider();
 }
 
