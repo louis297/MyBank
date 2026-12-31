@@ -103,7 +103,7 @@ internal sealed class AccountTransform
 
             if (balance > 0)
             {
-                _done.Moved(3, currency, balance, number, account.Text("client"), currency.Code, ReadAmount.Plain(balance));
+                _done.Moved(3, currency, balance, number, ProfileText.Key(account.Text("client")), currency.Code, ReadAmount.Plain(balance));
             }
         }
     }
