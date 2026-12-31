@@ -26,10 +26,10 @@ public sealed class TakenOnScriptTests
     }
 
     [Test]
-    public async Task The_script_is_the_one_after_that_of_the_date_since_which_an_account_is_unused() =>
+    public async Task The_two_scripts_come_after_that_of_the_date_since_which_an_account_is_unused() =>
         Assert.That(
-            await Sql.Rows((await TestRun.SharedDatabase()).Owner, "SELECT Number, Name FROM dbo.SchemaJournal WHERE Number BETWEEN 30 AND 31 ORDER BY Number"),
-            Is.EqualTo(new[] { "30 | 0030_account_unused_since.sql", "31 | 0031_taken_on.sql" }));
+            await Sql.Rows((await TestRun.SharedDatabase()).Owner, "SELECT Number, Name FROM dbo.SchemaJournal WHERE Number BETWEEN 30 AND 32 ORDER BY Number"),
+            Is.EqualTo(new[] { "30 | 0030_account_unused_since.sql", "31 | 0031_taken_on.sql", "32 | 0032_opening_accrued_interest.sql" }));
 
     [Test]
     public async Task A_customer_and_an_account_have_one_take_on_record_each_which_nothing_changes()
@@ -77,6 +77,34 @@ public sealed class TakenOnScriptTests
         await IsRefused(OfTheAccount(unusedSince: "2026-12-06"), "an account that is unused since a day after the day as at");
     }
 
+    [Test]
+    public async Task An_account_that_was_taken_on_has_one_opening_accrued_interest_which_nothing_changes()
+    {
+        await ACustomerAndAnAccount();
+        await Sql.Execute(Database.Core, OfTheAccount());
+
+        Assert.That(await ErrorOf(OfTheInterest()), Is.Null);
+
+        Assert.That(
+            await Sql.Rows(Database.Core, "SELECT Currency, Amount, CONCAT(AsAt, N'') FROM core.OpeningAccruedInterest"), Is.EqualTo(new[] { "NZD | 13.16000000 | 2026-12-05" }));
+        Assert.That(await ErrorOf(OfTheInterest(amount: "0")), Is.EqualTo(KeyBroken), "a second one of the account");
+        Assert.That(await ErrorOf("UPDATE core.OpeningAccruedInterest SET Amount = 0"), Is.EqualTo(PermissionDenied));
+        Assert.That(await ErrorOf("DELETE FROM core.OpeningAccruedInterest"), Is.EqualTo(PermissionDenied));
+    }
+
+    [Test]
+    public async Task What_an_opening_accrued_interest_does_not_take()
+    {
+        await ACustomerAndAnAccount();
+        await IsRefused(OfTheInterest(), "that of an account with no take-on record");
+        await Sql.Execute(Database.Core, OfTheAccount());
+
+        await IsRefused(OfTheInterest(amount: "-0.00000001"), "one below zero");
+        await IsRefused(OfTheInterest(asAt: "2026-12-04"), "one as at another day than the take-on record");
+        await IsRefused(OfTheInterest(currency: "USD"), "one in another currency than the account");
+        Assert.That(await ErrorOf(OfTheInterest(amount: "0")), Is.Null, "one of zero");
+    }
+
     /// <summary>A customer and an account of it, both opened on 2026-12-06.</summary>
     private async Task ACustomerAndAnAccount()
     {
@@ -103,8 +131,13 @@ public sealed class TakenOnScriptTests
     private static string OfTheCustomer(string customer = "C000001", int batch = 1) =>
         $"INSERT INTO core.CustomerTakenOn (CustomerNumber, BatchNumber) VALUES (N'{customer}', {batch})";
 
+    private const string TheAccount = "(SELECT AccountId FROM core.Account WHERE AccountNumber = N'A-1')";
+
+    private static string OfTheInterest(string currency = "NZD", string amount = "13.16", string asAt = "2026-12-05") =>
+        $"INSERT INTO core.OpeningAccruedInterest (AccountId, Currency, Amount, AsAt) VALUES ({TheAccount}, '{currency}', {amount}, '{asAt}')";
+
     private static string OfTheAccount(
-        string account = "(SELECT AccountId FROM core.Account WHERE AccountNumber = N'A-1')",
+        string account = TheAccount,
         int batch = 1,
         string asAt = "2026-12-05",
         string firstOpenedOn = "2025-03-22",

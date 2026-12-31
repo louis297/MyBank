@@ -6,7 +6,7 @@ using MyBank.Testing.Tests.Support;
 namespace MyBank.Testing.Tests;
 
 /// <summary>
-/// PE2 R36 and R37: a date that the fixture closes has its interest, and the check finds each way in which interest is not whole. The tests write the wrong
+/// PE2 R36 and R37, and MG3 R34: a date that the fixture closes has its interest, and the check finds each way in which interest is not whole. The tests write the wrong
 /// rows themselves, as the owner login, into a database of their own: the code would write none of them.
 /// </summary>
 [Parallelizable(ParallelScope.Children)]
@@ -192,6 +192,86 @@ public sealed class InterestBooksTests
 
         Assert.That(await InterestBooks.Problems(its.Database), Is.EqualTo(expected.Select(its.Named)));
     }
+
+    /// <summary>
+    /// What a test writes of what was taken on, and the lines that the check gives (MG3 R34). The accounts 1 and 2 are those of <see cref="Interest"/>, opened on
+    /// 2027-03-31. The accounts 4, under the product that pays interest, and 5, under one that pays none, were opened on the business date 2027-04-02, and have no
+    /// accrual.
+    /// </summary>
+    private static IEnumerable<TestCaseData> WhatWasTakenOn()
+    {
+        yield return Case(
+            "Taken on with interest, and not accrued yet",
+            [], TakenOn(4, "2027-04-01"), Opening(4, 13.16m, "2027-04-01"), InterestRow(4, 13.16m, "2027-04-01"), PostingOfAPage(13.16m));
+        yield return Case("Taken on under a product that pays no interest", [], TakenOn(5, "2027-04-01"));
+        yield return Case(
+            "Taken on with interest, and accrued since",
+            [], TakenOn(2, "2027-03-30"), Opening(2, 13.164m, "2027-03-30"), "UPDATE core.AccruedInterest SET Amount = 13.164 WHERE AccountId = 2", PostingOfAPage(13.16m));
+        yield return Case(
+            "Taken on with interest that its first interest payment left out",
+            ["the account {1}: its interest payment of 2027-04-01 paid the accrued interest 0.1, and the accruals and interest adjustments before it add up to 0.3."],
+            TakenOn(1, "2027-03-30"), Opening(1, 0.2m, "2027-03-30"));
+        yield return Case(
+            "Taken on with interest that its interest row left out",
+            ["the account {2}: its accrued interest is 0, and its accruals and interest adjustments since it last started again add up to 13.16."],
+            TakenOn(2, "2027-03-30"), Opening(2, 13.16m, "2027-03-30"));
+        yield return Case(
+            "An opening accrued interest under a product that pays no interest",
+            ["the account {5}: it has an opening accrued interest, and no product that names the GL accounts of its interest."],
+            TakenOn(5, "2027-04-01"), Opening(5, 0, "2027-04-01"), InterestRow(5, 0, "2027-04-01"));
+        yield return Case(
+            "Taken on under a product that pays interest with no opening accrued interest",
+            ["the account {4}: it was taken on under a product that pays interest, and has no opening accrued interest."],
+            TakenOn(4, "2027-04-01"));
+        yield return Case(
+            "An opening accrued interest and no interest row",
+            ["the account {4}: it has an opening accrued interest, and no interest row."],
+            TakenOn(4, "2027-04-01"), Opening(4, 0, "2027-04-01"));
+        yield return Case(
+            "An interest row of another date than the opening accrued interest",
+            ["the account {4}: its interest row says 2027-04-02, and its opening accrued interest is as at 2027-04-01."],
+            TakenOn(4, "2027-04-01"), Opening(4, 0, "2027-04-01"), InterestRow(4, 0, "2027-04-02"));
+        yield return Case(
+            "An interest row of another amount than the opening accrued interest",
+            ["the account {4}: its accrued interest is 13.17, and its accruals and interest adjustments since it last started again add up to 13.16."],
+            TakenOn(4, "2027-04-01"), Opening(4, 13.16m, "2027-04-01"), InterestRow(4, 13.17m, "2027-04-01"), PostingOfAPage(13.17m));
+        yield return Case(
+            "An interest payable that does not hold the opening accrued interest",
+            ["the GL account {payable}: it holds 0.1, and the accrued interest under it, rounded, adds up to 13.26."],
+            TakenOn(4, "2027-04-01"), Opening(4, 13.16m, "2027-04-01"), InterestRow(4, 13.16m, "2027-04-01"));
+    }
+
+    [TestCaseSource(nameof(WhatWasTakenOn))]
+    public async Task The_check_names_what_is_wrong_of_what_was_taken_on(string[] expected, string[] statements)
+    {
+        await using var its = await Interest.Make();
+        var (four, five) = (await its.Database.OpenAccount(ProductCode.Of(its.Names["{product}"])), await its.Database.OpenAccount(Nzd));
+        string Named(string text) => its.Named(text).Replace("{4}", four.Value, StringComparison.Ordinal).Replace("{5}", five.Value, StringComparison.Ordinal);
+        foreach (var statement in statements)
+        {
+            await Sql.Scalar(its.Database.Owner, Named(statement));
+        }
+
+        Assert.That(await InterestBooks.Problems(its.Database), Is.EqualTo(expected.Select(Named)));
+    }
+
+    private static string TakenOn(int account, string asAt) =>
+        $"INSERT INTO core.AccountTakenOn (AccountId, BatchNumber, AsAt, FirstOpenedOn, UnusedSince) VALUES ({account}, 1, '{asAt}', '2025-03-22', '2025-09-09')";
+
+    private static string Opening(int account, decimal amount, string asAt) =>
+        FormattableString.Invariant($"INSERT INTO core.OpeningAccruedInterest (AccountId, Currency, Amount, AsAt) VALUES ({account}, 'NZD', {amount}, '{asAt}')");
+
+    private static string InterestRow(int account, decimal amount, string through) =>
+        FormattableString.Invariant($"INSERT INTO core.AccruedInterest (AccountId, Currency, Amount, AccruedThrough) VALUES ({account}, 'NZD', {amount}, '{through}')");
+
+    /// <summary>The posting of the opening accrued interest of a page, which is of the kind accrual.</summary>
+    private static string PostingOfAPage(decimal amount) =>
+        "INSERT INTO core.Posting (PostingReference, PostingKind, BookingDate, ValueDate, RecordedAt, AskedBy) " +
+        $"VALUES (N'OPN-000001-I-4', N'accrual', '2027-04-02', '2027-04-02', {At}, N'load'); DECLARE @posting bigint = SCOPE_IDENTITY(); " +
+        string.Concat(new[] { (Place: 1, Side: "debit", GlAccount: "{expense}"), (Place: 2, Side: "credit", GlAccount: "{payable}") }.Select(line =>
+            "INSERT INTO core.PostingLine (PostingId, Place, GlAccountId, Side, Amount, Currency, HasSubledger) " +
+            FormattableString.Invariant($"SELECT @posting, {line.Place}, GlAccountId, N'{line.Side}', {amount}, Currency, HasSubledger ") +
+            $"FROM core.GlAccount WHERE GlAccountNumber = N'{line.GlAccount}'; "));
 
     /// <summary>A zero accrual of an account that holds nothing.</summary>
     private static string Accrual(int account, string date) =>

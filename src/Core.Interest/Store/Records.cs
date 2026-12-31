@@ -60,6 +60,29 @@ public sealed class AccruedInterestRecord
     public required BusinessDate AccruedThrough { get; set; }
 }
 
+/// <summary>
+/// One row of <c>core.OpeningAccruedInterest</c> (MG3 R21): what an account that was taken on had earned and had not been paid. Written once, and never changed.
+/// </summary>
+public sealed class OpeningAccruedInterestRecord
+{
+    private decimal _amount;
+
+    public required long AccountId { get; set; }
+
+    /// <summary>The currency of the amount, which a foreign key keeps the currency of the account.</summary>
+    public required Currency Currency { get; set; }
+
+    /// <summary>The opening accrued interest, as it was brought. Never below zero.</summary>
+    public required UnroundedAmount Amount
+    {
+        get => UnroundedAmount.FromCalculation(_amount, Currency);
+        set => _amount = Columns.AmountOf(value, Currency);
+    }
+
+    /// <summary>The day as at, which a foreign key keeps that of the take-on record of the account.</summary>
+    public required BusinessDate AsAt { get; set; }
+}
+
 /// <summary>One row of <c>core.InterestPayment</c> (PE2 R22): accrued interest that was paid into its account. Written once, and never changed.</summary>
 public sealed class InterestPaymentRecord
 {
