@@ -35,6 +35,22 @@ internal static class RouteValues
 
     public static OperatorAnswer.Invalid NoRequestId() => new($"{Field(RequestIdField)} is no request id: it is 1 to 35 letters, digits and hyphens.");
 
+    /// <summary>
+    /// What is wrong with the request id of the body, or null and the id. One of a taking on is refused (MG3 R20): were an operator to use it first, the core could
+    /// not take on what it is for.
+    /// </summary>
+    public static OperatorAnswer.Invalid? RequestIdProblem(OperatorRequest request, out RequestId? id)
+    {
+        if (!RequestId.TryOf(TextOf(request, RequestIdField), out id))
+        {
+            return NoRequestId();
+        }
+
+        return id.IsOfATakingOn
+            ? new($"{Field(RequestIdField)} begins with {TakingOnRequestIds.Prefix}, as the request ids of a taking on do. Another one is needed.")
+            : null;
+    }
+
     public static OperatorAnswer.Invalid NoCustomerKind() => new(
         $"{Field(CustomerKindField)} is no customer kind: it is one of {string.Join(", ", Enum.GetValues<CustomerKind>().Select(kind => kind.Word()))}.");
 

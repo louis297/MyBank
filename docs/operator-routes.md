@@ -512,7 +512,7 @@ The date may be one that has not come. For one that has, the answer never change
 
 ### The new core's customers and accounts
 
-The new core issues the customer number and the account number itself. Each of the two requests that open something has a request id, which the operator makes up, new for each. Sent again, the same request is answered `alreadyOpened`, with the number that the first was given, on any later day. The same request id with anything else in the request is answered `409`, `requestIdReused`. A new request needs a business date, and is answered `503`, `unavailable`, while the core has none or is closing it.
+The new core issues the customer number and the account number itself. Each of the two requests that open something has a request id, which the operator makes up, new for each. Sent again, the same request is answered `alreadyOpened`, with the number that the first was given, on any later day. The same request id with anything else in the request is answered `409`, `requestIdReused`. A new request needs a business date, and is answered `503`, `unavailable`, while the core has none or is closing it. A request id that begins with `TKO-` is answered `400`, here and where a hold or an account freeze is placed: those are the core's own, for what it takes on ([MG3](features/mg3-the-load-path-in-the-new-core.md) R20).
 
 #### Open a customer
 

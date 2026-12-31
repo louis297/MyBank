@@ -232,9 +232,7 @@ internal static class RestraintRoutes
     private static OperatorAnswer.Invalid? Problem(OperatorRequest request, out RequestId? id, out AccountNumber? account)
     {
         account = null;
-        return RequestId.TryOf(RouteValues.TextOf(request, RouteValues.RequestIdField), out id)
-            ? RouteValues.AccountProblem(request, RouteValues.AccountNumberField, out account)
-            : RouteValues.NoRequestId();
+        return RouteValues.RequestIdProblem(request, out id) ?? RouteValues.AccountProblem(request, RouteValues.AccountNumberField, out account);
     }
 
     private static OperatorAnswer.Invalid? ReasonProblem(OperatorRequest request, out StatedReason? reason) =>
