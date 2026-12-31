@@ -40,12 +40,23 @@ public static class StartupCheck
     /// Checks the connection strings of a host's configuration, each with its name as configuration gives it,
     /// then the journal against the set.
     /// </summary>
-    public static async Task<StartupCheckOutcome> RunAsync(
+    public static Task<StartupCheckOutcome> RunAsync(
         IEnumerable<KeyValuePair<string, string?>> connectionStrings,
         ScriptSet scripts,
         CancellationToken cancellationToken = default)
     {
-        var configurationProblems = ConfigurationProblems([.. connectionStrings], out var modules);
+        var logins = Logins.Real;
+        return RunAsync([.. connectionStrings], [("Core", logins.Core), ("Channels", logins.Channels), ("Payments", logins.Payments)], scripts, cancellationToken);
+    }
+
+    /// <summary>The check over these module connection strings, each with the login that it must name.</summary>
+    private static async Task<StartupCheckOutcome> RunAsync(
+        IReadOnlyList<KeyValuePair<string, string?>> connectionStrings,
+        IReadOnlyList<(string Name, string Login)> expected,
+        ScriptSet scripts,
+        CancellationToken cancellationToken)
+    {
+        var configurationProblems = ConfigurationProblems(connectionStrings, expected, out var modules);
         if (configurationProblems.Count > 0)
         {
             return new StartupCheckOutcome(StartupCheckResult.ConfigurationWrong, configurationProblems);
@@ -99,7 +110,7 @@ public static class StartupCheck
     /// The same for a command that composes the module <c>core</c> and no other, which has one module connection string (MG5 R4).
     /// </summary>
     public static Task<StartupCheckOutcome> RunAsCoreAsync(string? connectionString, ScriptSet scripts, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
+        RunAsync([KeyValuePair.Create("Core", connectionString)], [("Core", Logins.Real.Core)], scripts, cancellationToken);
 
     /// <summary>SK3 R3: every row of the journal, read as one module login.</summary>
     private static async Task<IReadOnlyList<JournalRow>> ReadJournal(ModuleConnection module, CancellationToken cancellationToken)
@@ -161,18 +172,16 @@ public static class StartupCheck
     private sealed record JournalRow(int Number, string Name, byte[] Hash);
 
     /// <summary>
-    /// SK3 R2: every problem with the connection strings, found without connecting. Gives back the three module
-    /// connection strings, read, with their logins.
+    /// SK3 R2: every problem with the connection strings, found without connecting. Gives back the module
+    /// connection strings that are expected, read, with their logins.
     /// </summary>
     private static List<string> ConfigurationProblems(
         IReadOnlyList<KeyValuePair<string, string?>> given,
+        IReadOnlyList<(string Name, string Login)> expected,
         out IReadOnlyList<ModuleConnection> modules)
     {
         var problems = new List<string>();
         var read = new List<ModuleConnection>();
-        var logins = Logins.Real;
-        var expected = new[] { ("Core", logins.Core), ("Channels", logins.Channels), ("Payments", logins.Payments) };
-
         foreach (var (name, login) in expected)
         {
             var value = given.LastOrDefault(pair => string.Equals(pair.Key, name, StringComparison.OrdinalIgnoreCase)).Value;
