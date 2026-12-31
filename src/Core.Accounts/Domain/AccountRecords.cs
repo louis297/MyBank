@@ -12,6 +12,7 @@ namespace MyBank.Core.Accounts.Domain;
 /// <param name="FreezesInPlace">Its account freezes that have no lifting. By code it has one at most.</param>
 /// <param name="OpenedOn">The business date on which it was opened.</param>
 /// <param name="LastMadeOpenOn">The business date of its last change of state that went to open, or null when it has none.</param>
+/// <param name="BroughtUnusedSince">The day since which it was unused where it was kept before, by its take-on record, or null for one that the core opened (MG3 R18).</param>
 public sealed record AccountRecords(
     GlAccountNumber StandsUnder,
     Currency Currency,
@@ -20,7 +21,8 @@ public sealed record AccountRecords(
     AccountState? LastChangeTo,
     IReadOnlyList<AccountFreezeId> FreezesInPlace,
     BusinessDate OpenedOn,
-    BusinessDate? LastMadeOpenOn)
+    BusinessDate? LastMadeOpenOn,
+    BusinessDate? BroughtUnusedSince)
 {
     /// <summary>
     /// The credits less the debits of the lines that name the account, and zero when none does. A line in another currency is against another

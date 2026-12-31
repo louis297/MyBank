@@ -65,7 +65,7 @@ public sealed class ReadingTests : AccountsFixture
             Is.EquivalentTo(new[] { "Number", "Content", "OpenedOn", "OpenedBy", "OpenedAt", "TakenOnBatch", "Accounts" }));
         Assert.That(
             typeof(Account).GetProperties().Select(property => property.Name),
-            Is.EquivalentTo(new[] { "Id", "Number", "Customer", "Product", "Currency", "GlAccount", "OpenedOn", "OpenedBy", "OpenedAt", "Balance", "Freeze" }));
+            Is.EquivalentTo(new[] { "Id", "Number", "Customer", "Product", "Currency", "GlAccount", "OpenedOn", "OpenedBy", "OpenedAt", "Balance", "Freeze", "TakenOn" }));
     }
 
     [Test]

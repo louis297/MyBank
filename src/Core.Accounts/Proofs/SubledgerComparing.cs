@@ -78,7 +78,8 @@ public sealed class SubledgerComparing(ModuleTransactions transactions, TrialBal
             changes.TryGetValue(account.Id.Value, out var state) ? state : null,
             [.. freezes[account.Id.Value]],
             account.OpenedOn,
-            openings.TryGetValue(account.Id.Value, out var madeOpen) ? madeOpen : null);
+            openings.TryGetValue(account.Id.Value, out var madeOpen) ? madeOpen : null,
+            BroughtUnusedSince: null);
     }
 
     private static DifferingAccount Compared(PostingAccount account, AccountBalance? balance, AccountRecords records) => new(
