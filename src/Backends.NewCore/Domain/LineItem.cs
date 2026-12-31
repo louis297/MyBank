@@ -30,12 +30,16 @@ internal static class LineItem
             : new UnreadableItem($"The line {source.Id} is of a posting of the kind {line.Kind}, which the new-core adapter does not know.", source);
     }
 
-    /// <summary>The kind of the movement that a line of a posting of the kind is, or null for a kind that the adapter does not know.</summary>
+    /// <summary>
+    /// The kind of the movement that a line of a posting of the kind is, or null for a kind that the adapter does not know. The balance that an account was taken
+    /// on with is an ordinary movement (MG3 R28).
+    /// </summary>
     private static MovementKind? KindOf(PostingKind kind) => kind switch
     {
         PostingKind.Movement => MovementKind.Ordinary,
         PostingKind.Interest => MovementKind.Interest,
         PostingKind.Tax => MovementKind.Tax,
+        PostingKind.Opening => MovementKind.Ordinary,
         _ => null,
     };
 

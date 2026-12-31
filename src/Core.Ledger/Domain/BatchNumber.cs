@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 
 namespace MyBank.Core.Ledger.Domain;
 
@@ -8,16 +9,23 @@ namespace MyBank.Core.Ledger.Domain;
 /// </summary>
 public sealed record BatchNumber
 {
+    private const int Largest = 999_999;
+
     private BatchNumber(int value) => Value = value;
 
     public int Value { get; }
 
     /// <summary>The batch number, or false when the number is none.</summary>
-    public static bool TryOf(int value, [NotNullWhen(true)] out BatchNumber? batch) => throw new NotImplementedException();
+    public static bool TryOf(int value, [NotNullWhen(true)] out BatchNumber? batch)
+    {
+        batch = value is >= 1 and <= Largest ? new BatchNumber(value) : null;
+        return batch is not null;
+    }
 
     /// <summary>The batch number. Throws when the number is none.</summary>
-    public static BatchNumber Of(int value) => throw new NotImplementedException();
+    public static BatchNumber Of(int value) =>
+        TryOf(value, out var batch) ? batch : throw new ArgumentOutOfRangeException(nameof(value), value, $"A batch number is a whole number from 1 to {Largest}.");
 
     /// <summary>The number as six digits, as a posting reference has it.</summary>
-    public override string ToString() => throw new NotImplementedException();
+    public override string ToString() => Value.ToString("D6", CultureInfo.InvariantCulture);
 }
