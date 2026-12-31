@@ -290,10 +290,9 @@ Each is given values and gives values back, and reaches no database and no clock
 |---|---|---|
 | An account to take on, with its interest | An account to take on, and an unrounded amount | R14, R21: the amount is at or above zero. |
 | Whether an account gets a record | The interest GL accounts of a product, or none, and the amount | R21: a record; none; or the refusal. |
-| The accrued interest by the records | The accruals, the interest adjustments, the dates on which it started again, and an opening accrued interest with its day, or none | R22: the sum of PE6 R12, with the record as an accrual of its day. |
 | The lines of the posting of a page | The pairs of GL accounts and the rounded amounts | R23: the lines of PE2 R20. |
 
-The use cases of R9, R13 and R24, the operation of R19 and the reads of R29 reach the database and are not domain code: each is tested against a database (ADR 0001 point 15).
+The use cases of R9, R13 and R24, the operation of R19 and the reads of R29 reach the database and are not domain code: each is tested against a database (ADR 0001 point 15). So is the sum of PE6 R12 with the opening accrued interest in it (R22): the comparison of interest adds it up in the database, for every account at once (PE6 R24).
 
 ## Tables
 
@@ -549,7 +548,7 @@ In `Core.Interest.Tests`. The business date is 2026-12-06.
 - The first close, of 2026-12-06: the account with 13.16 has an accrual of that date, from its kept balance, and an accrued interest of 13.16 and the accrual. The comparison of interest agrees, and the interest row has the date 2026-12-06.
 - An interest payment off the cycle on 2026-12-06, before the close: it pays 13.16, with its withholding, and the accrued interest counts from zero. After it the record counts no more: the comparison agrees after the next close.
 - An account that was taken on with 13.16 is not closed, `accruedInterest`. One with 0.004 and no money is.
-- Domain: the accrued interest by the records, with a record of 13.16 as at 2026-12-05 and accruals of 2026-12-06 and 2026-12-07; the same with an interest payment on 2026-12-07, which leaves the accrual of that date alone.
+- The comparison of interest agrees on an account with a record, after its first accrual, after an interest payment on the next date, and after the close of that date, whose accrual the payment leaves alone. It names an account whose interest row is not what it brought.
 
 ### R26, R27
 

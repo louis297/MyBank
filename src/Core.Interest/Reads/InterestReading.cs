@@ -41,7 +41,11 @@ public sealed class InterestReading(ModuleContexts<InterestDbContext> contexts, 
 
         await using var context = contexts.Create();
         var row = await context.AccruedInterest.AsNoTracking().SingleOrDefaultAsync(its => its.AccountId == id, cancellationToken);
+        var opening = await context.OpeningAccruedInterest.AsNoTracking().SingleOrDefaultAsync(its => its.AccountId == id, cancellationToken);
         var accrued = row?.Amount ?? UnroundedAmount.Zero(found.Currency);
-        return new AccountInterest(found.Number, found.Product, accrued, AccruedMoney.Rounded(accrued), row?.AccruedThrough);
+        return new AccountInterest(found.Number, found.Product, accrued, AccruedMoney.Rounded(accrued), row?.AccruedThrough)
+        {
+            Opening = opening is null ? null : new OpeningAccrued(opening.Amount, opening.AsAt),
+        };
     }
 }
