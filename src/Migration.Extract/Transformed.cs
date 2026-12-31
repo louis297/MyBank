@@ -47,9 +47,19 @@ internal sealed class TaxData(string taxNumber, decimal? chosenRate)
     public decimal? ChosenRate { get; } = chosenRate;
 }
 
-/// <summary>MG9 R13: an account that is taken on, with everything that it brings. Its currency is that of its legacy product.</summary>
+/// <summary>
+/// MG9 R13: an account that is taken on, with everything that it brings. Its currency is that of its legacy product, and its holds
+/// are in the order of their lines in the extract (R8).
+/// </summary>
 internal sealed record BroughtAccount(
-    string Number, string Customer, string ProductCode, string Currency, DateOnly FirstOpenedOn, DateOnly UnusedSince, decimal Balance, decimal OpeningAccruedInterest);
+    string Number, string Customer, string ProductCode, string Currency, DateOnly FirstOpenedOn, DateOnly UnusedSince, decimal Balance, decimal OpeningAccruedInterest,
+    AccountFreeze? Freeze, IReadOnlyList<BroughtHold> Holds);
+
+/// <summary>MG2 R27: the account freeze that an account is taken on with: what it blocks, in the bank's words, and why.</summary>
+internal sealed record AccountFreeze(string Blocks, string StatedReason);
+
+/// <summary>MG2 R27: a hold that an account is taken on with.</summary>
+internal sealed record BroughtHold(decimal Amount, string StatedReason);
 
 /// <summary>
 /// MG9 R6 and R16: what one cleansing rule did: its id, and for each record that it held for the key with what the rule names beside

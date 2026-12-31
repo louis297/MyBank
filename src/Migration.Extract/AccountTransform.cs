@@ -139,7 +139,9 @@ internal sealed class AccountTransform
             DayOf(account, "activatedOnDate", "opened-on-unread"),
             DayOf(account, "lastActiveTransactionDate", "last-use-unread"),
             BalanceOf(account, product),
-            InterestOf(account));
+            InterestOf(account),
+            null,
+            []);
     }
 
     /// <summary>MG2 R25: the product code that pays the rate that the account has. CR5 names an account whose rate is not its product's.</summary>
