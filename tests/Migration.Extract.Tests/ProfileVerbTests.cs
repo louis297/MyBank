@@ -43,16 +43,7 @@ public sealed class ProfileVerbTests : ProfileFixture
     {
         await using var bank = await StandIn.Start();
         SmallBank.Fill(bank);
-        var variables = new Dictionary<string, string?>
-        {
-            [ExtractFixture.BaseUrl] = bank.BaseAddress.AbsoluteUri,
-            [ExtractFixture.Tenant] = bank.Tenant,
-            [ExtractFixture.User] = bank.User,
-            [ExtractFixture.Password] = bank.Password,
-        };
-        await using var error = new StringWriter();
-        var made = await LegacySideVerb.All.Single(verb => verb.Name == "extract").Run([Folder], variables.GetValueOrDefault, TextWriter.Null, error, TimeProvider.System);
-        Assert.That(made, Is.Zero, error.ToString());
+        await ExtractedBank.Write(bank, Folder);
 
         Assert.That(await Profile(), Is.Zero, Error);
 
@@ -119,6 +110,18 @@ public sealed class ProfileVerbTests : ProfileFixture
         Assert.That(await Profile(), Is.EqualTo(1));
 
         Assert.That(Error, Does.Contain("exists").And.Not.Contain("extract.json"));
+    }
+
+    /// <summary>MG9 R9: once its control file is written, nothing writes into the folder of a package.</summary>
+    [TestCase("")]
+    [TestCase("below")]
+    public async Task A_file_in_the_folder_of_a_package_is_refused(string below)
+    {
+        WrittenExtract.Small().Write(Folder);
+        Directory.CreateDirectory(Path.Combine(Place, "package", below));
+        await File.WriteAllTextAsync(Path.Combine(Place, "package", "control.json"), "{}\n");
+
+        await IsNotTaken(Path.Combine(Place, "package", below, "profile.txt"), "folder of a package");
     }
 
     [Test]

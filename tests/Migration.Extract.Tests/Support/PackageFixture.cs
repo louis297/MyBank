@@ -158,5 +158,9 @@ public abstract class PackageFixture
             .Select(entry => $"{entry} {(File.Exists(entry) ? Hash(entry) : "a folder")}"),
     ];
 
-    protected static string Hash(string file) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(file)));
+    protected static string Hash(string file)
+    {
+        Assert.That(file, Does.Exist);
+        return Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(file)));
+    }
 }

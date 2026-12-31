@@ -45,11 +45,12 @@ internal sealed class SmallBank
 
     /// <summary>
     /// Fills a stand-in. Fineract's ids begin at <paramref name="firstId"/>, and with <paramref name="reversed"/> everything
-    /// is opened in the other order: the bank is the same, and Fineract's ids and the order of its answers are not.
+    /// is opened in the other order: the bank is the same, and Fineract's ids and the order of its answers are not. The person has
+    /// a passport beside a tax number, which stops the transform (MG9 R7), unless <paramref name="withPassport"/> is false.
     /// </summary>
-    public static SmallBank Fill(StandIn bank, long firstId = 1, bool reversed = false)
+    public static SmallBank Fill(StandIn bank, long firstId = 1, bool reversed = false, bool withPassport = true)
     {
-        var small = new SmallBank(bank);
+        var small = new SmallBank(bank) { _withPassport = withPassport };
         bank.NextCustomerId = bank.NextIdentifierId = bank.NextTransactionId = bank.NextEntryId = bank.NextTaxGroupId = firstId;
         InOrder(reversed, () => small.OpenProduct("SNZD", firstId, reversed), () => small.OpenProduct("SUSD", firstId, reversed));
         InOrder(reversed, small.OpenEntity, small.OpenPerson, small.OpenOther);
@@ -72,6 +73,8 @@ internal sealed class SmallBank
     private static readonly DateOnly First = new(2026, 11, 1);
 
     private long _dollars;
+
+    private bool _withPassport;
 
     private static void InOrder(bool reversed, params Action[] actions)
     {
@@ -99,7 +102,14 @@ internal sealed class SmallBank
 
     private void OpenEntity() => Entity = _bank.AddEntity("C000001", "Demo One Limited", First);
 
-    private void OpenPerson() => Person = _bank.AddPerson("C000002", "Zoë", "O'Neil", First).AddIdentifier("IRD number", "49-091-850").AddIdentifier("Passport", "LA\"123");
+    private void OpenPerson()
+    {
+        Person = _bank.AddPerson("C000002", "Zoë", "O'Neil", First).AddIdentifier("IRD number", "49-091-850");
+        if (_withPassport)
+        {
+            Person.AddIdentifier("Passport", "LA\"123");
+        }
+    }
 
     private void OpenOther() => Other = _bank.AddPerson("C000003", "David", "White", First);
 
