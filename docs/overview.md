@@ -18,6 +18,7 @@ related:
   - docs/features/mg1-the-new-core-as-the-second-backend.md
   - docs/features/mg6-the-bank-that-is-migrated-and-its-dirty-data.md
   - docs/features/mg2-data-profiling-and-the-mapping-spec.md
+  - docs/features/mg3-the-load-path-in-the-new-core.md
 ---
 
 # Overview
@@ -185,7 +186,7 @@ The method to practise:
 
 - Mapping spec, data profiling, cleansing rules. The migration tool makes a data profile of an extract, and the mapping was written from what it found in the bank that is migrated ([MG2](features/mg2-data-profiling-and-the-mapping-spec.md)). Eleven cleansing rules say what becomes of each kind of dirty data: an account that keeps an old rate goes under a product of that rate, a balance that the transactions do not give is taken from the transactions, a closed account is left out and its money kept as a liability of the bank, and a customer without a good tax number gets no tax data. What no rule covers stops the transform.
 - **How much history to migrate**: balances only, balances and recent transactions, or everything. At least: the statement entries already served (they are in the channel store), the starting point interest needs, and whatever must stay retrievable for as long as the law asks. The last may be a read-only archive outside the new core.
-- **Load path**: opening postings through the posting engine against a migration transit account. Double entry is never suspended, and a zero balance on the transit account shows the migration is complete.
+- **Load path**: opening postings through the posting engine against a migration transit account. Double entry is never suspended, and a zero balance on the transit account shows the migration is complete. The new core has its side of it since [MG3](features/mg3-the-load-path-in-the-new-core.md): it takes on a customer and an account with the numbers that they had, and an account with its balance, its holds, its account freeze, the interest that it had earned and the day since which nobody used it. The load that asks for it is still to be built.
 - **Control totals come from another path**: from Fineract's own GL and reports, never computed by the migration tool from what it extracted.
 - Layered migration reconciliation: counts, totals, balance per account, trial balance, accrued interest.
 - **Parallel run**: matching balances do not prove a correct migration. Both cores run forward from the same migrated state and interest, tax and balances are compared per account. Each allowed difference is written down.
