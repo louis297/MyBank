@@ -21,7 +21,7 @@ internal static class PackageFile
 internal sealed class PackageFiles
 {
     /// <summary>The number of the form: a change to a file, a member, a line of the cleansing report or a control total changes it.</summary>
-    private const int Form = 1;
+    private const int Form = 2;
 
     private PackageFiles(IReadOnlyList<WrittenFile> data, IReadOnlyList<WrittenFile> all, WrittenFile control) => (Data, All, Control) = (data, all, control);
 

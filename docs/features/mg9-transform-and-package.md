@@ -3,7 +3,7 @@ title: "MG9: Transform and package"
 status: accepted
 language: en
 created: 2026-12-31
-updated: 2026-12-31
+updated: 2027-01-01
 related:
   - docs/README.md
   - docs/glossary.md
@@ -24,6 +24,7 @@ related:
   - docs/features/mg3-the-load-path-in-the-new-core.md
   - docs/guides/migration-tool.md
   - docs/guides/build-and-test.md
+  - docs/features/mg5-load-and-the-migration-reconciliation.md
 ---
 
 # MG9: Transform and package
@@ -155,13 +156,13 @@ The stops (R7). "The case" names the row of MG2's table "What stops the transfor
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R9 | **A package** is a folder with the six files of the table "The files of a package" below, and no other. It has four data files, the cleansing report, and the control file, which is written last. A folder with no control file is not a package. Once the control file is written, nothing writes to the folder: `package` takes no folder that holds anything, and neither `profile` nor a later verb of the migration tool writes into a package. A load reads a package and nothing else (ADR 0010 point 7): it needs neither the extract nor the control report. A package is kept with the extract that it was made from (MG4 R28), which its control file names. The form of a package has the number `1`: a change to a file, a member, a line of the cleansing report or a control total changes that number. | MG roadmap, principle 4 and section 7, row 23; ADR 0010 points 4 and 7; MG4 R28 | Tests; review |
+| R9 | **A package** is a folder with the six files of the table "The files of a package" below, and no other. It has four data files, the cleansing report, and the control file, which is written last. A folder with no control file is not a package. Once the control file is written, nothing writes to the folder: `package` takes no folder that holds anything, and neither `profile` nor a later verb of the migration tool writes into a package. A load reads a package and nothing else (ADR 0010 point 7): it needs neither the extract nor the control report. A package is kept with the extract that it was made from (MG4 R28), which its control file names. The form of a package has the number `2`: a change to a file, a member, a line of the cleansing report or a control total changes that number. It was `1` until [MG5](mg5-load-and-the-migration-reconciliation.md) R35 changed three kinds of `named` line. A load takes form `2` alone, so a package of form `1` is made anew. | MG roadmap, principle 4 and section 7, row 23; ADR 0010 points 4 and 7; MG4 R28 | Tests; review |
 | R10 | **The form of a data file** is that of a data file of an extract (MG4 R24). It is text in UTF-8, with no byte order mark. Each line is one record, and ends with a line feed. A record is one JSON object, written with no space between its parts, with the members of its table in the order of its table, each of them always there. An object and an array inside a record are written in the same way, the members of an object in the order of the table. A character is escaped only where JSON asks for it. The lines of a file are in the ordinal order of their text: each record begins with its key, so the order is by customer number, by account number, by GL account number or by product code. A file with no record is an empty file, and is there. A date is written `yyyy-MM-dd`. An amount is a JSON string, in the form of an amount in a package. | MG4 R24; MG roadmap, section 7, row 23 | Tests |
 | R11 | **In the bank's words.** A member of a package has the name that the glossary gives the thing, in the spelling of the tables below. A value that names a kind of thing is a word of the new core: the customer kind `person` or `organisation` (CL2 R5), what an account freeze blocks, `debits` or `allActivity` (CL5 R13), and the type of a GL account (CL3 R8). No file of a package holds a code, a member name or an id of Fineract's: not `savingsAccountStatusType.active`, not `externalId`, not `glCode`, and not the name of an identifier type. A package does not say where its bank was kept. A customer number, an account number, a product code and a GL account number are the bank's own. So is the reference of a hold in its stated reason (MG2 R27): the legacy bank gave it, and Fineract only kept it. A second legacy core then needs an extract and a transform of its own, and the same package (ADR 0010 point 9). | MG roadmap, principle 3; ADR 0010 point 9; ADR 0001 points 7 and 9 | Tests; review |
 | R12 | **`customers.jsonl`** has one record for each customer that is brought: what the new core is given to take a customer on (MG3 R13), and the customer's tax data, or `null`. The tax data is what the use case of PE4 R13 is given, but for the request id, the name of who asks and the date from which it holds, which are the load's (MG2 R23). The members are in the table below. | MG2 R22 and R23; MG3 R13; PE4 R13 | Tests |
 | R13 | **`accounts.jsonl`** has one record for each account that is taken on: what the new core is given for it (MG3 R14), whole. Its `currency` is the currency of every amount of the record, and is the currency of the legacy product that the account came from. The new core takes the currency of an account from its product (PE1 R16), and refuses an account whose money is in another (MG3 R24): so the member is how a package holds a product of the core to its currency (MG2 R34). `holds` is an array, empty for an account with none. `freeze` is `null` for an account with none. The members are in the table below. | MG2 R24 to R29 and R34; MG3 R14 and R24 | Tests |
 | R14 | **`gl-balances.jsonl` and `products.jsonl`.** `gl-balances.jsonl` has one record for each balance that a GL account of the new core brings by an opening posting of its own (MG3 R9): each GL account of the table of MG2 R30 whose `runningBalance` is not zero and that no account stands under, and `2040-<CUR>` where `CR3` left money out in the currency. A balance is above zero on the side that raises a GL account of its type, and below zero on the other (MG2 R30). A GL account with a balance of zero has no record, and neither has `2010-<CUR>`, the migration transit account or the interest payable. `products.jsonl` has one record for each product code that an account of the package names: the code, the currency and the rate of R8, or `null` where the mapping asks none. It opens no product and changes none: it says what the products of a core have to be before this package is loaded into it (MG2 R32). What a load refuses by it is MG5's. | MG2 R30 to R32 and R34; MG3 R9; ADR 0010 points 22 and 24 | Tests |
-| R15 | **The cleansing report** is the file `cleansing.txt`: text in UTF-8 with no byte order mark, each line ended by a line feed, its fields separated by one space, by the table "The lines of a cleansing report" below. It has one line `rule` for each of the eleven cleansing rules, in the order of their numbers, also for a rule that held for no record, with the number `0`. Under it is one line `named` for each record that the rule held for, in the ordinal order of the lines, and then, for the three rules that move money, one line `sum` for each of the mapping's currencies, always. An amount is written as an amount in a package, and a rate as one. The report holds no name of a customer and no tax number (MG2 R35): `CR11` names the customers that have one tax number, and not the number. It is a file of the package, with its SHA-256 in the control file, because the migration reconciliation and the parallel run read it (MG5, MG8). Its form has the number `1`. | MG2 R35; MG roadmap, item MG9 and closing demo, step 6; MG6 R29 | Tests |
+| R15 | **The cleansing report** is the file `cleansing.txt`: text in UTF-8 with no byte order mark, each line ended by a line feed, its fields separated by one space, by the table "The lines of a cleansing report" below. It has one line `rule` for each of the eleven cleansing rules, in the order of their numbers, also for a rule that held for no record, with the number `0`. Under it is one line `named` for each record that the rule held for, in the ordinal order of the lines, and then, for the three rules that move money, one line `sum` for each of the mapping's currencies, always. An amount is written as an amount in a package, and a rate as one. The report holds no name of a customer and no tax number (MG2 R35): `CR11` names the customers that have one tax number, and not the number. It is a file of the package, with its SHA-256 in the control file, because the migration reconciliation and the parallel run read it (MG5, MG8). Its form has the number `2` (MG5 R35). | MG2 R35; MG roadmap, item MG9 and closing demo, step 6; MG6 R29 | Tests |
 | R16 | **What each rule names** is in the table "What a `named` line holds" below, which gives the form of what MG2's table "The cleansing rules" lists beside the number. The number of a `rule` line is the number of its `named` lines. The sums are those of MG2: for `CR2` the figures of interest that were not brought, for `CR3` the balances that went to `2040-<CUR>`, and for `CR7` the balance as it is brought less the balance as the legacy bank shows it. A sum of a currency in which the rule named nothing is `0`. | MG2 R35, R36 and R38 | Tests |
 | R17 | **The control file** is the file `control.json`: one line that ends with a line feed, one JSON object with the members of the table "The control file" below, in that order. It is written when the five other files are, and holds the size in bytes and the SHA-256 of each as it was written, as 64 hexadecimal digits in lower case. `extract` is the SHA-256 of the bytes of the extract's manifest, which is the figure that names an extract (MG4 R25): this is how a package names the extract that it was made from, which MG4 R28 left to MG9. `controlReport` is the SHA-256 of the bytes of the control report as the verb was given it. `asAt` is `D`: every figure of the package is as at the close of that date (ADR 0010 point 1), and a load takes the package on as at it (MG3 R6). The control file holds no number of records: whoever reads a file counts its lines. The SHA-256 of the control file's own bytes names the whole package, and the verb writes it in its last line. | MG roadmap, section 7, row 23; MG4 R25 and R28; ADR 0010 points 1 and 42; glossary, "Control file" | Tests |
 
@@ -224,7 +225,7 @@ The lines of a cleansing report (R15), in their order:
 
 | Line | Form | How many |
 |---|---|---|
-| `cleansing-report` | `cleansing-report 1` | One, the first. |
+| `cleansing-report` | `cleansing-report 2` | One, the first. |
 | `rule` | `rule <id> <number>` | Eleven, `CR1` to `CR11`. The lines of the next two kinds follow the `rule` line that they belong to. |
 | `named` | `named <id> <key>`, and what the next table names beside the key | One for each record that the rule held for. |
 | `sum` | `sum <id> <currency> <amount>` | For `CR2`, `CR3` and `CR7`: one for each of the mapping's currencies, `NZD` and then `USD`. |
@@ -233,10 +234,11 @@ What a `named` line holds (R16):
 
 | Rule | The key | Beside the key |
 |---|---|---|
-| `CR1`, `CR4`, `CR6` | The account number. | |
+| `CR1`, `CR4` | The account number. | The currency of the account, as the extract has it. The control totals count the accounts of each currency in any state (MG5 R28 and R35). |
 | `CR2` | The account number. | The currency, the figure of interest, and the date that it is as at, or `none`. |
 | `CR3` | The account number. | The customer number, the currency and the balance. |
-| `CR5` | The account number. | The account's rate, the rate of the legacy product, and the product code that the account is taken on under. |
+| `CR5` | The account number. | The account's rate, the rate of the legacy product, the product code that the control total `accountsInUse` counts the account under (R23), and the product code that it is taken on under. |
+| `CR6` | The account number. | |
 | `CR7` | The account number. | The currency, the balance as the legacy bank shows it, the balance as it is brought, and the second less the first. |
 | `CR8` | The customer number. | `held` when the legacy bank held a text as the customer's tax number, whatever the text, and `none` when it held none. |
 | `CR9` | The customer number. | |
@@ -247,7 +249,7 @@ The control file (R17):
 
 | Member | Form | Holds |
 |---|---|---|
-| `form` | A whole number. | `1`. |
+| `form` | A whole number. | `2`. |
 | `batchNumber` | A whole number. | The batch number that the verb was given. |
 | `asAt` | Date. | `D`. |
 | `extract` | Text. | The SHA-256 of the extract's manifest. |
@@ -267,7 +269,7 @@ One record of each data file, as a package of the baseline of the default bank w
 Lines of the cleansing report of the migration bank, as R15 and R16 give them from what was seen (R27). Lines that are left out are marked `…`.
 
 ```
-cleansing-report 1
+cleansing-report 2
 rule CR1 39
 …
 rule CR2 3
@@ -299,10 +301,10 @@ named CR11 C000358 C000228
 The control file of that package of the default bank, with the batch number 1. It is one line: it is shown here on several, and each SHA-256 but the two that this spec knows is cut short.
 
 ```json
-{"form":1,"batchNumber":1,"asAt":"2026-12-05",
+{"form":2,"batchNumber":1,"asAt":"2026-12-05",
 "extract":"3cd71f88c187b9e34481c8b9bb169e14ac5834dc4eac1a6a50fe6edc31503ea1",
 "controlReport":"42d8c1122d279709a22f9d8e58dfb1685212cb4d3f50a82f20d8e20bc8c2cf60",
-"files":[{"name":"accounts.jsonl","bytes":38194,"sha256":"ebf2…"},{"name":"cleansing.txt","bytes":748,"sha256":"a854…"},
+"files":[{"name":"accounts.jsonl","bytes":38194,"sha256":"ebf2…"},{"name":"cleansing.txt","bytes":796,"sha256":"22b3…"},
 {"name":"customers.jsonl","bytes":17891,"sha256":"f3e3…"},{"name":"gl-balances.jsonl","bytes":512,"sha256":"073a…"},
 {"name":"products.jsonl","bytes":213,"sha256":"5b99…"}],
 "controlTotals":{
@@ -349,7 +351,7 @@ A control report, held to itself (R20). Each row holds for every report that the
 | The amount of `balances` of a currency. | The second figure of `check <currency> movements`, when it says `differs`. |
 | The side of a `gl` line. | `debit` for the `glCode` of an asset or an expense, which are `1010`, `1900`, `5010` and `5900` in each currency, and `credit` for any other. MG2 R30 gives the four that hold no entry no type, and the report gives a side to each. |
 
-The control totals (R22, R23). "Set against" says what of a loaded core the figure is for, and which cleansing rules stand between (MG2 R38). It is no rule of this spec: the migration reconciliation is MG5's.
+The control totals (R22, R23). "Set against" says what of a loaded core the figure is for, and which cleansing rules stand between (MG2 R38). It is no rule of this spec: the migration reconciliation is MG5's, and MG5 R28 to R32 say in which layer each is set against the core.
 
 | Member of `controlTotals` | From the line | Holds | Set against |
 |---|---|---|---|
@@ -358,11 +360,11 @@ The control totals (R22, R23). "Set against" says what of a loaded core the figu
 | `accounts` | `account-numbers` | `count` and `sha256`, as for the customers. | The accounts that were taken on, with those that `CR1` to `CR4` name, each once. |
 | `accountsInUse` | `accounts`, of the state `active` | For each line: `productCode`, `currency` and `count`. | The accounts under each product, with what `CR5` names moved from the one product to the other. |
 | `blocks` | `blocked` | For each line: `blocks`, which is `debits`, `allActivity` or `credits`, and `count`. An empty array where the report has no such line. | The account freezes of each kind, with those that `CR6` names counted under `allActivity`. |
-| `balances` | `balances` | For each currency: `currency`, `accounts`, which counts accounts in any state, and `amount`. | The balances that were brought, less the sum of `CR7` and with the sum of `CR3`. |
+| `balances` | `balances` | For each currency: `currency`, `accounts`, which counts accounts in any state, and `amount`. | The balances that were brought, less the sum of `CR7` and with the sum of `CR3`. The accounts that were taken on in the currency, with those of that currency that `CR1` to `CR4` name. |
 | `onHold` | `on-hold` | For each currency: `currency`, `accounts` and `amount`. | The holds that were brought. No rule changes them. |
-| `interestNotPosted` | `interest-not-posted` | For each currency: `currency` and `amount`. | The opening accrued interest that the package holds, with the sum of `CR2`. |
+| `interestNotPosted` | `interest-not-posted` | For each currency: `currency` and `amount`. | The opening accrued interest that the core holds for the accounts of the batch, with the sum of `CR2`. |
 | `glBalances` | `gl`, of a `glCode` that the table of MG2 R30 gives a GL account | For each line: `glAccountNumber`, `side`, which is `debit` or `credit`, and `amount`. | The trial balance of the new core, GL account for GL account, with `2010-<CUR>` and `2040-<CUR>` together against `2010-<CUR>`, and with the opening accrued interest as the one stated difference (MG2 R38). |
-| `trialBalance` | `trial-balance` | For each currency: `currency`, `debits` and `credits`. | The same layer. |
+| `trialBalance` | `trial-balance` | For each currency: `currency`, `debits` and `credits`. | The two sums of the trial balance of the new core, each less the opening accrued interest. |
 
 ### Tests, what was seen, time and documents
 
@@ -375,7 +377,7 @@ The control totals (R22, R23). "Set against" says what of a loaded core the figu
 
 ### What a package of the two banks holds
 
-Worked out on 2026-12-31 (R27), from the files of an extract of each baseline, as at 2026-12-05, and from the control report that the legacy tooling wrote of each on 2026-12-30. The four are kept outside the repository. The extract of the migration bank has the SHA-256 `49481a9f93ef8d3d7cdac3e25697438a90607104d91f8660529f9f17e7e1ff08` as the figure of its manifest, and that of the default bank `3cd71f88c187b9e34481c8b9bb169e14ac5834dc4eac1a6a50fe6edc31503ea1`: they are the extracts of MG2. The text of the report of the migration bank has the SHA-256 `63b201f3a84edc4488f12491c806477b534e58374fd83181cf3e7d53b4e2f248`, and that of the default bank `42d8c1122d279709a22f9d8e58dfb1685212cb4d3f50a82f20d8e20bc8c2cf60`: they are the figures that the live checks of MG6 R41 and LG5 R24 hold. The figures of the extract agree with MG2's table "What the rules change". The verb confirmed every figure of this section when it was built, on the same day, from those four. With the batch number 1 the package of the migration bank has the SHA-256 `03ccf3b15bdeb1b2033f65ae09d3e375f911085d2d4b1bb3ec1a75730fd708df`, and that of the default bank `37210c13efe04805b9009c000dbd967b1ac89af2ad497c3e064a077c2bac8f8f`. What was corrected is the example of a control file above: the sizes and the first digits of each SHA-256 were made up, and are now those of the default bank's files.
+Worked out on 2026-12-31 (R27), from the files of an extract of each baseline, as at 2026-12-05, and from the control report that the legacy tooling wrote of each on 2026-12-30. The four are kept outside the repository. The extract of the migration bank has the SHA-256 `49481a9f93ef8d3d7cdac3e25697438a90607104d91f8660529f9f17e7e1ff08` as the figure of its manifest, and that of the default bank `3cd71f88c187b9e34481c8b9bb169e14ac5834dc4eac1a6a50fe6edc31503ea1`: they are the extracts of MG2. The text of the report of the migration bank has the SHA-256 `63b201f3a84edc4488f12491c806477b534e58374fd83181cf3e7d53b4e2f248`, and that of the default bank `42d8c1122d279709a22f9d8e58dfb1685212cb4d3f50a82f20d8e20bc8c2cf60`: they are the figures that the live checks of MG6 R41 and LG5 R24 hold. The figures of the extract agree with MG2's table "What the rules change". The verb confirmed every figure of this section when it was built, on the same day, from those four. With the batch number 1 the package of the migration bank has the SHA-256 `03ccf3b15bdeb1b2033f65ae09d3e375f911085d2d4b1bb3ec1a75730fd708df`, and that of the default bank `37210c13efe04805b9009c000dbd967b1ac89af2ad497c3e064a077c2bac8f8f`, in form `1`. In form `2` they have `38b389fdbdb73ca6db43d259f92f041e4b2b841d8c675090d68f2003a67b814b` and `1889d0d1f2685f9a5f13324b5c7deaa60a2c671989b18ba921bd03827ee293e3`, seen on 2027-01-01: the four data files of each were the same byte for byte, and `cleansing.txt` and `control.json` alone had changed (MG5 R35). What was corrected is the example of a control file above: the sizes and the first digits of each SHA-256 were made up, and are now those of the default bank's files.
 
 What the data files hold:
 
@@ -478,7 +480,7 @@ Each test names the rule of MG2 that it carries out. The package of the small ex
 - **`CR2`.** Its line holds the currency, `1.53` and the account's `lastInterestCalculationDate`, and `none` for an account that has no such date. `sum CR2` has the figure in its currency and `0` in the other.
 - **`CR3`.** Two closed accounts in NZD with 0.87 and 9.98: `gl-balances.jsonl` has `2040-NZD` as a liability with `10.85`, and no `2040-USD`. Each line names the customer. `sum CR3 NZD 10.85`.
 - **`CR8`.** A customer whose one account is closed, and one with no account, are not in `customers.jsonl`. The first is named with `held`, and one that had no identifier with `none`. A customer with one closed and one active account is brought.
-- **The product** (MG2 R25). An account at `4.380000` on `SNZD` at `4.380000` has the product code `SNZD`. One at `3.650000` on that product has `SNZD-OLD`, and is named by `CR5` with `3.65 4.38 SNZD-OLD`. Accounts on `SUSD`, `CNZD` and `CUSD` keep those codes.
+- **The product** (MG2 R25). An account at `4.380000` on `SNZD` at `4.380000` has the product code `SNZD`. One at `3.650000` on that product has `SNZD-OLD`, and is named by `CR5` with `3.65 4.38 SNZD SNZD-OLD`. Accounts on `SUSD`, `CNZD` and `CUSD` keep those codes.
 - **The balance** (MG2 R26). `7970.950000` is brought as `7970.95`, `250000.000000` as `250000`, and `0.000000` as `0`.
 - **`CR7`.** An account with `-37.500000` whose transactions give 7,970.95 is brought with `7970.95`, and its line holds `-37.5 7970.95 8008.45`. One with `4919.204000` whose transactions give 4,919.20 is brought with `4919.2`, with `-0.004`. `sum CR7` holds the two differences, each in its currency. The GL of the test's extract holds what the transactions give.
 - **Interest, and the two days** (MG2 R28 and R29). `0.800000` is brought as `0.8`, and an account with no date and a figure of zero as `0`. `firstOpenedOn` is the `activatedOnDate`, and `unusedSince` the `lastActiveTransactionDate`, a day of 2025 among them.
@@ -509,7 +511,7 @@ Each case below, alone in the small extract, exits with `1`, writes no package, 
 - The package of the small extract has six files, with the names of R9. Each data file is UTF-8 with no byte order mark, each line ends with a line feed and parses as one JSON object, and the members of each line, and of each object inside it, are those of its table, in its order.
 - The lines of each data file are in ordinal order. An extract in which nothing has a balance on a GL account that brings one gives an empty `gl-balances.jsonl`, which is there.
 - **In the bank's words.** No file of the package of an extract with every cleansing rule at work holds `Type.`, `Enum.`, `externalId`, `glCode`, `shortName`, `IRD number` or `fineract`, in any letter case.
-- **The cleansing report.** Its first line is `cleansing-report 1`. It has eleven `rule` lines, `CR1` to `CR11` in that order, and six `sum` lines, two under each of `CR2`, `CR3` and `CR7`, `NZD` before `USD`. The number of each `rule` line is the number of `named` lines under it. The `named` lines of a rule are in ordinal order.
+- **The cleansing report.** Its first line is `cleansing-report 2`. It has eleven `rule` lines, `CR1` to `CR11` in that order, and six `sum` lines, two under each of `CR2`, `CR3` and `CR7`, `NZD` before `USD`. The number of each `rule` line is the number of `named` lines under it. The `named` lines of a rule are in ordinal order.
 - With a customer named `Zoë O'Neil` whose key is `49-091-850`, and who shares the number with another: `cleansing.txt` holds neither the name nor `091`.
 - **The control file** is one line. `form` is `1`, `batchNumber` the number that was given, `asAt` `2026-12-05`. `extract` is the SHA-256 of the bytes of the extract's `extract.json`, and `controlReport` that of the bytes of the report's file. `files` are the five, in ordinal order, and the size and the SHA-256 of each are those of the file on the disk. The last line of standard output holds the SHA-256 of the control file's bytes.
 - The control file holds no member beside those of its table, and none that counts records.

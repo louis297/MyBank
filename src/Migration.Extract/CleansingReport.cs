@@ -7,7 +7,7 @@ namespace MyBank.Migration.Extract;
 internal static class CleansingReport
 {
     /// <summary>The number of the form: a change to a line changes it, and that of the package with it.</summary>
-    private const int Form = 1;
+    private const int Form = 2;
 
     public static IEnumerable<string> Of(IReadOnlyList<CleansingRule> rules) =>
     [

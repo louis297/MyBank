@@ -3,7 +3,7 @@ title: The migration tool
 status: note
 language: en
 created: 2026-12-30
-updated: 2026-12-31
+updated: 2027-01-01
 related:
   - docs/guides/build-and-test.md
   - docs/guides/host-configuration.md
@@ -13,6 +13,7 @@ related:
   - docs/features/mg9-transform-and-package.md
   - docs/features/mg6-the-bank-that-is-migrated-and-its-dirty-data.md
   - docs/adr/0010-what-a-migration-brings-into-the-new-core.md
+  - docs/features/mg5-load-and-the-migration-reconciliation.md
 ---
 
 # The migration tool
@@ -190,17 +191,17 @@ The cleansing report has these lines:
 
 | Line | Says |
 |---|---|
-| `cleansing-report 1` | The number of the form. |
+| `cleansing-report 2` | The number of the form. A package of form `1` was made before 2027-01-01: make it anew. |
 | `rule <id> <number>` | How many records a rule held for. Each of the eleven has this line, also with `0`. |
 | `named <id> <key> …` | One record that the rule held for, by its account number or its customer number, with what the rule names beside it. |
 | `sum <id> <currency> <amount>` | For `CR2`, `CR3` and `CR7`: what the rule moved. |
 
 | Rule | Named are | Beside the key |
 |---|---|---|
-| `CR1`, `CR4` | Closed accounts that hold nothing, and applications that were never approved. Both are left out. | |
+| `CR1`, `CR4` | Closed accounts that hold nothing, and applications that were never approved. Both are left out. | The currency of the account. |
 | `CR2` | Closed accounts with interest that was never posted. The interest is not brought. | The currency, the figure and its date. |
 | `CR3` | Closed accounts that still hold money. The bank owes it to the customer, and it goes to `2040-<CUR>`. | The customer number, the currency and the balance. |
-| `CR5` | Accounts that earn another rate than their product says. | The account's rate, the product's, and the product code that it gets. |
+| `CR5` | Accounts that earn another rate than their product says. | The account's rate, the product's, the product code that the legacy product became, and the one that the account gets. |
 | `CR6` | Accounts that were blocked for credits alone, and are now frozen for all activity. | |
 | `CR7` | Accounts whose balance was not what their transactions give. It is taken from the transactions. | The currency, the balance that was shown, the one that is brought, and the difference. |
 | `CR8` | Customers with no account that is taken on. They are left out. | `held` or `none`: whether the legacy bank held a tax number. |

@@ -3,7 +3,7 @@ title: "MG2: Data profiling and the mapping spec"
 status: accepted
 language: en
 created: 2026-12-31
-updated: 2026-12-31
+updated: 2027-01-01
 related:
   - docs/README.md
   - docs/glossary.md
@@ -28,6 +28,7 @@ related:
   - docs/features/mg3-the-load-path-in-the-new-core.md
   - docs/features/mg9-transform-and-package.md
   - docs/guides/migration-tool.md
+  - docs/features/mg5-load-and-the-migration-reconciliation.md
 ---
 
 # MG2: Data profiling and the mapping spec
@@ -377,11 +378,11 @@ The cleansing rules (R36):
 
 | Id | Holds for | What it does | Beside the number, it names |
 |---|---|---|---|
-| `CR1` | A closed account that holds nothing: its balance and its figure of interest are zero. | The account is left out. Nothing of it is brought. | |
+| `CR1` | A closed account that holds nothing: its balance and its figure of interest are zero. | The account is left out. Nothing of it is brought. | The currency of the account ([MG5](mg5-load-and-the-migration-reconciliation.md) R35). |
 | `CR2` | A closed account that shows a figure of interest above zero. | The account is left out, and the figure is not brought: it is interest that the legacy bank worked out and never posted (LG6 R23), and it is in neither bank's GL. Whether the bank pays it is the bank's to decide, by an operator's posting. | The figure, with its currency and the date that it is as at. The sum for each currency. |
 | `CR3` | A closed account that holds a balance above zero, in whole minor units. | The account is left out, and stays closed. Its balance is brought as the bank's liability: the package says a balance for `2040-<CUR>` that is the sum of these balances in the currency, and the load books it by one opening posting (ADR 0010 point 24). The bank owes the money to the customer that the rule names. | The customer number and the balance. The sum for each currency. |
-| `CR4` | A pending account: one that was applied for and never approved (LG6 R80). It has no transaction, and its balance and its figure of interest are zero. | The account is left out: the new core has no account that is not opened. | |
-| `CR5` | An account that is taken on and whose rate is not its product's. | It is taken on under the product of its rate, by the second table of R25. | The account's rate, the product's rate, and the product code. |
+| `CR4` | A pending account: one that was applied for and never approved (LG6 R80). It has no transaction, and its balance and its figure of interest are zero. | The account is left out: the new core has no account that is not opened. | The currency of the account (MG5 R35). |
+| `CR5` | An account that is taken on and whose rate is not its product's. | It is taken on under the product of its rate, by the second table of R25. | The account's rate, the product's rate, the product code that the first table of R25 gives, under which the control total counts the account (MG5 R35), and the product code that it is taken on under. |
 | `CR6` | An account that is taken on and is blocked for credits alone. | It is taken on with an account freeze on all activity (R27). | |
 | `CR7` | An account that is taken on and whose balance is not what its transactions give. | The package says what the transactions give as its balance, when that is at or above zero and in whole minor units. Fineract makes the same of the account the next time it books on it (LG6 R83), and the legacy bank's GL holds the same (MG6 R25). | The balance as the legacy bank shows it, the balance as it is brought, and the second less the first. The sum of those differences for each currency. |
 | `CR8` | A customer none of whose accounts is taken on. | The customer is left out, and its tax number with it. | Whether the customer had an identifier of the type `IRD number`. |

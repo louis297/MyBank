@@ -262,7 +262,7 @@ public sealed class PackagedAccountTests : PackageFixture
     {
         var extract = OneAccount("0", "0");
         extract.AddAccount(Another, WrittenExtract.First, status: "closed")["currency"] = "AUD";
-        Assert.That(await NamedBy("CR1", extract), Is.EqualTo(new[] { $"{Another} NZD" }));
+        Assert.That(await NamedBy("CR1", extract), Is.EqualTo(new[] { $"{Another} AUD" }), "as the extract has it");
 
         extract.Account(Another)[member] = "5.000000";
         Assert.That(await StopsOf(extract), Is.EqualTo(new[] { $"closed-currency-unknown {Another} AUD" }));
