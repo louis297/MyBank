@@ -31,7 +31,7 @@ internal static class ExtractFolder
     public static string? ExtractAbove(DirectoryInfo folder) => Above(folder, ExtractFiles.ManifestName);
 
     /// <summary>The folder, or the nearest above it, that holds an entry of a name, looked for behind a link too.</summary>
-    private static string? Above(DirectoryInfo folder, string entry)
+    public static string? Above(DirectoryInfo folder, string entry)
     {
         for (var at = folder; at is not null; at = at.Parent)
         {

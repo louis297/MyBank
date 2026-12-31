@@ -32,6 +32,7 @@ related:
   - docs/features/pe6-interest-after-a-back-dated-posting.md
   - docs/features/mg1-the-new-core-as-the-second-backend.md
   - docs/features/mg2-data-profiling-and-the-mapping-spec.md
+  - docs/features/mg9-transform-and-package.md
 ---
 
 # MG3: The load path in the new core
@@ -69,7 +70,7 @@ It leaves these to later items:
 - on which business date a batch is loaded, and the first business date of a core that is loaded (MG5, MG7; ADR 0010 points 13 to 16). R6 gives the core's own part: it takes nothing on as at another day than the day before its business date;
 - the reads of a loaded core that the migration reconciliation needs, such as what a batch took on, counted and added up (MG5). The take-on records hold the batch number so that they can be made;
 - the tax data of a customer that was taken on: the load sets it by the use case of PE4 R13, which needs nothing new (MG5; MG2 R23 and R34);
-- the files of a package and the names of their members (MG9). R13, R14 and R21 are the words that a package has to be able to say;
+- the files of a package and the names of their members, which [MG9](mg9-transform-and-package.md) has built (its R9 to R14). R13, R14 and R21 are the words that a package has to be able to say, and it says each of them: a customer and an account are each one record whole;
 - what a load costs, and what the first close of a loaded core costs (MG5; MG roadmap, section 7, row 31);
 - a feed that is carried over a change of backend, and the intake position that stands after an opening posting (CO2). R28 says what MG3 leaves for it;
 - holding a close back while a batch is loaded in part (CO3; ADR 0010, "What is left open");

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using MyBank.Migration.Extract.Domain;
 
 namespace MyBank.Migration.Extract;
@@ -45,8 +46,8 @@ internal static class PackageVerb
             }
 
             // R18 and R24: the reader of the report is given its text and a date, and the transform is given nothing of it.
-            var report = ControlReport.Read(await File.ReadAllBytesAsync(reportFile), extract.AsAt);
-            _ = ControlTotals.Of(report);
+            var text = await File.ReadAllBytesAsync(reportFile);
+            var totals = ControlTotals.Of(ControlReport.Read(text, extract.AsAt));
             switch (Transform.Of(extract))
             {
                 case Transformed.Stopped stopped:
@@ -55,8 +56,18 @@ internal static class PackageVerb
                         [$"The transform stopped at records that no rule covers, with this number of stops: {ProfileText.Number(stopped.Stops.Count)}. {NothingWritten}", .. stopped.Stops.Select(stop => stop.Line)],
                         Failed);
                 case Transformed.Brought brought:
-                    await ExtractFolder.Write(folder, PackageFiles.Of(brought));
-                    return await Say(output, [$"as-at {Member.Written(extract.AsAt)}", $"batch {ProfileText.Number(batchNumber.Value)}"], Done);
+                    var files = PackageFiles.Of(brought, batchNumber, extract, Convert.ToHexStringLower(SHA256.HashData(text)), totals);
+                    await ExtractFolder.Write(folder, files.All);
+                    return await Say(
+                        output,
+                        [
+                            $"as-at {Member.Written(extract.AsAt)}",
+                            $"batch {ProfileText.Number(batchNumber.Value)}",
+                            .. files.Data.Select(file => $"{file.Name} {ProfileText.Number(file.Records)}"),
+                            $"named {ProfileText.Number(brought.Rules.Sum(rule => rule.Named.Count))}",
+                            $"package {files.Control.Sha256}",
+                        ],
+                        Done);
                 default:
                     throw new InvalidOperationException();
             }
@@ -70,7 +81,7 @@ internal static class PackageVerb
             // Whatever else stops the verb, it says so in one line. Only the message of a file that cannot be read or written is
             // passed on: it holds a path. Any other could hold what the extract holds (R2).
             var what = exception is IOException or UnauthorizedAccessException ? $": {exception.Message.ReplaceLineEndings(" ")}" : string.Empty;
-            return await Say(error, [$"{Name} failed: {exception.GetType().Name}{what}"], Failed);
+            return await Say(error, [$"{Name} failed: {exception.GetType().Name}{what}", $"A folder with no {PackageFile.Control} is not a package."], Failed);
         }
     }
 
