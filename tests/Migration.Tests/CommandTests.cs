@@ -6,7 +6,7 @@ namespace MyBank.Migration.Tests;
 public sealed class CommandTests
 {
     [TestCase("Give a verb.")]
-    [TestCase("There is no verb load.", "load")]
+    [TestCase("There is no verb loads.", "loads")]
     [TestCase("There is no verb Extract.", "Extract", "folder")]
     [TestCase("The verb extract needs a folder.", "extract")]
     [TestCase("One argument too many: second.", "extract", "first", "second")]
@@ -35,7 +35,7 @@ public sealed class CommandTests
         using var output = new StringWriter();
         using var error = new StringWriter();
 
-        var exit = await Command.Run(arguments, variables.GetValueOrDefault, output, error, TimeProvider.System);
+        var exit = await Command.Run(arguments, variables, output, error, TimeProvider.System);
 
         Assert.That(exit, Is.EqualTo(2));
         Assert.That(output.ToString(), Is.Empty);
@@ -44,17 +44,21 @@ public sealed class CommandTests
         Assert.That(Path.Exists("first") || Path.Exists("second") || Path.Exists("fourth"), Is.False);
     }
 
+    /// <summary>The four variables of MG1 R5. The command gives a verb of the legacy side a function, as before.</summary>
     [Test]
-    public async Task The_settings_of_a_verb_are_read_through_the_function_that_the_command_is_given()
+    public async Task A_verb_of_the_legacy_side_reads_its_settings_from_the_variables_that_the_command_is_given()
     {
-        var asked = new List<string>();
         using var output = new StringWriter();
         using var error = new StringWriter();
 
-        var exit = await Command.Run(["extract", "folder"], name => { asked.Add(name); return null; }, output, error, TimeProvider.System);
+        var exit = await Command.Run(["extract", "folder"], new Dictionary<string, string?>(), output, error, TimeProvider.System);
 
         Assert.That(exit, Is.EqualTo(2));
-        Assert.That(asked.Distinct().ToList(), Has.Count.EqualTo(4));
+        foreach (var variable in new[] { "Fineract__BaseUrl", "Fineract__Tenant", "Fineract__User", "Fineract__Password" })
+        {
+            Assert.That(error.ToString(), Does.Contain(variable));
+        }
+
         Assert.That(error.ToString(), Does.Not.Contain("extract <folder>"), "the arguments were right");
     }
 }

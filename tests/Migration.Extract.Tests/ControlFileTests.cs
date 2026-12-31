@@ -64,7 +64,7 @@ public sealed class ControlFileTests : PackageFixture
         var control = JsonNode.Parse(line)!.AsObject();
 
         Assert.That(control.Select(member => member.Key), Is.EqualTo(new[] { "form", "batchNumber", "asAt", "extract", "controlReport", "files", "controlTotals" }));
-        Assert.That(line, Does.StartWith($$"""{"form":1,"batchNumber":42,"asAt":"2026-12-05","extract":"{{Hash(Path.Combine(ExtractFolder, "extract.json"))}}","controlReport":"{{Hash(ReportFile)}}","files":[{"""));
+        Assert.That(line, Does.StartWith($$"""{"form":2,"batchNumber":42,"asAt":"2026-12-05","extract":"{{Hash(Path.Combine(ExtractFolder, "extract.json"))}}","controlReport":"{{Hash(ReportFile)}}","files":[{"""));
         Assert.That(
             control["files"]!.AsArray().Select(file => file!.ToJsonString()),
             Is.EqualTo(Files.Where(name => name != "control.json").Select(name =>
@@ -166,7 +166,7 @@ public sealed class ControlFileTests : PackageFixture
         Assert.That(Output, Does.Contain("\naccounts.jsonl 3\ncustomers.jsonl 3\ngl-balances.jsonl 4\nproducts.jsonl 2\nnamed 5\n"));
         Assert.That(LinesOf("cleansing.txt").Where(line => line.StartsWith("named", StringComparison.Ordinal)), Is.EqualTo(new[]
         {
-            $"named CR2 {SmallBank.PaidOut} NZD 4.43 2026-11-20", $"named CR4 {SmallBank.Applied}", "named CR9 C000002", "named CR10 C000001 none", "named CR10 C000003 none",
+            $"named CR2 {SmallBank.PaidOut} NZD 4.43 2026-11-20", $"named CR4 {SmallBank.Applied} NZD", "named CR9 C000002", "named CR10 C000001 none", "named CR10 C000003 none",
         }));
     }
 

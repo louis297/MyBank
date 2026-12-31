@@ -3,7 +3,7 @@ title: Clock and business date
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-30
+updated: 2027-01-01
 related:
   - docs/README.md
   - docs/glossary.md
@@ -27,6 +27,7 @@ related:
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
   - docs/features/mg1-the-new-core-as-the-second-backend.md
+  - docs/features/mg5-load-and-the-migration-reconciliation.md
 ---
 
 # Clock and business date
@@ -230,3 +231,4 @@ What is left open or is weaker than it looks:
 - **2026-12-30, point 35** ([MG1](../features/mg1-the-new-core-as-the-second-backend.md) R25). A core whose date is closing or due, or that has none, is "try again later" on the backend port, as is a lock that was not granted. The port gives no state of a business date: nothing above it decides by one.
 - **2026-12-30, point 41** ([MG1](../features/mg1-the-new-core-as-the-second-backend.md) R21). With the new core as the backend, `channels:backend` gives its business date, `core:business-date` the state, the calendar mode and the days behind, and `core:eod` whether a date is closing and at which step. No check and no field is added.
 - **2026-12-30, point 12, a settlement window** ([MG1](../features/mg1-the-new-core-as-the-second-backend.md) R27; MG roadmap, section 7, row 10). The user decided that MG builds no settlement window at a time of day. It comes with CO1, with the calendar of working days that it needs. Until then a window is an operator's request with either backend.
+- **2027-01-01, point 24 and Consequences, who sets the first business date of a core that is loaded** ([MG5](../features/mg5-load-and-the-migration-reconciliation.md) R13 and R14). An operator does, by the step of CL1 R10 that sets any, before the reference data is made and so before the load. A mock run does it by itself (MG7). The load sets none. It looks for the day after the date that its package is as at, and is refused when the business date is another day, is closing or is due.

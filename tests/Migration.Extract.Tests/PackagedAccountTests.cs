@@ -44,10 +44,10 @@ public sealed class PackagedAccountTests : PackageFixture
         var brought = await Brought(Balanced(extract));
 
         Assert.That(brought.Accounts, Has.Count.EqualTo(4));
-        Assert.That(brought.Rules[0].Named, Is.EqualTo(new[] { "99-0001-0000061-000" }));
+        Assert.That(brought.Rules[0].Named, Is.EqualTo(new[] { "99-0001-0000061-000 NZD" }));
         Assert.That(brought.Rules[1].Named.Select(Key), Is.EqualTo(new[] { "99-0001-0000061-001", "99-0001-0000061-003" }));
         Assert.That(brought.Rules[2].Named.Select(Key), Is.EqualTo(new[] { "99-0001-0000061-002", "99-0001-0000061-003" }));
-        Assert.That(brought.Rules[3].Named, Is.EqualTo(new[] { "99-0001-0000061-004" }));
+        Assert.That(brought.Rules[3].Named, Is.EqualTo(new[] { "99-0001-0000061-004 NZD" }));
     }
 
     [Test]
@@ -100,7 +100,7 @@ public sealed class PackagedAccountTests : PackageFixture
         Assert.That(
             brought.Accounts.OrderBy(account => account.Number, StringComparer.Ordinal).Select(account => $"{account.Number} {account.ProductCode} {account.Currency}"),
             Is.EqualTo(new[] { "99-0001-0000037-000 SNZD-OLD NZD", "99-0001-0000037-001 SUSD USD", "99-0001-0000045-000 SNZD NZD", "99-0001-0000053-000 SNZD-OLD NZD" }));
-        Assert.That(brought.Rules[4].Named, Is.EqualTo(new[] { "99-0001-0000037-000 3.65 4.38 SNZD-OLD", "99-0001-0000053-000 3.65 4.38 SNZD-OLD" }));
+        Assert.That(brought.Rules[4].Named, Is.EqualTo(new[] { "99-0001-0000037-000 3.65 4.38 SNZD SNZD-OLD", "99-0001-0000053-000 3.65 4.38 SNZD SNZD-OLD" }));
     }
 
     [TestCase("CNZD", "SNZD")]
@@ -122,7 +122,7 @@ public sealed class PackagedAccountTests : PackageFixture
 
         var rules = (await Brought(extract)).Rules;
 
-        Assert.That(rules[0].Named, Is.EqualTo(new[] { "99-0001-0000061-000" }));
+        Assert.That(rules[0].Named, Is.EqualTo(new[] { "99-0001-0000061-000 NZD" }));
         Assert.That(rules[4].Named, Is.Empty);
     }
 
@@ -262,7 +262,7 @@ public sealed class PackagedAccountTests : PackageFixture
     {
         var extract = OneAccount("0", "0");
         extract.AddAccount(Another, WrittenExtract.First, status: "closed")["currency"] = "AUD";
-        Assert.That(await NamedBy("CR1", extract), Is.EqualTo(new[] { Another }));
+        Assert.That(await NamedBy("CR1", extract), Is.EqualTo(new[] { $"{Another} AUD" }), "as the extract has it");
 
         extract.Account(Another)[member] = "5.000000";
         Assert.That(await StopsOf(extract), Is.EqualTo(new[] { $"closed-currency-unknown {Another} AUD" }));

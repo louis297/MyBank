@@ -34,8 +34,10 @@ public sealed class InterestComparing(ModuleTransactions transactions, ProductRe
     /// <summary>The comparison, in one picture.</summary>
     public Task<InterestComparison> Compare(CancellationToken cancellationToken) => transactions.Picture(Compare, cancellationToken);
 
-    private async Task<InterestComparison> Compare(ModuleTransaction picture, CancellationToken cancellationToken)
+    /// <summary>The comparison in a picture of its caller, as part of it.</summary>
+    public async Task<InterestComparison> Compare(ModuleTransaction picture, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(picture);
         var payableOf = (await products.Read(picture, cancellationToken))
             .Where(product => product.InterestGlAccounts is not null)
             .ToDictionary(product => product.Code, product => product.InterestGlAccounts!.Payable);

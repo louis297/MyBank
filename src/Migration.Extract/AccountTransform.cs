@@ -88,7 +88,7 @@ internal sealed class AccountTransform
 
         if (balance == 0 && interest == 0)
         {
-            _done.Named(1, number);
+            _done.Named(1, number, ProfileText.Key(account.Text("currency")));
         }
         else if (MappingCurrency.Find(account.Text("currency")) is not { } currency)
         {
@@ -117,7 +117,7 @@ internal sealed class AccountTransform
             _done.Stop("pending-not-empty", number);
         }
 
-        _done.Named(4, number);
+        _done.Named(4, number, ProfileText.Key(account.Text("currency")));
     }
 
     private BroughtAccount TakeOn(ReadRecord account)
@@ -160,15 +160,19 @@ internal sealed class AccountTransform
 
     /// <summary>
     /// MG2 R25: the code of the product that pays the rate that the account has. CR5 names an account whose rate is not its product's.
-    /// The product is named with that rate, but for one of which the mapping asks none (R8).
+    /// It names the code too that the control total counts the account under (MG5 R35). The product is named with that rate, but for one
+    /// of which the mapping asks none (R8).
     /// </summary>
     private string ProductOf(ReadRecord account, ReadRecord product)
     {
         var (shortName, own, products) = (product.Text("shortName"), account.Figure("nominalAnnualInterestRate"), product.Figure("nominalAnnualInterestRate"));
+
+        // The control totals count the account under the code of the first table, whatever its rate (MG9 R23).
+        var counted = Mapping.FindProduct(shortName);
         var named = own != products ? Mapping.FindProductOfRate(shortName, own) is { } old ? new NamedProduct(old.ProductCode, product.Text("currency"), own) : null
-            : Mapping.FindProduct(shortName) is { } same ? new NamedProduct(same.ProductCode, product.Text("currency"), same.AsksARate ? own : null)
+            : counted is not null ? new NamedProduct(counted.ProductCode, product.Text("currency"), counted.AsksARate ? own : null)
             : null;
-        if (named is null)
+        if (counted is null || named is null)
         {
             _done.Stop("product-unknown", Number(account), shortName, ReadAmount.Plain(own));
             return string.Empty;
@@ -176,7 +180,7 @@ internal sealed class AccountTransform
 
         if (own != products)
         {
-            _done.Named(5, Number(account), ReadAmount.Plain(own), ReadAmount.Plain(products), named.ProductCode);
+            _done.Named(5, Number(account), ReadAmount.Plain(own), ReadAmount.Plain(products), counted.ProductCode, named.ProductCode);
         }
 
         _named.TryAdd(named.ProductCode, named);

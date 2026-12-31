@@ -180,6 +180,20 @@ public sealed class StartupCheckConfigurationTests
         }
     }
 
+    /// <summary>MG5 R4: the migration tool composes the module core and no other.</summary>
+    [TestCase(null)]
+    [TestCase("not a connection string")]
+    [TestCase("Server=tcp:nowhere.invalid,1433;Database=MyBank;User ID=mybank_channels;Password=NotARealPassword1")]
+    [TestCase("Server=tcp:nowhere.invalid,1433;Database=MyBank;User ID=mybank_core")]
+    [TestCase("Server=tcp:nowhere.invalid,1433;Database=master;User ID=mybank_core;Password=NotARealPassword1")]
+    public async Task For_the_core_alone_a_connection_string_that_is_not_its_own_is_the_one_problem(string? core)
+    {
+        var outcome = await StartupCheck.RunAsCoreAsync(core, ScriptSet.Carried);
+
+        Assert.That((outcome.Result, outcome.Problems.Count), Is.EqualTo((StartupCheckResult.ConfigurationWrong, 1)));
+        Assert.That(outcome.Problems[0], Does.Not.Contain(Password).And.Not.Contain("Channels").And.Not.Contain("Payments"));
+    }
+
     private static Task<StartupCheckOutcome> Check(Dictionary<string, string?> strings) =>
         StartupCheck.RunAsync(strings, ScriptSet.Carried);
 

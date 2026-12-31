@@ -5,7 +5,7 @@ namespace MyBank.Core.Ledger.Domain;
 
 /// <summary>
 /// The number that a load gives everything that one package brings (MG3 R5): a whole number from 1 to 999,999. The core writes it on what it takes on, and
-/// decides nothing by it but what a repeat is told. It keeps no record of a batch itself.
+/// decides nothing by it but what a repeat is told. That a batch was begun and that it ended is a record of its own (MG5 R9), which no taking on reads.
 /// </summary>
 public sealed record BatchNumber
 {

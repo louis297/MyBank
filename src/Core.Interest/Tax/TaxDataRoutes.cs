@@ -47,6 +47,12 @@ internal static class TaxDataRoutes
             return RouteValues.NoRequestId();
         }
 
+        // Were an operator to use one first, a load could not set what it is for.
+        if (id.IsOfATakingOn)
+        {
+            return RouteValues.RequestIdOfATakingOn();
+        }
+
         if (RouteValues.DateProblem(request, RouteValues.HoldsFromDateField, out var holdsFrom) is { } ofTheDate)
         {
             return ofTheDate;

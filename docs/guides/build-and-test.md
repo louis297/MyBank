@@ -3,7 +3,7 @@ title: Build and test
 status: note
 language: en
 created: 2026-12-24
-updated: 2026-12-31
+updated: 2027-01-01
 related:
   - docs/guides/local-run.md
   - docs/guides/migration-tool.md
@@ -13,7 +13,7 @@ related:
 
 # Build and test
 
-How to build the bank and run its tests: the everyday run, the opt-in runs against a real Fineract or a running bank, and the test server.
+How to build the bank and run its tests: the everyday run, the opt-in runs against a real Fineract or a running bank, the opt-in run that measures a migration, and the test server.
 
 You need the .NET SDK that [`global.json`](../../global.json) names (.NET 10; a later .NET 10 SDK is accepted), and Docker: tests that need a database run against SQL Server in a container. At the repository root:
 
@@ -34,7 +34,7 @@ They start `bank-api` and `bank-worker` as processes, on a test database, and ru
 
 Each end-of-day statement in the tests is held to the schema that ISO 20022 publishes for `camt.053.001.08`. The file is in [`tests/Testing/Iso20022/`](../../tests/Testing/Iso20022), unchanged. Only the tests read it: the bank writes its document by hand.
 
-CI runs every test, and the legacy tooling's, on every pull request and every push to `master` (`.github/workflows/ci.yml`). The migration tool has two test projects: `tests/Migration.Tests` for its command, and `tests/Migration.Extract.Tests` for the part that reads the legacy core. The tests are split into five groups, `contract`, `hosts`, `interest`, `payments` and `rest`, which run at the same time, each on a runner and a test server of its own. [`tests/run-group.sh`](../../tests/run-group.sh) holds the groups, and runs one of them locally too: `tests/run-group.sh contract`. A new test project is in `rest` until it is named in another group. The job `build-and-test` passes when all five have passed. Changes reach `master` only through a pull request whose `build-and-test` run has passed.
+CI runs every test, and the legacy tooling's, on every pull request and every push to `master` (`.github/workflows/ci.yml`). The migration tool has two test projects: `tests/Migration.Tests` for its command and for the verbs that call the new core, which needs a database, and `tests/Migration.Extract.Tests` for the part that reads the legacy core. The tests are split into five groups, `contract`, `hosts`, `interest`, `payments` and `rest`, which run at the same time, each on a runner and a test server of its own. [`tests/run-group.sh`](../../tests/run-group.sh) holds the groups, and runs one of them locally too: `tests/run-group.sh contract`. A new test project is in `rest` until it is named in another group. The job `build-and-test` passes when all five have passed. Changes reach `master` only through a pull request whose `build-and-test` run has passed.
 
 ## The legacy-bank checks
 
@@ -75,6 +75,17 @@ dotnet test tests/Contract.Tests --filter FullyQualifiedName~RunningBankTests --
 ```
 
 It writes one line for each account: how many pages and entries, the last statement balance, when the bank last checked the feed, how many end-of-day statements it read, and for how many dates there is none yet. CI sets none of the three.
+
+## What a migration costs
+
+One test measures what a load, a reconciliation and the first closes take with a bank of 50,000 customers and 100,000 accounts, which it makes up (MG5 R39). It takes many minutes and about 4 GB of the test server, so it runs only when `MYBANK_TEST_MIGRATION_COST` holds `yes`. It writes the times to its output, and tests none of them. Run it alone, with a test server whose files are in memory (see below):
+
+```sh
+MYBANK_TEST_SQLSERVER="$(tests/test-server/start.sh)" MYBANK_TEST_MIGRATION_COST=yes \
+  dotnet test tests/Migration.Tests --filter FullyQualifiedName~CostTests --logger "console;verbosity=detailed"
+```
+
+The figures that were seen are in row 31 of section 7 of the [MG roadmap](../roadmaps/mg-migration.md).
 
 ## The test server
 

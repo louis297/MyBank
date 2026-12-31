@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using MyBank.Core.Ledger.Batches;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
@@ -15,8 +16,8 @@ public static class LedgerComposition
 {
     /// <summary>
     /// Adds the ledger's store and the runner of the new core's module transactions, both over the module connection string of the
-    /// new core; the operations of the business date; the posting engine; the use case of the opening posting of a GL account, which a load calls (MG3 R32); the
-    /// reads of the chart, of postings, of the lines of an account and of every account, of balances and of the trial balance; and the health check
+    /// new core; the operations of the business date; the posting engine; the use case of the opening posting of a GL account, and those that begin and end a
+    /// batch, with the read of one, which a load calls (MG3 R32; MG5 R12); the reads of the chart, of postings, of the lines of an account and of every account, of balances and of the trial balance; and the health check
     /// core:business-date, after the checks that the host added before. The host has checked its settings.
     /// </summary>
     public static IServiceCollection AddLedger(this IServiceCollection services, IConfiguration configuration)
@@ -34,6 +35,9 @@ public static class LedgerComposition
             .AddSingleton<PostingEngine>()
             .AddSingleton<PostingReading>()
             .AddSingleton<GlOpeningPostings>()
+            .AddSingleton<BatchBeginning>()
+            .AddSingleton<BatchEnding>()
+            .AddSingleton<BatchReading>()
             .AddSingleton<AccountLines>()
             .AddSingleton<AccountSumsReading>()
             .AddSingleton<AccountTotalsReading>()

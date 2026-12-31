@@ -96,9 +96,7 @@ public sealed class AccountReading(ModuleContexts<AccountsDbContext> contexts)
             row.Account.OpenedBy,
             row.Account.OpenedAt,
             row.Balance?.Balance() ?? throw new InvalidOperationException($"The account {number} has no balance row."),
-            row.Freeze is { } freeze
-                ? new AccountFreeze(AccountFreezeId.Of(freeze.AccountFreezeId), freeze.Blocks, StatedReason.Of(freeze.Reason), freeze.PlacedOn, freeze.PlacedBy, freeze.PlacedAt)
-                : null,
-            takenOn is null ? null : new AccountTakeOn(BatchNumber.Of(takenOn.BatchNumber), takenOn.AsAt, takenOn.FirstOpenedOn, takenOn.UnusedSince));
+            row.Freeze?.InPlace(),
+            takenOn?.TakeOn());
     }
 }

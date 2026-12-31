@@ -3,7 +3,7 @@ title: "SK3: Hosts and the local run"
 status: accepted
 language: en
 created: 2026-12-19
-updated: 2026-12-30
+updated: 2027-01-01
 related:
   - docs/README.md
   - docs/glossary.md
@@ -21,6 +21,7 @@ related:
   - docs/features/ch7-credentials-and-what-the-bank-reports.md
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
   - docs/features/mg1-the-new-core-as-the-second-backend.md
+  - docs/features/mg5-load-and-the-migration-reconciliation.md
 ---
 
 # SK3: Hosts and the local run
@@ -74,7 +75,7 @@ Words used below.
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R1 | The start-up check is an operation of `SchemaApplicator`, public as provisioning, applying and reset are. It is given the connection strings of a host's configuration, each with its name, and a script set. It gives back one of three outcomes: **passed**; **configuration wrong**, with problems; **refused**, with problems. It works under the real names of the module logins. The command has no verb for it. This adds one public operation to SK2 R1 and changes nothing else in it. | ADR 0002 point 21, ADR 0001 point 5 | Tests |
+| R1 | The start-up check is an operation of `SchemaApplicator`, public as provisioning, applying and reset are. It is given the connection strings of a host's configuration, each with its name, and a script set. It gives back one of three outcomes: **passed**; **configuration wrong**, with problems; **refused**, with problems. It works under the real names of the module logins. The command has no verb for it. This adds one public operation to SK2 R1 and changes nothing else in it. Since [MG5](mg5-load-and-the-migration-reconciliation.md) (R4) the check has a second form, for a command that composes the module `core` and no other: it is given that one connection string, and compares the journal in the same way. | ADR 0002 point 21, ADR 0001 point 5 | Tests |
 | R2 | **Configuration.** Before it connects to anything, the check looks at the connection strings. Each of these is a problem: one of the three module connection strings is missing or empty; one cannot be read as a connection string; one names a user other than its module's login (`mybank_core`, `mybank_channels`, `mybank_payments`); one carries no password; the three do not name the same database; the database is `master`, `model`, `msdb` or `tempdb`; a connection string named `Owner` or `Admin` is present. A connection string of any other name is not looked at. When there is a problem the outcome is "configuration wrong", with every problem and not only the first, and nothing was connected to. | ADR 0002 points 9, 10 and 12 | Tests |
 | R3 | **Reading.** The check then takes the three module logins in turn. As each, it opens a connection with that login's connection string and reads every row of `dbo.SchemaJournal`. When that fails (the server does not answer, the login is refused, the login cannot open the database, the table is not there, the login may not read it), it is a problem that names the login and gives SQL Server's error number and message. | ADR 0002 points 11 and 21 | Tests |
 | R4 | **Comparison.** What each login read is compared with the script set. The journal must name exactly the scripts of the set: one row for each script, with the same number, file name and hash, and no other row. Names and hashes are compared exactly, in code, as in SK2 R12. Each of these is a problem that names the script: a script of the set with no row; a row with no script in the set; a row whose file name differs from the script of its number; a row whose hash differs. Every difference is reported, and reported once, however many logins saw it. A script set that is not in order (SK2 R3) is a problem of its own, found before R3: nothing is then connected to. When R3 or R4 gave a problem the outcome is "refused". Otherwise it is "passed". | ADR 0002 point 21 | Tests |

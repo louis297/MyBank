@@ -3,7 +3,7 @@ title: "CL3: The GL and the posting engine"
 status: accepted
 language: en
 created: 2026-12-24
-updated: 2026-12-31
+updated: 2027-01-01
 related:
   - docs/README.md
   - docs/glossary.md
@@ -35,6 +35,7 @@ related:
   - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
   - docs/features/mg2-data-profiling-and-the-mapping-spec.md
   - docs/features/mg3-the-load-path-in-the-new-core.md
+  - docs/features/mg5-load-and-the-migration-reconciliation.md
 ---
 
 # CL3: The GL and the posting engine
@@ -69,6 +70,7 @@ It leaves these to later items:
 - totals for a closed business date (ADR 0008 point 39): none is built until a read is measured to need one;
 - the kinds of posting beyond an ordinary movement: [PE2](pe2-accrual-and-interest-payment.md) R14 for interest, which has built them, PE4 for tax, [MG3](mg3-the-load-path-in-the-new-core.md) R4 for the balance that is brought from elsewhere (R12);
 - the opening posting of a GL account, which a load asks for: [MG3](mg3-the-load-path-in-the-new-core.md) R9, which has built it;
+- the record of a batch, by which a batch number loads once: [MG5](mg5-load-and-the-migration-reconciliation.md) R9 to R12, which has built it. Beginning and ending a batch are two use cases of the ledger that post nothing, run in the way of R1;
 - any posting that the bank makes by itself. In CL3 only an operator and the tests ask for one.
 
 ### The choices the roadmap and ADR 0008 left

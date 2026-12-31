@@ -53,6 +53,9 @@ internal static class RouteValues
 
     public static OperatorAnswer.Invalid NoRequestId() => new($"{Field(RequestIdField)} is no request id: it is 1 to 35 letters, digits and hyphens.");
 
+    public static OperatorAnswer.Invalid RequestIdOfATakingOn() =>
+        new($"{Field(RequestIdField)} begins with {TakingOnRequestIds.Prefix}, as the request ids of a taking on do. Another one is needed.");
+
     public static OperatorAnswer.Invalid RequestIdOfEod() => new($"{Field(RequestIdField)} begins with {RequestId.PrefixOfEod}, as the request ids of EOD do. Another one is needed.");
 
     public static OperatorAnswer.Invalid NoAccountState() => new(

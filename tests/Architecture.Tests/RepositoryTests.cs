@@ -22,9 +22,12 @@ public sealed class RepositoryTests
         }));
     }
 
-    /// <summary>MG4 R1 and R2: the migration tool and its extract part, each with its test project, as the solution lists them.</summary>
+    /// <summary>
+    /// MG4 R1 and R2, and MG5 R1: the migration tool and its extract part, each with its test project, as the solution lists them. The tool references what it
+    /// composes the core of, and closes no date.
+    /// </summary>
     [Test]
-    public void The_migration_tool_and_its_extract_part_are_there_and_declare_nothing_but_the_one_reference()
+    public void The_migration_tool_references_the_core_that_it_composes_and_its_extract_part_nothing()
     {
         var scan = RepositoryScan.Read(RepositoryRoot.Find());
         string[] projects = [Src("Migration"), Src("Migration.Extract"), TestProject("Migration.Tests"), TestProject("Migration.Extract.Tests")];
@@ -34,7 +37,9 @@ public sealed class RepositoryTests
         Assert.That(projects.Where(project => !solution.Contains($"\"{project}\"", StringComparison.Ordinal)), Is.Empty);
         var tool = scan.ProjectFiles.Single(file => file.RelativePath == projects[0]);
         var extract = scan.ProjectFiles.Single(file => file.RelativePath == projects[1]);
-        Assert.That(tool.Elements("ProjectReference").Select(element => (string?)element.Attribute("Include")), Is.EqualTo(new[] { "../Migration.Extract/MyBank.Migration.Extract.csproj" }));
+        string[] referenced = ["Primitives", "Platform", "Core.Ledger", "Core.Products", "Core.Accounts", "Core.Interest", "SchemaApplicator", "Migration.Extract"];
+        Assert.That(
+            tool.Elements("ProjectReference").Select(element => (string?)element.Attribute("Include")), Is.EqualTo(referenced.Select(name => $"../{name}/MyBank.{name}.csproj")));
         Assert.That(extract.Elements("ProjectReference"), Is.Empty);
         foreach (var file in new[] { tool, extract })
         {

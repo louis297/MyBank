@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../FineractStandIn/MyBank.FineractStandIn.csproj" />
+    <ProjectReference Include="../Testing/MyBank.Testing.csproj" />
     <ProjectReference Include="../../src/Migration/MyBank.Migration.csproj" />
   </ItemGroup>
 
@@ -11,6 +12,11 @@
     <PackageReference Include="NUnit" />
     <PackageReference Include="NUnit.Analyzers" PrivateAssets="all" />
     <PackageReference Include="NUnit3TestAdapter" />
+  </ItemGroup>
+
+  <!-- The extract and the control report of the whole way (MG5 R36). -->
+  <ItemGroup>
+    <None Include="WholeWay/**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

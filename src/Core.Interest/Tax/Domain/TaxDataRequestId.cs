@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using MyBank.Core.Accounts.Domain;
 
 namespace MyBank.Core.Interest.Tax.Domain;
 
@@ -13,6 +14,16 @@ public sealed record TaxDataRequestId
     private TaxDataRequestId(string value) => Value = value;
 
     public string Value { get; }
+
+    /// <summary>Whether it is one of a taking on (MG5 R16). No operator's request takes one.</summary>
+    public bool IsOfATakingOn => Value.StartsWith(TakingOnRequestIds.Prefix, StringComparison.Ordinal);
+
+    /// <summary>The request id of the tax data that a customer brings who is taken on (MG5 R16). It brings it once, and so has one.</summary>
+    public static TaxDataRequestId OfATakingOn(CustomerNumber customer)
+    {
+        ArgumentNullException.ThrowIfNull(customer);
+        return Of($"{TakingOnRequestIds.Prefix}T-{customer}");
+    }
 
     /// <summary>The id, or false when the text is none.</summary>
     public static bool TryOf(string? text, [NotNullWhen(true)] out TaxDataRequestId? id)

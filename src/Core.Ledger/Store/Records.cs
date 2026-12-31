@@ -141,3 +141,35 @@ public sealed class PostingLineRecord
     /// <summary>The line number among the lines of that account.</summary>
     public long? LineNumber { get; set; }
 }
+
+/// <summary>One row of <c>core.BatchBegun</c> (MG5 R9): that a load began to bring a package into the core. Written once, and never changed.</summary>
+public sealed class BatchBegunRecord
+{
+    public required int BatchNumber { get; set; }
+
+    /// <summary>The name of the package: the SHA-256 of its control file.</summary>
+    public required string Package { get; set; }
+
+    /// <summary>The day as at.</summary>
+    public required BusinessDate AsAt { get; set; }
+
+    /// <summary>The day after, which the database works out: the business date on which the batch was begun. No code writes it.</summary>
+    public BusinessDate BegunOn { get; private set; }
+
+    public required string BegunBy { get; set; }
+
+    public required DateTimeOffset BegunAt { get; set; }
+}
+
+/// <summary>One row of <c>core.BatchEnded</c> (MG5 R9): that a load said that its batch is whole. Written once, and never changed.</summary>
+public sealed class BatchEndedRecord
+{
+    public required int BatchNumber { get; set; }
+
+    /// <summary>The business date on which it ended, which a foreign key keeps the one on which it was begun.</summary>
+    public required BusinessDate EndedOn { get; set; }
+
+    public required string EndedBy { get; set; }
+
+    public required DateTimeOffset EndedAt { get; set; }
+}
