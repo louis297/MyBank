@@ -17,4 +17,7 @@ public enum PostingKind
 
     /// <summary>The tax that was withheld from an interest payment, from an account to a tax payable (PE4 R6).</summary>
     Tax,
+
+    /// <summary>A balance that was kept elsewhere before and comes into the books, against a migration transit account (MG3 R4).</summary>
+    Opening,
 }
