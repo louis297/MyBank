@@ -3,6 +3,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Interest.Tests.Support;
+using MyBank.Core.Ledger.Domain;
+using MyBank.Primitives;
 using MyBank.Testing;
 using static MyBank.Core.Ledger.Tests.Support.Statements;
 
@@ -192,6 +194,28 @@ public sealed class OperatorRouteTests : InterestFixture
         }
 
         AnswersInvalid(await Program.Post(WriteOffs, body.ToJsonString()), field);
+    }
+
+    /// <summary>MG3 R29: the figures are the opening accrued interest of its accounts in each currency, each rounded by itself.</summary>
+    [Test]
+    public async Task The_comparison_of_interest_agrees_on_a_bank_that_was_taken_on()
+    {
+        await Start(BusinessDate.Of(2026, 12, 6), Currency.FromCode("USD"));
+        await (await SmallBank.Prepare(Database, Clock)).TakeOn(Database, Clock);
+        await StartTheProgram();
+
+        var (status, body) = await Program.Get(Comparison);
+
+        Assert.That(status, Is.EqualTo(HttpStatusCode.OK), body);
+        foreach (var (payable, amount, currency) in new[] { ("2020-NZD", "16.70", "NZD"), ("2020-USD", "8.13", "USD") })
+        {
+            var money = $$"""{"amount":"{{amount}}","currency":"{{currency}}"}""";
+            Assert.That(
+                body,
+                Does.Contain($$$"""{"glAccountNumber":"{{{payable}}}","glBalance":{{{money}}},"accruedInterest":{{{money}}},"difference":{"amount":"0.00","currency":"{{{currency}}}"},"agrees":true}"""));
+        }
+
+        Assert.That(body, Does.StartWith("""{"interest":"agree",""").And.EndWith(""","differingAccounts":0,"differingAccountNumbers":[]}"""));
     }
 
     [Test]

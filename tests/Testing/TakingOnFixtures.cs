@@ -55,19 +55,33 @@ public static class TakingOnFixtures
     /// <param name="clock">The system time. None is the real one.</param>
     public static async Task<CustomerNumber> TakeOnCustomer(this TestDatabase database, string number, CustomerContent? content = null, TimeProvider? clock = null)
     {
-        ArgumentNullException.ThrowIfNull(database);
-        var time = clock ?? TimeProvider.System;
         var customer = CustomerNumber.Of(number);
+        return await database.TakeOnCustomers([new CustomerToTakeOn(customer, content ?? Someone)], clock) is TakeCustomersOnOutcome.Answered { Answers: [CustomerTakingOnAnswer.TakenOn] }
+            ? customer
+            : throw new InvalidOperationException($"The customer {customer} was not taken on.");
+    }
+
+    /// <summary>Asks for a page of customers to be taken on, and gives what the use case gave. Each that is taken on has tax data that says it is exempt.</summary>
+    /// <param name="database">The test database, which takes business.</param>
+    /// <param name="page">The customers.</param>
+    /// <param name="clock">The system time. None is the real one.</param>
+    public static async Task<TakeCustomersOnOutcome> TakeOnCustomers(this TestDatabase database, IReadOnlyList<CustomerToTakeOn> page, TimeProvider? clock = null)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        ArgumentNullException.ThrowIfNull(page);
+        var time = clock ?? TimeProvider.System;
         var takingOn = new CustomersTakingOn(
             LedgerStore.Transactions(database.Core), new BusinessDateTaking(Calendar, time), time, NullLogger<CustomersTakingOn>.Instance);
-        var outcome = await takingOn.TakeOn(Batch, [new CustomerToTakeOn(customer, content ?? Someone)], Fixture, CancellationToken.None);
-        if (outcome is not TakeCustomersOnOutcome.Answered { Answers: [CustomerTakingOnAnswer.TakenOn] })
+        var outcome = await takingOn.TakeOn(Batch, page, Fixture, CancellationToken.None);
+        if (outcome is TakeCustomersOnOutcome.Answered { Answers: var answers })
         {
-            throw new InvalidOperationException($"The customer {customer} was not taken on: {outcome}.");
+            foreach (var (customer, _) in page.Zip(answers).Where(its => its.Second is CustomerTakingOnAnswer.TakenOn))
+            {
+                await database.SayExempt(customer.Number, clock);
+            }
         }
 
-        await database.SayExempt(customer, clock);
-        return customer;
+        return outcome;
     }
 
     /// <summary>
@@ -112,7 +126,25 @@ public static class TakingOnFixtures
             new AccountsTakingOn(taking, engine, new PostingReading(ledger), chart, products, NewZealandAccountNumberRule.OfTheNewCore, time),
             engine,
             NullLogger<TakingOnAccounts>.Instance);
-        var today = (await new BusinessDateReading(ledger, Calendar, time).Picture(CancellationToken.None)).Current!.Date;
-        return await takingOn.TakeOn(Batch, today.AddDays(-1), transit, page, Fixture, CancellationToken.None);
+        return await takingOn.TakeOn(Batch, (await Today(database, time)).AddDays(-1), transit, page, Fixture, CancellationToken.None);
     }
+
+    /// <summary>Asks for the opening posting of a GL account, as at the day before the business date, and gives what the use case gave.</summary>
+    /// <param name="database">The test database, which takes business.</param>
+    /// <param name="glAccount">The GL account.</param>
+    /// <param name="balance">What it brings. The migration transit account of its currency is the other side.</param>
+    /// <param name="clock">The system time. None is the real one.</param>
+    public static async Task<GlOpeningPostingOutcome> BringBalance(this TestDatabase database, GlAccountNumber glAccount, Money balance, TimeProvider? clock = null)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        ArgumentNullException.ThrowIfNull(balance);
+        var time = clock ?? TimeProvider.System;
+        var taking = new BusinessDateTaking(Calendar, time);
+        var postings = new GlOpeningPostings(LedgerStore.Transactions(database.Core), taking, new PostingEngine(taking, time), NullLogger<GlOpeningPostings>.Instance);
+        return await postings.Post(Batch, (await Today(database, time)).AddDays(-1), glAccount, balance, MigrationTransit(balance.Currency), Fixture, CancellationToken.None);
+    }
+
+    /// <summary>The business date.</summary>
+    internal static async Task<BusinessDate> Today(TestDatabase database, TimeProvider time) =>
+        (await new BusinessDateReading(LedgerStore.Contexts(database.Core), Calendar, time).Picture(CancellationToken.None)).Current!.Date;
 }

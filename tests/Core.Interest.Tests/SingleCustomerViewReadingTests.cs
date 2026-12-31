@@ -16,7 +16,7 @@ using static MyBank.Core.Interest.Tests.Support.Viewed;
 
 namespace MyBank.Core.Interest.Tests;
 
-/// <summary>PE7 R6, R7 and R9: the single customer views, as they are read. The customers of a test are those of the fixture, who are exempt from tax.</summary>
+/// <summary>PE7 R6, R7 and R9, and MG3 R22: the single customer views, as they are read. The customers of a test are those of the fixture, who are exempt from tax.</summary>
 public sealed class SingleCustomerViewReadingTests : InterestFixture
 {
     private static readonly Currency Usd = Currency.FromCode("USD");
@@ -55,6 +55,23 @@ public sealed class SingleCustomerViewReadingTests : InterestFixture
         Assert.That(Sums(byFlat!.View), Is.EqualTo("1: 1000.00 USD = 500.00 USD + 500.00 USD"));
         Assert.That(byFlat.View.Accounts.Select(its => its.Account), Is.EqualTo(view.Accounts.Select(its => its.Account)));
         Assert.That(byFlat.View.Accounts[0].Deposit, Is.EqualTo(new DepositOfAnAccount.NotProtected("notUsd")));
+    }
+
+    /// <summary>MG3 R22: what an account was taken on with is in its accrued interest before any close, as at the day before its opening date.</summary>
+    [Test]
+    public async Task An_account_that_was_taken_on_counts_with_the_interest_that_it_brought()
+    {
+        await Start(Day(2));
+        var customer = await Customer("Aroha Ngata");
+        var account = await AccountTakenOn(1000m, 13.16m, customer: customer);
+
+        var view = (await Views().Read(customer, CancellationToken.None))!.View;
+
+        Assert.That(view.Accounts, Is.EqualTo(new[]
+        {
+            new AccountOfAView(
+                new AccountToView(account, Snzd, AccountState.Open, NzdOf(1000m), Unrounded(13.16m), Day(1)), new DepositOfAnAccount.Protected(NzdOf(1000m), NzdOf(13.16m))),
+        }));
     }
 
     [Test]

@@ -37,6 +37,7 @@ public static class ProductsFixtures
     /// <param name="clock">The system time. None is the real one.</param>
     /// <param name="taxPayable">The GL account of its tax payable, when it is to pay interest. None is one that the fixture opens in the currency (PE4 R28).</param>
     /// <param name="dormancyPeriod">Its dormancy period. None is a product that sets none (PE5 R20).</param>
+    /// <param name="as">Its code. None is one that no other test has.</param>
     public static async Task<ProductCode> OpenProduct(
         this TestDatabase database,
         Currency currency,
@@ -46,11 +47,12 @@ public static class ProductsFixtures
         TimeProvider? clock = null,
         InterestGlAccounts? interestGlAccounts = null,
         GlAccountNumber? taxPayable = null,
-        DormancyPeriod? dormancyPeriod = null)
+        DormancyPeriod? dormancyPeriod = null,
+        ProductCode? @as = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         var time = clock ?? TimeProvider.System;
-        var code = ProductCode();
+        var code = @as ?? ProductCode();
         var paysInterest = dayCount is not null || tiers is not null;
         var content = ProductContent.Of(
             Something,

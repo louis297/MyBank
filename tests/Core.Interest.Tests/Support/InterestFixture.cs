@@ -259,13 +259,13 @@ public abstract class InterestFixture
     }
 
     /// <summary>Takes an account on as at the day before the business date, under a product, SNZD unless another is given, with a balance and with what it had earned.</summary>
-    protected async Task<AccountNumber> AccountTakenOn(decimal balance, decimal interest, ProductCode? product = null)
+    protected async Task<AccountNumber> AccountTakenOn(decimal balance, decimal interest, ProductCode? product = null, CustomerNumber? customer = null)
     {
         var asAt = (await Today()).AddDays(-1);
         var account = new AccountToTakeOn
         {
             Number = TakingOnFixtures.NumberKeptElsewhere(++_takenOn),
-            Customer = await Database.OpenCustomer(clock: Clock),
+            Customer = customer ?? await Database.OpenCustomer(clock: Clock),
             Product = product ?? Snzd,
             FirstOpenedOn = BusinessDate.Of(2025, 3, 22),
             UnusedSince = asAt,

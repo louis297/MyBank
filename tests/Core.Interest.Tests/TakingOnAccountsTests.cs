@@ -118,6 +118,19 @@ public sealed class TakingOnAccountsTests : InterestFixture
     }
 
     [Test]
+    public async Task The_interest_of_an_account_that_is_refused_is_not_booked_with_that_of_its_page()
+    {
+        await Ready();
+        var ofNobody = new AccountWithInterest(Account(Snzd, Number(1)) with { Customer = CustomerNumber.Of("C000009") }, Unrounded(5m));
+
+        Assert.That(
+            await TakeOn(Brought(13.16m), ofNobody, Brought(7m, Number(2))),
+            Is.EqualTo(new[] { new TakeAccountOnAnswer.TakenOn(TheNumber), Refused(new AccountTakingOnRefusal.UnknownCustomer()), new TakeAccountOnAnswer.TakenOn(Number(2)) }));
+
+        Assert.That((await PostingsOf(PostingKind.Accrual)).Single().Lines.Select(line => line.Amount), Is.EqualTo(new[] { NzdOf(20.16m), NzdOf(20.16m) }));
+    }
+
+    [Test]
     public async Task A_page_whose_interest_all_rounds_to_zero_has_no_posting_of_it()
     {
         await Ready();
