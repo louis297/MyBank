@@ -3,7 +3,7 @@ title: Postings, value dates and balances
 status: accepted
 language: en
 created: 2026-12-24
-updated: 2026-12-30
+updated: 2026-12-31
 related:
   - docs/README.md
   - docs/glossary.md
@@ -36,6 +36,7 @@ related:
   - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
   - docs/features/mg1-the-new-core-as-the-second-backend.md
+  - docs/features/mg3-the-load-path-in-the-new-core.md
 ---
 
 # Postings, value dates and balances
@@ -278,3 +279,8 @@ What is left open or is weaker than it looks:
 - **2026-12-30, point 15, the backend port as a caller** ([MG1](../features/mg1-the-new-core-as-the-second-backend.md) R11 and R22). The new-core adapter hands a booking reference on as the posting reference, unchanged. It begins with `MB-`, an operator's with `OP-` and those of interest with `INT-`, so no two callers meet. A posting whose reference has the form of a booking reference was asked for through the port.
 - **2026-12-30, points 12, 21 and 41, the place of a line** ([MG1](../features/mg1-the-new-core-as-the-second-backend.md) R9, R11 and R12). The read of the lines of an account gives the place of each line in its posting. With the posting id it names a line for good, and a line of a reversal names the line that it takes back, since a reversal has the lines of its posting in the same order.
 - **2026-12-30, point 44 and Consequences** ([MG1](../features/mg1-the-new-core-as-the-second-backend.md) R27). MG1's half of a settlement window is that the adapter is asked for the credits of what arrived, each against the settlement account of its currency, and books nothing between GL accounts. What the Consequences say of MG1 holds: the adapter needed no change of a table.
+- **2026-12-31, point 10, the fifth posting kind** ([MG3](../features/mg3-the-load-path-in-the-new-core.md) R4). `opening` is the posting by which a balance comes into the books that was kept elsewhere before, with one line against a migration transit account. Two pieces of code give it: the ledger's use case for a GL account that no account stands under, and the operation of `Core.Accounts` that takes an account on. The operator's reversal reverses none: it reverses a movement.
+- **2026-12-31, point 30, the opening date of an account that was taken on** ([MG3](../features/mg3-the-load-path-in-the-new-core.md) R15 and R27; [ADR 0010](0010-what-a-migration-brings-into-the-new-core.md) point 25). It is the business date on which the core took the account on, in the row of the account, as for every account. The day on which the account was first opened is in its take-on record, and no rule reads it. So the point holds for every account with no exception.
+- **2026-12-31, points 36 and 40, the date since which an account that was taken on is unused** ([MG3](../features/mg3-the-load-path-in-the-new-core.md) R18). Its balance row is written with the day that it brought, which may lie before its opening date and before the first business date. The comparison of the subledger with the GL reads the take-on record in the place of the opening date, and holds the date on the balance row to it, to the ledger's lines and to the changes of state, by the word `unusedSince`.
+- **2026-12-31, point 46, the migration transit account** ([MG3](../features/mg3-the-load-path-in-the-new-core.md) R7 and R36). The caller of a taking on names it, for each currency, as the caller of a credit names its other side. The ledger holds it to its currency and to having no accounts under it. Nothing in the chart, and no setting, says which GL account is one. In the chart of a core that is loaded it is `1090-<CUR>`, an asset.
+- **2026-12-31, point 50, the checks and a taking on** ([MG3](../features/mg3-the-load-path-in-the-new-core.md) R34). The check of the ledger holds an opening posting to two lines, to a value date that is its booking date, and to being no reversal and not reversed. The check of the subledger holds a line of one that names an account to being the first line of an account that was taken on, a credit, booked on its opening date; and counts the date since which such an account is unused from its take-on record.

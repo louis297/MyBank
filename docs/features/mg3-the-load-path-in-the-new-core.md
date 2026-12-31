@@ -1,6 +1,6 @@
 ---
 title: "MG3: The load path in the new core"
-status: draft
+status: accepted
 language: en
 created: 2026-12-31
 updated: 2026-12-31
@@ -10,6 +10,7 @@ related:
   - docs/overview.md
   - docs/operator-routes.md
   - docs/roadmaps/mg-migration.md
+  - docs/adr/README.md
   - docs/adr/0001-modules-and-hosts.md
   - docs/adr/0002-database-and-schema-management.md
   - docs/adr/0003-clock-and-business-date.md
@@ -37,7 +38,7 @@ related:
 
 The fifth item of the [MG roadmap](../roadmaps/mg-migration.md), and the first of MG that changes the core projects. It builds what [ADR 0010](../adr/0010-what-a-migration-brings-into-the-new-core.md) gives it in point 47: points 9 to 12, 17 to 22, 25 to 29, 33 and 35 to 38. It stands on [MG2](mg2-data-profiling-and-the-mapping-spec.md) R34 for what a mapping asks of the new core, and on [MG1](mg1-the-new-core-as-the-second-backend.md) R11 and R14 for what an opening posting is to the new-core adapter. It relies on [CL2](cl2-customers-and-accounts.md) for customers, accounts and their numbers; on [CL3](cl3-the-gl-and-the-posting-engine.md) for the chart, the posting engine and the posting kind; on [CL7](cl7-postings-to-an-account.md) for the balance row, line numbers and the reversal; on [CL5](cl5-holds-account-freezes-and-account-states.md) for holds and account freezes; on [CL6](cl6-the-subledger-against-the-gl-and-the-trial-balance.md) for the comparison of the subledger with the GL; on [PE1](pe1-products.md) for products; on [PE2](pe2-accrual-and-interest-payment.md) and [PE6](pe6-interest-after-a-back-dated-posting.md) for the interest row, the accrued interest and the comparison of interest; and on [PE5](pe5-dormancy-and-other-end-of-day-rules.md) for the date since which an account is unused.
 
-This spec was written on 2026-12-31, when MG2 had landed. It is a `draft`, and not a build contract.
+This spec was written on 2026-12-31, when MG2 had landed, and was accepted on that day.
 
 ## Summary
 
@@ -77,9 +78,9 @@ It leaves these to later items:
 
 ### The choices the roadmap left
 
-This spec proposes what rows 15, 18, 19 and 21 of section 7 of the MG roadmap left to it, and the rest of the bullets of its item MG3.
+This spec decides what rows 15, 18, 19 and 21 of section 7 of the MG roadmap left to it, with the core's part of row 23, and the rest of the bullets of its item MG3.
 
-| Choice | Proposed | Rule |
+| Choice | Decided | Rule |
 |---|---|---|
 | Where the load path is (item MG3; ADR 0010 point 11) | An account is taken on in one module transaction that three core projects write in. `Core.Interest` has the use case that a load calls, because the opening accrued interest is its record and it is the highest of the three (PE2 R1). `Core.Accounts` has the operation that writes the account and makes its opening posting, in the transaction of its caller, as a bank posting is made (PE2 R11). `Core.Ledger` has the use case for a GL account, which names no account (ADR 0001 point 19). | R9, R19, R24 |
 | The posting kind (row 15; ADR 0010 point 19) | `opening`. Only the two ways in of this spec give it. | R4 |
@@ -95,7 +96,7 @@ This spec proposes what rows 15, 18, 19 and 21 of section 7 of the MG roadmap le
 | What the adapter gives for an opening posting (row 6) | A movement of the kind `ordinary`, a credit, with no booking reference, as MG1 R11 said it would. | R28 |
 | Routes (section 9) | None that takes on: a load is no operator, and calls the core in its own process (ADR 0001 points 27 and 36). The reads of a customer, of an account and of its interest say what was taken on. | R29, R30 |
 
-Three of these go further than the roadmap or the ADR asked, for the user to read. The core holds the day as at to its business date itself (R6), which ADR 0010 point 13 gave to the load. A customer gets a take-on record (R12), where the ADR speaks of starting points of accounts only. And the request ids of a taking on have a form of their own, which four operator routes refuse (R20).
+Three of these go further than the roadmap or the ADR asked. The user accepted them with this spec, on 2026-12-31. The core holds the day as at to its business date itself (R6), which ADR 0010 point 13 gave to the load. A customer gets a take-on record (R12), where the ADR speaks of starting points of accounts only. And the request ids of a taking on have a form of their own, which four operator routes refuse (R20).
 
 ### What was found while this spec was written
 
@@ -613,9 +614,9 @@ MG3 changes these documents. An `accepted` spec is changed in the same commit as
 | When | Document | Change |
 |---|---|---|
 | With this spec | [../glossary.md](../glossary.md) | New rows: "Batch number" and "Take-on record". |
-| With this spec | [../roadmaps/mg-migration.md](../roadmaps/mg-migration.md) | Section 7, rows 15, 18, 19, 21 and 23: what this spec proposes. Section 8, and the tracking table. Section 9: the documents that this spec names and the roadmap did not. |
+| With this spec | [../roadmaps/mg-migration.md](../roadmaps/mg-migration.md) | Section 7, rows 15, 18, 19, 21 and 23: what this spec decides. Section 8, and the tracking table. Section 9: the documents that this spec names and the roadmap did not. |
 | With this spec | [../README.md](../README.md) | "Current work": the spec is written, as a draft. |
-| When this spec is accepted | [../adr/0010-what-a-migration-brings-into-the-new-core.md](../adr/0010-what-a-migration-brings-into-the-new-core.md), [../adr/0008-postings-value-dates-and-balances.md](../adr/0008-postings-value-dates-and-balances.md), [../adr/0009-accrual-interest-payment-and-withholding-tax.md](../adr/0009-accrual-interest-payment-and-withholding-tax.md), [../adr/0001-modules-and-hosts.md](../adr/0001-modules-and-hosts.md), [../adr/0002-database-and-schema-management.md](../adr/0002-database-and-schema-management.md), Amendments | ADR 0010 points 13, 17, 19, 20, 27, 37 and 47: that the core holds the day as at to its business date; who names the migration transit account; the kind, the references and the batch number; the take-on records; and where the way in is. ADR 0008 points 10, 30, 40 and 46: the fifth kind, the opening date, the comparison and the migration transit account. ADR 0009 points 41 and 43: the opening accrued interest, and the check. ADR 0001 points 20 and 36: the public interface that a load calls, in three projects. ADR 0002 point 13: the three tables that are written once. |
+| When this spec is accepted | [../adr/0010-what-a-migration-brings-into-the-new-core.md](../adr/0010-what-a-migration-brings-into-the-new-core.md), [../adr/0008-postings-value-dates-and-balances.md](../adr/0008-postings-value-dates-and-balances.md), [../adr/0009-accrual-interest-payment-and-withholding-tax.md](../adr/0009-accrual-interest-payment-and-withholding-tax.md), [../adr/0001-modules-and-hosts.md](../adr/0001-modules-and-hosts.md), [../adr/0002-database-and-schema-management.md](../adr/0002-database-and-schema-management.md), Amendments, and [../adr/README.md](../adr/README.md) | ADR 0010 points 3, 11 to 13, 17, 19, 20, 26, 27, 35, 37 and 47, and "What is left open": that the core holds the day as at to its business date; who names the migration transit account; the kind, the references and the batch number; where the way in is; the take-on records; and the holds and the account freeze. ADR 0008 points 10, 30, 36, 40, 46 and 50: the fifth kind, the opening date, the date since which an account is unused, the comparison, the migration transit account and the checks. ADR 0009 points 12, 41 and 43: the opening accrued interest, the interest row, and the check. ADR 0001 points 20 and 36: the public interface that a load calls, in three projects. ADR 0002 point 13: the three tables that are written once. |
 | When this spec is accepted | [../roadmaps/mg-migration.md](../roadmaps/mg-migration.md), [../README.md](../README.md) | Section 7, rows 15, 18, 19, 21 and 23, as decided. The tracking table. "Current work". |
 | Step 1 | [cl3-the-gl-and-the-posting-engine.md](cl3-the-gl-and-the-posting-engine.md), [mg1-the-new-core-as-the-second-backend.md](mg1-the-new-core-as-the-second-backend.md), [pe2-accrual-and-interest-payment.md](pe2-accrual-and-interest-payment.md) | CL3 R11 and R12: the fifth kind, which MG3 adds and not MG5, and the references of a taking on. MG1 R10, R11 and R14: the row of the kind `opening`. PE2 R17: that a reference of a taking on meets none of interest. |
 | Step 2 | [cl3-the-gl-and-the-posting-engine.md](cl3-the-gl-and-the-posting-engine.md), [cl7-postings-to-an-account.md](cl7-postings-to-an-account.md) | CL3 R20, and "CL3 leaves these to later items": the second use case of the ledger that posts. CL7 R15 and R16: the migration transit account as another GL account that a caller names, and the reversal that refuses the fifth kind. |
