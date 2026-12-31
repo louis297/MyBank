@@ -37,6 +37,36 @@ public sealed class CustomerRecord
     public CustomerContent Content() => new(CustomerKind, CustomerName.Of(Name));
 }
 
+/// <summary>One row of <c>core.CustomerTakenOn</c> (MG3 R12): the take-on record of a customer. Never changed.</summary>
+public sealed class CustomerTakenOnRecord
+{
+    public required string CustomerNumber { get; set; }
+
+    /// <summary>The batch that brought it.</summary>
+    public required int BatchNumber { get; set; }
+}
+
+/// <summary>One row of <c>core.AccountTakenOn</c> (MG3 R15): the take-on record of an account. Never changed.</summary>
+public sealed class AccountTakenOnRecord
+{
+    public required long AccountId { get; set; }
+
+    /// <summary>The batch that brought it.</summary>
+    public required int BatchNumber { get; set; }
+
+    /// <summary>The day as at which it was taken on.</summary>
+    public required BusinessDate AsAt { get; set; }
+
+    /// <summary>The day after, which the database works out, and a foreign key keeps the opening date of the account. No code writes it.</summary>
+    public BusinessDate OpenedOn { get; private set; }
+
+    /// <summary>The day on which it was first opened, where it was kept before.</summary>
+    public required BusinessDate FirstOpenedOn { get; set; }
+
+    /// <summary>The day since which it was unused there.</summary>
+    public required BusinessDate UnusedSince { get; set; }
+}
+
 /// <summary>One row of <c>core.Account</c> (CL2 R11). Never changed: what changes of an account is kept beside it.</summary>
 public sealed class AccountRecord
 {

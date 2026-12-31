@@ -362,7 +362,7 @@ CREATE TABLE core.AccountTakenOn
     AccountId bigint NOT NULL,
     BatchNumber int NOT NULL,
     AsAt date NOT NULL,
-    OpenedOn AS DATEADD(day, 1, AsAt) PERSISTED,
+    OpenedOn AS DATEADD(day, 1, AsAt) PERSISTED NOT NULL,
     FirstOpenedOn date NOT NULL,
     UnusedSince date NOT NULL,
     CONSTRAINT PK_AccountTakenOn PRIMARY KEY (AccountId),

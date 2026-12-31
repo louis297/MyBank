@@ -45,6 +45,13 @@ public static class AccountsFixtures
     public static async Task<CustomerNumber> OpenCustomer(this TestDatabase database, CustomerContent? content = null, TimeProvider? clock = null)
     {
         var customer = await database.OpenCustomerWithNoTaxData(content, clock);
+        await database.SayExempt(customer, clock);
+        return customer;
+    }
+
+    /// <summary>Sets tax data for a customer from the business date on: a tax number, no chosen rate, and exempt.</summary>
+    internal static async Task SayExempt(this TestDatabase database, CustomerNumber customer, TimeProvider? clock)
+    {
         var time = clock ?? TimeProvider.System;
         var today = (await new BusinessDateReading(LedgerStore.Contexts(database.Core), Calendar, time).Picture(CancellationToken.None)).Current!.Date;
         var setting = new TaxDataSetting(
@@ -55,7 +62,10 @@ public static class AccountsFixtures
             time,
             NullLogger<TaxDataSetting>.Instance);
         var outcome = await setting.Set(TaxDataRequestId.Of(RequestId().Value), new TaxDataChange(customer, today, Exempt), Fixture, CancellationToken.None);
-        return outcome is SetTaxDataOutcome.Set ? customer : throw new InvalidOperationException($"The tax data of the customer {customer} was not set: {outcome}.");
+        if (outcome is not SetTaxDataOutcome.Set)
+        {
+            throw new InvalidOperationException($"The tax data of the customer {customer} was not set: {outcome}.");
+        }
     }
 
     /// <summary>Opens a customer of the test's own that has given the bank nothing for the tax office, and gives its number (PE4 R28).</summary>

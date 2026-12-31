@@ -1,0 +1,46 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Accounts.TakingOn;
+using MyBank.Core.Ledger.BusinessDates;
+using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Store;
+
+namespace MyBank.Testing;
+
+/// <summary>
+/// What Testing gives a test of what the core takes on (MG3 R33). Everything is done by the use cases, as the module login. The numbers are the test's own, and the
+/// day as at is held to the business date, so a test that takes anything on has a fresh database.
+/// </summary>
+public static class TakingOnFixtures
+{
+    /// <summary>The batch of whatever a test does not say one of.</summary>
+    public static readonly BatchNumber Batch = BatchNumber.Of(1);
+
+    private static readonly BankCalendar Calendar = new(FirstBusinessDate.Zone, EodStartTime.Midnight);
+    private static readonly AskedBy Fixture = AskedBy.Of(FirstBusinessDate.SetBy);
+    private static readonly CustomerContent Someone = new(CustomerKind.Person, CustomerName.Of("Customer that was taken on"));
+
+    /// <summary>
+    /// Takes a customer on, and gives its number. It has tax data that says it is exempt, as a customer that the fixture opens does (PE2 R36).
+    /// </summary>
+    /// <param name="database">The test database, which takes business.</param>
+    /// <param name="number">The customer number that it had, which is none that the core issues.</param>
+    /// <param name="content">Its kind and its name. None is a person of the fixture's.</param>
+    /// <param name="clock">The system time. None is the real one.</param>
+    public static async Task<CustomerNumber> TakeOnCustomer(this TestDatabase database, string number, CustomerContent? content = null, TimeProvider? clock = null)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        var time = clock ?? TimeProvider.System;
+        var customer = CustomerNumber.Of(number);
+        var takingOn = new CustomersTakingOn(
+            LedgerStore.Transactions(database.Core), new BusinessDateTaking(Calendar, time), time, NullLogger<CustomersTakingOn>.Instance);
+        var outcome = await takingOn.TakeOn(Batch, [new CustomerToTakeOn(customer, content ?? Someone)], Fixture, CancellationToken.None);
+        if (outcome is not TakeCustomersOnOutcome.Answered { Answers: [CustomerTakingOnAnswer.TakenOn] })
+        {
+            throw new InvalidOperationException($"The customer {customer} was not taken on: {outcome}.");
+        }
+
+        await database.SayExempt(customer, clock);
+        return customer;
+    }
+}

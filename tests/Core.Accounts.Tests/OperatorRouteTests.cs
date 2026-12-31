@@ -38,6 +38,19 @@ public sealed class OperatorRouteTests : OperatorRouteFixture
             $$$"""{"outcome":"found","accountNumber":"99-0001-0500007-000","accountId":"{{{id}}}","customerNumber":"C100001","productCode":"{{{savings}}}","currency":"NZD","glAccountNumber":"{{{deposits}}}","openedDate":"2027-03-01","openedBy":"ana","openedDateTime":"2027-03-01T02:00:00Z","accountState":"open","unusedSinceDate":"2027-03-01","balance":{"amount":"0.00","currency":"NZD"},"amountOnHold":{"amount":"0.00","currency":"NZD"},"availableBalance":{"amount":"0.00","currency":"NZD"},"lastLineNumber":0}""");
     }
 
+    /// <summary>MG3 R30.</summary>
+    [Test]
+    public async Task A_customer_that_was_taken_on_is_read_with_the_batch_that_brought_it()
+    {
+        await InFastForward();
+        await Start();
+        await Database.TakeOnCustomer("C000001", Aroha, Clock);
+
+        await Answers(
+            Program.Get($"{Customers}/C000001"),
+            """{"outcome":"found","customerNumber":"C000001","customerKind":"person","name":"Aroha Ngata","openedDate":"2027-03-01","openedBy":"test-fixture","openedDateTime":"2027-03-01T02:00:00Z","takenOnBatchNumber":1,"accounts":[]}""");
+    }
+
     /// <summary>PE5 R17.</summary>
     [Test]
     public async Task An_open_account_whose_product_sets_a_dormancy_period_is_read_with_its_dormancy_date()
