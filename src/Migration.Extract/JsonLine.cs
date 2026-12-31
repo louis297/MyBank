@@ -33,7 +33,7 @@ internal sealed class JsonLine
 
     public JsonLine Whole(string name, long value) => Raw(name, value.ToString(CultureInfo.InvariantCulture));
 
-    public JsonLine Object(string name, JsonLine value) => Raw(name, value.ToString());
+    public JsonLine Object(string name, JsonLine? value) => Raw(name, value?.ToString() ?? "null");
 
     public JsonLine Array(string name, IEnumerable<JsonLine> values) => Raw(name, $"[{string.Join(',', values)}]");
 

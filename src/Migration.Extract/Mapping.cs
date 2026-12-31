@@ -8,6 +8,12 @@ namespace MyBank.Migration.Extract;
 /// </summary>
 internal static class Mapping
 {
+    /// <summary>MG2 R22: the customer kind of a person, who alone has a chosen rate (MG2 R23).</summary>
+    public const string Person = "person";
+
+    /// <summary>MG2 R23: the one percentage that the mapping has a row for.</summary>
+    public const decimal ChosenRate = 17.5m;
+
     /// <summary>MG2 R25, the first table: the product of an account whose rate is its product's.</summary>
     private static readonly ProductRow[] Products = [new("SNZD", "SNZD"), new("SUSD", "SUSD"), new("CNZD", "CNZD"), new("CUSD", "CUSD")];
 
@@ -28,6 +34,14 @@ internal static class Mapping
             ("2900", GlRow.Credit, false), ("4900", GlRow.Credit, false), ("5010", GlRow.Debit, true), ("5900", GlRow.Debit, false),
         }.SelectMany(row => MappingCurrency.All.Select(currency => Gl($"{row.Code}-{currency.Code}", currency, row.Side, row.IsKept))),
     ];
+
+    /// <summary>MG2 R22: the customer kind of a legal form, or null when the mapping has none.</summary>
+    public static string? FindCustomerKind(string? legalForm) => legalForm switch
+    {
+        "legalFormType.person" => Person,
+        "legalFormType.entity" => "organisation",
+        _ => null,
+    };
 
     public static ProductRow? FindProduct(string shortName) => Array.Find(Products, row => row.ShortName == shortName);
 

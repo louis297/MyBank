@@ -88,7 +88,8 @@ public abstract class PackageFixture
         Assert.That(Path.Combine(Folder, file), Does.Exist);
         var bytes = File.ReadAllBytes(Path.Combine(Folder, file));
         var text = new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes);
-        Assert.That(text, Does.Not.StartWith("\uFEFF").And.Not.Contain('\r'));
+        Assert.That(bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble), Is.False, "no byte order mark");
+        Assert.That(text.Contains('\r'), Is.False);
         Assert.That(text, text.Length == 0 ? Is.Empty : Does.EndWith("\n"));
         return text.Split('\n')[..^1];
     }

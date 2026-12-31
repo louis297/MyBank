@@ -50,10 +50,10 @@ internal static class ExtractFolder
     }
 
     /// <summary>
-    /// Writes the data files and, last, the manifest. The folder that it makes and each file are for their owner alone, on a
+    /// Writes files into a folder, in the order in which they are given: what makes the folder whole comes last. The folder that it makes and each file are for their owner alone, on a
     /// system that has such permissions. No file that is there is written over.
     /// </summary>
-    public static async Task Write(string folder, ExtractFiles files)
+    public static async Task Write(string folder, IEnumerable<WrittenFile> files)
     {
         if (OperatingSystem.IsWindows())
         {
@@ -64,7 +64,7 @@ internal static class ExtractFolder
             Directory.CreateDirectory(folder, OwnerOnly | UnixFileMode.UserExecute);
         }
 
-        foreach (var file in files.Data.Append(files.Manifest))
+        foreach (var file in files)
         {
             await using var stream = NewFile(Path.Combine(folder, file.Name));
             await stream.WriteAsync(file.Bytes);

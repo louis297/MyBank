@@ -47,7 +47,19 @@ internal static class PackageVerb
             // R18 and R24: the reader of the report is given its text and a date, and the transform is given nothing of it.
             var report = ControlReport.Read(await File.ReadAllBytesAsync(reportFile), extract.AsAt);
             _ = ControlTotals.Of(report);
-            return await Say(output, [$"as-at {Member.Written(extract.AsAt)}", $"batch {ProfileText.Number(batchNumber.Value)}"], Done);
+            switch (Transform.Of(extract))
+            {
+                case Transformed.Stopped stopped:
+                    return await Say(
+                        error,
+                        [$"The transform stopped at records that no rule covers, with this number of stops: {ProfileText.Number(stopped.Stops.Count)}. {NothingWritten}", .. stopped.Stops.Select(stop => stop.Line)],
+                        Failed);
+                case Transformed.Brought brought:
+                    await ExtractFolder.Write(folder, PackageFiles.Of(brought));
+                    return await Say(output, [$"as-at {Member.Written(extract.AsAt)}", $"batch {ProfileText.Number(batchNumber.Value)}"], Done);
+                default:
+                    throw new InvalidOperationException();
+            }
         }
         catch (Exception refused) when (refused is ExtractRefused or ControlReportRefused)
         {
