@@ -20,6 +20,8 @@ internal static class LegacyCodes
 
     public const string ActiveIdentifier = "clientIdentifierStatusType.active";
 
+    public const string GlTypeStart = "accountType.";
+
     /// <summary>The one type of transaction whose <c>released</c> is not <c>null</c> (MG4 R19).</summary>
     public const string Hold = "savingsAccountTransactionType.onHold";
 

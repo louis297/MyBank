@@ -13,11 +13,12 @@ internal static class Transform
     {
         var done = new WhatWasDone();
 
-        // MG2 R21: an account is taken on when it is active, and a customer is brought when one of its accounts is taken on.
-        var takenOn = extract.Records[DataFile.Accounts].Where(account => account.Text("status") == LegacyCodes.Active).ToList();
-        var accounts = AccountTransform.Of(extract, done);
-        var customers = CustomerTransform.Of(extract, takenOn, done);
-        return done.Stops.Count > 0 ? new Transformed.Stopped(done.Stops) : new Transformed.Brought(customers, accounts, [], [], done.Rules);
+        // The GL comes right after the accounts, whose balances it is set against, and before the stops of anything else.
+        var (accounts, products) = AccountTransform.Of(extract, done);
+        var glBalances = GlTransform.Of(extract, accounts, done);
+        AccountTransform.HoldProductsToTheMapping(extract, done);
+        var customers = CustomerTransform.Of(extract, done);
+        return done.Stops.Count > 0 ? new Transformed.Stopped(done.Stops) : new Transformed.Brought(customers, accounts, glBalances, products, done.Rules);
     }
 }
 
@@ -49,10 +50,13 @@ internal sealed class WhatWasDone
     public void Moved(int rule, MappingCurrency currency, decimal amount, string key, params string[] beside)
     {
         Named(rule, key, beside);
-        _moved[(rule, currency)] = _moved.GetValueOrDefault((rule, currency)) + amount;
+        _moved[(rule, currency)] = SumOf(rule, currency) + amount;
     }
+
+    /// <summary>What a rule has moved in a currency so far.</summary>
+    public decimal SumOf(int rule, MappingCurrency currency) => _moved.GetValueOrDefault((rule, currency));
 
     /// <summary>What a rule moved in each of the mapping's currencies, zero where it named nothing. Any other rule has no sum.</summary>
     private IReadOnlyList<(string Currency, decimal Amount)> SumsOf(int rule) =>
-        Movers.Contains(rule) ? [.. MappingCurrency.All.Select(currency => (currency.Code, _moved.GetValueOrDefault((rule, currency))))] : [];
+        Movers.Contains(rule) ? [.. MappingCurrency.All.Select(currency => (currency.Code, SumOf(rule, currency)))] : [];
 }

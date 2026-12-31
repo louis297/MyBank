@@ -4,7 +4,7 @@ namespace MyBank.Migration.Extract;
 
 /// <summary>
 /// MG2 R21 and R24 to R29, and the cleansing rules CR1 to CR5 and CR7: the accounts that a package brings, and what becomes of the
-/// others.
+/// others. With them the products that they name (MG9 R8).
 /// </summary>
 internal sealed class AccountTransform
 {
@@ -12,6 +12,9 @@ internal sealed class AccountTransform
     private readonly IReadOnlyDictionary<string, ReadRecord> _products;
     private readonly ILookup<string, ReadRecord> _transactions;
     private readonly WhatWasDone _done;
+
+    /// <summary>The products that the accounts name so far, by their codes.</summary>
+    private readonly Dictionary<string, NamedProduct> _named = [];
 
     private AccountTransform(ExtractAsRead extract, WhatWasDone done)
     {
@@ -22,17 +25,16 @@ internal sealed class AccountTransform
     }
 
     /// <summary>The accounts that are taken on: the active ones. Any other is left out by a cleansing rule, or stops the transform.</summary>
-    public static IReadOnlyList<BroughtAccount> Of(ExtractAsRead extract, WhatWasDone done)
+    public static (IReadOnlyList<BroughtAccount> Accounts, IReadOnlyList<NamedProduct> Products) Of(ExtractAsRead extract, WhatWasDone done)
     {
         var transform = new AccountTransform(extract, done);
-        var (brought, products) = (new List<BroughtAccount>(), new HashSet<string>(StringComparer.Ordinal));
+        var brought = new List<BroughtAccount>();
         foreach (var account in extract.Records[DataFile.Accounts])
         {
             switch (account.Text("status"))
             {
                 case LegacyCodes.Active:
                     brought.Add(transform.TakeOn(account));
-                    products.Add(account.Text("product"));
                     break;
                 case LegacyCodes.Closed:
                     transform.LeaveOutClosed(account);
@@ -46,12 +48,23 @@ internal sealed class AccountTransform
             }
         }
 
-        foreach (var product in products)
-        {
-            transform.HoldToTheMapping(product);
-        }
+        return (brought, [.. transform._named.Values]);
+    }
 
-        return brought;
+    /// <summary>MG2 R21: an account is taken on when it is active.</summary>
+    public static bool IsTakenOn(ReadRecord account) => account.Text("status") == LegacyCodes.Active;
+
+    /// <summary>MG2 R25: a product that an account is taken on from is what the mapping was written for.</summary>
+    public static void HoldProductsToTheMapping(ExtractAsRead extract, WhatWasDone done)
+    {
+        var takenFrom = extract.Records[DataFile.Accounts].Where(IsTakenOn).Select(account => account.Text("product")).ToHashSet(StringComparer.Ordinal);
+        foreach (var product in extract.Records[DataFile.Products].Where(product => takenFrom.Contains(product.Text("shortName"))))
+        {
+            foreach (var member in Mapping.WhatDiffers(product))
+            {
+                done.Stop("product-not-as-mapped", product.Text("shortName"), member);
+            }
+        }
     }
 
     /// <summary>CR1 to CR3. A closed account may show both a figure of interest and a balance, and is then named by both rules.</summary>
@@ -145,21 +158,29 @@ internal sealed class AccountTransform
             HoldsOf(account, balance));
     }
 
-    /// <summary>MG2 R25: the product code that pays the rate that the account has. CR5 names an account whose rate is not its product's.</summary>
+    /// <summary>
+    /// MG2 R25: the code of the product that pays the rate that the account has. CR5 names an account whose rate is not its product's.
+    /// The product is named with that rate, but for one of which the mapping asks none (R8).
+    /// </summary>
     private string ProductOf(ReadRecord account, ReadRecord product)
     {
         var (shortName, own, products) = (product.Text("shortName"), account.Figure("nominalAnnualInterestRate"), product.Figure("nominalAnnualInterestRate"));
-        var code = own == products ? Mapping.FindProduct(shortName)?.ProductCode : Mapping.FindProductOfRate(shortName, own)?.ProductCode;
-        if (code is null)
+        var named = own != products ? Mapping.FindProductOfRate(shortName, own) is { } old ? new NamedProduct(old.ProductCode, product.Text("currency"), own) : null
+            : Mapping.FindProduct(shortName) is { } same ? new NamedProduct(same.ProductCode, product.Text("currency"), same.AsksARate ? own : null)
+            : null;
+        if (named is null)
         {
             _done.Stop("product-unknown", Number(account), shortName, ReadAmount.Plain(own));
-        }
-        else if (own != products)
-        {
-            _done.Named(5, Number(account), ReadAmount.Plain(own), ReadAmount.Plain(products), code);
+            return string.Empty;
         }
 
-        return code ?? string.Empty;
+        if (own != products)
+        {
+            _done.Named(5, Number(account), ReadAmount.Plain(own), ReadAmount.Plain(products), named.ProductCode);
+        }
+
+        _named.TryAdd(named.ProductCode, named);
+        return named.ProductCode;
     }
 
     /// <summary>One of the two days that an account brings, which is not after the date that the extract is as at.</summary>
@@ -273,15 +294,6 @@ internal sealed class AccountTransform
         var reason = $"Taken on: hold of {ProfileText.DateOrNone(hold.DateOrNull("date"))}";
         var whole = $"{reason}, reference {hold.TextOrNull("externalId")}";
         return string.IsNullOrEmpty(hold.TextOrNull("externalId")) || whole.EnumerateRunes().Count() > Mapping.LongestText ? reason : whole;
-    }
-
-    /// <summary>MG2 R25: a product that an account is taken on from is what the mapping was written for.</summary>
-    private void HoldToTheMapping(string shortName)
-    {
-        foreach (var member in Mapping.WhatDiffers(_products[shortName]))
-        {
-            _done.Stop("product-not-as-mapped", shortName, member);
-        }
     }
 
     private static string Number(ReadRecord account) => account.Text("externalId");

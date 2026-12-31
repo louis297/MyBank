@@ -13,18 +13,18 @@ internal sealed class CustomerTransform
     private readonly ILookup<string, decimal> _percentages;
     private readonly WhatWasDone _done;
 
-    private CustomerTransform(ExtractAsRead extract, IReadOnlyList<ReadRecord> takenOn, WhatWasDone done)
+    private CustomerTransform(ExtractAsRead extract, WhatWasDone done)
     {
         _identifiers = extract.Records[DataFile.Identifiers].ToLookup(identifier => identifier.Text("client"));
-        _takenOn = takenOn.ToLookup(account => account.Text("client"));
+        _takenOn = extract.Records[DataFile.Accounts].Where(AccountTransform.IsTakenOn).ToLookup(account => account.Text("client"));
         _percentages = extract.Records[DataFile.Taxes].ToLookup(tax => tax.Text("group"), tax => tax.AmountOrNull("percentage")!.Value);
         _done = done;
     }
 
     /// <summary>The customers that are brought: those of whom an account is taken on. Any other is left out, by CR8.</summary>
-    public static IReadOnlyList<BroughtCustomer> Of(ExtractAsRead extract, IReadOnlyList<ReadRecord> takenOn, WhatWasDone done)
+    public static IReadOnlyList<BroughtCustomer> Of(ExtractAsRead extract, WhatWasDone done)
     {
-        var transform = new CustomerTransform(extract, takenOn, done);
+        var transform = new CustomerTransform(extract, done);
         var brought = new List<BroughtCustomer>();
         foreach (var customer in extract.Records[DataFile.Customers])
         {

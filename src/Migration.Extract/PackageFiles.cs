@@ -5,6 +5,8 @@ internal static class PackageFile
 {
     public const string Accounts = "accounts.jsonl";
     public const string Customers = "customers.jsonl";
+    public const string GlBalances = "gl-balances.jsonl";
+    public const string Products = "products.jsonl";
 }
 
 /// <summary>
@@ -17,6 +19,8 @@ internal static class PackageFiles
     [
         WrittenFile.Of(PackageFile.Accounts, brought.Accounts.Select(PackageRecords.Account)),
         WrittenFile.Of(PackageFile.Customers, brought.Customers.Select(PackageRecords.Customer)),
+        WrittenFile.Of(PackageFile.GlBalances, brought.GlBalances.Select(PackageRecords.GlBalance)),
+        WrittenFile.Of(PackageFile.Products, brought.Products.Select(PackageRecords.Product)),
     ];
 }
 
@@ -42,6 +46,17 @@ internal static class PackageRecords
         .Text("openingAccruedInterest", Amount(account.OpeningAccruedInterest))
         .Object("freeze", account.Freeze is { } freeze ? new JsonLine().Text("blocks", freeze.Blocks).Text("statedReason", freeze.StatedReason) : null)
         .Array("holds", account.Holds.Select(hold => new JsonLine().Text("amount", Amount(hold.Amount)).Text("statedReason", hold.StatedReason)));
+
+    public static JsonLine GlBalance(GlBalance balance) => new JsonLine()
+        .Text("glAccountNumber", balance.GlAccountNumber)
+        .Text("type", balance.Type)
+        .Text("currency", balance.Currency)
+        .Text("balance", Amount(balance.Balance));
+
+    public static JsonLine Product(NamedProduct product) => new JsonLine()
+        .Text("productCode", product.ProductCode)
+        .Text("currency", product.Currency)
+        .Text("rate", AmountOrNull(product.Rate));
 
     /// <summary>An amount in a package (MG9, "Rules"): the form that a data profile writes one in.</summary>
     private static string Amount(decimal amount) => ReadAmount.Plain(amount);

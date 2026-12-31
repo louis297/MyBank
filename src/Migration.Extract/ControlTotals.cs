@@ -43,7 +43,7 @@ internal static class ControlTotals
     private static JsonLine? GlBalance(ReportLine line)
     {
         var row = Mapping.GlAccounts.Single(row => row.Code == line.Fields[0]);
-        return row.GlAccountNumber is { } number ? new JsonLine().Text("glAccountNumber", number).Text("side", line.Fields[1]).Text("amount", line.Fields[2])
+        return row.Becomes is { Number: var number } ? new JsonLine().Text("glAccountNumber", number).Text("side", line.Fields[1]).Text("amount", line.Fields[2])
             : line.Amount(2) == 0 ? null
             : throw new ControlReportRefused(line, $"{row.Code} holds a figure, and the mapping gives it no GL account of the new core");
     }
