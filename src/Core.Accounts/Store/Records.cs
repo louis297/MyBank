@@ -161,7 +161,7 @@ public sealed class AccountBalanceRecord
     /// <summary>The business date since which the account is unused.</summary>
     public required BusinessDate UnusedSince { get; set; }
 
-    /// <summary>The balance row that the opening of an account writes.</summary>
+    /// <summary>The balance row that the opening or the taking on of an account writes.</summary>
     public static AccountBalanceRecord Of(AccountRecord account, AccountBalance balance) =>
         new()
         {
@@ -171,6 +171,8 @@ public sealed class AccountBalanceRecord
             LastLineNumber = balance.LastLineNumber,
             AmountOnHold = balance.OnHold,
             AccountState = balance.State,
+            AccountFreezeId = balance.Freeze?.Id.Value,
+            FreezeBlocks = balance.Freeze?.Blocks,
             UnusedSince = balance.UnusedSince,
         };
 

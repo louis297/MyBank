@@ -1,3 +1,4 @@
+using System.Globalization;
 using MyBank.Core.Ledger.Domain;
 
 namespace MyBank.Core.Accounts.Domain;
@@ -29,8 +30,23 @@ public static class TakingOnRequestIds
     /// <summary>The request id of a hold that an account brought.</summary>
     /// <param name="account">The account id that the core gave the account.</param>
     /// <param name="place">The place of the hold among those that it brought, from 1.</param>
-    public static RequestId OfAHold(AccountId account, int place) => throw new NotImplementedException();
+    public static RequestId OfAHold(AccountId account, int place)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(place, 1);
+        return RequestId.Of(string.Create(CultureInfo.InvariantCulture, $"{PrefixOfTheHoldsOf(account)}{place}"));
+    }
+
+    /// <summary>What the request id of each hold begins with that an account brought, up to its place.</summary>
+    public static string PrefixOfTheHoldsOf(AccountId account)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        return $"{Prefix}H-{account}-";
+    }
 
     /// <summary>The request id of the account freeze that an account brought.</summary>
-    public static RequestId OfAnAccountFreeze(AccountId account) => throw new NotImplementedException();
+    public static RequestId OfAnAccountFreeze(AccountId account)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        return RequestId.Of($"{Prefix}F-{account}");
+    }
 }

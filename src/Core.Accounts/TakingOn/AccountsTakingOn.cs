@@ -165,13 +165,35 @@ public sealed class AccountsTakingOn(
             takenOn.UnusedSince,
             CustomerNumber.Of(row.CustomerNumber),
             row.Product(),
-            opening?.Lines.Single(line => line.Account == id).Amount);
+            opening?.Lines.Single(line => line.Account == id).Amount,
+            await HoldsThatWereBrought(context, id, cancellationToken),
+            await FreezeThatWasBrought(context, id, cancellationToken));
         return before.IsWhatIsBrought(batch, account)
             ? new AccountTakingOnAnswer.AlreadyTakenOn(id)
             : new AccountTakingOnAnswer.Refused(new AccountTakingOnRefusal.AccountNumberUsed());
     }
 
-    /// <summary>Writes an account with all that it brings (R15 and R16). No other transaction sees anything of it before the caller commits.</summary>
+    /// <summary>The holds that an account brought, in their order, whether or not they were released since.</summary>
+    private static async Task<IReadOnlyList<HoldToTakeOn>> HoldsThatWereBrought(AccountsDbContext context, AccountId account, CancellationToken cancellationToken)
+    {
+        var prefix = TakingOnRequestIds.PrefixOfTheHoldsOf(account);
+        var rows = await context.Holds.AsNoTracking()
+            .Where(row => row.AccountId == account.Value && row.RequestId.StartsWith(prefix))
+            .OrderBy(row => row.HoldId)
+            .ToListAsync(cancellationToken);
+        return rows.ConvertAll(row => new HoldToTakeOn(row.Amount, StatedReason.Of(row.Reason)));
+    }
+
+    /// <summary>The account freeze that an account brought, whether or not it was lifted since, or null.</summary>
+    private static async Task<AccountFreezeToTakeOn?> FreezeThatWasBrought(AccountsDbContext context, AccountId account, CancellationToken cancellationToken)
+    {
+        var request = TakingOnRequestIds.OfAnAccountFreeze(account).Value;
+        return await context.AccountFreezes.AsNoTracking().SingleOrDefaultAsync(row => row.RequestId == request, cancellationToken) is { } row
+            ? new AccountFreezeToTakeOn(row.Blocks, StatedReason.Of(row.Reason))
+            : null;
+    }
+
+    /// <summary>Writes an account with all that it brings (R15 to R17). No other transaction sees anything of it before the caller commits.</summary>
     private async Task<AccountRecord> Write(ModuleTransaction transaction, AccountsDbContext context, Page page, AccountToTakeOn account, CancellationToken cancellationToken)
     {
         var product = page.Products[account.Product];
@@ -193,7 +215,10 @@ public sealed class AccountsTakingOn(
         // The database has given the account its id, by which the ledger knows it.
         var id = AccountId.Of(row.AccountId);
         var opening = await PostTheBalance(transaction, page, id, product, account.Balance, cancellationToken);
-        context.AccountBalances.Add(AccountBalanceRecord.Of(row, AccountBalance.OfAnAccountTakenOn(id, product.Currency, opening, account.UnusedSince)));
+        await PlaceTheHolds(context, page, id, product.Currency, account.Holds, cancellationToken);
+        var freeze = account.Freeze is { } brought ? await PlaceTheFreeze(context, page, id, brought, cancellationToken) : null;
+        context.AccountBalances.Add(AccountBalanceRecord.Of(
+            row, AccountBalance.OfAnAccountTakenOn(id, product.Currency, opening, account.OnHold, freeze, account.UnusedSince)));
         context.AccountsTakenOn.Add(new AccountTakenOnRecord
         {
             AccountId = row.AccountId,
@@ -227,6 +252,51 @@ public sealed class AccountsTakingOn(
         return answer is PostingOutcome.Posted
             ? lines
             : throw new InvalidOperationException($"The posting engine gave {answer} for the opening posting {asked.Reference}. Nothing of the page may stay.");
+    }
+
+    /// <summary>
+    /// Places the holds (R17). Neither an account freeze nor what the other holds left is looked at: all were in place at the close of the day as at, and together
+    /// they fit the balance.
+    /// </summary>
+    private static async Task PlaceTheHolds(
+        AccountsDbContext context, Page page, AccountId account, Currency currency, IReadOnlyList<HoldToTakeOn> holds, CancellationToken cancellationToken)
+    {
+        foreach (var (hold, at) in holds.Select((hold, at) => (hold, at)))
+        {
+            context.Holds.Add(new HoldRecord
+            {
+                AccountId = account.Value,
+                Currency = currency,
+                Amount = hold.Money,
+                Reason = hold.Reason.Value,
+                PlacedOn = page.AsAt.AddDays(1),
+                PlacedBy = page.AskedBy.Name,
+                PlacedAt = page.At,
+                RequestId = TakingOnRequestIds.OfAHold(account, at + 1).Value,
+            });
+
+            // One by one, so that their ids are in their order.
+            await context.SaveChangesAsync(cancellationToken);
+        }
+    }
+
+    /// <summary>Places the account freeze (R17), and gives it as the balance row names it.</summary>
+    private static async Task<AccountFreezeInPlace> PlaceTheFreeze(
+        AccountsDbContext context, Page page, AccountId account, AccountFreezeToTakeOn freeze, CancellationToken cancellationToken)
+    {
+        var row = new AccountFreezeRecord
+        {
+            AccountId = account.Value,
+            Blocks = freeze.Blocks,
+            Reason = freeze.Reason.Value,
+            PlacedOn = page.AsAt.AddDays(1),
+            PlacedBy = page.AskedBy.Name,
+            PlacedAt = page.At,
+            RequestId = TakingOnRequestIds.OfAnAccountFreeze(account).Value,
+        };
+        context.AccountFreezes.Add(row);
+        await context.SaveChangesAsync(cancellationToken);
+        return new AccountFreezeInPlace(AccountFreezeId.Of(row.AccountFreezeId), freeze.Blocks);
     }
 
     /// <summary>What the accounts of a page are held to and written with.</summary>

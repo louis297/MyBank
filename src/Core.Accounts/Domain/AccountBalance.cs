@@ -107,15 +107,18 @@ public sealed record AccountBalance
     public static AccountBalance OfANewAccount(Currency currency, BusinessDate openedOn) => Of(Money.Zero(currency), 0, openedOn);
 
     /// <summary>
-    /// The balance of an account that is taken on (MG3 R16 and R18): what its opening posting gives it, or nothing when it has none, open, and unused since the day
-    /// that it brings.
+    /// The balance of an account that is taken on (MG3 R16 to R18): what its opening posting gives it, or nothing when it has none, open, with what it brings on hold
+    /// and its account freeze, and unused since the day that it brings.
     /// </summary>
     /// <param name="account">The account.</param>
     /// <param name="currency">Its currency.</param>
     /// <param name="opening">The lines of its opening posting, or none.</param>
+    /// <param name="onHold">The sum of the money of the holds that it brings.</param>
+    /// <param name="freeze">The account freeze that it brings, as it was placed, or null.</param>
     /// <param name="unusedSince">The day that it brings.</param>
-    public static AccountBalance OfAnAccountTakenOn(AccountId account, Currency currency, IReadOnlyList<PostingLine> opening, BusinessDate unusedSince) =>
-        Of(Money.Zero(currency), 0, unusedSince).After(account, opening);
+    public static AccountBalance OfAnAccountTakenOn(
+        AccountId account, Currency currency, IReadOnlyList<PostingLine> opening, Money onHold, AccountFreezeInPlace? freeze, BusinessDate unusedSince) =>
+        Of(Money.Zero(currency), 0, onHold, AccountState.Open, freeze, unusedSince).After(account, opening);
 
     /// <summary>Whether the account covers a debit of this money (R14): it is no more than what is available. The money is in the currency of the account.</summary>
     public bool Covers(Money debit)

@@ -13,8 +13,17 @@ namespace MyBank.Core.Accounts.Domain;
 /// <param name="Customer">Its customer.</param>
 /// <param name="Product">The product that it runs under.</param>
 /// <param name="Balance">The money of its opening posting, or null when it has none.</param>
+/// <param name="Holds">The holds that it brought, in their order, whether or not they were released since.</param>
+/// <param name="Freeze">The account freeze that it brought, whether or not it was lifted since, or null.</param>
 public sealed record AccountTakenOnBefore(
-    BatchNumber Batch, BusinessDate FirstOpenedOn, BusinessDate UnusedSince, CustomerNumber Customer, ProductCode? Product, Money? Balance)
+    BatchNumber Batch,
+    BusinessDate FirstOpenedOn,
+    BusinessDate UnusedSince,
+    CustomerNumber Customer,
+    ProductCode? Product,
+    Money? Balance,
+    IReadOnlyList<HoldToTakeOn> Holds,
+    AccountFreezeToTakeOn? Freeze)
 {
     /// <summary>Whether a request brings the same account: when all agree. Who asks is not part of it.</summary>
     /// <param name="batch">The batch of the request.</param>
@@ -23,6 +32,8 @@ public sealed record AccountTakenOnBefore(
     {
         ArgumentNullException.ThrowIfNull(account);
         return (Batch, FirstOpenedOn, UnusedSince, Customer, Product) == (batch, account.FirstOpenedOn, account.UnusedSince, account.Customer, account.Product)
-            && (Balance ?? Money.Zero(account.Balance.Currency)) == account.Balance;
+            && (Balance ?? Money.Zero(account.Balance.Currency)) == account.Balance
+            && Holds.SequenceEqual(account.Holds)
+            && Freeze == account.Freeze;
     }
 }

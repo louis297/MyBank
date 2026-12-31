@@ -41,16 +41,25 @@ public sealed record AccountToTakeOn
     /// <summary>Its account freeze that was in place, or null.</summary>
     public AccountFreezeToTakeOn? Freeze { get; init; }
 
+    /// <summary>The sum of the money of its holds. Throws when one is in another currency than the balance, which is a reason to refuse the account.</summary>
+    public Money OnHold => Holds.Aggregate(Money.Zero(Balance.Currency), (sum, hold) => sum + hold.Money);
+
     /// <summary>The first reason to refuse it that what it brings gives, or null when there is none.</summary>
     /// <param name="currency">The currency of its product.</param>
     /// <param name="asAt">The day as at.</param>
     public AccountTakingOnRefusal? ReasonToRefuse(Currency currency, BusinessDate asAt)
     {
-        if (Balance.Currency != currency)
+        if (Balance.Currency != currency || Holds.Any(hold => hold.Money.Currency != currency))
         {
             return new AccountTakingOnRefusal.WrongCurrency(currency);
         }
 
-        return FirstOpenedOn > asAt || UnusedSince > asAt ? new AccountTakingOnRefusal.DayAfterTheDayAsAt() : null;
+        if (FirstOpenedOn > asAt || UnusedSince > asAt)
+        {
+            return new AccountTakingOnRefusal.DayAfterTheDayAsAt();
+        }
+
+        // One by one they are held to nothing: they were in place at the close of the day as at.
+        return OnHold > Balance ? new AccountTakingOnRefusal.HoldsAboveBalance(OnHold) : null;
     }
 }
