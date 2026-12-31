@@ -89,6 +89,8 @@ public sealed class AccountsTakingOn(
         }
 
         await using var context = transaction.AccountsContext();
+        var numbers = accounts.Select(account => account.Number.Value).ToList();
+        var there = await context.Accounts.AsNoTracking().Where(row => numbers.Contains(row.AccountNumber)).ToDictionaryAsync(row => row.AccountNumber, cancellationToken);
         var page = new Page(
             batch,
             asAt,
@@ -97,8 +99,6 @@ public sealed class AccountsTakingOn(
             await CustomersOf(context, accounts, cancellationToken),
             (await products.Read(transaction, cancellationToken)).ToDictionary(product => product.Code),
             await GlAccountsOf(migrationTransit, cancellationToken));
-        var numbers = accounts.Select(account => account.Number.Value).ToList();
-        var there = await context.Accounts.AsNoTracking().Where(row => numbers.Contains(row.AccountNumber)).ToDictionaryAsync(row => row.AccountNumber, cancellationToken);
         var answers = new List<AccountTakingOnAnswer>(accounts.Count);
         foreach (var account in accounts)
         {

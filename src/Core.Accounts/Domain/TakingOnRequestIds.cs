@@ -27,6 +27,7 @@ public static class TakingOnRequestIds
         ArgumentNullException.ThrowIfNull(account);
         return RequestId.Of($"{Prefix}A-{account}");
     }
+
     /// <summary>The request id of a hold that an account brought.</summary>
     /// <param name="account">The account id that the core gave the account.</param>
     /// <param name="place">The place of the hold among those that it brought, from 1.</param>
