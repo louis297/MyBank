@@ -15,13 +15,25 @@ public abstract class LoadFixture : PackageFixture
     protected TestDatabase Database => _database ?? throw new InvalidOperationException("The test made no core.");
 
     /// <summary>The environment variables that the command is given. A test changes them before it runs it.</summary>
-    protected Dictionary<string, string?> Variables { get; } = new(StringComparer.Ordinal)
+    protected Dictionary<string, string?> Variables { get; } = VariablesFor(core: null);
+
+    /// <summary>The variables for a core that <see cref="CoreToLoad"/> made, or for none.</summary>
+    protected static Dictionary<string, string?> VariablesFor(TestDatabase? core)
     {
-        ["Bank__TimeZone"] = "Pacific/Auckland",
-        ["Migration__TransitAccounts__NZD"] = "1090-NZD",
-        ["Migration__TransitAccounts__USD"] = "1090-USD",
-        ["PATH"] = "/usr/bin",
-    };
+        var variables = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["Bank__TimeZone"] = "Pacific/Auckland",
+            ["Migration__TransitAccounts__NZD"] = "1090-NZD",
+            ["Migration__TransitAccounts__USD"] = "1090-USD",
+            ["PATH"] = "/usr/bin",
+        };
+        if (core is not null)
+        {
+            variables["ConnectionStrings__Core"] = core.Core;
+        }
+
+        return variables;
+    }
 
     protected string Output { get; private set; } = string.Empty;
 
@@ -66,11 +78,17 @@ public abstract class LoadFixture : PackageFixture
 
     private async Task<int> Run(LoadSetup load, params string[] arguments)
     {
+        (var exit, Output, Error) = await Result(load, arguments);
+        return exit;
+    }
+
+    /// <summary>Runs the command and gives what it did, for a test that runs two at once.</summary>
+    private protected async Task<(int Exit, string Output, string Error)> Result(LoadSetup load, params string[] arguments)
+    {
         await using var output = new StringWriter { NewLine = "\n" };
         await using var error = new StringWriter { NewLine = "\n" };
         var exit = await Command.Run(arguments, Variables, output, error, TimeProvider.System, load);
-        (Output, Error) = (output.ToString(), error.ToString());
-        return exit;
+        return (exit, output.ToString(), error.ToString());
     }
 
     /// <summary>Writes a package, the small one unless the test gives another, and runs <c>load</c>.</summary>
