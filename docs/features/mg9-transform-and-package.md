@@ -70,9 +70,9 @@ Three of these go further than the roadmap asked. The user accepted them with th
 
 MG9 leaves these to later items:
 
-- reading a package: the check of each file against the control file, the load, the record of a batch, and a batch number that comes twice (MG5; ADR 0010 points 42 to 44). R17 gives the load the figure that names a package;
+- reading a package: the check of each file against the control file, the load, the record of a batch, and a batch number that comes twice (ADR 0010 points 42 to 44). [MG5](mg5-load-and-the-migration-reconciliation.md) has built them (R5 to R21). R17 gives the load the figure that names a package;
 - the migration reconciliation: setting each control total against a loaded core (MG5; MG roadmap, section 7, row 25). The table of R22 says what each total can be set against, and MG2 R38 which rules stand between;
-- what a load does with `products.jsonl`, and whether it holds a product's rate to it (MG5; MG2 R34);
+- what a load does with `products.jsonl`. It holds the products of the core to it, with their rates (MG5 R14; MG2 R34);
 - how a mock run makes the control report, names the batch, makes the reference data, and where it puts the package (MG7);
 - step 8 of the closing demo (MG7). An account that is taken out of an extract stops the transform before a package is written, because the accounts then no longer add up to the legacy bank's `2010-<CUR>` (MG2 R38). MG7's guide says what a hand changes so that the run goes on to the reconciliation;
 - a legacy-bank check that goes from Fineract to a package (MG7). It needs a control report, which only the legacy tooling makes, and no test under `tests/` runs the legacy tooling (R26);

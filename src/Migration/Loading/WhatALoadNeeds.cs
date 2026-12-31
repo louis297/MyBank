@@ -51,7 +51,8 @@ internal sealed class WhatALoadNeeds(BusinessDateReading dates, ChartReading cha
         }
         else if (current.Date != package.LoadedOn)
         {
-            yield return $"business-date: that of the core is {current.Date}. {needed}.";
+            var closing = current.State == BusinessDateState.Closing ? ", which is closing" : string.Empty;
+            yield return $"business-date: that of the core is {current.Date}{closing}. {needed}: notTheDayBefore.";
         }
         else if (!picture.IsTakingBusiness)
         {
