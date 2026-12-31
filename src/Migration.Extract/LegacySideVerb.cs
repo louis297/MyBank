@@ -21,6 +21,7 @@ public sealed class LegacySideVerb
     [
         new(ExtractVerb.Name, ExtractVerb.Usage, ExtractVerb.WhatIsWrong, ExtractVerb.Run),
         new(ProfileVerb.Name, ProfileVerb.Usage, ProfileVerb.WhatIsWrong, ProfileVerb.Run),
+        new(PackageVerb.Name, PackageVerb.Usage, PackageVerb.WhatIsWrong, PackageVerb.Run),
     ];
 
     /// <summary>The name of the verb, as it is written after the command.</summary>

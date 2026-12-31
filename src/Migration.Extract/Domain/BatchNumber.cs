@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace MyBank.Migration.Extract.Domain;
 
 /// <summary>
@@ -6,10 +8,15 @@ namespace MyBank.Migration.Extract.Domain;
 /// </summary>
 internal sealed record BatchNumber
 {
+    private const int Highest = 999_999;
+
     private BatchNumber(int value) => Value = value;
 
     public int Value { get; }
 
     /// <summary>The batch number that a text spells, or null when it spells none.</summary>
-    public static BatchNumber? Read(string text) => throw new NotImplementedException();
+    public static BatchNumber? Read(string text) =>
+        text is [>= '1' and <= '9', ..] && text.All(char.IsAsciiDigit) && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var value) && value <= Highest
+            ? new BatchNumber(value)
+            : null;
 }

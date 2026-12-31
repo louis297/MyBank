@@ -16,10 +16,13 @@ internal static class ExtractFolder
             return $"{folder} lies in a working tree of git ({tree}). An extract holds the data of every customer: put it outside.";
         }
 
-        return File.Exists(folder) || (Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any())
+        return IsTaken(folder)
             ? $"{folder} is not empty, or is a file. An extract goes into a folder that does not exist yet, or is empty."
             : null;
     }
+
+    /// <summary>Whether something is where a folder is to be made: a file, or a folder that holds anything.</summary>
+    public static bool IsTaken(string folder) => File.Exists(folder) || (Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any());
 
     /// <summary>The working tree of git that a folder lies in, or null when it lies in none.</summary>
     public static string? WorkingTreeAbove(DirectoryInfo folder) => Above(folder, ".git");
