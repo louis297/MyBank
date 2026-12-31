@@ -34,4 +34,17 @@ public sealed record AccountToTakeOn
             ? throw new ArgumentOutOfRangeException(nameof(value), "The balance of an account that is taken on is zero or above.")
             : value ?? throw new ArgumentNullException(nameof(value));
     }
+
+    /// <summary>The first reason to refuse it that what it brings gives, or null when there is none.</summary>
+    /// <param name="currency">The currency of its product.</param>
+    /// <param name="asAt">The day as at.</param>
+    public AccountTakingOnRefusal? ReasonToRefuse(Currency currency, BusinessDate asAt)
+    {
+        if (Balance.Currency != currency)
+        {
+            return new AccountTakingOnRefusal.WrongCurrency(currency);
+        }
+
+        return FirstOpenedOn > asAt || UnusedSince > asAt ? new AccountTakingOnRefusal.DayAfterTheDayAsAt() : null;
+    }
 }

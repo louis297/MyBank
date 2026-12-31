@@ -19,5 +19,9 @@ public static class TakingOnRequestIds
     /// The request id of an account that is taken on. Throws for an account number that makes none: one of more than 29 characters. New Zealand's have 19, and a core
     /// with another rule gets another form.
     /// </summary>
-    public static RequestId OfAnAccount(AccountNumber account) => throw new NotImplementedException();
+    public static RequestId OfAnAccount(AccountNumber account)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        return RequestId.Of($"{Prefix}A-{account}");
+    }
 }
