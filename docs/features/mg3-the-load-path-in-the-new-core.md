@@ -255,7 +255,7 @@ What these rules do not see:
 - **An account with more than 5,000 holds.** A page cannot carry it.
 - **The opening accrued interest of an account whose product names no GL accounts of interest.** Such a product was opened before PE2 and earns nothing (PE2 R8): an account under it is taken on with a figure of zero, and is refused with any other.
 - **Tax data.** An account can be taken on, and be paid interest, before its customer has tax data: the tax rule then says what a customer who gave nothing is taxed at (PE4 R10). The load sets the tax data on the business date of the load, after each page of customers and before any account (MG5 R16), and so before any close.
-- **What a page costs.** A page of 500 accounts is 500 postings in one transaction. Nothing was measured for this spec (MG5; MG roadmap, section 7, row 31).
+- **What a page costs.** A page of 500 accounts is 500 postings in one transaction. Nothing was measured for this spec. [MG5](mg5-load-and-the-migration-reconciliation.md) (R39) measured it: the figures are in the MG roadmap, section 7, row 31.
 
 ## Domain types
 

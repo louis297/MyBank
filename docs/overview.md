@@ -3,7 +3,7 @@ title: Overview
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-31
+updated: 2027-01-01
 related:
   - docs/README.md
   - docs/glossary.md
@@ -20,6 +20,7 @@ related:
   - docs/features/mg2-data-profiling-and-the-mapping-spec.md
   - docs/features/mg3-the-load-path-in-the-new-core.md
   - docs/features/mg9-transform-and-package.md
+  - docs/features/mg5-load-and-the-migration-reconciliation.md
 ---
 
 # Overview
@@ -187,9 +188,9 @@ The method to practise:
 
 - Mapping spec, data profiling, cleansing rules. The migration tool makes a data profile of an extract, and the mapping was written from what it found in the bank that is migrated ([MG2](features/mg2-data-profiling-and-the-mapping-spec.md)). Eleven cleansing rules say what becomes of each kind of dirty data: an account that keeps an old rate goes under a product of that rate, a balance that the transactions do not give is taken from the transactions, a closed account is left out and its money kept as a liability of the bank, and a customer without a good tax number gets no tax data. What no rule covers stops the transform. The migration tool carries the mapping and the rules out since [MG9](features/mg9-transform-and-package.md), and writes a package, with a cleansing report that names every record a rule held for.
 - **How much history to migrate**: balances only, balances and recent transactions, or everything. At least: the statement entries already served (they are in the channel store), the starting point interest needs, and whatever must stay retrievable for as long as the law asks. The last may be a read-only archive outside the new core.
-- **Load path**: opening postings through the posting engine against a migration transit account. Double entry is never suspended, and a zero balance on the transit account shows the migration is complete. The new core has its side of it since [MG3](features/mg3-the-load-path-in-the-new-core.md): it takes on a customer and an account with the numbers that they had, and an account with its balance, its holds, its account freeze, the interest that it had earned and the day since which nobody used it. The load that asks for it is still to be built.
+- **Load path**: opening postings through the posting engine against a migration transit account. Double entry is never suspended, and a zero balance on the transit account shows the migration is complete. The new core has its side of it since [MG3](features/mg3-the-load-path-in-the-new-core.md): it takes on a customer and an account with the numbers that they had, and an account with its balance, its holds, its account freeze, the interest that it had earned and the day since which nobody used it. The load that asks for it is a verb of the migration tool since [MG5](features/mg5-load-and-the-migration-reconciliation.md): it holds a package to its control file and to the core's own types, has the core take it on page by page, and is run again when it stopped. The core keeps a record of the batch, so that a batch number loads once.
 - **Control totals come from another path**: from Fineract's own GL and reports, never computed by the migration tool from what it extracted. The tool is given a control report of the legacy tooling as a file, and copies its figures into the control file digit for digit. It sets none of them against the extract: that is the reconciliation's work.
-- Layered migration reconciliation: counts, totals, balance per account, trial balance, accrued interest.
+- Layered migration reconciliation: counts, totals, every record, trial balance, accrued interest. It is built since [MG5](features/mg5-load-and-the-migration-reconciliation.md): each figure has the legacy bank's side, what the cleansing rules state, and the core's side, and there is no tolerance. Its report is the same for the same bank, byte for byte.
 - **Parallel run**: matching balances do not prove a correct migration. Both cores run forward from the same migrated state and interest, tax and balances are compared per account. Each allowed difference is written down.
 - A mock run with one command; a cutover runbook with freeze window, delta, go/no-go checkpoints, rollback and the point of no return.
 - The extract takes a consistent snapshot, after Fineract has closed a business date and before anything is booked on the next ([MG4](features/mg4-the-extract.md)). It only reads. Fineract keeps each account's interest earned and not yet posted as at a date of the account's own, so the legacy bank works it out for every account in the advance that closes the date, and an extract is refused when one is as at another.
@@ -201,7 +202,7 @@ Fineract runs only on the local machine; its data is migrated to the new core on
 
 - **The local machine is the legacy machine room.** It can stay on around the clock, but its network is not always up. Fineract comes back by itself after a restart of Docker, and its database is backed up by a command of the legacy tooling (LG1 R10, R29 to R32). A schedule of backups comes with the first item that keeps data in Fineract which no rebuild can make again, which is expected in CX; until then the way back is to rebuild the baseline.
 - **Rehearsal and the real migration are separate.** Every mock run is local: local Fineract to a local new core. The VPS is treated as production and sees only the real migration.
-- **Delivery is by package, not by a remote database connection.** The database port is not opened to the internet. Each batch is extracted and transformed locally, packed with a control file, copied over SSH with resume, checked by hash on arrival, loaded by a one-off command that refuses a batch number it has seen, then reconciled against the control file. The package with its control file is built ([MG9](features/mg9-transform-and-package.md)). The copy, the load and the reconciliation are not.
+- **Delivery is by package, not by a remote database connection.** The database port is not opened to the internet. Each batch is extracted and transformed locally, packed with a control file, copied over SSH with resume, checked by hash on arrival, loaded by a one-off command that refuses a batch number it has seen, then reconciled against the control file. The package with its control file is built ([MG9](features/mg9-transform-and-package.md)), and so are the load and the reconciliation ([MG5](features/mg5-load-and-the-migration-reconciliation.md)), for a core on the same machine. The copy is not.
 - The package carries the channel store's and the payments module's data as well as the core's, so statement history is continuous on the VPS. A package as MG9 built it carries the core's data alone: the rest comes with CO2.
 - **Rollback restores only the bank's own database**, from a backup taken before the migration.
 - **The point of no return** is when a consumer has pulled entries served from the new core. The go/no-go checkpoints come before it.

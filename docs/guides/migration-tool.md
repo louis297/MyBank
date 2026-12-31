@@ -368,6 +368,8 @@ To see what is wrong: `grep -E ' differs|^differs' <file>`.
 
 ## How long it takes
 
+On the machine MG5 was built on, a load of the migration bank, with 361 customers and 425 accounts, takes 23 to 31 seconds, and its reconciliation 5 to 6. A load takes longer in step with the bank: 8 minutes for 10,000 accounts of 5,000 customers. What larger banks cost is in row 31 of section 7 of the [MG roadmap](../roadmaps/mg-migration.md).
+
 On the machine MG9 was built on, a package takes about half a second for the migration bank, with about 800 records, and less for the default bank.
 
 On the machine MG2 was built on, a data profile takes about half a second: 5,600 records for the migration bank, and 2,192 for the default bank.
