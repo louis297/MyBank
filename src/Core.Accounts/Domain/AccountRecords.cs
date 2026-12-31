@@ -34,9 +34,9 @@ public sealed record AccountRecords(
 
     /// <summary>
     /// The date since which the account is unused, by the records (PE5 R5 and R8): the latest of its opening date, its last movement date in the ledger and
-    /// the date of its last change to open.
+    /// the date of its last change to open. The day that an account brought stands in the place of its opening date (MG3 R18).
     /// </summary>
-    public BusinessDate UnusedSince => Lines.Select(its => its.LastMovementOn).Append(LastMadeOpenOn).Append(OpenedOn).OfType<BusinessDate>().Max();
+    public BusinessDate UnusedSince => Lines.Select(its => its.LastMovementOn).Append(LastMadeOpenOn).Append(BroughtUnusedSince ?? OpenedOn).OfType<BusinessDate>().Max();
 
     /// <summary>By what the account differs, in the order of the things, and empty when its balance row says what its records say.</summary>
     /// <param name="row">What its balance row says, or null when it has none.</param>

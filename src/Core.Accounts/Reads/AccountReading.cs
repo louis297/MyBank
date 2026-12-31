@@ -78,22 +78,27 @@ public sealed class AccountReading(ModuleContexts<AccountsDbContext> contexts)
             .LeftJoin(context.AccountBalances.AsNoTracking(), account => account.AccountId, balance => balance.AccountId, (account, balance) => new { Account = account, Balance = balance })
             .LeftJoin(context.AccountFreezes.AsNoTracking(), its => its.Balance!.AccountFreezeId, freeze => freeze.AccountFreezeId, (its, freeze) => new { its.Account, its.Balance, Freeze = freeze })
             .SingleOrDefaultAsync(cancellationToken);
-        return row is null
-            ? null
-            : new Account(
-                AccountId.Of(row.Account.AccountId),
-                number,
-                CustomerNumber.Of(row.Account.CustomerNumber),
-                row.Account.Product(),
-                row.Account.Currency,
-                GlAccountNumber.Of(row.Account.GlAccountNumber),
-                row.Account.OpenedOn,
-                row.Account.OpenedBy,
-                row.Account.OpenedAt,
-                row.Balance?.Balance() ?? throw new InvalidOperationException($"The account {number} has no balance row."),
-                row.Freeze is { } freeze
-                    ? new AccountFreeze(AccountFreezeId.Of(freeze.AccountFreezeId), freeze.Blocks, StatedReason.Of(freeze.Reason), freeze.PlacedOn, freeze.PlacedBy, freeze.PlacedAt)
-                    : null,
-                TakenOn: null);
+        if (row is null)
+        {
+            return null;
+        }
+
+        // Written with the account and never changed, so it is right with whatever the statement before found.
+        var takenOn = await context.AccountsTakenOn.AsNoTracking().SingleOrDefaultAsync(its => its.AccountId == row.Account.AccountId, cancellationToken);
+        return new Account(
+            AccountId.Of(row.Account.AccountId),
+            number,
+            CustomerNumber.Of(row.Account.CustomerNumber),
+            row.Account.Product(),
+            row.Account.Currency,
+            GlAccountNumber.Of(row.Account.GlAccountNumber),
+            row.Account.OpenedOn,
+            row.Account.OpenedBy,
+            row.Account.OpenedAt,
+            row.Balance?.Balance() ?? throw new InvalidOperationException($"The account {number} has no balance row."),
+            row.Freeze is { } freeze
+                ? new AccountFreeze(AccountFreezeId.Of(freeze.AccountFreezeId), freeze.Blocks, StatedReason.Of(freeze.Reason), freeze.PlacedOn, freeze.PlacedBy, freeze.PlacedAt)
+                : null,
+            takenOn is null ? null : new AccountTakeOn(BatchNumber.Of(takenOn.BatchNumber), takenOn.AsAt, takenOn.FirstOpenedOn, takenOn.UnusedSince));
     }
 }

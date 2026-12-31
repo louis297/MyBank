@@ -5,7 +5,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Core.Accounts.Reads;
 
-/// <summary>An account on the wire (CL2 R16, CL7 R21, CL5 R22, PE1 R21, PE5 R17), with no field that says nothing.</summary>
+/// <summary>An account on the wire (CL2 R16, CL7 R21, CL5 R22, PE1 R21, PE5 R17, MG3 R30), with no field that says nothing.</summary>
 internal sealed record AccountBody(
     string Outcome,
     string AccountNumber,
@@ -20,6 +20,7 @@ internal sealed record AccountBody(
     string AccountState,
     string UnusedSinceDate,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DormancyDate,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AccountTakeOnBody? TakenOn,
     AmountBody Balance,
     AmountBody AmountOnHold,
     AmountBody AvailableBalance,
@@ -40,11 +41,19 @@ internal sealed record AccountBody(
         account.Balance.State.Word(),
         account.Balance.UnusedSince.ToString(),
         dormancyDate?.ToString(),
+        account.TakenOn is { } takenOn ? AccountTakeOnBody.Of(takenOn) : null,
         AmountBody.Of(account.Balance.Kept),
         AmountBody.Of(account.Balance.OnHold),
         AmountBody.Of(account.Balance.Available),
         account.Balance.LastLineNumber,
         account.Freeze is { } freeze ? AccountFreezeBody.Of(freeze) : null);
+}
+
+/// <summary>The take-on record of an account, on the wire. Its date since which the account was unused never changes, and that of the account does.</summary>
+internal sealed record AccountTakeOnBody(int BatchNumber, string AsAtDate, string FirstOpenedDate, string UnusedSinceDate)
+{
+    public static AccountTakeOnBody Of(AccountTakeOn takenOn) =>
+        new(takenOn.Batch.Value, takenOn.AsAt.ToString(), takenOn.FirstOpenedOn.ToString(), takenOn.UnusedSince.ToString());
 }
 
 /// <summary>An account in the list of its customer, on the wire (CL2 R16, PE1 R21).</summary>
