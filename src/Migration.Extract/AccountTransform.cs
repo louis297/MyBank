@@ -1,0 +1,229 @@
+using MyBank.Migration.Extract.Domain;
+
+namespace MyBank.Migration.Extract;
+
+/// <summary>
+/// MG2 R21 and R24 to R29, and the cleansing rules CR1 to CR5 and CR7: the accounts that a package brings, and what becomes of the
+/// others.
+/// </summary>
+internal sealed class AccountTransform
+{
+    private readonly DateOnly _asAt;
+    private readonly IReadOnlyDictionary<string, ReadRecord> _products;
+    private readonly ILookup<string, ReadRecord> _transactions;
+    private readonly WhatWasDone _done;
+
+    private AccountTransform(ExtractAsRead extract, WhatWasDone done)
+    {
+        _asAt = extract.AsAt;
+        _products = extract.Records[DataFile.Products].ToDictionary(product => product.Text("shortName"));
+        _transactions = extract.Records[DataFile.Transactions].ToLookup(transaction => transaction.Text("account"));
+        _done = done;
+    }
+
+    /// <summary>The accounts that are taken on: the active ones. Any other is left out by a cleansing rule, or stops the transform.</summary>
+    public static IReadOnlyList<BroughtAccount> Of(ExtractAsRead extract, WhatWasDone done)
+    {
+        var transform = new AccountTransform(extract, done);
+        var (brought, products) = (new List<BroughtAccount>(), new HashSet<string>(StringComparer.Ordinal));
+        foreach (var account in extract.Records[DataFile.Accounts])
+        {
+            switch (account.Text("status"))
+            {
+                case LegacyCodes.Active:
+                    brought.Add(transform.TakeOn(account));
+                    products.Add(account.Text("product"));
+                    break;
+                case LegacyCodes.Closed:
+                    transform.LeaveOutClosed(account);
+                    break;
+                case LegacyCodes.Pending:
+                    transform.LeaveOutPending(account);
+                    break;
+                case var status:
+                    done.Stop("state-unknown", Number(account), LegacyCodes.Without(LegacyCodes.AccountStatusStart, status));
+                    break;
+            }
+        }
+
+        foreach (var product in products)
+        {
+            transform.HoldToTheMapping(product);
+        }
+
+        return brought;
+    }
+
+    /// <summary>CR1 to CR3. A closed account may show both a figure of interest and a balance, and is then named by both rules.</summary>
+    private void LeaveOutClosed(ReadRecord account)
+    {
+        var (number, balance, interest) = (Number(account), account.Figure("accountBalance"), account.Figure("interestNotPosted"));
+        if (balance < 0 || !MappingCurrency.IsInMinorUnits(balance))
+        {
+            _done.Stop("closed-not-money", number, ReadAmount.Plain(balance));
+        }
+
+        if (interest < 0)
+        {
+            _done.Stop("closed-interest-below-zero", number, ReadAmount.Plain(interest));
+        }
+
+        if (AccountMoney.HoldsInPlace(_transactions[number]).Any())
+        {
+            _done.Stop("closed-with-hold", number);
+        }
+
+        if (balance == 0 && interest == 0)
+        {
+            _done.Named(1, number);
+        }
+        else if (MappingCurrency.Find(account.Text("currency")) is not { } currency)
+        {
+            _done.Stop("closed-currency-unknown", number, account.Text("currency"));
+        }
+        else
+        {
+            if (interest > 0)
+            {
+                _done.Moved(2, currency, interest, number, currency.Code, ReadAmount.Plain(interest), ProfileText.DateOrNone(account.DateOrNull("lastInterestCalculationDate")));
+            }
+
+            if (balance > 0)
+            {
+                _done.Moved(3, currency, balance, number, account.Text("client"), currency.Code, ReadAmount.Plain(balance));
+            }
+        }
+    }
+
+    /// <summary>CR4: the new core has no account that is not opened.</summary>
+    private void LeaveOutPending(ReadRecord account)
+    {
+        var number = Number(account);
+        if (_transactions[number].Any() || account.Figure("accountBalance") != 0 || account.Figure("interestNotPosted") != 0)
+        {
+            _done.Stop("pending-not-empty", number);
+        }
+
+        _done.Named(4, number);
+    }
+
+    private BroughtAccount TakeOn(ReadRecord account)
+    {
+        var number = Number(account);
+        if (AccountNumber.Read(number) is not { } read)
+        {
+            _done.Stop("account-number-unread", number);
+        }
+        else if (!read.IsFree)
+        {
+            _done.Stop("account-number-issued", number);
+        }
+
+        if (account.FlagOrNull("allowOverdraft") == true)
+        {
+            _done.Stop("overdraft-allowed", number);
+        }
+
+        // A product that the mapping does not have a currency for has a stop of its own.
+        var product = _products[account.Text("product")];
+        if (account.Text("currency") != product.Text("currency"))
+        {
+            _done.Stop("currency-not-products", number);
+        }
+
+        return new BroughtAccount(
+            number,
+            account.Text("client"),
+            ProductOf(account, product),
+            product.Text("currency"),
+            DayOf(account, "activatedOnDate", "opened-on-unread"),
+            DayOf(account, "lastActiveTransactionDate", "last-use-unread"),
+            BalanceOf(account, product),
+            InterestOf(account));
+    }
+
+    /// <summary>MG2 R25: the product code that pays the rate that the account has. CR5 names an account whose rate is not its product's.</summary>
+    private string ProductOf(ReadRecord account, ReadRecord product)
+    {
+        var (shortName, own, products) = (product.Text("shortName"), account.Figure("nominalAnnualInterestRate"), product.Figure("nominalAnnualInterestRate"));
+        var code = own == products ? Mapping.FindProduct(shortName)?.ProductCode : Mapping.FindProductOfRate(shortName, own)?.ProductCode;
+        if (code is null)
+        {
+            _done.Stop("product-unknown", Number(account), shortName, ReadAmount.Plain(own));
+        }
+        else if (own != products)
+        {
+            _done.Named(5, Number(account), ReadAmount.Plain(own), ReadAmount.Plain(products), code);
+        }
+
+        return code ?? string.Empty;
+    }
+
+    /// <summary>One of the two days that an account brings, which is not after the date that the extract is as at.</summary>
+    private DateOnly DayOf(ReadRecord account, string member, string word)
+    {
+        if (account.DateOrNull(member) is { } day && day <= _asAt)
+        {
+            return day;
+        }
+
+        _done.Stop(word, Number(account));
+        return default;
+    }
+
+    /// <summary>
+    /// MG2 R26: the balance, which is what the account's transactions give. Where the legacy bank shows another, CR7 names both. When
+    /// they give an amount that is no money, nothing says what the account holds.
+    /// </summary>
+    private decimal BalanceOf(ReadRecord account, ReadRecord product)
+    {
+        var (number, shown, given) = (Number(account), account.Figure("accountBalance"), AccountMoney.Given(_transactions[Number(account)]));
+        if (given < 0 || !MappingCurrency.IsInMinorUnits(given))
+        {
+            _done.Stop("balance-not-money", number, ReadAmount.Plain(shown), ReadAmount.Plain(given));
+        }
+
+        if (shown != given)
+        {
+            if (_transactions[number].Any(AccountMoney.MovesMoneyNeitherWay))
+            {
+                _done.Stop("entry-type-unknown", number);
+            }
+
+            if (MappingCurrency.Find(product.Text("currency")) is { } currency)
+            {
+                _done.Moved(7, currency, given - shown, number, currency.Code, ReadAmount.Plain(shown), ReadAmount.Plain(given), ReadAmount.Plain(given - shown));
+            }
+        }
+
+        return given;
+    }
+
+    /// <summary>MG2 R28: the figure as the extract has it, as at its date. No interest is worked out here.</summary>
+    private decimal InterestOf(ReadRecord account)
+    {
+        var (number, interest, date) = (Number(account), account.Figure("interestNotPosted"), account.DateOrNull("lastInterestCalculationDate"));
+        if (interest < 0)
+        {
+            _done.Stop("interest-below-zero", number, ReadAmount.Plain(interest));
+        }
+
+        if (date != _asAt && (date is not null || interest != 0))
+        {
+            _done.Stop("interest-not-as-at", number, ProfileText.DateOrNone(date));
+        }
+
+        return interest;
+    }
+
+    /// <summary>MG2 R25: a product that an account is taken on from is what the mapping was written for.</summary>
+    private void HoldToTheMapping(string shortName)
+    {
+        foreach (var member in Mapping.WhatDiffers(_products[shortName]))
+        {
+            _done.Stop("product-not-as-mapped", shortName, member);
+        }
+    }
+
+    private static string Number(ReadRecord account) => account.Text("externalId");
+}

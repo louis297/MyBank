@@ -1,8 +1,8 @@
 namespace MyBank.Migration.Extract;
 
 /// <summary>
-/// MG2 R16: what the transactions of one account say of its money. The sums set two files of one extract against each other.
-/// None of them is a control total, and none goes into a package (MG4 R29).
+/// MG2 R16: what the transactions of one account say of its money. The profile sets two files of one extract against each other by
+/// these sums, and the transform takes a balance from them where the two differ (CR7). None of them is a control total (MG4 R29).
 /// </summary>
 internal static class AccountMoney
 {
@@ -22,7 +22,13 @@ internal static class AccountMoney
         });
 
     /// <summary>The sum of the holds of an account that were neither released nor reversed.</summary>
-    public static decimal OnHold(IEnumerable<ReadRecord> transactions) => transactions.Where(IsHoldInPlace).Sum(Amount);
+    public static decimal OnHold(IEnumerable<ReadRecord> transactions) => HoldsInPlace(transactions).Sum(Amount);
+
+    /// <summary>The holds of an account that were neither released nor reversed, in the order in which they are given.</summary>
+    public static IEnumerable<ReadRecord> HoldsInPlace(IEnumerable<ReadRecord> transactions) => transactions.Where(IsHoldInPlace);
+
+    /// <summary>Whether a transaction moves money and is neither a credit nor a debit.</summary>
+    public static bool MovesMoneyNeitherWay(ReadRecord transaction) => MovesMoney(transaction) && transaction.TextOrNull("entryType") is not (Credit or Debit);
 
     /// <summary>A hold and a release move no money, and nor does what was reversed.</summary>
     private static bool MovesMoney(ReadRecord transaction) =>

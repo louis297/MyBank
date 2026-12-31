@@ -3,6 +3,7 @@ namespace MyBank.Migration.Extract;
 /// <summary>MG9 R9: the names of the files of a package.</summary>
 internal static class PackageFile
 {
+    public const string Accounts = "accounts.jsonl";
     public const string Customers = "customers.jsonl";
 }
 
@@ -12,7 +13,11 @@ internal static class PackageFile
 /// </summary>
 internal static class PackageFiles
 {
-    public static IReadOnlyList<WrittenFile> Of(Transformed.Brought brought) => [WrittenFile.Of(PackageFile.Customers, brought.Customers.Select(PackageRecords.Customer))];
+    public static IReadOnlyList<WrittenFile> Of(Transformed.Brought brought) =>
+    [
+        WrittenFile.Of(PackageFile.Accounts, brought.Accounts.Select(PackageRecords.Account)),
+        WrittenFile.Of(PackageFile.Customers, brought.Customers.Select(PackageRecords.Customer)),
+    ];
 }
 
 /// <summary>MG9 R10 to R14: the records of the data files, one method for each kind, with the members of the kind's table in its order.</summary>
@@ -25,6 +30,16 @@ internal static class PackageRecords
         .Object("taxData", customer.TaxData is { } taxData
             ? new JsonLine().Text("taxNumber", taxData.TaxNumber).Text("chosenRate", AmountOrNull(taxData.ChosenRate)).Flag("exempt", false)
             : null);
+
+    public static JsonLine Account(BroughtAccount account) => new JsonLine()
+        .Text("accountNumber", account.Number)
+        .Text("customerNumber", account.Customer)
+        .Text("productCode", account.ProductCode)
+        .Text("currency", account.Currency)
+        .Text("firstOpenedOn", Member.Written(account.FirstOpenedOn))
+        .Text("unusedSince", Member.Written(account.UnusedSince))
+        .Text("balance", Amount(account.Balance))
+        .Text("openingAccruedInterest", Amount(account.OpeningAccruedInterest));
 
     /// <summary>An amount in a package (MG9, "Rules"): the form that a data profile writes one in.</summary>
     private static string Amount(decimal amount) => ReadAmount.Plain(amount);

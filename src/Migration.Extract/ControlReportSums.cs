@@ -42,7 +42,7 @@ internal static class ControlReportSums
 
         ReportLine Check(string name) => Of(ReportKind.Check).Single(line => line.Fields[1] == name);
         Verdict(Check(ReportKind.TrialBalanceCheck), trial, 1, trial, 2);
-        var (deposits, control) = (Check(ReportKind.DepositsCheck), figures.Single(line => line.Fields[0] == Mapping.DepositsOf(currency)));
+        var (deposits, control) = (Check(ReportKind.DepositsCheck), figures.Single(line => line.Fields[0] == Mapping.DepositsOf(currency.Code)));
         Verdict(deposits, balances, 2, control, 2);
         if (deposits.Differs)
         {

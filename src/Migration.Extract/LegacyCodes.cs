@@ -9,6 +9,9 @@ internal static class LegacyCodes
 
     public const string Closed = AccountStatusStart + "closed";
 
+    /// <summary>Applied for and never approved (LG6 R80).</summary>
+    public const string Pending = AccountStatusStart + "submitted.and.pending.approval";
+
     public const string AccountSubStatusStart = "SavingsAccountSubStatusEnum.";
 
     public const string NotBlocked = AccountSubStatusStart + "none";

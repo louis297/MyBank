@@ -8,6 +8,9 @@ namespace MyBank.Migration.Extract;
 /// </summary>
 internal static class Mapping
 {
+    /// <summary>The accounting mapping of a product that names the GL account of its accounts.</summary>
+    private const string ControlAccount = "savingsControlAccount";
+
     /// <summary>MG2 R22: the customer kind of a person, who alone has a chosen rate (MG2 R23).</summary>
     public const string Person = "person";
 
@@ -16,6 +19,21 @@ internal static class Mapping
 
     /// <summary>MG2 R25, the first table: the product of an account whose rate is its product's.</summary>
     private static readonly ProductRow[] Products = [new("SNZD", "SNZD"), new("SUSD", "SUSD"), new("CNZD", "CNZD"), new("CUSD", "CUSD")];
+
+    /// <summary>MG2 R25, the second table: the product of an account whose rate is not its product's.</summary>
+    private static readonly RateRow[] ProductsOfRates = [new("SNZD", 3.65m, "SNZD-OLD")];
+
+    /// <summary>MG2 R25: what a product that an account is taken on from is, member by member.</summary>
+    private static readonly (string Member, object Value)[] ProductIs =
+    [
+        ("decimalPlaces", (long)MappingCurrency.DecimalPlaces),
+        ("interestPostingPeriodType", "savings.interest.posting.period.savingsPostingInterestPeriodType.monthly"),
+        ("interestCalculationType", "savingsInterestCalculationType.dailybalance"),
+        ("interestCalculationDaysInYearType", "savingsInterestCalculationDaysInYearType.days365"),
+        ("allowOverdraft", false),
+        ("isDormancyTrackingActive", false),
+        ("accountingRule", "accountingRuleType.cash"),
+    ];
 
     /// <summary>MG2 R27: the sub-statuses that block an account.</summary>
     private static readonly BlockRow[] Blocks =
@@ -45,10 +63,28 @@ internal static class Mapping
 
     public static ProductRow? FindProduct(string shortName) => Array.Find(Products, row => row.ShortName == shortName);
 
+    /// <summary>The product that pays a rate, for an account whose rate is not its product's, or null when the mapping has none.</summary>
+    public static RateRow? FindProductOfRate(string shortName, decimal rate) => Array.Find(ProductsOfRates, row => row.ShortName == shortName && row.Rate == rate);
+
+    /// <summary>
+    /// The members of a legacy product that are not what the mapping was written for: its currency, its parameters, and the GL
+    /// account that its accounts stand under, by the name that it has among the accounting mappings.
+    /// </summary>
+    public static IEnumerable<string> WhatDiffers(ReadRecord product)
+    {
+        var currency = product.Text("currency");
+        return
+        [
+            .. MappingCurrency.Find(currency) is null ? ["currency"] : Array.Empty<string>(),
+            .. ProductIs.Where(member => !member.Value.Equals(product[member.Member])).Select(member => member.Member),
+            .. product.Pairs("accountingMappings").Contains((ControlAccount, DepositsOf(currency))) ? Array.Empty<string>() : [ControlAccount],
+        ];
+    }
+
     public static BlockRow? FindBlock(string subStatus) => Array.Find(Blocks, row => row.SubStatus == subStatus);
 
     /// <summary>The GL account that the accounts of a currency stand under, in both banks.</summary>
-    public static string DepositsOf(MappingCurrency currency) => $"2010-{currency.Code}";
+    public static string DepositsOf(string currency) => $"2010-{currency}";
 
     /// <summary>A GL account that is kept has the same number in the new core.</summary>
     private static GlRow Gl(string code, MappingCurrency currency, string side, bool isKept) => new(code, currency, side, isKept ? code : null);
@@ -56,6 +92,9 @@ internal static class Mapping
 
 /// <summary>One row of the first table of MG2 R25: the short name of a legacy product, and the product code of the new core.</summary>
 internal sealed record ProductRow(string ShortName, string ProductCode);
+
+/// <summary>One row of the second table of MG2 R25: a short name, the rate that an account has, and the product code that pays it.</summary>
+internal sealed record RateRow(string ShortName, decimal Rate, string ProductCode);
 
 /// <summary>One row of the table of MG2 R27 that blocks something: Fineract's sub-status, and what it blocks in the bank's words.</summary>
 internal sealed record BlockRow(string SubStatus, string Blocks);
