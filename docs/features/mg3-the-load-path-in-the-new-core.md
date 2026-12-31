@@ -560,7 +560,7 @@ In `Backends.NewCore.Tests`.
 
 - Domain: a line of a posting of the kind `opening`, a credit of NZD 1,250.00, is a movement of the kind `ordinary`, a credit, with its dates and no booking reference.
 - The activity of an account that was taken on with 1,250.00: one item, that movement, with the balance 1,250.00 at the end and the position `1:1`. After a credit of 10.00 a read after `1:1` gives that credit alone, and the balance 1,260.00.
-- The activity of an account that was taken on with nothing, a hold and a freeze: no item, and a balance of zero.
+- The activity of an account that was taken on with nothing and a freeze: no item, and a balance of zero. The account of the item before brings a hold and a freeze too, and neither is an item.
 
 ### R29 to R32 Reads, routes, logs and hosts
 
