@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stands in for dotnet: a build of a solution, and a run of the three commands that the mock run calls (MG7 R18).
+# Stands in for dotnet: a build of a solution, and a run of the commands that the two scripts call (MG7 R18; MG8 R31).
 . "${0%/*}/stand-in.sh"
 
 if [ "$1" = build ]; then
@@ -11,13 +11,15 @@ else
   while [ "$#" -gt 0 ] && [ "$1" != -- ]; do shift; done
   shift
   begin "${1:-none}"
-  echo "$key says what it did"
+  if [ "$key" = plan ]; then echo "the plan of $*"; else echo "$key says what it did"; fi
   echo "$key says what it saw" >&2
   case "$key" in
     extract) mkdir "$2" && echo '{"form":1}' > "$2/extract.json" ;;
     profile) echo 'data-profile 1' > "$3" ;;
     package) cp -r "$tools/package" "$5" ;;
     reconcile) echo 'reconciliation 1' > "$3" ;;
+    figures) echo '{"form":1}' > "$4" ;;
+    compare) echo 'parallel-run 1' > "$5" ;;
   esac
 fi
 
