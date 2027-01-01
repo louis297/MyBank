@@ -4,6 +4,7 @@ using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Accounts.Restraints;
 using MyBank.Core.Interest.Payments;
 using MyBank.Core.Interest.States;
+using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Postings;
 using MyBank.Migration.Domain;
@@ -26,7 +27,8 @@ internal sealed class CoreOfARun(
     AccountFreezePlacing freezing,
     PayingOffCycle paying,
     AccountReading accounts,
-    StateChanging changing) : ICoreOfARun
+    StateChanging changing,
+    CloseRequesting closing) : ICoreOfARun
 {
     private const string AskedAgain = "requestIdReused";
 
@@ -51,7 +53,15 @@ internal sealed class CoreOfARun(
         };
     }
 
-    public Task<AnswerToAStep> RequestClose(BusinessDate date, CancellationToken cancellationToken) => throw new NotImplementedException();
+    public async Task<AnswerToAStep> RequestClose(BusinessDate date, CancellationToken cancellationToken) => await closing.Request(date, Run.Name, cancellationToken) switch
+    {
+        RequestCloseOutcome.Recorded => new AnswerToAStep.Done(),
+        RequestCloseOutcome.AlreadyRequested or RequestCloseOutcome.AlreadyClosed => new AnswerToAStep.Found(),
+        RequestCloseOutcome.TryAgainLater => new AnswerToAStep.TryAgainLater(),
+        RequestCloseOutcome.NotTheBusinessDate { BusinessDate: var current } => new AnswerToAStep.Refused($"notTheBusinessDate, which is {current}"),
+        RequestCloseOutcome.TooFarAhead => new AnswerToAStep.Refused("tooFarAhead"),
+        _ => new AnswerToAStep.Refused("noBusinessDate"),
+    };
 
     private async Task<AnswerToAStep> Reverse(GeneratorReference reference, GeneratorReference reversed, BusinessDate date, CancellationToken cancellationToken) =>
         await posted.Read(ReferenceOf(reversed), cancellationToken) is { } posting

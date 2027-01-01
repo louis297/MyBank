@@ -30,12 +30,18 @@ internal static class ForwardVerb
             return await BankSide.Say(run.Error, lacks, ExitCode.Failed);
         }
 
-        var date = (await core.GetRequiredService<BusinessDateReading>().Picture(CancellationToken.None)).Current!.Date;
+        var dates = core.GetRequiredService<BusinessDateReading>();
+        var date = (await dates.Picture(CancellationToken.None)).Current!.Date;
         await BankSide.Say(run.Output, [$"package {package.Name}", $"dates {plans.Dates.First} {plans.Dates.Last}", $"business-date {date}"], ExitCode.Done);
         var business = BusinessOfARun.Of(package.Accounts.Select(account => account.Account.Number), plans);
         var forward = new Forward(
-            run.Forward.Around(core.GetRequiredService<ICoreOfARun>()), business, run.Forward.Pause ?? ((time, token) => Task.Delay(time, run.Time, token)), run.Output);
-        await forward.Book(date, CancellationToken.None);
-        return ExitCode.Done;
+            run.Forward.Around(core.GetRequiredService<ICoreOfARun>()),
+            dates,
+            core.GetRequiredService<OwnComparisons>(),
+            business,
+            run.Forward.Pause ?? ((time, token) => Task.Delay(time, run.Time, token)),
+            run.Time,
+            run.Output);
+        return await forward.Run(date, CancellationToken.None) ? ExitCode.Done : ExitCode.DoesNotAgree;
     }
 }

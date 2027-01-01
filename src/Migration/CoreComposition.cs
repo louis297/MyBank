@@ -7,6 +7,7 @@ using MyBank.Core.Interest.Payments;
 using MyBank.Core.Interest.States;
 using MyBank.Core.Interest.Tax;
 using MyBank.Core.Ledger;
+using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Products;
 using MyBank.Migration.Forwarding;
 using MyBank.Migration.Loading;
@@ -46,9 +47,11 @@ internal static class CoreComposition
         .AddSingleton<PostingReversing>()
         .AddSingleton<PayingOffCycle>()
         .AddSingleton<StateChanging>()
+        .AddSingleton<CloseRequesting>()
         .AddSingleton(settings)
         .AddSingleton<PlansReading>()
         .AddSingleton<WhatAForwardNeeds>()
+        .AddSingleton<OwnComparisons>()
         .AddSingleton<ICoreOfARun, CoreOfARun>();
 }
 

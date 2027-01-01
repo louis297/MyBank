@@ -13,7 +13,7 @@ public sealed class ForwardClosingTests : ForwardFixture
 {
     private static string Closed(BusinessDate date, string books = "agrees") => $"closed {date} books {books} interest agrees tax NZD agrees tax USD agrees";
 
-    private Task<IReadOnlyList<string>> CloseRequests() => Rows("SELECT CONCAT(BusinessDate, ' ', RequestedBy) FROM core.CloseRequest ORDER BY BusinessDate");
+    private Task<IReadOnlyList<string>> CloseRequests() => Rows("SELECT CONCAT(BusinessDate, ' ', RequestedBy) FROM core.BusinessDateCloseRequest ORDER BY BusinessDate");
 
     private async Task<string> BusinessDateOfTheCore() => (await Rows("SELECT TOP (1) CONCAT(BusinessDate, ' ', State) FROM core.BusinessDateChange ORDER BY BusinessDate DESC, ChangedAt DESC")).Single();
 
