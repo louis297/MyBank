@@ -1,6 +1,6 @@
 ---
 title: "MG7: The mock run by one command"
-status: draft
+status: accepted
 language: en
 created: 2027-01-01
 updated: 2027-01-01
@@ -38,7 +38,7 @@ related:
 
 The eighth item of the [MG roadmap](../roadmaps/mg-migration.md), and the one that makes a migration a command. It stands on [MG5](mg5-load-and-the-migration-reconciliation.md) R2, R3, R13, R14, R19, R20, R25 and R34 for the two verbs of the bank's side and what each exit status says; on [MG9](mg9-transform-and-package.md) R1, R3, R4 and R14 for the verb `package` and the products that a package names; on [MG4](mg4-the-extract.md) R5, R8 and R26 to R28 for the verb `extract` and the folder of an extract; on [MG2](mg2-data-profiling-and-the-mapping-spec.md) R32 and R38 for the reference data of a core that is loaded and for what stops a transform; on [MG6](mg6-the-bank-that-is-migrated-and-its-dirty-data.md) R36 and [LG5](lg5-control-reports.md) R4 and R18 for the control report; on [SK2](sk2-schema-applicator-and-test-database.md) R21 and [SK3](sk3-hosts-and-the-local-run.md) R15 to R19 for the reset and for the local run; on [ADR 0010](../adr/0010-what-a-migration-brings-into-the-new-core.md) points 14, 16 and 45; on [ADR 0002](../adr/0002-database-and-schema-management.md) points 10 and 37; and on [ADR 0001](../adr/0001-modules-and-hosts.md) points 47 and 48.
 
-This spec was written on 2027-01-01, when MG5 had landed. It is a `draft`: it is not a build contract, and everything in it is a proposal until the user accepts it.
+This spec was written on 2027-01-01, when MG5 had landed, and was accepted on that day.
 
 ## Summary
 
@@ -76,12 +76,12 @@ It makes the choices the roadmap and the specs before it left to it.
 | Item MG7 | **A legacy-bank check** runs the script twice and holds the files of the second run to those of the first, byte for byte. It runs only when a variable of its own says that the local bank may be reset. | R19 |
 | Item MG7; section 9 | **The guide of the closing demo** is written with MG7 for the steps 1 to 9, 11 and 12. MG8 adds step 10. | R21 |
 
-Six of these differ from what the roadmap suggested, or go further than it asked. They are for the user to read before this spec is accepted.
+Six of these differ from what the roadmap suggested, or go further than it asked. The user accepted them with this spec, on 2027-01-01.
 
 1. **The mock run never rebuilds the legacy bank** (R6). Row 26 suggested that it does when it is asked to. A rebuild takes half an hour and removes a bank without a question, and a restore of a backup does the same in two minutes: either is one command of the legacy tooling, and the guide says which.
 2. **The mock run resets the local bank whenever it is run, and stops and starts both hosts for that** (R10). It needs the local bank running, and `aspire` on the `PATH`. The other way was a run that is refused unless the core is empty, with the reset left to a start of the AppHost with `--reset`.
 3. **`from=<part>`** (R4). The roadmap has the mock run "go on from there" in step 8 and a load that is "started again" in step 7, and names no way.
-4. **Step 8 of the closing demo is shown in three ways** (R17), and its text in the roadmap changes when this spec is accepted.
+4. **Step 8 of the closing demo is shown in three ways** (R17), and its text in the roadmap changed when this spec was accepted.
 5. **The script is tested in CI, with stand-in tools** (R18). A script is wiring elsewhere in this repository (SK2 R28). This one decides which exit status lets a run go on, and what a run is refused for, and that is held by tests.
 6. **The mock run asks for no proof run** (R6). Step 5 of the closing demo has one: it is one request of the guide, after the run.
 
