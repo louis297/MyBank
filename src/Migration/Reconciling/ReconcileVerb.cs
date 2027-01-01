@@ -9,7 +9,7 @@ internal static class ReconcileVerb
 {
     private const string Name = "reconcile";
 
-    public static Verb Verb { get; } = new(Name, $"{Name} <package> <file>", WhatIsWrong, run => BankSide.Run(Name, run, (core, settings) => Reconcile(core, settings, run)));
+    public static Verb Verb { get; } = new(Name, $"{Name} <package> <file>", WhatIsWrong, run => BankSide.Run(Name, NamedGlAccounts.Transit, run, (core, settings) => Reconcile(core, settings, run)));
 
     private static string? WhatIsWrong(IReadOnlyList<string> arguments) => arguments switch
     {
@@ -22,7 +22,7 @@ internal static class ReconcileVerb
     private static async Task<int> Reconcile(IServiceProvider core, MigrationSettings settings, VerbRun run)
     {
         var (folder, file) = (Path.GetFullPath(run.Arguments[0]), Path.GetFullPath(run.Arguments[1]));
-        if (ReportFile.WhyNot(file) is { } why)
+        if (ReportFile.WhyNot(file, "A reconciliation report") is { } why)
         {
             return await BankSide.Say(run.Error, [why], ExitCode.Failed);
         }

@@ -18,13 +18,14 @@ related:
   - docs/guides/local-run.md
   - docs/guides/mg-closing-demo.md
   - docs/features/mg7-the-mock-run-by-one-command.md
+  - docs/features/mg8-the-parallel-run.md
 ---
 
 # The migration tool
 
-How to run the migration tool, the command that moves a bank from the legacy core to the new core. It has five verbs. Three are of the legacy side. `extract` reads the legacy bank whole and writes what it read into a folder of files. `profile` reads such a folder and writes down what is in it. `package` reads such a folder and a control report, and writes what a load into the new core will be given. Two are of the bank's side. `load` has the new core take a package on. `reconcile` sets the loaded core against the control totals of the package, and writes a report. The later steps of a migration come with the later items of the [MG roadmap](../roadmaps/mg-migration.md).
+How to run the migration tool, the command that moves a bank from the legacy core to the new core. It has eight verbs. Four are of the legacy side. `extract` reads the legacy bank whole and writes what it read into a folder of files. `profile` reads such a folder and writes down what is in it. `package` reads such a folder and a control report, and writes what a load into the new core will be given. `figures` reads an extract that was made after a parallel run, and writes what the legacy bank did to each account in it. Four are of the bank's side. `load` has the new core take a package on. `reconcile` sets the loaded core against the control totals of the package, and writes a report. `forward` gives the loaded core the business of a parallel run, and `compare` sets what it did against what the legacy bank did. The plan of the work is the [MG roadmap](../roadmaps/mg-migration.md).
 
-**One command runs all five in order**, with everything that has to happen before and between them: `./mock-run.sh <folder>`, at the root of the repository. It is a rehearsal on one machine, and it resets the local bank (see "The mock run" below). The rest of this guide is for a verb by itself, and for what a verb says when it stops.
+**Two commands, at the root of the repository, run the verbs in order**, with everything that has to happen before and between them. `./mock-run.sh <folder>` is a rehearsal of a migration on one machine, and it resets the local bank (see "The mock run" below). `./parallel-run.sh` goes on from it, and carries both banks on by a month (see "The parallel run" below). The rest of this guide is for a verb by itself, and for what a verb says when it stops.
 
 It is a command that runs and exits, and no host. From the repository root:
 
@@ -34,14 +35,17 @@ dotnet run --project src/Migration -- profile <extract> <file>
 dotnet run --project src/Migration -- package <extract> <control report> <batch number> <package>
 dotnet run --project src/Migration -- load <package>
 dotnet run --project src/Migration -- reconcile <package> <file>
+dotnet run --project src/Migration -- figures <extract> <since> <file>
+dotnet run --project src/Migration -- forward <package> <plans>
+dotnet run --project src/Migration -- compare <package> <plans> <legacy figures> <file>
 ```
 
 | Exit code | Means |
 |---|---|
 | `0` | The verb was carried out. |
-| `1` | It was refused, it stopped, or it failed. Standard error says why. No file was written, unless `extract` or `package` stopped while it was writing (see below). A `load` that stopped has taken on what it had asked for until then. |
+| `1` | It was refused, it stopped, or it failed. Standard error says why. No file was written, unless `extract` or `package` stopped while it was writing (see below). A `load` or a `forward` that stopped has booked what it had asked for until then. |
 | `2` | The arguments or the settings are wrong. Nothing was asked of Fineract, no file was read, and nothing connected to a database. |
-| `3` | Only `load` and `reconcile`. The verb was carried out, and what it found does not agree. `load`: a migration transit account is not at zero. `reconcile`: the report was written, and the reconciliation fails. |
+| `3` | Only `load`, `reconcile`, `forward` and `compare`. The verb was carried out, and what it found does not agree. `load`: a migration transit account is not at zero. `reconcile`: the report was written, and the reconciliation fails. `forward`: every date was booked and closed, and the core's own books did not agree after one of them. `compare`: the report was written, and a figure is different. |
 
 ## Before an extract
 
@@ -444,6 +448,122 @@ The run begins at that part, with the files of the folder as they lie. The folde
 | `load` | "When a load does not end" above. Most ways on are `from=load` with the same folder, or `from=reset`. |
 | `reconcile` | The table under "The migration reconciliation" above. |
 
+## The parallel run
+
+A reconciliation proves that the bank was transferred. `parallel-run.sh` shows that the new core then pays what the legacy core would have paid. It gives both cores the same business for the same business dates, across one interest payment date, closes each date in both, and compares each account: its state, what is on hold, the interest and the tax of the payment, and its balance.
+
+```sh
+./mock-run.sh ~/mybank-mock-runs/first
+./parallel-run.sh ~/mybank-mock-runs/first ~/mybank-parallel-runs/first 2027-01-04
+```
+
+Its arguments are the folder of the mock run that loaded the local bank, a folder for this run, and the last business date. For the migration bank the word `migration` comes last, as for the legacy tooling:
+
+```sh
+./parallel-run.sh ~/mybank-mock-runs/first ~/mybank-parallel-runs/first 2027-01-04 migration
+```
+
+**It writes to both banks, and asks no question.** Afterwards the legacy bank holds a month more and is no baseline, and the local bank holds the same month, with the last date closed. The way back is a `restore` or a `rebuild` of the legacy bank ([`legacy/README.md`](../../legacy/README.md)), and then a mock run.
+
+### What it needs
+
+- `dotnet`, `aspire`, `curl`, `jq` and a `date` that takes `-d` on the `PATH`.
+- A mock run that came to its reconciliation, **and both banks as it left them**: nothing booked in either since, and no date closed.
+- The local bank, running, with the new core as its backend, as for a mock run.
+- A last date with which the run has exactly one first day of a month: for a package as at 2026-12-05, any date from 2027-01-01 to 2027-01-31.
+- A folder that does not exist yet, or is empty, outside every working tree of git.
+
+It looks for this before its first part, writes one line for each lack, and exits with `1`. It does not ask Fineract anything then. The part `legacy` is refused by a Fineract that is not up or holds another bank, and the part `forward` by a core that holds another batch or another date.
+
+### The parts of a parallel run
+
+| Part | What it does | Writes into the folder |
+|---|---|---|
+| `plans` | The legacy tooling writes the plan of each date, which is the business of that date. | `plans/` |
+| `legacy` | The legacy tooling's `extend` books each date in Fineract and advances it. | |
+| `extract` | The verb `extract`, as at the last date. | `extract/` |
+| `figures` | The verb `figures` takes from that extract what the legacy bank did to each account. | `legacy-figures.jsonl` |
+| `forward` | The verb `forward` books the same plans in the new core, and has `bank-worker` close each date. | |
+| `compare` | The verb `compare` sets the two against each other. | `parallel-run.txt` |
+
+`parallel-run.log` has what the parts said, and the lines `part <name> <exit status> <seconds>`, as the log of a mock run.
+
+| Exit code | Means |
+|---|---|
+| `0` | Every figure of every account is equal, or is explained by an allowed difference rule, and the new core's own books agreed after every close. |
+| `1` | The run was refused before its first part, or a part stopped it, or you did, with Ctrl+C. |
+| `2` | The arguments are wrong. Nothing was called. |
+| `3` | The report was written and a figure is different, or a comparison of the new core's own differed after a close. |
+
+**Keep the folder outside the repository, and hand it to no one.** Its extract holds the name and the tax number of every customer.
+
+### The report
+
+```sh
+run=~/mybank-parallel-runs/first
+grep -E '^(accounts|steps|rule|figure|result) ' "$run/parallel-run.txt"
+grep '^left-out ' "$run/parallel-run.txt"       # each account that is not compared, from which step on
+grep '^different ' "$run/parallel-run.txt"      # nothing, when the run passes
+```
+
+`accounts` has four counts: taken on, compared, left out, and those that the legacy bank opened during the run, which the new core does not get. `steps` counts the steps of the plans that the new core was asked, and those that it was not. `figure` has, for each of the five figures, how many accounts are equal, explained and different. `rule` has, for each rule, how many accounts it covers, how many of them differ and are explained by it, and the largest amount among those.
+
+The two cores do not pay the same to the cent, and are not meant to. The [MG8 spec](../features/mg8-the-parallel-run.md) has the reason and the margin of each rule:
+
+| Rule | About | Allows |
+|---|---|---|
+| `AD1` | An account whose history is written anew, by a step behind an interest payment or before the migration. | It is not compared, from that step on. |
+| `AD2` | An account that is paid out and closed in the run. | It is not compared after that step. |
+| `AD3` | A corporate account, which only the new core pays interest. | Its interest and its tax stand alone. |
+| `AD4` | A customer with no tax data, whom only the new core taxes at 45%. | The tax stands alone. |
+| `AD5` | Tax that was withheld before the migration, on which Fineract goes on paying interest. | The interest on that tax, for the days of the run. |
+| `AD6` | The rounding of interest. | 1.5001 cents about what `AD5` gives. |
+| `AD7` | The rounding of tax. | One cent about the rate of the difference of interest. |
+| `AD8` | An account that only the new core made dormant. | That state. |
+
+**A balance has no rule.** It has to differ by exactly what the interest and the tax differ by.
+
+A line `different` has the account, the figure, the date, the new core's amount, the legacy bank's, the difference that the rules expect, and the margin about it. Such a line is a rule that is missing or a defect. Look for the one rule of each core that gives the difference before you change anything: no margin is widened to make a run pass.
+
+### To go on with a parallel run that stopped
+
+```sh
+./parallel-run.sh <mock run> <folder> <last date> from=<part> [migration]
+```
+
+The word comes right after the last date. The folder has to hold what the parts read, and nothing that they write, but for the log.
+
+| Stopped at | Do |
+|---|---|
+| No part: a list of lacks, or the build | Put each right. A build that failed leaves the log in the folder: delete it, or name another folder. |
+| `plans` | Most often a wrong input word. Begin again in a new folder. |
+| `legacy` | [`legacy/README.md`](../../legacy/README.md), "Carrying a bank on". Then `from=legacy`, with the same folder: it books nothing twice. |
+| `extract`, `figures` | "When an extract stops" above. Move what the part left out of the folder, then `from=` that part. |
+| `forward` | The table below. Then `from=forward`, with the same folder: it goes on from the core's business date, and books nothing twice. |
+| `compare` | "The three verbs of a parallel run" below. Then `from=compare`, with the same folder. |
+
+| Standard error of `forward` says | Do |
+|---|---|
+| `batch <number>: …` | The core does not hold the package of this mock run, whole. Name the right one, or make a mock run. |
+| `business-date: that of the core is …` | The core is not at a date of this run. Make a mock run. |
+| `currency …`, `gl-account …` | The settlement account of a currency is not named, or the chart has it otherwise. |
+| `<reference> <kind> on <account>: the core refuses it: …` | The two cores do not hold the same account. Something was booked in one of them alone, before the run or during it: begin with both banks anew. If nothing was, it is a defect. |
+| `… the core is taking no business, or not at the moment` | A date is closing, or something else holds the account. Run it again. |
+| `The close of <date> was asked for, and the date is not closed …` | `bank-worker` closes it. Look at its log in the dashboard. |
+| `<date> is closed, and the last proof run of the core is not of that date` | Look at what closed the date, and at `/health` of `bank-worker`. |
+
+To compare again, with the same core and the files of an earlier run, copy `plans/` and `legacy-figures.jsonl` into a new folder and run `from=forward`. Every date is closed, so it books nothing, and the report is the same, byte for byte.
+
+### The three verbs of a parallel run
+
+The script is how they are meant to be run. By hand:
+
+| Verb | Needs | Writes |
+|---|---|---|
+| `figures <extract> <since> <file>` | No setting. `<since>` is the day that the package is as at, and the extract is as at a later day. It refuses a balance that no money can be, such as one that `corrupt` wrote. | The legacy figures: one line for each account, with its state, its balance, what is on hold, the tax that was withheld up to `<since>`, and the interest and the tax of each date after it. It has no name and no tax number. |
+| `forward <package> <plans>` | `ConnectionStrings__Core` and `Bank__TimeZone`, as `load`, and the settlement account of each currency: `Migration__SettlementAccounts__NZD=1010-NZD`, `Migration__SettlementAccounts__USD=1010-USD`. The local bank has to run, in fast-forward. | Nothing but to the core. For each date it says `booked <date> <carried out> <found there> <left out>` and `closed <date> …`, with what the core says of its books, its interest and its tax. |
+| `compare <package> <plans> <legacy figures> <file>` | `ConnectionStrings__Core` and `Bank__TimeZone`. Every date of the plans closed in the core, and no more. | The parallel run report. |
+
 ## How long it takes
 
 A whole mock run, on the machine MG7 was built on, in seconds. The default bank was run five times, and the migration bank twice:
@@ -462,6 +582,18 @@ A whole mock run, on the machine MG7 was built on, in seconds. The default bank 
 
 Before the build the script looks for what it needs, which takes some ten seconds more: `aspire` is asked for six secrets, one after the other.
 
+A whole parallel run from 2026-12-06 to 2027-01-04, on the machine MG8 was built on, in seconds. Each bank was run once. The machine had other work in the run of the default bank:
+
+| | The default bank | The migration bank |
+|---|---|---|
+| The build, when nothing had changed | 21 | 13 |
+| `plans` | 41 | 48 |
+| `legacy` | 750 | 1,656 |
+| `extract` | 73 | 173 |
+| `figures` | 2 | 2 |
+| `forward` | 392 | 375 |
+| `compare` | 12 | 18 |
+| The whole run | 1,291 | 2,285 |
 
 On the machine MG5 was built on, a load of the migration bank, with 361 customers and 425 accounts, takes 23 to 31 seconds, and its reconciliation 5 to 6. A load takes longer in step with the bank: 8 minutes for 10,000 accounts of 5,000 customers. What larger banks cost is in row 31 of section 7 of the [MG roadmap](../roadmaps/mg-migration.md).
 

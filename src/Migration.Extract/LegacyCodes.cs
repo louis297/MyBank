@@ -31,6 +31,10 @@ internal static class LegacyCodes
 
     public const string Release = "savingsAccountTransactionType.release";
 
+    public const string InterestPosting = "savingsAccountTransactionType.interestPosting";
+
+    public const string WithholdTax = "savingsAccountTransactionType.withholdTax";
+
     /// <summary>A code without the beginning that every code of its kind has, as a line for a person names it.</summary>
     public static string Without(string start, string code) => code.StartsWith(start, StringComparison.Ordinal) ? code[start.Length..] : code;
 }

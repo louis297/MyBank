@@ -27,6 +27,7 @@ dotnet run --project legacy/src/Tooling -- book [words]
 dotnet run --project legacy/src/Tooling -- open [words]
 dotnet run --project legacy/src/Tooling -- advance <business date> [calculate-interest]
 dotnet run --project legacy/src/Tooling -- rebuild [words]
+dotnet run --project legacy/src/Tooling -- extend last=<business date> [words]
 dotnet run --project legacy/src/Tooling -- corrupt [words]
 dotnet run --project legacy/src/Tooling -- report
 dotnet run --project legacy/src/Tooling -- backup <folder>
@@ -45,6 +46,7 @@ dotnet run --project legacy/src/Tooling -- restore <folder>
 | `open` | Switches off every job of Fineract that is on, and sets the first business date of the bank, 2026-11-01, on a Fineract that has none, after `load`. Run again, it changes nothing and says so (see below). |
 | `advance <business date>` | Ends that business date (`yyyy-MM-dd`), which must be the one Fineract has: posts the interest that is due, runs the job `ACC_RBAL`, and moves Fineract's business date on by one day. With the word `calculate-interest` it also has Fineract work out the interest of every active account (see below). |
 | `rebuild` | Builds the baseline from nothing: `remove`, `start`, `load`, `open`, and then `book` and `advance` for each business date from 2026-11-01 to 2026-12-05, and for a bank with dirty data `corrupt`. It asks no question before it removes the bank that is there, whichever bank that is (see below). |
+| `extend last=<business date>` | Carries the bank on, from the business date that Fineract has to the one it is told: `book` and `advance` for each, the last with `calculate-interest`. For a bank with dirty data it first has Fineract put the impossible states right. **It ends a baseline** (see "Carrying a bank on" below). |
 | `corrupt` | Writes the impossible states of a bank with dirty data into Fineract's database. It is the last write to a bank (see "The migration bank" below). |
 | `report` | Writes the control report of the business date Fineract closed last to standard output, and writes nothing to Fineract (see below). |
 | `backup <folder>` | Dumps both of Fineract's databases into a new or empty folder outside the repository, with a manifest. Fineract keeps running. |
@@ -52,7 +54,7 @@ dotnet run --project legacy/src/Tooling -- restore <folder>
 
 The command exits with `0` when it did what was asked, `1` when it failed or was refused, and `2` when the arguments are wrong. `report` alone exits with `3`: the report was made, and one of its checks differs. The command writes a line for each thing it did, and why it stopped. `plan`, `dirt` and `report` write their text and nothing else.
 
-**Input words** say which bank a verb plans, books, opens, rebuilds or corrupts. With no word that is the **default bank**. The word `migration` names the **migration bank** (see below). Any other bank is named by its values, in any order, and a value that is not named is the default bank's:
+**Input words** say which bank a verb plans, books, opens, rebuilds, carries on or corrupts. With no word that is the **default bank**. The word `migration` names the **migration bank** (see below). Any other bank is named by its values, in any order, and a value that is not named is the default bank's:
 
 | Word | What it gives | Default bank | Migration bank |
 |---|---|---|---|
@@ -61,7 +63,7 @@ The command exits with `0` when it did what was asked, `1` when it failed or was
 | `customers=<n>` | The ordinary customers on the first business date. | `100` | `300` |
 | `dirty=yes` or `dirty=no` | Whether the bank has dirty data. | `no` | `yes` |
 
-`rebuild` takes `last=<yyyy-MM-dd>` besides: the last business date it books, the 34th day after the first when it is not given. `advance` and `report` take no word: they work with whatever bank Fineract holds. Fineract does not say which words a bank was built with, so give every verb the same ones: `book` and `corrupt` refuse a Fineract that holds another bank.
+`rebuild` takes `last=<yyyy-MM-dd>` besides: the last business date it books, the 34th day after the first when it is not given. `extend` needs the same word. `advance` and `report` take no word: they work with whatever bank Fineract holds. Fineract does not say which words a bank was built with, so give every verb the same ones: `book` and `corrupt` refuse a Fineract that holds another bank.
 
 A first `start` takes about two minutes, most of it Fineract building its tables. A `start` after `stop` takes about 80 seconds. A `start` on a Fineract that is already up takes a few seconds.
 
@@ -246,6 +248,24 @@ On the machine LG4 was built on, a `rebuild migration` took 31 minutes 18 second
 | `corrupt`, which reads one account for each impossible state and writes nine | 5 seconds |
 
 A whole `rebuild migration` with that last advance took 33 minutes 9 seconds, with other work on the machine. A control report of it took about 2 minutes, for 388 customers and 473 accounts.
+
+## Carrying a bank on
+
+`extend` is `rebuild` without its beginning, for a bank that exists. It is how the legacy bank gets the business of a [parallel run](../docs/guides/migration-tool.md):
+
+```sh
+dotnet run --project legacy/src/Tooling -- extend last=2027-01-04 migration
+```
+
+It reads the business date that Fineract has, and books and advances each date from there to the last one. The last advance asks for the interest of every active account, so that an extract can be made as at that date. Give it the same input words as the verb that built the bank.
+
+For a bank with dirty data it first sends `calculateInterest` to each account whose balance `corrupt` may have written. Fineract then works the balance out again from the account's transactions. It has to: Fineract refuses a hold on a balance below zero, and a booking stops at a refusal.
+
+When an operation fails or is refused, `extend` stops, and says which one it was and of which business date. What it booked and advanced stays. Put the reason right and run the same command again: it books nothing twice, and goes on.
+
+On the machine MG8 was built on, thirty dates, from 2026-12-06 to 2027-01-04, took 27 minutes 36 seconds with the migration bank and 12 minutes 30 seconds with the default bank.
+
+**Afterwards the bank is no baseline.** It holds the business of the dates, its impossible states are gone, and its control report is another. The way back is `restore` from a backup of the baseline, or `rebuild`.
 
 ## The control report
 

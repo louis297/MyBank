@@ -29,7 +29,7 @@ internal static class ProfileVerb
         try
         {
             var (folder, file) = (Path.GetFullPath(arguments[0]), Path.GetFullPath(arguments[1]));
-            if (ProfileFile.WhyNot(file) is { } why)
+            if (BalancesFile.WhyNot(file, "A data profile") is { } why)
             {
                 await error.WriteLineAsync(why);
                 return Failed;
@@ -38,7 +38,7 @@ internal static class ProfileVerb
             var extract = await ExtractReader.Read(folder);
             var profile = DataProfile.Of(extract);
             var bytes = profile.ToBytes();
-            await ProfileFile.Write(file, bytes);
+            await BalancesFile.Write(file, bytes);
             await output.WriteLineAsync($"as-at {Member.Written(extract.AsAt)}");
             await output.WriteLineAsync($"records {ProfileText.Number(extract.Records.Values.Sum(records => records.Count))}");
             await output.WriteLineAsync($"found {ProfileText.Number(profile.Found)}");

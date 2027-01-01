@@ -1,4 +1,5 @@
 using Microsoft.Data.SqlClient;
+using MyBank.Migration.Forwarding;
 using MyBank.Migration.Loading;
 using MyBank.Testing;
 
@@ -37,6 +38,12 @@ public abstract class LoadFixture : PackageFixture
 
     /// <summary>The file of the reconciliation report, unless a test names another.</summary>
     protected string Report => Path.Combine(Place, "report.txt");
+
+    /// <summary>How <c>forward</c> asks the core, and how it waits.</summary>
+    private protected ForwardSetup Forwarding { get; set; } = ForwardSetup.Usual;
+
+    /// <summary>The clock that the command is handed.</summary>
+    protected TimeProvider Time { get; set; } = TimeProvider.System;
 
     protected string Output { get; private set; } = string.Empty;
 
@@ -90,7 +97,7 @@ public abstract class LoadFixture : PackageFixture
     {
         await using var output = new StringWriter { NewLine = "\n" };
         await using var error = new StringWriter { NewLine = "\n" };
-        var exit = await Command.Run(arguments, Variables, output, error, TimeProvider.System, load);
+        var exit = await Command.Run(arguments, Variables, output, error, Time, load, Forwarding);
         return (exit, output.ToString(), error.ToString());
     }
 

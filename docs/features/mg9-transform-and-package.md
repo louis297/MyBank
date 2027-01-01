@@ -77,7 +77,7 @@ MG9 leaves these to later items:
 - how a mock run makes the control report, names the batch, makes the reference data, and where it puts the package. [MG7](mg7-the-mock-run-by-one-command.md) has built it: the report is made first, of the same quiet Fineract as the extract, the batch number is always `1`, and each run has a folder of its own (MG7 R7, R9 and R12);
 - step 8 of the closing demo (MG7). An account that is taken out of an extract stops the transform before a package is written, because the accounts then no longer add up to the legacy bank's `2010-<CUR>` (MG2 R38). MG7 R17 shows the step in three ways, and its guide says what a hand changes for each;
 - a legacy-bank check that goes from Fineract to a package (MG7 R19). It needs a control report, which only the legacy tooling makes, and no test under `tests/` runs the legacy tooling (R26);
-- which accounts a parallel run leaves out by the names of `CR7` (MG8; MG6 R29);
+- which accounts a parallel run leaves out by the names of `CR7`: none. [MG8](mg8-the-parallel-run.md) (R11) has the legacy bank put their balances right before it books;
 - copying a package to another machine, and the check on arrival (CO5); the channel store's and the payments module's data in a package (CO2);
 - a second batch, and a package of a part of a bank (CX4).
 

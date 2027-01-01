@@ -3,7 +3,7 @@ title: Money, currency and rounding
 status: accepted
 language: en
 created: 2026-12-17
-updated: 2026-12-31
+updated: 2027-01-01
 related:
   - docs/README.md
   - docs/glossary.md
@@ -32,6 +32,7 @@ related:
   - docs/features/pe7-the-dcs-single-customer-view.md
   - docs/features/mg2-data-profiling-and-the-mapping-spec.md
   - docs/features/mg9-transform-and-package.md
+  - docs/features/mg8-the-parallel-run.md
 ---
 
 # Money, currency and rounding
@@ -234,3 +235,4 @@ What is left open or is weaker than it looks:
 - **2026-12-30, point 17** ([MG6](../features/mg6-the-bank-that-is-migrated-and-its-dirty-data.md) R25 to R28 and R35). The legacy bank that a migration reads holds the amount that this point is about: some of its accounts have a balance with a digit in the third decimal place, written into Fineract's database on purpose. The legacy tooling's control report writes such an amount as it is and rounds nothing. The cleansing rule for it is still to be written, and is MG2's.
 - **2026-12-31, point 17** ([MG2](../features/mg2-data-profiling-and-the-mapping-spec.md) R26, R35 to R37). The cleansing rule for an amount that a package may not hold is `CR7`: the balance is taken from the account's transactions, when they give one at or above zero and in whole minor units, and the rule names the account with both figures. An amount that this does not put right stops the transform, and no package is written. MG9 builds it.
 - **2026-12-31, point 17, as built** ([MG9](../features/mg9-transform-and-package.md) R7, R8 and R11). `CR7` is built as written, and it rounds nothing. An account whose transactions do not give a balance at or above zero and in whole minor units stops the transform, whatever balance the legacy bank shows for it. An amount in a data file of a package is a decimal as text, exact, and in whole minor units, but for the accrued interest that an account brings, which is the figure as the extract has it. The cleansing report and the control totals say what the legacy bank held, and keep a third decimal place where it had one: a load books neither.
+- **2027-01-01, "What is left open" and point 23, two rounding modes in a parallel run** ([MG8](../features/mg8-the-parallel-run.md) R25 and R26). Each core keeps its own mode, and neither is changed to agree with the other. The comparison of the two allows interest to differ by one and a half minor units: half a minor unit for the rounding of each core, and half for the opening accrued interest, which came with the decimal places of the currency (`AD6`). It allows tax to differ by one minor unit, half for each core (`AD7`). The comparison itself rounds nothing: each rule is an inequality over amounts as they were booked.

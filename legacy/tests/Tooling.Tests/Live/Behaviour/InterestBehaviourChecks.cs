@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 
 namespace MyBank.Legacy.Tooling.Tests;
 
-/// <summary>LG6 R19 to R23, and R84: postInterest, running balances, interest not yet posted, the job SA_PINT, closing, and calculateInterest.</summary>
+/// <summary>LG6 R19 to R23, R84 and R87: postInterest, running balances, interest not yet posted, the job SA_PINT, closing, calculateInterest, and a year of 366 days.</summary>
 [FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 public sealed class InterestBehaviourChecks : BehaviourChecks
 {
@@ -55,6 +55,27 @@ public sealed class InterestBehaviourChecks : BehaviourChecks
         await PostInterest(account);
 
         Assert.That((await Listed(account)).Select(tx => tx.Kind), Is.EqualTo(new[] { "deposit" }));
+    }
+
+    /// <summary>
+    /// R87: at 3.65% a day of 10,000.00 is 1.00 when every day is one of 365, so February 2024 is 29.00. It is 28.92 when a day of a year of 366 days is one of 366.
+    /// </summary>
+    [Test]
+    public async Task R87_a_day_of_a_year_of_366_days_is_one_of_365_and_the_29th_of_February_is_a_day_like_any_other()
+    {
+        var february1 = new DateOnly(2024, 2, 1);
+        var account = await OpenAccount("SNZD", february1);
+        await Deposit(account, 10_000.00m, february1);
+
+        await PostInterest(account);
+
+        var listed = await Listed(account);
+        var posted = listed.Where(tx => tx.Kind == "interestPosting").OrderBy(tx => tx.Date).ToList();
+        TestContext.Out.WriteLine(string.Join(Environment.NewLine, posted.Select(tx => $"{Text(tx.Date)} {tx.Amount}")));
+        Assert.That((posted[0].Date, posted[0].Amount), Is.EqualTo((new DateOnly(2024, 3, 1), 29.00m)));
+        Assert.That((posted[1].Date, posted[1].Amount), Is.EqualTo((new DateOnly(2024, 4, 1), 31.09m)));
+        Assert.That(posted[^1].Date, Is.EqualTo(December1));
+        Assert.That(posted, Has.Count.EqualTo(34));
     }
 
     [Test]

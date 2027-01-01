@@ -3,7 +3,7 @@ title: Map of roadmaps
 status: note
 language: en
 created: 2026-12-16
-updated: 2026-12-29
+updated: 2027-01-01
 related:
   - docs/README.md
   - docs/overview.md
@@ -140,7 +140,7 @@ Written: [mg-migration.md](mg-migration.md). Open since 2026-12-29. It was writt
 - MG5 Load and the layered migration reconciliation report.
 - MG6 Making dirty data, and the cleansing rules.
 - MG7 The one-command mock run.
-- MG8 The parallel run. The corporate products of the legacy bank pay no interest, and those of the new core do (PE roadmap, section 7, row 27): a difference to expect, which MG decides about.
+- MG8 The parallel run. The corporate products of the legacy bank pay no interest, and those of the new core do (PE roadmap, section 7, row 27): a difference to expect, which the allowed difference rule `AD3` of the [MG8 spec](../features/mg8-the-parallel-run.md) covers.
 
 ### CO: Cutover
 

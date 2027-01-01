@@ -3,7 +3,7 @@ title: "LG3: The generator"
 status: accepted
 language: en
 created: 2026-12-20
-updated: 2026-12-31
+updated: 2027-01-01
 related:
   - docs/README.md
   - docs/glossary.md
@@ -152,7 +152,7 @@ The lines of steps 1, 104 and 105 above are lines of the default bank: its plan 
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R20 | **The verb `plan`.** `dotnet run --project legacy/src/Tooling -- plan <business date>` writes the text of the default bank's plan of that date to standard output, and exits with `0`. With input words after the date it writes the plan of the bank they name (MG6 R3). The date is written `yyyy-MM-dd`. It asks nothing of Docker and of Fineract, and reads no password store. With no date, with a date in another form, with a date before the first business date of the bank, and with a word that is no input word, it exits with `2`, as LG1 R19 says. | LG roadmap, item LG3: "The plan is made without Fineract" | Tests |
+| R20 | **The verb `plan`.** `dotnet run --project legacy/src/Tooling -- plan <business date>` writes the text of the default bank's plan of that date to standard output, and exits with `0`. With input words after the date it writes the plan of the bank they name (MG6 R3). The date is written `yyyy-MM-dd`. It asks nothing of Docker and of Fineract, and reads no password store. A parallel run keeps the text of the plan of each of its dates as a file, and the migration tool books the same business from it in the new core ([MG8](mg8-the-parallel-run.md) R13 and R17): the forms of R18 and of MG6 R20 are read there by a reader that shares no code with this one. With no date, with a date in another form, with a date before the first business date of the bank, and with a word that is no input word, it exits with `2`, as LG1 R19 says. | LG roadmap, item LG3: "The plan is made without Fineract" | Tests |
 
 ### `book`
 

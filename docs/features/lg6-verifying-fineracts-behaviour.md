@@ -3,7 +3,7 @@ title: "LG6: Verifying Fineract's behaviour"
 status: accepted
 language: en
 created: 2026-12-20
-updated: 2026-12-30
+updated: 2027-01-01
 related:
   - docs/README.md
   - docs/roadmaps/ch-channel-layer.md
@@ -48,7 +48,8 @@ It adds:
 - the rule R69, added on 2026-12-22 for the bookings of the payments module ([CH4](ch4-payment-instructions.md) R42): a transaction read by its id shows its external id. It has a behaviour check;
 - the rules R70 to R72, added on 2026-12-23 for what a backend refuses ([CH10](ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R8): an account that Fineract does not have, a closed account, and a blocked one. Each has a behaviour check;
 - the rules R73 to R83, added on 2026-12-30 for the bank that is migrated ([MG6](mg6-the-bank-that-is-migrated-and-its-dirty-data.md) R38): client identifiers, a rate that changes, accounts dated long before, what goes on on a blocked account and under a hold, interest on a closed account, an account that was never approved, the journal by date, and a balance written into Fineract's database. R73 to R81 each have a behaviour check, and R82 and R83 were seen by hand;
-- the rules R84 to R86, added on 2026-12-30 for the extract ([MG4](mg4-the-extract.md) R15): `calculateInterest` where there is nothing to bring up, a figure of interest when the business date moves, and the running balance that a read of a GL account gives. R84 has a behaviour check, and R85 and R86 were seen by hand.
+- the rules R84 to R86, added on 2026-12-30 for the extract ([MG4](mg4-the-extract.md) R15): `calculateInterest` where there is nothing to bring up, a figure of interest when the business date moves, and the running balance that a read of a GL account gives. R84 has a behaviour check, and R85 and R86 were seen by hand;
+- the rule R87, added on 2027-01-01 for the parallel run ([MG8](mg8-the-parallel-run.md) R30): a year of 366 days.
 
 It adds no production code and no verb: a behaviour check is a test.
 
@@ -96,7 +97,7 @@ LG6 leaves these to later items:
 - how a booking reference is carried into Fineract, by external id, by key or by both: CH4, with R24 to R32;
 - a transfer between accounts in the legacy bank, which needs a change to the reference data: the item that first needs one (R45);
 - undone and back-dated transactions, and every other kind of dirty data: [MG6](mg6-the-bank-that-is-migrated-and-its-dirty-data.md), with R33 to R39 and R73 to R83. They are in the migration bank, and the baseline of the default bank stays clean;
-- a comparison of Fineract's interest and tax with the new core's, and the list of allowed differences: MG8, with R15, R16 and R18;
+- a comparison of Fineract's interest and tax with the new core's, and the list of allowed differences: [MG8](mg8-the-parallel-run.md) R24 to R26, with R15, R16 and R18;
 - each account's interest as at one date, for an extract: [MG4](mg4-the-extract.md), with R21 and R48. It added R84 to R86. An advance that is asked to works out every active account's interest before the business date moves (LG4 R7);
 - a control report of a bank that holds back-dated entries: MG6, which builds one and changes LG5 R15, with R43 and R81.
 
@@ -118,7 +119,7 @@ Amounts are in NZD unless a rule says otherwise. The daily rate of `SNZD` is 0.0
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R1 | **A behaviour check** is a live check (LG1 R4) that writes. It makes Fineract do one thing, reads what Fineract then holds, and asserts what one rule of R9 to R45, R67 to R81, or R84 says. It is a test in `Tooling.Tests`, beside the live checks. It uses the real client for every request the client can send. A request that carries the header `Idempotency-Key`, or whose response header or exact text the check reads, the check sends itself, with the same address, tenant and credential, as the live checks of LG1 do for the health route. The client does not change. | LG roadmap, principle 8 | Review |
+| R1 | **A behaviour check** is a live check (LG1 R4) that writes. It makes Fineract do one thing, reads what Fineract then holds, and asserts what one rule of R9 to R45, R67 to R81, R84, or R87 says. It is a test in `Tooling.Tests`, beside the live checks. It uses the real client for every request the client can send. A request that carries the header `Idempotency-Key`, or whose response header or exact text the check reads, the check sends itself, with the same address, tenant and credential, as the live checks of LG1 do for the health route. The client does not change. | LG roadmap, principle 8 | Review |
 | R2 | **Two variables.** A behaviour check runs only when `MYBANK_LEGACY_TEST_FINERACT` holds the address Fineract listens at (LG1 R4) and `MYBANK_LEGACY_TEST_FINERACT_WRITES` holds `yes`. Without the first it is skipped as a live check is. With the first and without the second it is skipped with a reason that names the second variable and says that the check writes to Fineract. It is skipped as well when `MYBANK_LEGACY_TEST_BANK` says that Fineract holds the migration bank (MG6 R40). So the commands that run the live checks of LG1 to LG5 run no behaviour check, and leave a baseline as it is. No behaviour check runs in CI (LG1 R5). | LG roadmap, principle 7 and section 7 row 5 | Behaviour checks |
 | R3 | **Which Fineract.** The checks are run against a baseline: one that `rebuild` built, or that `restore` put back from a backup of one. Every date a check sends is a fixed date from 2026-10-01 to 2026-12-03, the business date Fineract has, or the day after it. So each check first reads the business date, and when it is not from 2026-12-04 to 2026-12-31 the check fails, before it writes anything, and says which dates it needs. The baseline's is 2026-12-06 (LG4 R17). | LG4 R17 and R20 | Behaviour checks |
 | R4 | **What a check may write.** A check creates customers with the external id `CHK-C-<h>`, accounts with `CHK-A-<h>`, and transactions with `CHK-T-<h>`, and sends keys `CHK-K-<h>` and client identifiers with keys that begin with `CHK-I-<h>`, where `<h>` is eight hexadecimal digits drawn for the purpose, with a suffix where a check needs several. Every other request of a check that writes names a check account or a transaction of one. A check sends no request that writes to a customer or an account of the generator, no `POST /businessdate`, no `PUT` and no `DELETE`, and it changes no setting, currency, GL account, tax, password or product of the legacy bank. The exceptions are R5, R22, R43 and two of R73 and R74: the check of R73 creates the code value `IRD number` when `load` has not (MG6 R6), and the check of R74 sends a `PUT` for the rate of the check product `KRNZ`, and one for a check account, which Fineract refuses. The ids are drawn at random: principle 3 speaks of the bank the tooling builds, and a bank the checks have written to is not that bank (R7). | LG roadmap, section 7 row 15, and principle 2 | Review; behaviour checks |
@@ -292,7 +293,7 @@ These hold for the legacy tooling, for the Fineract adapter (CH2, CH4) and for M
 | R62 | **History changes behind a reader.** A transaction that was read may later be marked reversed, and an interest posting that was read may be reversed and made anew with another id and another amount (R33, R35). A position in the ids of transactions does not show either. The journal does: an undoing is new entries (R34). | R33 to R35 | Review |
 | R63 | **The order of ids is not the order of dates** (R20, R27). A reader that wants history in order asks for it by date and does not take it from the ids. | R20, R27 | Review |
 | R64 | **A read while an account is written to may not agree with itself** (R51). A reader that needs the balance and the transactions as one picture checks that they agree. | R51 | Review |
-| R65 | **Differences to expect in a parallel run** (MG8). Fineract rounds tax half to even, where ADR 0004 point 23 rounds a half away from zero (R16). It books no tax that rounds to zero, and books interest of zero (R16, R19). It works out interest on a balance without the tax taken off (R18). MG8 decides for each whether it is an allowed difference. | R16, R18, R19 | Review |
+| R65 | **Differences in a parallel run** ([MG8](mg8-the-parallel-run.md)). Each was expected when this rule was written, and MG8 decided what becomes of it. Fineract rounds tax half to even, where ADR 0004 point 23 rounds a half away from zero (R16): allowed, with a margin of one minor unit (`AD7`). It books no tax that rounds to zero, and books interest of zero (R16, R19): no difference, because an amount of zero is the same as none (MG8 R24). It works out interest on a balance without the tax taken off (R18): allowed, by a formula over the tax that was withheld before the migration (`AD5`). Of the other rules of this spec, R15 gives `AD6`, R35 gives `AD1`, and R23 gives `AD2`. | R15, R16, R18, R19, R23, R35 | Review |
 
 ### Documents
 
@@ -365,6 +366,14 @@ Two more were seen by hand on 2026-12-30, in the form of R46 to R53:
 | R85 | **A figure of interest stays when the business date moves.** On a default bank whose business date was 2026-12-06, after one of its accounts had been closed for R84, `calculateInterest` was sent to each of the 157 accounts that were active, one at a time, in 33 seconds. Of the 151 on a savings product, the 146 that had held money then showed 2026-12-06, where 74 had shown 2026-12-01, 11 the 2nd, 19 the 3rd, 17 the 4th and 25 the 5th. One of them showed a figure of zero as at that date: it holds 0.10. The five that never held money, and the six on a corporate product, showed no date. Then `ACC_RBAL` was run and the business date was moved to 2026-12-07. The `summary` of every account was what it was before the move: each figure was as at 2026-12-06, the date that had just been closed. On a default bank that was built again, an active account whose whole balance was withdrawn on 2026-12-06 was asked on 2026-12-07: it holds nothing, and showed the figure that it had, 2.46, as at 2026-12-07. | A check does not move the business date (R6). |
 | R86 | **The running balance of a GL account, read from the GL account, is cut.** `GET /glaccounts/{id}?fetchRunningBalance=true` answered `"organizationRunningBalance":2421927` for `2010-NZD` and `2420695` for `1010-NZD`, where the entries of R81 carry 2,421,927.74 and 2,420,695.73. The fraction is gone. A reader that wants the balance of a GL account takes it from a journal entry, as R81 says, or from Fineract's report. | Nothing in the repository sends this request. |
 
+### A year of 366 days
+
+Added on 2027-01-01, for the parallel run ([MG8](mg8-the-parallel-run.md) R30).
+
+| Id | Rule | Comes from | Kept by |
+|---|---|---|---|
+| R87 | **A day of a year of 366 days is one of 365.** Fineract counts the 29th of February as a day like any other, and a day of such a year pays what a day of any year pays: the rate over 365, as the products of the legacy bank say (LG2 R8). An account on `SNZD` that held 10,000.00 from 2024-02-01 was posted 29.00 for February 2024, which is 29 days of 1.00. It would have been 28.92 had a day been one of 366. March 2024 followed with 31.09, which is 10,029.00 for 31 days (31.0899), and the last of the 34 postings was dated 2026-12-01. The new core counts its days in the same way (PE1 R14), so the two cores do not differ across a 29 February. The dates of this check lie outside those of R3, as those of the check of R75 do. | LG2 R8, "What these rules do not see" | Behaviour checks |
+
 What this spec takes from Fineract as seen. Everything in the rules R9 to R66 was seen on 2026-12-20, on the pinned image, through its API, on a baseline that `rebuild` had built: its business date was 2026-12-06. The baseline was backed up with `backup` before the first write. Every write was made on a customer and an account opened for the purpose, dated in the past as R6 says, with three exceptions, each named in its rule: the business date was moved (R46), a GL account was named for transfers (R50), and `calculateInterest` was sent for one account of the generator (R48). The two check products were made, and the jobs `SA_PINT` and `ACC_RBAL` were started, as R5, R22 and R43 say. The requests were sent by hand, by scripts that are not in the repository. Afterwards the baseline was put back with `restore`, and its control report had the SHA-256 that the live check of LG5 holds. Where a rule repeats what an earlier spec saw and it was not seen again on that day, the rule says so: the two tax figures of LG2 in R16. A behaviour check of R16 has made those two since. R67 and R68 were seen on 2026-12-22, on the same image: by reads of a baseline, and, for what an undo adds, by their checks. What R28 says of a key on a `GET` was seen again on that day, by its check. The baseline was backed up before those checks and put back after them, and its control report was the same text before and after. R69 was seen on 2026-12-22 as well, on the same image, by two reads of a baseline and then by its check, with the same backup before and the same comparison after. R70 to R72 were seen on 2026-12-23, on the same image: the two reads of R70 on a baseline, and the rest by their checks, again with a backup before and the comparison after.
 
 What these rules do not see:
@@ -373,7 +382,6 @@ What these rules do not see:
 - **The informal check's own cases.** Its data were thrown away. Which halves it saw "rounded up", and what led to the wrong balance after a `reverse`, cannot be compared with what was seen here. Its Fineract may have had other settings.
 - **Other settings.** Every rule is for the legacy bank's settings (LG2 R7 to R10): `rounding-mode` 6, `allow-backdated-transaction-before-interest-posting` on, interest on the daily balance over 365 days, compounded and posted monthly, cash accounting. Another rounding mode, a Fineract that refuses a transaction dated before an interest posting, daily compounding and accrual accounting were not tried here.
 - **USD.** Every check is in NZD. The products in USD differ from those in NZD by their rate and their GL accounts alone (LG2).
-- **A year of 366 days.** No check crosses a 29 February. MG8 says what Fineract does then (LG2).
 - **A key whose first try never answered.** What a repeat gets when Fineract stopped half way through the first try was not tried. Nor was a key on any write but a deposit, a withdrawal and a transfer.
 - **`postInterestValidationOnClosure`.** Fineract's description of its API names this field of `close`. LG3 closed without it, and the try behind R23 sent it as false: both left the interest. It was not tried with the value true.
 - **More of `reverse`.** A reverse of a withdrawal with no posting after it, a second reverse, and an undo of a reversed transaction were not tried: nothing sends `reverse` (R54).
@@ -617,6 +625,10 @@ Each check starts as R2 and R3 say. Unless a check says otherwise, "an account" 
 
 - **R84.** An account on `SNZD`, activated on 2026-11-01, with no money: `calculateInterest` is answered, the account has no transaction, `interestNotPosted` is zero and there is no `lastInterestCalculationDate`. An account on `CNZD` with 10,000.00 from 2026-11-01: the same, with one transaction before and after. An account on `SNZD` with 10,000.00 from 2026-11-01, after `postInterest`: its `lastInterestCalculationDate` is the business date, and after each of two `calculateInterest` the figure, the date and the number of its transactions are what they were. That account is then closed with `withdrawBalance` true on the business date: its figure is above zero, its date is the business date, and a `calculateInterest` is answered and leaves both.
 
+### R87 A year of 366 days
+
+- **R87.** An account on `SNZD`, dated 2024-02-01, with a deposit of 10,000.00 of that date. After `postInterest`: 34 interest postings, the first dated 2024-03-01 with 29.00, the second dated 2024-04-01 with 31.09, and the last dated 2026-12-01.
+
 ### R46 to R65, R82, R83, R85 and R86
 
 No automated test. R46 to R53, R82, R83, R85 and R86 were seen by hand, as their rules say. R54 to R65 are for review, of this item and of each later item that writes to Fineract or reads from it.
@@ -669,6 +681,7 @@ On 2026-12-30:
 
 14. **What a bank with dirty data does** (R73 to R83), for MG6 (MG6 R38 and R39). No red, as above: each check was shown to assert, and passed against a baseline. The check of R76 showed the rule to be wrong as MG6 had it: an account with no deposit and no withdrawal shows the date on which it was activated, and not none.
 15. **What an extract needs of an account's interest** (R84 to R86), for MG4 (MG4 R15). No red, as above: the check of R84 was shown to assert, and passed against a baseline, as MG4 had it.
+16. **A year of 366 days** (R87), for MG8 (MG8 R30). No red, as above: the check was shown to assert, with 28.92 in the place of 29.00, and passed against a baseline.
 
 `Tooling.Tests` declares no new package.
 

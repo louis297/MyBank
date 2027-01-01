@@ -396,7 +396,7 @@ public sealed class ReconcileTests : LoadFixture
     {
         await Make();
         Assert.That(await Load(), Is.Zero, Error);
-        await using (var core = CoreComposition.Compose(MigrationSettings.Read(Variables, out _)!, TextWriter.Null, TimeProvider.System))
+        await using (var core = CoreComposition.Compose(MigrationSettings.Read(Variables, NamedGlAccounts.Transit, out _)!, TextWriter.Null, TimeProvider.System))
         {
             await ((Func<IServiceProvider, Func<string, AccountNumber>, Task>)change)(core, number => NewZealandAccountNumberRule.OfTheNewCore.Read(number)!);
         }

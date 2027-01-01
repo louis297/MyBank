@@ -14,7 +14,7 @@ namespace MyBank.Migration.Tests.Support;
 public sealed class StandInTools
 {
     private static readonly string[] OfTheSystem =
-        ["bash", "cat", "cp", "dirname", "env", "jq", "mkdir", "realpath", "rm", "sha256sum", "sleep", "tail", "tee"];
+        ["bash", "cat", "cp", "date", "dirname", "env", "jq", "mkdir", "realpath", "rm", "sha256sum", "sleep", "tail", "tee"];
 
     private readonly string _tools;
     private readonly string _system;
@@ -37,7 +37,7 @@ public sealed class StandInTools
             }
             else
             {
-                Assert.Ignore($"The mock run is a script for bash, and this machine has no {name} on its PATH.");
+                Assert.Ignore($"The two runs are scripts for bash, and this machine has no {name} on its PATH.");
             }
         }
 
@@ -129,6 +129,17 @@ public sealed class StandInTools
 
     /// <summary>Takes a tool away, as on a machine that does not have it.</summary>
     public void Without(string tool) => File.Delete(Path.Combine(_tools, tool));
+
+    /// <summary>Takes a program of the system away, or puts another in its place, as text of the shell.</summary>
+    public void OfTheSystemIs(string program, string? does = null)
+    {
+        var file = Path.Combine(_system, program);
+        File.Delete(file);
+        if (does is not null)
+        {
+            File.CreateSymbolicLink(file, Path.Combine(TestContext.CurrentContext.TestDirectory, "StandIns", does));
+        }
+    }
 
     /// <summary>Takes a secret of the local run away.</summary>
     public void WithoutSecret(string name) => File.Delete(Path.Combine(_tools, "secrets", name));

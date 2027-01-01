@@ -64,6 +64,12 @@ public sealed class InputWordsTests : BookFixture
     [TestCase("rebuild last=2026-10-31", "last=2026-10-31")]
     [TestCase("rebuild last=2027-12-06", "last=2027-12-06")]
     [TestCase("rebuild last=2026-11-10 last=2026-11-11", "last")]
+    [TestCase("extend", "last=")]
+    [TestCase("extend migration", "last=")]
+    [TestCase("extend last=2026-12-08 last=2026-12-09", "last")]
+    [TestCase("extend last=2026-10-31", "last=2026-10-31")]
+    [TestCase("extend last=2027-12-06", "last=2027-12-06")]
+    [TestCase("extend last=8/12/2026", "last=8/12/2026")]
     public async Task Wrong_words_exit_with_2_say_what_is_wrong_and_ask_nothing_of_Docker_and_of_Fineract(string arguments, string named)
     {
         var exit = await Run(arguments.Split(' '));

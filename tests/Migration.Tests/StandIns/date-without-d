@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Stands in for a date that takes no -d, as that of another system (MG8 R5).
+echo "date: illegal option -- d" >&2
+exit 1
