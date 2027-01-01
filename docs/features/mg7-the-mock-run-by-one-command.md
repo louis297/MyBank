@@ -87,7 +87,7 @@ Six of these differ from what the roadmap suggested, or go further than it asked
 
 MG7 leaves these to later items:
 
-- the parallel run, its command, and step 10 of the closing demo (MG8; rows 27 and 28);
+- the parallel run, its command, and step 10 of the closing demo, which [MG8](mg8-the-parallel-run.md) has built (rows 27 and 28): the script `parallel-run.sh`, which goes on from the folder of a mock run that came to its reconciliation (MG8 R1 to R8);
 - whether a close compares interest and tax (row 30);
 - a way back from a load other than a reset: a backup of the local bank's database before a load, and its restore (CO1, CO3);
 - the runbook, the freeze window, the delta and the go/no-go checkpoints (CO3). The script is the order of a rehearsal on one machine, and no runbook;
