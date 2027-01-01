@@ -13,6 +13,7 @@ related:
   - docs/guides/host-configuration.md
   - docs/guides/migration-tool.md
   - docs/guides/pe-closing-demo.md
+  - docs/guides/mg-closing-demo.md
   - docs/roadmaps/README.md
   - docs/roadmaps/sk-solution-skeleton.md
   - docs/roadmaps/lg-legacy-bank.md
@@ -203,7 +204,7 @@ The only one so far is [consumers/mywealth.md](consumers/mywealth.md).
 
 ### Guide
 
-A guide says how to build, test, run or use what is built now. It is changed in the same change as the behaviour it describes. The guides are [build-and-test.md](guides/build-and-test.md), [local-run.md](guides/local-run.md), [using-the-bank.md](guides/using-the-bank.md), [host-configuration.md](guides/host-configuration.md) and [migration-tool.md](guides/migration-tool.md), and [pe-closing-demo.md](guides/pe-closing-demo.md) for the closing demo of PE.
+A guide says how to build, test, run or use what is built now. It is changed in the same change as the behaviour it describes. The guides are [build-and-test.md](guides/build-and-test.md), [local-run.md](guides/local-run.md), [using-the-bank.md](guides/using-the-bank.md), [host-configuration.md](guides/host-configuration.md) and [migration-tool.md](guides/migration-tool.md), and [pe-closing-demo.md](guides/pe-closing-demo.md) and [mg-closing-demo.md](guides/mg-closing-demo.md) for the closing demos of PE and of MG.
 
 The root `README.md` is the short introduction that GitHub shows: what the bank is, how to start it, and where to read on. Details do not go there. Documents written before 2026-12-24 say that the root `README.md` holds such details, for example the ports of the local run or a request by hand: read the guides in its place.
 

@@ -3,7 +3,7 @@ title: Run the bank locally
 status: note
 language: en
 created: 2026-12-24
-updated: 2026-12-30
+updated: 2027-01-01
 related:
   - docs/guides/using-the-bank.md
   - docs/guides/host-configuration.md
@@ -22,6 +22,8 @@ related:
   - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
   - docs/features/mg1-the-new-core-as-the-second-backend.md
+  - docs/guides/migration-tool.md
+  - docs/features/mg7-the-mock-run-by-one-command.md
 ---
 
 # Run the bank locally
@@ -223,7 +225,11 @@ curl -i -X POST http://127.0.0.1:14412/operator/channels/feeds \
 
 ## Reset
 
-`--reset` drops the database `MyBank` and builds it again from the schema scripts, and keeps the logins and their passwords. To throw everything away, stop the AppHost and remove the volume; the next start provisions an empty server:
+`--reset` drops the database `MyBank` and builds it again from the schema scripts, and keeps the logins and their passwords.
+
+**A mock run resets the local bank too**, while the AppHost runs, and asks no question: `./mock-run.sh` stops `bank-worker` and `bank-api`, drops the database and builds it again, starts both hosts, and then loads the legacy bank into the new core ([migration-tool.md](migration-tool.md), "The mock run"). Whatever the bank held is gone, its feeds and payments too. When it stops in the middle of its part `reset`, the hosts may be left stopped: start them as under "One host by itself" above, or start the AppHost again.
+
+To throw everything away, stop the AppHost and remove the volume; the next start provisions an empty server:
 
 ```sh
 docker volume rm mybank-sqlserver-data
