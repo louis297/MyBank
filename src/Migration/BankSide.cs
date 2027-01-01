@@ -1,21 +1,23 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using MyBank.Migration.Domain;
 using MyBank.Migration.Packages;
 using MyBank.SchemaApplicator;
 
 namespace MyBank.Migration;
 
-/// <summary>What the two verbs of the bank's side have in common (MG5 R2 to R4): the settings, the start-up check, the core, and how a failure is said.</summary>
+/// <summary>What the verbs of the bank's side have in common (MG5 R2 to R4): the settings, the start-up check, the core, and how a failure is said.</summary>
 internal static class BankSide
 {
     /// <summary>Carries a verb out over the core that the settings name.</summary>
     /// <param name="verb">The name of the verb.</param>
+    /// <param name="named">The GL accounts that its settings name.</param>
     /// <param name="run">What the verb was given.</param>
     /// <param name="carryOut">The verb, once the start-up check has passed. It gives the exit code.</param>
-    public static async Task<int> Run(string verb, VerbRun run, Func<IServiceProvider, MigrationSettings, Task<int>> carryOut)
+    public static async Task<int> Run(string verb, NamedGlAccounts named, VerbRun run, Func<IServiceProvider, MigrationSettings, Task<int>> carryOut)
     {
-        if (MigrationSettings.Read(run.Environment, out var problems) is not { } settings)
+        if (MigrationSettings.Read(run.Environment, named, out var problems) is not { } settings)
         {
             return await Say(run.Error, problems, ExitCode.Wrong);
         }
@@ -37,6 +39,10 @@ internal static class BankSide
         catch (PackageRefused refused)
         {
             return await Say(run.Error, [$"The package is refused. {refused.Message}"], ExitCode.Failed);
+        }
+        catch (RunRefused refused)
+        {
+            return await Say(run.Error, [refused.Message], ExitCode.Failed);
         }
         catch (Exception failure)
         {

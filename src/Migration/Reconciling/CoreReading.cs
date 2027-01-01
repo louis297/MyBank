@@ -52,7 +52,7 @@ internal sealed class CoreReading(
 
     private async Task<CoreAnswer> Read(ModuleTransaction picture, Package package, IReadOnlyDictionary<Currency, GlAccountNumber> transitAccounts, CancellationToken cancellationToken)
     {
-        if (WhyNot(package, await batches.Read(picture, package.Batch, cancellationToken)) is { } why)
+        if (BatchOfAPackage.WhyNot(package, await batches.Read(picture, package.Batch, cancellationToken)) is { } why)
         {
             return new CoreAnswer.Refused(why);
         }
@@ -81,14 +81,6 @@ internal sealed class CoreReading(
                 new OwnComparison("interest", ofTheInterest.Agrees, ofTheInterest.DifferingAccounts),
             ]);
     }
-
-    private static string? WhyNot(Package package, Batch? batch) => batch switch
-    {
-        null => $"batch {package.Batch.Value}: it was never begun in this core. Load the package first.",
-        _ when batch.Package.Value != package.Name => $"batch {package.Batch.Value}: it was begun with another package.",
-        { Ended: null } => $"batch {package.Batch.Value}: it was begun and has not ended. Load the package again, to its end.",
-        _ => null,
-    };
 
     private async Task<IReadOnlyList<CoreCustomer>> Customers(ModuleTransaction picture, Package package, CancellationToken cancellationToken)
     {

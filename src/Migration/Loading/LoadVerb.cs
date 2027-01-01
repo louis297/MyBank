@@ -9,7 +9,7 @@ internal static class LoadVerb
 {
     private const string Name = "load";
 
-    public static Verb Verb { get; } = new(Name, $"{Name} <package>", WhatIsWrong, run => BankSide.Run(Name, run, (core, settings) => Carry(core, settings, run)));
+    public static Verb Verb { get; } = new(Name, $"{Name} <package>", WhatIsWrong, run => BankSide.Run(Name, NamedGlAccounts.Transit, run, (core, settings) => Carry(core, settings, run)));
 
     private static string? WhatIsWrong(IReadOnlyList<string> arguments) => arguments switch
     {

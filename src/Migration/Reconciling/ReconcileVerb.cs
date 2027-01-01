@@ -9,7 +9,7 @@ internal static class ReconcileVerb
 {
     private const string Name = "reconcile";
 
-    public static Verb Verb { get; } = new(Name, $"{Name} <package> <file>", WhatIsWrong, run => BankSide.Run(Name, run, (core, settings) => Reconcile(core, settings, run)));
+    public static Verb Verb { get; } = new(Name, $"{Name} <package> <file>", WhatIsWrong, run => BankSide.Run(Name, NamedGlAccounts.Transit, run, (core, settings) => Reconcile(core, settings, run)));
 
     private static string? WhatIsWrong(IReadOnlyList<string> arguments) => arguments switch
     {

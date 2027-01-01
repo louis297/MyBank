@@ -62,10 +62,10 @@ public sealed class ForwardBookingTests : ForwardFixture
             $"{SmallPackage.Used} 3.00 Parallel run: GEN-20261231-00004 by parallel-run on 2026-12-31, released: Parallel run: GEN-20261231-00006 by parallel-run on 2026-12-31",
         }));
         Assert.That(
-            await Rows("SELECT CONCAT(a.AccountNumber, ' ', c.ToState, ' ', c.Reason, ' ', c.ChangedBy, ' ', c.RequestId) FROM core.AccountStateChange c JOIN core.Account a ON a.AccountId = c.AccountId WHERE c.ToState = N'closed'"),
+            await Rows("SELECT CONCAT(a.AccountNumber, ' ', c.ToState, ' ', c.Reason COLLATE Latin1_General_100_BIN2, ' ', c.ChangedBy, ' ', c.RequestId) FROM core.AccountStateChange c JOIN core.Account a ON a.AccountId = c.AccountId WHERE c.ToState = N'closed'"),
             Is.EqualTo(new[] { $"{SmallPackage.Empty} closed Parallel run: GEN-20261231-00008 parallel-run GEN-20261231-00008" }));
         Assert.That(
-            await Rows("SELECT CONCAT(a.AccountNumber, ' ', f.Blocks, ' ', f.Reason, ' ', f.RequestId) FROM core.AccountFreeze f JOIN core.Account a ON a.AccountId = f.AccountId WHERE f.PlacedBy = N'parallel-run'"),
+            await Rows("SELECT CONCAT(a.AccountNumber, ' ', f.Blocks, ' ', f.Reason COLLATE Latin1_General_100_BIN2, ' ', f.RequestId) FROM core.AccountFreeze f JOIN core.Account a ON a.AccountId = f.AccountId WHERE f.PlacedBy = N'parallel-run'"),
             Is.EqualTo(new[] { $"{SmallPackage.OfTheExempt} allActivity Parallel run: GEN-20261231-00009 GEN-20261231-00009" }));
         Assert.That(Booked, Is.EqualTo("booked 2026-12-31 7 0 3"));
         Assert.That(

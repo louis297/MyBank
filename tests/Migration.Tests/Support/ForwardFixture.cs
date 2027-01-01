@@ -85,7 +85,7 @@ public abstract class ForwardFixture : LoadFixture
 
     /// <summary>The holds that were placed or released after the load, with what became of each.</summary>
     protected Task<IReadOnlyList<string>> Holds() => Rows("""
-        SELECT CONCAT(a.AccountNumber, ' ', CONVERT(decimal(19,2), h.Amount), ' ', h.Reason, ' by ', h.PlacedBy, ' on ', h.PlacedOn, ISNULL(CONCAT(', released: ', r.Reason, ' by ', r.ReleasedBy, ' on ', r.ReleasedOn), ''))
+        SELECT CONCAT(a.AccountNumber, ' ', CONVERT(decimal(19,2), h.Amount), ' ', h.Reason COLLATE Latin1_General_100_BIN2, ' by ', h.PlacedBy, ' on ', h.PlacedOn, ISNULL(CONCAT(', released: ', r.Reason COLLATE Latin1_General_100_BIN2, ' by ', r.ReleasedBy, ' on ', r.ReleasedOn), ''))
         FROM core.Hold h JOIN core.Account a ON a.AccountId = h.AccountId LEFT JOIN core.HoldRelease r ON r.HoldId = h.HoldId
         WHERE h.PlacedBy = N'parallel-run' OR r.HoldId IS NOT NULL ORDER BY h.HoldId
         """);
