@@ -1,3 +1,4 @@
+using MyBank.Migration.Comparing;
 using MyBank.Migration.Extract;
 using MyBank.Migration.Forwarding;
 using MyBank.Migration.Loading;
@@ -11,7 +12,7 @@ namespace MyBank.Migration;
 /// </summary>
 internal static class Command
 {
-    private static readonly IReadOnlyList<Verb> Verbs = [.. LegacySideVerb.All.Select(Verb.Of), LoadVerb.Verb, ReconcileVerb.Verb, ForwardVerb.Verb];
+    private static readonly IReadOnlyList<Verb> Verbs = [.. LegacySideVerb.All.Select(Verb.Of), LoadVerb.Verb, ReconcileVerb.Verb, ForwardVerb.Verb, CompareVerb.Verb];
 
     /// <param name="arguments">The verb and its arguments.</param>
     /// <param name="environment">The environment variables, by their names.</param>
