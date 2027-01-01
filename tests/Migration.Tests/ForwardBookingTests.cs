@@ -49,7 +49,7 @@ public sealed class ForwardBookingTests : ForwardFixture
             $"block {SmallPackage.OfTheExempt} credits",
             "tax-number C000389 19615847");
 
-        Assert.That(await Forward(), Is.Zero, Error);
+        Assert.That(await Book(), Is.Zero, Error);
 
         Assert.That(await Postings(), Is.EqualTo(new[]
         {
@@ -86,11 +86,10 @@ public sealed class ForwardBookingTests : ForwardFixture
             return null;
         }));
 
-        await Forward();
+        Assert.That(await Book(), Is.Zero, Error);
 
-        Assert.That(asked, Is.Not.Empty);
-        Assert.That(asked[0], Is.EqualTo("2026-12-31"));
-        Assert.That((await Postings()).Where(line => line.Contains(" 2026-12-31 ", StringComparison.Ordinal)), Has.Exactly(1).Items);
+        Assert.That(asked, Is.EqualTo(new[] { "2026-12-31" }));
+        Assert.That(await Postings(), Has.Count.EqualTo(1));
     }
 
     /// <summary>MG2 R27: the stated reason of a hold that was taken on ends with the generator reference of the legacy bank's hold.</summary>
@@ -100,7 +99,7 @@ public sealed class ForwardBookingTests : ForwardFixture
         await TakeOn(package => package.Account(SmallPackage.Used)["holds"]![1]!["statedReason"] = "Taken on: hold of 2026-12-04, reference GEN-20261204-00012");
         Plan(First, $"release {SmallPackage.Used} GEN-20261204-00012", $"release {SmallPackage.Used} GEN-20261204-00001");
 
-        Assert.That(await Forward(), Is.Zero, Error);
+        Assert.That(await Book(), Is.Zero, Error);
 
         string[] released = [$"{SmallPackage.Used} 10.50 Taken on: hold of 2026-12-04, reference GEN-20261204-00012 by migration-load on 2026-12-31, released: Parallel run: GEN-20261231-00001 by parallel-run on 2026-12-31"];
         Assert.That(await Holds(), Is.EqualTo(released), "no hold in place names the other reference, and nothing is asked for it");
@@ -114,7 +113,7 @@ public sealed class ForwardBookingTests : ForwardFixture
         await TakeOn();
         Plan(First, $"close-paid {SmallPackage.OfTheExempt}", $"deposit {SmallPackage.OfTheExempt} 1.00 NZD");
 
-        Assert.That(await Forward(), Is.Zero, Error);
+        Assert.That(await Book(), Is.Zero, Error);
 
         Assert.That(await Held(SmallPackage.OfTheExempt), Is.EqualTo("closed 0.00 0.00"));
         Assert.That(await Postings(), Is.EqualTo(new[] { $"GEN-20261231-00001 2026-12-31 2026-12-31 parallel-run debit {SmallPackage.OfTheExempt} 42.72 credit 1010-NZD 42.72" }));
@@ -130,7 +129,7 @@ public sealed class ForwardBookingTests : ForwardFixture
         await TakeOn();
         Plan(First, $"close-paid {SmallPackage.Empty}");
 
-        Assert.That(await Forward(), Is.Zero, Error);
+        Assert.That(await Book(), Is.Zero, Error);
 
         Assert.That(await Held(SmallPackage.Empty), Is.EqualTo("closed 0.00 0.00"));
         Assert.That(await Postings(), Is.Empty);
@@ -152,16 +151,16 @@ public sealed class ForwardBookingTests : ForwardFixture
             $"close {SmallPackage.Empty}");
         Around(core => new CoreOfATest(core, (number, _) => number == 3 ? throw new KilledException() : null));
         Assert.That(await Forward(), Is.EqualTo(1));
-        Forwarding = ForwardSetup.Usual;
+        Around(core => core);
 
-        Assert.That(await Forward(), Is.Zero, Error);
+        Assert.That(await Book(), Is.Zero, Error);
 
         Assert.That(Booked, Is.EqualTo("booked 2026-12-31 4 2 0"));
         Assert.That(await Postings(), Has.Count.EqualTo(3));
         Assert.That(await Held(SmallPackage.Used), Is.EqualTo("open 807.69 38.50"));
         var books = await Books.Of(Database.Core);
 
-        Assert.That(await Forward(), Is.Zero, Error);
+        Assert.That(await Book(), Is.Zero, Error);
 
         Assert.That(Booked, Is.EqualTo("booked 2026-12-31 0 6 0"));
         Assert.That(await Books.Of(Database.Core), Is.EqualTo(books));
@@ -211,7 +210,7 @@ public sealed class ForwardBookingTests : ForwardFixture
         var pauses = new List<TimeSpan>();
         Around(core => new CoreOfATest(core, (number, _) => number <= answers ? new AnswerToAStep.TryAgainLater() : null), pauses.Add);
 
-        Assert.That(await Forward(), Is.EqualTo(exit), Error);
+        Assert.That(await Book(), Is.EqualTo(exit), Error);
 
         Assert.That(pauses.Count(pause => pause == TimeSpan.FromSeconds(1)), Is.EqualTo(10));
         if (exit == 1)

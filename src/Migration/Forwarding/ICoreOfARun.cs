@@ -1,4 +1,5 @@
 using MyBank.Migration.Domain;
+using MyBank.Primitives;
 
 namespace MyBank.Migration.Forwarding;
 
@@ -9,6 +10,9 @@ internal interface ICoreOfARun
 {
     /// <summary>Asks the core for what a step is there. The step is asked something: a step that is asked nothing never comes here.</summary>
     Task<AnswerToAStep> Ask(StepOfARun step, CancellationToken cancellationToken);
+
+    /// <summary>Asks the core for the close of a date, as the operator route does (R20). It closes nothing: <c>bank-worker</c> carries the request out.</summary>
+    Task<AnswerToAStep> RequestClose(BusinessDate date, CancellationToken cancellationToken);
 }
 
 /// <summary>What the core answered (R19).</summary>

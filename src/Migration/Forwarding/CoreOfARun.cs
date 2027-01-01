@@ -51,6 +51,8 @@ internal sealed class CoreOfARun(
         };
     }
 
+    public Task<AnswerToAStep> RequestClose(BusinessDate date, CancellationToken cancellationToken) => throw new NotImplementedException();
+
     private async Task<AnswerToAStep> Reverse(GeneratorReference reference, GeneratorReference reversed, BusinessDate date, CancellationToken cancellationToken) =>
         await posted.Read(ReferenceOf(reversed), cancellationToken) is { } posting
             ? Answer(await reversing.Reverse(ReferenceOf(reference), posting.Id, null, Run, cancellationToken), date)

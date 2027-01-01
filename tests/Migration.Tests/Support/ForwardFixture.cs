@@ -26,6 +26,7 @@ public abstract class ForwardFixture : LoadFixture
         Variables.Remove("Migration__TransitAccounts__USD");
         Variables["Migration__SettlementAccounts__NZD"] = "1010-NZD";
         Variables["Migration__SettlementAccounts__USD"] = "1010-USD";
+        Around(core => core, closes: true);
         Directory.CreateDirectory(Plans);
         foreach (var date in new[] { First, NewYear, Last })
         {
@@ -66,13 +67,27 @@ public abstract class ForwardFixture : LoadFixture
     /// <summary>Runs <c>forward</c> with the package and the plans that are there.</summary>
     protected Task<int> Forward() => Run("forward", Folder, Plans);
 
+    /// <summary>The same as far as the booking of the business date goes: the close of it is refused, and that alone is no failure here.</summary>
+    protected async Task<int> Book()
+    {
+        const string Refused = "the test closes no date";
+        var setup = Forwarding;
+        Forwarding = setup with { Around = core => new CoreOfATest(setup.Around(core)) { OfAClose = new AnswerToAStep.Refused(Refused) } };
+        var exit = await Forward();
+        Forwarding = setup;
+        return exit == 1 && ErrorLines is [var only] && only.Contains(Refused, StringComparison.Ordinal) ? 0 : exit;
+    }
+
     /// <summary>Puts something around the core, and waits for nothing.</summary>
-    private protected void Around(Func<ICoreOfARun, ICoreOfARun> around, Action<TimeSpan>? paused = null) => Forwarding = new ForwardSetup(
+    /// <param name="around">Gives the core that the run asks.</param>
+    /// <param name="paused">Told of each wait.</param>
+    /// <param name="closes">Whether the business date is closed, by a run of EOD, when the verb waits for it.</param>
+    private protected void Around(Func<ICoreOfARun, ICoreOfARun> around, Action<TimeSpan>? paused = null, bool closes = false) => Forwarding = new ForwardSetup(
         around,
         (time, _) =>
         {
             paused?.Invoke(time);
-            return Task.CompletedTask;
+            return closes && time < TimeSpan.FromSeconds(1) ? Database.MoveTheBusinessDateOn(1) : Task.CompletedTask;
         });
 
     /// <summary>What the postings under generator references are, one line each, in the order of the references.</summary>
@@ -100,6 +115,9 @@ internal sealed class CoreOfATest(ICoreOfARun core, Func<int, StepOfARun, Answer
 {
     private int _asked;
 
+    /// <summary>What a request for a close is answered, in the place of the core, or null for the core's own answer.</summary>
+    public AnswerToAStep? OfAClose { get; init; }
+
     /// <summary>The generator references that were asked, one for each question.</summary>
     public List<string> Asked { get; } = [];
 
@@ -108,4 +126,7 @@ internal sealed class CoreOfATest(ICoreOfARun core, Func<int, StepOfARun, Answer
         Asked.Add(step.Step.Reference.ToString());
         return instead?.Invoke(++_asked, step) is { } answer ? Task.FromResult(answer) : core.Ask(step, cancellationToken);
     }
+
+    public Task<AnswerToAStep> RequestClose(BusinessDate date, CancellationToken cancellationToken) =>
+        OfAClose is { } answer ? Task.FromResult(answer) : core.RequestClose(date, cancellationToken);
 }
