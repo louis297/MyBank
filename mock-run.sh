@@ -290,8 +290,9 @@ connection_string() {
   echo "Server=127.0.0.1,14433;Database=MyBank;User ID=$1;Password=${secrets[$2]};TrustServerCertificate=true"
 }
 
+# Stops or starts a host. The CLI writes colours into a file too, unless it is told not to.
 host() {
-  aspire resource "$1" "$2" --apphost src/AppHost
+  NO_COLOR=1 aspire resource "$1" "$2" --apphost src/AppHost
 }
 
 # Asks each host for a path, once a second, until it answers with a status.
