@@ -72,6 +72,17 @@ public sealed class MockRunLogTests : MockRunFixture
     }
 
     [Test]
+    public async Task The_Aspire_CLI_is_told_to_write_no_colours()
+    {
+        Tools.On("stop-bank-api", "if [ -z \"${NO_COLOR:-}\" ]; then printf '\\e[2mgrey\\e[0m\\n'; fi");
+
+        var said = await Run();
+
+        Assert.That(said.Exit, Is.Zero, said.Error);
+        Assert.That(Written("mock-run.log"), Does.Not.Contain("\e["));
+    }
+
+    [Test]
     public async Task The_seconds_of_a_part_are_those_of_its_command()
     {
         Tools.On("profile", "sleep 1.2");
