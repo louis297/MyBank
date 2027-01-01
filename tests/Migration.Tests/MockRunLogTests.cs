@@ -95,7 +95,7 @@ public sealed class MockRunLogTests : MockRunFixture
     [Test]
     public async Task A_second_run_on_a_folder_appends()
     {
-        Tools.On("package", "rm -r \"$5\"; status=1");
+        Tools.On("package", StandInTools.WritesNothing);
         await Run();
         var first = Log;
         Tools.On("package", string.Empty);

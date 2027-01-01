@@ -79,9 +79,14 @@ secret() {
   aspire secret get "Parameters:$1" --apphost src/AppHost 2> /dev/null < /dev/null | tail -n 1
 }
 
-# The settings of an extract that the environment has (R9). Nothing else of the environment that names a setting of the bank or
-# of the migration tool reaches a command of the run: each gets what its part gives it.
+# The settings of an extract (R9): what the environment has, and for the rest the local legacy bank.
+fineract_base_url="${Fineract__BaseUrl:-http://127.0.0.1:14480/fineract-provider/api/v1}"
+fineract_tenant="${Fineract__Tenant:-default}"
+fineract_user="${Fineract__User:-mifos}"
 fineract_password="${Fineract__Password:-}"
+
+# No other setting of the environment reaches a command of the run. Each command is given what its part gives it, and no more.
+unset -v "${!ConnectionStrings__@}" "${!Fineract__@}" "${!Bank__@}" "${!Core__@}" "${!Migration__@}"
 
 # What a run needs to find (R5). Every lack is gathered before one is said.
 
@@ -199,4 +204,139 @@ if [ "${#lacks[@]}" -gt 0 ]; then
   exit 1
 fi
 
-(umask 077 && mkdir -p -- "$folder")
+# The folder and its log (R7, R8).
+
+log="$folder/mock-run.log"
+began="$EPOCHSECONDS"
+(umask 077 && mkdir -p -- "$folder" && TZ=UTC printf 'run %s %(%Y-%m-%dT%H:%M:%SZ)T\n' "${to_run[0]}" "$began" >> "$log")
+
+say() {
+  printf '%s\n' "$1"
+  printf '%s\n' "$1" >> "$log"
+}
+
+# Work that an interrupt can end (R14). A command runs as a process group of its own, so that whatever it started ends with it.
+
+group=''
+interrupted=''
+
+interrupt() {
+  interrupted=yes
+  if [ -n "$group" ]; then
+    kill -TERM -- "-$group" 2> /dev/null || true
+  fi
+}
+
+# Waits until a process has ended, whatever signal comes meanwhile, and gives its exit status.
+wait_for() {
+  local status
+  while :; do
+    status=0
+    wait "$1" 2> /dev/null || status="$?"
+    kill -0 "$1" 2> /dev/null || return "$status"
+  done
+}
+
+# Runs a command to its end, and gives its exit status.
+work() {
+  local status=0 tries
+  set -m
+  "$@" < /dev/null &
+  group="$!"
+  set +m
+  if [ -n "$interrupted" ]; then interrupt; fi
+  wait_for "$group" || status="$?"
+  if [ -n "$interrupted" ]; then
+    for ((tries = 0; tries < 100; tries++)); do
+      kill -0 -- "-$group" 2> /dev/null || break
+      sleep 0.1
+    done
+    kill -KILL -- "-$group" 2> /dev/null || true
+  fi
+  group=''
+  return "$status"
+}
+
+# The parts (R3). Each is a function that runs in a shell of its own: what it exports reaches its own commands alone.
+
+migration_tool() {
+  dotnet run --no-build --project src/Migration -- "$@"
+}
+
+part_report() {
+  umask 077
+  set -o noclobber
+  dotnet run --no-build --project legacy/src/Tooling -- report > "$folder/control-report.txt"
+}
+
+part_extract() {
+  export Fineract__BaseUrl="$fineract_base_url" Fineract__Tenant="$fineract_tenant" Fineract__User="$fineract_user" Fineract__Password="$fineract_password"
+  migration_tool extract "$folder/extract"
+}
+
+part_profile() {
+  migration_tool profile "$folder/extract" "$folder/profile.txt"
+}
+
+part_package() {
+  migration_tool package "$folder/extract" "$folder/control-report.txt" 1 "$folder/package"
+}
+
+part_reset() { :; }
+part_reference_data() { :; }
+part_load() { :; }
+part_reconcile() { :; }
+
+# Carries one part out, and gives its exit status. What its commands write goes to the log too, as it comes, and each output
+# to the same output of the script. The log has all of it before the next line is written there.
+carry_out() {
+  local part="$1" status=0 out err of_out of_err
+  echo "== $part" >> "$log"
+  exec {out}> >(exec tee -ai -- "$log")
+  of_out="$!"
+  exec {err}> >(exec tee -ai -- "$log" >&2)
+  of_err="$!"
+  work "part_${part//-/_}" >&"$out" 2>&"$err" {out}>&- {err}>&- || status="$?"
+  exec {out}>&- {err}>&-
+  wait_for "$of_err" || true
+  wait_for "$of_out" || true
+  return "$status"
+}
+
+build() {
+  dotnet build MyBank.slnx --nologo || return
+  if [ "${to_run[0]}" = report ]; then
+    dotnet build legacy/MyBank.Legacy.slnx --nologo || return
+  fi
+}
+
+# The run (R14, R15).
+
+trap interrupt INT TERM HUP
+
+build_status=0
+work build || build_status="$?"
+say "build $((EPOCHSECONDS - began))"
+if [ "$build_status" != 0 ] || [ -n "$interrupted" ]; then
+  echo 'The build did not succeed, and no part was begun.' >&2
+  exit 1
+fi
+
+for part in "${to_run[@]}"; do
+  part_began="$EPOCHSECONDS"
+  status=0
+  carry_out "$part" || status="$?"
+  case "$part $status" in
+    *' 0' | 'report 3' | 'load 3' | 'reconcile 3') goes_on=yes ;;
+    *) goes_on='' ;;
+  esac
+  if [ "$part" = report ] && [ -n "$goes_on" ]; then
+    sum="$(sha256sum < "$folder/control-report.txt")"
+    say "control-report ${sum%% *}"
+  fi
+  say "part $part $status $((EPOCHSECONDS - part_began))"
+  if [ -z "$goes_on" ] || [ -n "$interrupted" ]; then
+    say "mock-run stopped $part $((EPOCHSECONDS - began))"
+    exit 1
+  fi
+done

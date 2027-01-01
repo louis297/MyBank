@@ -67,6 +67,9 @@ public sealed class StandInTools
         """{"productCode":"SUSD","currency":"USD","rate":"1.825"}""",
     ];
 
+    /// <summary>For <see cref="On"/>: a verb that fails before it writes its file or its folder, which is its last argument.</summary>
+    public const string WritesNothing = "rm -r \"${arguments[-1]}\"; status=1";
+
     /// <summary>The secrets of the local run, as the stand-in for <c>aspire</c> gives them. They are made up.</summary>
     public IReadOnlyDictionary<string, string> Secrets { get; } = new[]
     {
@@ -101,7 +104,8 @@ public sealed class StandInTools
     }
 
     /// <summary>
-    /// Adds to what a stand-in does at each call with a key, as text of the shell: <c>status=3</c>, or for a request <c>code=503</c> or <c>answer='…'</c>.
+    /// Adds to what a stand-in does at each call with a key, as text of the shell: <c>status=3</c>, or for a request <c>code=503</c> or <c>answer='…'</c>. The arguments
+    /// of the call are in the list <c>arguments</c>.
     /// </summary>
     public void On(string key, string does) => File.WriteAllText(Path.Combine(_tools, "on", key), does);
 

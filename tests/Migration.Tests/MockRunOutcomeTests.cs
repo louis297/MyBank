@@ -39,7 +39,7 @@ public sealed class MockRunOutcomeTests : MockRunFixture
     [Test]
     public async Task What_the_parts_before_a_stop_wrote_stays()
     {
-        Tools.On("package", "rm -r \"$5\"; status=1");
+        Tools.On("package", StandInTools.WritesNothing);
 
         await Run();
 
