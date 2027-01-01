@@ -34,6 +34,7 @@ related:
   - docs/features/mg9-transform-and-package.md
   - docs/guides/migration-tool.md
   - docs/guides/build-and-test.md
+  - docs/features/mg7-the-mock-run-by-one-command.md
 ---
 
 # MG5: Load, and the migration reconciliation
@@ -93,9 +94,9 @@ Five of these go further than the roadmap asked. The user accepted them with thi
 
 MG5 leaves these to later items:
 
-- the one command that runs a migration, what it resets, how it sets the first business date and makes the reference data, and where it puts the package and the report (MG7; row 26);
-- step 8 of the closing demo, and what a hand changes so that a load goes on to a reconciliation that fails (MG7; MG9, "MG9 leaves these to later items"). R5 and R8 say what a load takes: a package whose data file was changed with its line of the control file;
-- a legacy-bank check that goes from Fineract to a reconciliation (MG7);
+- the one command that runs a migration, what it resets, how it sets the first business date and makes the reference data, and where it puts the package and the report. [MG7](mg7-the-mock-run-by-one-command.md) has built it: the script `mock-run.sh`, which asks for `load` and then for `reconcile` (MG7 R10 to R13; row 26);
+- step 8 of the closing demo, and what a hand changes so that a load goes on to a reconciliation that fails (MG7 R17; MG9, "MG9 leaves these to later items"). R5 and R8 say what a load takes: a package whose data file was changed with its line of the control file;
+- a legacy-bank check that goes from Fineract to a reconciliation (MG7 R19);
 - the parallel run, and whether a close compares interest and tax (MG8; row 30);
 - holding a close back while a batch is loaded in part, and the freeze window (CO3; ADR 0010, "What is left open");
 - copying a package to another machine (CO5). The check of R5 is the check on arrival;
@@ -441,7 +442,7 @@ What these rules do not see:
 - **A package that a hand changed with its control file.** The load takes it (R8). When it no longer balances, the load says so by its exit status and the reconciliation by its layers. When it still balances, the first three layers find a record that is missing, and nothing finds a name that was changed.
 - **A control report that a hand wrote whole** (MG9 R25). The control totals are then the hand's, and the reconciliation differs from the core, or agrees with a lie.
 - **A number of the package that the core holds already.** The load finds it at its page, when part of the batch is in the core (R18). The core of a mock run is new, and holds none.
-- **A close between two pages**, and a close before the reconciliation. Nothing in the core holds one back (ADR 0010 point 16). The first stops the load for good, and the second has `reconcile` refused. The mock run keeps the order (MG7).
+- **A close between two pages**, and a close before the reconciliation. Nothing in the core holds one back (ADR 0010 point 16). The first stops the load for good, and the second has `reconcile` refused. The mock run keeps the order by what it does not do: its core is in fast-forward, it sends no request for a close, and it asks for the reconciliation as soon as the load has ended (MG7 R13). It does not keep an operator from sending one.
 - **Business that is booked between a load and its reconciliation.** A credit on the business date of the load makes four layers fail, and the report does not say that it was business and not the load. Nothing is booked there in a mock run.
 - **A core that held business before the load.** The layer `trial-balance` reads the books whole, and then differs by what was there. A second batch, and a load into a bank that runs, are CX4's, and that layer changes with them.
 - **A customer whom another batch brought.** The core answers the customer as taken on already (MG3 R13), the load goes on, and the layers `counts` and `records` then miss that customer for this batch (CX4).

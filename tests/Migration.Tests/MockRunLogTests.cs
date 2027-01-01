@@ -140,5 +140,5 @@ public sealed class MockRunLogTests : MockRunFixture
     }
 
     /// <summary>The lines of the log under a part, up to its last.</summary>
-    private string[] Of(string part) => [.. Log.SkipWhile(line => line != $"== {part}").Skip(1).TakeWhile(line => !line.StartsWith("== ", StringComparison.Ordinal))];
+    private string[] Of(string part) => [.. Log.SkipWhile(line => line != $"== {part}").Skip(1).TakeWhile(line => line.Split(' ')[0] is not ("==" or "mock-run"))];
 }

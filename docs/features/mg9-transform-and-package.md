@@ -25,6 +25,7 @@ related:
   - docs/guides/migration-tool.md
   - docs/guides/build-and-test.md
   - docs/features/mg5-load-and-the-migration-reconciliation.md
+  - docs/features/mg7-the-mock-run-by-one-command.md
 ---
 
 # MG9: Transform and package
@@ -73,9 +74,9 @@ MG9 leaves these to later items:
 - reading a package: the check of each file against the control file, the load, the record of a batch, and a batch number that comes twice (ADR 0010 points 42 to 44). [MG5](mg5-load-and-the-migration-reconciliation.md) has built them (R5 to R21). R17 gives the load the figure that names a package;
 - the migration reconciliation: setting each control total against a loaded core, which [MG5](mg5-load-and-the-migration-reconciliation.md) (R25 to R34) has built (MG roadmap, section 7, row 25). The table of R22 says what each total can be set against, and MG2 R38 which rules stand between;
 - what a load does with `products.jsonl`. It holds the products of the core to it, with their rates (MG5 R14; MG2 R34);
-- how a mock run makes the control report, names the batch, makes the reference data, and where it puts the package (MG7);
-- step 8 of the closing demo (MG7). An account that is taken out of an extract stops the transform before a package is written, because the accounts then no longer add up to the legacy bank's `2010-<CUR>` (MG2 R38). MG7's guide says what a hand changes so that the run goes on to the reconciliation;
-- a legacy-bank check that goes from Fineract to a package (MG7). It needs a control report, which only the legacy tooling makes, and no test under `tests/` runs the legacy tooling (R26);
+- how a mock run makes the control report, names the batch, makes the reference data, and where it puts the package. [MG7](mg7-the-mock-run-by-one-command.md) has built it: the report is made first, of the same quiet Fineract as the extract, the batch number is always `1`, and each run has a folder of its own (MG7 R7, R9 and R12);
+- step 8 of the closing demo (MG7). An account that is taken out of an extract stops the transform before a package is written, because the accounts then no longer add up to the legacy bank's `2010-<CUR>` (MG2 R38). MG7 R17 shows the step in three ways, and its guide says what a hand changes for each;
+- a legacy-bank check that goes from Fineract to a package (MG7 R19). It needs a control report, which only the legacy tooling makes, and no test under `tests/` runs the legacy tooling (R26);
 - which accounts a parallel run leaves out by the names of `CR7` (MG8; MG6 R29);
 - copying a package to another machine, and the check on arrival (CO5); the channel store's and the payments module's data in a package (CO2);
 - a second batch, and a package of a part of a bank (CX4).

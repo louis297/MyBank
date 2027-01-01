@@ -363,7 +363,6 @@ chart=(
 
 # The products of a mock run (R12), and the request that opens the one that a line of products.jsonl names. A line that the
 # table does not cover gives a text in the place of the request. The load holds every product to the package again (MG5 R14).
-# shellcheck disable=SC2016
 product_requests='
   {
     "SNZD": {currency: "NZD", name: "Savings account (NZD)", dormancyPeriodDays: 365},
@@ -411,8 +410,22 @@ part_reference_data() {
   done <<< "$products"
 }
 
-part_load() { :; }
-part_reconcile() { :; }
+# R13. The two verbs of the bank's side are given the same settings, and the connection string of the module login alone.
+settings_of_the_bank() {
+  export ConnectionStrings__Core Bank__TimeZone=Pacific/Auckland
+  export Migration__TransitAccounts__NZD=1090-NZD Migration__TransitAccounts__USD=1090-USD
+  ConnectionStrings__Core="$(connection_string mybank_core mybank-core-password)"
+}
+
+part_load() {
+  settings_of_the_bank
+  migration_tool load "$folder/package"
+}
+
+part_reconcile() {
+  settings_of_the_bank
+  migration_tool reconcile "$folder/package" "$folder/reconciliation.txt"
+}
 
 # Carries one part out, and gives its exit status. What its commands write goes to the log too, as it comes, and each output
 # to the same output of the script. The log has all of it before the next line is written there.
@@ -467,3 +480,11 @@ for part in "${to_run[@]}"; do
     exit 1
   fi
 done
+
+# The last part was the reconciliation, and its status is that of the run.
+if [ "$status" = 0 ]; then
+  say "mock-run passes $((EPOCHSECONDS - began))"
+else
+  say "mock-run fails $((EPOCHSECONDS - began))"
+fi
+exit "$status"

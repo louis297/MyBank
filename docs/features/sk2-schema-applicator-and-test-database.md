@@ -3,7 +3,7 @@ title: "SK2: Schema applicator and the test database"
 status: accepted
 language: en
 created: 2026-12-18
-updated: 2026-12-26
+updated: 2027-01-01
 related:
   - docs/README.md
   - docs/glossary.md
@@ -17,6 +17,7 @@ related:
   - docs/features/pe1-products.md
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
   - docs/features/pe2-accrual-and-interest-payment.md
+  - docs/features/mg7-the-mock-run-by-one-command.md
 ---
 
 # SK2: Schema applicator and the test database
@@ -117,7 +118,7 @@ Words used below.
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R21 | Reset drops the database and builds it again: under the lock of R10 it ends every connection to the database and drops it, if it exists; then it provisions; then it applies. It drops no login. It needs the administrator's connection string, and without one it does nothing. It is for the local machine only: a configuration for the VPS never holds an administrator's connection string. | ADR 0002 points 12 and 37; SK roadmap, section 7 row 10 | Tests; the VPS configuration |
+| R21 | Reset drops the database and builds it again: under the lock of R10 it ends every connection to the database and drops it, if it exists; then it provisions; then it applies. It drops no login. It needs the administrator's connection string, and without one it does nothing. It is for the local machine only: a configuration for the VPS never holds an administrator's connection string. Two things ask for it: the AppHost, when it is started with `--reset` (SK3 R17), and a mock run, which stops both hosts first ([MG7](mg7-the-mock-run-by-one-command.md) R10). | ADR 0002 points 12 and 37; SK roadmap, section 7 row 10 | Tests; the VPS configuration |
 
 ### `Testing`
 
