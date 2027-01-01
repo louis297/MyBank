@@ -121,7 +121,11 @@ public abstract class MockRunFixture
     }
 
     /// <summary>The text of a file in the folder of the mock run.</summary>
-    protected string Written(string name) => File.ReadAllText(Path.Combine(Folder, name));
+    protected string Written(string name)
+    {
+        Assert.That(Path.Combine(Folder, name), Does.Exist);
+        return File.ReadAllText(Path.Combine(Folder, name));
+    }
 
     /// <summary>Who may do what with a file or a folder. The script runs on no system that has no such thing.</summary>
     protected static UnixFileMode ModeOf(string path) => OperatingSystem.IsWindows() ? UnixFileMode.None : File.GetUnixFileMode(path);
