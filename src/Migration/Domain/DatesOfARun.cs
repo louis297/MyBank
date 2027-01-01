@@ -18,8 +18,26 @@ internal sealed record DatesOfARun
     public BusinessDate PaymentDate { get; }
 
     /// <summary><c>n</c>: the days from the first date to the day before the payment date. The new core accrued them for that payment.</summary>
-    public int DaysBeforeThePayment => throw new NotImplementedException();
+    public int DaysBeforeThePayment => PaymentDate.ToDateOnly().DayNumber - First.ToDateOnly().DayNumber;
 
     /// <summary>The dates of a run that goes on from a day as at to a last date. Throws <see cref="RunRefused"/> when a run has no such dates.</summary>
-    public static DatesOfARun Of(BusinessDate asAt, BusinessDate last) => throw new NotImplementedException();
+    public static DatesOfARun Of(BusinessDate asAt, BusinessDate last)
+    {
+        var first = asAt.AddDays(1);
+        var payments = new List<BusinessDate>();
+        for (var date = first; date <= last; date = date.AddDays(1))
+        {
+            if (date.ToDateOnly().Day == 1)
+            {
+                payments.Add(date);
+            }
+        }
+
+        return payments switch
+        {
+            [var payment] => new DatesOfARun(first, last, payment),
+            [] => throw new RunRefused($"A run from {first} to {last} has no first day of a month, on which both cores pay interest."),
+            _ => throw new RunRefused($"A run from {first} to {last} has more than one first day of a month: {string.Join(", ", payments)}. It may have one."),
+        };
+    }
 }
