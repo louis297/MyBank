@@ -3,7 +3,7 @@ title: Accrual, interest payment and withholding tax
 status: accepted
 language: en
 created: 2026-12-26
-updated: 2026-12-31
+updated: 2027-01-01
 related:
   - docs/README.md
   - docs/glossary.md
@@ -31,6 +31,7 @@ related:
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
   - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
   - docs/features/mg3-the-load-path-in-the-new-core.md
+  - docs/features/mg8-the-parallel-run.md
 ---
 
 # Accrual, interest payment and withholding tax
@@ -220,3 +221,5 @@ What is left open or is weaker than it looks:
 - **2026-12-30, point 41 and Consequences, a migrated account** ([ADR 0010](0010-what-a-migration-brings-into-the-new-core.md) points 12, 13, 30 and 31). What was left to MG5 is settled as a direction. An account is taken on on a business date, as at the close of the day before. On the day it is loaded its accrued interest is its opening accrued interest, which holds up to the date `D` of its batch, and the close of the business date of the load makes its first accrual. The amount is the legacy core's own figure as at the close of `D`, taken as the package has it, and the transform does not work it out again. After a load the trial balances of the two cores differ by the opening accrued interest, in interest expense and interest payable of each currency, and in nothing else. The migration reconciliation states that difference and proves the figure.
 - **2026-12-31, points 12 and 41, the record and the interest row** ([MG3](../features/mg3-the-load-path-in-the-new-core.md) R21 to R23). The opening accrued interest is a record of `Core.Interest`, with the day as at which the account was taken on. Wherever an account's accrued interest is added up, the record counts as an accrual of that day, so it counts until the first interest payment or the first interest write-off and not after it. The transaction that takes the account on writes its interest row, with the amount of the record and that day as its date, and one posting of the kind `accrual` for the accounts of a page, between interest expense and interest payable. An amount above zero under a product that pays no interest is refused.
 - **2026-12-31, point 43, the check and a taking on** ([MG3](../features/mg3-the-load-path-in-the-new-core.md) R34). The check of interest counts the record in both of its sums: the accrued interest of an account, and the accrued interest that an interest payment or a write-off was made of. It fails for an account that was taken on under a product that names its GL accounts of interest and has no record, for a record under any other product, and for an interest row that is not what the record says while the account has no accrual.
+- **2027-01-01, point 42, each difference from Fineract, as decided** ([MG8](../features/mg8-the-parallel-run.md) R24 to R26). A parallel run knows eight allowed difference rules, `AD1` to `AD8`. Interest rounded by two modes is a margin of one and a half minor units (`AD6`), which holds the rounding of the opening accrued interest too. That the new core accrues every account at every close, and Fineract works an account's interest out when it is written to, makes no difference on a payment date, and needs no rule: accrued interest between payments is not compared. Interest on a balance from which the tax was not taken off has a formula over the tax that was withheld before the migration (`AD5`). Interest of zero that one core posts and the other does not is no difference: an amount of zero is the same as none. An account with a posting that Fineract makes anew leaves the run at the step that causes it (`AD1`), when the step lies behind an interest payment or before the migration; within one month the next payment carries the interest adjustment, and there is no difference. An account that is paid out and closed leaves the run after that step (`AD2`).
+- **2027-01-01, Consequences, a year of 366 days** ([MG8](../features/mg8-the-parallel-run.md) R30). What Fineract does with one is the rule R87 of LG6, which is seen by a behaviour check on an account that is dated into February 2024. No date of a parallel run of MG is a 29 February.

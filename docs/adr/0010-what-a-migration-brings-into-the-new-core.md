@@ -36,6 +36,7 @@ related:
   - docs/features/mg9-transform-and-package.md
   - docs/features/mg5-load-and-the-migration-reconciliation.md
   - docs/features/mg7-the-mock-run-by-one-command.md
+  - docs/features/mg8-the-parallel-run.md
 ---
 
 # What a migration brings into the new core
@@ -235,3 +236,5 @@ What is left open or is weaker than it looks:
 - **2027-01-01, with the [MG5 spec](../features/mg5-load-and-the-migration-reconciliation.md).** "What is left open", the balance of each account: the layer `records` of the migration reconciliation sets every customer and every account of the package against the core, with all that each brought, and finds two accounts whose balances were exchanged. That nothing holds a close back while a batch is loaded in part is as it was (MG5 R12 and R30).
 - **2027-01-01, with the [MG7 spec](../features/mg7-the-mock-run-by-one-command.md).** Point 14: a mock run resets the local core and then sets its first business date itself, by the operator route that sets any: the day after `D`, in fast-forward, before it makes the reference data (MG7 R10 and R11).
 - **2027-01-01, with the [MG7 spec](../features/mg7-the-mock-run-by-one-command.md).** Point 16: a mock run keeps the order by what it does not do. The core is in fast-forward, the run asks for no close, the migration reconciliation follows the load at once, and nothing is booked between them. Nothing keeps an operator from asking for a close meanwhile: the reconciliation is then refused (MG7 R13; MG5 R25).
+- **2027-01-01, with the [MG8 spec](../features/mg8-the-parallel-run.md).** Point 31: the opening accrued interest is Fineract's figure, rounded to the decimal places of the currency. That is half a minor unit of the margin that a parallel run allows the first interest payment (`AD6`). The interest on the tax that Fineract withheld before the migration counts for the days after `D` alone, because the figure itself is Fineract's (`AD5`) (MG8 R25).
+- **2027-01-01, with the [MG8 spec](../features/mg8-the-parallel-run.md).** Points 39 to 41: the business of a parallel run is the legacy bank's plan, and a plan may hold a step that rewrites a day before the migration, or a month whose interest was paid. Fineract is given the step. The new core is not: the account leaves the run there, and the report names it (`AD1`; MG8 R18).

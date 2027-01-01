@@ -1,6 +1,6 @@
 ---
 title: "MG8: The parallel run"
-status: draft
+status: accepted
 language: en
 created: 2027-01-01
 updated: 2027-01-01
@@ -48,7 +48,7 @@ related:
 
 The ninth and last item of the [MG roadmap](../roadmaps/mg-migration.md). It stands on [MG7](mg7-the-mock-run-by-one-command.md) R1 to R8, R13 and R15 for the mock run that it starts from and for the form of a script; on [MG5](mg5-load-and-the-migration-reconciliation.md) R2 to R7 and R34 for the verbs of the bank's side, their settings and the reader of a package; on [MG4](mg4-the-extract.md) R5, R8 to R14 and R24 to R28 for the extract; on [MG2](mg2-data-profiling-and-the-mapping-spec.md) R23, R25, R27 and R32 for what a migrated account and its customer brought; on [MG6](mg6-the-bank-that-is-migrated-and-its-dirty-data.md) R3, R4, R9 to R20 and R25 to R29 for the plans of a bank with dirty data and for the impossible states; on [LG3](lg3-the-generator.md) R16 to R29 and [LG4](lg4-advancing-the-business-date.md) R7 to R20 for the plan, the booking and the advance; on [LG6](lg6-verifying-fineracts-behaviour.md) R15, R16, R18, R19, R23, R35, R82 and R83 for what Fineract does; on [ADR 0009](../adr/0009-accrual-interest-payment-and-withholding-tax.md) points 8, 21, 29, 31 and 42; and on [ADR 0010](../adr/0010-what-a-migration-brings-into-the-new-core.md) points 25, 31 and 39 to 41.
 
-This spec was written on 2027-01-01, when MG7 had landed. The user decided row 30 of section 7 of the roadmap on that day, before it was written.
+This spec was written on 2027-01-01, when MG7 had landed, and was accepted on that day. The user decided row 30 of section 7 of the roadmap on the same day, before it was written.
 
 ## Summary
 
@@ -87,7 +87,7 @@ It makes the choices the roadmap and the specs before it left to it.
 | Row 30 | Decided by the user: the migration tool asks. `forward` reads the proof run, asks for the comparison of interest and reads the tax report after each close, and `compare` says all three once more at the end. | R21, R28 |
 | Item MG8: a 29 February | One rule of LG6, seen by a behaviour check on an account that is dated into February 2024. No parallel run crosses a 29 February. | R30 |
 
-Seven of these differ from what the roadmap suggested, or go further than it asked. They are the user's to accept with this spec.
+Seven of these differ from what the roadmap suggested, or go further than it asked. The user accepted them with this spec, on 2027-01-01.
 
 1. **The legacy tooling writes no new file.** Row 27 suggested a file of the deposits, withdrawals and holds of each date. The text of a plan is that file, and it holds more: closings, undone and back-dated transactions, and new customers. R17 says what the new core does with each kind of step.
 2. **The accounts with an impossible state are compared.** Row 12 and MG6 R29 expected that the parallel run leaves them out by a rule that names them. It cannot leave them as they are: Fineract refuses a hold on an account whose written balance is below zero (LG6 R82), and the plan of 2026-12-15 has such a hold, so the booking of that date would stop. `extend` therefore asks Fineract to work out the interest of each such account before it books anything, which puts the written balance right (LG6 R83). Both cores then hold what the account's transactions give, which is what `CR7` brought, and no rule is needed for them.
