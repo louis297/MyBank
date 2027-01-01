@@ -84,7 +84,7 @@ MG2 leaves these to later items:
 - the files of a package and the names of their members, and which figures of the control report a batch takes, which MG9 has decided and built (its R9 to R17 and R22; MG roadmap, section 7, rows 23 and 24);
 - the load, what it refuses of a core's reference data, and the migration reconciliation (MG5; rows 16 and 25). R38 gives what each cleansing rule changes of a figure;
 - how a mock run makes the reference data of R32, which [MG7](mg7-the-mock-run-by-one-command.md) has built (MG7 R11 and R12);
-- the parallel run and its allowed difference rules (MG8). This spec makes three things that it will meet: customers who are taxed at 45% by one core only (`CR10`), accounts whose balance was taken from their transactions (`CR7`), and accounts that the first close makes dormant (R29);
+- the parallel run and its allowed difference rules, which [MG8](mg8-the-parallel-run.md) has built. This spec makes three things that it meets: customers who are taxed at 45% by one core only (`CR10`), by the rule `AD4`; accounts whose balance was taken from their transactions (`CR7`), which the legacy bank puts right before the run (MG8 R11); and accounts that the first close makes dormant (R29), by the rule `AD8`;
 - merging two customers into one: not planned (MG roadmap, section 6);
 - a second set of legacy data, which gets a mapping spec of its own (CX4).
 

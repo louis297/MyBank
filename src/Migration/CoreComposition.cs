@@ -9,6 +9,7 @@ using MyBank.Core.Interest.Tax;
 using MyBank.Core.Ledger;
 using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Products;
+using MyBank.Migration.Comparing;
 using MyBank.Migration.Forwarding;
 using MyBank.Migration.Loading;
 using MyBank.Migration.Packages;
@@ -52,6 +53,8 @@ internal static class CoreComposition
         .AddSingleton<PlansReading>()
         .AddSingleton<WhatAForwardNeeds>()
         .AddSingleton<OwnComparisons>()
+        .AddSingleton<LegacyFiguresReading>()
+        .AddSingleton<CoreAfterARun>()
         .AddSingleton<ICoreOfARun, CoreOfARun>();
 }
 

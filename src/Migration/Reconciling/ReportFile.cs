@@ -3,7 +3,7 @@ using System.Text;
 namespace MyBank.Migration.Reconciling;
 
 /// <summary>
-/// MG5 R34: the file of a reconciliation report. It must not exist, its folder must, and it lies neither in a working tree of git nor in the folder of an extract or of a
+/// MG5 R34 and MG8 R23: the file of a report: that of a reconciliation, or that of a parallel run. It must not exist, its folder must, and it lies neither in a working tree of git nor in the folder of an extract or of a
 /// package: it holds the balance of an account beside its account number. The legacy side holds its own files to the same, and shares no code with this.
 /// </summary>
 internal static class ReportFile
@@ -12,11 +12,13 @@ internal static class ReportFile
     private static readonly IReadOnlyList<(string Entry, string Folder)> NotIn = [(".git", "a working tree of git"), ("extract.json", "the folder of an extract"), ("control.json", "the folder of a package")];
 
     /// <summary>Why a report is not written into a file, or null when it may be.</summary>
-    public static string? WhyNot(string file)
+    /// <param name="file">The file.</param>
+    /// <param name="what">What it is to hold, such as "A reconciliation report", as a sentence begins with it.</param>
+    public static string? WhyNot(string file, string what)
     {
         if (Path.Exists(file))
         {
-            return $"{file} exists. A reconciliation report goes into a new file.";
+            return $"{file} exists. {what} goes into a new file.";
         }
 
         var folder = new DirectoryInfo(Path.GetDirectoryName(file)!);
@@ -25,7 +27,7 @@ internal static class ReportFile
             : NotIn
                 .Select(its => (its.Folder, At: Above(folder, its.Entry)))
                 .Where(its => its.At is not null)
-                .Select(its => $"{file} lies in {its.Folder} ({its.At}). A reconciliation report holds the balances of accounts: put it elsewhere.")
+                .Select(its => $"{file} lies in {its.Folder} ({its.At}). {what} holds the balances of accounts: put it elsewhere.")
                 .FirstOrDefault();
     }
 
