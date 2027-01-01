@@ -573,7 +573,7 @@ The tests of the two verbs, of the reader and of the layers are in `tests/Migrat
 ### R1 to R4 The projects, the verbs, the settings and the start-up check
 
 - The architecture test passes: `Migration` references the seven projects of R1 and `Migration.Extract`, and no other. A literal that holds `fineract` in `Migration` still fails the check of CH9 R6.
-- `load` with no argument and with two, and `reconcile` with one and with three: each exits with `2`, and standard error names the five verbs. `extract`, `profile` and `package` are carried out as before.
+- `load` with no argument and with two, and `reconcile` with one and with three: each exits with `2`, and standard error names every verb. `extract`, `profile` and `package` are carried out as before.
 - With `ConnectionStrings__Core` not set; with `Bank__TimeZone` not set, and with `Mars/Olympus`; with `Core__Eod__StartTime` as `25:00`; with no `Migration__TransitAccounts__` variable, with one for `nzd`, and with one whose value is no GL account number; with `ConnectionStrings__Owner` set: each exits with `2`, the message names the variable, and no output holds a value of one. Nothing was read and nothing was connected to.
 - On a database whose journal lacks the last script, and on one that has a script more: each verb exits with `1`, and the package was not read.
 - As the module login of `core`, with the settings right: the verb goes on to read the package.
