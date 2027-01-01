@@ -333,7 +333,84 @@ part_reset() {
   until_both_answer /health 200 'become healthy' || reset_stopped
 }
 
-part_reference_data() { :; }
+# Sends a request of an operator, and ends the part unless the answer says that the thing is there as it was asked for. The
+# credential goes to curl by a file that only this process has, and not by an argument, which every user of the machine could read.
+post() {
+  local what="$1" path="/operator/core/$2" body="$3" answer code outcome
+  shift 3
+  answer="$(request --max-time 60 -X POST -H @<(printf 'Authorization: Bearer %s\n' "${secrets[operator-credential-local]}") \
+    -H 'Content-Type: application/json' --data-binary "$body" "http://127.0.0.1:14412$path")" || true
+  code="${answer##*$'\n'}"
+  answer="${answer%$'\n'*}"
+  outcome="$(jq -r '.outcome // empty' <<< "$answer" 2> /dev/null)" || outcome=''
+  if [[ "$code" != 2?? || -z "$outcome" || " $* " != *" $outcome "* ]]; then
+    echo "$what: POST $path was answered $code: $answer" >&2
+    exit 1
+  fi
+  echo "$what $outcome"
+}
+
+# The GL accounts of each currency (MG2 R32): the number, the name, the type, and whether accounts stand under it.
+chart=(
+  '1010|Settlement|asset|false'
+  '2010|Customer deposits|liability|true'
+  '2020|Interest payable|liability|false'
+  '2030|Withholding tax payable|liability|false'
+  '2040|Balances of closed accounts|liability|false'
+  '5010|Interest expense|expense|false'
+  '1090|Migration transit|asset|false'
+)
+
+# The products of a mock run (R12), and the request that opens the one that a line of products.jsonl names. A line that the
+# table does not cover gives a text in the place of the request. The load holds every product to the package again (MG5 R14).
+# shellcheck disable=SC2016
+product_requests='
+  {
+    "SNZD": {currency: "NZD", name: "Savings account (NZD)", dormancyPeriodDays: 365},
+    "SNZD-OLD": {currency: "NZD", name: "Savings account (NZD), earlier rate", dormancyPeriodDays: 365},
+    "SUSD": {currency: "USD", name: "Savings account (USD)", dormancyPeriodDays: 365},
+    "CNZD": {currency: "NZD", name: "Corporate account (NZD)", rate: "1.825"},
+    "CUSD": {currency: "USD", name: "Corporate account (USD)", rate: "0.73"}
+  }[.productCode] as $product
+  | (.rate // $product.rate) as $rate
+  | if $product == null then "The package names the product \(.productCode), which the table of this script does not have."
+    elif .currency != $product.currency then "The package has the product \(.productCode) in \(.currency), and the table of this script in \($product.currency)."
+    elif $rate == null then "The package names no rate for the product \(.productCode), and neither does the table of this script."
+    else {
+      productCode, name: $product.name, currency, glAccountNumber: "2010-\(.currency)", paysInterest: true,
+      interestExpenseGlAccountNumber: "5010-\(.currency)", interestPayableGlAccountNumber: "2020-\(.currency)",
+      taxPayableGlAccountNumber: "2030-\(.currency)", dayCount: "actual365",
+      tiers: [{fromAmount: {amount: "0.00", currency}, annualRate: $rate}]
+    } + ($product | with_entries(select(.key == "dormancyPeriodDays")))
+    end'
+
+# R11, R12. The whole package is looked at before the first request is sent.
+part_reference_data() {
+  local first_date products unknown currency row number name type subledger product
+  first_date="$(jq -er '.asAt | strptime("%Y-%m-%d") | mktime + 86400 | strftime("%Y-%m-%d")' "$folder/package/control.json")" || exit 1
+  products="$(jq -c "$product_requests" "$folder/package/products.jsonl")" || exit 1
+  unknown="$(jq -r 'strings' <<< "$products")" || exit 1
+  if [ -n "$unknown" ]; then
+    echo "$unknown" >&2
+    exit 1
+  fi
+
+  post "first-business-date $first_date" first-business-date "{\"firstBusinessDate\":\"$first_date\",\"calendarMode\":\"fastForward\"}" set alreadySet
+  for currency in NZD USD; do
+    post "ledger-currency $currency" ledger-currencies "{\"currency\":\"$currency\"}" kept alreadyKept
+    for row in "${chart[@]}"; do
+      IFS='|' read -r number name type subledger <<< "$row"
+      post "gl-account $number-$currency" gl-accounts \
+        "{\"glAccountNumber\":\"$number-$currency\",\"name\":\"$name ($currency)\",\"glAccountType\":\"$type\",\"currency\":\"$currency\",\"hasSubledger\":$subledger}" \
+        opened alreadyOpen
+    done
+  done
+  while IFS= read -r product; do
+    [ -n "$product" ] || continue
+    post "product $(jq -r .productCode <<< "$product")" products "$product" opened alreadyOpen
+  done <<< "$products"
+}
+
 part_load() { :; }
 part_reconcile() { :; }
 
