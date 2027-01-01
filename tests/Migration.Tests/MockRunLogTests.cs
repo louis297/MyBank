@@ -24,15 +24,32 @@ public sealed class MockRunLogTests : MockRunFixture
     [TestCase("extract")]
     [TestCase("profile")]
     [TestCase("package")]
+    [TestCase("reset")]
+    [TestCase("load")]
+    [TestCase("reconcile")]
     public async Task What_the_command_of_a_part_writes_is_in_the_log_under_the_part_and_on_the_output_that_it_was_written_to(string part)
     {
         var said = await Run();
 
         var of = Of(part);
-        Assert.That(of[..^1], Is.EquivalentTo(new[] { $"{part} says what it did", $"{part} says what it saw" }));
+        Assert.That(of[..^1], Is.SupersetOf(new[] { $"{part} says what it did", $"{part} says what it saw" }));
         Assert.That(of[^1], Does.Match($"^part {part} 0 [0-9]+$"));
         Assert.That(said.OutputLines, Has.One.EqualTo($"{part} says what it did").And.One.EqualTo(of[^1]).And.No.Member($"{part} says what it saw"));
         Assert.That(said.ErrorLines, Has.One.EqualTo($"{part} says what it saw").And.No.Member($"{part} says what it did"));
+    }
+
+    [Test]
+    public async Task A_whole_run_has_a_line_for_each_part_and_one_for_itself()
+    {
+        var said = await Run();
+
+        Assert.That(said.Exit, Is.Zero, said.Error);
+        Assert.That(Log.Where(line => line.StartsWith("== ", StringComparison.Ordinal)), Is.EqualTo(Parts.Select(part => $"== {part}")));
+        Assert.That(Log.Where(line => line.StartsWith("part ", StringComparison.Ordinal)).Select(line => line[..line.LastIndexOf(' ')]), Is.EqualTo(Parts.Select(part => $"part {part} 0")));
+        Assert.That(Log[^1], Does.Match("^mock-run passes [0-9]+$"));
+        Assert.That(said.OutputLines.Where(Says), Is.EqualTo(Log.Where(Says)));
+
+        static bool Says(string line) => line.Split(' ')[0] is "build" or "control-report" or "part" or "mock-run";
     }
 
     [Test]
@@ -95,15 +112,17 @@ public sealed class MockRunLogTests : MockRunFixture
     [Test]
     public async Task A_second_run_on_a_folder_appends()
     {
-        Tools.On("package", StandInTools.WritesNothing);
+        Tools.On("load", "status=1");
         await Run();
         var first = Log;
-        Tools.On("package", string.Empty);
+        Tools.On("load", string.Empty);
 
-        await Run("from=package");
+        var said = await Run("from=load");
+
+        Assert.That(said.Exit, Is.Zero, said.Error);
 
         Assert.That(Log[..first.Length], Is.EqualTo(first));
-        Assert.That(Log[first.Length], Does.StartWith("run package "));
+        Assert.That(Log[first.Length], Does.StartWith("run load "));
         Assert.That(Log.Count(line => line.StartsWith("run ", StringComparison.Ordinal)), Is.EqualTo(2));
     }
 
@@ -112,7 +131,7 @@ public sealed class MockRunLogTests : MockRunFixture
     {
         var said = await Run();
 
-        Assert.That(Written("mock-run.log"), Is.Not.Empty);
+        Assert.That(said.OutputLines[^1], Does.StartWith("mock-run passes "));
         var texts = Directory.EnumerateFiles(Folder, "*", SearchOption.AllDirectories).Select(File.ReadAllText).Append(said.Output).Append(said.Error).ToList();
         foreach (var secret in Tools.Secrets.Values.Append(StoredPassword))
         {

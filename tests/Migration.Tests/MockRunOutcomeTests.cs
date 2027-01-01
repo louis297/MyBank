@@ -23,6 +23,10 @@ public sealed class MockRunOutcomeTests : MockRunFixture
     [TestCase("extract", 3)]
     [TestCase("profile", 1)]
     [TestCase("package", 1)]
+    [TestCase("load", 1)]
+    [TestCase("load", 2)]
+    [TestCase("reconcile", 1)]
+    [TestCase("reconcile", 2)]
     public async Task A_part_that_fails_stops_the_run(string part, int status)
     {
         Tools.On(part, $"status={status}");
@@ -46,7 +50,26 @@ public sealed class MockRunOutcomeTests : MockRunFixture
         Assert.That(Directory.EnumerateFileSystemEntries(Folder).Select(Path.GetFileName), Is.EquivalentTo(new[] { "control-report.txt", "extract", "profile.txt", "mock-run.log" }));
     }
 
+    [TestCase(0, 0, 0, "passes")]
+    [TestCase(0, 3, 3, "fails")]
+    [TestCase(3, 3, 3, "fails")]
+    [TestCase(3, 0, 0, "passes")]
+    public async Task The_reconciliation_says_how_the_run_ends(int load, int reconcile, int exit, string word)
+    {
+        Tools.On("load", $"status={load}");
+        Tools.On("reconcile", $"status={reconcile}");
+
+        var said = await Run();
+
+        Assert.That(said.Exit, Is.EqualTo(exit));
+        Assert.That(said.OutputLines, Has.One.Matches($"^part load {load} [0-9]+$"));
+        Assert.That(said.OutputLines[^2], Does.Match($"^part reconcile {reconcile} [0-9]+$"));
+        Assert.That(said.OutputLines[^1], Does.Match($"^mock-run {word} [0-9]+$"));
+        Assert.That(Log[^1], Is.EqualTo(said.OutputLines[^1]));
+    }
+
     [TestCase("extract")]
+    [TestCase("load")]
     public async Task An_interrupt_ends_the_part_that_is_at_work(string part)
     {
         Tools.On(part, "sleep 60");
