@@ -73,5 +73,156 @@ internal sealed record ComparedAccount(AccountNumber Number, IReadOnlyList<Compa
     public Verdict Of(FigureOfARun figure) => Figures.Where(its => its.Figure == figure).Select(its => its.Verdict).DefaultIfEmpty().Max();
 
     /// <summary>Holds the figures of an account against each other.</summary>
-    public static ComparedAccount Of(AccountOfARun account) => new(account.Number, [], []);
+    public static ComparedAccount Of(AccountOfARun account)
+    {
+        var (core, legacy) = (account.Core, account.Legacy);
+        var payments = core.Payments.Concat(legacy.Payments)
+            .Where(payment => payment.Interest != 0 || payment.Tax != 0)
+            .Select(payment => payment.Date)
+            .Distinct()
+            .Order()
+            .Select(date => PaidOnADate.Of(account, date))
+            .ToList();
+        var ofThePaymentDate = PaidOnADate.Of(account, account.Dates.PaymentDate);
+        var compared = new ComparedAccount(
+            account.Number,
+            [
+                OfTheState(core.State, legacy.State),
+                OfAmounts(FigureOfARun.OnHold, core.OnHold, legacy.OnHold, expected: 0),
+                .. payments.Select(paid => paid.Interest()),
+                .. payments.Select(paid => paid.Tax()),
+                OfAmounts(FigureOfARun.Balance, core.Balance, legacy.Balance, payments.Sum(paid => paid.Kept)),
+            ],
+            []);
+        return compared with { Rules = [.. compared.RulesOf(account, payments, ofThePaymentDate)] };
+    }
+
+    private static ComparedFigure OfTheState(AccountState core, LegacyState legacy)
+    {
+        var verdict = (core, legacy) switch
+        {
+            (AccountState.Open, LegacyState.Open) or (AccountState.Closed, LegacyState.Closed) => Verdict.Equal,
+            (AccountState.Dormant, LegacyState.Open) => Verdict.Explained,
+            _ => Verdict.Different,
+        };
+        return new ComparedFigure(FigureOfARun.State, null, WordOf(core), WordOf(legacy), verdict, null, null);
+    }
+
+    /// <summary>Two amounts, of which the first is above the second by exactly what is expected.</summary>
+    private static ComparedFigure OfAmounts(FigureOfARun figure, decimal core, decimal legacy, decimal expected)
+    {
+        var verdict = core - legacy != expected ? Verdict.Different : expected == 0 ? Verdict.Equal : Verdict.Explained;
+        return new ComparedFigure(figure, null, PlainAmount.Text(core), PlainAmount.Text(legacy), verdict, expected, 0);
+    }
+
+    /// <summary>The rules that cover the account, in the order of their ids, once its figures are held.</summary>
+    private IEnumerable<RuleOfAnAccount> RulesOf(AccountOfARun account, IReadOnlyList<PaidOnADate> payments, PaidOnADate ofThePaymentDate)
+    {
+        var (interest, tax) = (Of(FigureOfARun.Interest), Of(FigureOfARun.Tax));
+        if (account.Rate is null)
+        {
+            yield return new RuleOfAnAccount(
+                NoInterest, (interest, tax) is (Verdict.Explained, not Verdict.Different) or (Verdict.Equal, Verdict.Explained), ofThePaymentDate.CoreInterest);
+        }
+        else
+        {
+            if (!account.HasTaxData)
+            {
+                yield return new RuleOfAnAccount(NoTaxData, tax == Verdict.Explained, payments.Select(paid => paid.CoreTax - paid.LegacyTax).DefaultIfEmpty().Max());
+            }
+
+            if (account.Legacy.TaxWithheldBefore > 0)
+            {
+                yield return new RuleOfAnAccount(TaxWithheldBefore, interest == Verdict.Explained, ofThePaymentDate.InterestOfTheTaxWithheld);
+            }
+
+            yield return new RuleOfAnAccount(RoundedInterest, interest == Verdict.Explained, ofThePaymentDate.RoundedAwayOfTheInterest);
+            if (account.ChosenRate is not null)
+            {
+                yield return new RuleOfAnAccount(RoundedTax, tax == Verdict.Explained, payments.Select(paid => paid.RoundedAwayOfTheTax).DefaultIfEmpty().Max());
+            }
+        }
+
+        if (account.Core.State == AccountState.Dormant && account.Legacy.State == LegacyState.Open)
+        {
+            yield return new RuleOfAnAccount(Dormant, Explains: true, Amount: null);
+        }
+    }
+
+    private static string WordOf(AccountState state) => state switch
+    {
+        AccountState.Open => "open",
+        AccountState.Dormant => "dormant",
+        _ => "closed",
+    };
+
+    private static string WordOf(LegacyState state) => state switch
+    {
+        LegacyState.Open => "open",
+        LegacyState.Closed => "closed",
+        _ => "notOpened",
+    };
+
+    /// <summary>What both cores paid an account on a date and withheld from it. A payment of zero is the same as none (R24).</summary>
+    private sealed record PaidOnADate(AccountOfARun Account, BusinessDate Date, decimal CoreInterest, decimal LegacyInterest, decimal CoreTax, decimal LegacyTax)
+    {
+        /// <summary>The margin of <c>AD6</c> in minor units: half of one for each core's rounding, half for the figure that the package brought, and what the accruals of a month round.</summary>
+        private const decimal UnitsOfInterest = 1.5001m;
+
+        /// <summary>The days of a year times the hundredths of a rate (PE1 R14).</summary>
+        private const decimal DaysOfAYearInPercent = 365 * 100;
+
+        public static PaidOnADate Of(AccountOfARun account, BusinessDate date)
+        {
+            var (core, legacy) = (account.Core.Payments.Where(payment => payment.Date == date).ToList(), account.Legacy.Payments.Where(payment => payment.Date == date).ToList());
+            return new PaidOnADate(
+                account, date, core.Sum(payment => payment.Interest), legacy.Sum(payment => payment.Interest), core.Sum(payment => payment.Tax), legacy.Sum(payment => payment.Tax));
+        }
+
+        /// <summary>By how much the payment raised the new core's balance above the legacy bank's.</summary>
+        public decimal Kept => CoreInterest - CoreTax - (LegacyInterest - LegacyTax);
+
+        /// <summary><c>e</c>: what the tax that was withheld before the migration earned in the days that the new core accrued for the payment (AD5).</summary>
+        private decimal Earned => Account.Legacy.TaxWithheldBefore * (Account.Rate ?? 0) * Account.Dates.DaysBeforeThePayment / DaysOfAYearInPercent;
+
+        /// <summary>The same, as it is written.</summary>
+        public decimal InterestOfTheTaxWithheld => Written(Earned);
+
+        /// <summary>How far the two amounts of interest are from what <c>AD5</c> expects, as it is written.</summary>
+        public decimal RoundedAwayOfTheInterest => Written(OfInterest);
+
+        /// <summary>How far the two amounts of tax are from what <c>AD7</c> expects.</summary>
+        public decimal RoundedAwayOfTheTax => Math.Abs(CoreTax - LegacyTax - ExpectedTax);
+
+        private decimal OfInterest => Math.Abs(CoreInterest - LegacyInterest + Earned);
+
+        private decimal ExpectedTax => (Account.ChosenRate ?? 0) / 100 * (CoreInterest - LegacyInterest);
+
+        /// <summary>One minor unit of the currency: 0.01 when it has two decimal places.</summary>
+        private decimal Unit => new(1, 0, 0, isNegative: false, scale: (byte)Account.Currency.DecimalPlaces);
+
+        public ComparedFigure Interest()
+        {
+            if (Date != Account.Dates.PaymentDate)
+            {
+                return Held(FigureOfARun.Interest, CoreInterest, LegacyInterest, explained: false, expected: 0, allowed: 0);
+            }
+
+            return Account.Rate is null
+                ? Held(FigureOfARun.Interest, CoreInterest, LegacyInterest, explained: LegacyInterest == 0, expected: null, allowed: null)
+                : Held(FigureOfARun.Interest, CoreInterest, LegacyInterest, OfInterest <= UnitsOfInterest * Unit, Written(-Earned), UnitsOfInterest * Unit);
+        }
+
+        public ComparedFigure Tax() =>
+            Account.Rate is null ? Held(FigureOfARun.Tax, CoreTax, LegacyTax, explained: LegacyTax == 0, expected: null, allowed: null)
+            : !Account.HasTaxData ? Held(FigureOfARun.Tax, CoreTax, LegacyTax, explained: true, expected: null, allowed: null)
+            : Account.ChosenRate is not null ? Held(FigureOfARun.Tax, CoreTax, LegacyTax, RoundedAwayOfTheTax <= Unit, ExpectedTax, Unit)
+            : Held(FigureOfARun.Tax, CoreTax, LegacyTax, explained: false, expected: 0, allowed: 0);
+
+        private ComparedFigure Held(FigureOfARun figure, decimal core, decimal legacy, bool explained, decimal? expected, decimal? allowed) => new(
+            figure, Date, PlainAmount.Text(core), PlainAmount.Text(legacy), core == legacy ? Verdict.Equal : explained ? Verdict.Explained : Verdict.Different, expected, allowed);
+
+        /// <summary>An amount whose decimals may not end, as the core keeps one that is not rounded to money. Only what is written is so: no figure is held by it.</summary>
+        private decimal Written(decimal amount) => UnroundedAmount.FromCalculation(amount, Account.Currency).Amount;
+    }
 }

@@ -164,10 +164,11 @@ public sealed class ComparedAccountTests
 
     // ---- The balance ----
 
+    /// <summary>The tax stands alone here, so that only the balance can be wrong.</summary>
     [Test]
     public void The_balance_is_held_exactly_to_the_interest_and_the_tax()
     {
-        var account = Account(10.00m, 10.01m, 1.76m, 1.75m);
+        var account = Account(10.00m, 10.01m, 1.76m, 1.75m) with { HasTaxData = false, ChosenRate = null };
 
         var held = Compare(account);
 
