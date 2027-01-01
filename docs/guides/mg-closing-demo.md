@@ -19,13 +19,14 @@ related:
   - docs/features/mg9-transform-and-package.md
   - docs/features/mg5-load-and-the-migration-reconciliation.md
   - docs/features/mg7-the-mock-run-by-one-command.md
+  - docs/features/mg8-the-parallel-run.md
 ---
 
 # The closing demo of MG
 
-How the closing demo of the [MG roadmap](../roadmaps/mg-migration.md) is shown, step by step. The steps are those of the roadmap's section 3, with the same numbers. Step 10, the parallel run, is not here yet: it comes with MG8.
+How the closing demo of the [MG roadmap](../roadmaps/mg-migration.md) is shown, step by step. The steps are those of the roadmap's section 3, with the same numbers.
 
-It needs the .NET SDK, Docker, `aspire`, `curl` and `jq`, and the legacy bank. **It resets the local bank many times, without a question**: a start with `--reset` does, and so does every mock run that begins at `report`, `extract`, `profile`, `package` or `reset`. What the local bank holds is then gone. **It also replaces the legacy bank**, in steps 3 and 11.
+It needs the .NET SDK, Docker, `aspire`, `curl` and `jq`, and the legacy bank. **It resets the local bank many times, without a question**: a start with `--reset` does, and so does every mock run that begins at `report`, `extract`, `profile`, `package` or `reset`. What the local bank holds is then gone. **It also replaces the legacy bank**, in steps 3 and 11, and step 10 books a month of business in it.
 
 ## The order
 
@@ -35,7 +36,9 @@ It needs the .NET SDK, Docker, `aspire`, `curl` and `jq`, and the legacy bank. *
 | Then | [Step 3](#step-3-the-bank-that-is-migrated): the legacy bank that is migrated. Half an hour for a rebuild, two minutes for a restore. |
 | Then | [Steps 4 to 7](#step-4-the-mock-run), in their order. |
 | Then | [Step 9](#step-9-a-migrated-account-goes-on), on the core that step 7 left, which is whole. It closes a business date, so it comes after everything that needs the date of the load. |
-| Then | [Step 8](#step-8-a-total-that-does-not-agree) and [step 11](#step-11-again). Each resets the local bank by itself. |
+| Then | [Step 8](#step-8-a-total-that-does-not-agree), which resets the local bank by itself. |
+| Then | [Step 10](#step-10-the-parallel-run), on a mock run of its own. It books in both banks, so the legacy bank is no baseline afterwards. |
+| Last | [Step 11](#step-11-again), which puts the legacy bank back and resets the local bank by itself. |
 | Before or after | [Step 12](#step-12-the-rest-of-the-bank), which is tests. |
 
 ## What every step uses
@@ -61,7 +64,7 @@ anew() {
 }
 ```
 
-The folders of the mock runs hold the name, the tax number and the balance of every customer. Keep them outside the repository, and delete them when the demo is over.
+The folders of the mock runs and of the parallel run hold the name, the tax number and the balance of every customer. Keep them outside the repository, and delete them when the demo is over.
 
 ## Steps 1 and 2: the bank on its new core
 
@@ -374,9 +377,78 @@ figure interest USD 112.01 -1.16 106.76 differs -4.09
 result fails
 ```
 
+## Step 10: the parallel run
+
+It takes about 45 minutes, most of it while Fineract books. It needs both banks as a mock run left them, with nothing booked in either since, so it cannot follow step 9 on the same core. The mock runs of steps 4 to 8 only read the legacy bank, which is still the baseline of step 3. So make one more mock run, and go on from it at once:
+
+```sh
+./mock-run.sh "$runs/tenth"; echo "exit $?"
+parallel=~/mybank-parallel-runs; mkdir -p "$parallel"
+./parallel-run.sh "$runs/tenth" "$parallel/first" 2027-01-04 migration; echo "exit $?"
+```
+
+Its six parts write the plan of each date, book and close the thirty dates in Fineract, extract the legacy bank a second time, take from that extract what it did to each account, book and close the same dates in the new core, and compare. What each part does, how long it takes and what to do when one stops is in [migration-tool.md](migration-tool.md), "The parallel run". It exits with `0`, and its last lines are:
+
+```
+figure state 416 7 0
+figure on-hold 423 0 0
+figure interest 198 225 0
+figure tax 318 105 0
+figure balance 198 225 0
+result passes
+part compare 0 18
+parallel-run passes 2285
+```
+
+The three numbers of a figure are the accounts on which it is equal, explained and different. Nothing is different. The report says by which rule the rest is explained:
+
+```sh
+grep -E '^(accounts|steps|rule|left-out|core|result) ' "$parallel/first/parallel-run.txt"
+```
+
+```
+accounts 425 423 2 157
+steps 3102 990
+rule AD1 2 2 -
+rule AD2 0 0 -
+rule AD3 6 6 1039.29
+rule AD4 63 62 24.86
+rule AD5 390 214 0.098358
+rule AD6 417 219 0.013848
+rule AD7 354 37 0.01
+rule AD8 7 7 -
+left-out AD1 99-0001-0004011-000 2026-12-20 GEN-20261220-00117
+left-out AD1 99-0001-0004038-000 2026-12-06 GEN-20261206-00097
+```
+
+Under them are the comparisons of the new core's own books, which all say `agrees`, and `result passes`.
+
+| Rule | What to say of it |
+|---|---|
+| `AD1` | Two accounts had their history written anew in Fineract: a deposit of 2026-12-20 that is dated 2026-11-28, and a transaction of 2026-12-03 that is undone. The new core has no such days. The two are not compared from there on. |
+| `AD2` | No account that was migrated is paid out and closed in these dates. |
+| `AD3` | The six corporate accounts. The legacy bank pays them nothing, and the new core paid one of them 1,039.29. |
+| `AD4` | 63 accounts of customers with no good tax number, taxed at 45% in the new core and at 17.5% in Fineract. One of them has no tax in either. |
+| `AD5` | Fineract goes on paying interest on tax that it withheld before. It is 9.8 cents at most, and is the main difference between the two cores. |
+| `AD6` | What is left is rounding: 1.38 cents at most, where 1.5001 is allowed. |
+| `AD7` | One cent of tax, on 37 accounts. |
+| `AD8` | The seven accounts of step 9 that the first close made dormant. They are paid like any other. |
+
+An account that no rule needed agrees to the cent. A balance has no rule: it differs by exactly what the interest and the tax differ by.
+
+The report is the same when it is made again, from copies of the plans and the legacy figures. Every date is closed, so nothing is booked:
+
+```sh
+mkdir "$parallel/again"; cp -r "$parallel/first/plans" "$parallel/first/legacy-figures.jsonl" "$parallel/again/"
+./parallel-run.sh "$runs/tenth" "$parallel/again" 2027-01-04 from=forward migration; echo "exit $?"
+cmp "$parallel/first/parallel-run.txt" "$parallel/again/parallel-run.txt" && echo the same
+```
+
+**The legacy bank is now no baseline**: it holds a month more, and its impossible states are gone. Step 11 begins by putting it back.
+
 ## Step 11: again
 
-Build the legacy bank again, or put it back, by the commands of step 3. Then make a second mock run, and hold its files to those of the first:
+Build the legacy bank again, or put it back, by the commands of step 3. After step 10 this is not optional. Then make a second mock run, and hold its files to those of the first:
 
 ```sh
 ./mock-run.sh "$runs/second"; echo "exit $?"
@@ -386,7 +458,7 @@ for folder in extract package; do diff -r "$runs/first/$folder" "$runs/second/$f
 
 Only the two logs differ, by their instants and their times.
 
-Steps 1 to 9 and 11 were gone through by hand on 2027-01-01, with these figures, when MG7 was built. The legacy bank was put back from a backup for that, and not built again.
+Steps 1 to 9 and 11 were gone through by hand on 2027-01-01, with these figures, when MG7 was built. The legacy bank was put back from a backup for that, and not built again. Step 10 was gone through on the same day, when MG8 was built.
 
 ## Step 12: the rest of the bank
 

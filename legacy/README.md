@@ -263,6 +263,8 @@ For a bank with dirty data it first sends `calculateInterest` to each account wh
 
 When an operation fails or is refused, `extend` stops, and says which one it was and of which business date. What it booked and advanced stays. Put the reason right and run the same command again: it books nothing twice, and goes on.
 
+On the machine MG8 was built on, thirty dates, from 2026-12-06 to 2027-01-04, took 27 minutes 36 seconds with the migration bank and 12 minutes 30 seconds with the default bank.
+
 **Afterwards the bank is no baseline.** It holds the business of the dates, its impossible states are gone, and its control report is another. The way back is `restore` from a backup of the baseline, or `rebuild`.
 
 ## The control report
