@@ -14,8 +14,7 @@ public sealed class FiguresVerbTests
     private const string Since = "2026-12-05";
     private const string NewYear = "2027-01-01";
 
-    private readonly WrittenExtract _extract = WrittenExtract.Small();
-
+    private WrittenExtract _extract = null!;
     private string _place = null!;
     private string _output = string.Empty;
     private string _error = string.Empty;
@@ -28,6 +27,7 @@ public sealed class FiguresVerbTests
     public void MakeAPlace()
     {
         _place = Directory.CreateTempSubdirectory("mybank-figures-").FullName;
+        _extract = WrittenExtract.Small();
         _extract.AsAt = new DateOnly(2027, 1, 4);
     }
 

@@ -1,17 +1,20 @@
 namespace MyBank.Migration.Extract;
 
 /// <summary>
-/// MG2 R3: the file of a data profile. It must not exist, its folder must, and it lies neither in a working tree of git nor
-/// in the folder of an extract or of a package: it holds the balance of an account beside its account number.
+/// MG2 R3 and MG8 R15: a file that a verb of the legacy side writes beside an extract: a data profile, or legacy figures. It must not
+/// exist, its folder must, and it lies neither in a working tree of git nor in the folder of an extract or of a package: it holds the
+/// balance of an account beside its account number.
 /// </summary>
-internal static class ProfileFile
+internal static class BalancesFile
 {
-    /// <summary>Why a data profile is not written into a file, or null when it may be.</summary>
-    public static string? WhyNot(string file)
+    /// <summary>Why a file is not written, or null when it may be.</summary>
+    /// <param name="file">The file.</param>
+    /// <param name="what">What it is to hold, such as "A data profile", as a sentence begins with it.</param>
+    public static string? WhyNot(string file, string what)
     {
         if (Path.Exists(file))
         {
-            return $"{file} exists. A data profile goes into a new file.";
+            return $"{file} exists. {what} goes into a new file.";
         }
 
         var folder = new DirectoryInfo(Path.GetDirectoryName(file)!);
@@ -20,7 +23,7 @@ internal static class ProfileFile
             return $"{file} cannot be made: the folder {folder.FullName} does not exist.";
         }
 
-        return ExtractFolder.WorkingTreeAbove(folder) is { } tree ? $"{file} lies in a working tree of git ({tree}). A data profile holds the balances of accounts: put it outside."
+        return ExtractFolder.WorkingTreeAbove(folder) is { } tree ? $"{file} lies in a working tree of git ({tree}). {what} holds the balances of accounts: put it outside."
             : ExtractFolder.ExtractAbove(folder) is { } extract ? $"{file} lies in the folder of an extract ({extract}). Nothing is written there: put it beside."
             : PackageFolder.Above(folder) is { } package ? $"{file} lies in the folder of a package ({package}). Nothing is written there: put it beside."
             : null;
