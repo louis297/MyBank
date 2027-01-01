@@ -3,7 +3,7 @@ title: "LG2: Reference data"
 status: accepted
 language: en
 created: 2026-12-19
-updated: 2026-12-31
+updated: 2027-01-01
 related:
   - docs/README.md
   - docs/glossary.md
@@ -201,7 +201,7 @@ What these rules do not see:
 - **A product in use.** R13 refuses a product that differs, and cannot say whether accounts were opened under it while it differed. In a bank with dirty data they were: an account keeps the rate with which it was opened (LG6 R74), and the accounts opened before and after the change earn at two rates.
 - **Interest earned and not yet posted** is not in Fineract's GL (R9). The two trial balances of a migration cannot be compared on it. MG compares accrued interest for each account, as its own layer of the migration reconciliation.
 - **How interest and tax are rounded.** Answered by LG6: both are rounded half to even, a tax that rounds to zero is not booked, and the two halves of tax above that go up, 0.035 and 0.175, are made again by a behaviour check ([LG6](lg6-verifying-fineracts-behaviour.md) R15 and R16).
-- **A year of 366 days.** "365 days in a year" was not tried across a 29 February, in LG6 either. MG8 says what Fineract does then.
+- **A year of 366 days.** "365 days in a year" was not tried across a 29 February when this spec was built. It has been since: every day is one of 365, the 29th of February among them ([LG6](lg6-verifying-fineracts-behaviour.md) R87).
 - **"In multiples of".** R8 leaves it unset. Set to 5 on a product made for the purpose, it changed nothing in a deposit, in interest or in tax ([LG6](lg6-verifying-fineracts-behaviour.md) R17).
 - **Who may have which product**, and that a corporate customer has one account in each currency: LG3.
 - **Two loads at once** (R17).
