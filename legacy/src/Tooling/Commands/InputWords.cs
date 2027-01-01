@@ -6,7 +6,7 @@ namespace MyBank.Legacy.Tooling;
 /// MG6 R3, R4: the input words, the arguments of a command that name a bank: <c>seed=</c>, <c>first=</c>,
 /// <c>customers=</c> and <c>dirty=</c>, each one value of the input, or <c>migration</c>, which stands for the four of
 /// the migration bank. A value that no word names is the default bank's, so no word at all names the default bank.
-/// <c>rebuild</c> takes <c>last=</c> besides, which gives the stretch its last business date.
+/// <c>rebuild</c> and <c>extend</c> take <c>last=</c> besides, which gives the stretch its last business date.
 /// </summary>
 public sealed record InputWords(BankInput Input, Stretch Stretch)
 {
@@ -19,7 +19,7 @@ public sealed record InputWords(BankInput Input, Stretch Stretch)
 
     /// <summary>What a command says of the words when its arguments are wrong.</summary>
     public const string Usage =
-        "Words that name a bank: seed=<n> first=<yyyy-MM-dd> customers=<n> dirty=yes|no, or migration. rebuild takes last=<yyyy-MM-dd> too. Without a word the bank is the default bank.";
+        "Words that name a bank: seed=<n> first=<yyyy-MM-dd> customers=<n> dirty=yes|no, or migration. rebuild takes last=<yyyy-MM-dd> too, and extend needs it. Without a word the bank is the default bank.";
 
     /// <summary>What a command with no input word is told.</summary>
     public static InputWords None { get; } = new(BankInput.Default, Stretch.Default);

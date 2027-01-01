@@ -20,7 +20,7 @@ public static class Command
     private static readonly string[] VerbsWithFolder = ["backup", "restore"];
     private static readonly string[] VerbsAlone = ["start", "stop", "remove", "load", "report"];
     private static readonly string[] VerbsWithDate = ["plan", "dirt", "advance"];
-    private static readonly string[] VerbsWithWords = ["plan", "dirt", "book", "open", "rebuild", "corrupt"];
+    private static readonly string[] VerbsWithWords = ["plan", "dirt", "book", "open", "rebuild", "extend", "corrupt"];
     private const string DateFormat = "yyyy-MM-dd";
 
     /// <summary>MG4 R12: the one word that <c>advance</c> takes after its date. It names no bank, and is no input word.</summary>
@@ -34,7 +34,7 @@ public static class Command
         if (wrong is not null)
         {
             await context.Error.WriteLineAsync(wrong);
-            await context.Error.WriteLineAsync("Usage: start | stop | remove | load | plan <business date> [words] | dirt <business date> [words] | book [words] | open [words] | advance <business date> [calculate-interest] | rebuild [words] | corrupt [words] | report | backup <folder> | restore <folder>");
+            await context.Error.WriteLineAsync("Usage: start | stop | remove | load | plan <business date> [words] | dirt <business date> [words] | book [words] | open [words] | advance <business date> [calculate-interest] | rebuild [words] | extend last=<business date> [words] | corrupt [words] | report | backup <folder> | restore <folder>");
             await context.Error.WriteLineAsync(InputWords.Usage);
             return Wrong;
         }
@@ -63,6 +63,9 @@ public static class Command
                     break;
                 case "rebuild":
                     await Rebuild(context, words);
+                    break;
+                case "extend":
+                    await Extend(context, words);
                     break;
                 case "corrupt":
                     await WriteImpossibleStates(context, words.Input);
@@ -136,7 +139,12 @@ public static class Command
             return (InputWords.None, $"One argument too many: {arguments[before]}.");
         }
 
-        var (words, wrong) = withWords ? InputWords.Read(verb, arguments.Skip(before), takesLast: verb == "rebuild") : (InputWords.None, null);
+        var (words, wrong) = withWords ? InputWords.Read(verb, arguments.Skip(before), takesLast: verb is "rebuild" or "extend") : (InputWords.None, null);
+        if (verb == "extend" && wrong is null && !arguments.Any(argument => argument.StartsWith("last=", StringComparison.Ordinal)))
+        {
+            wrong = $"The verb {verb} needs its last business date, written last={DateFormat}.";
+        }
+
         return (words, wrong ?? (withDate ? CheckDate(verb, arguments[1], words.Input) : null));
     }
 
@@ -274,6 +282,11 @@ public static class Command
             }
         }
     }
+
+    /// <summary>
+    /// MG8 R10 to R12: carries the bank that Fineract holds on from its business date to the last one that the words name.
+    /// </summary>
+    private static Task Extend(ToolingContext context, InputWords words) => throw new NotImplementedException();
 
     /// <summary>LG4 R19: one operation of a rebuild. A failure or a refusal names the operation and, for a business date, the date.</summary>
     private static async Task Operation(string operation, DateOnly? date, Func<Task> run)
