@@ -70,14 +70,14 @@ public sealed class ExtendTests : AdvanceFixture
     [Test]
     public async Task The_interest_of_a_month_is_posted_in_the_advance_of_the_first_day_of_the_next()
     {
-        var newYear = new DateOnly(2027, 1, 1);
-        Bank.Holds(PlansTo(newYear.AddDays(-1)));
-        Bank.BusinessDate = newYear;
+        var december = new DateOnly(2026, 12, 1);
+        Bank.Holds(PlansTo(december.AddDays(-1)));
+        Bank.BusinessDate = december;
 
-        var exit = await Extend("last=2027-01-01");
+        var exit = await Extend("last=2026-12-01");
 
         Assert.That(exit, Is.EqualTo(Command.Done), Error.ToString());
-        Assert.That(Bank.InterestPostings.Select(posting => posting.Date).Distinct(), Is.EqualTo(new[] { newYear }));
+        Assert.That(Bank.InterestPostings.Select(posting => posting.Date).Distinct(), Is.EqualTo(new[] { december }));
     }
 
     // ---- R11: the impossible states first ----

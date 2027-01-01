@@ -4,8 +4,8 @@ namespace MyBank.Legacy.Tooling;
 
 /// <summary>
 /// LG1 R19: the command, with the verbs <c>start</c>, <c>stop</c>, <c>remove</c>, <c>load</c> (LG2 R11),
-/// <c>plan &lt;business date&gt;</c> (LG3 R20), <c>dirt &lt;business date&gt;</c> (MG6 R31), <c>book</c> (LG3 R21), <c>open</c> (LG4 R3), <c>advance &lt;business date&gt;</c> (LG4 R16), <c>rebuild</c> (LG4 R18), <c>corrupt</c> (MG6 R27), <c>report</c> (LG5 R20), <c>backup &lt;folder&gt;</c> and
-/// <c>restore &lt;folder&gt;</c>. <c>plan</c>, <c>dirt</c>, <c>book</c>, <c>open</c>, <c>rebuild</c> and <c>corrupt</c> are told their bank by input
+/// <c>plan &lt;business date&gt;</c> (LG3 R20), <c>dirt &lt;business date&gt;</c> (MG6 R31), <c>book</c> (LG3 R21), <c>open</c> (LG4 R3), <c>advance &lt;business date&gt;</c> (LG4 R16), <c>rebuild</c> (LG4 R18), <c>extend</c> (MG8 R10), <c>corrupt</c> (MG6 R27), <c>report</c> (LG5 R20), <c>backup &lt;folder&gt;</c> and
+/// <c>restore &lt;folder&gt;</c>. <c>plan</c>, <c>dirt</c>, <c>book</c>, <c>open</c>, <c>rebuild</c>, <c>extend</c> and <c>corrupt</c> are told their bank by input
 /// words (MG6 R3). It exits with 0 when the verb was carried out, 1 when it failed or was refused, 2 when the
 /// arguments are wrong, and 3 when a control report was made and one of its checks differs (MG6 R36). It writes a line to standard output for each thing it did, and to standard
 /// error why it stopped.
@@ -264,15 +264,11 @@ public static class Command
             await Operation("corrupt", null, () => WriteImpossibleStates(context, input));
         }
 
-        DateOnly? held = null;
-        await Operation("reading the business date", null, () => WithFineract(context, async client =>
-        {
-            held = await BusinessDates.Read(client);
-            return 1;
-        }));
+        var held = string.Empty;
+        await Operation("reading the business date", null, async () => held = await BusinessDateHeld(context));
         await context.Output.WriteLineAsync(
             $"Rebuilt the baseline of {input.Words}: the business dates from {BusinessDates.Text(stretch.First)} to {BusinessDates.Text(stretch.Last)} " +
-            $"are closed, and Fineract's business date is {(held is { } business ? BusinessDates.Text(business) : "none")}.");
+            $"are closed, and Fineract's business date is {held}.");
         if (input.DirtyData)
         {
             var records = DirtyDataList.Of(input, stretch.Last).Records.CountBy(record => record.Kind).ToDictionary();
@@ -281,15 +277,66 @@ public static class Command
                 await context.Output.WriteLineAsync($"{DirtyRecord.Word(kind)} {records.GetValueOrDefault(kind).ToString(CultureInfo.InvariantCulture)}");
             }
         }
+
+        static Task Operation(string operation, DateOnly? date, Func<Task> run) =>
+            Command.Operation("rebuild", operation, date, run, "What it built stays, and is not the baseline. The way on is rebuild again, which starts from nothing.");
+    }
+
+    /// <summary>Fineract's business date for a line of output, or that it has none.</summary>
+    private static async Task<string> BusinessDateHeld(ToolingContext context) =>
+        await WithClient(context, BusinessDates.Read) is { } held ? BusinessDates.Text(held) : "none";
+
+    /// <summary>
+    /// MG8 R10 to R12: carries the bank that Fineract holds on, from its business date to the last one that the words name. It is <c>rebuild</c> without its beginning:
+    /// it books and advances each date in order, and the advance of the last one asks for the interest of every active account, so that an extract can be made as at
+    /// it. A bank with dirty data has its impossible states put right first, when there is a date to book. What stops it leaves what was booked and advanced, and
+    /// the same command goes on from there.
+    /// </summary>
+    private static async Task Extend(ToolingContext context, InputWords words)
+    {
+        var (input, last) = (words.Input, words.Stretch.Last);
+        var first = await WithClient(context, BusinessDates.Read)
+            ?? throw new ToolingException("Fineract has no business date, so there is no bank to carry on. rebuild builds one. Nothing was written.");
+        if (first > last.AddDays(1))
+        {
+            throw new ToolingException($"Fineract's business date is {BusinessDates.Text(first)}, and it has closed more than {BusinessDates.Text(last)}, the last date to close. Nothing was written.");
+        }
+
+        if (first > last)
+        {
+            await context.Output.WriteLineAsync($"{NothingChanged} {BusinessDates.Text(last)} is closed, and Fineract's business date is {BusinessDates.Text(first)}.");
+            return;
+        }
+
+        if (input.DirtyData)
+        {
+            await OperationOfExtend("putting the impossible states right", null, () => WithClient(context, async client =>
+            {
+                await PuttingRight.Run(client, input, first.AddDays(-1), context.Output);
+                return 0;
+            }));
+        }
+
+        for (var date = first; date <= last; date = date.AddDays(1))
+        {
+            var day = date;
+            await OperationOfExtend("book", day, () => Book(context, input));
+            await OperationOfExtend("advance", day, () => AdvanceDate(context, day, calculateInterest: day == last));
+        }
+
+        await context.Output.WriteLineAsync(
+            $"Carried on the bank {input.Words}: the business dates from {BusinessDates.Text(first)} to {BusinessDates.Text(last)} are closed, and Fineract's business date is " +
+            $"{await BusinessDateHeld(context)}. It is no baseline any more.");
+
+        Task OperationOfExtend(string operation, DateOnly? date, Func<Task> run) => Operation(
+            "extend", operation, date, run, "What it booked and advanced stays. The way on is the same extend again, which goes on from the business date that Fineract has.");
     }
 
     /// <summary>
-    /// MG8 R10 to R12: carries the bank that Fineract holds on from its business date to the last one that the words name.
+    /// LG4 R19 and MG8 R12: one operation of a verb that calls many. A failure or a refusal names the operation and, for a business date, the date, and says what the
+    /// way on is.
     /// </summary>
-    private static Task Extend(ToolingContext context, InputWords words) => throw new NotImplementedException();
-
-    /// <summary>LG4 R19: one operation of a rebuild. A failure or a refusal names the operation and, for a business date, the date.</summary>
-    private static async Task Operation(string operation, DateOnly? date, Func<Task> run)
+    private static async Task Operation(string verb, string operation, DateOnly? date, Func<Task> run, string wayOn)
     {
         try
         {
@@ -299,9 +346,7 @@ public static class Command
         {
             var of = date is { } day ? $" of {BusinessDates.Text(day)}" : string.Empty;
             throw new ToolingException(
-                $"rebuild stopped at {operation}{of}.{Environment.NewLine}{exception.Message}{Environment.NewLine}" +
-                "What it built stays, and is not the baseline. The way on is rebuild again, which starts from nothing.",
-                exception);
+                $"{verb} stopped at {operation}{of}.{Environment.NewLine}{exception.Message}{Environment.NewLine}{wayOn}", exception);
         }
     }
 
