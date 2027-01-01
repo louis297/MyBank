@@ -138,7 +138,7 @@ public sealed class MockRunFolderTests : MockRunFixture
         Assert.That(said.Error, Does.Contain(because));
         Assert.That(said.ErrorLines, Has.Length.EqualTo(1));
         Assert.That(said.Output, Is.Empty);
-        Assert.That(Tools.Calls.Select(call => call.Tool), Is.SubsetOf(new[] { "aspire", "curl" }));
+        Assert.That(Tools.Calls.Select(call => call.Tool).Distinct(), Is.SubsetOf(new[] { "aspire", "curl" }));
         Assert.That(Entries(), Is.EqualTo(before), "nothing was written");
     }
 

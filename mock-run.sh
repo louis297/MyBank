@@ -57,9 +57,36 @@ named="$(realpath -ms -- "$1")"
 folder="$(realpath -m -- "$1")"
 cd -- "$(dirname -- "$script")"
 
+# The local bank (R6): the loopback addresses of the local run, and no argument and no variable names another.
+
+declare -A hosts=([bank-api]='http://127.0.0.1:14410' [bank-worker]='http://127.0.0.1:14411')
+declare -A secrets
+
+# Sends one request, and writes the answer and then, on a line of its own, its status, which is 000 when there is none. It reads no
+# configuration file, and goes through no proxy.
+request() {
+  curl -q -sS --noproxy '*' --max-time 60 -w '\n%{http_code}' "$@" < /dev/null
+}
+
+status_of() {
+  local answer
+  answer="$(request "$1" 2> /dev/null)" || true
+  echo "${answer##*$'\n'}"
+}
+
+# A value of the secrets store of the AppHost. The CLI writes it in its last line.
+secret() {
+  aspire secret get "Parameters:$1" --apphost src/AppHost 2> /dev/null < /dev/null | tail -n 1
+}
+
+# The settings of an extract that the environment has (R9). Nothing else of the environment that names a setting of the bank or
+# of the migration tool reaches a command of the run: each gets what its part gives it.
+fineract_password="${Fineract__Password:-}"
+
 # What a run needs to find (R5). Every lack is gathered before one is said.
 
 lacks=()
+missing=()
 
 lack() {
   lacks+=("$1")
@@ -113,7 +140,59 @@ look_at_the_folder() {
   fi
 }
 
+# Whether the machine has a command. The lack of it is listed once.
+has() {
+  [[ " ${missing[*]} " != *" $1 "* ]]
+}
+
+look_at_the_machine() {
+  local command
+  for command in dotnet aspire curl jq sha256sum; do
+    if ! command -v "$command" > /dev/null; then
+      missing+=("$command")
+      lack "There is no $command on the PATH."
+    fi
+  done
+}
+
+look_at_the_hosts() {
+  local host
+  for host in bank-api bank-worker; do
+    if [ "$(status_of "${hosts[$host]}/alive")" != 200 ]; then
+      lack "$host does not answer at ${hosts[$host]}/alive. Start the local bank: dotnet run --project src/AppHost -- --newcore"
+    fi
+  done
+}
+
+look_at_the_secrets() {
+  local name
+  for name in sqlserver-sa-password mybank-owner-password mybank-core-password mybank-channels-password mybank-payments-password operator-credential-local; do
+    secrets[$name]="$(secret "$name")" || secrets[$name]=''
+    if [ -z "${secrets[$name]}" ]; then
+      lack "aspire secret get gives no value for Parameters:$name. The first start of the local bank makes it."
+    fi
+  done
+}
+
+# The password of Fineract's user: the variable, or that one member of the password store of the legacy tooling (R9).
+look_at_the_password_of_fineract() {
+  local store="${XDG_CONFIG_HOME:-${HOME:-}/.config}/mybank-legacy/passwords.json"
+  if [[ " ${to_run[*]} " != *' extract '* ]] || [ -n "$fineract_password" ]; then
+    return 0
+  fi
+  if has jq && [ -f "$store" ]; then
+    fineract_password="$(jq -r '.api // empty' "$store" 2> /dev/null)" || fineract_password=''
+  fi
+  if [ -z "$fineract_password" ]; then
+    lack "Fineract__Password is not set, and $store gives no password of Fineract's user."
+  fi
+}
+
+look_at_the_machine
 look_at_the_folder
+if has curl; then look_at_the_hosts; fi
+if has aspire; then look_at_the_secrets; fi
+look_at_the_password_of_fineract
 
 if [ "${#lacks[@]}" -gt 0 ]; then
   printf '%s\n' "${lacks[@]}" >&2
