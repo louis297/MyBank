@@ -11,7 +11,7 @@ public sealed class MockRunResetTests : MockRunFixture
 
     private static readonly string[] Steps =
     [
-        "bank-worker-stop", "bank-api-stop", "alive-bank-api", "alive-bank-worker", "reset", "bank-api-start", "bank-worker-start", "health-bank-api", "health-bank-worker",
+        "stop-bank-worker", "stop-bank-api", "alive-bank-api", "alive-bank-worker", "reset", "start-bank-api", "start-bank-worker", "health-bank-api", "health-bank-worker",
     ];
 
     [SetUp]
@@ -28,8 +28,8 @@ public sealed class MockRunResetTests : MockRunFixture
 
         Assert.That(said.OutputLines, Has.One.Matches("^part reset 0 [0-9]+$"), said.Error);
         Assert.That(OfTheReset(), Is.EqualTo(Steps));
-        Assert.That(Tools.The("bank-worker-stop").Arguments, Is.EqualTo(new[] { "resource", "bank-worker", "stop", "--apphost", "src/AppHost" }));
-        Assert.That(Tools.The("bank-api-start").Arguments, Is.EqualTo(new[] { "resource", "bank-api", "start", "--apphost", "src/AppHost" }));
+        Assert.That(Tools.The("stop-bank-worker").Arguments, Is.EqualTo(new[] { "resource", "bank-worker", "stop", "--apphost", "src/AppHost" }));
+        Assert.That(Tools.The("start-bank-api").Arguments, Is.EqualTo(new[] { "resource", "bank-api", "start", "--apphost", "src/AppHost" }));
         Assert.That(Tools.The("reset").AfterTheDashes, Is.EqualTo(new[] { "reset" }));
         Assert.That(Tools.The("reset").Arguments[..4], Is.EqualTo(new[] { "run", "--no-build", "--project", "src/SchemaApplicator" }));
         Assert.That(Tools.The("health-bank-worker").Url, Is.EqualTo("http://127.0.0.1:14411/health"));
@@ -70,7 +70,7 @@ public sealed class MockRunResetTests : MockRunFixture
 
         await Run("from=reset");
 
-        Assert.That(OfTheReset()[..8], Is.EqualTo(new[] { "bank-worker-stop", "bank-api-stop", "alive-bank-api", "alive-bank-worker", "alive-bank-worker", "alive-bank-worker", "reset", "bank-api-start" }));
+        Assert.That(OfTheReset()[..8], Is.EqualTo(new[] { "stop-bank-worker", "stop-bank-api", "alive-bank-api", "alive-bank-worker", "alive-bank-worker", "alive-bank-worker", "reset", "start-bank-api" }));
     }
 
     [Test]
@@ -95,11 +95,11 @@ public sealed class MockRunResetTests : MockRunFixture
         Assert.That(said.OutputLines, Has.One.Matches("^part reset 0 [0-9]+$"), said.Error);
     }
 
-    [TestCase("bank-worker-stop", "status=7", 7)]
-    [TestCase("bank-api-stop", "status=7", 7)]
+    [TestCase("stop-bank-worker", "status=7", 7)]
+    [TestCase("stop-bank-api", "status=7", 7)]
     [TestCase("alive-bank-worker", "code=200", 1)]
     [TestCase("reset", "status=1", 1)]
-    [TestCase("bank-worker-start", "status=7", 7)]
+    [TestCase("start-bank-worker", "status=7", 7)]
     [TestCase("health-bank-api", "code=503", 1)]
     [TestCase("health-bank-worker", "code=000", 1)]
     public async Task A_step_that_fails_stops_the_run_and_says_that_the_hosts_may_be_stopped(string step, string does, int status)
@@ -130,7 +130,7 @@ public sealed class MockRunResetTests : MockRunFixture
     /// <summary>The calls of the part, in their order.</summary>
     private string[] OfTheReset()
     {
-        var keys = Tools.Keys.SkipWhile(key => key != "bank-worker-stop").ToList();
+        var keys = Tools.Keys.SkipWhile(key => key != "stop-bank-worker").ToList();
         return [.. keys.Take(keys.LastIndexOf("health-bank-worker") + 1 is var all and > 0 ? all : keys.Count)];
     }
 }

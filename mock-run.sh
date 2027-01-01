@@ -65,12 +65,12 @@ declare -A secrets
 # Sends one request, and writes the answer and then, on a line of its own, its status, which is 000 when there is none. It reads no
 # configuration file, and goes through no proxy.
 request() {
-  curl -q -sS --noproxy '*' --max-time 60 -w '\n%{http_code}' "$@" < /dev/null
+  curl -q -sS --noproxy '*' -w '\n%{http_code}' "$@" < /dev/null
 }
 
 status_of() {
   local answer
-  answer="$(request "$1" 2> /dev/null)" || true
+  answer="$(request --max-time 10 "$1" 2> /dev/null)" || true
   echo "${answer##*$'\n'}"
 }
 
@@ -87,6 +87,9 @@ fineract_password="${Fineract__Password:-}"
 
 # No other setting of the environment reaches a command of the run. Each command is given what its part gives it, and no more.
 unset -v "${!ConnectionStrings__@}" "${!Fineract__@}" "${!Bank__@}" "${!Core__@}" "${!Migration__@}"
+
+# How long the part reset waits for the hosts to stop, and to be healthy, in seconds (R10). The tests set a shorter time.
+limit="${MYBANK_MOCK_RUN_WAIT:-120}"
 
 # What a run needs to find (R5). Every lack is gathered before one is said.
 
@@ -198,6 +201,7 @@ look_at_the_folder
 if has curl; then look_at_the_hosts; fi
 if has aspire; then look_at_the_secrets; fi
 look_at_the_password_of_fineract
+if ! [[ "$limit" =~ ^(0|[1-9][0-9]{0,5})$ ]]; then lack 'MYBANK_MOCK_RUN_WAIT is no whole number of seconds.'; fi
 
 if [ "${#lacks[@]}" -gt 0 ]; then
   printf '%s\n' "${lacks[@]}" >&2
@@ -282,7 +286,53 @@ part_package() {
   migration_tool package "$folder/extract" "$folder/control-report.txt" 1 "$folder/package"
 }
 
-part_reset() { :; }
+connection_string() {
+  echo "Server=127.0.0.1,14433;Database=MyBank;User ID=$1;Password=${secrets[$2]};TrustServerCertificate=true"
+}
+
+host() {
+  aspire resource "$1" "$2" --apphost src/AppHost
+}
+
+# Asks each host for a path, once a second, until it answers with a status.
+until_both_answer() {
+  local ends=$((EPOCHSECONDS + limit)) host
+  for host in bank-api bank-worker; do
+    until [ "$(status_of "${hosts[$host]}$1")" = "$2" ]; do
+      if [ "$EPOCHSECONDS" -ge "$ends" ]; then
+        echo "$host did not $3 within $limit seconds." >&2
+        return 1
+      fi
+      sleep 1
+    done
+  done
+}
+
+reset_stopped() {
+  local status="$?"
+  echo 'The part reset did not end, and the hosts may be stopped. Put the reason right, and start the local bank again.' >&2
+  exit "$status"
+}
+
+# R10. The reset ends every connection to the database and drops it, so the hosts are stopped first.
+part_reset() {
+  host bank-worker stop || reset_stopped
+  host bank-api stop || reset_stopped
+  until_both_answer /alive 000 stop || reset_stopped
+  (
+    export ConnectionStrings__Admin ConnectionStrings__Owner ConnectionStrings__Core ConnectionStrings__Channels ConnectionStrings__Payments
+    ConnectionStrings__Admin="$(connection_string sa sqlserver-sa-password)"
+    ConnectionStrings__Owner="$(connection_string mybank_owner mybank-owner-password)"
+    ConnectionStrings__Core="$(connection_string mybank_core mybank-core-password)"
+    ConnectionStrings__Channels="$(connection_string mybank_channels mybank-channels-password)"
+    ConnectionStrings__Payments="$(connection_string mybank_payments mybank-payments-password)"
+    dotnet run --no-build --project src/SchemaApplicator -- reset
+  ) || reset_stopped
+  host bank-api start || reset_stopped
+  host bank-worker start || reset_stopped
+  until_both_answer /health 200 'become healthy' || reset_stopped
+}
+
 part_reference_data() { :; }
 part_load() { :; }
 part_reconcile() { :; }
