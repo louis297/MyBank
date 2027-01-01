@@ -49,9 +49,10 @@ public static class SmallPackage
     /// <summary>10 in USD, with 0.02 earned and a hold of 1.25.</summary>
     public const string Last = "99-0001-0000061-003";
 
-    public static WrittenPackage Write()
+    /// <param name="asAt">The day as at. The records are the same whatever it is.</param>
+    public static WrittenPackage Write(string asAt = "2026-12-05")
     {
-        var small = new WrittenPackage();
+        var small = new WrittenPackage { AsAt = asAt };
         small.AddProduct("SNZD-OLD", "NZD", "3.65");
         small.AddProduct("SUSD", "USD", "1.825");
 

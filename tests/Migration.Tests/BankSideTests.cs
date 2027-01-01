@@ -13,13 +13,15 @@ public sealed class BankSideTests : LoadFixture
     [TestCase("The verb reconcile needs the folder of a package and a file.", "reconcile")]
     [TestCase("The verb reconcile needs the folder of a package and a file.", "reconcile", "first")]
     [TestCase("One argument too many: third.", "reconcile", "first", "second", "third")]
+    [TestCase("The verb forward needs the folder of a package and the folder of the plans.", "forward", "first")]
+    [TestCase("One argument too many: third.", "forward", "first", "second", "third")]
     public async Task Wrong_arguments_exit_with_2_and_name_every_verb(string why, params string[] arguments)
     {
         Assert.That(await Run(arguments), Is.EqualTo(2));
 
         Assert.That(ErrorLines[0], Is.EqualTo(why));
         Assert.That(ErrorLines[1], Is.EqualTo(
-            "Usage: extract <folder> | profile <extract> <file> | package <extract> <control report> <batch number> <package> | figures <extract> <since> <file> | load <package> | reconcile <package> <file>"));
+            "Usage: extract <folder> | profile <extract> <file> | package <extract> <control report> <batch number> <package> | figures <extract> <since> <file> | load <package> | reconcile <package> <file> | forward <package> <plans>"));
         Assert.That(Output, Is.Empty);
     }
 
