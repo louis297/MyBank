@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Stands in for aspire: the secrets of the local run, and its two hosts, which can be stopped and started (MG7 R18).
+. "${0%/*}/stand-in.sh"
+
+case "$1" in
+  secret)
+    begin "secret-${3#Parameters:}"
+    if [ -e "$tools/secrets/${3#Parameters:}" ]; then
+      echo 'The secrets of the AppHost'
+      cat "$tools/secrets/${3#Parameters:}"
+    else
+      echo "There is no secret $3." >&2
+      status=10
+    fi
+    ;;
+  resource)
+    begin "$3-$2"
+    echo "$2: $3"
+    case "$3" in
+      stop) : > "$tools/stopped-$2" ;;
+      start) rm -f "$tools/stopped-$2" ;;
+    esac
+    ;;
+  *) begin "$1" ;;
+esac
+
+as_the_test_says
+end

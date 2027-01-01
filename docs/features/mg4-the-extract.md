@@ -27,6 +27,7 @@ related:
   - docs/features/mg9-transform-and-package.md
   - docs/guides/build-and-test.md
   - docs/features/mg5-load-and-the-migration-reconciliation.md
+  - docs/features/mg7-the-mock-run-by-one-command.md
 ---
 
 # MG4: The extract
@@ -68,7 +69,7 @@ MG4 leaves these to later items:
 - reading the files of an extract: the data profile, with what it finds in the migration bank, which [MG2](mg2-data-profiling-and-the-mapping-spec.md) built with the one reader of an extract (MG2 R2 and R5), and the transform (MG9). This spec fixes the files, and says what a reader checks first (R25);
 - what becomes of each field in the new core, of an account in a state that the new core does not have, and of a figure of interest that is as at an account's closing date: the mapping spec and the cleansing rules, which MG2 wrote (MG2 R20 to R38). The extract takes what Fineract holds and changes nothing;
 - the package, the control file, which figures of the control report a batch takes, and how a package names the extract it was made from (MG9; MG roadmap, section 7, rows 23 and 24). The extract counts nothing for the control file (R29);
-- where a mock run puts its extract, and what it deletes before the next (MG7). How step 8 of the closing demo takes an account out of an extract is MG7's guide to say: a hand that changes a data file changes its line of the manifest too (R25);
+- where a mock run puts its extract, and what it deletes before the next. [MG7](mg7-the-mock-run-by-one-command.md) has built it: an extract lies in the folder of its mock run, and nothing is deleted, because each run has a folder of its own (MG7 R7). How step 8 of the closing demo takes an account out of an extract is MG7's guide to say: a hand that changes a data file changes its line of the manifest too (R25);
 - the second extract of a parallel run, as at its last date (MG8). The last advance of that run is asked for the interest, as R12 says;
 - an extract on the VPS's side of a migration, and how long its archive is kept there (CO3, CO5);
 - an extract of another legacy core, or of a bank that keeps more of a customer than the legacy bank does (CX4).

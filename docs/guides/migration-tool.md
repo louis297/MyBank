@@ -15,11 +15,16 @@ related:
   - docs/adr/0010-what-a-migration-brings-into-the-new-core.md
   - docs/features/mg5-load-and-the-migration-reconciliation.md
   - docs/guides/using-the-bank.md
+  - docs/guides/local-run.md
+  - docs/guides/mg-closing-demo.md
+  - docs/features/mg7-the-mock-run-by-one-command.md
 ---
 
 # The migration tool
 
 How to run the migration tool, the command that moves a bank from the legacy core to the new core. It has five verbs. Three are of the legacy side. `extract` reads the legacy bank whole and writes what it read into a folder of files. `profile` reads such a folder and writes down what is in it. `package` reads such a folder and a control report, and writes what a load into the new core will be given. Two are of the bank's side. `load` has the new core take a package on. `reconcile` sets the loaded core against the control totals of the package, and writes a report. The later steps of a migration come with the later items of the [MG roadmap](../roadmaps/mg-migration.md).
+
+**One command runs all five in order**, with everything that has to happen before and between them: `./mock-run.sh <folder>`, at the root of the repository. It is a rehearsal on one machine, and it resets the local bank (see "The mock run" below). The rest of this guide is for a verb by itself, and for what a verb says when it stops.
 
 It is a command that runs and exits, and no host. From the repository root:
 
@@ -366,7 +371,97 @@ To see what is wrong: `grep -E ' differs|^differs' <file>`.
 | `batch <number>: it was begun with another package` | Name the package that was loaded. |
 | `business-date: the core has closed …` | It is too late for this core. Reset it, load again, and reconcile before the close. |
 
+## The mock run
+
+`mock-run.sh` takes the legacy bank as the local Fineract holds it and the local bank as it runs, and leaves a loaded core, a folder with the files of every part, and an exit status that says whether the migration reconciliation passed:
+
+```sh
+./mock-run.sh ~/mybank-mock-runs/first
+```
+
+**It drops everything that the local bank holds, and asks no question.** It only reads the legacy bank, and closes no business date. The bank that it resets and loads is the local one: no argument and no variable names another.
+
+### What it needs
+
+- `dotnet`, `aspire`, `curl`, `jq` and `sha256sum` on the `PATH`.
+- The legacy bank, up, quiet, and with a last advance that was asked for the interest ("Before an extract" above). To migrate another one, `rebuild` or `restore` it first: the mock run never does.
+- The local bank, running: `dotnet run --project src/AppHost -- --newcore`. Start it with `--reset --newcore` when it had another backend before. The mock run stops both hosts for the reset and starts them again.
+- A folder that does not exist yet, or is empty, outside every working tree of git. Each run has a folder of its own. The script deletes nothing and writes over nothing: delete old folders by hand.
+
+It looks for all of this before its first part. When something is missing it writes one line for each lack, exits with `1`, and has changed nothing. It reads the secrets of the local run from the store of the AppHost, and the password of Fineract's user from the store of the legacy tooling, and writes none of them anywhere. The four variables of an extract may be set ("The settings of an extract" above), and then they are used. No other setting is taken from the environment.
+
+### The parts
+
+Both solutions are built first. Then the parts run, one after the other:
+
+| Part | What it does | Writes into the folder |
+|---|---|---|
+| `report` | The legacy tooling writes the control report. | `control-report.txt` |
+| `extract` | The verb `extract`. | `extract/` |
+| `profile` | The verb `profile`. | `profile.txt` |
+| `package` | The verb `package`, with the batch number `1`. | `package/` |
+| `reset` | Stops both hosts, drops the local bank's database and builds it again, and starts both hosts. | |
+| `reference-data` | Sets the first business date, the day after that of the package, in fast-forward, and makes the two currencies, the chart, and the products that the package names, each at its rate. | |
+| `load` | The verb `load`. | |
+| `reconcile` | The verb `reconcile`. | `reconciliation.txt` |
+
+`mock-run.log` in the folder has everything that the parts said, but the control report. After each part comes a line `part <name> <exit status> <seconds>`, and last one of `mock-run passes`, `mock-run fails` and `mock-run stopped <part>`, with the seconds of the whole.
+
+| Exit code | Means |
+|---|---|
+| `0` | Every part was carried out, and the migration reconciliation passes. |
+| `1` | The run was refused before its first part, or a part stopped it, or you did, with Ctrl+C. |
+| `2` | The arguments are wrong. Nothing was called. |
+| `3` | Every part was carried out, and the migration reconciliation fails. The report says where. |
+
+A control report whose checks differ, and a load that ends with a migration transit account away from zero, do not stop a run: `package` and `reconcile` say what each is worth.
+
+**The same legacy bank gives the same files**, byte for byte, but for the log. `cmp` and `diff -r` show it.
+
+**Keep the folder outside the repository, and hand it to no one.** It holds the name, the tax number and the balance of every customer.
+
+### To begin at a later part
+
+```sh
+./mock-run.sh <folder> from=<part>
+```
+
+The run begins at that part, with the files of the folder as they lie. The folder has to hold what the parts read, and nothing that they write, but for the log. `from=load` and `from=reconcile` reset nothing and make no reference data: they meet the core as it is. So:
+
+- **to go on with a load that stopped**: `from=load`, with the same folder;
+- **to load a package again into a new core**: copy `package/` into a new folder, and `from=reset`;
+- **to package an extract again**, after a change to the mapping or to the files: copy `extract/` and `control-report.txt` into a new folder, and `from=package`.
+
+### When a part stops
+
+| Stopped at | Do |
+|---|---|
+| No part: a list of lacks | Put each right, and run it again. |
+| No part: the build | Put the build right. The folder now holds the log: delete it, or name another. |
+| `report`, `extract`, `profile`, `package` | The tables above, and [`legacy/README.md`](../../legacy/README.md) for the report. The local bank is as it was. Then begin again in a new folder. |
+| `reset` | Both hosts may be stopped. Put right what the message says, and start the AppHost again. When the message is of a host that did not become healthy, look at its log in the dashboard: after a schema script was added, the hosts that run are of an older build. Then `from=reset`, with the same folder. |
+| `reference-data` | The line on standard error has the path of the request and the answer. `setOtherwise` or `openOtherwise` says that the core was not new: `from=reset`. A product that the script does not know needs a row in its table and in the mapping of the MG2 spec. |
+| `load` | "When a load does not end" above. Most ways on are `from=load` with the same folder, or `from=reset`. |
+| `reconcile` | The table under "The migration reconciliation" above. |
+
 ## How long it takes
+
+A whole mock run, on the machine MG7 was built on, in seconds. The default bank was run five times, and the migration bank twice:
+
+| | The default bank | The migration bank |
+|---|---|---|
+| The build, when nothing had changed | 12 to 18 | 22 |
+| `report` | 46 to 52 | 127 and 130 |
+| `extract` | 43 to 52 | 127 and 128 |
+| `profile`, `package` | 1 to 2 each | 1 to 2 each |
+| `reset` | 17 to 19 | 17 and 18 |
+| `reference-data` | 2 to 3 | 3 |
+| `load` | 17 to 18 | 34 and 35 |
+| `reconcile` | 6 to 7 | 7 and 8 |
+| The whole run | 155 to 165 | 331 and 347 |
+
+Before the build the script looks for what it needs, which takes some ten seconds more: `aspire` is asked for six secrets, one after the other.
+
 
 On the machine MG5 was built on, a load of the migration bank, with 361 customers and 425 accounts, takes 23 to 31 seconds, and its reconciliation 5 to 6. A load takes longer in step with the bank: 8 minutes for 10,000 accounts of 5,000 customers. What larger banks cost is in row 31 of section 7 of the [MG roadmap](../roadmaps/mg-migration.md).
 

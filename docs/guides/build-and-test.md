@@ -9,11 +9,12 @@ related:
   - docs/guides/migration-tool.md
   - docs/contracts/README.md
   - docs/features/sk2-schema-applicator-and-test-database.md
+  - docs/features/mg7-the-mock-run-by-one-command.md
 ---
 
 # Build and test
 
-How to build the bank and run its tests: the everyday run, the opt-in runs against a real Fineract or a running bank, the opt-in run that measures a migration, and the test server.
+How to build the bank and run its tests: the everyday run, the opt-in runs against a real Fineract or a running bank, the opt-in runs that measure a migration and make two mock runs, and the test server.
 
 You need the .NET SDK that [`global.json`](../../global.json) names (.NET 10; a later .NET 10 SDK is accepted), and Docker: tests that need a database run against SQL Server in a container. At the repository root:
 
@@ -34,7 +35,7 @@ They start `bank-api` and `bank-worker` as processes, on a test database, and ru
 
 Each end-of-day statement in the tests is held to the schema that ISO 20022 publishes for `camt.053.001.08`. The file is in [`tests/Testing/Iso20022/`](../../tests/Testing/Iso20022), unchanged. Only the tests read it: the bank writes its document by hand.
 
-CI runs every test, and the legacy tooling's, on every pull request and every push to `master` (`.github/workflows/ci.yml`). The migration tool has two test projects: `tests/Migration.Tests` for its command and for the verbs that call the new core, which needs a database, and `tests/Migration.Extract.Tests` for the part that reads the legacy core. The tests are split into five groups, `contract`, `hosts`, `interest`, `payments` and `rest`, which run at the same time, each on a runner and a test server of its own. [`tests/run-group.sh`](../../tests/run-group.sh) holds the groups, and runs one of them locally too: `tests/run-group.sh contract`. A new test project is in `rest` until it is named in another group. The job `build-and-test` passes when all five have passed. Changes reach `master` only through a pull request whose `build-and-test` run has passed.
+CI runs every test, and the legacy tooling's, on every pull request and every push to `master` (`.github/workflows/ci.yml`). The migration tool has two test projects: `tests/Migration.Tests` for its command and for the verbs that call the new core, which needs a database, and `tests/Migration.Extract.Tests` for the part that reads the legacy core. The tests of `mock-run.sh` are in `tests/Migration.Tests` too, so a change to the script runs that project. They run the script with `bash` and put stand-ins in the place of `dotnet`, `aspire` and `curl`, which are in its folder `StandIns/`: they need no Fineract, no Docker and no running bank, and reach none. On a machine with no `bash` or no `jq` they are skipped. The tests are split into five groups, `contract`, `hosts`, `interest`, `payments` and `rest`, which run at the same time, each on a runner and a test server of its own. [`tests/run-group.sh`](../../tests/run-group.sh) holds the groups, and runs one of them locally too: `tests/run-group.sh contract`. A new test project is in `rest` until it is named in another group. The job `build-and-test` passes when all five have passed. Changes reach `master` only through a pull request whose `build-and-test` run has passed.
 
 ## The legacy-bank checks
 
@@ -86,6 +87,16 @@ MYBANK_TEST_SQLSERVER="$(tests/test-server/start.sh)" MYBANK_TEST_MIGRATION_COST
 ```
 
 The figures that were seen are in row 31 of section 7 of the [MG roadmap](../roadmaps/mg-migration.md).
+
+## Two mock runs
+
+One check makes two [mock runs](migration-tool.md) of the legacy bank that the local Fineract holds, with the real commands, and holds the files of the second to those of the first, byte for byte (MG7 R19). **It resets the local bank twice, and leaves it loaded**, so it runs only when `MYBANK_TEST_MOCK_RUN` holds `yes`. Whoever sets it says that the local legacy bank is up and holds a baseline, of either bank, that the local bank runs, and that it may be reset:
+
+```sh
+MYBANK_TEST_MOCK_RUN=yes dotnet test tests/Migration.Tests --filter FullyQualifiedName~MockRunChecks --logger "console;verbosity=detailed"
+```
+
+It took 5 minutes 45 seconds with the default bank. A mock run of the migration bank takes about twice as long as one of the default bank. CI does not set the variable.
 
 ## The test server
 

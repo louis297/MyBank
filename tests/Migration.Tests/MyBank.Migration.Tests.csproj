@@ -19,6 +19,11 @@
     <None Include="WholeWay/**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- What stands in for the commands that mock-run.sh calls (MG7 R18). -->
+  <ItemGroup>
+    <None Include="StandIns/**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <Using Include="NUnit.Framework" />
   </ItemGroup>

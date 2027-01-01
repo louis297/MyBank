@@ -28,6 +28,7 @@ related:
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
   - docs/features/mg1-the-new-core-as-the-second-backend.md
   - docs/features/mg5-load-and-the-migration-reconciliation.md
+  - docs/features/mg7-the-mock-run-by-one-command.md
 ---
 
 # Clock and business date
@@ -232,3 +233,4 @@ What is left open or is weaker than it looks:
 - **2026-12-30, point 41** ([MG1](../features/mg1-the-new-core-as-the-second-backend.md) R21). With the new core as the backend, `channels:backend` gives its business date, `core:business-date` the state, the calendar mode and the days behind, and `core:eod` whether a date is closing and at which step. No check and no field is added.
 - **2026-12-30, point 12, a settlement window** ([MG1](../features/mg1-the-new-core-as-the-second-backend.md) R27; MG roadmap, section 7, row 10). The user decided that MG builds no settlement window at a time of day. It comes with CO1, with the calendar of working days that it needs. Until then a window is an operator's request with either backend.
 - **2027-01-01, point 24 and Consequences, who sets the first business date of a core that is loaded** ([MG5](../features/mg5-load-and-the-migration-reconciliation.md) R13 and R14). An operator does, by the step of CL1 R10 that sets any, before the reference data is made and so before the load. A mock run does it by itself (MG7). The load sets none. It looks for the day after the date that its package is as at, and is refused when the business date is another day, is closing or is due.
+- **2027-01-01, point 24 and Consequences, the first business date of a mock run** ([MG7](../features/mg7-the-mock-run-by-one-command.md) R11). A mock run sets it by the operator route of CL1 R10, as an operator does: the day after the date that the package is as at, in fast-forward. It names the mode, because the step gives the real calendar otherwise. In fast-forward no business date closes but by a request, and a mock run sends none.

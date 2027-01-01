@@ -29,6 +29,7 @@ related:
   - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
   - docs/features/mg3-the-load-path-in-the-new-core.md
   - docs/features/mg5-load-and-the-migration-reconciliation.md
+  - docs/features/mg7-the-mock-run-by-one-command.md
 ---
 
 # Database and schema management
@@ -262,3 +263,4 @@ What is left open or is weaker than it looks:
 - **2027-01-01, points 10 and 21, the login and the start-up check of the migration tool** ([MG5](../features/mg5-load-and-the-migration-reconciliation.md) R1, R3 and R4). The two verbs of the bank's side, `load` and `reconcile`, compose the module `core` and no other, so the tool is given one module connection string, that of the module login of `core`, and is refused when it finds the owner's or an administrator's. Before either verb reads a package, it compares the schema journal with the scripts of its build, as that login, and reads nothing when they differ. The verbs of the legacy side connect to no database and make no check.
 - **2027-01-01, point 13, two more tables that are written once** ([MG5](../features/mg5-load-and-the-migration-reconciliation.md) R9). The record that a batch was begun and the record that it ended are append-only by their spec, and their script denies update and delete to the module's role. The database also keeps that a batch ended only when it was begun, and on the business date on which it was begun, by a computed column in a foreign key.
 - **2027-01-01, Consequences, how a load records a batch** ([MG5](../features/mg5-load-and-the-migration-reconciliation.md) R9 to R12). What was left to MG5 is settled: the record is the two tables `core.BatchBegun` and `core.BatchEnded` of `Core.Ledger`. The migration tool has no schema and owns no table.
+- **2027-01-01, points 10 and 37, a second way to a reset of the local database** ([MG7](../features/mg7-the-mock-run-by-one-command.md) R6, R10 and R13). Beside a start of the AppHost with `--reset`, a mock run resets the local bank's database, by the same verb of the schema applicator, with both hosts stopped for that. It asks no question. Its script reads the passwords from the secrets store of the AppHost, and gives the connection strings of the administrator and of the owner to the schema applicator alone: the migration tool is given that of the module login of `core` and no other. The addresses are the loopback addresses of the local run, written in the script, and no argument and no variable names another. So no mock run can reset the database on the VPS.
