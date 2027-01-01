@@ -27,7 +27,7 @@ public abstract class MockRunFixture
     /// <summary>The variables that the script is given beside PATH. A test adds its own.</summary>
     protected Dictionary<string, string> Variables { get; } = [];
 
-    protected static string Root { get; } = FindRoot();
+    protected static string Root { get; } = RepositoryRoot.Find();
 
     [SetUp]
     public void MakeAPlace()
@@ -132,19 +132,6 @@ public abstract class MockRunFixture
 
     /// <summary>The lines of the log.</summary>
     protected string[] Log => Written("mock-run.log").Split('\n')[..^1];
-
-    private static string FindRoot()
-    {
-        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
-        {
-            if (File.Exists(Path.Combine(folder.FullName, "MyBank.slnx")))
-            {
-                return folder.FullName;
-            }
-        }
-
-        throw new InvalidOperationException($"No folder above {AppContext.BaseDirectory} holds MyBank.slnx.");
-    }
 
     [DllImport("libc", EntryPoint = "kill", SetLastError = true)]
     private static extern int Kill(int pid, int signal);
