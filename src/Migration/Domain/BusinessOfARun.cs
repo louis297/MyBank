@@ -26,11 +26,80 @@ internal sealed class BusinessOfARun
     /// <summary>The business of some plans for the accounts that were taken on.</summary>
     /// <param name="takenOn">The accounts of the package.</param>
     /// <param name="plans">The plans.</param>
-    public static BusinessOfARun Of(IEnumerable<AccountNumber> takenOn, PlansOfARun plans) =>
-        new(plans.Dates, [.. plans.Steps.Select(step => new StepOfARun(step, new AskedOfTheCore.Nothing(WhyNothing.NoBusiness)))], [], []);
+    public static BusinessOfARun Of(IEnumerable<AccountNumber> takenOn, PlansOfARun plans)
+    {
+        var inTheRun = takenOn.ToHashSet();
+        var datesOfTheRun = plans.Steps.Where(step => step.Kind is StepKind.Deposit or StepKind.Withdrawal).ToDictionary(step => step.Reference, step => step.ValueDate);
+        var (left, notTakenOn, steps) = (new Dictionary<AccountNumber, Leaving>(), new HashSet<AccountNumber>(), new List<StepOfARun>());
+        foreach (var step in plans.Steps)
+        {
+            steps.Add(new StepOfARun(step, AskedFor(step)));
+        }
+
+        return new BusinessOfARun(
+            plans.Dates,
+            steps,
+            [.. left.Values.OrderBy(its => its.Account.Value, StringComparer.Ordinal)],
+            [.. notTakenOn.OrderBy(number => number.Value, StringComparer.Ordinal)]);
+
+        AskedOfTheCore AskedFor(Step step)
+        {
+            if (step.Account is not { } account)
+            {
+                return new AskedOfTheCore.Nothing(WhyNothing.NoAccount);
+            }
+
+            if (!inTheRun.Contains(account))
+            {
+                notTakenOn.Add(account);
+                return new AskedOfTheCore.Nothing(WhyNothing.NotTakenOn);
+            }
+
+            if (left.ContainsKey(account))
+            {
+                return new AskedOfTheCore.Nothing(WhyNothing.LeftTheRun);
+            }
+
+            if (WritesHistoryAnew(step))
+            {
+                left.Add(account, new Leaving(account, Leaving.HistoryWrittenAnew, step));
+                return new AskedOfTheCore.Nothing(WhyNothing.LeftTheRun);
+            }
+
+            if (step.Kind == StepKind.ClosePaid)
+            {
+                left.Add(account, new Leaving(account, Leaving.PaidOutAndClosed, step));
+            }
+
+            return Business(step, account);
+        }
+
+        bool WritesHistoryAnew(Step step)
+        {
+            // A transaction that no plan of the run holds was booked before the run, and has no date here.
+            var date = step.Kind == StepKind.Undo ? datesOfTheRun.TryGetValue(step.Names!, out var its) ? its : (BusinessDate?)null : step.ValueDate;
+            return date is null || date < plans.Dates.First || date < FirstOfTheMonth(step.BookedOn);
+        }
+    }
 
     /// <summary>The steps of one date.</summary>
     public IReadOnlyList<StepOfARun> Of(BusinessDate date) => [.. Steps.Where(its => its.Step.BookedOn == date)];
+
+    /// <summary>What the core is asked for a step on an account of the run that writes no history anew.</summary>
+    private static AskedOfTheCore Business(Step step, AccountNumber account) => step.Kind switch
+    {
+        StepKind.Deposit => new AskedOfTheCore.Credit(account, step.Amount!, step.Dated),
+        StepKind.Withdrawal => new AskedOfTheCore.Debit(account, step.Amount!, step.Dated),
+        StepKind.Hold => new AskedOfTheCore.PlaceHold(account, step.Amount!),
+        StepKind.Release => new AskedOfTheCore.ReleaseHold(account, step.Names!),
+        StepKind.Undo => new AskedOfTheCore.Reverse(step.Names!),
+        StepKind.Block => new AskedOfTheCore.Freeze(account, step.Blocked == BlockedFor.Debits ? FreezeBlocks.Debits : FreezeBlocks.AllActivity),
+        StepKind.Close => new AskedOfTheCore.Close(account),
+        StepKind.ClosePaid => new AskedOfTheCore.PayOutAndClose(account),
+        _ => new AskedOfTheCore.Nothing(WhyNothing.NoBusiness),
+    };
+
+    private static BusinessDate FirstOfTheMonth(BusinessDate date) => BusinessDate.Of(date.ToDateOnly().Year, date.ToDateOnly().Month, 1);
 }
 
 /// <summary>A step of a plan, and what the new core is asked for it.</summary>
