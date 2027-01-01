@@ -379,7 +379,7 @@ To see what is wrong: `grep -E ' differs|^differs' <file>`.
 ./mock-run.sh ~/mybank-mock-runs/first
 ```
 
-**It drops everything that the local bank holds, and asks no question.** It only reads the legacy bank. It closes no business date, and it reaches no machine but this one.
+**It drops everything that the local bank holds, and asks no question.** It only reads the legacy bank, and closes no business date. The bank that it resets and loads is the local one: no argument and no variable names another.
 
 ### What it needs
 
