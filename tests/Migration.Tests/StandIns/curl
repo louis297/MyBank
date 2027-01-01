@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Stands in for curl: the two hosts' /alive and /health, and the operator routes that a mock run asks (MG7 R18). It writes the answer and, on a line of
+# its own, the status. A host that gives no connection has the status 000, as with curl.
+. "${0%/*}/stand-in.sh"
+
+method=GET url='' credential='' body=''
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -X) method="$2"; shift ;;
+    -H)
+      header="$2"
+      if [[ "$header" == @* ]]; then header="$(cat "${header#@}")"; fi
+      if [[ "$header" == Authorization:* ]]; then credential="$header"; fi
+      shift
+      ;;
+    --data-binary) body="$2"; shift ;;
+    http*) url="$1" ;;
+  esac
+  shift
+done
+
+host=bank-api
+if [[ "$url" == *:14411/* ]]; then host=bank-worker; fi
+path="${url#http://*/}"
+code=200 answer=''
+case "$path" in
+  alive | health)
+    begin "$path-$host" "$method" "$url" "$credential" "$body"
+    if [ -e "$tools/stopped-$host" ]; then code=000; fi
+    ;;
+  *)
+    begin "${path##*/}" "$method" "$url" "$credential" "$body"
+    case "$key" in
+      first-business-date) answer='{"outcome":"set"}' ;;
+      ledger-currencies) answer='{"outcome":"kept"}' ;;
+      gl-accounts | products) answer='{"outcome":"opened"}' ;;
+      *) code=404 ;;
+    esac
+    ;;
+esac
+
+as_the_test_says
+if [ "$code" = 000 ]; then status=7; fi
+printf '%s\n%s' "$answer" "$code"
+end
