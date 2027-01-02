@@ -21,12 +21,35 @@ public sealed class FolderTests : ExtractFixture
     }
 
     [Test]
-    public async Task An_empty_folder_is_taken()
+    public async Task An_empty_folder_is_taken_and_is_from_then_on_its_owners_alone()
     {
         Fill();
         Directory.CreateDirectory(Folder);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(Folder, (UnixFileMode)0b111_101_101);
+        }
 
         await IsMade();
+
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.That(File.GetUnixFileMode(Folder), Is.EqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute));
+        }
+    }
+
+    /// <summary>MG4 R28 and MG9 R9: once its last file is written, nothing writes into the folder of an extract or of a package.</summary>
+    [TestCase("extract.json", "the folder of an extract")]
+    [TestCase("control.json", "the folder of a package")]
+    public async Task A_folder_in_that_of_an_extract_or_of_a_package_is_refused(string file, string why)
+    {
+        var whole = Directory.CreateDirectory(Path.Combine(Place, "whole")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(whole, file), "{}");
+
+        await IsNotTaken(Path.Combine(whole, "extract"), why);
+        await IsNotTaken(Path.Combine(whole, "deep", "down"), why);
+
+        Assert.That(Directory.EnumerateFileSystemEntries(whole).ToList(), Has.Count.EqualTo(1));
     }
 
     [Test]
@@ -113,5 +136,6 @@ public sealed class FolderTests : ExtractFixture
         Assert.That(Error.ToString(), Does.Contain(folder).And.Contain(why));
         Assert.That(Bank.Requests, Is.Empty);
         Assert.That(Output.ToString(), Is.Empty);
+        Error.GetStringBuilder().Clear();
     }
 }
