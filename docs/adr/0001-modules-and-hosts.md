@@ -3,7 +3,7 @@ title: Modules and hosts
 status: accepted
 language: en
 created: 2026-12-16
-updated: 2027-01-01
+updated: 2027-01-03
 related:
   - docs/README.md
   - docs/glossary.md
@@ -306,3 +306,4 @@ What is left open or is weaker than it looks:
 - **2027-01-01, points 47 and 48, a script over both solutions** ([MG7](../features/mg7-the-mock-run-by-one-command.md) R1). `mock-run.sh`, at the root of the repository, runs a migration from the control report to the migration reconciliation. It calls one verb of the legacy tooling, `report`, and the verbs of the migration tool, each as a command. It is a project of neither solution, holds no code of either, and is referenced by none, so the two still share nothing: what passes from the one to the other is a file, the control report. It is the one place outside `legacy/` that calls a verb of the legacy tooling. After cutover it is deleted with `legacy/`, and nothing under `src/` changes for that.
 - **2027-01-01, points 47 and 48, a second script over both solutions** ([MG8](../features/mg8-the-parallel-run.md) R1 and R13). `parallel-run.sh`, beside `mock-run.sh`, gives both cores the same business and has them compared. It calls two verbs of the legacy tooling, `plan` and `extend`, and four of the migration tool, each as a command. What passes from the one to the other is files, the text of each plan, and the migration tool reads them by a reader of its own: the two still share no code. It is deleted after cutover with `legacy/` and with `mock-run.sh`.
 - **2027-01-01, points 27 and 36, what a parallel run calls of the core** ([MG8](../features/mg8-the-parallel-run.md) R16 to R21). `Migration` references no project more, and still closes no date: it asks `Core.Ledger` for a close, as the operator route does, and `bank-worker` carries it out. It books through the use cases of `Core.Accounts` and `Core.Interest` that operator routes reach, and reads through their reads.
+- **2027-01-03, points 9, 47 and 48, what the two scripts know of Fineract** ([MG7](../features/mg7-the-mock-run-by-one-command.md) R9; [MG8](../features/mg8-the-parallel-run.md) R13). `mock-run.sh` and `parallel-run.sh` name the address of the local Fineract, its tenant and its user, and read the password from the store of the legacy tooling. They hand these to the verb `extract` as its settings, and look at nothing that Fineract answers. That is no exception that reaches the bank: the scripts are in no solution, nothing under `src/` or `tests/` but the tests of the scripts names them, and they are deleted after cutover with `legacy/`.
