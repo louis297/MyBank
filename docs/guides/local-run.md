@@ -3,7 +3,7 @@ title: Run the bank locally
 status: note
 language: en
 created: 2026-12-24
-updated: 2027-01-01
+updated: 2027-01-03
 related:
   - docs/guides/using-the-bank.md
   - docs/guides/host-configuration.md
@@ -24,6 +24,7 @@ related:
   - docs/features/mg1-the-new-core-as-the-second-backend.md
   - docs/guides/migration-tool.md
   - docs/features/mg7-the-mock-run-by-one-command.md
+  - docs/features/co2-the-change-of-backend.md
 ---
 
 # Run the bank locally
@@ -71,15 +72,15 @@ With `bank-worker` stopped, no business date closes and no other scheduled work 
 
 ## Health
 
-`GET /health` gives each check as `healthy`, `degraded` or `unhealthy`: the three database checks; `core:business-date`, which is `degraded` while the new core has a business date and takes no business on it (see "The new core's business date" below); `core:books`, which is `degraded` from a proof run that found that the new core's books differ until a later one finds that they agree (see "The proof of the new core's books" below); `core:eod`, which is `degraded` while a business date of the new core is closing (see "The end of a business date" below); `channels:feeds`, which is `degraded` for as long as a feed is stopped, or the bank is held at a business date (see "A business date that jumps" below); `channels:backend`, when the bank has a backend (see below); and `payments:waiting`, which is `degraded` while a payment instruction, a return instruction, a recall or a credit of clearing has waited longer than five minutes for the backend. None of them names an account; the operator routes that do are under "Operator routes" below. A stopped feed is the feed of one account whose activity the bank could not take in, or whose balance differs from the backend's; the host still does its work for every other account, so `degraded` answers `200`. Only `unhealthy` answers `503`. Why a feed stopped is in the host's log, at level `Error`, and in the counter `mybank.channels.feed.stops`.
+`GET /health` gives each check as `healthy`, `degraded` or `unhealthy`: the three database checks; `core:business-date`, which is `degraded` while the new core has a business date and takes no business on it (see "The new core's business date" below); `core:books`, which is `degraded` from a proof run that found that the new core's books differ until a later one finds that they agree (see "The proof of the new core's books" below); `core:eod`, which is `degraded` while a business date of the new core is closing (see "The end of a business date" below); `channels:feeds`, which is `degraded` for as long as a feed is stopped, or the bank is held at a business date (see "A business date that jumps" below), or a feed is in another backend than the host's (see "Change the backend" below); `channels:backend`, when the bank has a backend (see below); and `payments:waiting`, which is `degraded` while a payment instruction, a return instruction, a recall or a credit of clearing has waited longer than five minutes for the backend. None of them names an account; the operator routes that do are under "Operator routes" below. A stopped feed is the feed of one account whose activity the bank could not take in, or whose balance differs from the backend's; the host still does its work for every other account, so `degraded` answers `200`. Only `unhealthy` answers `503`. Why a feed stopped is in the host's log, at level `Error`, and in the counter `mybank.channels.feed.stops`.
 
 | Check | Its fields |
 |---|---|
 | `core:business-date` | `state`: `none` while the new core has no first business date, and then there is no other field; otherwise `open` or `closing`. `businessDate` and `calendarMode`, which is `fastForward` or `realCalendar`. On the real calendar also `due`, which is `true` once the date can close, and `daysBehind`, how many days the business date is behind the New Zealand date. |
 | `core:books` | `books`: what the last proof run found, `agree` or `differ`, however long ago it was. It is `notProved` while there is no proof run, and then there is no other field. `proofRunId` and `runDate`, the business date of that proof run. `unbalancedCurrencies`, `differingGlAccounts` and `differingAccounts`: how many of each did not hold. |
 | `core:eod` | `run`: `none` while the new core has no first business date, `notUnderWay` while its business date is open, and `underWay` while it is closing. Only the last has other fields: `businessDate`; `closingSinceDateTime`; and, until every step has ended, `step`, the step at which the run stands, and `stepBegun`, which is `true` once that step has begun. A step that began and that this build does not have is named before any other. |
-| `channels:feeds` | `feeds`, `stopped` and `unchecked`: how many feeds there are, how many are stopped, and how many were never compared with the backend and found equal. A withdrawn feed is in none of the three. `oldestCheckedDateTime`: the earliest of the feeds' last checks that agreed. A feed that is far behind shows here before anything stops. `heldBusinessDate`: the business date at which the bank is held, while it is. |
-| `channels:backend` | `businessDate` and `answeredDateTime`: what the backend last answered this host, and when. `unreachableSinceDateTime`: since when it has not answered, while it does not. |
+| `channels:feeds` | `feeds`, `stopped` and `unchecked`: how many feeds there are, how many are stopped, and how many were never compared with the backend and found equal. A withdrawn feed is in none of the three. `oldestCheckedDateTime`: the earliest of the feeds' last checks that agreed. A feed that is far behind shows here before anything stops. `heldBusinessDate`: the business date at which the bank is held, while it is. In a host that has a backend also `inAnotherBackend`: how many live feeds are in another backend than the host's. |
+| `channels:backend` | `backend`: the name of the host's backend, `fineract` or `newcore`. `businessDate` and `answeredDateTime`: what the backend last answered this host, and when. `unreachableSinceDateTime`: since when it has not answered, while it does not. |
 | `payments:waiting` | `instructions`, `recalls` and `clearingBookings`: how many of each wait too long. `waitingSinceDateTime`: since when the oldest of them waits. |
 
 ## Gauges
@@ -167,7 +168,7 @@ A local bank that was started before there were proof runs needs no reset: `core
 With `--newcore` both hosts have the bank's own new core as their backend. It needs no legacy bank and no parameter:
 
 ```sh
-dotnet run --project src/AppHost -- --reset --newcore   # the first time, or after another backend
+dotnet run --project src/AppHost -- --reset --newcore   # the first time, and to begin anew
 dotnet run --project src/AppHost -- --newcore           # from then on
 ```
 
@@ -177,7 +178,7 @@ After a reset the new core is empty, and both hosts start all the same. `channel
 - **Many dates in one request.** The bank does not follow a business date that moves on by more than five days at once ("A business date that jumps" below), and a request that closes a month moves it by thirty. The entries come, and no statement is made until an operator confirms the date.
 - **A booking that waits for ever.** When a payment gets no answer and no date is closing, look for an entry of level `Error` in the log of the hosts: it names a settlement account that the chart does not have, or that no payment can be booked against.
 
-**One database, one backend.** A database whose feeds were filled from Fineract is not that of a bank on the new core, and the other way round. Whoever changes the backend of a local bank starts it with `--reset`. Nothing enforces this: without the reset, feeds stop. With `--fineract` and `--newcore` together the AppHost ends with an error, before it starts anything.
+**Another backend on the same database.** A feed knows the backend that it was filled from. Started with `--newcore` and without `--reset` on a database whose feeds are in Fineract, the bank is between backends: what it has is served, nothing new is taken in, and a payment instruction gets `503`, until an operator carries the feeds over or the bank is started with `--fineract` again. So whoever changes the backend of a local bank either starts it with `--reset`, and loses what it has, or changes it as "Change the backend" below says. With `--fineract` and `--newcore` together the AppHost ends with an error, before it starts anything.
 
 ## Beside the legacy bank
 
@@ -199,7 +200,7 @@ Each host then has one more check in `/health`, `channels:backend`, with Finerac
 The backend's business date moves on by a day at a time, and each date that passes ends for good: its statements never change. So the bank does not follow a date that moves on by more than five days at once. It is held there: `/health` of both hosts shows `channels:feeds` as `degraded`, with the date in `heldBusinessDate`, and `bank-worker` logs one entry at level `Error`. Entries are still taken in and served, and no statement is made:
 
 ```json
-{ "name": "channels:feeds", "status": "degraded", "feeds": "2", "stopped": "0", "unchecked": "0", "oldestCheckedDateTime": "2026-12-23T01:02:03Z", "heldBusinessDate": "2027-01-01" }
+{ "name": "channels:feeds", "status": "degraded", "feeds": "2", "stopped": "0", "unchecked": "0", "oldestCheckedDateTime": "2026-12-23T01:02:03Z", "heldBusinessDate": "2027-01-01", "inAnotherBackend": "0" }
 ```
 
 When the date is wrong, put it right in the backend, and the bank goes on by itself. When it is right, an operator confirms it, with a request under "Confirm a business date that jumped" in [`docs/operator-routes.md`](../operator-routes.md), and the statements of every date before it are made. In the local run beside the legacy bank this happens when `advance` was used six times or more since the bank last asked for the date, for example while it was stopped. On the new core it happens when six business dates or more are closed within a minute, which one request can ask for. The limit is the setting `Channels__Intake__BusinessDateJumpLimit` ([host-configuration.md](host-configuration.md)).
@@ -207,6 +208,29 @@ When the date is wrong, put it right in the backend, and the bank goes on by its
 ## One legacy bank, one database
 
 What the bank has stored of a feed names Fineract's own ids, and no two builds of the legacy bank have the same. After a `rebuild`, `restore` or `remove` of the legacy bank, start the AppHost with `--reset --fineract` before the bank runs beside it again. Nothing enforces this: without the reset, feeds stop.
+
+The new core is the one other backend that a database can go on with. That is a carry-over, by the steps below; every other change of backend is a reset.
+
+## Change the backend
+
+A bank that ran beside the legacy bank can go on in its new core with everything that its clients hold: their cursors, the entry ids, the statements and the payment ids ([CO2](../features/co2-the-change-of-backend.md)). No step resets the database. The requests are in [using-the-bank.md](using-the-bank.md), under "Change the backend of the bank".
+
+1. Send nothing more to the bank, and let the legacy bank close its date, with `advance <business date> calculate-interest` ([`legacy/README.md`](../../legacy/README.md)): without the second word no extract can be made of it. Within a minute `channels:backend` has the next date.
+2. Check the carry-over, while the bank still runs on Fineract. It has to be `ready`, with `arrivingSideChecked` as `false`.
+3. Make the package of the legacy bank in a new folder: the `report` of the legacy tooling, and then `extract`, `profile` and `package` of the migration tool ([migration-tool.md](migration-tool.md), "The mock run", has the four). Step 5 looks for the package under the name `package` in that folder.
+4. Stop the AppHost, and start it on the same database with the new core:
+
+   ```sh
+   dotnet run --project src/AppHost -- --newcore   # no --reset
+   ```
+
+   `channels:feeds` is `degraded`, with every feed in `inAnotherBackend`. That is right at this step.
+5. Load the new core, from the part that follows the reset: `./mock-run.sh <folder> from=reference-data`. Without the `from`, the command resets the database, and everything that the bank served is gone.
+6. Check the carry-over again. It has to be `ready`, with `arrivingSideChecked` as `true`. Then carry the feeds over: `channels:feeds` is `healthy` at once, and within a minute each feed has been compared with the new core.
+
+There is no way to carry the feeds back. The way back is to restore the legacy bank and to start the AppHost with `--reset --fineract`, which loses what the bank has served.
+
+This was gone through by hand on 2027-01-03 with the migration bank. The extract took 2 minutes and the load 1.
 
 ## Once the bank has paid
 
