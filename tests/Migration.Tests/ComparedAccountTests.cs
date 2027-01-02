@@ -26,6 +26,7 @@ public sealed class ComparedAccountTests
         Rate = 3.65m,
         HasTaxData = true,
         ChosenRate = 17.5m,
+        RateOfTax = 17.5m,
         FirstOpenedOn = BusinessDate.Of(2026, 12, 2),
         Dates = Dates,
         Core = new CoreSide(AccountState.Open, 1000m + coreInterest - coreTax, 50m, [new PaymentOnADate(Payment, coreInterest, coreTax)]),
@@ -185,18 +186,17 @@ public sealed class ComparedAccountTests
 
     // ---- The balance ----
 
-    /// <summary>The tax stands alone here, so that only the balance can be wrong.</summary>
     [Test]
     public void The_balance_is_held_exactly_to_the_interest_and_the_tax()
     {
-        var account = Account(10.00m, 10.01m, 1.76m, 1.75m) with { HasTaxData = false, ChosenRate = null };
+        var account = Account(10.00m, 10.01m, 4.50m, 1.75m) with { HasTaxData = false, ChosenRate = null, RateOfTax = 45m };
 
         var held = Compare(account);
 
         var balance = Figure(held, FigureOfARun.Balance);
-        Assert.That((balance.Core, balance.Legacy, balance.Verdict, balance.Expected, balance.Allowed), Is.EqualTo(("1008.24", "1008.26", Verdict.Explained, (decimal?)-0.02m, (decimal?)0m)));
+        Assert.That((balance.Core, balance.Legacy, balance.Verdict, balance.Expected, balance.Allowed), Is.EqualTo(("1005.5", "1008.26", Verdict.Explained, (decimal?)-2.76m, (decimal?)0m)));
 
-        var compared = Compare(account with { Core = account.Core with { Balance = 1008.25m } });
+        var compared = Compare(account with { Core = account.Core with { Balance = 1005.51m } });
 
         Assert.That((compared.Of(FigureOfARun.Interest), compared.Of(FigureOfARun.Tax), compared.Of(FigureOfARun.Balance)), Is.EqualTo((Verdict.Explained, Verdict.Explained, Verdict.Different)));
         Assert.That(compared.Verdict, Is.EqualTo(Verdict.Different));
@@ -243,14 +243,37 @@ public sealed class ComparedAccountTests
         Assert.That(ExplainedBy(compared), Is.Empty);
     }
 
+    private static AccountOfARun WithNoTaxData(decimal interest, decimal coreTax, decimal legacyTax) =>
+        Account(interest, interest, coreTax, legacyTax) with { HasTaxData = false, ChosenRate = null, RateOfTax = 45m };
+
     [Test]
-    public void The_tax_of_a_customer_with_no_tax_data_stands_alone()
+    public void The_tax_of_a_customer_with_no_tax_data_is_held_to_the_rate_that_the_new_core_has_for_one()
     {
-        var compared = Compare(Account(10.00m, 10.00m, 4.50m, 1.75m) with { HasTaxData = false, ChosenRate = null });
+        var compared = Compare(WithNoTaxData(10.00m, 4.50m, 1.75m));
 
         Assert.That(compared.Verdict, Is.EqualTo(Verdict.Explained));
         Assert.That(compared.Rules, Is.EqualTo(new[] { new RuleOfAnAccount("AD4", true, 2.75m), new RuleOfAnAccount("AD6", false, 0m) }));
+        var tax = Figure(compared, FigureOfARun.Tax);
+        Assert.That((tax.Expected, tax.Allowed), Is.EqualTo(((decimal?)2.75m, (decimal?)0.005m)));
         Assert.That(Figure(compared, FigureOfARun.Balance).Expected, Is.EqualTo(-2.75m));
+    }
+
+    /// <summary>45% of 10.10 is 4.545, which rounds to 4.55. 4.54 is as near, and a mode of rounding is not what the comparison holds.</summary>
+    [TestCase("10.00", "4.49", nameof(Verdict.Different))]
+    [TestCase("10.00", "4.51", nameof(Verdict.Different))]
+    [TestCase("10.10", "4.55", nameof(Verdict.Explained))]
+    [TestCase("10.10", "4.54", nameof(Verdict.Explained))]
+    [TestCase("10.10", "4.56", nameof(Verdict.Different))]
+    [TestCase("10.00", "0", nameof(Verdict.Different), TestName = "A_customer_with_no_tax_data_from_whom_nothing_was_withheld_is_different")]
+    [TestCase("10.00", "1.75", nameof(Verdict.Different), TestName = "A_customer_with_no_tax_data_who_was_taxed_as_the_legacy_bank_taxes_is_different")]
+    [TestCase("0.01", "0", nameof(Verdict.Equal), TestName = "A_customer_with_no_tax_data_whose_tax_rounds_to_nothing_in_both_is_equal")]
+    public void That_tax_is_within_half_a_unit_of_the_rate(string interest, string coreTax, string expected)
+    {
+        var verdict = Enum.Parse<Verdict>(expected);
+        var compared = Compare(WithNoTaxData(Amount(interest), Amount(coreTax), interest == "0.01" ? 0 : 1.75m));
+
+        Assert.That(compared.Of(FigureOfARun.Tax), Is.EqualTo(verdict));
+        Assert.That(ExplainedBy(compared), Is.EqualTo(verdict == Verdict.Explained ? new[] { "AD4" } : []));
     }
 
     [Test]

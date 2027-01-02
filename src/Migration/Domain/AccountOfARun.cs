@@ -45,6 +45,9 @@ internal sealed record AccountOfARun
     /// <summary>The rate of tax that the customer chose, in percent, or null when the package gives none.</summary>
     public required decimal? ChosenRate { get; init; }
 
+    /// <summary>The rate at which the new core has to withhold from its customer, in percent (<see cref="Domain.RateOfTax"/>).</summary>
+    public decimal RateOfTax { get; init; }
+
     /// <summary>The day on which the legacy bank opened it, as the package brings it.</summary>
     public required BusinessDate FirstOpenedOn { get; init; }
 
