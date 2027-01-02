@@ -26,6 +26,7 @@ public static class PaymentsComposition
     {
         services.AddMetrics();
         services.TryAddSingleton<IBookingGate, OpenGate>();
+        services.AddSingleton<GateWatch>();
         services.AddSingleton(_ => PaymentsStore.Contexts(configuration.GetConnectionString(PaymentsStore.ConnectionStringName) ?? string.Empty));
         services.AddSingleton(provider => new Answering(
             provider.GetRequiredService<ModuleContexts<PaymentsDbContext>>(),
@@ -91,7 +92,7 @@ public static class PaymentsComposition
         services.AddSingleton(provider => new ClearingTick(
             provider.GetRequiredService<ModuleContexts<PaymentsDbContext>>(),
             backend?.Invoke(provider),
-            provider.GetRequiredService<IBookingGate>(),
+            provider.GetRequiredService<GateWatch>(),
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<IMeterFactory>(),
             provider.GetRequiredService<ILogger<ClearingTick>>()));

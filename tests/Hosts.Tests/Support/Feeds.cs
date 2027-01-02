@@ -37,6 +37,16 @@ internal static class Feeds
         await command.ExecuteNonQueryAsync();
     }
 
+    /// <summary>Puts every feed of the store in a backend, as a store is whose feeds were filled from it (CO2 R2).</summary>
+    public static async Task PutIn(TestDatabase database, string backend)
+    {
+        await using var connection = new SqlConnection(database.Owner);
+        await connection.OpenAsync();
+        await using var command = new SqlCommand("UPDATE channels.Feed SET Backend = @backend", connection);
+        command.Parameters.AddWithValue("@backend", backend);
+        await command.ExecuteNonQueryAsync();
+    }
+
     /// <summary>
     /// Runs something while no one can read the feeds. A read does not wait for a writer (READ_COMMITTED_SNAPSHOT), but
     /// it does wait for a change to the table itself. That change is never committed.

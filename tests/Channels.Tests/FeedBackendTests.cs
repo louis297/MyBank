@@ -1,5 +1,6 @@
 using System.Diagnostics.Metrics;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using MyBank.Backends.Port.Domain;
 using MyBank.Channels.Intake;
 using MyBank.Channels.Tests.Support;
@@ -163,6 +164,46 @@ public sealed class FeedBackendTests
 
         Assert.That(await AcceptedDates(database.Channels), Has.Count.EqualTo(1).And.All.StartsWith("2026-12-08"));
         Assert.That((await Checks(database.Channels, feedId)).Select(check => check.BusinessDate), Is.EqualTo(new BusinessDate?[] { Eighth }));
+    }
+
+    /// <summary>CO2 R23.</summary>
+    [Test]
+    public async Task A_worker_tells_of_the_feeds_in_another_backend_when_it_first_finds_them_when_their_number_changes_and_when_it_finds_none_again()
+    {
+        await using var database = await TestRun.FreshDatabase();
+        var (_, first) = await StartedFeed(database.Channels);
+        var (_, second) = await StartedFeed(database.Channels);
+        await PutIn(database.Channels, first, Another);
+        await PutIn(database.Channels, second, Another);
+        await using var host = await WorkerHost.Start(database.Channels, new CannedBackend { BusinessDate = Eighth }, interval: "00:00:05");
+        await host.WaitForTicks(1);
+        await Tick(2);
+        Assert.That(Told(), Is.EqualTo(new[] { (LogLevel.Warning, "2") }));
+
+        await PutIn(database.Channels, second, CannedBackend.DefaultName);
+        await Tick(3);
+        await Tick(4);
+        Assert.That(Told(), Is.EqualTo(new[] { (LogLevel.Warning, "2"), (LogLevel.Warning, "1") }));
+
+        await PutIn(database.Channels, first, CannedBackend.DefaultName);
+        await Tick(5);
+        await Tick(6);
+        Assert.That(Told(), Is.EqualTo(new[] { (LogLevel.Warning, "2"), (LogLevel.Warning, "1"), (LogLevel.Information, "none") }));
+
+        async Task Tick(int number)
+        {
+            host.Time.Advance(TimeSpan.FromSeconds(5));
+            await host.WaitForTicks(number);
+        }
+
+        // Each entry with its number, and with the names of both backends.
+        IReadOnlyList<(LogLevel, string)> Told() =>
+        [
+            .. host.Logs.Entries
+                .Where(entry => entry.Level > LogLevel.Debug && entry.Message.Contains(CannedBackend.DefaultName, StringComparison.Ordinal))
+                .Where(entry => entry.Level == LogLevel.Information || entry.Message.Contains(Another, StringComparison.Ordinal))
+                .Select(entry => (entry.Level, entry.Message.Split(' ').FirstOrDefault(word => word is "1" or "2") ?? "none")),
+        ];
     }
 
     [Test]

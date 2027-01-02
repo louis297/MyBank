@@ -21,7 +21,7 @@ public sealed class CompletionWorker(
     ModuleContexts<PaymentsDbContext> contexts,
     Answering answering,
     Recalling recalling,
-    IBookingGate gate,
+    GateWatch gate,
     CompletionSettings settings,
     TimeProvider time,
     IHostApplicationLifetime lifetime,
@@ -90,7 +90,7 @@ public sealed class CompletionWorker(
     {
         try
         {
-            return await gate.IsOpen(asked);
+            return await gate.MayBook(asked);
         }
         catch (Exception error) when (error is not OperationCanceledException || !asked.IsCancellationRequested)
         {

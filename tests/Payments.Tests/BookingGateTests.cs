@@ -159,6 +159,33 @@ public sealed class BookingGateTests : GoingBackFixture
         Assert.That((await TheOne()).States.Single().State, Is.EqualTo("accepted"));
     }
 
+    /// <summary>CO2 R23: one entry for the worker, whichever of completion and clearing found the gate so.</summary>
+    [Test]
+    public async Task A_worker_tells_once_that_the_gate_is_closed_and_once_that_it_is_open_again()
+    {
+        await using var host = await PaymentsHost.StartBoth(Store, Backend, Time, Gate);
+        await host.WaitForTicks(2);
+        Assert.That(Told(), Is.Empty, "a gate that was always open is nothing to tell of");
+
+        Gate.Closed = true;
+        await Ticks(4);
+        await Ticks(6);
+        Assert.That(Told(), Is.EqualTo(new[] { LogLevel.Warning }));
+
+        Gate.Closed = false;
+        await Ticks(8);
+        await Ticks(10);
+        Assert.That(Told(), Is.EqualTo(new[] { LogLevel.Warning, LogLevel.Information }));
+
+        async Task Ticks(int count)
+        {
+            Time.Advance(TimeSpan.FromSeconds(10));
+            await host.WaitForTicks(count);
+        }
+
+        IReadOnlyList<LogLevel> Told() => [.. host.Logs.Entries.Where(entry => entry.Category == typeof(GateWatch).FullName).Select(entry => entry.Level)];
+    }
+
     [TestCase(true)]
     [TestCase(false)]
     public async Task The_gate_is_the_one_that_the_host_composes_and_open_when_it_composes_none(bool before)

@@ -101,6 +101,14 @@ public static class ChannelsComposition
     }
 
     /// <summary>
+    /// Adds the name of the host's backend, which the health checks report (CO2 R20), and the booking gate that <c>Payments</c> asks (R18), beside
+    /// <see cref="AddChannelsStore"/>: for a host that has a backend, and for no other.
+    /// </summary>
+    public static IServiceCollection AddChannelsHostBackend(this IServiceCollection services, string name) => services
+        .AddSingleton(new HostBackend(name))
+        .AddSingleton<IBookingGate, FeedsGate>();
+
+    /// <summary>
     /// Adds the backend watch and the health check <c>channels:backend</c> (CH9 R27 and R28), with the backend the host
     /// gives it, or nothing when it has none. The host has checked the setting, and registers the clock and the backend.
     /// </summary>

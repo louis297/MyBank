@@ -154,7 +154,7 @@ public sealed class BackendWatchTests
         await host.WaitForQuestions(1);
 
         // The part of a second is cut off, and never rounded up (R26).
-        Assert.That(await host.Fields(), Is.EqualTo("businessDate=2026-12-06 answeredDateTime=2026-12-22T09:30:00Z"));
+        Assert.That(await host.Fields(), Is.EqualTo("backend=canned businessDate=2026-12-06 answeredDateTime=2026-12-22T09:30:00Z"));
         Assert.That(host.Gauge(Reachable), Is.EqualTo(new[] { 1 }));
 
         host.Time.Advance(TimeSpan.FromSeconds(30));
@@ -182,7 +182,7 @@ public sealed class BackendWatchTests
 
         backend.BusinessDateUnreachable = null;
         await host.Next(5);
-        Assert.That(await host.Fields(), Is.EqualTo("businessDate=2026-12-06 answeredDateTime=2026-12-22T09:34:00Z"));
+        Assert.That(await host.Fields(), Is.EqualTo("backend=canned businessDate=2026-12-06 answeredDateTime=2026-12-22T09:34:00Z"));
         Assert.That(host.Gauge(Reachable), Is.EqualTo(new[] { 1 }));
         Assert.That(host.Messages[^1], Does.Contain("2026-12-22T09:31:00Z"));
     }
@@ -198,7 +198,7 @@ public sealed class BackendWatchTests
         await host.WaitForQuestions(1);
         await host.Next(2);
 
-        Assert.That(await host.Fields(), Is.EqualTo("unreachableSinceDateTime=2026-12-22T09:30:00Z"));
+        Assert.That(await host.Fields(), Is.EqualTo("backend=canned unreachableSinceDateTime=2026-12-22T09:30:00Z"));
         Assert.That(host.Gauge(Reachable), Is.EqualTo(new[] { 0 }));
         Assert.That(host.Gauge(LastAnswerAge), Is.Empty);
     }
@@ -312,6 +312,11 @@ public sealed class BackendWatchTests
             var time = new FakeTimeProvider(now ?? BackendWatchTests.Start);
             builder.Services.AddSingleton<TimeProvider>(time);
             builder.Services.AddHealthChecks();
+            if (backend is not null)
+            {
+                builder.Services.AddChannelsHostBackend(backend.Name);
+            }
+
             builder.Services.AddChannelsBackendWatch(builder.Configuration, backend is null ? null : _ => backend);
             var host = builder.Build();
             await host.StartAsync();
