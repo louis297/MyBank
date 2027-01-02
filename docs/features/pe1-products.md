@@ -3,7 +3,7 @@ title: "PE1: Products"
 status: accepted
 language: en
 created: 2026-12-25
-updated: 2026-12-31
+updated: 2027-01-03
 related:
   - docs/README.md
   - docs/glossary.md
@@ -81,7 +81,7 @@ It leaves these to later items:
 - a calendar of working days: the first activity that does not happen on some days (R15);
 - fees, an overdraft, a minimum balance, a term, and a word that says "current" or "savings": not planned. Nothing decides by the name of a product;
 - a second day count in the code of `src/`: the item that gives the bank a product that needs one (R14);
-- the products of a migrated bank, the product of a migrated account, and what a migrated account's rates were before the new core's first business date: MG4 and MG5;
+- the products of a migrated bank, the product of a migrated account, and what a migrated account's rates were before the new core's first business date: [MG2](mg2-data-profiling-and-the-mapping-spec.md) R25 and R32, and [MG3](mg3-the-load-path-in-the-new-core.md) R14;
 - the read of the products of given accounts, by their ids: the item that needs it. PE1 builds the read in pages (R18);
 - the new-core adapter, and whether `Backends.NewCore` may reference `Core.Products`: [MG1](mg1-the-new-core-as-the-second-backend.md) R1, which says that it does not.
 

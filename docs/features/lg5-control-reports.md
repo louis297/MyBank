@@ -3,7 +3,7 @@ title: "LG5: Control reports"
 status: accepted
 language: en
 created: 2026-12-20
-updated: 2027-01-02
+updated: 2027-01-03
 related:
   - docs/README.md
   - docs/glossary.md
@@ -53,7 +53,7 @@ It makes the choices the roadmap left to it (LG roadmap, section 7), and some th
 
 LG5 leaves these to later items:
 
-- the form of control totals in a control file, and which figures of the report a batch needs: MG4;
+- the form of control totals in a control file, and which figures of the report a batch needs: [MG9](mg9-transform-and-package.md) R17, which has built it;
 - each account's interest earned as at one date. An extract needs it as much as a control total does. What makes Fineract work it out for every account on one date is for MG4 (R13);
 - a figure for each account. The balance of each account is a layer of the migration reconciliation of its own, and the report gives sums;
 - a report of a Fineract that is not quiet, and a report as at an earlier closed date: the item that first needs one;
@@ -146,7 +146,7 @@ The lines of the control report, in their order (R18).
 | `trial-balance` | Currency, sum of the debit figures, sum of the credit figures (R14). | Always, for each currency. |
 | `check` | Currency, name, `agrees` or `differs` (R16). After `differs`, what it compared: for `trial-balance`, `deposits` and `movements` the two figures, in the order in which the table of the checks names them, and for `running-balances` the `glCode` of each GL account whose two figures differ (MG6 R34). | Always, four for each currency. |
 
-The control report of the baseline of the default bank, as these rules give it from what Fineract answered on 2026-12-20 (see below), in form `2` and with the tax numbers of [MG6](mg6-the-bank-that-is-migrated-and-its-dirty-data.md) since 2026-12-30. It has 201 lines. Its 133 lines of `transactions` are left out here, but for the first three and the last four:
+The control report of the baseline of the default bank, as these rules give it from what Fineract answered on 2026-12-20 (see below), in form `2` and with the tax numbers of [MG6](mg6-the-bank-that-is-migrated-and-its-dirty-data.md) since 2026-12-30. It is a sample of that day, and not the report of the baseline as it is now: since MG4 a rebuild has Fineract work out the interest of every account in its last advance, so that report has 194 lines, and `interest-not-posted NZD 439.74` in the place of the 203.60 below. The sample has 201 lines. Its 133 lines of `transactions` are left out here, but for the first three and the last four:
 
 ```
 control-report 2
@@ -275,7 +275,7 @@ What these rules do not see:
 - **One account.** The report gives sums. Two banks with the same sums and other balances for two accounts have the same report, unless a count or a date moves with them. Balance by account is a layer of the migration reconciliation of its own (MG).
 - **A larger bank.** One request for each account: at the speed seen, about 50 minutes for 17,000 accounts. The item that builds a larger bank (LG3 R2) looks at this again, and at row 8 of the roadmap with it.
 - **Two builds on two machines, or on two images.** R19 is shown on one machine, by two rebuilds. Nothing in the rules depends on the machine. A new image is a new baseline until the checks of LG6 have run.
-- **A hand on the file.** The text has no signature and no hash of itself. What a control file needs of it is for MG4.
+- **A hand on the file.** The text has no signature and no hash of itself. A control file holds its SHA-256 ([MG9](mg9-transform-and-package.md) R17).
 
 ## Domain types
 

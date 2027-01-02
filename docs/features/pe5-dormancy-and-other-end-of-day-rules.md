@@ -3,7 +3,7 @@ title: "PE5: Dormancy, and other end-of-day rules"
 status: accepted
 language: en
 created: 2026-12-26
-updated: 2026-12-31
+updated: 2027-01-03
 related:
   - docs/README.md
   - docs/glossary.md
@@ -35,6 +35,7 @@ related:
   - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
   - docs/features/mg1-the-new-core-as-the-second-backend.md
   - docs/features/mg3-the-load-path-in-the-new-core.md
+  - docs/features/mg2-data-profiling-and-the-mapping-spec.md
 ---
 
 # PE5: Dormancy, and other end-of-day rules
@@ -74,7 +75,7 @@ It leaves these to later items:
 - telling who made a credit: not built. The core does not know whether money that came in was sent by the customer (R5);
 - a customer's contact with the bank that is no posting, such as a visit, a letter or a sign-in: not built. The core has no record of one. An operator who knows of such a contact makes the account open again (R12);
 - a list of the dormant accounts, or of those that are about to become dormant: not built. The read of an account gives its dormancy date (R14);
-- what a payment instruction is told when its account is dormant ([MG1](mg1-the-new-core-as-the-second-backend.md) R23), and dormant accounts in a migration (MG6). The legacy bank tracks no dormancy (LG2 R8);
+- what a payment instruction is told when its account is dormant ([MG1](mg1-the-new-core-as-the-second-backend.md) R23), and dormant accounts in a migration: [MG2](mg2-data-profiling-and-the-mapping-spec.md) R29 says since when an account that is brought is unused, and the new core makes it dormant (ADR 0010 point 38). The legacy bank tracks no dormancy (LG2 R8);
 - the DCS single customer view: PE7, which is optional;
 - any other end-of-day rule. The roadmap kept a place for one that the earlier items might turn up. None did ("What was found while this spec was written").
 
@@ -118,7 +119,7 @@ No code was changed for this spec. The two scripts under "Tables" were run on th
 - **The read of the lines of every account reads every line that names an account** (CL6 R6), at every close, for the proof step. It joins no posting so far. R7 has it join each line to its posting, by the key of the posting. What that costs is measured (R22).
 - **The scripts do what they are there for.** As a member of `core_module`, after the first script: products with a dormancy period of 365, of 1 and of 9,999, and one with none, were inserted. A period of 0, of -1 and of 10,000 was refused with error 547. An `UPDATE` that gave a product a period was refused with error 229. Before the second script, three accounts were written with their balance rows: one with no change of state, one that was made dormant and open twice, the second time on 2026-12-02, and one that was made dormant and left so. The script gave them the dates 2026-11-01, 2026-12-02 and 2026-11-05: the opening date of the first and of the third, and the date of the last opening of the second. After it, a balance row with no date was refused with error 515, and one with a date was inserted. An `UPDATE` of the date succeeded, also to a date before the opening date of the account, and one to no date was refused with error 515. A `DELETE` of the row was refused with error 229. A change of state with the request id `EOD-DOR-2027-12-09-1234567890123456`, which is 35 characters, was inserted. One with 36 characters was refused with error 2628, and a second with the same request id with error 2627. An `UPDATE` of a change of state was refused with error 229. A count of the changes whose request id begins with `EOD-DOR-2027-12-09-` found the two of that date and not the one of the next, by a seek of `UQ_AccountStateChange_RequestId`. A `SELECT` from `core.AccountBalance` by a member of `channels_module` was refused with error 229.
 - **The database does not keep what the date is.** It took a date before the opening date of the account. Code keeps it (R5), the bank's own comparison finds a date that is wrong (R8), and the check of R21 holds every test to it.
-- **Fineract can track dormancy, and the legacy bank does not** (LG2 R8; its products have `isDormancyTrackingActive` `false`). So no account of the legacy bank becomes dormant by itself, and an account of the new core under `SNZD`, `SUSD` or `TNZD` does. What a migration does about the difference is MG's to say.
+- **Fineract can track dormancy, and the legacy bank does not** (LG2 R8; its products have `isDormancyTrackingActive` `false`). So no account of the legacy bank becomes dormant by itself, and an account of the new core under `SNZD`, `SUSD` or `TNZD` does. A migration brings the day since which an account is unused, and no state: the first close makes the account dormant when that is long enough ago ([MG2](mg2-data-profiling-and-the-mapping-spec.md) R29; ADR 0010 points 35 and 38).
 
 ## Rules
 

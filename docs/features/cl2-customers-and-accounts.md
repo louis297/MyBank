@@ -3,7 +3,7 @@ title: "CL2: Customers and accounts"
 status: accepted
 language: en
 created: 2026-12-24
-updated: 2026-12-31
+updated: 2027-01-03
 related:
   - docs/README.md
   - docs/glossary.md
@@ -38,6 +38,7 @@ related:
   - docs/features/mg1-the-new-core-as-the-second-backend.md
   - docs/features/mg2-data-profiling-and-the-mapping-spec.md
   - docs/features/mg3-the-load-path-in-the-new-core.md
+  - docs/features/mg6-the-bank-that-is-migrated-and-its-dirty-data.md
 ---
 
 # CL2: Customers and accounts
@@ -78,7 +79,7 @@ It leaves these to later items:
 - a change of a customer's name or kind, and a customer that ends: the first item that needs one. In CL nothing of a customer changes (R5);
 - products, and how an account gets one: PE1. An account of CL names its GL account itself (R11);
 - a customer's tax data: PE4. Customer due diligence, joint accounts and signatories are not planned (CL roadmap, section 6);
-- one person who is a customer twice: MG6;
+- one person who is a customer twice: [MG6](mg6-the-bank-that-is-migrated-and-its-dirty-data.md) makes such customers in the legacy bank, and [MG2](mg2-data-profiling-and-the-mapping-spec.md) R36 brings both and names them (`CR11`);
 - customers and accounts that a migration brings, with the numbers that they keep: [MG3](mg3-the-load-path-in-the-new-core.md), which has built how the core takes one on, and MG5. [MG2](mg2-data-profiling-and-the-mapping-spec.md) confirmed that the legacy bank has left the new core's serials free (R6, R10; MG2 R33);
 - the account number on the backend port, and the way from it to an account of the new core: [MG1](mg1-the-new-core-as-the-second-backend.md) R8;
 - a list of customers or of accounts, and a read over many accounts at once: the item that needs one (ADR 0001 point 20);
