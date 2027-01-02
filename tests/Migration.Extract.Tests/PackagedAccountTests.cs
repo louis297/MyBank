@@ -204,11 +204,32 @@ public sealed class PackagedAccountTests : PackageFixture
         Assert.That(await StopsOf(extract), Is.EqualTo(new[] { $"interest-below-zero {Account} -0.01" }));
     }
 
+    /// <summary>The package says the figure as it is, and the new core holds none like these (MG2 R28).</summary>
+    [TestCase("0.123456789", "0.123456789")]
+    [TestCase("1000000000000000", "1000000000000000")]
+    public async Task A_figure_of_interest_that_the_new_core_has_no_place_for_stops_the_transform(string interest, string figure)
+    {
+        var extract = OneAccount("100.000000", "100.000000");
+        (extract.Account(Account)["interestNotPosted"], extract.Account(Account)["lastInterestCalculationDate"]) = (interest, "2026-12-05");
+
+        Assert.That(await StopsOf(extract), Is.EqualTo(new[] { $"interest-not-taken {Account} {figure}" }));
+    }
+
+    [Test]
+    public async Task A_figure_of_interest_with_eight_decimal_places_is_brought_as_it_is()
+    {
+        var extract = OneAccount("100.000000", "100.000000");
+        (extract.Account(Account)["interestNotPosted"], extract.Account(Account)["lastInterestCalculationDate"]) = ("999999999999999.123456780", "2026-12-05");
+
+        Assert.That((string?)(await RecordsOf(Accounts, extract))[0]["openingAccruedInterest"], Is.EqualTo("999999999999999.12345678"));
+    }
+
     /// <summary>What is brought is what the transactions give: when that is no money, the balance that is shown does not help (MG2 R26).</summary>
     [TestCase("-37.500000", "-10.000000", "-37.5 -10")]
     [TestCase("-10.000000", "-10.000000", "-10 -10")]
     [TestCase("5.000000", "-10.000000", "5 -10")]
     [TestCase("4919.204000", "4919.204000", "4919.204 4919.204")]
+    [TestCase("1000000000000000.00", "1000000000000000.00", "1000000000000000 1000000000000000")]
     public async Task An_account_whose_transactions_give_no_money_stops_the_transform(string shown, string given, string figures)
     {
         var extract = OneAccount(shown, "0");
@@ -236,6 +257,7 @@ public sealed class PackagedAccountTests : PackageFixture
 
     [TestCase("accountBalance", "-1.000000", "closed-not-money 99-0001-0000045-000 -1")]
     [TestCase("accountBalance", "0.005000", "closed-not-money 99-0001-0000045-000 0.005")]
+    [TestCase("accountBalance", "1000000000000000.00", "closed-not-money 99-0001-0000045-000 1000000000000000")]
     [TestCase("interestNotPosted", "-0.010000", "closed-interest-below-zero 99-0001-0000045-000 -0.01")]
     public async Task A_closed_account_that_no_rule_covers_stops_the_transform(string member, string value, string stop)
     {
@@ -346,6 +368,22 @@ public sealed class PackagedAccountTests : PackageFixture
         }
     }
 
+    /// <summary>MG2 R25: a rate of the new core is from 0 to 100, with at most four decimal places (PE1 R9).</summary>
+    [TestCase("4.38005")]
+    [TestCase("100.01")]
+    [TestCase("-1")]
+    public async Task A_product_with_a_rate_that_the_new_core_has_none_like_stops_the_transform(string rate)
+    {
+        var extract = OneAccount("100.000000", "100.000000");
+        (extract.Product("SNZD")["nominalAnnualInterestRate"], extract.Account(Account)["nominalAnnualInterestRate"]) = (rate, rate);
+        Assert.That(await StopsOf(extract), Is.EqualTo(new[] { "product-not-as-mapped SNZD nominalAnnualInterestRate" }));
+
+        var corporate = Corporate(OneAccount("100.000000", "100.000000"), "CNZD", "SNZD");
+        corporate.Product("CNZD")["nominalAnnualInterestRate"] = rate;
+        corporate.AddAccount(Another, WrittenExtract.First, "CNZD");
+        Assert.That((await Brought(corporate)).Accounts, Has.Count.EqualTo(2), "a package names no rate of a corporate product");
+    }
+
     [Test]
     public async Task An_account_with_two_faults_is_listed_with_both()
     {
@@ -361,8 +399,11 @@ public sealed class PackagedAccountTests : PackageFixture
     [TestCase("-0.01", true)]
     [TestCase("4919.204", false)]
     [TestCase("-0.005", false)]
-    public void An_amount_is_in_whole_minor_units_with_two_decimal_places_or_fewer_the_zeros_at_its_end_aside(string amount, bool whole) =>
-        Assert.That(MappingCurrency.IsInMinorUnits(ReadAmount.Of(amount)!.Value), Is.EqualTo(whole));
+    [TestCase("999999999999999.99", true)]
+    [TestCase("1000000000000000", false)]
+    [TestCase("-1000000000000000", false)]
+    public void An_amount_is_money_with_15_digits_before_the_point_and_two_decimal_places_or_fewer_the_zeros_at_its_end_aside(string amount, bool money) =>
+        Assert.That(MappingCurrency.IsMoney(ReadAmount.Of(amount)!.Value), Is.EqualTo(money));
 
     /// <summary>One person with a tax number and one account on SNZD, which shows one balance and whose one deposit gives another.</summary>
     private static WrittenExtract OneAccount(string shown, string given)

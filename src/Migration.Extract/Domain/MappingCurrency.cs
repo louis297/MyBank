@@ -19,7 +19,7 @@ internal sealed record MappingCurrency
     public static IReadOnlyList<MappingCurrency> All { get; } = [new("NZD"), new("USD")];
 
     /// <summary>Whether an amount is in whole minor units, the zeros at its end aside. No amount is rounded or cut to be so.</summary>
-    public static bool IsInMinorUnits(decimal amount) => amount % MinorUnit == 0;
+    public static bool IsMoney(decimal amount) => amount % MinorUnit == 0;
 
     /// <summary>The currency of a code, or null when the mapping has none.</summary>
     public static MappingCurrency? Find(string code) => All.FirstOrDefault(currency => currency.Code == code);

@@ -43,7 +43,7 @@ internal static class GlTransform
             done.Stop("gl-type-not-as-mapped", code, type);
         }
 
-        if (!MappingCurrency.IsInMinorUnits(balance))
+        if (!MappingCurrency.IsMoney(balance))
         {
             done.Stop("gl-balance-fraction", code, ReadAmount.Plain(balance));
         }

@@ -71,7 +71,7 @@ internal sealed class AccountTransform
     private void LeaveOutClosed(ReadRecord account)
     {
         var (number, balance, interest) = (Number(account), account.Figure("accountBalance"), account.Figure("interestNotPosted"));
-        if (balance < 0 || !MappingCurrency.IsInMinorUnits(balance))
+        if (balance < 0 || !MappingCurrency.IsMoney(balance))
         {
             _done.Stop("closed-not-money", number, ReadAmount.Plain(balance));
         }
@@ -206,7 +206,7 @@ internal sealed class AccountTransform
     private decimal BalanceOf(ReadRecord account, ReadRecord product)
     {
         var (number, shown, given) = (Number(account), account.Figure("accountBalance"), AccountMoney.Given(_transactions[Number(account)]));
-        if (given < 0 || !MappingCurrency.IsInMinorUnits(given))
+        if (given < 0 || !MappingCurrency.IsMoney(given))
         {
             _done.Stop("balance-not-money", number, ReadAmount.Plain(shown), ReadAmount.Plain(given));
         }
@@ -272,7 +272,7 @@ internal sealed class AccountTransform
     {
         var (number, onHold) = (Number(account), account.Figure("savingsAmountOnHold"));
         var holds = AccountMoney.HoldsInPlace(_transactions[number]).Select(hold => new BroughtHold(hold.Figure("amount"), ReasonOf(hold))).ToList();
-        foreach (var hold in holds.Where(hold => hold.Amount <= 0 || !MappingCurrency.IsInMinorUnits(hold.Amount)))
+        foreach (var hold in holds.Where(hold => hold.Amount <= 0 || !MappingCurrency.IsMoney(hold.Amount)))
         {
             _done.Stop("hold-not-money", number, ReadAmount.Plain(hold.Amount));
         }
