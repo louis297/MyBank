@@ -21,6 +21,7 @@ CREATE TABLE channels.FeedCarryOver
     CarriedOverAt datetimeoffset NOT NULL,
     CarriedOverBy nvarchar(35) COLLATE Latin1_General_100_BIN2 NOT NULL,
     CONSTRAINT PK_FeedCarryOver PRIMARY KEY (FeedId, ToBackend),
+    CONSTRAINT UQ_FeedCarryOver_FeedId_FromBackend UNIQUE (FeedId, FromBackend),
     CONSTRAINT FK_FeedCarryOver_Feed FOREIGN KEY (FeedId) REFERENCES channels.Feed (FeedId),
     CONSTRAINT CK_FeedCarryOver_Backends CHECK (
         DATALENGTH(FromBackend) > 0 AND DATALENGTH(ToBackend) > 0 AND FromBackend <> ToBackend),
@@ -33,3 +34,5 @@ UPDATE channels.Feed
 SET Backend = (
     SELECT entry.SourceBackend FROM channels.StatementEntry AS entry
     WHERE entry.FeedId = channels.Feed.FeedId AND entry.SequenceNumber = 1);
+
+DENY UPDATE, DELETE ON channels.FeedCarryOver TO channels_module;

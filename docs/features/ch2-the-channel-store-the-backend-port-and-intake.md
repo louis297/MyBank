@@ -3,7 +3,7 @@ title: "CH2: The channel store, the backend port and intake"
 status: accepted
 language: en
 created: 2026-12-21
-updated: 2026-12-30
+updated: 2027-01-03
 related:
   - docs/README.md
   - docs/glossary.md
@@ -33,6 +33,7 @@ related:
   - docs/features/cl2-customers-and-accounts.md
   - docs/features/cl3-the-gl-and-the-posting-engine.md
   - docs/features/mg1-the-new-core-as-the-second-backend.md
+  - docs/features/co2-the-change-of-backend.md
 ---
 
 # CH2: The channel store, the backend port and intake
@@ -358,6 +359,7 @@ One row for each feed. It is the only one of the three whose rows change.
 | `LastAgreedCheckAt` | `datetimeoffset` | Yes | The system time of the feed's last backend balance check that agreed (R43). Null until one has. `0003_corporate_customers.sql` adds it ([CH3](ch3-the-statement-feed.md) R27). |
 | `NextStatementDate` | `date` | Yes | The first business date that has not ended for the feed. Null until the feed's first check that agreed in a tick that had a business date. `0010_statement_days.sql` adds it ([CH8](ch8-the-end-of-day-statement-as-camt-053.md) R11). |
 | `Replaces` | `int` | Yes | The withdrawn feed of the same account that this feed replaces. Null for the first feed of an account. `0012_withdrawals_and_business_dates.sql` adds it (CH10 R26 and R42). |
+| `Backend` | `nvarchar(20)` | Yes | The backend that the feed is in. Null until a run has written to the row. `CK_Feed_Backend` keeps it from being empty. `0034_feed_backend_and_carry_overs.sql` adds it ([CO2](co2-the-change-of-backend.md) R2 and R28). |
 
 `CK_Feed_Stop`: `StopReason` is there exactly when `StoppedSince` is, and the two item columns only then.
 
