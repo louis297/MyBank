@@ -22,6 +22,24 @@ public sealed class LoadTests : LoadFixture
         Assert.That(Error, Is.Empty);
     }
 
+    /// <summary>The pages are those of the core, and not those of a test: 500 customers, and 500 accounts (MG3 R13, R24).</summary>
+    [Test]
+    public async Task A_bank_of_one_customer_and_one_account_more_than_a_page_holds_is_loaded_in_two_pages_each_and_is_reconciled()
+    {
+        await Make();
+        Calls? calls = null;
+
+        Assert.That(await Load(LargePackage.Write("2026-12-05", customers: 501, accounts: 501, unused: 100, withAHold: 50), around: core => calls = new Calls(core)), Is.Zero, Error);
+
+        Assert.That((calls!.Times["customers"].Calls, calls.Times["accounts"].Calls), Is.EqualTo((2, 2)));
+        Assert.That(
+            calls.Asked.Where(asked => asked.StartsWith("customers ", StringComparison.Ordinal) || asked.StartsWith("accounts ", StringComparison.Ordinal)).Select(asked => asked.Split(' ').Length - 1),
+            Is.EqualTo(new[] { 500, 1, 500, 1 }));
+        Assert.That(OutputLines, Has.Member("customers 501 0").And.Member("tax-data 501 0").And.Member("accounts 501 0"));
+        Assert.That(await Rows("SELECT COUNT(*) FROM core.Posting WHERE PostingReference LIKE 'OPN-000001-I-%'"), Is.EqualTo(new[] { "2" }), "one posting of interest for each page");
+        Assert.That(await Reconcile(), Is.Zero, Error);
+    }
+
     [Test]
     public async Task The_core_then_holds_what_the_package_says()
     {

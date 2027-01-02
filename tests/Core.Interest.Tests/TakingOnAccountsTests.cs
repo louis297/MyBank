@@ -213,6 +213,21 @@ public sealed class TakingOnAccountsTests : InterestFixture
         Assert.That(await Accounts(), Is.EqualTo(2));
     }
 
+    /// <summary>A repeat is answered from its accounts only while the day as at is the one before the business date (R24). After a close, no account of the page is looked at.</summary>
+    [Test]
+    public async Task The_same_page_again_after_a_date_has_closed_is_not_as_at_the_day_before_for_all_of_it()
+    {
+        await Ready();
+        AccountWithInterest[] page = [Brought(13.16m), Brought(0m, Number(1))];
+        await TakeOn(page);
+        await Database.MoveTheBusinessDateOn(1, Clock);
+
+        Assert.That(await Outcome(page), Is.EqualTo(new TakeAccountsOnOutcome.NotTheDayBefore(TheDate.AddDays(1))));
+
+        Assert.That(await Accounts(), Is.EqualTo(2));
+        Assert.That(await PostingsOf(PostingKind.Opening), Has.Count.EqualTo(2), "one for each balance");
+    }
+
     [Test]
     public async Task The_same_page_again_is_taken_on_already_and_books_nothing()
     {

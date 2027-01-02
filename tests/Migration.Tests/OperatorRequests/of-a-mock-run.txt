@@ -1,0 +1,22 @@
+first-business-date {"firstBusinessDate":"2026-12-06","calendarMode":"fastForward"}
+ledger-currencies {"currency":"NZD"}
+gl-accounts {"glAccountNumber":"1010-NZD","name":"Settlement (NZD)","glAccountType":"asset","currency":"NZD","hasSubledger":false}
+gl-accounts {"glAccountNumber":"2010-NZD","name":"Customer deposits (NZD)","glAccountType":"liability","currency":"NZD","hasSubledger":true}
+gl-accounts {"glAccountNumber":"2020-NZD","name":"Interest payable (NZD)","glAccountType":"liability","currency":"NZD","hasSubledger":false}
+gl-accounts {"glAccountNumber":"2030-NZD","name":"Withholding tax payable (NZD)","glAccountType":"liability","currency":"NZD","hasSubledger":false}
+gl-accounts {"glAccountNumber":"2040-NZD","name":"Balances of closed accounts (NZD)","glAccountType":"liability","currency":"NZD","hasSubledger":false}
+gl-accounts {"glAccountNumber":"5010-NZD","name":"Interest expense (NZD)","glAccountType":"expense","currency":"NZD","hasSubledger":false}
+gl-accounts {"glAccountNumber":"1090-NZD","name":"Migration transit (NZD)","glAccountType":"asset","currency":"NZD","hasSubledger":false}
+ledger-currencies {"currency":"USD"}
+gl-accounts {"glAccountNumber":"1010-USD","name":"Settlement (USD)","glAccountType":"asset","currency":"USD","hasSubledger":false}
+gl-accounts {"glAccountNumber":"2010-USD","name":"Customer deposits (USD)","glAccountType":"liability","currency":"USD","hasSubledger":true}
+gl-accounts {"glAccountNumber":"2020-USD","name":"Interest payable (USD)","glAccountType":"liability","currency":"USD","hasSubledger":false}
+gl-accounts {"glAccountNumber":"2030-USD","name":"Withholding tax payable (USD)","glAccountType":"liability","currency":"USD","hasSubledger":false}
+gl-accounts {"glAccountNumber":"2040-USD","name":"Balances of closed accounts (USD)","glAccountType":"liability","currency":"USD","hasSubledger":false}
+gl-accounts {"glAccountNumber":"5010-USD","name":"Interest expense (USD)","glAccountType":"expense","currency":"USD","hasSubledger":false}
+gl-accounts {"glAccountNumber":"1090-USD","name":"Migration transit (USD)","glAccountType":"asset","currency":"USD","hasSubledger":false}
+products {"productCode":"CNZD","name":"Corporate account (NZD)","currency":"NZD","glAccountNumber":"2010-NZD","paysInterest":true,"interestExpenseGlAccountNumber":"5010-NZD","interestPayableGlAccountNumber":"2020-NZD","taxPayableGlAccountNumber":"2030-NZD","dayCount":"actual365","tiers":[{"fromAmount":{"amount":"0.00","currency":"NZD"},"annualRate":"1.825"}]}
+products {"productCode":"CUSD","name":"Corporate account (USD)","currency":"USD","glAccountNumber":"2010-USD","paysInterest":true,"interestExpenseGlAccountNumber":"5010-USD","interestPayableGlAccountNumber":"2020-USD","taxPayableGlAccountNumber":"2030-USD","dayCount":"actual365","tiers":[{"fromAmount":{"amount":"0.00","currency":"USD"},"annualRate":"0.73"}]}
+products {"productCode":"SNZD","name":"Savings account (NZD)","currency":"NZD","glAccountNumber":"2010-NZD","paysInterest":true,"interestExpenseGlAccountNumber":"5010-NZD","interestPayableGlAccountNumber":"2020-NZD","taxPayableGlAccountNumber":"2030-NZD","dayCount":"actual365","tiers":[{"fromAmount":{"amount":"0.00","currency":"NZD"},"annualRate":"4.38"}],"dormancyPeriodDays":365}
+products {"productCode":"SNZD-OLD","name":"Savings account (NZD), earlier rate","currency":"NZD","glAccountNumber":"2010-NZD","paysInterest":true,"interestExpenseGlAccountNumber":"5010-NZD","interestPayableGlAccountNumber":"2020-NZD","taxPayableGlAccountNumber":"2030-NZD","dayCount":"actual365","tiers":[{"fromAmount":{"amount":"0.00","currency":"NZD"},"annualRate":"3.65"}],"dormancyPeriodDays":365}
+products {"productCode":"SUSD","name":"Savings account (USD)","currency":"USD","glAccountNumber":"2010-USD","paysInterest":true,"interestExpenseGlAccountNumber":"5010-USD","interestPayableGlAccountNumber":"2020-USD","taxPayableGlAccountNumber":"2030-USD","dayCount":"actual365","tiers":[{"fromAmount":{"amount":"0.00","currency":"USD"},"annualRate":"1.825"}],"dormancyPeriodDays":365}

@@ -14,6 +14,13 @@ public sealed class CannedRecordTests
         }));
 
     [Test]
+    public void A_closed_customer_has_the_day_on_which_it_was_closed() =>
+        Assert.That(Page(Canned.ClosedCustomer, "pageItems").Select(Records.Customer).Select(Text), Is.EqualTo(new[]
+        {
+            """{"externalId":"C090001","status":"clientStatusType.closed","legalForm":"legalFormType.person","firstname":"Peter","lastname":"Marsh","fullname":null,"displayName":"Peter Marsh","activationDate":"2026-12-06","submittedOnDate":"2026-12-06","activatedOnDate":"2026-12-06","closedOnDate":"2026-12-06"}""",
+        }));
+
+    [Test]
     public void The_identifiers_of_a_customer() =>
         Assert.That(Whole(Canned.Identifiers).Entries().Select(identifier => Records.Identifier("C000006", identifier)).Select(Text), Is.EqualTo(new[]
         {

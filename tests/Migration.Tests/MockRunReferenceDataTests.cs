@@ -29,6 +29,20 @@ public sealed class MockRunReferenceDataTests : MockRunFixture
         Assert.That(Sent.Select(call => call.Credential), Is.All.EqualTo($"Authorization: Bearer {Tools.Secrets["operator-credential-local"]}"));
     }
 
+    /// <summary>
+    /// The stand-in of curl answers whatever it is asked. So the requests lie in a file, letter for letter, and Hosts.Tests sends that file to the real routes: a request
+    /// that changes on one side alone fails here or there.
+    /// </summary>
+    [Test]
+    public async Task The_requests_are_those_that_the_tests_of_the_hosts_send_to_the_routes()
+    {
+        await Make("2026-12-05", StandInTools.MigrationBank);
+
+        Assert.That(
+            Sent.Select(call => $"{call.Key} {call.Body}"),
+            Is.EqualTo(await File.ReadAllLinesAsync(Path.Combine(TestContext.CurrentContext.TestDirectory, "OperatorRequests", "of-a-mock-run.txt"))));
+    }
+
     [Test]
     public async Task Each_GL_account_is_that_of_the_mapping([Values("NZD", "USD")] string currency)
     {

@@ -31,6 +31,11 @@
     <Compile Include="../Channels.Tests/Support/RawRequest.cs" Link="Support/RawRequest.cs" />
   </ItemGroup>
 
+  <!-- The requests of an operator that mock-run.sh sends, as Migration.Tests holds the script to them (MG7 R18). -->
+  <ItemGroup>
+    <None Include="../Migration.Tests/OperatorRequests/**" LinkBase="OperatorRequests" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- Records where each host's built assembly is, as assembly metadata "host:<name>". -->
   <Target Name="RecordHostAssemblies" BeforeTargets="GetAssemblyAttributes">
     <MSBuild Projects="@(HostProject)" Targets="GetTargetPath">

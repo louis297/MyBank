@@ -3,7 +3,7 @@ title: "MG1: The new core as the second backend"
 status: accepted
 language: en
 created: 2026-12-30
-updated: 2026-12-31
+updated: 2027-01-03
 related:
   - docs/README.md
   - docs/glossary.md
@@ -413,8 +413,8 @@ Each rule that is kept by tests has its tests here. A test of the adapter is in 
 - Texts that are no position, the Fineract adapter's `1:65:2994` among them: the call throws.
 - A position above the last line number: unreachable, with both numbers, and one line at level `Error`.
 - A hold is in place: the balance of the last page is the kept balance.
-- While a date is closing, activity is read, and the balance of a last page is the sum of its lines.
-- A store that failed: unreachable, with the type of the exception and none of its text.
+- While a date is closing, activity is read, and the balance of a last page is the sum of its lines. A read that comes between what a step writes, an interest payment and its tax, and the commit of the two gives neither and waits for nothing. One that comes after it gives both.
+- A store that failed: unreachable, with the type of the exception and none of its text. It is an exception of the database, or a time-out, or another exception that one of the two is the cause of. Any other is a fault. A call that its caller cancels while it runs ends as a cancellation, whatever exception the database made of it.
 
 ### R20, R21 The business date
 
@@ -425,7 +425,7 @@ Each rule that is kept by tests has its tests here. A test of the adapter is in 
 ### R22 to R27 Booking
 
 - A credit and a debit: booked; the posting has the booking reference as its reference, the kind `movement`, the settlement account on the other side, the business date as both dates, no narrative, and `backend-port` as who asked. The checks of CL and of PE hold.
-- Each row of the table "The answer of a booking": the five refusals, with a freeze for debits, a freeze for all activity, a dormant account for a debit and for a credit, a hold that leaves too little, and an account in the other currency.
+- Each row of the table "The answer of a booking": the five refusals, with a freeze for debits, a freeze for all activity, a dormant account for a debit and for a credit, a hold that leaves too little, and an account in the other currency. The four reasons of the bank's business that no booking can have, asked of the mapping alone: try again later, with a line.
 - A repeat: booked, with one posting. A repeat after the account was closed: booked. Two calls at once: one posting.
 - A booking reference that is held for another amount, for the other direction and for another account: try again later, each with a line at level `Error`, and one posting.
 - A settlement account that the chart does not have, that is in another currency, and that has accounts under it: try again later, with a line.

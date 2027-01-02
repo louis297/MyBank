@@ -44,8 +44,8 @@ internal sealed class Booking(AccountPostings postings, AccountReading accounts,
         };
     }
 
-    /// <summary>A reason of the bank's business, with its word of the port. A reason that has none cannot arise for a booking (R23).</summary>
-    private BookingAnswer Refused(BookingRequest booking, AccountPostingRefusal reason) => reason switch
+    /// <summary>A reason of the bank's business, with its word of the port. A reason that has none cannot arise for a booking (R23), so the tests ask for it here.</summary>
+    internal BookingAnswer Refused(BookingRequest booking, AccountPostingRefusal reason) => reason switch
     {
         AccountPostingRefusal.UnknownAccount => new BookingAnswer.Refused(RefusalReason.UnknownAccount),
         AccountPostingRefusal.WrongCurrency => new BookingAnswer.Refused(RefusalReason.CurrencyDiffers),

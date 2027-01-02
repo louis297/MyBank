@@ -27,6 +27,9 @@ internal static partial class Canned
     public const string Customers = "clients_offset=2_limit=2_" + ById;
     public const string Identifiers = "clients_6_identifiers";
 
+    /// <summary>A person who was a customer for a day and is closed. It was recorded from the migration bank, in which a customer was closed for it: no bank of the legacy tooling has one.</summary>
+    public const string ClosedCustomer = "clients_offset=388_limit=1_" + ById;
+
     /// <summary>An account that was closed and never held money, and one that has earned and has an amount on hold.</summary>
     public const string Accounts = "savingsaccounts_offset=14_limit=2_" + ById;
     public const string Transactions = "savingsaccounts_8_transactions_search_offset=0_limit=200_" + ById;
@@ -40,7 +43,7 @@ internal static partial class Canned
     /// <summary>The answers to the requests of R16, a page of a list cut to a few entries.</summary>
     public static readonly string[] Answers =
     [
-        BusinessDate, EveryEntry, NoEntryAfter, GlAccounts, TaxGroups, Products, Product, Customers, Identifiers, Accounts, Transactions, Holds, LatestByDate, LatestById, NoLatest,
+        BusinessDate, EveryEntry, NoEntryAfter, GlAccounts, TaxGroups, Products, Product, Customers, ClosedCustomer, Identifiers, Accounts, Transactions, Holds, LatestByDate, LatestById, NoLatest,
     ];
 
     public const string WrongPassword = "businessdate_wrong-password.401";

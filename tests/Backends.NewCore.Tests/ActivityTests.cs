@@ -3,7 +3,10 @@ using MyBank.Backends.Port.Domain;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Postings;
+using MyBank.Platform;
 using MyBank.Primitives;
+using MyBank.Testing;
 using AccountNumber = MyBank.Core.Accounts.Domain.AccountNumber;
 using PortAccountNumber = MyBank.Backends.Port.Domain.AccountNumber;
 
@@ -183,6 +186,41 @@ public sealed class ActivityTests : AdapterFixture
         var page = await PageOf(account);
 
         Assert.That((page.IsLast, page.Items.Sum(Signed), page.Balance), Is.EqualTo((true, 70m, NzdOf(70m))));
+    }
+
+    /// <summary>
+    /// A step of EOD writes an interest payment and its tax in one transaction (PE3 R23). A read that comes between the two writes and their commit waits for nothing, and
+    /// gives neither of them; one that comes afterwards gives both.
+    /// </summary>
+    [Test]
+    public async Task What_a_step_writes_on_a_date_that_is_closing_is_read_whole_or_not_at_all()
+    {
+        await InFastForward();
+        PostsInterestAlone = true;
+        var account = await AccountWith(NzdOf(100m));
+        var (id, payable) = (await IdOf(account), await Database.OpenGlAccount(GlAccountType.Liability, Nzd, clock: Clock));
+        await StartAlone();
+        BankPosting[] written =
+        [
+            BankPosting.Of(NewReference(), PostingKind.Interest, id, Side.Credit, NzdOf(5m), payable),
+            BankPosting.Of(NewReference(), PostingKind.Tax, id, Side.Debit, NzdOf(1m), payable),
+        ];
+        ActivityPage? meanwhile = null;
+
+        var step = await Transactions().RecordOnce(
+            async (transaction, token) =>
+            {
+                var outcome = await new BankPostings(Taking, new PostingEngine(Taking, Clock), Postings).Post(transaction, written, First, AskedBy.Of("eod"), token);
+                meanwhile = await PageOf(account);
+                return outcome;
+            },
+            CancellationToken.None);
+
+        var answers = ((step as UseCaseOutcome<BankPostingsOutcome>.Done)?.Value as BankPostingsOutcome.Answered)?.Answers;
+        Assert.That(answers, Has.Count.EqualTo(2).And.All.InstanceOf<BankPostingAnswer.Posted>());
+        Assert.That((meanwhile!.IsLast, meanwhile.Items.Count, meanwhile.Balance), Is.EqualTo((true, 1, NzdOf(100m))), "before the commit");
+        var page = await PageOf(account);
+        Assert.That((page.IsLast, page.Items.Count, page.Items.Sum(Signed), page.Balance), Is.EqualTo((true, 3, 104m, NzdOf(104m))), "after it");
     }
 
     [Test]

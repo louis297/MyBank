@@ -24,6 +24,11 @@
     <None Include="StandIns/**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- The requests of an operator that a mock run sends, which Hosts.Tests sends to the real routes (MG7 R18). -->
+  <ItemGroup>
+    <None Include="OperatorRequests/**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <Using Include="NUnit.Framework" />
   </ItemGroup>

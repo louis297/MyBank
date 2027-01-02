@@ -3,7 +3,7 @@ title: "MG6: The bank that is migrated, and its dirty data"
 status: accepted
 language: en
 created: 2026-12-30
-updated: 2027-01-02
+updated: 2027-01-03
 related:
   - docs/README.md
   - docs/glossary.md
@@ -314,6 +314,7 @@ What these rules do not see:
 - **Other columns.** `corrupt` writes one column. A status, a currency or a hold written into the database was not tried and is not made.
 - **Fineract's cache.** A written balance was served at once (R82). Whether every figure of Fineract is read from the database at each request was not looked into.
 - **Interest on a written balance.** Fineract worked the balance out again before it worked out interest (R83), so no interest was seen on an amount below zero.
+- **An account that becomes dormant in the month of a parallel run.** R12 draws from 300 to 600 days, and a draw of less than 330 gives an account that the new core makes dormant up to a month after the first close. In the migration bank no long unused account has such a draw: each was unused for more than a year when it was loaded.
 - **A year of 366 days.** The dated accounts of R12 cross no 29 February: the earliest day is in March 2025. Fineract counts every day as one of 365, a 29 February too (LG6 R87).
 - **A larger bank, and the speed on another machine** (R42). The control report still asks one request for each account and now one for each customer.
 - **`load` after the rate has changed** (R10). It refuses the bank and cannot say that the difference is the plan's.

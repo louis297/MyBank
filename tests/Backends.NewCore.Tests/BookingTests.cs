@@ -17,6 +17,9 @@ public sealed class BookingTests : AdapterFixture
 {
     private static readonly BookingAnswer Booked = new BookingAnswer.Booked();
 
+    /// <summary>An account number for a test that reads no store.</summary>
+    private static readonly AccountNumber AnAccount = AccountNumber.Of("99-0001-0500007-000");
+
     private static BookingReference NewBooking() => BookingReference.Of($"MB-{Guid.NewGuid():N}");
 
     private static BookingAnswer Refused(RefusalReason reason) => new BookingAnswer.Refused(reason);
@@ -294,6 +297,26 @@ public sealed class BookingTests : AdapterFixture
         AssertForAPerson(await Backend.Book(booking, CancellationToken.None), booking, "USD");
         Assert.That(await PostingOf(booking.Reference), Is.Null);
     }
+
+    /// <summary>
+    /// A booking names one account and gives no value date, so none of these can arise, and no store can make the core give one. The adapter guesses no refusal from it: it
+    /// is asked here what it would answer.
+    /// </summary>
+    [TestCaseSource(nameof(ReasonsThatNoBookingHas))]
+    public void A_reason_that_has_no_word_of_the_port_is_try_again_later_and_a_person_is_told(AccountPostingRefusal reason)
+    {
+        var booking = Request(Direction.Credit, AnAccount, NzdOf(12.34m));
+
+        AssertForAPerson(new Booking(null!, null!, Rule, NewCoreSettings.From(_ => SettlementAccounts), ErrorLines.Enqueue).Refused(booking, reason), booking, reason.Word);
+    }
+
+    private static IEnumerable<AccountPostingRefusal> ReasonsThatNoBookingHas() =>
+    [
+        new AccountPostingRefusal.SameAccount(),
+        new AccountPostingRefusal.ValueDateBeforeOpening(AnAccount, First),
+        new AccountPostingRefusal.NotAMovement(PostingKind.Interest),
+        new AccountPostingRefusal.UnusedSinceLaterDate(AnAccount, First),
+    ];
 
     [Test]
     public async Task While_a_date_is_closing_it_is_try_again_later_and_the_same_booking_is_made_once_it_has_closed()
