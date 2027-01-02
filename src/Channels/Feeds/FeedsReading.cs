@@ -68,16 +68,17 @@ public sealed class FeedsReading(ModuleContexts<ChannelsDbContext> contexts)
                 Feed = feed,
                 Withdrawal = context.FeedWithdrawals.SingleOrDefault(withdrawal => withdrawal.FeedId == feed.FeedId),
                 GivenTo = context.LiveGivings.Where(giving => giving.FeedId == feed.FeedId).Select(giving => giving.CorporateCustomerId).SingleOrDefault(),
+                CarryOvers = context.FeedCarryOvers.Where(record => record.FeedId == feed.FeedId).OrderBy(record => record.CarriedOverAt).ToList(),
             })
             .ToListAsync(cancellationToken);
         return new FeedsReport(
             accepted?.BusinessDate,
             held is null ? null : new HeldDate(held.ToDate, held.SeenAt),
-            rows.ConvertAll(row => ReportOf(row.Feed, row.Withdrawal, row.GivenTo)));
+            rows.ConvertAll(row => ReportOf(row.Feed, row.Withdrawal, row.GivenTo, row.CarryOvers)));
     }
 
     /// <summary>The giving of a withdrawn feed lets nobody in, so such a feed is given to nobody.</summary>
-    private static FeedReport ReportOf(FeedRecord feed, FeedWithdrawalRecord? withdrawal, string? givenTo) => new(
+    private static FeedReport ReportOf(FeedRecord feed, FeedWithdrawalRecord? withdrawal, string? givenTo, List<FeedCarryOverRecord> carryOvers) => new(
         feed.FeedId,
         feed.AccountNumber,
         feed.StartedBy,
@@ -91,6 +92,7 @@ public sealed class FeedsReading(ModuleContexts<ChannelsDbContext> contexts)
         withdrawal is null ? givenTo : null,
         feed.Replaces,
         withdrawal is null ? null : new FeedEnd(withdrawal.WithdrawnBy, withdrawal.WithdrawnAt, withdrawal.Reason),
-        Backend: null,
-        CarryOvers: []);
+        feed.Backend,
+        carryOvers.ConvertAll(record => new FeedCarriedOver(
+            record.FromBackend, record.ToBackend, record.AtSequenceNumber, record.BusinessDate, record.CarriedOverAt, record.CarriedOverBy)));
 }

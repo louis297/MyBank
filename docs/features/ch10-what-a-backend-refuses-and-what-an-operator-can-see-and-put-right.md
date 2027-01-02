@@ -199,7 +199,7 @@ The words of CH1 to CH9 hold here: the frame, a problem; activity, a movement, a
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
 | R17 | **A read.** Each read of R18 to R22 is a use case of its module that reads its own module schema, with no lock, and changes nothing. It asks no backend, so `bank-api` needs none for it, and it is answered at once from what the store holds (ADR 0007 point 28). An operator may be told what a client may not: an account of any corporate customer, a reason that a feed stopped, a source reference, the port's text. No read gives a secret, a booking reference, a payer's or a payee's name or account, or a reference of a payment. The reads of R18 and R19 give every row: at this bank's size that is six feeds and three corporate customers. The reads of R20 and R21 give at most 100 items, with the number of all. No read has a page or a query parameter. | ADR 0007 points 9, 26, 28 and 30; ADR 0005 point 11 | Tests |
-| R18 | **Reading the feeds.** `Channels` has a use case that gives every feed, live and withdrawn, by account number and then in the order in which they were started. For each: the feed's number; the account number and the currency; who started it and when; its last sequence number, its serving limit and its last statement balance; when its check last agreed, or nothing; its next statement date, or nothing; when it is stopped: since when, the reason, and the source reference of the item when an item was the reason; the corporate customer of its live giving, or nothing; the number of the feed that it replaces, or nothing; and when it is withdrawn: by whom, when and why. With them it gives the latest accepted business date, or nothing, and, while the bank is held, the date at which it is held and since when (R33). | ADR 0007 points 26 and 30; CH2 R27, R43 and R44; CH roadmap, item CH10 | Tests |
+| R18 | **Reading the feeds.** `Channels` has a use case that gives every feed, live and withdrawn, by account number and then in the order in which they were started. For each: the feed's number; the account number and the currency; who started it and when; its last sequence number, its serving limit and its last statement balance; when its check last agreed, or nothing; its next statement date, or nothing; when it is stopped: since when, the reason, and the source reference of the item when an item was the reason; the corporate customer of its live giving, or nothing; the number of the feed that it replaces, or nothing; when it is withdrawn: by whom, when and why; the backend that it is in, or nothing; and its carry-overs, the first first ([CO2](co2-the-change-of-backend.md) R21). With them it gives the latest accepted business date, or nothing, and, while the bank is held, the date at which it is held and since when (R33). | ADR 0007 points 26 and 30; CH2 R27, R43 and R44; CH roadmap, item CH10 | Tests |
 | R19 | **Reading the corporate customers.** `Channels` has a use case that gives every corporate customer, by its id: the id, who made it and when, and its accounts. An account is there for each live giving: the account number, the currency of its feed, who gave it and when. A giving that has ended is not listed, and neither is one of a withdrawn feed. The credentials of a corporate customer are read by the route of CH7 R19. | ADR 0007 points 26 and 30; CH3 R7 and R8; CH roadmap, item CH10 | Tests |
 | R20 | **Reading the waiting work.** `Payments` has a use case that gives the waiting work of CH7 R30, whether or not it has waited longer than the limit: how many instructions, recalls and clearing bookings wait, and the 100 that have waited longest, the longest first. For each: its kind, `instruction`, `recall` or `clearingBooking`; the payment id, for an instruction and for the credit of a return, or the inward payment id, for a recall and for the credit of an inward payment; for an instruction, the corporate customer id, the instruction id and whether it is a return instruction; for a clearing booking, whether it is the credit of an inward payment or of a return, and its window; the account number; the amount; since when it waits; and what the backend last said of its booking (R16), when it said anything: how often, when last, and the text. | CH7 R30; ADR 0007 points 26 and 30; CH roadmap, item CH10 | Tests |
 | R21 | **Reading the refused credits.** `Payments` has a use case that gives the refused credits: how many there are of each kind, and the 100 that were refused last, the last first. For each: whether it is the credit of an inward payment or of a return; the inward payment id or the payment id; the account number; the amount; the reason; when it was refused; and its window. The refused credits of returns are the money that the bank holds for its customers (R14): their number is given by itself, and their sum for each currency. | R13 and R14; ADR 0007 points 26 and 30 | Tests |
@@ -670,7 +670,8 @@ GET /operator/channels/feeds
       "lastStatementBalance": { "amount": "390609.25", "currency": "NZD" },
       "checkedDateTime": "2026-12-23T02:59:00Z",
       "nextStatementDate": "2026-12-06",
-      "givenTo": "local"
+      "givenTo": "local",
+      "backend": "fineract"
     },
     {
       "feedId": 2,
@@ -695,7 +696,8 @@ GET /operator/channels/feeds
       "lastStatementBalance": { "amount": "81250.00", "currency": "USD" },
       "checkedDateTime": "2026-12-23T02:59:00Z",
       "nextStatementDate": "2026-12-06",
-      "replaces": 2
+      "replaces": 2,
+      "backend": "fineract"
     }
   ]
 }
@@ -714,6 +716,8 @@ GET /operator/channels/feeds
 | `givenTo` | The corporate customer id of the feed's live giving. Left out when it has none. |
 | `replaces` | The `feedId` of the feed that this one replaces. |
 | `withdrawn` | There for a withdrawn feed: `by`, `dateTime` and `reason`. |
+| `backend` | The backend that the feed is in ([CO2](co2-the-change-of-backend.md) R21). Left out until it has one. |
+| `carryOvers` | The feed's carry-overs, the first first, each with `from`, `to`, `atSequenceNumber`, `businessDate`, `dateTime` and `by` ([CO2](co2-the-change-of-backend.md) R21). Left out when it has none. |
 
 **Reading the corporate customers.**
 
