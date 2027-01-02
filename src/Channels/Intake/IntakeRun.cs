@@ -30,6 +30,9 @@ public enum RunEnd
     /// <summary>The feed is withdrawn: nothing was written (CH10 R27).</summary>
     Withdrawn,
 
+    /// <summary>The feed is in another backend than the run's: nothing was asked, or nothing was written (CO2 R3).</summary>
+    InAnotherBackend,
+
     /// <summary>The backend gave no answer that can be used now: the feed is behind, not stopped (R40).</summary>
     Unreachable,
 

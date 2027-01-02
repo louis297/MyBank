@@ -83,6 +83,15 @@ internal static class StoreFixture
         return await context.Feeds.AsNoTracking().SingleAsync(feed => feed.FeedId == feedId);
     }
 
+    /// <summary>Puts a feed in a backend, as a carry-over would, and changes nothing else of it (CO2 R2).</summary>
+    public static async Task PutIn(string connectionString, int feedId, string backend)
+    {
+        await using var context = Contexts(connectionString).Create();
+        Assert.That(
+            await context.Feeds.Where(feed => feed.FeedId == feedId).ExecuteUpdateAsync(set => set.SetProperty(feed => feed.Backend, backend)),
+            Is.EqualTo(1));
+    }
+
     public static async Task<CorporateCustomerRecord?> Customer(string connectionString, string id)
     {
         await using var context = Contexts(connectionString).Create();
