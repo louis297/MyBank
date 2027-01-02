@@ -49,6 +49,10 @@ public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> option
     public IQueryable<CorporateCustomerAccountRecord> LiveGivings =>
         CorporateCustomerAccounts.Where(giving => !AccountWithdrawals.Any(end => end.GivingId == giving.GivingId));
 
+    /// <summary>The feed's row, under the update lock that every writer of it takes first (CH2 R31), until the transaction ends.</summary>
+    public Task<FeedRecord> LockedFeed(int feedId, CancellationToken cancellationToken) =>
+        Feeds.FromSql($"SELECT * FROM channels.Feed WITH (UPDLOCK) WHERE FeedId = {feedId}").SingleAsync(cancellationToken);
+
     /// <summary>
     /// Whether a feed is withdrawn. A transaction that asks holds the lock of the feed's row by then, and asks in a statement of
     /// its own: one that waited for the lock would not see what was written while it waited. A feed that has agreed is never

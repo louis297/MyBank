@@ -111,12 +111,19 @@ public static class ChannelsComposition
         .AddSingleton<IBookingGate, FeedsGate>();
 
     /// <summary>
-    /// Adds the check of a carry-over (CO2 R13), which the routes of <see cref="OperatorRoutes"/> call in bank-api, beside <see cref="AddChannelsStore"/>: with the
-    /// backend the host gives it, or none. The host adds the payments module too, and what an operator reads of its waiting work.
+    /// Adds the carry-over of the feeds to the host's backend, and its check (CO2 R11 and R13), which the routes of <see cref="OperatorRoutes"/> call in bank-api,
+    /// beside <see cref="AddChannelsStore"/>: with the backend the host gives them, or none. The host adds the payments module too, and what an operator reads of its
+    /// waiting work.
     /// </summary>
     public static IServiceCollection AddChannelsCarryingOver(this IServiceCollection services, Func<IServiceProvider, IntakeBackend>? backend) => services
         .AddSingleton(provider => new CarryOverChecking(
-            provider.GetRequiredService<ModuleContexts<ChannelsDbContext>>(), provider.GetRequiredService<WaitingWorkReading>(), backend?.Invoke(provider)));
+            provider.GetRequiredService<ModuleContexts<ChannelsDbContext>>(), provider.GetRequiredService<WaitingWorkReading>(), backend?.Invoke(provider)))
+        .AddSingleton(provider => new FeedsCarryingOver(
+            provider.GetRequiredService<ModuleContexts<ChannelsDbContext>>(),
+            provider.GetRequiredService<WaitingWorkReading>(),
+            backend?.Invoke(provider),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<FeedsCarryingOver>>()));
 
     /// <summary>
     /// Adds the backend watch and the health check <c>channels:backend</c> (CH9 R27 and R28), with the backend the host

@@ -45,6 +45,7 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `POST` | `/operator/channels/confirmed-business-dates` | Confirms the business date at which the bank is held, because the backend's date jumped. From the next tick on, dates end by it, for good. A repeat is harmless: it answers `alreadyAccepted`. | [CH10](features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R34 |
 | `GET` | `/operator/channels/feeds` | Reads every feed, live and withdrawn: how far it is, whether it is stopped and why, and to whom its account is given. With them comes the latest business date that the bank took as right, and the one at which it is held. | [CH10](features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R18 |
 | `GET` | `/operator/channels/corporate-customers` | Reads every corporate customer, with the accounts that it may use. | [CH10](features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R19 |
+| `POST` | `/operator/channels/carry-overs` | Carries every feed that is in the one backend over to the other, which is the backend that `bank-api` runs on. All of them or none: with anything in the way it is `refused`, with every reason. A repeat is harmless: it answers `alreadyCarriedOver`. | [CO2](features/co2-the-change-of-backend.md) R11 |
 | `GET` | `/operator/channels/carry-overs/{fromBackend}/{toBackend}` | Says what stands in the way of the feeds that are in the one backend going on in the other: for the bank, and for each feed. It changes nothing. | [CO2](features/co2-the-change-of-backend.md) R13 |
 | `POST` | `/operator/payments/inward-payments` | Injects an inward payment: money that another bank sends to an account here. It is booked at the next settlement window. A repeat with the same request id is harmless: it answers the same `inwardPaymentId`. | [CH5](features/ch5-simulated-clearing.md) R10 |
 | `POST` | `/operator/payments/returned-outward-payments` | Says that an outward payment comes back, with a return reason. Its credit is booked at the next settlement window. Only a payment that a window has sent can come back, once. A repeat with the same request id is harmless. | [CH5](features/ch5-simulated-clearing.md) R12 |
@@ -241,6 +242,17 @@ curl -sS http://127.0.0.1:14412/operator/channels/carry-overs/fineract/newcore \
 ```
 
 It is answered `ready`, or `notReady` with every reason, for the bank and for each feed. Ask it twice. Before the bank is stopped on the old backend, it says whether each feed is ready to leave: `arrivingSideChecked` is `false` then. Once `bank-api` runs on the new one, it also says whether each account is there, with the same balance.
+
+When it is `ready` with `arrivingSideChecked` as `true`, this carries the feeds over, all of them or none:
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/channels/carry-overs \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"from": "fineract", "to": "newcore"}'
+```
+
+It is answered `carriedOver`. With anything in the way it is `refused`, with every reason, and nothing has changed. Until then the bank serves every feed up to where it stood, and answers each instruction `503`. No carry-over is ever undone: the way back is a restore.
 
 ### Simulated clearing
 

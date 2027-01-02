@@ -110,10 +110,10 @@ public sealed class TwoBackends : IAsyncDisposable
         Checking(onTheNext, withABackend).Check(Left, Next, CancellationToken.None);
 
     /// <summary>What the use case logged.</summary>
-    public ListLogger<Channels.CarryingOver.CarryingOver> Log { get; } = new();
+    public ListLogger<FeedsCarryingOver> Log { get; } = new();
 
     /// <summary>The carry-over in a host whose backend is the one that the feeds go on in, or the one given, or none.</summary>
-    public Channels.CarryingOver.CarryingOver Over(IntakeBackend? backend, TimeSpan? lockTimeout = null) => new(
+    public FeedsCarryingOver Over(IntakeBackend? backend, TimeSpan? lockTimeout = null) => new(
         ChannelsStore.Contexts(Store, lockTimeout), new WaitingWorkReading(PaymentsStore.Contexts(Database.Payments)), backend, new FakeTimeProvider(CarriedOverAt), Log);
 
     /// <summary>When a carry-over of these tests is made.</summary>

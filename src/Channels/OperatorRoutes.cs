@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using MyBank.Channels.CarryingOver;
@@ -85,6 +84,13 @@ public static class OperatorRoutes
         new("GET", "/operator/channels/feeds", [], ReadFeeds),
         new("GET", "/operator/channels/corporate-customers", [], ReadCorporateCustomers),
 
+        // CO2 R27: carries the feeds over to the host's backend. The request names a state, so a repeat is harmless by what it asks for.
+        new(
+            "POST",
+            "/operator/channels/carry-overs",
+            [new("from", required: true, OperatorFieldType.String), new("to", required: true, OperatorFieldType.String)],
+            CarryFeedsOver),
+
         // CO2 R27: what stands in the way of a carry-over. It is a read that may ask the port.
         new("GET", "/operator/channels/carry-overs/{fromBackend}/{toBackend}", [], CheckCarryOver),
     ];
@@ -94,8 +100,7 @@ public static class OperatorRoutes
     private const string ReasonForm = "The field 'reason' is no reason: it is one line of 1 to 140 characters.";
     private const string CorporateCustomerIdForm = "is no corporate customer id: it is 1 to 35 characters, each a small letter, a digit or a hyphen.";
 
-    private const string BackendsInPath =
-        "The values 'fromBackend' and 'toBackend' of the path are the names of two backends: each is 1 to 20 characters, each a small letter or a digit, and they are not the same.";
+    private const string TwoBackendsForm = "are the names of two backends: each is 1 to 20 characters, each a small letter or a digit, and they are not the same.";
 
     private const string CorporateCustomerIdInPath = $"The value 'corporateCustomerId' of the path {CorporateCustomerIdForm}";
 
@@ -262,6 +267,25 @@ public static class OperatorRoutes
         return new OperatorAnswer.Result(new { corporateCustomers = customers.Select(CorporateCustomerBody.Of) });
     }
 
+    private static async Task<OperatorAnswer> CarryFeedsOver(OperatorRequest request, CancellationToken cancellationToken)
+    {
+        var (from, to) = (request.Fields["from"].GetString()!, request.Fields["to"].GetString()!);
+        return await request.Services.GetRequiredService<FeedsCarryingOver>().CarryOver(from, to, request.OperatorName, cancellationToken) switch
+        {
+            CarryOverOutcome.CarriedOver carried => new OperatorAnswer.Result(CarryOverBody.Of("carriedOver", from, to, carried.Done)),
+            CarryOverOutcome.Refused refused => new OperatorAnswer.Result(CarryOverBody.Of("refused", from, to, refused.Found)),
+            CarryOverOutcome.AlreadyCarriedOver already => AlreadyCarriedOver(from, to, already.Feeds),
+            CarryOverOutcome.NothingToCarryOver => new OperatorAnswer.Result(new { result = "nothingToCarryOver", from, to }),
+            CarryOverOutcome.NotThisBackend => new OperatorAnswer.Result(new { result = "notThisBackend", from, to }),
+            CarryOverOutcome.ThirdBackend => new OperatorAnswer.Result(new { result = "thirdBackend", from, to }),
+            CarryOverOutcome.NotTwoBackends => new OperatorAnswer.Invalid($"The fields 'from' and 'to' {TwoBackendsForm}"),
+            _ => new OperatorAnswer.TryAgainLater(),
+        };
+    }
+
+    private static OperatorAnswer.Result AlreadyCarriedOver(string from, string to, IReadOnlyList<CarryOverFeed> feeds) =>
+        new(new { result = "alreadyCarriedOver", from, to, feeds = feeds.Select(CarryOverFeedBody.Of) });
+
     private static async Task<OperatorAnswer> CheckCarryOver(OperatorRequest request, CancellationToken cancellationToken)
     {
         var (from, to) = (request.Values["fromBackend"], request.Values["toBackend"]);
@@ -269,10 +293,10 @@ public static class OperatorRoutes
         {
             CarryOverCheckOutcome.Ready ready => new OperatorAnswer.Result(CarryOverBody.Of("ready", from, to, ready.Found)),
             CarryOverCheckOutcome.NotReady not => new OperatorAnswer.Result(CarryOverBody.Of("notReady", from, to, not.Found)),
-            CarryOverCheckOutcome.AlreadyCarriedOver already => new OperatorAnswer.Result(new { result = "alreadyCarriedOver", from, to, feeds = already.Feeds.Select(CarryOverFeedBody.Of) }),
+            CarryOverCheckOutcome.AlreadyCarriedOver already => AlreadyCarriedOver(from, to, already.Feeds),
             CarryOverCheckOutcome.NothingToCarryOver => new OperatorAnswer.Result(new { result = "nothingToCarryOver", from, to }),
             CarryOverCheckOutcome.ThirdBackend => new OperatorAnswer.Result(new { result = "thirdBackend", from, to }),
-            _ => new OperatorAnswer.Invalid(BackendsInPath),
+            _ => new OperatorAnswer.Invalid($"The values 'fromBackend' and 'toBackend' of the path {TwoBackendsForm}"),
         };
     }
 
@@ -370,11 +394,8 @@ public static class OperatorRoutes
             found.Accepted?.ToString(),
             found.BackendDate?.ToString(),
             new WaitingNumbersBody(found.Waiting.Instructions, found.Waiting.Recalls, found.Waiting.ClearingBookings),
-            found.Reasons.Select(WordOf),
+            found.Reasons.Select(reason => reason.Word()),
             found.Feeds.Select(CarryOverFeedBody.Of));
-
-        /// <summary>The word of a reason, which is its name here, written as a field is.</summary>
-        public static string WordOf(CarryOverReason reason) => JsonNamingPolicy.CamelCase.ConvertName(reason.ToString());
     }
 
     private sealed record WaitingNumbersBody(int Instructions, int Recalls, int ClearingBookings);
@@ -398,7 +419,7 @@ public static class OperatorRoutes
             AmountBody.Of(feed.LastStatementBalance),
             feed.BackendBalance is { } balance ? AmountBody.Of(balance) : null,
             feed.PositionGiven?.Text,
-            feed.Reasons.Select(CarryOverBody.WordOf));
+            feed.Reasons.Select(reason => reason.Word()));
     }
 
     private sealed record GivenAccountBody(string AccountNumber, string Currency, string GivenBy, string GivenDateTime);

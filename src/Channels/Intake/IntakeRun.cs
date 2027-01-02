@@ -278,7 +278,7 @@ public sealed class IntakeRun(
     /// <summary>Stops the feed of an account the backend does not have (R40), when the feed is live and has not moved.</summary>
     private async Task<Step> StopUnknown(ChannelsDbContext context, int feedId, IntakePosition? askedAfter, CancellationToken cancellationToken)
     {
-        var feed = await LockedFeed(context, feedId, cancellationToken);
+        var feed = await context.LockedFeed(feedId, cancellationToken);
         if (await Passed(context, feed, askedAfter, cancellationToken) is { } end)
         {
             return new Step(end);
@@ -289,9 +289,6 @@ public sealed class IntakeRun(
         await context.SaveChangesAsync(cancellationToken);
         return new Step(RunEnd.Stopped, change);
     }
-
-    private static Task<FeedRecord> LockedFeed(ChannelsDbContext context, int feedId, CancellationToken cancellationToken) =>
-        context.Feeds.FromSql($"SELECT * FROM channels.Feed WITH (UPDLOCK) WHERE FeedId = {feedId}").SingleAsync(cancellationToken);
 
     /// <summary>
     /// How the run ends when the answer it brings is of no use to the feed any more, read under the lock of the feed's row: the
@@ -321,7 +318,7 @@ public sealed class IntakeRun(
         ChannelsDbContext context, int feedId, IntakePosition? askedAfter, ActivityPage page, IReadOnlyDictionary<BookingReference, KnownBooking> known,
         BusinessDate? businessDate, CancellationToken cancellationToken)
     {
-        var feed = await LockedFeed(context, feedId, cancellationToken);
+        var feed = await context.LockedFeed(feedId, cancellationToken);
         if (await Passed(context, feed, askedAfter, cancellationToken) is { } end)
         {
             return new Step(end);

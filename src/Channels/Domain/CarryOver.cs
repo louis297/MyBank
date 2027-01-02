@@ -43,6 +43,17 @@ public enum CarryOverReason
     BalanceDiffers,
 }
 
+/// <summary>The words of the reasons, as an operator reads them in an answer and in the log.</summary>
+public static class CarryOverReasons
+{
+    /// <summary>The name of the reason, with a small first letter.</summary>
+    public static string Word(this CarryOverReason reason)
+    {
+        var name = reason.ToString();
+        return char.ToLowerInvariant(name[0]) + name[1..];
+    }
+}
+
 /// <summary>The feed's latest backend balance check: where in the feed it was made, its two balances, and the business date that it was made with, or none.</summary>
 public sealed record LatestCheck(long SequenceNumber, Money StatementBalance, Money BackendBalance, BusinessDate? BusinessDate);
 
@@ -56,7 +67,8 @@ public sealed record LeavingFeed(bool LeftBefore, bool Stopped, long LastSequenc
     /// <summary>The first thing that keeps the feed from leaving, or null when it is ready to leave.</summary>
     /// <param name="accepted">The latest accepted business date, or null when there is none.</param>
     public CarryOverReason? Reason(BusinessDate? accepted) =>
-        Stopped ? CarryOverReason.Stopped
+        LeftBefore ? CarryOverReason.LeftBefore
+        : Stopped ? CarryOverReason.Stopped
         : Check is null || Check.SequenceNumber != LastSequenceNumber || BalanceCheck.Compare(Check.StatementBalance, Check.BackendBalance) != CheckResult.Agreed ? CarryOverReason.NotChecked
         : Check.BusinessDate is null || Check.BusinessDate != accepted ? CarryOverReason.CheckedOnAnotherDate
         : null;

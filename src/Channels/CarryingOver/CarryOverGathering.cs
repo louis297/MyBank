@@ -31,8 +31,11 @@ internal abstract record Gathered
     public sealed record Found(CarryOver CarryOver, IReadOnlyList<FeedToCarryOver> Rows) : Gathered;
 }
 
-/// <summary>A live feed in the backend that the feeds leave, as the store had it: its row, and its latest check, or none.</summary>
-internal sealed record FeedToCarryOver(FeedRecord Feed, BackendBalanceCheckRecord? Check);
+/// <summary>
+/// A live feed in the backend that the feeds leave, as the store had it: its row; its latest check, or none; and whether a carry-over before took it out of the
+/// backend that it is to go on in.
+/// </summary>
+internal sealed record FeedToCarryOver(FeedRecord Feed, BackendBalanceCheckRecord? Check, bool LeftBefore);
 
 /// <summary>
 /// What a carry-over and its check both gather (CO2 R11, steps 2 and 3): the feeds, and every reason of R8 to R10. It writes nothing and takes no lock, and no
@@ -86,7 +89,9 @@ internal sealed class CarryOverGathering(ModuleContexts<ChannelsDbContext> conte
             .Where(feed => feed.Backend == from)
             .OrderBy(feed => feed.FeedId)
             .Select(feed => new FeedToCarryOver(
-                feed, context.BackendBalanceChecks.Where(check => check.FeedId == feed.FeedId).OrderByDescending(check => check.CheckId).FirstOrDefault()))
+                feed,
+                context.BackendBalanceChecks.Where(check => check.FeedId == feed.FeedId).OrderByDescending(check => check.CheckId).FirstOrDefault(),
+                context.FeedCarryOvers.Any(record => record.FeedId == feed.FeedId && record.FromBackend == to)))
             .ToListAsync(cancellationToken);
         var already = await context.LiveFeeds.AsNoTracking()
             .Join(
@@ -123,9 +128,9 @@ internal sealed class CarryOverGathering(ModuleContexts<ChannelsDbContext> conte
 
     private static CarryOverFeed FeedOf(FeedToCarryOver row, BusinessDate? accepted, Arrival? arrival)
     {
-        var (feed, check) = row;
+        var (feed, check, leftBefore) = row;
         var leaving = new LeavingFeed(
-            LeftBefore: false,
+            leftBefore,
             feed.StoppedSince is not null,
             feed.LastSequenceNumber,
             check is null ? null : new LatestCheck(check.SequenceNumber, check.StatementBalance, check.BackendBalance, check.BusinessDate));

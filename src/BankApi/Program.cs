@@ -82,7 +82,7 @@ var channels = new HostComposition(
         // bank-worker carries it out. A recall (CH6 R35 and R36) is answered here, and needs a backend.
         builder.Services.AddPaymentsOperatorUseCases();
 
-        // CO2 R13: the check of a carry-over, which asks the backend that the feeds go on in when it is this host's.
+        // CO2 R11 and R13: the carry-over of the feeds to this host's backend, and its check, which asks that backend when the feeds are to go on in it.
         builder.Services.AddChannelsCarryingOver(hasBackend
             ? provider => new IntakeBackend(provider.GetRequiredService<IBackendActivity>(), provider.GetRequiredService<IBackendBusinessDate>())
             : null);

@@ -47,7 +47,8 @@ public sealed class AfterACarryOverTests
         var next = bank.Arriving.Account(account).Credit("N1", 5m);
         next.Balance = Money.Of(74.99m, next.Currency);
 
-        Assert.That(await bank.RunInTheNext(feedId), Is.EqualTo(RunEnd.Stopped));
+        await bank.RunInTheNext(feedId);
+        Assert.That((await FeedById(bank.Store, feedId)).StopReason, Is.EqualTo("balanceDiffers"));
 
         Assert.That(Ids(await Page(reading, caller, account)), Is.EqualTo(Ids(held)), "the entries from the first backend");
         Assert.That(await reading.Read(caller, AccountNumber.Of(account), Cursor.Write(held.After), FeedRoute.MaxLimit, CancellationToken.None), Is.EqualTo(new ReadFeedOutcome.Stopped()));
