@@ -3,7 +3,7 @@ title: Using the bank
 status: note
 language: en
 created: 2026-12-24
-updated: 2027-01-01
+updated: 2027-01-02
 related:
   - docs/guides/local-run.md
   - docs/operator-routes.md
@@ -743,7 +743,7 @@ A view is no entitlement. What a depositor is paid is for the Reserve Bank to wo
 
 ## The bank on its new core
 
-A local bank that was started with `--newcore` ([local-run.md](local-run.md)) serves the accounts of the new core. This is one way through it, from an empty database, with `core` and `books` as above and the business date at `2026-11-01`. First the chart and the products, by the requests above. Then a corporate customer of the bank with two accounts, and money on them:
+A local bank that was started with `--newcore` ([local-run.md](local-run.md)) serves the accounts of the new core. This is one way through it, from an empty database, with `core` and `books` as above and the business date at `2026-11-01`. First the chart, by the `for` loop under "The books of the new core", and the five products, by the requests under "The products of the new core, and their rates". Send no other request of the sections above that opens a customer or an account, or makes a posting: those are examples of their own, and some have the request ids, the posting references and the accounts of the requests here, with other content. Then a corporate customer of the bank with two accounts, and money on them:
 
 ```sh
 core $books/customers -d '{"requestId": "customer-1", "customerKind": "organisation", "name": "Kauri Timber Limited"}'
@@ -785,17 +785,18 @@ Within a minute each feed has two entries more, and the statement of `2026-12-01
 
 The customer has given no tax data, so 45% is withheld.
 
-**A reversal, and a dormant account.** On `2026-12-02` an operator reverses the first credit, credits 500.00, and makes the account dormant:
+**A reversal, and a dormant account.** On `2026-12-02` an operator reverses the first credit, by the `postingId` of the first line of the account, credits 500.00, and makes the account dormant:
 
 ```sh
-core $books/reversals -d '{"postingReference": "OP-credit-1-undo", "reversesPostingId": "1"}'
+first="$(core $books/accounts/99-0001-0500007-000/lines/0 | jq -r '.lines[0].postingId')"
+core $books/reversals -d "{\"postingReference\": \"OP-credit-1-undo\", \"reversesPostingId\": \"$first\"}"
 core $books/credits -d '{"postingReference": "OP-credit-3", "accountNumber": "99-0001-0500007-000", "amount": {"amount": "500.00", "currency": "NZD"}, "glAccountNumber": "1010-NZD"}'
 core $books/account-state-changes -d '{"requestId": "state-1", "accountNumber": "99-0001-0500007-000", "accountState": "dormant", "reason": "No activity for two years"}'
 ```
 
 The reversal is a new entry at the end of the feed: a debit of 10,000.00 with `returnOf` entry 1, booked on `2026-12-02` with the value date `2026-11-01`. No earlier entry and no earlier statement changes, and the statement of `2026-12-02` marks it as a reversal. A payment instruction out of the dormant account is rejected with `AC06`. That answer is for good: made open again, the account is debited by a new instruction, and not by the same one.
 
-This was gone through by hand on 2026-12-30, with these figures.
+This was gone through by hand on 2026-12-30, and again on 2027-01-02, with these figures.
 
 ## The proof of the new core's books
 
