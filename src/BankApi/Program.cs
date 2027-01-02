@@ -63,6 +63,12 @@ var channels = new HostComposition(
 
         // CH9 R1 to R4 and MG1 R4 to R6: the backend that the configuration names. Whoever uses it asks for an interface of the port.
         var hasBackend = AddBackend(builder.Services, builder.Configuration);
+        if (hasBackend)
+        {
+            // CO2 R18 and R20: the name that the health checks report, and the booking gate, which is closed while a feed is in another backend.
+            builder.Services.AddChannelsHostBackend(BackendName(builder.Configuration)!);
+        }
+
         builder.Services.AddChannelsBackendWatch(
             builder.Configuration,
             hasBackend ? provider => provider.GetRequiredService<IBackendBusinessDate>() : null);

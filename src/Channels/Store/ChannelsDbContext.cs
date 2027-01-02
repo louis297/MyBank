@@ -42,6 +42,9 @@ public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> option
     /// <summary>The feeds that are not withdrawn (CH10 R26). An account has at most one.</summary>
     public IQueryable<FeedRecord> LiveFeeds => Feeds.Where(feed => !FeedWithdrawals.Any(withdrawal => withdrawal.FeedId == feed.FeedId));
 
+    /// <summary>The live feeds that are in another backend than the named one (CO2). A feed with no backend is in none.</summary>
+    public IQueryable<FeedRecord> FeedsInAnotherBackend(string backend) => LiveFeeds.Where(feed => feed.Backend != null && feed.Backend != backend);
+
     /// <summary>The givings that have not ended (CH10 R28). A feed has at most one.</summary>
     public IQueryable<CorporateCustomerAccountRecord> LiveGivings =>
         CorporateCustomerAccounts.Where(giving => !AccountWithdrawals.Any(end => end.GivingId == giving.GivingId));

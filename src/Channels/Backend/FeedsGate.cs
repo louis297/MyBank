@@ -11,8 +11,9 @@ namespace MyBank.Channels.Backend;
 /// </summary>
 public sealed class FeedsGate(ModuleContexts<ChannelsDbContext> contexts, HostBackend backend) : IBookingGate
 {
-    private readonly ModuleContexts<ChannelsDbContext> _contexts = contexts;
-    private readonly HostBackend _backend = backend;
-
-    public Task<bool> IsOpen(CancellationToken cancellationToken) => Task.FromResult(true);
+    public async Task<bool> IsOpen(CancellationToken cancellationToken)
+    {
+        await using var store = contexts.Create();
+        return !await store.FeedsInAnotherBackend(backend.Name).AnyAsync(cancellationToken);
+    }
 }

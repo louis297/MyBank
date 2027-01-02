@@ -44,6 +44,9 @@ public sealed class IntakeWorker(
     /// </summary>
     private readonly ConcurrentDictionary<int, AskedRun> _asked = new();
 
+    /// <summary>How many feeds in another backend this worker has told of (CO2 R23). It is in no store.</summary>
+    private int _toldInAnother;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (backend is null)
@@ -97,9 +100,30 @@ public sealed class IntakeWorker(
         }
 
         var feeds = live.FindAll(feed => feed.Backend is null || string.Equals(feed.Backend, backend.Activity.Name, StringComparison.Ordinal));
+        TellOfThoseInAnother(live.Except(feeds).ToList(), backend.Activity.Name);
         alerts.Keep(feeds.ConvertAll(feed => feed.FeedId));
         var businessDate = feeds.Count == live.Count && await CurrentBusinessDate(backend.BusinessDate, stopping) is { } given ? await dates.Take(given, stopping) : null;
         return feeds.Count(feed => Ask(feed, businessDate));
+    }
+
+    /// <summary>Tells of the feeds in another backend when it first finds them, when their number changes, and when it finds none again (CO2 R23).</summary>
+    private void TellOfThoseInAnother(IReadOnlyCollection<LiveFeed> inAnother, string backend)
+    {
+        if (inAnother.Count == _toldInAnother)
+        {
+            return;
+        }
+
+        _toldInAnother = inAnother.Count;
+        if (inAnother.Count == 0)
+        {
+            _logger.LogInformation("Every feed is in the host's backend {Backend}, or in none yet: intake passes none over, and takes the business date again.", backend);
+            return;
+        }
+
+        _logger.LogWarning(
+            "{Feeds} of the feeds are in {Other} and not in the host's backend {Backend}: intake passes them over, and takes no business date.",
+            inAnother.Count, string.Join(" and ", inAnother.Select(feed => feed.Backend).Distinct().Order(StringComparer.Ordinal)), backend);
     }
 
     /// <summary>Asks for a run for the feed, or passes the feed over when the run before it has not ended (CH11 R2 and R5).</summary>
