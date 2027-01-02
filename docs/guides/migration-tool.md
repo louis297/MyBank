@@ -541,7 +541,7 @@ The word comes right after the last date. The folder has to hold what the parts 
 | `plans` | Most often a wrong input word. Begin again in a new folder. |
 | `legacy` | [`legacy/README.md`](../../legacy/README.md), "Carrying a bank on". Then `from=legacy`, with the same folder: it books nothing twice. |
 | `extract`, `figures` | "When an extract stops" above. Move what the part left out of the folder, then `from=` that part. |
-| `forward` | The table below. Then `from=forward`, with the same folder: it goes on from the core's business date, and books nothing twice. |
+| `forward` | The table below. Then `from=forward`, with the same folder: it goes on from the core's business date, and books nothing twice. It says first what the core said of its own books after the close before that, and ends with `3` when something differed there. |
 | `compare` | "The three verbs of a parallel run" below. Then `from=compare`, with the same folder. |
 
 | Standard error of `forward` says | Do |
@@ -552,7 +552,7 @@ The word comes right after the last date. The folder has to hold what the parts 
 | `<reference> <kind> on <account>: the core refuses it: …` | The two cores do not hold the same account. Something was booked in one of them alone, before the run or during it: begin with both banks anew. If nothing was, it is a defect. |
 | `… the core is taking no business, or not at the moment` | A date is closing, or something else holds the account. Run it again. |
 | `The close of <date> was asked for, and the date is not closed …` | `bank-worker` closes it. Look at its log in the dashboard. |
-| `<date> is closed, and the last proof run of the core is not of that date` | Look at what closed the date, and at `/health` of `bank-worker`. |
+| `<date> is closed, and the core has no proof run of that date` | Look at what closed the date, and at `/health` of `bank-worker`. |
 
 To compare again, with the same core and the files of an earlier run, copy `plans/` and `legacy-figures.jsonl` into a new folder and run `from=forward`. Every date is closed, so it books nothing, and the report is the same, byte for byte.
 

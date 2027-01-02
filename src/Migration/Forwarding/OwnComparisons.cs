@@ -14,15 +14,15 @@ namespace MyBank.Migration.Forwarding;
 /// MG8 R21: what the core says of its own books during a parallel run. EOD proves the books and compares neither the interest nor the tax, so a run asks for both
 /// itself. It reads, and writes nothing.
 /// </summary>
-internal sealed class OwnComparisons(LastProofRunReading proofs, InterestComparing interest, TaxReportReading taxReports, ChartReading chart)
+internal sealed class OwnComparisons(ProofRunsReading proofs, InterestComparing interest, TaxReportReading taxReports, ChartReading chart)
 {
     /// <summary>What the core says once a date has closed: the line of it, and whether all three agree.</summary>
     /// <exception cref="RunRefused">The close of the date left no proof run.</exception>
     public async Task<(string Line, bool Agrees)> AfterTheClose(BusinessDate date, CancellationToken cancellationToken)
     {
-        if (await proofs.Read(cancellationToken) is not { Found.Books: var books, RunOn: var provedOn } || provedOn != date)
+        if (await LastProofRunOf(date, cancellationToken) is not { Found.Books: var books })
         {
-            throw new RunRefused($"{date} is closed, and the last proof run of the core is not of that date. The close of a date ends with one: look at what closed it.");
+            throw new RunRefused($"{date} is closed, and the core has no proof run of that date. The close of a date ends with one: look at what closed it.");
         }
 
         var ofTheInterest = await interest.Compare(cancellationToken);
@@ -36,6 +36,19 @@ internal sealed class OwnComparisons(LastProofRunReading proofs, InterestCompari
                     .. ofTheTax.Select(report => $"tax {report.Currency} {Said(report.Agrees, PlainAmount.Text(report.Difference.Amount))}"),
                 ]),
             books == ProvedBooks.Agree && ofTheInterest.Agrees && ofTheTax.All(report => report.Agrees));
+    }
+
+    /// <summary>The last proof run that was made on a date, which is that of its close. One that an operator asked for on a later date is another.</summary>
+    private async Task<ProofRun?> LastProofRunOf(BusinessDate date, CancellationToken cancellationToken)
+    {
+        var found = (ProofRun?)null;
+        ProofRunPage page;
+        for (var after = 0L; (page = await proofs.Read(after, cancellationToken)).Runs.Count > 0; after = page.Runs[^1].Run.Id.Value)
+        {
+            found = page.Runs.LastOrDefault(its => its.Run.RunOn == date)?.Run ?? found;
+        }
+
+        return found;
     }
 
     /// <summary>The tax report of the calendar month of a date, for each ledger currency, in the order of their codes.</summary>
