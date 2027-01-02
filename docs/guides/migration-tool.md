@@ -375,7 +375,7 @@ To see what is wrong: `grep -E ' differs|^differs' <file>`.
 | `exists`, `does not exist`, or `lies in …` | Name another file. |
 | `batch <number>: it was never begun`, or `it was begun and has not ended` | Load the package, to its end. |
 | `batch <number>: it was begun with another package` | Name the package that was loaded. |
-| `business-date: the core has closed …` | It is too late for this core. Reset it, load again, and reconcile before the close. |
+| `business-date: the core has closed …`, or `is closing …` | It is too late for this core. Reset it, load again, and reconcile before the close. |
 
 ## The mock run
 
