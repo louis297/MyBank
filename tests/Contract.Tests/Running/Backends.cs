@@ -33,5 +33,15 @@ public static class Backends
     /// <param name="database">The database of its bank under test.</param>
     public static Task<ITestBackend> Start(string backend, TestDatabase database) => TestBackends[backend].Start(database);
 
+    /// <summary>The test backend that a bank goes on with (CO2 R30): made with the business date of the one that it was on, and with its accounts, which it gives too.</summary>
+    /// <param name="backend">The name of the backend, the second of one of <see cref="Changes"/>.</param>
+    /// <param name="database">The database of the bank under test.</param>
+    /// <param name="date">The business date of the backend that the bank was on.</param>
+    /// <param name="accounts">The accounts that it takes on.</param>
+    public static (ITestBackend Backend, IReadOnlyList<ITestAccount> Accounts) GoOn(string backend, TestDatabase database, DateOnly date, IReadOnlyList<AccountThatGoesOn> accounts) =>
+        backend == "newcore"
+            ? NewCoreTestBackend.GoOn(database, date, accounts)
+            : throw new ArgumentException($"No bank under test goes on with the backend {backend}.", nameof(backend));
+
     private static IEnumerable<string> ThatHave(BackendStates state) => TestBackends.Where(its => its.Value.States.HasFlag(state)).Select(its => its.Key);
 }

@@ -16,7 +16,8 @@ public sealed record IssuedCredential(string CredentialId, string Secret);
 /// <summary>
 /// The bank under test (CH3 R29): bank-api and bank-worker, each a process of its own, on a database that no other bank
 /// under test uses, with the test backend as their backend. It is set up through operator routes and seen through HTTP
-/// (R31): nothing here reads or writes the database. Its credentials are issued there too (CH7 R37).
+/// (R31): nothing here reads or writes the database. Its credentials are issued there too (CH7 R37). It can go on with a
+/// second test backend, on the same database (CO2 R30).
 /// </summary>
 public sealed class BankUnderTest : IAsyncDisposable
 {
@@ -54,6 +55,9 @@ public sealed class BankUnderTest : IAsyncDisposable
     private readonly ConcurrentQueue<string> _everySecret = new();
     private readonly string _operatorSecret = Secret();
     private readonly ConcurrentDictionary<string, bool> _inwardPaymentIds = new();
+
+    /// <summary>The test backends that the bank was on before. They live until the bank ends: a test may still ask one what it holds.</summary>
+    private readonly List<ITestBackend> _left = [];
     private HttpClient? _operator;
     private HostProcess? _api;
     private HostProcess? _worker;
@@ -116,7 +120,16 @@ public sealed class BankUnderTest : IAsyncDisposable
     /// Goes on with a second test backend on the same database (CO2 R30): stops both hosts, and starts both with that one's settings. It is made with the business date
     /// of the first, and takes the accounts on. Gives back the accounts there, in their order. The feeds stay where they are until an operator carries them over.
     /// </summary>
-    public Task<IReadOnlyList<ITestAccount>> GoOnWith(string backend, IReadOnlyList<AccountThatGoesOn> accounts) => Task.FromResult<IReadOnlyList<ITestAccount>>([]);
+    public async Task<IReadOnlyList<ITestAccount>> GoOnWith(string backend, IReadOnlyList<AccountThatGoesOn> accounts)
+    {
+        var date = await Backend.BusinessDate();
+        await Task.WhenAll(StopApi(), StopWorker());
+        var (next, there) = Backends.GoOn(backend, _database, date, accounts);
+        _left.Add(Backend);
+        Backend = next;
+        await StartHosts();
+        return there;
+    }
 
     /// <summary>Asks what stands in the way of a carry-over, as an operator does (CO2 R13).</summary>
     public Task<JsonElement> CheckCarryOver(string from, string to) => ReadOperator($"channels/carry-overs/{from}/{to}");
@@ -353,7 +366,7 @@ public sealed class BankUnderTest : IAsyncDisposable
         Assert.That(failures, Is.Empty, $"{request}:\n{string.Join("\n", failures)}\n{text}");
         Assert.That(_everySecret.Append(_operatorSecret).Where(secret => text.Contains(secret, StringComparison.Ordinal)), Is.Empty, "a secret in a response");
         Assert.That(text, Does.Not.Match("MB-[0-9a-f]{32}"), "a booking reference in a response");
-        Assert.That(text, Does.Not.Contain(Backend.Settings["Backend__Name"]).IgnoreCase, "the name of the backend in a response");
+        Assert.That(_left.Append(Backend).Where(its => text.Contains(its.Settings["Backend__Name"], StringComparison.OrdinalIgnoreCase)), Is.Empty, "the name of a backend in a response");
         Assert.That(text, Does.Not.Contain("window").IgnoreCase, "a settlement window in a response");
         Assert.That(PortReasons.Where(reason => text.Contains(reason, StringComparison.Ordinal)), Is.Empty, "a reason of the backend port in a response");
         Assert.That(_inwardPaymentIds.Keys.Where(id => text.Contains(id, StringComparison.Ordinal)), Is.Empty, "an inward payment id in a response");
@@ -384,7 +397,11 @@ public sealed class BankUnderTest : IAsyncDisposable
             }
         }
 
-        await Backend.DisposeAsync();
+        foreach (var backend in _left.Append(Backend))
+        {
+            await backend.DisposeAsync();
+        }
+
         await _database.DisposeAsync();
     }
 

@@ -6,6 +6,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Data.SqlClient;
+using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Products.Domain;
 using MyBank.Testing;
 
 namespace MyBank.Contract.Tests;
@@ -13,6 +15,7 @@ namespace MyBank.Contract.Tests;
 /// <summary>
 /// The test backend for the new core (MG1 R28 to R31), which is in the hosts of the bank under test themselves. It makes its bank, and does what a test asks,
 /// through the operator routes of the core. Its two hooks alone reach the database, as the core's module login, since no route brings the core into those states.
+/// It is made in a second way for a bank that goes on with it (CO2 R30): then it takes accounts on, as the core's module login too, since no route takes one on.
 /// No other file of this project names the new core.
 /// </summary>
 internal sealed partial class NewCoreTestBackend : ITestBackend
@@ -34,17 +37,35 @@ internal sealed partial class NewCoreTestBackend : ITestBackend
 
     private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(100);
 
-    private readonly string _core;
+    private readonly TestDatabase _database;
+    private readonly DateOnly _first;
+
+    /// <summary>The accounts that it takes on, or null when it makes a bank of its own.</summary>
+    private readonly IReadOnlyList<AccountThatGoesOn>? _goingOn;
     private readonly ConcurrentQueue<string> _oldAccounts = new();
     private HttpClient? _operator;
+    private bool _isMade;
     private string? _customer;
     private string? _accountOfTheHook;
     private SqlConnection? _held;
 
-    private NewCoreTestBackend(string core) => _core = core;
+    private NewCoreTestBackend(TestDatabase database, DateOnly first, IReadOnlyList<AccountThatGoesOn>? goingOn) => (_database, _first, _goingOn) = (database, first, goingOn);
 
     /// <param name="database">The database of the bank under test.</param>
-    public static Task<ITestBackend> Start(TestDatabase database) => Task.FromResult<ITestBackend>(new NewCoreTestBackend(database.Core));
+    public static Task<ITestBackend> Start(TestDatabase database) => Task.FromResult<ITestBackend>(new NewCoreTestBackend(database, First, goingOn: null));
+
+    /// <summary>
+    /// The test backend for a bank that goes on with it (CO2 R30): with the first business date that it is given, its chart and its products, and the accounts that it
+    /// takes on. It closes no date and has no account of its own, and so it cannot stop taking bookings.
+    /// </summary>
+    /// <param name="database">The database of the bank under test.</param>
+    /// <param name="first">The first business date.</param>
+    /// <param name="accounts">The accounts that it takes on.</param>
+    public static (ITestBackend Backend, IReadOnlyList<ITestAccount> Accounts) GoOn(TestDatabase database, DateOnly first, IReadOnlyList<AccountThatGoesOn> accounts)
+    {
+        var backend = new NewCoreTestBackend(database, first, accounts);
+        return (backend, [.. accounts.Select(account => new Account(backend, account.Number, account.Currency))]);
+    }
 
     public IReadOnlyDictionary<string, string> Settings { get; } = new Dictionary<string, string>
     {
@@ -58,12 +79,12 @@ internal sealed partial class NewCoreTestBackend : ITestBackend
     public async Task BankApiIsAlive(HttpClient operatorRoutes)
     {
         _operator = operatorRoutes;
-        if (_customer is not null)
+        if (_isMade)
         {
             return;
         }
 
-        await Do("first-business-date", new { firstBusinessDate = Text(First), calendarMode = "fastForward" }, "set");
+        await Do("first-business-date", new { firstBusinessDate = Text(_first), calendarMode = "fastForward" }, "set");
         foreach (var currency in new[] { "NZD", "USD" })
         {
             await Do("ledger-currencies", new { currency }, "kept");
@@ -101,6 +122,21 @@ internal sealed partial class NewCoreTestBackend : ITestBackend
                 "opened");
         }
 
+        if (_goingOn is null)
+        {
+            await OpenItsOwn();
+        }
+        else
+        {
+            await TakeOn(_goingOn);
+        }
+
+        _isMade = true;
+    }
+
+    /// <summary>Opens the customer and the accounts of a bank that begins with this backend, and closes the dates before the first test.</summary>
+    private async Task OpenItsOwn()
+    {
         // It has given no tax data, so tax is withheld from its interest at the highest rate.
         var customer = await Do("customers", new { requestId = NewId(), customerKind = "person", name = "Aroha Ngata" }, "opened");
         _customer = customer.GetProperty("customerNumber").GetString()!;
@@ -112,7 +148,26 @@ internal sealed partial class NewCoreTestBackend : ITestBackend
         // The close of a date writes the accrued interest of this account, which the hook holds.
         _accountOfTheHook = await Open("NZD", paysInterest: true);
         await new Account(this, _accountOfTheHook, "NZD").Credit(1000m);
-        await SetBusinessDate(First.AddDays(DaysBefore));
+        await SetBusinessDate(_first.AddDays(DaysBefore));
+    }
+
+    /// <summary>Takes the accounts on, as at the day before the business date, each under its number and with its balance, for one customer (MG3).</summary>
+    private async Task TakeOn(IReadOnlyList<AccountThatGoesOn> accounts)
+    {
+        var customer = await _database.TakeOnCustomer("C000001");
+        var asAt = Primitives.BusinessDate.FromDateOnly(_first.AddDays(-1));
+        foreach (var account in accounts)
+        {
+            await _database.TakeOnAccount(new AccountToTakeOn
+            {
+                Number = AccountNumber.Of(account.Number),
+                Customer = customer,
+                Product = ProductCode.Of(Product(account.Currency, paysInterest: false)),
+                FirstOpenedOn = asAt.AddDays(-30),
+                UnusedSince = asAt,
+                Balance = Primitives.Money.Of(account.Balance, Primitives.Currency.FromCode(account.Currency)),
+            });
+        }
     }
 
     public async Task<DateOnly> BusinessDate() => (await Picture()).Date;
@@ -153,7 +208,12 @@ internal sealed partial class NewCoreTestBackend : ITestBackend
     public async Task StopTakingBookings()
     {
         var (date, _) = await Picture();
-        _held = new SqlConnection(_core);
+        if (_accountOfTheHook is null)
+        {
+            throw NoSuchState();
+        }
+
+        _held = new SqlConnection(_database.Core);
         await _held.OpenAsync();
         var transaction = (SqlTransaction)await _held.BeginTransactionAsync();
         await using var hold = new SqlCommand(
@@ -385,7 +445,7 @@ internal sealed partial class NewCoreTestBackend : ITestBackend
         /// <summary>Changes the kept balance alone, which is the one figure of the new core that is updated in place (ADR 0008 point 36).</summary>
         private async Task Shift(decimal amount)
         {
-            await using var connection = new SqlConnection(core._core);
+            await using var connection = new SqlConnection(core._database.Core);
             await connection.OpenAsync();
             await using var update = new SqlCommand(
                 "UPDATE core.AccountBalance SET KeptBalance = KeptBalance + @amount WHERE AccountId = (SELECT AccountId FROM core.Account WHERE AccountNumber = @number)",
