@@ -313,7 +313,8 @@ public sealed class PackagedAccountTests : PackageFixture
     public async Task A_product_that_the_mapping_does_not_have_stops_the_transform()
     {
         var extract = Corporate(OneAccount("0", "0"), "XNZD", "SNZD");
-        extract.AddAccount(Another, WrittenExtract.First, "XNZD")["withHoldTax"] = false;
+        extract.AddEntity(WrittenExtract.Entity, "Demo Corporate 1 Limited", "49098576");
+        extract.AddAccount(Another, WrittenExtract.Entity, "XNZD");
 
         Assert.That(await StopsOf(extract), Is.EqualTo(new[] { $"product-unknown {Another} XNZD 0" }));
     }
@@ -381,7 +382,7 @@ public sealed class PackagedAccountTests : PackageFixture
         var corporate = Corporate(OneAccount("100.000000", "100.000000"), "CNZD", "SNZD");
         corporate.Product("CNZD")["nominalAnnualInterestRate"] = rate;
         corporate.AddEntity(WrittenExtract.Entity, "Demo Corporate 1 Limited", "49098576");
-        corporate.AddAccount(Another, WrittenExtract.Entity, "CNZD")["withHoldTax"] = false;
+        corporate.AddAccount(Another, WrittenExtract.Entity, "CNZD");
         Assert.That((await Brought(corporate)).Accounts, Has.Count.EqualTo(2), "a package names no rate of a corporate product");
     }
 

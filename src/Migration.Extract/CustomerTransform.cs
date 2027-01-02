@@ -76,8 +76,29 @@ internal sealed class CustomerTransform
             _done.Stop("name-not-taken", number);
         }
 
+        HoldTheWithholdingToTheKind(number, kind);
+
         return new BroughtCustomer(number, kind ?? string.Empty, name, TaxDataOf(number, kind));
     }
+
+    /// <summary>
+    /// MG2 R23: the legacy bank withheld by the account, and the new core withholds by the customer. The two are the same for a person from all of whose accounts it
+    /// withheld, or from none, and for an organisation from which it withheld nothing.
+    /// </summary>
+    private void HoldTheWithholdingToTheKind(string customer, string? kind)
+    {
+        var withheld = _takenOn[customer].Select(Withholds).ToHashSet();
+        if (kind == Mapping.Person && withheld.Count > 1)
+        {
+            _done.Stop("withholding-mixed", customer);
+        }
+        else if (kind == Mapping.Organisation && withheld.Contains(true))
+        {
+            _done.Stop("withholding-of-organisation", customer);
+        }
+    }
+
+    private static bool Withholds(ReadRecord account) => account.FlagOrNull("withHoldTax") == true;
 
     /// <summary>MG2 R23: the tax data that a customer's one tax number gives, or none.</summary>
     private TaxData? TaxDataOf(string customer, string? kind)
@@ -125,7 +146,7 @@ internal sealed class CustomerTransform
     /// </summary>
     private decimal? ChosenRateOf(string customer)
     {
-        var components = _takenOn[customer].Where(account => account.FlagOrNull("withHoldTax") == true).Select(account => _percentages[account.TextOrNull("taxGroup") ?? string.Empty].ToList()).ToList();
+        var components = _takenOn[customer].Where(Withholds).Select(account => _percentages[account.TextOrNull("taxGroup") ?? string.Empty].ToList()).ToList();
         if (components.Count > 0 && components.All(group => group is [Mapping.ChosenRate]))
         {
             return Mapping.ChosenRate;

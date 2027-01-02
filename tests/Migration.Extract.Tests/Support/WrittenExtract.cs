@@ -143,7 +143,7 @@ public sealed class WrittenExtract
         ["status"] = "clientIdentifierStatusType.active",
     });
 
-    /// <summary>An account, opened on 2026-11-01. <paramref name="status"/> and the sub-status are written without their beginnings.</summary>
+    /// <summary>An account, opened on 2026-11-01, which withholds tax when its product does. <paramref name="status"/> and the sub-status are written without their beginnings.</summary>
     public JsonObject AddAccount(string number, string customer, string product = "SNZD", string balance = "0.000000", string? lastUsed = "2026-11-01", string status = "active", string subStatus = "none")
     {
         var held = Product(product);
@@ -160,7 +160,7 @@ public sealed class WrittenExtract
             ["activatedOnDate"] = "2026-11-01",
             ["closedOnDate"] = status == "closed" ? "2026-11-20" : null,
             ["nominalAnnualInterestRate"] = held["nominalAnnualInterestRate"]!.DeepClone(),
-            ["withHoldTax"] = true,
+            ["withHoldTax"] = held["withHoldTax"]!.DeepClone(),
             ["allowOverdraft"] = false,
             ["taxGroup"] = held["taxGroup"]?.DeepClone(),
             ["lastActiveTransactionDate"] = lastUsed,

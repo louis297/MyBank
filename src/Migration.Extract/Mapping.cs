@@ -31,6 +31,9 @@ internal static class Mapping
     /// <summary>MG2 R22: the customer kind of a person, who alone has a chosen rate (MG2 R23).</summary>
     public const string Person = "person";
 
+    /// <summary>MG2 R22: the customer kind of an entity.</summary>
+    public const string Organisation = "organisation";
+
     /// <summary>MG2 R23: the one percentage that the mapping has a row for.</summary>
     public const decimal ChosenRate = 17.5m;
 
@@ -77,7 +80,7 @@ internal static class Mapping
     public static string? FindCustomerKind(string? legalForm) => legalForm switch
     {
         "legalFormType.person" => Person,
-        "legalFormType.entity" => "organisation",
+        "legalFormType.entity" => Organisation,
         _ => null,
     };
 

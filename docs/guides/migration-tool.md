@@ -253,6 +253,7 @@ What the words of a stop mean. The verb guesses nothing and leaves nothing out s
 | `legal-form-unknown`, `name-not-taken` | A customer that is neither a person nor an entity, or with a name that is empty, longer than 140 characters or holds a control character. |
 | `identifier-type-unknown`, `identifier-not-active`, `two-tax-numbers` | A customer's identifiers: the mapping knows one active `IRD number` for each. |
 | `chosen-rate-unread` | A person with a tax number from whom the legacy bank did not withhold at 17.5%. |
+| `withholding-mixed`, `withholding-of-organisation` | A person from some of whose accounts the legacy bank withheld and from others not, or an organisation from which it withheld. The new core withholds by the customer, and would tax them in another way. |
 | `state-unknown`, `block-unknown` | An account in a state, or with a block, that the mapping does not have. It is named beside the key. |
 | `closed-not-money`, `closed-interest-below-zero`, `closed-with-hold`, `closed-currency-unknown` | A closed account with a figure that no cleansing rule covers, or with a hold still in place. |
 | `pending-not-empty` | An application that was never approved, with business on it. |
