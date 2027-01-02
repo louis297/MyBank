@@ -143,8 +143,9 @@ public sealed class ParallelRunNeedsTests : ParallelRunFixture
     public async Task The_password_of_Fineracts_user_is_looked_for_when_an_extract_will_be_made()
     {
         Variables["XDG_CONFIG_HOME"] = Path.Combine(Place, "elsewhere");
+        Variables["Fineract__Password"] = "given";
 
-        Assert.That(await Lacks(), Has.Length.EqualTo(1).And.All.Contains("Fineract__Password"));
+        Assert.That(await Lacks(), Has.Length.EqualTo(1).And.All.Contains("password of Fineract's user").And.None.Contains("Fineract__Password"));
 
         Holds("plans", "legacy-figures.jsonl");
         var said = await Run("from=forward");

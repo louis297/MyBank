@@ -2,7 +2,10 @@ using System.Text.Json.Nodes;
 
 namespace MyBank.Legacy.Tooling.Tests;
 
-/// <summary>LG6 R19 to R23, R84 and R87: postInterest, running balances, interest not yet posted, the job SA_PINT, closing, calculateInterest, and a year of 366 days.</summary>
+/// <summary>
+/// LG6 R19 to R23, R84, R87 and R88: postInterest, running balances, interest not yet posted, the job SA_PINT, closing, calculateInterest, a year of 366 days, and
+/// interest on interest that was not rounded.
+/// </summary>
 [FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
 public sealed class InterestBehaviourChecks : BehaviourChecks
 {
@@ -76,6 +79,25 @@ public sealed class InterestBehaviourChecks : BehaviourChecks
         Assert.That((posted[1].Date, posted[1].Amount), Is.EqualTo((new DateOnly(2024, 4, 1), 31.09m)));
         Assert.That(posted[^1].Date, Is.EqualTo(December1));
         Assert.That(posted, Has.Count.EqualTo(34));
+    }
+
+    /// <summary>
+    /// R88: 3,417.74 earns 10.594994 in October at 3.65%, which is posted as 10.59. November is 10.285004982 on the interest as it was earned, and 10.284990 on the
+    /// interest as it was posted. 15,104.84 earns 46.825004, which is posted as 46.83, and November is 45.454995012 or 45.455010. So each way of working gives
+    /// another amount to the minor unit, once above and once below.
+    /// </summary>
+    [TestCase(3_417.74, 10.59, 10.29)]
+    [TestCase(15_104.84, 46.83, 45.45)]
+    public async Task R88_interest_is_worked_out_on_the_interest_of_earlier_months_as_it_was_before_it_was_rounded(decimal deposit, decimal october, decimal november)
+    {
+        var october1 = new DateOnly(2026, 10, 1);
+        var account = await OpenAccount("SNZD", october1);
+        await Deposit(account, deposit, october1);
+
+        await PostInterest(account);
+
+        var posted = (await Listed(account)).Where(tx => tx.Kind == "interestPosting").OrderBy(tx => tx.Date).Select(tx => (tx.Date, tx.Amount));
+        Assert.That(posted, Is.EqualTo(new[] { (November1, october), (December1, november) }));
     }
 
     [Test]

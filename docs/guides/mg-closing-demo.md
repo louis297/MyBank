@@ -206,7 +206,9 @@ mkdir "$runs/twice"; cp -r "$runs/first/package" "$runs/twice/"
 ```
 
 ```
-batch 1: batchLoaded. It ended on 2026-12-06: a batch number loads once.
+transit NZD 1090-NZD 0
+transit USD 1090-USD 0
+batch 1: batchLoaded. It ended on 2026-12-06: a batch number loads once. As long as that date is not closed, reconcile says whether the package came whole.
 part load 1 5
 mock-run stopped load 14
 ```

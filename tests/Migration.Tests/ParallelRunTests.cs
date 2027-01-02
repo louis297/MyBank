@@ -79,7 +79,7 @@ public sealed class ParallelRunTests : ParallelRunFixture
         foreach (var name in new[]
         {
             "ConnectionStrings__Admin", "ConnectionStrings__Owner", "ConnectionStrings__Core", "Bank__TimeZone", "Core__Eod__StartTime", "Migration__TransitAccounts__NZD",
-            "Migration__SettlementAccounts__AUD",
+            "Migration__SettlementAccounts__AUD", "Fineract__BaseUrl", "Fineract__Tenant", "Fineract__User", "Fineract__Password",
         })
         {
             Variables[name] = "of whoever runs the script";

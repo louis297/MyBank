@@ -9,8 +9,15 @@ namespace MyBank.Migration.Domain;
 /// </summary>
 internal sealed class BusinessOfARun
 {
-    private BusinessOfARun(DatesOfARun dates, IReadOnlyList<StepOfARun> steps, IReadOnlyList<Leaving> left, IReadOnlyList<AccountNumber> notTakenOn) =>
+    private readonly ILookup<AccountNumber, StepOfARun> _ofMoney;
+    private readonly HashSet<GeneratorReference> _undone;
+
+    private BusinessOfARun(DatesOfARun dates, IReadOnlyList<StepOfARun> steps, IReadOnlyList<Leaving> left, IReadOnlyList<AccountNumber> notTakenOn)
+    {
         (Dates, Steps, Left, NotTakenOn) = (dates, steps, left, notTakenOn);
+        _ofMoney = steps.Where(its => its.Asked is AskedOfTheCore.Credit or AskedOfTheCore.Debit).ToLookup(its => its.Step.Account!);
+        _undone = [.. steps.Select(its => its.Asked).OfType<AskedOfTheCore.Reverse>().Select(asked => asked.Posting)];
+    }
 
     public DatesOfARun Dates { get; }
 
@@ -84,6 +91,22 @@ internal sealed class BusinessOfARun
 
     /// <summary>The steps of one date.</summary>
     public IReadOnlyList<StepOfARun> Of(BusinessDate date) => [.. Steps.Where(its => its.Step.BookedOn == date)];
+
+    /// <summary>
+    /// The business dates on which the core is asked for money to come or go on an account: a customer's use of it (PE5 R7). One that is undone later was a use, and the
+    /// undoing is none.
+    /// </summary>
+    public IReadOnlyList<BusinessDate> UsesOf(AccountNumber account) => [.. _ofMoney[account].Select(its => its.Step.BookedOn).Distinct()];
+
+    /// <summary>
+    /// What comes to an account and goes from it in the run, by its value date. What a later step undoes is left out: the core makes the interest what it would have been
+    /// without it, in the same payment (PE6 R12).
+    /// </summary>
+    public IReadOnlyList<MovementOfARun> MovementsOf(AccountNumber account) =>
+    [
+        .. _ofMoney[account].Where(its => !_undone.Contains(its.Step.Reference)).Select(its => new MovementOfARun(
+            its.Step.ValueDate, its.Asked is AskedOfTheCore.Credit ? its.Step.Amount!.Amount : -its.Step.Amount!.Amount)),
+    ];
 
     /// <summary>What the core is asked for a step on an account of the run that writes no history anew.</summary>
     private static AskedOfTheCore Business(Step step, AccountNumber account) => step.Kind switch

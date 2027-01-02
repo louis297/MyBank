@@ -1,3 +1,4 @@
+using System.Globalization;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Migration.Domain;
 using MyBank.Primitives;
@@ -15,7 +16,7 @@ public sealed class ComparedAccountTests
     private static readonly BusinessDate Payment = BusinessDate.Of(2027, 1, 1);
 
     /// <summary>
-    /// An account that pays 3.65%, whose customer chose 17.5%. Both cores hold it open with 50.00 on hold and booked the same business, so the balances differ by what
+    /// An account that pays 3.65%, whose customer chose 17.5%, and that the legacy bank posted no interest to yet. Both cores hold it open with 50.00 on hold and booked the same business, so the balances differ by what
     /// was paid and withheld alone. Interest and tax are those of the payment date.
     /// </summary>
     private static AccountOfARun Account(decimal coreInterest, decimal legacyInterest, decimal coreTax = 0, decimal legacyTax = 0, decimal before = 0) => new()
@@ -23,8 +24,12 @@ public sealed class ComparedAccountTests
         Number = Number,
         Currency = Currency.FromCode("NZD"),
         Rate = 3.65m,
+        InterestOfItsOwn = null,
         HasTaxData = true,
         ChosenRate = 17.5m,
+        RateOfTax = 17.5m,
+        HasToBeDormant = false,
+        FirstOpenedOn = BusinessDate.Of(2026, 12, 2),
         Dates = Dates,
         Core = new CoreSide(AccountState.Open, 1000m + coreInterest - coreTax, 50m, [new PaymentOnADate(Payment, coreInterest, coreTax)]),
         Legacy = new LegacySide(LegacyState.Open, 1000m + legacyInterest - legacyTax, 50m, before, [new PaymentOnADate(Payment, legacyInterest, legacyTax)]),
@@ -90,6 +95,25 @@ public sealed class ComparedAccountTests
 
         Assert.That(compared.Of(FigureOfARun.Interest), Is.EqualTo(verdict));
         Assert.That(compared.Rules.Select(rule => rule.Rule), Is.EqualTo(new[] { "AD6", "AD7" }), "AD5 does not cover it");
+    }
+
+    /// <summary>
+    /// With 2.00 withheld before, 0.0052 less is expected, so a payment of one unit more is 0.0152 away. 0.015001 is the margin with no posting before, and each
+    /// posting before adds 0.000013, for the 26 days at 3.65%. With 2.20 withheld it is 0.01572 away.
+    /// </summary>
+    [TestCase("2026-12-02", "2.00", "0.015001", nameof(Verdict.Different))]
+    [TestCase("2026-11-01", "2.00", "0.015014", nameof(Verdict.Different))]
+    [TestCase("2025-12-01", "2.00", "0.015157", nameof(Verdict.Different))]
+    [TestCase("2025-03-11", "2.00", "0.015274", nameof(Verdict.Explained))]
+    [TestCase("2025-03-11", "2.20", "0.015274", nameof(Verdict.Different))]
+    public void Each_posting_before_the_migration_widens_the_margin_by_what_its_rounding_may_have_earned(string opened, string before, string allowed, string expected)
+    {
+        var day = DateOnly.Parse(opened, CultureInfo.InvariantCulture);
+
+        var compared = Compare(Account(10.01m, 10.00m, before: Amount(before)) with { FirstOpenedOn = BusinessDate.Of(day.Year, day.Month, day.Day) });
+
+        var interest = Figure(compared, FigureOfARun.Interest);
+        Assert.That((interest.Verdict, interest.Allowed), Is.EqualTo((Enum.Parse<Verdict>(expected), (decimal?)Amount(allowed))));
     }
 
     [Test]
@@ -164,18 +188,17 @@ public sealed class ComparedAccountTests
 
     // ---- The balance ----
 
-    /// <summary>The tax stands alone here, so that only the balance can be wrong.</summary>
     [Test]
     public void The_balance_is_held_exactly_to_the_interest_and_the_tax()
     {
-        var account = Account(10.00m, 10.01m, 1.76m, 1.75m) with { HasTaxData = false, ChosenRate = null };
+        var account = Account(10.00m, 10.01m, 4.50m, 1.75m) with { HasTaxData = false, ChosenRate = null, RateOfTax = 45m };
 
         var held = Compare(account);
 
         var balance = Figure(held, FigureOfARun.Balance);
-        Assert.That((balance.Core, balance.Legacy, balance.Verdict, balance.Expected, balance.Allowed), Is.EqualTo(("1008.24", "1008.26", Verdict.Explained, (decimal?)-0.02m, (decimal?)0m)));
+        Assert.That((balance.Core, balance.Legacy, balance.Verdict, balance.Expected, balance.Allowed), Is.EqualTo(("1005.5", "1008.26", Verdict.Explained, (decimal?)-2.76m, (decimal?)0m)));
 
-        var compared = Compare(account with { Core = account.Core with { Balance = 1008.25m } });
+        var compared = Compare(account with { Core = account.Core with { Balance = 1005.51m } });
 
         Assert.That((compared.Of(FigureOfARun.Interest), compared.Of(FigureOfARun.Tax), compared.Of(FigureOfARun.Balance)), Is.EqualTo((Verdict.Explained, Verdict.Explained, Verdict.Different)));
         Assert.That(compared.Verdict, Is.EqualTo(Verdict.Different));
@@ -192,25 +215,55 @@ public sealed class ComparedAccountTests
         Assert.That(compared.Of(FigureOfARun.Balance), Is.EqualTo(Verdict.Different));
     }
 
-    // ---- AD3 and AD4: figures that stand alone ----
+    // ---- AD3 and AD4: figures that are held to what the new core has to do by its own rules ----
 
+    /// <summary>An organisation that the new core has to pay 560.0012.</summary>
     private static AccountOfARun WithNoRate(params PaymentOnADate[] legacy) => Account(560.00m, 0m, 156.80m) with
     {
         Rate = null,
+        InterestOfItsOwn = 560.0012m,
         ChosenRate = 28m,
+        RateOfTax = 28m,
         Legacy = new LegacySide(LegacyState.Open, 1000m + legacy.Sum(payment => payment.Interest), 50m, 0m, legacy),
     };
 
     [Test]
-    public void An_account_that_the_legacy_bank_pays_nothing_has_interest_and_tax_that_stand_alone()
+    public void An_account_that_the_legacy_bank_pays_nothing_is_held_to_what_the_new_core_has_to_pay_and_withhold()
     {
         var compared = Compare(WithNoRate());
 
         Assert.That(compared.Verdict, Is.EqualTo(Verdict.Explained));
         Assert.That(compared.Rules, Is.EqualTo(new[] { new RuleOfAnAccount("AD3", true, 560.00m) }), "neither AD6 nor AD7 covers it");
-        Assert.That(Figure(compared, FigureOfARun.Interest).Expected, Is.Null);
-        Assert.That(Figure(compared, FigureOfARun.Tax).Allowed, Is.Null);
+        var (interest, tax) = (Figure(compared, FigureOfARun.Interest), Figure(compared, FigureOfARun.Tax));
+        Assert.That((interest.Expected, interest.Allowed), Is.EqualTo(((decimal?)560.0012m, (decimal?)0.005001m)));
+        Assert.That((tax.Expected, tax.Allowed), Is.EqualTo(((decimal?)156.80m, (decimal?)0.005m)));
         Assert.That(Figure(compared, FigureOfARun.Balance).Expected, Is.EqualTo(403.20m));
+    }
+
+    /// <summary>Half a unit for the one rounding, and a ten-thousandth of one for those of the days. The tax is 28% of what was paid in each.</summary>
+    [TestCase("560.0050", "156.80", nameof(Verdict.Explained), nameof(Verdict.Explained))]
+    [TestCase("560.005001", "156.80", nameof(Verdict.Explained), nameof(Verdict.Explained))]
+    [TestCase("560.005002", "156.80", nameof(Verdict.Different), nameof(Verdict.Explained))]
+    [TestCase("559.99", "156.80", nameof(Verdict.Different), nameof(Verdict.Explained))]
+    [TestCase("560.00", "156.81", nameof(Verdict.Explained), nameof(Verdict.Different))]
+    [TestCase("560.00", "0", nameof(Verdict.Explained), nameof(Verdict.Different))]
+    public void Its_interest_and_its_tax_are_within_half_a_unit(string hasToPay, string tax, string ofTheInterest, string ofTheTax)
+    {
+        var account = WithNoRate() with { InterestOfItsOwn = Amount(hasToPay) };
+
+        var compared = Compare(account with { Core = account.Core with { Payments = [new PaymentOnADate(Payment, 560.00m, Amount(tax))] } });
+
+        Assert.That((compared.Of(FigureOfARun.Interest), compared.Of(FigureOfARun.Tax)), Is.EqualTo((Enum.Parse<Verdict>(ofTheInterest), Enum.Parse<Verdict>(ofTheTax))));
+    }
+
+    [Test]
+    public void Such_an_account_that_neither_core_paid_is_different_when_the_new_core_had_to_pay_it()
+    {
+        var account = WithNoRate();
+        var unpaid = account with { Core = account.Core with { Balance = account.Legacy.Balance, Payments = [] } };
+
+        Assert.That(Compare(unpaid).Verdict, Is.EqualTo(Verdict.Different));
+        Assert.That(Compare(unpaid with { InterestOfItsOwn = 0.005m }).Verdict, Is.EqualTo(Verdict.Equal));
     }
 
     [Test]
@@ -222,14 +275,37 @@ public sealed class ComparedAccountTests
         Assert.That(ExplainedBy(compared), Is.Empty);
     }
 
+    private static AccountOfARun WithNoTaxData(decimal interest, decimal coreTax, decimal legacyTax) =>
+        Account(interest, interest, coreTax, legacyTax) with { HasTaxData = false, ChosenRate = null, RateOfTax = 45m };
+
     [Test]
-    public void The_tax_of_a_customer_with_no_tax_data_stands_alone()
+    public void The_tax_of_a_customer_with_no_tax_data_is_held_to_the_rate_that_the_new_core_has_for_one()
     {
-        var compared = Compare(Account(10.00m, 10.00m, 4.50m, 1.75m) with { HasTaxData = false, ChosenRate = null });
+        var compared = Compare(WithNoTaxData(10.00m, 4.50m, 1.75m));
 
         Assert.That(compared.Verdict, Is.EqualTo(Verdict.Explained));
         Assert.That(compared.Rules, Is.EqualTo(new[] { new RuleOfAnAccount("AD4", true, 2.75m), new RuleOfAnAccount("AD6", false, 0m) }));
+        var tax = Figure(compared, FigureOfARun.Tax);
+        Assert.That((tax.Expected, tax.Allowed), Is.EqualTo(((decimal?)2.75m, (decimal?)0.005m)));
         Assert.That(Figure(compared, FigureOfARun.Balance).Expected, Is.EqualTo(-2.75m));
+    }
+
+    /// <summary>45% of 10.10 is 4.545, which rounds to 4.55. 4.54 is as near, and a mode of rounding is not what the comparison holds.</summary>
+    [TestCase("10.00", "4.49", nameof(Verdict.Different))]
+    [TestCase("10.00", "4.51", nameof(Verdict.Different))]
+    [TestCase("10.10", "4.55", nameof(Verdict.Explained))]
+    [TestCase("10.10", "4.54", nameof(Verdict.Explained))]
+    [TestCase("10.10", "4.56", nameof(Verdict.Different))]
+    [TestCase("10.00", "0", nameof(Verdict.Different), TestName = "A_customer_with_no_tax_data_from_whom_nothing_was_withheld_is_different")]
+    [TestCase("10.00", "1.75", nameof(Verdict.Different), TestName = "A_customer_with_no_tax_data_who_was_taxed_as_the_legacy_bank_taxes_is_different")]
+    [TestCase("0.01", "0", nameof(Verdict.Equal), TestName = "A_customer_with_no_tax_data_whose_tax_rounds_to_nothing_in_both_is_equal")]
+    public void That_tax_is_within_half_a_unit_of_the_rate(string interest, string coreTax, string expected)
+    {
+        var verdict = Enum.Parse<Verdict>(expected);
+        var compared = Compare(WithNoTaxData(Amount(interest), Amount(coreTax), interest == "0.01" ? 0 : 1.75m));
+
+        Assert.That(compared.Of(FigureOfARun.Tax), Is.EqualTo(verdict));
+        Assert.That(ExplainedBy(compared), Is.EqualTo(verdict == Verdict.Explained ? new[] { "AD4" } : []));
     }
 
     [Test]
@@ -254,15 +330,49 @@ public sealed class ComparedAccountTests
     // ---- The state and what is on hold ----
 
     [Test]
-    public void A_dormant_account_that_is_open_in_the_legacy_bank_is_explained()
+    public void An_account_that_has_to_be_dormant_and_is_open_in_the_legacy_bank_is_explained()
     {
-        var account = Account(1.00m, 1.00m);
+        var account = Account(1.00m, 1.00m) with { HasToBeDormant = true };
 
         var compared = Compare(account with { Core = account.Core with { State = AccountState.Dormant } });
 
         Assert.That(compared.Verdict, Is.EqualTo(Verdict.Explained));
         Assert.That(ExplainedBy(compared), Is.EqualTo(new[] { "AD8" }));
         Assert.That(AmountOf(compared, "AD8"), Is.Null);
+    }
+
+    [Test]
+    public void An_account_that_is_dormant_and_does_not_have_to_be_is_different()
+    {
+        var account = Account(1.00m, 1.00m);
+
+        var compared = Compare(account with { Core = account.Core with { State = AccountState.Dormant } });
+
+        var state = Figure(compared, FigureOfARun.State);
+        Assert.That((state.Core, state.Legacy, state.Verdict, state.ExpectedState), Is.EqualTo(("dormant", "open", Verdict.Different, "open")));
+        Assert.That(compared.Rules.Select(rule => rule.Rule), Has.None.EqualTo("AD8"));
+    }
+
+    [Test]
+    public void An_account_that_has_to_be_dormant_and_is_open_in_both_cores_is_different()
+    {
+        var compared = Compare(Account(1.00m, 1.00m) with { HasToBeDormant = true });
+
+        var state = Figure(compared, FigureOfARun.State);
+        Assert.That((state.Core, state.Legacy, state.Verdict, state.ExpectedState), Is.EqualTo(("open", "open", Verdict.Different, "dormant")));
+        Assert.That(compared.Rules.Single(rule => rule.Rule == "AD8").Explains, Is.False);
+    }
+
+    /// <summary>It was due, and was closed in both cores all the same.</summary>
+    [Test]
+    public void An_account_that_is_closed_in_both_cores_is_equal_whether_it_was_due_or_not([Values] bool due)
+    {
+        var account = Account(0m, 0m) with { HasToBeDormant = due };
+
+        var compared = Compare(account with { Core = account.Core with { State = AccountState.Closed }, Legacy = account.Legacy with { State = LegacyState.Closed } });
+
+        Assert.That(compared.Verdict, Is.EqualTo(Verdict.Equal));
+        Assert.That(compared.Rules.Select(rule => rule.Rule), Has.None.EqualTo("AD8"));
     }
 
     [TestCase("closed", nameof(LegacyState.Open))]
@@ -278,6 +388,7 @@ public sealed class ComparedAccountTests
 
         var figure = Figure(compared, FigureOfARun.State);
         Assert.That((figure.Core, figure.Verdict, figure.Expected, figure.Allowed), Is.EqualTo((core, Verdict.Different, (decimal?)null, (decimal?)null)));
+        Assert.That(figure.ExpectedState, Is.EqualTo(legacy switch { nameof(LegacyState.Open) => "open", nameof(LegacyState.Closed) => "closed", _ => null }));
         Assert.That(compared.Rules.Select(rule => rule.Rule), Has.None.EqualTo("AD8"));
     }
 

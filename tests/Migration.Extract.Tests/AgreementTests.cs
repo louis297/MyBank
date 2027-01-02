@@ -43,7 +43,7 @@ public sealed class AgreementTests : ExtractFixture
     public async Task A_deposit_that_is_booked_just_before_the_last_read_of_the_journal()
     {
         var bank = Fill();
-        Bank.Before(request => IsLastPart(request, "/journalentries?limit=1"), () => bank[SmallBank.Used].Deposit(1m), nth: 2);
+        Bank.Before(request => IsLastPart(request, "/journalentries?limit=1&orderBy=id&sortOrder=DESC"), () => bank[SmallBank.Used].Deposit(1m), nth: 2);
 
         await WasWrittenWhileRead("journal entries");
     }

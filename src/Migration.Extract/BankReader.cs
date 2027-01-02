@@ -11,7 +11,9 @@ internal sealed class BankReader
     public const int PageSize = 200;
 
     private const string Active = LegacyCodes.Active;
-    private const string EveryEntry = "/journalentries?limit=1";
+
+    /// <summary>R11: the number of journal entries, and the one that was made last, which has the highest id.</summary>
+    private const string EveryEntry = "/journalentries?limit=1&orderBy=id&sortOrder=DESC";
     private const string OneEntry = "dateFormat=yyyy-MM-dd&locale=en&limit=1";
 
     private readonly FineractClient _client;
@@ -43,7 +45,8 @@ internal sealed class BankReader
 
     private async Task<WhatWasFound> ReadAll()
     {
-        var entries = await CountEntries();
+        var journal = await _client.Get(EveryEntry);
+        LookAtTheLastEntry(journal);
         await LookForAnEntryAfter();
         var glAccounts = (await _client.Get("/glaccounts")).Entries();
         var taxGroups = (await _client.Get("/taxes/group")).Entries();
@@ -60,7 +63,8 @@ internal sealed class BankReader
             throw ReadStopped.WrittenWhileRead($"its business date was {Member.Written(_asAt.AddDays(1))} and is now {(open is { } now ? Member.Written(now) : "not set")}");
         }
 
-        if (await CountEntries() is var again && again != entries)
+        var entries = CountOf(journal);
+        if (CountOf(await _client.Get(EveryEntry)) is var again && again != entries)
         {
             throw ReadStopped.WrittenWhileRead($"it held {entries} journal entries and now holds {again}");
         }
@@ -79,9 +83,21 @@ internal sealed class BankReader
         return (Of("BUSINESS_DATE"), Of("COB_DATE"));
     }
 
-    private async Task<long> CountEntries() => (await _client.Get(EveryEntry))["totalFilteredRecords"].Whole();
+    private static long CountOf(Member journal) => journal["totalFilteredRecords"].Whole();
 
     // ---- R10: a quiet Fineract ----
+
+    /// <summary>
+    /// An undo marks a transaction in place, and nothing of the transaction or its account says when (LG6 R33). It adds journal entries, which are dated as the
+    /// transaction is and say on which business date they were made (LG6 R34). Ids only rise, so when any entry was made after the date, the last one was.
+    /// </summary>
+    private void LookAtTheLastEntry(Member journal)
+    {
+        if (journal["pageItems"].Entries() is [var entry, ..] && entry["submittedOnDate"].Day() is var made && made > _asAt && entry["transactionDate"].Day() is var date && date <= _asAt)
+        {
+            _findings.NotQuiet($"a journal entry dated {Member.Written(date)} that was made on {Member.Written(made)}");
+        }
+    }
 
     private async Task LookForAnEntryAfter()
     {

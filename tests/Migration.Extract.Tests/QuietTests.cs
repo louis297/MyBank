@@ -1,3 +1,4 @@
+using MyBank.FineractStandIn;
 using MyBank.Migration.Extract.Tests.Support;
 
 namespace MyBank.Migration.Extract.Tests;
@@ -58,6 +59,24 @@ public sealed class QuietTests : ExtractFixture
         Assert.That(Error.ToString(), Does.Not.Contain("not quiet"));
     }
 
+    /// <summary>An undo marks the transaction in place, and no field of it says when (LG6 R33). Its journal entries do (LG6 R34).</summary>
+    [Test]
+    public async Task A_deposit_that_was_undone_after_the_close_is_found_by_the_journal_entry_that_was_made_last()
+    {
+        Undo(DepositOfTheThird(), on: SmallBank.Open);
+
+        await IsNotQuiet("a journal entry dated 2026-12-03 that was made on 2026-12-06");
+        Assert.That(Error.ToString(), Does.Not.Contain(SmallBank.Used), "nothing of the account shows it");
+    }
+
+    [Test]
+    public async Task A_deposit_that_was_undone_before_the_close_is_quiet()
+    {
+        Undo(DepositOfTheThird(), on: SmallBank.Closed);
+
+        Assert.That(await Extract(), Is.Zero, Error.ToString());
+    }
+
     [Test]
     public async Task A_customer_with_a_later_date_in_its_timeline_is_named()
     {
@@ -83,6 +102,21 @@ public sealed class QuietTests : ExtractFixture
         bank[SmallBank.Unused].Deposit(1m, Third);
 
         await IsNotQuiet("C000003", SmallBank.Used, SmallBank.Unused);
+    }
+
+    private (StandInAccount Account, long Deposit) DepositOfTheThird()
+    {
+        var account = Fill()[SmallBank.Used];
+        Bank.BusinessDate = Third;
+        return (account, account.Deposit(1m));
+    }
+
+    private void Undo((StandInAccount Account, long Deposit) its, DateOnly on)
+    {
+        Bank.BusinessDate = on;
+        its.Account.Undo(its.Deposit);
+        Bank.BusinessDate = SmallBank.Open;
+        Bank.RunJob();
     }
 
     private async Task IsNotQuiet(params string[] named)

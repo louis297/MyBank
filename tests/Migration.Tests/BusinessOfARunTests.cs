@@ -61,6 +61,33 @@ public sealed class BusinessOfARunTests
         Assert.That(AskedFor($"GEN-20261206-00001 block {One} all"), Is.EqualTo(new AskedOfTheCore.Freeze(OneNumber, FreezeBlocks.AllActivity)));
     }
 
+    /// <summary>A hold is no use, a dated step is one on the date on which it is booked, and so is one that is undone. A step that is asked nothing is none.</summary>
+    [Test]
+    public void An_account_is_used_on_the_dates_on_which_money_comes_or_goes()
+    {
+        var business = Of(
+            $"GEN-20261206-00001 hold {One} 3.00 NZD", $"GEN-20261207-00001 deposit {One} 10.50 NZD", $"GEN-20261207-00002 withdrawal {One} 1.00 NZD",
+            $"GEN-20261208-00001 deposit {Two} 1.00 NZD", $"GEN-20261209-00001 undo {One} GEN-20261207-00001", $"GEN-20261212-00001 deposit {One} 1.00 NZD dated 2026-12-08",
+            $"GEN-20261213-00001 undo {Two} GEN-20261203-00001", $"GEN-20261214-00001 deposit {Two} 1.00 NZD");
+
+        Assert.That(business.UsesOf(OneNumber), Is.EqualTo(new[] { BusinessDate.Of(2026, 12, 7), BusinessDate.Of(2026, 12, 12) }));
+        Assert.That(business.UsesOf(AccountNumber.Of(Two)), Is.EqualTo(new[] { BusinessDate.Of(2026, 12, 8) }));
+        Assert.That(business.UsesOf(AccountNumber.Of(NotTakenOn)), Is.Empty);
+    }
+
+    [Test]
+    public void What_comes_and_goes_has_a_sign_and_a_value_date_and_what_is_undone_is_left_out()
+    {
+        var business = Of(
+            $"GEN-20261207-00001 deposit {One} 10.50 NZD", $"GEN-20261207-00002 withdrawal {One} 1.00 NZD", $"GEN-20261207-00003 deposit {Two} 9.00 NZD",
+            $"GEN-20261209-00001 undo {One} GEN-20261207-00001", $"GEN-20261212-00001 deposit {One} 2.25 NZD dated 2026-12-08");
+
+        Assert.That(
+            business.MovementsOf(OneNumber),
+            Is.EqualTo(new[] { new MovementOfARun(BusinessDate.Of(2026, 12, 7), -1.00m), new MovementOfARun(BusinessDate.Of(2026, 12, 8), 2.25m) }));
+        Assert.That(business.MovementsOf(AccountNumber.Of(NotTakenOn)), Is.Empty);
+    }
+
     [Test]
     public void A_close_changes_the_state_and_the_account_stays_in_the_run()
     {

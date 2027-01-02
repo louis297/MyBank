@@ -3,7 +3,7 @@ title: The migration tool
 status: note
 language: en
 created: 2026-12-30
-updated: 2027-01-01
+updated: 2027-01-02
 related:
   - docs/guides/build-and-test.md
   - docs/guides/host-configuration.md
@@ -319,14 +319,14 @@ One line each on standard output, in this order:
 | `The package is refused. …`, with a file | The package was changed after it was made, is of form `1`, or holds something that the core would refuse. Make the package anew. |
 | `business-date: the core has none`, or `that of the core is …`, with the two dates | Set the first business date to the one that is named. A core that is past it cannot take the package on: reset it. |
 | `product …`, `gl-account …`, or `currency …` | What the core or the settings lack, one line for each. Nothing was written. A product and a GL account never change: when one is wrong, reset, and make the reference data anew. |
-| `batch <number>: batchLoaded` | This batch was loaded, on the date that is named. |
+| `batch <number>: batchLoaded` | This batch was loaded, on the date that is named. The lines `transit` say whether it balances, and the exit status is `3` when it does not. Run `reconcile`, as long as that date is not closed. |
 | `batch <number>: otherPackage` | The batch number was used for another package. Give the new package another number, or reset. |
 | `customer <number>: customerNumberUsed`, or `account <number>: …`, or `tax-data …`, or `gl-account <number>: …` | The core holds that number for something else, or refuses the record. The core was not empty: reset it. |
 | `notTheDayBefore` | The business date was closed while the load went on, or between two runs. The load cannot go on: reset. |
 | `The core is taking no business, or did not grant a lock` | Run the load again. |
 | `load failed: …` | The database did not answer, or the disk did not. Put that right, and run the load again. |
 
-**The exit status `3`** says that the package was taken on whole and does not balance: something is missing from it, or is in it twice. Run `reconcile`: its layer `trial-balance` says by how much each GL account differs. No posting is made to bring a migration transit account to zero.
+**The exit status `3`** says that the package was taken on whole, by this load or by one before it, and does not balance: something is missing from it, or is in it twice. Run `reconcile`: its layer `trial-balance` says by how much each GL account differs. No posting is made to bring a migration transit account to zero.
 
 ## The migration reconciliation
 
@@ -383,7 +383,7 @@ To see what is wrong: `grep -E ' differs|^differs' <file>`.
 ./mock-run.sh ~/mybank-mock-runs/first
 ```
 
-**It drops everything that the local bank holds, and asks no question.** It only reads the legacy bank, and closes no business date. The bank that it resets and loads is the local one: no argument and no variable names another.
+**It drops everything that the local bank holds, and asks no question.** It only reads the legacy bank, and closes no business date. The bank that it reads and the bank that it resets and loads are the local ones: no argument and no variable names another, and a `Fineract__` variable of your shell is not looked at.
 
 ### What it needs
 
@@ -514,16 +514,16 @@ The two cores do not pay the same to the cent, and are not meant to. The [MG8 sp
 |---|---|---|
 | `AD1` | An account whose history is written anew, by a step behind an interest payment or before the migration. | It is not compared, from that step on. |
 | `AD2` | An account that is paid out and closed in the run. | It is not compared after that step. |
-| `AD3` | A corporate account, which only the new core pays interest. | Its interest and its tax stand alone. |
-| `AD4` | A customer with no tax data, whom only the new core taxes at 45%. | The tax stands alone. |
+| `AD3` | A corporate account, which only the new core pays interest. | What its balance earns at the rate of its product, and the customer's rate of tax on that, each to half a cent. The legacy bank has none of either. |
+| `AD4` | A customer with no tax data, whom only the new core taxes at 45%. | 45% of the new core's interest, to half a cent, whatever the legacy bank withheld. |
 | `AD5` | Tax that was withheld before the migration, on which Fineract goes on paying interest. | The interest on that tax, for the days of the run. |
-| `AD6` | The rounding of interest. | 1.5001 cents about what `AD5` gives. |
+| `AD6` | The rounding of interest, on which Fineract goes on paying interest too. | 1.5001 cents about what `AD5` gives, and at most 0.04 of a cent more for an account with two years of postings. |
 | `AD7` | The rounding of tax. | One cent about the rate of the difference of interest. |
-| `AD8` | An account that only the new core made dormant. | That state. |
+| `AD8` | An account that nobody used for the dormancy period of its product, which only the new core makes dormant. | That state, and no other. |
 
 **A balance has no rule.** It has to differ by exactly what the interest and the tax differ by.
 
-A line `different` has the account, the figure, the date, the new core's amount, the legacy bank's, the difference that the rules expect, and the margin about it. Such a line is a rule that is missing or a defect. Look for the one rule of each core that gives the difference before you change anything: no margin is widened to make a run pass.
+A line `different` has the account, the figure, the date, the new core's amount, the legacy bank's, the difference that the rules expect, and the margin about it. For a state it has the word that was expected. Such a line is a rule that is missing or a defect. Look for the one rule of each core that gives the difference before you change anything: no margin is widened to make a run pass.
 
 ### To go on with a parallel run that stopped
 

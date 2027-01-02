@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using MyBank.Core.Ledger.Batches;
 using MyBank.Core.Ledger.Chart;
 using MyBank.Migration.Packages;
 
@@ -21,7 +22,10 @@ internal static class LoadVerb
     private static async Task<int> Carry(IServiceProvider core, MigrationSettings settings, VerbRun run)
     {
         var package = await core.GetRequiredService<PackageReading>().Read(Path.GetFullPath(run.Arguments[0]), CancellationToken.None);
-        if (await core.GetRequiredService<WhatALoadNeeds>().Lacks(package, settings.TransitAccounts, CancellationToken.None) is { Count: > 0 } lacks)
+        // A batch that has ended, or is another package's, is refused at its beginning, whatever the core lacks by now: the business date of the load, above all.
+        var batch = await core.GetRequiredService<BatchReading>().Read(package.Batch, CancellationToken.None);
+        var canGoOn = batch is null || (batch.Ended is null && batch.Package.Value == package.Name);
+        if (canGoOn && await core.GetRequiredService<WhatALoadNeeds>().Lacks(package, settings.TransitAccounts, CancellationToken.None) is { Count: > 0 } lacks)
         {
             return await BankSide.Say(run.Error, lacks, ExitCode.Failed);
         }
