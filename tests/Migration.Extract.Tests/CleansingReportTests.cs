@@ -83,6 +83,16 @@ public sealed class CleansingReportTests : PackageFixture
         Assert.That(lines.Where(line => line.StartsWith("named", StringComparison.Ordinal)), Is.EqualTo(new[] { "named CR3 99\\u00201 X\\u00201 NZD 0.87", "named CR8 X\\u00201 none" }));
     }
 
+    /// <summary>The reader takes every backslash with "u" and four digits behind it for an escape, so one that the legacy bank has is escaped itself.</summary>
+    [Test]
+    public async Task A_number_with_a_backslash_is_not_taken_for_an_escape()
+    {
+        var extract = WrittenExtract.Small();
+        extract.AddPerson(@"X\u00201", "Tom", "Black");
+
+        Assert.That(await NamedBy("CR8", extract), Is.EqualTo(new[] { @"X\u005cu00201 none" }));
+    }
+
     /// <summary>MG5 R35: the control totals count the accounts of each currency, in any state.</summary>
     [Test]
     public async Task An_account_in_dollars_that_CR1_or_CR4_leaves_out_is_named_with_its_currency()

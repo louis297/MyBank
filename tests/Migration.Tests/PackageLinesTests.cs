@@ -68,12 +68,14 @@ public sealed class PackageLinesTests : PackageFixture
     {
         var small = SmallPackage.Write();
         small.Named[2].Add("99\\u00201 USD 0.79 none");
+        small.Named[2].Add("99\\u005cu00201 USD 0 none");
 
         var cleansing = (await Read(small)).Cleansing;
 
-        Assert.That(cleansing.Rules.Select(rule => $"{rule.Id} {rule.Named.Count}"), Is.EqualTo(new[] { "CR1 2", "CR2 2", "CR3 1", "CR4 1", "CR5 5", "CR6 1", "CR7 2", "CR8 2", "CR9 1", "CR10 1", "CR11 0" }));
+        Assert.That(cleansing.Rules.Select(rule => $"{rule.Id} {rule.Named.Count}"), Is.EqualTo(new[] { "CR1 2", "CR2 3", "CR3 1", "CR4 1", "CR5 5", "CR6 1", "CR7 2", "CR8 2", "CR9 1", "CR10 1", "CR11 0" }));
         Assert.That(cleansing["CR1"].Named.Select(named => $"{named.Number}: {string.Join(',', named.Beside)}"), Is.EqualTo(new[] { "99-0001-0000061-004: NZD", "99-0001-0000061-005: USD" }));
         Assert.That(cleansing["CR2"].Named[1].Number, Is.EqualTo("99 1"), "a number is what it was before a space in it was escaped");
+        Assert.That(cleansing["CR2"].Named[2].Number, Is.EqualTo(@"99\u00201"), "and before a backslash was");
         Assert.That(cleansing["CR5"].Named[0].Beside, Is.EqualTo(new[] { "3.65", "4.38", "SNZD", "SNZD-OLD" }));
         Assert.That((cleansing["CR2"].Sum("USD"), cleansing["CR3"].Sum("NZD"), cleansing["CR3"].Sum("USD"), cleansing["CR7"].Sum("NZD"), cleansing["CR1"].Sum("NZD")), Is.EqualTo((0.79m, 0.87m, 0m, -0.01m, 0m)));
         Assert.That(cleansing["CR9"].Sums, Is.Empty);
