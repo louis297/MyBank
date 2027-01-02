@@ -32,7 +32,7 @@ internal static class Command
     {
         var verb = arguments.Count == 0 ? null : Verbs.FirstOrDefault(offered => offered.Name == arguments[0]);
         IReadOnlyList<string> rest = [.. arguments.Skip(1)];
-        var wrong = verb is not null ? verb.WhatIsWrong(rest)
+        var wrong = verb is not null ? verb.WhatIsWrong(rest) ?? (rest.Contains(string.Empty) ? "An argument is empty." : null)
             : arguments.Count == 0 ? "Give a verb."
             : $"There is no verb {arguments[0]}.";
         if (wrong is null)
