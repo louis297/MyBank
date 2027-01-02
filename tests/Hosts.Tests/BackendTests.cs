@@ -43,7 +43,7 @@ public sealed partial class BackendTests(string host)
         Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
         var (status, body) = await process.HealthOnce(health => IsBackend("degraded", null)(health) && health.GetRawText().Contains("unreachableSince", StringComparison.Ordinal));
 
-        Assert.That((status, Backend(body)), Is.EqualTo((HttpStatusCode.OK, "{\"name\":\"channels:backend\",\"status\":\"degraded\",\"unreachableSinceDateTime\":\"at\"}")), process.Output);
+        Assert.That((status, Backend(body)), Is.EqualTo((HttpStatusCode.OK, "{\"name\":\"channels:backend\",\"status\":\"degraded\",\"backend\":\"fineract\",\"unreachableSinceDateTime\":\"at\"}")), process.Output);
     }
 
     [Test]
@@ -55,7 +55,7 @@ public sealed partial class BackendTests(string host)
         Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
 
         var (status, body) = await process.HealthOnce(IsBackend("healthy", "2026-12-06"));
-        Assert.That((status, Backend(body)), Is.EqualTo((HttpStatusCode.OK, "{\"name\":\"channels:backend\",\"status\":\"healthy\",\"businessDate\":\"2026-12-06\",\"answeredDateTime\":\"at\"}")), process.Output);
+        Assert.That((status, Backend(body)), Is.EqualTo((HttpStatusCode.OK, "{\"name\":\"channels:backend\",\"status\":\"healthy\",\"backend\":\"fineract\",\"businessDate\":\"2026-12-06\",\"answeredDateTime\":\"at\"}")), process.Output);
 
         standIn.BusinessDate = new DateOnly(2026, 12, 7);
         (_, body) = await process.HealthOnce(IsBackend("healthy", "2026-12-07"));
@@ -78,7 +78,7 @@ public sealed partial class BackendTests(string host)
         var (status, away) = await process.HealthOnce(IsBackend("degraded", "2026-12-06"));
         Assert.That(status, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(away, Does.StartWith("{\"status\":\"degraded\""), process.Output);
-        Assert.That(Backend(away), Is.EqualTo("{\"name\":\"channels:backend\",\"status\":\"degraded\",\"businessDate\":\"2026-12-06\",\"answeredDateTime\":\"at\",\"unreachableSinceDateTime\":\"at\"}"));
+        Assert.That(Backend(away), Is.EqualTo("{\"name\":\"channels:backend\",\"status\":\"degraded\",\"backend\":\"fineract\",\"businessDate\":\"2026-12-06\",\"answeredDateTime\":\"at\",\"unreachableSinceDateTime\":\"at\"}"));
 
         standIn.ComeBack();
         var (_, back) = await process.HealthOnce(IsBackend("healthy", "2026-12-06"));
@@ -95,13 +95,13 @@ public sealed partial class BackendTests(string host)
         Assert.That(await process.WaitUntilAlive(), Is.True, process.Output);
         var (status, body) = await process.HealthOnce(IsBackend("degraded", null));
         Assert.That(status, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(Backend(body), Does.StartWith("{\"name\":\"channels:backend\",\"status\":\"degraded\""), process.Output);
+        Assert.That(Backend(body), Does.StartWith("{\"name\":\"channels:backend\",\"status\":\"degraded\",\"backend\":\"newcore\""), process.Output);
 
         await new FirstBusinessDateSetting(LedgerStore.Transactions(database.Core), FirstBusinessDate.Zone, TimeProvider.System, NullLogger<FirstBusinessDateSetting>.Instance)
             .Set(BusinessDate.Of(2027, 3, 1), CalendarMode.FastForward, "a-test", CancellationToken.None);
         (status, body) = await process.HealthOnce(IsBackend("healthy", "2027-03-01"));
 
-        Assert.That((status, Backend(body)), Is.EqualTo((HttpStatusCode.OK, "{\"name\":\"channels:backend\",\"status\":\"healthy\",\"businessDate\":\"2027-03-01\",\"answeredDateTime\":\"at\"}")), process.Output);
+        Assert.That((status, Backend(body)), Is.EqualTo((HttpStatusCode.OK, "{\"name\":\"channels:backend\",\"status\":\"healthy\",\"backend\":\"newcore\",\"businessDate\":\"2027-03-01\",\"answeredDateTime\":\"at\"}")), process.Output);
         Assert.That(process.Output.Split('\n'), Has.Exactly(1).Contains($"{host} has the backend newcore").And.Contains("1010-NZD for NZD"), process.Output);
         Assert.That(process.Output, Does.Not.Contain("There is no backend"));
     }

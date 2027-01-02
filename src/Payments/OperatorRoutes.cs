@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using MyBank.Payments.Clearing;
 using MyBank.Payments.Domain;
+using MyBank.Payments.Store;
 using MyBank.Payments.Waiting;
 using MyBank.Platform;
 using MyBank.Platform.Operator;
@@ -11,7 +12,7 @@ using MyBank.Primitives;
 namespace MyBank.Payments;
 
 /// <summary>
-/// The operator routes of Payments (CH5 R24 and R25, CH6 R30, CH10 R40, ADR 0007 point 43): one public table, which bank-api hands to the
+/// The operator routes of Payments (CH5 R24 and R25, CH6 R30, CH10 R40, CO2 R27, ADR 0007 point 43): one public table, which bank-api hands to the
 /// operator frame beside that of Channels. Payments maps none of them itself. Each POST has a request id, and is harmless to
 /// repeat by it.
 /// </summary>
@@ -67,6 +68,9 @@ public static class OperatorRoutes
         new("GET", "/operator/payments/waiting-work", [], ReadWaitingWork),
         new("GET", "/operator/payments/refused-credits", [], ReadRefusedCredits),
         new("GET", "/operator/payments/inward-payments/{inwardPaymentId}", [], ReadInwardPayment),
+
+        // CO2 R27: the figures by which a store that was backed up and restored is shown to have arrived as it left.
+        new("GET", "/operator/payments/store-figures", [], ReadStoreFigures),
     ];
 
     private static async Task<OperatorAnswer> InjectInwardPayment(OperatorRequest request, CancellationToken cancellationToken)
@@ -168,6 +172,12 @@ public static class OperatorRoutes
         return await request.Services.GetRequiredService<WindowReading>().Read(number, cancellationToken) is { } window
             ? new OperatorAnswer.Result(WindowBody.Of(window))
             : new OperatorAnswer.Result(new { outcome = "unknownWindow" });
+    }
+
+    private static async Task<OperatorAnswer> ReadStoreFigures(OperatorRequest request, CancellationToken cancellationToken)
+    {
+        var figures = await request.Services.GetRequiredService<StoreFiguresReading>().Read(cancellationToken);
+        return new OperatorAnswer.Result(new { schema = figures.Schema, tables = figures.Tables.Select(table => new { name = table.Name, rows = table.Rows, digest = table.Digest }) });
     }
 
     private static async Task<OperatorAnswer> ReadWaitingWork(OperatorRequest request, CancellationToken cancellationToken)

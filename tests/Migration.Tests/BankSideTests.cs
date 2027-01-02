@@ -76,7 +76,7 @@ public sealed class BankSideTests : LoadFixture
         Assert.That(ErrorLines.Select(line => line.Split(':')[0]), Is.EqualTo(new[] { "ConnectionStrings__Core", "Bank__TimeZone", "Migration__TransitAccounts__NZD" }));
     }
 
-    [TestCase("DELETE FROM dbo.SchemaJournal WHERE Number = (SELECT MAX(Number) FROM dbo.SchemaJournal)", "0033_batches.sql")]
+    [TestCase("DELETE FROM dbo.SchemaJournal WHERE Number = (SELECT MAX(Number) FROM dbo.SchemaJournal)", "0034_feed_backend_and_carry_overs.sql")]
     [TestCase("INSERT INTO dbo.SchemaJournal (Number, Name, Hash, AppliedAt) SELECT Number + 1, N'0099_more.sql', Hash, AppliedAt FROM dbo.SchemaJournal WHERE Number = (SELECT MAX(Number) FROM dbo.SchemaJournal)", "0099_more.sql")]
     public async Task On_a_database_of_another_build_each_verb_exits_with_1_and_reads_no_package(string change, string script)
     {

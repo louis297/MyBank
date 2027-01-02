@@ -71,7 +71,8 @@ internal sealed partial class FineractTestBackend : ITestBackend
                 _products.Add(currency, product);
             }
 
-            var account = _standIn.AddAccount($"99-0001-{++_accounts:0000000}-000", product);
+            // The numbers of the legacy bank are ones that the core's rule takes, and so are these: an account may go on in the new core (CO2 R30).
+            var account = _standIn.AddAccount(TakingOnFixtures.NumberKeptElsewhere(++_accounts).Value, product);
             return Task.FromResult<ITestAccount>(new Account(account));
         }
     }

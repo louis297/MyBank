@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MyBank.Backends.Port;
 using MyBank.Channels.Backend;
+using MyBank.Channels.CarryingOver;
 using MyBank.Channels.Credentials;
 using MyBank.Channels.Customers;
 using MyBank.Channels.Feeds;
@@ -15,6 +16,7 @@ using MyBank.Channels.Intake;
 using MyBank.Channels.Statements;
 using MyBank.Channels.Store;
 using MyBank.Payments;
+using MyBank.Payments.Waiting;
 using MyBank.Platform;
 
 namespace MyBank.Channels;
@@ -57,9 +59,10 @@ public static class ChannelsComposition
         services.AddSingleton<BusinessDateConfirming>();
         services.AddSingleton<FeedsReading>();
         services.AddSingleton<CorporateCustomerReading>();
+        services.AddSingleton<StoreFiguresReading>();
         services.AddHealthChecks().Add(new HealthCheckRegistration(
             FeedsHealthCheck.Name,
-            provider => ActivatorUtilities.CreateInstance<FeedsHealthCheck>(provider),
+            provider => new FeedsHealthCheck(provider.GetRequiredService<ModuleContexts<ChannelsDbContext>>(), provider.GetService<HostBackend>()),
             HealthStatus.Unhealthy,
             tags: null,
             timeout: FeedsHealthCheck.Limit));
@@ -101,8 +104,31 @@ public static class ChannelsComposition
     }
 
     /// <summary>
+    /// Adds the name of the host's backend, which the health checks report (CO2 R20), and the booking gate that <c>Payments</c> asks (R18), beside
+    /// <see cref="AddChannelsStore"/>: for a host that has a backend, and for no other.
+    /// </summary>
+    public static IServiceCollection AddChannelsHostBackend(this IServiceCollection services, string name) => services
+        .AddSingleton(new HostBackend(name))
+        .AddSingleton<IBookingGate, FeedsGate>();
+
+    /// <summary>
+    /// Adds the carry-over of the feeds to the host's backend, and its check (CO2 R11 and R13), which the routes of <see cref="OperatorRoutes"/> call in bank-api,
+    /// beside <see cref="AddChannelsStore"/>: with the backend the host gives them, or none. The host adds the payments module too, and what an operator reads of its
+    /// waiting work.
+    /// </summary>
+    public static IServiceCollection AddChannelsCarryingOver(this IServiceCollection services, Func<IServiceProvider, IntakeBackend>? backend) => services
+        .AddSingleton(provider => new CarryOverChecking(
+            provider.GetRequiredService<ModuleContexts<ChannelsDbContext>>(), provider.GetRequiredService<WaitingWorkReading>(), backend?.Invoke(provider)))
+        .AddSingleton(provider => new FeedsCarryingOver(
+            provider.GetRequiredService<ModuleContexts<ChannelsDbContext>>(),
+            provider.GetRequiredService<WaitingWorkReading>(),
+            backend?.Invoke(provider),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<FeedsCarryingOver>>()));
+
+    /// <summary>
     /// Adds the backend watch and the health check <c>channels:backend</c> (CH9 R27 and R28), with the backend the host
-    /// gives it, or nothing when it has none. The host has checked the setting, and registers the clock and the backend.
+    /// gives it, or nothing when it has none, beside <see cref="AddChannelsHostBackend"/>. The host has checked the setting, and registers the clock and the backend.
     /// </summary>
     public static IServiceCollection AddChannelsBackendWatch(this IServiceCollection services, IConfiguration configuration, Func<IServiceProvider, IBackendBusinessDate>? backend)
     {

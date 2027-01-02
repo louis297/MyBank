@@ -9,7 +9,7 @@ using MyBank.Testing;
 
 namespace MyBank.Channels.Tests;
 
-/// <summary>CH2 R47 and CH7 R28: the health check channels:feeds, each on a fresh database.</summary>
+/// <summary>CH2 R47, CH7 R28 and CO2 R20: the health check channels:feeds, each on a fresh database.</summary>
 public class FeedsHealthCheckTests
 {
     [Test]
@@ -100,6 +100,32 @@ public class FeedsHealthCheckTests
     }
 
     [Test]
+    public async Task In_a_host_with_a_backend_it_gives_how_many_live_feeds_are_in_another_and_is_degraded_while_there_is_one()
+    {
+        await using var database = await TestRun.FreshDatabase();
+        Assert.That(await Fields(database.Channels, "canned"), Is.EqualTo("feeds=0 stopped=0 unchecked=0 inAnotherBackend=0"));
+        var (account, first) = await StoreFixture.StartedFeed(database.Channels);
+        var (_, second) = await StoreFixture.StartedFeed(database.Channels);
+        await StoreFixture.PutIn(database.Channels, first, "another");
+        await StoreFixture.PutIn(database.Channels, second, "canned");
+        await StoreFixture.StartedFeed(database.Channels);
+
+        Assert.That(
+            (await Status(database.Channels, "canned"), await Fields(database.Channels, "canned")),
+            Is.EqualTo((HealthStatus.Degraded, "feeds=3 stopped=0 unchecked=3 inAnotherBackend=1")));
+        Assert.That((await Status(database.Channels, "another"), await Fields(database.Channels, "another")), Is.EqualTo((HealthStatus.Degraded, "feeds=3 stopped=0 unchecked=3 inAnotherBackend=1")));
+        Assert.That(
+            (await Status(database.Channels), await Fields(database.Channels)),
+            Is.EqualTo((HealthStatus.Healthy, "feeds=3 stopped=0 unchecked=3")), "a host with no backend leaves the field out");
+
+        await StoreFixture.Withdrawn(database.Channels, account);
+
+        Assert.That(
+            (await Status(database.Channels, "canned"), await Fields(database.Channels, "canned")),
+            Is.EqualTo((HealthStatus.Healthy, "feeds=2 stopped=0 unchecked=2 inAnotherBackend=0")));
+    }
+
+    [Test]
     public async Task With_a_server_that_does_not_answer_it_is_unhealthy()
     {
         var nowhere = new SqlConnectionStringBuilder
@@ -124,13 +150,13 @@ public class FeedsHealthCheckTests
         return (account, feedId);
     }
 
-    private static async Task<HealthStatus> Status(string channels) => (await Check(channels)).Status;
+    private static async Task<HealthStatus> Status(string channels, string? backend = null) => (await Check(channels, backend)).Status;
 
     /// <summary>The fields of the check, in their order.</summary>
-    private static async Task<string> Fields(string channels) =>
-        string.Join(' ', (await Check(channels)).Data.Select(field => $"{field.Key}={field.Value}"));
+    private static async Task<string> Fields(string channels, string? backend = null) =>
+        string.Join(' ', (await Check(channels, backend)).Data.Select(field => $"{field.Key}={field.Value}"));
 
-    private static async Task<HealthReportEntry> Check(string channels)
+    private static async Task<HealthReportEntry> Check(string channels, string? backend)
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:Channels"] = channels })
@@ -138,6 +164,11 @@ public class FeedsHealthCheckTests
         var services = new ServiceCollection().AddLogging();
         services.AddHealthChecks();
         services.AddChannelsStore(configuration);
+        if (backend is not null)
+        {
+            services.AddChannelsHostBackend(backend);
+        }
+
         await using var provider = services.BuildServiceProvider();
         var report = await provider.GetRequiredService<HealthCheckService>().CheckHealthAsync();
         return report.Entries[FeedsHealthCheck.Name];

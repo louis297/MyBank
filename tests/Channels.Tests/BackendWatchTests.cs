@@ -154,7 +154,7 @@ public sealed class BackendWatchTests
         await host.WaitForQuestions(1);
 
         // The part of a second is cut off, and never rounded up (R26).
-        Assert.That(await host.Fields(), Is.EqualTo("businessDate=2026-12-06 answeredDateTime=2026-12-22T09:30:00Z"));
+        Assert.That(await host.Fields(), Is.EqualTo("backend=canned businessDate=2026-12-06 answeredDateTime=2026-12-22T09:30:00Z"));
         Assert.That(host.Gauge(Reachable), Is.EqualTo(new[] { 1 }));
 
         host.Time.Advance(TimeSpan.FromSeconds(30));
@@ -170,7 +170,7 @@ public sealed class BackendWatchTests
 
         backend.BusinessDateUnreachable = "the line is cut";
         await host.Next(2);
-        const string away = "businessDate=2026-12-06 answeredDateTime=2026-12-22T09:30:00Z unreachableSinceDateTime=2026-12-22T09:31:00Z";
+        const string away = "backend=canned businessDate=2026-12-06 answeredDateTime=2026-12-22T09:30:00Z unreachableSinceDateTime=2026-12-22T09:31:00Z";
         Assert.That(await host.Fields(), Is.EqualTo(away));
         Assert.That(host.Gauge(Reachable), Is.EqualTo(new[] { 0 }));
         Assert.That(host.Gauge(LastAnswerAge), Is.EqualTo(new[] { 60 }));
@@ -182,7 +182,7 @@ public sealed class BackendWatchTests
 
         backend.BusinessDateUnreachable = null;
         await host.Next(5);
-        Assert.That(await host.Fields(), Is.EqualTo("businessDate=2026-12-06 answeredDateTime=2026-12-22T09:34:00Z"));
+        Assert.That(await host.Fields(), Is.EqualTo("backend=canned businessDate=2026-12-06 answeredDateTime=2026-12-22T09:34:00Z"));
         Assert.That(host.Gauge(Reachable), Is.EqualTo(new[] { 1 }));
         Assert.That(host.Messages[^1], Does.Contain("2026-12-22T09:31:00Z"));
     }
@@ -198,20 +198,20 @@ public sealed class BackendWatchTests
         await host.WaitForQuestions(1);
         await host.Next(2);
 
-        Assert.That(await host.Fields(), Is.EqualTo("unreachableSinceDateTime=2026-12-22T09:30:00Z"));
+        Assert.That(await host.Fields(), Is.EqualTo("backend=canned unreachableSinceDateTime=2026-12-22T09:30:00Z"));
         Assert.That(host.Gauge(Reachable), Is.EqualTo(new[] { 0 }));
         Assert.That(host.Gauge(LastAnswerAge), Is.Empty);
     }
 
     [Test]
-    public async Task Until_the_first_question_has_ended_the_check_has_no_field_and_the_gauges_no_value()
+    public async Task Until_the_first_question_has_ended_the_check_has_the_backend_alone_and_the_gauges_no_value()
     {
         var gate = new TaskCompletionSource();
         var backend = new CannedBackend { BusinessDate = December6, BusinessDateBefore = token => gate.Task.WaitAsync(token) };
         await using var host = await WatchHost.Start(backend);
         await host.Until(() => backend.BusinessDateCalls == 1);
 
-        Assert.That(await host.Fields(), Is.Empty);
+        Assert.That(await host.Fields(), Is.EqualTo("backend=canned"));
         Assert.That(host.Gauge(Reachable), Is.Empty);
         Assert.That(host.Gauge(LastAnswerAge), Is.Empty);
         gate.SetResult();
@@ -312,6 +312,11 @@ public sealed class BackendWatchTests
             var time = new FakeTimeProvider(now ?? BackendWatchTests.Start);
             builder.Services.AddSingleton<TimeProvider>(time);
             builder.Services.AddHealthChecks();
+            if (backend is not null)
+            {
+                builder.Services.AddChannelsHostBackend(backend.Name);
+            }
+
             builder.Services.AddChannelsBackendWatch(builder.Configuration, backend is null ? null : _ => backend);
             var host = builder.Build();
             await host.StartAsync();

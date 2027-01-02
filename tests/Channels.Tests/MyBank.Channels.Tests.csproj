@@ -26,6 +26,7 @@
   <ItemGroup>
     <Compile Include="../Payments.Tests/Support/CannedBookingBackend.cs" Link="Support/Payments/CannedBookingBackend.cs" />
     <Compile Include="../Payments.Tests/Support/AnsweredMeter.cs" Link="Support/Payments/AnsweredMeter.cs" />
+    <Compile Include="../Payments.Tests/Support/GateOfTest.cs" Link="Support/Payments/GateOfTest.cs" />
   </ItemGroup>
 
   <!-- A table that a test holds where the work reads it, shared with Core.Accounts.Tests. -->

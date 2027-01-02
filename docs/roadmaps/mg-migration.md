@@ -65,7 +65,7 @@ related:
 
 # MG: Migration
 
-**Open since 2026-12-29.** This roadmap was written on the same day, when every item of PE had landed, and opened when PE had closed (section 7, row 1).
+**Closed on 2027-01-03.** Every item has landed, MG1 to MG9, the closing demo (section 3) has been shown, and the next roadmap is Cutover (CO). MG was open since 2026-12-29 (section 7, row 1).
 
 The fifth roadmap after bootstrap, and the first that brings the two halves of the bank together. LG built a legacy bank on Fineract, and CH a channel layer on top of it. CL and PE built a new core that nothing uses. MG puts the new core behind the backend port, as the channel layer's second backend, and moves the legacy bank's customers, accounts, balances and accrued interest into it: extract, transform, package, load, and a migration reconciliation whose two sides come from two paths. It then runs both cores forward from the migrated state and compares them, account by account. At its end a migration is a command that can be run again and again on one machine. It is still a rehearsal: no consumer is moved, and nothing reaches the VPS (CO).
 
@@ -389,6 +389,8 @@ A spec is written when the item before it is close to landed. The MG1 spec is th
 | MG5 Load, and the migration reconciliation | [mg5-load-and-the-migration-reconciliation.md](../features/mg5-load-and-the-migration-reconciliation.md), `accepted` | Landed |
 | MG7 The mock run by one command | [mg7-the-mock-run-by-one-command.md](../features/mg7-the-mock-run-by-one-command.md), `accepted` | Landed |
 | MG8 The parallel run | [mg8-the-parallel-run.md](../features/mg8-the-parallel-run.md), `accepted` | Landed |
+
+Every item has landed. MG closed on 2027-01-03, when its closing demo (section 3) had been shown.
 
 States: not started, spec draft, spec accepted, landed.
 

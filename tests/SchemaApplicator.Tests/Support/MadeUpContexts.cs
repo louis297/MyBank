@@ -44,6 +44,8 @@ public sealed class MadeUpFeed
 
     public int? Replaces { get; set; }
 
+    public string? Backend { get; set; }
+
     public int Missing { get; set; }
 }
 
@@ -64,6 +66,7 @@ public abstract class MadeUpFeedContext<TSelf>(DbContextOptions<TSelf> options) 
             feed.Property(row => row.StopReason).HasMaxLength(30).UseCollation(Columns.BinaryCollation);
             feed.Property(row => row.StopItemBackend).HasMaxLength(20).UseCollation(Columns.BinaryCollation);
             feed.Property(row => row.StopItemId).HasMaxLength(100).UseCollation(Columns.BinaryCollation);
+            feed.Property(row => row.Backend).HasMaxLength(20).UseCollation(Columns.BinaryCollation);
             feed.Ignore(row => row.Missing);
             feed.Ignore(row => row.MarkedCurrency);
             Vary(feed);

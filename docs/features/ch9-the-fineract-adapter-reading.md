@@ -3,7 +3,7 @@ title: "CH9: The Fineract adapter: reading"
 status: accepted
 language: en
 created: 2026-12-22
-updated: 2026-12-30
+updated: 2027-01-03
 related:
   - docs/README.md
   - docs/glossary.md
@@ -30,6 +30,7 @@ related:
   - docs/features/ch8-the-end-of-day-statement-as-camt-053.md
   - docs/features/mg1-the-new-core-as-the-second-backend.md
   - docs/features/mg4-the-extract.md
+  - docs/features/co2-the-change-of-backend.md
 ---
 
 # CH9: The Fineract adapter: reading
@@ -211,7 +212,7 @@ LG6 R54 to R64, for a reader. R54 to R60 are for a writer, and CH4 answers them.
 |---|---|---|---|
 | R26 | **The business date on the port** is read with `GET /businessdate`: the `date` of the entry whose `type` is `BUSINESS_DATE`. The adapter never takes the `COB_DATE`, and never a date of the calendar. A Fineract that has no such entry gives the answer unreachable, with a reason that says Fineract has no business date. Every other answer follows R24. Fineract keeps no state of a business date (LG4 R15), so the port gives none, and the bank reports the date alone. | ADR 0003 points 16 to 18 and 41; CH2 R24; LG4 R12 and R15 | Tests |
 | R27 | **The backend watch** is code of `Channels`, and runs in each host that has a backend. It asks the port for the business date when the host has started, and again one interval after the answer before. The interval is `Channels:BackendWatch:Interval`, a time span from 1 second to 1 hour, and one minute when the configuration gives none. A value outside that form is a problem that names the variable, in both hosts, whether or not a backend is named (CH2 R50). Every wait goes through the `TimeProvider`. The watch keeps four things, in memory: the last business date it was given, whether its last question was answered, the system time at which its last answered question was answered, and the system time at which the first question of the present run of unanswered questions ended ([CH7](ch7-credentials-and-what-the-bank-reports.md) R25). It writes nothing to the database, and nothing in the bank decides by what it holds: the channel layer keeps no business date (ADR 0003 point 17). An exception from the port is logged at level `Error` and counts as a question that was not answered. That goes for one that the port throws once the host was asked to stop too, unless it is the cancellation itself: it is logged, and the watch ends as a stop ends it, with no fault of its own. | ADR 0003 points 17 and 41; ADR 0001 point 23 | Tests |
-| R28 | **The health check `channels:backend`.** A host that has a backend has one more check in `/health`, after `channels:feeds`. It is `healthy` when the watch's last question was answered, and `degraded` when it was not, and until the first one has ended. It is never `unhealthy`: the feed is served without the backend, so `/health` still answers `200`. The check asks nothing of the backend itself. It carries three fields of its own. `businessDate`, as `yyyy-MM-dd`, is the last business date the watch was given, and is left out until there is one. `answeredDateTime` is when the backend last answered, and is left out until it has. `unreachableSinceDateTime` is since when it has not, and is there only while the check is `degraded` and a question has ended ([CH7](ch7-credentials-and-what-the-bank-reports.md) R26). A host with no backend has no such check. A check that carries a field of its own is a change to SK3 R7 and to its wire shape. | ADR 0003 point 41; ADR 0005 point 35; CH2 R47 | Tests |
+| R28 | **The health check `channels:backend`.** A host that has a backend has one more check in `/health`, after `channels:feeds`. It is `healthy` when the watch's last question was answered, and `degraded` when it was not, and until the first one has ended. It is never `unhealthy`: the feed is served without the backend, so `/health` still answers `200`. The check asks nothing of the backend itself. It carries three fields of its own. `businessDate`, as `yyyy-MM-dd`, is the last business date the watch was given, and is left out until there is one. `answeredDateTime` is when the backend last answered, and is left out until it has. `unreachableSinceDateTime` is since when it has not, and is there only while the check is `degraded` and a question has ended ([CH7](ch7-credentials-and-what-the-bank-reports.md) R26). A fourth field, `backend`, is the name of the host's backend, and is always there ([CO2](co2-the-change-of-backend.md) R20). A host with no backend has no such check. A check that carries a field of its own is a change to SK3 R7 and to its wire shape. | ADR 0003 point 41; ADR 0005 point 35; CH2 R47 | Tests |
 | R29 | **Telemetry.** The watch logs one entry of level `Information` when it is first given a business date, and one each time the date is another than the last, with both dates. A date earlier than the last is logged at level `Warning`: Fineract moves its date wherever it is told (LG6 R46). It logs one entry of level `Warning`, with the port's reason, when a question is not answered after one that was, or at the first; and one of level `Information` when a question is answered again, which says since when the backend had given no answer ([CH7](ch7-credentials-and-what-the-bank-reports.md) R27). It logs nothing for a question that changed nothing. The meter `MyBank.Channels` gets the gauge `mybank.channels.backend.business_date`: the last business date as a whole number, `yyyyMMdd`, such as `20261206`, and no value until there is a date. Two more gauges say whether the last question was answered, `mybank.channels.backend.reachable`, and how many seconds ago the last answer came, `mybank.channels.backend.last_answer.age` ([CH7](ch7-credentials-and-what-the-bank-reports.md) R27). | ADR 0003 point 41; CH2 R46 | Tests |
 
 ### The canned responses and the stand-in
@@ -273,7 +274,7 @@ What the stand-in holds and answers for an extract, from [MG4](mg4-the-extract.m
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
 | R40 | **The AppHost.** Started with the argument `--fineract` (`dotnet run --project src/AppHost -- --fineract`), the AppHost gives both hosts the backend `fineract`, the tenant `default`, the user `mifos`, and two values that it takes from two parameters: `fineract-base-url` and `fineract-password`, the second a secret. A person sets each once, with `aspire secret set`, and Aspire keeps them in the secrets store of SK3 R18, outside the repository. The AppHost makes neither up. Without the argument the hosts are given no backend, as before, and the parameters are not asked for: a local run needs no legacy bank. `--fineract` and `--reset` may be given together. The AppHost names no path into `legacy/` and no port of Fineract (SK3 R19), and it neither starts Fineract nor waits for it. | CH roadmap, section 7, row 17; ADR 0001 point 43; SK3 R18 and R19 | By hand |
-| R41 | **One legacy bank, one database of the bank.** An intake position, and every source reference, belongs to the Fineract it was read from. Fineract's ids are not the same in two builds of the same bank (LG roadmap, section 7, row 3). So after `rebuild`, `restore` or `remove` of the legacy bank, the bank's database is reset (SK3 R17) before the bank runs beside it again. Nothing enforces this. A bank that was not reset finds positions that no longer hold (R22), and then items with other content or a balance that differs, and its feeds stop. | LG roadmap, principle 2 and section 7 row 3; ADR 0005 point 56 | By hand |
+| R41 | **One legacy bank, one database of the bank.** An intake position, and every source reference, belongs to the Fineract it was read from. Fineract's ids are not the same in two builds of the same bank (LG roadmap, section 7, row 3). So after `rebuild`, `restore` or `remove` of the legacy bank, the bank's database is reset (SK3 R17) before the bank runs beside it again. Nothing enforces this. A change of backend is another thing: a feed goes on in the new core by a carry-over, in the same database ([CO2](co2-the-change-of-backend.md) R11), and the legacy bank that it left is then no longer asked. A bank that was not reset finds positions that no longer hold (R22), and then items with other content or a balance that differs, and its feeds stop. | LG roadmap, principle 2 and section 7 row 3; ADR 0005 point 56 | By hand |
 | R42 | **What the legacy tooling may do to a legacy bank that the bank uses.** The table "The legacy tooling beside the bank" below. In CH9 the bank only reads, so every verb does what it did, and a baseline stays the baseline. From the first write of the bank, in CH4, that legacy bank is no longer the baseline: it is advanced, and never booked. Nothing in the tooling enforces it, and CH changes no code of the tooling for it. | CH roadmap, section 7, row 29; LG3 R11 | Review |
 | R43 | **What LG6 gained.** Two rules were added to LG6 for this spec, each with a behaviour check, in the form of LG6 R1 to R8: R67, the journal of one account, and R68, a journal entry names its transaction. They were added, and their checks were run against a baseline, on 2026-12-22, before this spec was accepted, in the change under `legacy/` that paid what LG left. LG6 holds their texts, and this spec cites them. | CH roadmap, principle 6 and section 7 row 5 | Behaviour checks |
 | R44 | **Documents.** The root `README.md` says: the settings of R1, R2 and R27; how to start the bank beside the legacy bank, how to set the two parameters, and what Aspire does while one has no value; what `channels:backend` shows; R41; and the two variables of R36. `legacy/README.md` says what R42 says. The documents in the table at the end of this spec are changed when it says. | CH roadmap, section 9 | Review |
@@ -440,8 +441,8 @@ A host that has a backend has one check more, `channels:backend`, after `channel
     { "name": "database:core", "status": "healthy" },
     { "name": "database:channels", "status": "healthy" },
     { "name": "database:payments", "status": "healthy" },
-    { "name": "channels:feeds", "status": "healthy", "feeds": "6", "stopped": "0", "unchecked": "0", "oldestCheckedDateTime": "2026-12-22T03:09:12Z" },
-    { "name": "channels:backend", "status": "healthy", "businessDate": "2026-12-06", "answeredDateTime": "2026-12-22T03:10:00Z" },
+    { "name": "channels:feeds", "status": "healthy", "feeds": "6", "stopped": "0", "unchecked": "0", "oldestCheckedDateTime": "2026-12-22T03:09:12Z", "inAnotherBackend": "0" },
+    { "name": "channels:backend", "status": "healthy", "backend": "fineract", "businessDate": "2026-12-06", "answeredDateTime": "2026-12-22T03:10:00Z" },
     { "name": "payments:waiting", "status": "healthy", "instructions": "0", "recalls": "0", "clearingBookings": "0" }
   ]
 }
@@ -449,6 +450,7 @@ A host that has a backend has one check more, `channels:backend`, after `channel
 
 | Field | Holds |
 |---|---|
+| `checks[].backend` | On `channels:backend` only: the name of the host's backend ([CO2](co2-the-change-of-backend.md) R20). It is always there. |
 | `checks[].businessDate` | On `channels:backend` only: the last business date the backend gave, as `yyyy-MM-dd`. Left out until the backend has given one. While the check is `degraded` it is the date of the last answer, which may be old. |
 | `checks[].answeredDateTime`, `checks[].unreachableSinceDateTime` | On `channels:backend` only: when the backend last answered, and since when it has not ([CH7](ch7-credentials-and-what-the-bank-reports.md) R26). |
 
@@ -456,7 +458,7 @@ A host that has a backend has one check more, `channels:backend`, after `channel
 |---|---|---|
 | Its last question was answered | `healthy`, with `businessDate` and `answeredDateTime` | `200`, `healthy` |
 | Its last question was not answered | `degraded`, with `unreachableSinceDateTime`, and with `businessDate` and `answeredDateTime` when it ever had an answer | `200`, `degraded` |
-| No question has ended yet | `degraded`, with no field | `200`, `degraded` |
+| No question has ended yet | `degraded`, with `backend` alone | `200`, `degraded` |
 | The host has no backend | The check is not there | As in CH2 |
 
 ### Configuration

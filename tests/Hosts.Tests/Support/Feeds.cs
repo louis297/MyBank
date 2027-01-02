@@ -37,6 +37,34 @@ internal static class Feeds
         await command.ExecuteNonQueryAsync();
     }
 
+    /// <summary>Puts every feed of the store in a backend, as a store is whose feeds were filled from it (CO2 R2).</summary>
+    public static async Task PutIn(TestDatabase database, string backend)
+    {
+        await using var connection = new SqlConnection(database.Owner);
+        await connection.OpenAsync();
+        await using var command = new SqlCommand("UPDATE channels.Feed SET Backend = @backend", connection);
+        command.Parameters.AddWithValue("@backend", backend);
+        await command.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>
+    /// Writes, for every feed of the store, a backend balance check of a feed with no entry that agreed with a business date, which the bank accepted: what a run of
+    /// intake in the backend that the feed is in would have written.
+    /// </summary>
+    public static async Task AgreedWithNothing(TestDatabase database, string date)
+    {
+        await using var connection = new SqlConnection(database.Owner);
+        await connection.OpenAsync();
+        await using var command = new SqlCommand(
+            "INSERT INTO channels.AcceptedBusinessDate (BusinessDate, AcceptedAt) VALUES (@date, '2026-12-22T00:00:00+00:00'); " +
+            "INSERT INTO channels.BackendBalanceCheck (FeedId, SequenceNumber, Currency, StatementBalance, BackendBalance, CheckedAt, BusinessDate) " +
+            "SELECT FeedId, 0, Currency, 0, 0, '2026-12-22T00:00:00+00:00', @date FROM channels.Feed; " +
+            "UPDATE channels.Feed SET LastAgreedCheckAt = '2026-12-22T00:00:00+00:00', NextStatementDate = @date;",
+            connection);
+        command.Parameters.AddWithValue("@date", date);
+        await command.ExecuteNonQueryAsync();
+    }
+
     /// <summary>
     /// Runs something while no one can read the feeds. A read does not wait for a writer (READ_COMMITTED_SNAPSHOT), but
     /// it does wait for a change to the table itself. That change is never committed.

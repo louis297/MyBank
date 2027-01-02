@@ -25,6 +25,7 @@ related:
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
   - docs/features/pe7-the-dcs-single-customer-view.md
   - docs/features/mg3-the-load-path-in-the-new-core.md
+  - docs/features/co2-the-change-of-backend.md
 ---
 
 # Operator routes
@@ -42,8 +43,11 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `POST` | `/operator/channels/withdrawn-credentials` | Withdraws a credential, for good. The next request that presents it is refused. A repeat is harmless: it answers `alreadyWithdrawn`. | [CH7](features/ch7-credentials-and-what-the-bank-reports.md) R17 |
 | `POST` | `/operator/channels/withdrawn-feeds` | Withdraws the feed of an account, when it was started wrongly: only one that has never agreed with the backend. The account may then get a new feed, in any currency. A repeat with the same request id is harmless: it answers `withdrawn`. | [CH10](features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R25 |
 | `POST` | `/operator/channels/confirmed-business-dates` | Confirms the business date at which the bank is held, because the backend's date jumped. From the next tick on, dates end by it, for good. A repeat is harmless: it answers `alreadyAccepted`. | [CH10](features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R34 |
-| `GET` | `/operator/channels/feeds` | Reads every feed, live and withdrawn: how far it is, whether it is stopped and why, and to whom its account is given. With them comes the latest business date that the bank took as right, and the one at which it is held. | [CH10](features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R18 |
+| `GET` | `/operator/channels/feeds` | Reads every feed, live and withdrawn: how far it is, whether it is stopped and why, to whom its account is given, which backend it is in, and when it was carried over from another. With them comes the latest business date that the bank took as right, and the one at which it is held. | [CH10](features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R18 |
 | `GET` | `/operator/channels/corporate-customers` | Reads every corporate customer, with the accounts that it may use. | [CH10](features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R19 |
+| `POST` | `/operator/channels/carry-overs` | Carries every feed that is in the one backend over to the other, which is the backend that `bank-api` runs on. All of them or none: with anything in the way it is `refused`, with every reason. A repeat is harmless: it answers `alreadyCarriedOver`. | [CO2](features/co2-the-change-of-backend.md) R11 |
+| `GET` | `/operator/channels/carry-overs/{fromBackend}/{toBackend}` | Says what stands in the way of the feeds that are in the one backend going on in the other: for the bank, and for each feed. It changes nothing. | [CO2](features/co2-the-change-of-backend.md) R13 |
+| `GET` | `/operator/channels/store-figures` | Gives, for each table of the channel store, the number of its rows and a digest of them. A store that was backed up and restored elsewhere has the figures of its source. It gives no content of a row. | [CO2](features/co2-the-change-of-backend.md) R25 |
 | `POST` | `/operator/payments/inward-payments` | Injects an inward payment: money that another bank sends to an account here. It is booked at the next settlement window. A repeat with the same request id is harmless: it answers the same `inwardPaymentId`. | [CH5](features/ch5-simulated-clearing.md) R10 |
 | `POST` | `/operator/payments/returned-outward-payments` | Says that an outward payment comes back, with a return reason. Its credit is booked at the next settlement window. Only a payment that a window has sent can come back, once. A repeat with the same request id is harmless. | [CH5](features/ch5-simulated-clearing.md) R12 |
 | `POST` | `/operator/payments/recalls` | Recalls an inward payment: its payer's bank asks for the money back. The bank answers at once, by whether the account holds the money, and no window is needed. Once for each inward payment. A repeat with the same request id is harmless: it answers the same outcome. | [CH6](features/ch6-return-of-an-inward-payment-and-recalls.md) R30 |
@@ -52,6 +56,7 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `GET` | `/operator/payments/waiting-work` | Reads what waits for the backend: the instructions, the recalls and the clearing bookings, the longest first, with what the backend last said of each. | [CH10](features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R20 |
 | `GET` | `/operator/payments/refused-credits` | Reads the credits of simulated clearing that the backend refused, the last first, and how much money the bank holds for its customers because of them. | [CH10](features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R21 |
 | `GET` | `/operator/payments/inward-payments/{inwardPaymentId}` | Reads one inward payment: what became of its credit, and each debit that would send it back. | [CH10](features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R22 |
+| `GET` | `/operator/payments/store-figures` | Gives the same for the payments module's store. | [CO2](features/co2-the-change-of-backend.md) R25 |
 | `POST` | `/operator/core/first-business-date` | Sets the first business date of the new core, once, with its calendar mode, which never changes. With no mode named it is the real calendar. A repeat is harmless: it answers `alreadySet`. | [CL1](features/cl1-business-date-and-clock.md) R10 |
 | `GET` | `/operator/core/business-date` | Reads the new core's business date: its state, its calendar mode, whether the core is taking business, and on the real calendar when the date is due and how far it is behind. | [CL1](features/cl1-business-date-and-clock.md) R14 |
 | `POST` | `/operator/core/closed-business-dates` | Asks for the close of the new core's business date, which `bank-worker` carries out in fast-forward. There a request may name a later date, up to 366 days on, and asks for the close of every business date up to it. On the real calendar a date closes when it is due, and a request for one that is not due is refused. A repeat is harmless: it answers `alreadyRequested`, and `alreadyClosed` once the date has closed. | [CL1](features/cl1-business-date-and-clock.md) R19, [PE3](features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R8 |
@@ -228,6 +233,39 @@ curl -sS -X POST http://127.0.0.1:14412/operator/channels/confirmed-business-dat
 ```
 
 It is answered `confirmed`. Every date before it then ends for each feed, and none can be taken back. Another date than the one at which the bank is held is answered `notHeld`.
+
+### Carry the feeds over to another backend
+
+A bank that is given another backend keeps its feeds in the one that they were filled from until an operator carries them over. This says what stands in the way, and changes nothing:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/channels/carry-overs/fineract/newcore \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+It is answered `ready`, or `notReady` with every reason, for the bank and for each feed. Ask it twice. Before the bank is stopped on the old backend, it says whether each feed is ready to leave: `arrivingSideChecked` is `false` then. Once `bank-api` runs on the new one, it also says whether each account is there, with the same balance.
+
+When it is `ready` with `arrivingSideChecked` as `true`, this carries the feeds over, all of them or none:
+
+```sh
+curl -sS -X POST http://127.0.0.1:14412/operator/channels/carry-overs \
+  -H "Authorization: Bearer $OPERATOR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"from": "fineract", "to": "newcore"}'
+```
+
+It is answered `carriedOver`. With anything in the way it is `refused`, with every reason, and nothing has changed. Until then the bank serves every feed up to where it stood, and answers each instruction `503`. No carry-over is ever undone: the way back is a restore.
+
+### Compare the two stores with those of another database
+
+A database that was backed up and restored on another server has arrived as it left when the figures of its two stores are those of the source. They are of one moment only while nothing writes, so both hosts of the source have stopped their work by then, and the target has had no carry-over:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/channels/store-figures \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+curl -sS http://127.0.0.1:14412/operator/payments/store-figures \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
 
 ### Simulated clearing
 

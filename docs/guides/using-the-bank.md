@@ -3,7 +3,7 @@ title: Using the bank
 status: note
 language: en
 created: 2026-12-24
-updated: 2027-01-02
+updated: 2027-01-03
 related:
   - docs/guides/local-run.md
   - docs/operator-routes.md
@@ -24,6 +24,7 @@ related:
   - docs/features/pe7-the-dcs-single-customer-view.md
   - docs/features/mg1-the-new-core-as-the-second-backend.md
   - docs/features/mg3-the-load-path-in-the-new-core.md
+  - docs/features/co2-the-change-of-backend.md
 ---
 
 # Using the bank
@@ -797,6 +798,32 @@ core $books/account-state-changes -d '{"requestId": "state-1", "accountNumber": 
 The reversal is a new entry at the end of the feed: a debit of 10,000.00 with `returnOf` entry 1, booked on `2026-12-02` with the value date `2026-11-01`. No earlier entry and no earlier statement changes, and the statement of `2026-12-02` marks it as a reversal. A payment instruction out of the dormant account is rejected with `AC06`. That answer is for good: made open again, the account is debited by a new instruction, and not by the same one.
 
 This was gone through by hand on 2026-12-30, and again on 2027-01-02, with these figures.
+
+## Change the backend of the bank
+
+A bank that ran beside the legacy bank goes on in its new core, with all that its clients hold ([CO2](../features/co2-the-change-of-backend.md)). The steps, with what has to be started and stopped, are in [local-run.md](local-run.md), under "Change the backend". These are the requests, with `core` as above:
+
+```sh
+# 1. What stands in the way of a carry-over. It changes nothing, and can be asked as often as you like.
+core http://127.0.0.1:14412/operator/channels/carry-overs/fineract/newcore | jq
+
+# 2. Carry every feed over, or none. Only a bank that runs on the new core can be asked for it.
+core http://127.0.0.1:14412/operator/channels/carry-overs -d '{"from": "fineract", "to": "newcore"}' | jq
+
+# 3. The feeds afterwards, each with its backend and its carry-overs.
+core http://127.0.0.1:14412/operator/channels/feeds | jq
+```
+
+The check is `ready` or `notReady`. The carry-over answers `carriedOver`, or `refused` and has written nothing. Either no names what stands in the way in `reasons`: that of the whole bank at the top, and that of one account beside it in `feeds`. The spec has every word, under "Routes and wire shapes". Two are met often:
+
+| Reason | What to do |
+|---|---|
+| `waitingWork` | The bank still waits for the answer to a booking. Start it on the backend that it leaves, and let it finish. |
+| `checkedOnAnotherDate` | The feed agreed last on an earlier business date than the latest. Start the bank on the backend that it leaves, and wait a minute. |
+
+**What a client sees.** Between the start on the new core and the carry-over, a pull at the end of a feed gives an empty page with the same cursor, a statement that was made is served, and a payment instruction gets `503`, `unavailable`, and is not recorded. After it, the next pull goes on from the cursor that the client has, and the statement balance goes on from the last. An accepted payment is sent by the next settlement window. A payment that was sent before can come back, and an inward payment that came before can be returned: the new entry names the old one in `returnOf`.
+
+This was gone through by hand on 2027-01-03, with three accounts of the migration bank. The statements from before the change were the same bytes after it.
 
 ## The proof of the new core's books
 

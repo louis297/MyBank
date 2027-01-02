@@ -47,6 +47,9 @@ public abstract class PaymentsFixture
     /// <summary>The backend. It books when a test says nothing.</summary>
     protected CannedBookingBackend Backend { get; } = new();
 
+    /// <summary>The booking gate (CO2 R17). It is open when a test says nothing.</summary>
+    protected GateOfTest Gate { get; } = new();
+
     protected AnsweredMeter Meter { get; } = new();
 
     protected FakeTimeProvider Time { get; } = new(Now);
@@ -79,6 +82,7 @@ public abstract class PaymentsFixture
     protected InstructionTaking Taking(IBackendBooking? backend) => new(
         Contexts,
         new Answering(Contexts, backend, Time, Meter.Factory, _loggers.CreateLogger<Answering>()),
+        Gate,
         Time,
         _loggers.CreateLogger<InstructionTaking>());
 

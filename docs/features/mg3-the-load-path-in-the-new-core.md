@@ -34,6 +34,7 @@ related:
   - docs/features/mg2-data-profiling-and-the-mapping-spec.md
   - docs/features/mg9-transform-and-package.md
   - docs/features/mg5-load-and-the-migration-reconciliation.md
+  - docs/features/co2-the-change-of-backend.md
 ---
 
 # MG3: The load path in the new core
@@ -215,7 +216,7 @@ The same account (R25). An account that is there was taken on with what a reques
 
 | Id | Rule | Comes from | Kept by |
 |---|---|---|---|
-| R28 | **An opening posting as activity.** The line of an opening posting that names an account becomes a movement of the kind `ordinary`: a credit of the line's money, with the booking date and the value date of the posting, the source reference of MG1 R11, and no booking reference, because its posting reference has not the form of one. The table of MG1 R10 gets the row in the step that adds the kind, so no line of an account is ever an unreadable item for being of this kind (MG1 R14). It is the first item of the activity of its account. A read of the activity of an account that was taken on gives that movement, and at the end the kept balance, which is the movement's amount until something else is booked (MG1 R17). So a feed that is started on such an account begins with one entry of its whole balance, and agrees with its backend (CH2 R27). A position can be made that stands after it, `1:1`, without a read of the core (MG1 R15), which is what CO2 needs. The opening posting of a GL account, and the posting of R23, name no account and are no activity (MG1 R13). The holds and the account freeze that an account brings are not activity either. This adds to MG1 R10, R11 and R14. | MG1 R10 to R15 and R17; MG roadmap, section 7, row 6; CH2 R27 | Tests |
+| R28 | **An opening posting as activity.** The line of an opening posting that names an account becomes a movement of the kind `ordinary`: a credit of the line's money, with the booking date and the value date of the posting, the source reference of MG1 R11, and no booking reference, because its posting reference has not the form of one. The table of MG1 R10 gets the row in the step that adds the kind, so no line of an account is ever an unreadable item for being of this kind (MG1 R14). It is the first item of the activity of its account. A read of the activity of an account that was taken on gives that movement, and at the end the kept balance, which is the movement's amount until something else is booked (MG1 R17). So a feed that is started on such an account begins with one entry of its whole balance, and agrees with its backend (CH2 R27). The position after it is `1:1`. A carry-over gives a feed the position after everything that the account has, which is this one when nothing else was booked, so an opening posting is never an entry of a feed that was carried over ([CO2](co2-the-change-of-backend.md) R10). The opening posting of a GL account, and the posting of R23, name no account and are no activity (MG1 R13). The holds and the account freeze that an account brings are not activity either. This adds to MG1 R10, R11 and R14. | MG1 R10 to R15 and R17; MG roadmap, section 7, row 6; CH2 R27 | Tests |
 
 ### Reads, routes, logs and hosts
 

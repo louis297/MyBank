@@ -24,7 +24,8 @@ public interface IReturnTaking
 /// goes back once, so one debit at most is asked for or made at a time, and the bank rejects one that names no inward payment of
 /// the account, or one that has gone back, with no backend asked.
 /// </summary>
-public sealed class ReturnTaking(ModuleContexts<PaymentsDbContext> contexts, Answering answering, TimeProvider time, ILogger<ReturnTaking> logger) : IReturnTaking
+public sealed class ReturnTaking(
+    ModuleContexts<PaymentsDbContext> contexts, Answering answering, IBookingGate gate, TimeProvider time, ILogger<ReturnTaking> logger) : IReturnTaking
 {
     private static readonly string Credit = StoreWords.Of(Direction.Credit);
 
@@ -34,6 +35,12 @@ public sealed class ReturnTaking(ModuleContexts<PaymentsDbContext> contexts, Ans
         if (!answering.HasBackend)
         {
             // Nobody could bring it to an answer, so nothing is recorded (R16, R36).
+            return new TakingOutcome.TryAgainLater();
+        }
+
+        if (!await gate.IsOpen(cancellationToken))
+        {
+            // Its booking could not be asked for now, so nothing is read and nothing is recorded (CO2 R17).
             return new TakingOutcome.TryAgainLater();
         }
 

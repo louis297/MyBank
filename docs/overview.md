@@ -3,7 +3,7 @@ title: Overview
 status: note
 language: en
 created: 2026-12-16
-updated: 2027-01-01
+updated: 2027-01-03
 related:
   - docs/README.md
   - docs/glossary.md
@@ -21,6 +21,7 @@ related:
   - docs/features/mg3-the-load-path-in-the-new-core.md
   - docs/features/mg9-transform-and-package.md
   - docs/features/mg5-load-and-the-migration-reconciliation.md
+  - docs/features/co2-the-change-of-backend.md
 ---
 
 # Overview
@@ -162,7 +163,8 @@ What follows:
 What it costs:
 
 - The channel store becomes the system of record for statements, so there is one more check to keep: the backend balance check after each intake. Real banks have this layer too.
-- At a real migration, the channel store and the payments module's data move with the rest.
+- At a real migration, the channel store and the payments module's data move with the rest: as a backup of the whole of the bank's database, which nothing converts ([CO2](features/co2-the-change-of-backend.md) R24).
+- A feed is in one backend at a time, and the channel store keeps which. When the backend changes, an operator has every live feed carried over, or none: the feed goes on with the same entries, and its next entry comes from the new backend, after what the migration loaded. Nothing from there is served before its balance agrees with the feed's ([CO2](features/co2-the-change-of-backend.md) R7 to R14).
 
 ### 4.6 Migration: strangler fig
 
@@ -204,7 +206,7 @@ Fineract runs only on the local machine; its data is migrated to the new core on
 - **The local machine is the legacy machine room.** It can stay on around the clock, but its network is not always up. Fineract comes back by itself after a restart of Docker, and its database is backed up by a command of the legacy tooling (LG1 R10, R29 to R32). A schedule of backups comes with the first item that keeps data in Fineract which no rebuild can make again, which is expected in CX; until then the way back is to rebuild the baseline.
 - **Rehearsal and the real migration are separate.** Every mock run is local: local Fineract to a local new core. The one command of a mock run has the addresses of the local run written in it, and takes no other ([MG7](features/mg7-the-mock-run-by-one-command.md)). The VPS is treated as production and sees only the real migration.
 - **Delivery is by package, not by a remote database connection.** The database port is not opened to the internet. Each batch is extracted and transformed locally, packed with a control file, copied over SSH with resume, checked by hash on arrival, loaded by a one-off command that refuses a batch number it has seen, then reconciled against the control file. The package with its control file is built ([MG9](features/mg9-transform-and-package.md)), and so are the load and the reconciliation ([MG5](features/mg5-load-and-the-migration-reconciliation.md)), for a core on the same machine. The copy is not.
-- The package carries the channel store's and the payments module's data as well as the core's, so statement history is continuous on the VPS. A package as MG9 built it carries the core's data alone: the rest comes with CO2.
+- The channel store's and the payments module's data travel too, so statement history is continuous on the VPS. They travel beside the package, as a backup of the bank's database, and not in it: a package carries the core's data alone ([CO2](features/co2-the-change-of-backend.md) R24). The backup and its restore come with CO1.
 - **Rollback restores only the bank's own database**, from a backup taken before the migration.
 - **The point of no return** is when a consumer has pulled entries served from the new core. The go/no-go checkpoints come before it.
 - **The first real migration is a big bang**: one batch, one freeze window, all accounts. Batches are harder than they look, because the GL is one set of books: each batch needs its own migration transit accounts, transfers between migrated and unmigrated accounts need the two cores to settle with each other, and without a tunnel the two cores cannot reach each other at all.

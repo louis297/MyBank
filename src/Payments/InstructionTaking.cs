@@ -30,7 +30,8 @@ public abstract record TakingOutcome
 /// goes on from the record: of one corporate customer and one instruction id there is one, however often it is sent. A
 /// stop at any place leaves nothing half done: the next request, or completion, goes on from what the store holds.
 /// </summary>
-public sealed class InstructionTaking(ModuleContexts<PaymentsDbContext> contexts, Answering answering, TimeProvider time, ILogger<InstructionTaking> logger)
+public sealed class InstructionTaking(
+    ModuleContexts<PaymentsDbContext> contexts, Answering answering, IBookingGate gate, TimeProvider time, ILogger<InstructionTaking> logger)
 {
     /// <summary>SQL Server's error for a row that a unique constraint refuses.</summary>
     private const int UniqueKeyBroken = 2627;
@@ -41,6 +42,12 @@ public sealed class InstructionTaking(ModuleContexts<PaymentsDbContext> contexts
         if (!answering.HasBackend)
         {
             // Nobody could bring it to an answer, so nothing is recorded (R21, R48).
+            return new TakingOutcome.TryAgainLater();
+        }
+
+        if (!await gate.IsOpen(cancellationToken))
+        {
+            // Its booking could not be asked for now, so nothing is read and nothing is recorded (CO2 R17).
             return new TakingOutcome.TryAgainLater();
         }
 

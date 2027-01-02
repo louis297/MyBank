@@ -52,6 +52,25 @@ public sealed class TestDatabases(TestServer server) : IAsyncDisposable
                 ? throw new ArgumentException("A core with no first business date keeps no currency.", nameof(currencies))
                 : Make(empty, first, currencies ?? [], isShared: false, release: Drop);
 
+    /// <summary>
+    /// A database that is a restore of a backup of another, taken now: what a bank's database is that has reached another server (CO2 R24 and R26). It is dropped when
+    /// the test lets it go.
+    /// </summary>
+    public async Task<TestDatabase> RestoredCopy(TestDatabase database)
+    {
+        var backup = await TestTemplate.BackUp(Server, database.Name);
+        try
+        {
+            var copy = Named(NewName(), isShared: false, Drop);
+            await backup.RestoreAs(copy.Name);
+            return copy;
+        }
+        finally
+        {
+            await backup.DeleteBackup();
+        }
+    }
+
     /// <summary>Drops every database this run made that still exists, and deletes the backup of its template.</summary>
     public async ValueTask DisposeAsync()
     {
@@ -78,30 +97,14 @@ public sealed class TestDatabases(TestServer server) : IAsyncDisposable
 
     private async Task<TestDatabase> Make(bool empty, FirstBusinessDate? first, IReadOnlyList<Currency> currencies, bool isShared, Func<TestDatabase, ValueTask> release)
     {
-        var name = NewName();
-        var logins = Logins.Real;
-        var passwords = Server.LoginPasswords;
-        var database = new TestDatabase(
-            name,
-            Server.ConnectionStringFor(logins.Owner, passwords.Owner, name),
-            Server.ConnectionStringFor(logins.Core, passwords.Core, name),
-            Server.ConnectionStringFor(logins.Channels, passwords.Channels, name),
-            Server.ConnectionStringFor(logins.Payments, passwords.Payments, name),
-            isShared,
-            release);
-
-        lock (_madeGate)
-        {
-            _made.Add(database);
-        }
-
+        var database = Named(NewName(), isShared, release);
         if (empty)
         {
-            await Provisioning.RunAsync(Server.AdministratorConnectionString, name, logins, passwords);
+            await Provisioning.RunAsync(Server.AdministratorConnectionString, database.Name, Logins.Real, Server.LoginPasswords);
         }
         else
         {
-            await (await Template()).RestoreAs(name);
+            await (await Template()).RestoreAs(database.Name);
         }
 
         if (first is not null)
@@ -111,6 +114,26 @@ public sealed class TestDatabases(TestServer server) : IAsyncDisposable
             {
                 await database.KeepCurrency(currency, first.Clock);
             }
+        }
+
+        return database;
+    }
+
+    /// <summary>The test database of a name, which the server has not made yet. Disposing the run drops it.</summary>
+    private TestDatabase Named(string name, bool isShared, Func<TestDatabase, ValueTask> release)
+    {
+        var (logins, passwords) = (Logins.Real, Server.LoginPasswords);
+        var database = new TestDatabase(
+            name,
+            Server.ConnectionStringFor(logins.Owner, passwords.Owner, name),
+            Server.ConnectionStringFor(logins.Core, passwords.Core, name),
+            Server.ConnectionStringFor(logins.Channels, passwords.Channels, name),
+            Server.ConnectionStringFor(logins.Payments, passwords.Payments, name),
+            isShared,
+            release);
+        lock (_madeGate)
+        {
+            _made.Add(database);
         }
 
         return database;

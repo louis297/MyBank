@@ -109,7 +109,7 @@ public sealed class IntakeTests : AdapterFixture
         var instruction = new PaymentInstruction(
             CustomerId(), "pay-1", AccountNumber.Of((await FeedById(channels, feedId)).AccountNumber), Nzd(600m), new Payee("Harbour Supplies Ltd", "06-0501-0987654-001"), "Order 88");
         var taking = new InstructionTaking(
-            payments, new Answering(payments, bank.Backend, Time, meter.Factory, NullLogger<Answering>.Instance), Time, NullLogger<InstructionTaking>.Instance);
+            payments, new Answering(payments, bank.Backend, Time, meter.Factory, NullLogger<Answering>.Instance), new GateOfTest(), Time, NullLogger<InstructionTaking>.Instance);
         Assert.That(await taking.Take(instruction, CancellationToken.None), Is.InstanceOf<TakingOutcome.Answered>().With.Property("Answer").EqualTo(new PaymentAnswer.Accepted()));
 
         Assert.That(await Run(channels, bank, feedId, new KnownBookings(payments)), Is.EqualTo(RunEnd.Done));

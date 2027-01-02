@@ -1,6 +1,7 @@
 using System.Diagnostics.Metrics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using MyBank.Backends.Port;
@@ -19,11 +20,13 @@ public static class PaymentsComposition
     /// Adds the module's store, over the module connection string of Payments; what brings an instruction to its answer, and
     /// what brings a recall to its outcome (CH6 R24), each with the booking side of the backend that the host gives it, or none
     /// (R48); what is known of a booking (R26); and the health check payments:waiting (CH7 R32), after the checks that the host
-    /// added before. The host has checked its setting.
+    /// added before. The booking gate is the one that the host composes, and with none it is open (CO2 R17). The host has checked its setting.
     /// </summary>
     public static IServiceCollection AddPayments(this IServiceCollection services, IConfiguration configuration, Func<IServiceProvider, IBackendBooking>? backend)
     {
         services.AddMetrics();
+        services.TryAddSingleton<IBookingGate, OpenGate>();
+        services.AddSingleton<GateWatch>();
         services.AddSingleton(_ => PaymentsStore.Contexts(configuration.GetConnectionString(PaymentsStore.ConnectionStringName) ?? string.Empty));
         services.AddSingleton(provider => new Answering(
             provider.GetRequiredService<ModuleContexts<PaymentsDbContext>>(),
@@ -34,6 +37,7 @@ public static class PaymentsComposition
         services.AddSingleton(provider => new Recalling(
             provider.GetRequiredService<ModuleContexts<PaymentsDbContext>>(),
             backend?.Invoke(provider),
+            provider.GetRequiredService<IBookingGate>(),
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<IMeterFactory>(),
             provider.GetRequiredService<ILogger<Recalling>>()));
@@ -76,7 +80,8 @@ public static class PaymentsComposition
         .AddSingleton<WindowReading>()
         .AddSingleton<WaitingWorkReading>()
         .AddSingleton<RefusedCreditReading>()
-        .AddSingleton<InwardPaymentReading>();
+        .AddSingleton<InwardPaymentReading>()
+        .AddSingleton<StoreFiguresReading>();
 
     /// <summary>
     /// Adds clearing (CH5 R14), beside <see cref="AddPayments"/>: bank-worker's work for simulated clearing, with the booking
@@ -88,6 +93,7 @@ public static class PaymentsComposition
         services.AddSingleton(provider => new ClearingTick(
             provider.GetRequiredService<ModuleContexts<PaymentsDbContext>>(),
             backend?.Invoke(provider),
+            provider.GetRequiredService<GateWatch>(),
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<IMeterFactory>(),
             provider.GetRequiredService<ILogger<ClearingTick>>()));

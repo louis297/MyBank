@@ -35,14 +35,19 @@ public sealed class PaymentsHost : IAsyncDisposable
         where TWorker : BackgroundService =>
         _host.Services.GetServices<IHostedService>().OfType<TWorker>().Single().ExecuteTask!;
 
-    public static Task<PaymentsHost> StartCompletion(string payments, IBackendBooking? backend, TimeProvider time, string? interval = null) =>
-        Start(payments, backend, time, CompletionSettings.IntervalKey, interval, (services, configuration) => services.AddPaymentsCompletion(configuration));
+    public static Task<PaymentsHost> StartCompletion(string payments, IBackendBooking? backend, TimeProvider time, string? interval = null, IBookingGate? gate = null) =>
+        Start(payments, backend, time, CompletionSettings.IntervalKey, interval, gate, (services, configuration) => services.AddPaymentsCompletion(configuration));
 
-    public static Task<PaymentsHost> StartClearing(string payments, IBackendBooking? backend, TimeProvider time, string? interval = null) =>
-        Start(payments, backend, time, ClearingSettings.IntervalKey, interval, (services, configuration) => services.AddPaymentsClearing(configuration, backend is null ? null : _ => backend));
+    public static Task<PaymentsHost> StartClearing(string payments, IBackendBooking? backend, TimeProvider time, string? interval = null, IBookingGate? gate = null) =>
+        Start(payments, backend, time, ClearingSettings.IntervalKey, interval, gate, (services, configuration) => services.AddPaymentsClearing(configuration, backend is null ? null : _ => backend));
+
+    /// <summary>Completion and clearing in one host, as bank-worker has them.</summary>
+    public static Task<PaymentsHost> StartBoth(string payments, IBackendBooking backend, TimeProvider time, IBookingGate gate) =>
+        Start(payments, backend, time, CompletionSettings.IntervalKey, "00:00:10", gate, (services, configuration) =>
+            services.AddPaymentsCompletion(configuration).AddPaymentsClearing(configuration, _ => backend));
 
     private static async Task<PaymentsHost> Start(
-        string payments, IBackendBooking? backend, TimeProvider time, string intervalKey, string? interval, Action<IServiceCollection, IConfiguration> addWork)
+        string payments, IBackendBooking? backend, TimeProvider time, string intervalKey, string? interval, IBookingGate? gate, Action<IServiceCollection, IConfiguration> addWork)
     {
         var values = new Dictionary<string, string?> { ["ConnectionStrings:Payments"] = payments };
         if (interval is not null)
@@ -55,6 +60,11 @@ public sealed class PaymentsHost : IAsyncDisposable
         var logs = new ListLoggerProvider();
         builder.Logging.SetMinimumLevel(LogLevel.Debug).AddProvider(logs);
         builder.Services.AddSingleton(time);
+        if (gate is not null)
+        {
+            builder.Services.AddSingleton(gate);
+        }
+
         builder.Services.AddPayments(builder.Configuration, backend is null ? null : _ => backend);
         addWork(builder.Services, builder.Configuration);
         var host = builder.Build();

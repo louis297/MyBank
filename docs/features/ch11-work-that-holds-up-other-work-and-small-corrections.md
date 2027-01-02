@@ -3,7 +3,7 @@ title: "CH11: Work that holds up other work, and small corrections"
 status: accepted
 language: en
 created: 2026-12-24
-updated: 2026-12-24
+updated: 2027-01-03
 related:
   - docs/README.md
   - docs/glossary.md
@@ -29,6 +29,7 @@ related:
   - docs/features/ch9-the-fineract-adapter-reading.md
   - docs/features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md
   - docs/features/ch11-work-that-holds-up-other-work-and-small-corrections.md
+  - docs/features/co2-the-change-of-backend.md
 ---
 
 # CH11: Work that holds up other work, and small corrections
@@ -139,7 +140,7 @@ The words of CH1 to CH10 hold here: the frame, the operator frame, a contract pa
 |---|---|---|---|
 | R7 | **The round of completion.** What a tick of completion finds does not change: the instructions that are `received` and have been so for at least one interval, in their order, which is the time since which they are so and then the payment id. It still takes up at most 100 of them, one after the other (CH4 R24). Which 100 changes. The worker keeps the place: the instruction that it took up last, at this tick or at an earlier one. A tick takes up the first 100 that stand after the place in the order. When fewer than 100 stand after it, the tick goes on from the start of the order, up to the place, until it has taken up 100 or every one that it found. It takes up none twice. A worker's first tick has no place, and begins at the start of the order. So, of `N` instructions that wait, each is taken up once in every `N / 100` ticks, rounded up, whatever becomes of the others: a hundred that are never answered take one tick of each round, and no more. The place is in the worker's memory and nowhere else. It is no record, nothing but this rule reads it, and a tick whose read fails leaves it as it is. This changes CH4 R24. | CH4 R24; ADR 0005 point 48; CH roadmap, item CH11 | Tests |
 | R8 | **The same for recalls.** The recalls of a tick (CH6 R27) have an order of their own, by the time since which the return debit is `asking` and then by the inward payment id, and a place of their own. R7 holds for them, word for word. A tick still takes up its instructions first, and its recalls after them. This changes CH6 R27. | CH6 R27; CH4 R24 | Tests |
-| R9 | **The round of clearing.** The credits of a tick (CH5 R16) keep their order: the clearing bookings that are `settling`, by the number of their window and then by their booking reference. A tick still asks for at most 100. The worker keeps the place, and a tick takes the first 100 after it, and goes on from the start of the order, as R7 says. A tick that does not get the clearing lock asks for nothing and leaves the place as it is (CH5 R14). The cut-off of a window and its settling are as they were: neither has a number to its work. This changes CH5 R16. | CH5 R14, R16 and R17; CH roadmap, item CH11 | Tests |
+| R9 | **The round of clearing.** The credits of a tick (CH5 R16) keep their order: the clearing bookings that are `settling`, by the number of their window and then by their booking reference. A tick still asks for at most 100. The worker keeps the place, and a tick takes the first 100 after it, and goes on from the start of the order, as R7 says. A tick that does not get the clearing lock asks for nothing and leaves the place as it is (CH5 R14), and so does one that a closed booking gate ends, as does such a tick of completion ([CO2](co2-the-change-of-backend.md) R17). The cut-off of a window and its settling are as they were: neither has a number to its work. This changes CH5 R16. | CH5 R14, R16 and R17; CH roadmap, item CH11 | Tests |
 | R10 | **What stays.** The hundred is the size of a tick, written once in each of the two pieces of work, and is no setting. Nothing is given up: a piece of work that gets no answer is taken up again in each round, for as long as it takes (CH4 R24; CH5 R16). Nothing is asked for sooner than before: an instruction and a recall still wait one interval before completion takes them up. The read of the waiting work still gives the 100 that have waited longest (CH10 R20), and `payments:waiting` still counts what has waited longer than its limit (CH7 R30): neither reads the place. | CH4 R24; CH5 R16; CH7 R30; CH10 R20 | Tests |
 
 ### The five small corrections

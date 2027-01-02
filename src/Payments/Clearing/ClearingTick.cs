@@ -45,6 +45,7 @@ public sealed class ClearingTick
 
     private readonly ModuleContexts<PaymentsDbContext> _contexts;
     private readonly IBackendBooking? _backend;
+    private readonly GateWatch _gate;
     private readonly TimeProvider _time;
     private readonly Counter<long> _booked;
     private readonly Counter<long> _refused;
@@ -56,15 +57,17 @@ public sealed class ClearingTick
 
     /// <param name="contexts">The contexts of the payments module's store.</param>
     /// <param name="backend">The booking side of the backend, or null when the host has none (R34).</param>
+    /// <param name="gate">Whether a tick may ask the backend for a booking now (CO2 R17), shared with completion.</param>
     /// <param name="time">The clock of the times that are written.</param>
     /// <param name="meters">Makes the meter of the counters of R23.</param>
     /// <param name="logger">The log.</param>
     public ClearingTick(
-        ModuleContexts<PaymentsDbContext> contexts, IBackendBooking? backend, TimeProvider time, IMeterFactory meters, ILogger<ClearingTick> logger)
+        ModuleContexts<PaymentsDbContext> contexts, IBackendBooking? backend, GateWatch gate, TimeProvider time, IMeterFactory meters, ILogger<ClearingTick> logger)
     {
         ArgumentNullException.ThrowIfNull(meters);
         _contexts = contexts;
         _backend = backend;
+        _gate = gate;
         _time = time;
         var meter = meters.Create(Answering.MeterName);
         _booked = meter.CreateCounter<long>(BookedCounter, description: "Credits of simulated clearing that the backend has booked.");
@@ -79,12 +82,12 @@ public sealed class ClearingTick
     /// <summary>Does the work of one tick, or nothing when another has the clearing lock.</summary>
     public Task Run(CancellationToken cancellationToken) => Run(cancellationToken, cancellationToken);
 
-    /// <summary>Does the work of one tick, or nothing when another has the clearing lock.</summary>
+    /// <summary>Does the work of one tick, or nothing when another has the clearing lock, or when the booking gate is closed (CO2 R17).</summary>
     /// <param name="cancellationToken">Ends the tick after the step that is under way.</param>
     /// <param name="stepToken">Cuts off the step that is under way.</param>
     public async Task Run(CancellationToken cancellationToken, CancellationToken stepToken)
     {
-        if (_backend is null)
+        if (_backend is null || !await _gate.MayBook(cancellationToken))
         {
             return;
         }

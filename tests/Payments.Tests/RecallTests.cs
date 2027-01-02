@@ -261,7 +261,7 @@ public sealed class RecallTests : GoingBackFixture
     {
         var inward = await Arrives();
         var other = new BeforeAStatement(beforeTheStatement, async () => Assert.That(await Recall(NewRequest(), inward.Id), Is.EqualTo(Recalled)));
-        var recalling = new Recalling(other.Contexts(Store), Backend, Time, Meter.Factory, Logger<Recalling>());
+        var recalling = new Recalling(other.Contexts(Store), Backend, Gate, Time, Meter.Factory, Logger<Recalling>());
 
         var outcome = await recalling.Recall(NewRequest(), inward.Id, Operator, CancellationToken.None);
 

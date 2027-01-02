@@ -3,6 +3,7 @@ using MyBank.Backends.NewCore;
 using MyBank.Backends.Port;
 using MyBank.Channels;
 using MyBank.Channels.Backend;
+using MyBank.Channels.Intake;
 using MyBank.Core.Accounts;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Postings;
@@ -63,6 +64,12 @@ var channels = new HostComposition(
 
         // CH9 R1 to R4 and MG1 R4 to R6: the backend that the configuration names. Whoever uses it asks for an interface of the port.
         var hasBackend = AddBackend(builder.Services, builder.Configuration);
+        if (hasBackend)
+        {
+            // CO2 R18 and R20: the name that the health checks report, and the booking gate, which is closed while a feed is in another backend.
+            builder.Services.AddChannelsHostBackend(BackendName(builder.Configuration)!);
+        }
+
         builder.Services.AddChannelsBackendWatch(
             builder.Configuration,
             hasBackend ? provider => provider.GetRequiredService<IBackendBusinessDate>() : null);
@@ -74,6 +81,11 @@ var channels = new HostComposition(
         // CH5 R33 and R34: what an operator asks of simulated clearing is recorded here, with a backend or with none, and
         // bank-worker carries it out. A recall (CH6 R35 and R36) is answered here, and needs a backend.
         builder.Services.AddPaymentsOperatorUseCases();
+
+        // CO2 R11 and R13: the carry-over of the feeds to this host's backend, and its check, which asks that backend when the feeds are to go on in it.
+        builder.Services.AddChannelsCarryingOver(hasBackend
+            ? provider => new IntakeBackend(provider.GetRequiredService<IBackendActivity>(), provider.GetRequiredService<IBackendBusinessDate>())
+            : null);
     },
     app =>
     {
@@ -185,8 +197,9 @@ static bool AddBackend(IServiceCollection services, IConfiguration configuration
     }
 }
 
-// The one backend, under each interface of the port that this host uses.
+// The one backend, under each interface of the port.
 static void AddThePort<TBackend>(IServiceCollection services)
-    where TBackend : class, IBackendBusinessDate, IBackendBooking => services
+    where TBackend : class, IBackendActivity, IBackendBusinessDate, IBackendBooking => services
+    .AddSingleton<IBackendActivity>(provider => provider.GetRequiredService<TBackend>())
     .AddSingleton<IBackendBusinessDate>(provider => provider.GetRequiredService<TBackend>())
     .AddSingleton<IBackendBooking>(provider => provider.GetRequiredService<TBackend>());

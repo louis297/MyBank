@@ -8,6 +8,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
+using MyBank.Channels.Intake;
+using MyBank.Payments;
 using MyBank.Platform.Operator;
 using static MyBank.Channels.Tests.Support.StoreFixture;
 
@@ -34,7 +36,10 @@ internal sealed class OperatorRouteProgram : IAsyncDisposable
     /// <summary>What the program logged.</summary>
     public ListLoggerProvider Logs { get; }
 
-    public static async Task<OperatorRouteProgram> Start(string channels)
+    /// <param name="channels">The module connection string of Channels.</param>
+    /// <param name="payments">That of Payments, for a test of a route that asks the payments module, and of a carry-over.</param>
+    /// <param name="backend">The host's backend, or none.</param>
+    public static async Task<OperatorRouteProgram> Start(string channels, string? payments = null, CannedBackend? backend = null)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -54,6 +59,13 @@ internal sealed class OperatorRouteProgram : IAsyncDisposable
             builder.Services.AddSingleton<TimeProvider>(new FakeTimeProvider(Now));
             builder.Services.AddChannelsStore(builder.Configuration);
             builder.Services.AddChannelsCredentials();
+            if (payments is not null)
+            {
+                builder.Configuration["ConnectionStrings:Payments"] = payments;
+                builder.Services.AddPayments(builder.Configuration, backend: null).AddPaymentsOperatorUseCases();
+                builder.Services.AddChannelsCarryingOver(backend is null ? null : _ => new IntakeBackend(backend, backend));
+            }
+
             builder.AddOperatorFrame(OperatorRoutes.Table);
             var app = builder.Build();
             app.MapOperatorFrame();

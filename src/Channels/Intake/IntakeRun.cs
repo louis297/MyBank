@@ -30,6 +30,9 @@ public enum RunEnd
     /// <summary>The feed is withdrawn: nothing was written (CH10 R27).</summary>
     Withdrawn,
 
+    /// <summary>The feed is in another backend than the run's: nothing was asked, or nothing was written (CO2 R3).</summary>
+    InAnotherBackend,
+
     /// <summary>The backend gave no answer that can be used now: the feed is behind, not stopped (R40).</summary>
     Unreachable,
 
@@ -48,7 +51,8 @@ public enum RunEnd
 /// on it, without waiting. It asks the port for the account's activity after the feed's intake position, and the payments
 /// module for what it knows of the page's bookings (CH4 R43), with no transaction open, and takes each page in, in one transaction of its own on that connection, until the last page,
 /// whose transaction also makes the backend balance check, and, when it agreed, ends the business dates before the
-/// backend's (CH8 R14). A run has no step that undoes anything. At its end, however it
+/// backend's (CH8 R14). A run has no step that undoes anything. Each of its transactions gives a feed that has no backend that of the run, and writes nothing to
+/// one that is in another (CO2 R3). At its end, however it
 /// ended, it records how the feed stands (CH7 R29), and tells of a stop that it left as it was (CH11 R16).
 /// </summary>
 public sealed class IntakeRun(
@@ -99,14 +103,14 @@ public sealed class IntakeRun(
     /// Records the two gauges of the feed from its row, as the run's last transaction left it. When no transaction of the run told
     /// how the feed's stop stands, as when the backend was out of reach, the row does: a stop that this worker has not told of is
     /// told now (CH11 R16). A row that cannot be read now is not reported: that hides no error of the run, and the next run
-    /// reports. A withdrawn feed is not reported either.
+    /// reports. A withdrawn feed is not reported either, and neither is one that is in another backend (CO2 R4).
     /// </summary>
     private async Task Report(ModuleContexts<ChannelsDbContext> held, int feedId, CancellationToken cancellationToken)
     {
         try
         {
             await using var context = held.Create();
-            if (await context.LiveFeeds.AsNoTracking().SingleOrDefaultAsync(row => row.FeedId == feedId, cancellationToken) is { } feed)
+            if (await context.LiveFeeds.AsNoTracking().SingleOrDefaultAsync(row => row.FeedId == feedId, cancellationToken) is { } feed && !IsInAnother(feed))
             {
                 var account = AccountNumber.Of(feed.AccountNumber);
                 if (!_hasTold)
@@ -133,6 +137,11 @@ public sealed class IntakeRun(
         await using (var context = held.Create())
         {
             feed = await context.Feeds.AsNoTracking().SingleAsync(row => row.FeedId == feedId, cancellationToken);
+        }
+
+        if (IsInAnother(feed))
+        {
+            return RunEnd.InAnotherBackend;
         }
 
         var account = AccountNumber.Of(feed.AccountNumber);
@@ -269,45 +278,53 @@ public sealed class IntakeRun(
     /// <summary>Stops the feed of an account the backend does not have (R40), when the feed is live and has not moved.</summary>
     private async Task<Step> StopUnknown(ChannelsDbContext context, int feedId, IntakePosition? askedAfter, CancellationToken cancellationToken)
     {
-        var feed = await LockedFeed(context, feedId, cancellationToken);
+        var feed = await context.LockedFeed(feedId, cancellationToken);
         if (await Passed(context, feed, askedAfter, cancellationToken) is { } end)
         {
             return new Step(end);
         }
 
+        feed.Backend = backend.Name;
         var change = Stop(feed, Reasons.UnknownAccount, item: null, time.GetUtcNow());
         await context.SaveChangesAsync(cancellationToken);
         return new Step(RunEnd.Stopped, change);
     }
 
-    private static Task<FeedRecord> LockedFeed(ChannelsDbContext context, int feedId, CancellationToken cancellationToken) =>
-        context.Feeds.FromSql($"SELECT * FROM channels.Feed WITH (UPDLOCK) WHERE FeedId = {feedId}").SingleAsync(cancellationToken);
-
     /// <summary>
     /// How the run ends when the answer it brings is of no use to the feed any more, read under the lock of the feed's row: the
-    /// feed is withdrawn (CH10 R27), or it has moved. Null when the feed is as it was when the backend was asked.
+    /// feed is withdrawn (CH10 R27), it goes on in another backend (CO2 R3), or it has moved. Null when the feed is as it was when
+    /// the backend was asked.
     /// </summary>
-    private static async Task<RunEnd?> Passed(ChannelsDbContext context, FeedRecord feed, IntakePosition? askedAfter, CancellationToken cancellationToken)
+    private async Task<RunEnd?> Passed(ChannelsDbContext context, FeedRecord feed, IntakePosition? askedAfter, CancellationToken cancellationToken)
     {
         if (await context.IsWithdrawn(feed, cancellationToken))
         {
             return RunEnd.Withdrawn;
         }
 
+        if (IsInAnother(feed))
+        {
+            return RunEnd.InAnotherBackend;
+        }
+
         return string.Equals(feed.IntakePosition, askedAfter?.Text, StringComparison.Ordinal) ? null : RunEnd.FeedMoved;
     }
+
+    /// <summary>Whether the feed is in another backend than the one that this run asks (CO2 R2). A feed with no backend is in none.</summary>
+    private bool IsInAnother(FeedRecord feed) => feed.Backend is { } name && !string.Equals(name, backend.Name, StringComparison.Ordinal);
 
     /// <summary>The transaction of one page (R35).</summary>
     private async Task<Step> TakeIn(
         ChannelsDbContext context, int feedId, IntakePosition? askedAfter, ActivityPage page, IReadOnlyDictionary<BookingReference, KnownBooking> known,
         BusinessDate? businessDate, CancellationToken cancellationToken)
     {
-        var feed = await LockedFeed(context, feedId, cancellationToken);
+        var feed = await context.LockedFeed(feedId, cancellationToken);
         if (await Passed(context, feed, askedAfter, cancellationToken) is { } end)
         {
             return new Step(end);
         }
 
+        feed.Backend = backend.Name;
         var ids = page.Items.Select(_ => _newEntryId()).ToList();
         var now = time.GetUtcNow();
         var result = PageIntake.TakeIn(

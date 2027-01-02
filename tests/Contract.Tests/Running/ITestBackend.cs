@@ -31,6 +31,13 @@ public enum BackendStates
 /// <summary>The interest that the backend paid into an account, and the tax that it withheld from it. Both are above zero (MG1 R30).</summary>
 public sealed record InterestAndTax(decimal Interest, decimal Tax);
 
+/// <summary>An account that goes on in a second backend (CO2 R30): under the same account number, and with the balance that it brings.</summary>
+public sealed record AccountThatGoesOn(string Number, string Currency, decimal Balance)
+{
+    /// <summary>The account as the backend has it now.</summary>
+    public static async Task<AccountThatGoesOn> Of(ITestAccount account) => new(account.Number, account.Currency, await account.Balance());
+}
+
 /// <summary>The handle of a movement that a test booked, to undo it by.</summary>
 public sealed record BookedMovement(string Handle);
 

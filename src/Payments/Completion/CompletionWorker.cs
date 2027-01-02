@@ -15,12 +15,13 @@ namespace MyBank.Payments.Completion;
 /// before it has ended. An instruction that gets no answer is taken up again in each round, for as long as it takes. After the
 /// instructions it does the same for the recalls that have no outcome (CH6 R27), which have a round of their own (CH11 R8). When
 /// the host is asked to stop, the one that is under way comes to its end, and no other is taken up.
-/// With no backend it runs no tick, which intake says for both (R48).
+/// With no backend it runs no tick, which intake says for both (R48), and a tick that finds the booking gate closed takes nothing up (CO2 R17).
 /// </summary>
 public sealed class CompletionWorker(
     ModuleContexts<PaymentsDbContext> contexts,
     Answering answering,
     Recalling recalling,
+    GateWatch gate,
     CompletionSettings settings,
     TimeProvider time,
     IHostApplicationLifetime lifetime,
@@ -58,6 +59,11 @@ public sealed class CompletionWorker(
 
     private async Task Tick(StopOfWork stop)
     {
+        if (!await MayBook(stop.Asked))
+        {
+            return;
+        }
+
         await TakeUp(
             "instruction",
             (context, before) => context.States.AsNoTracking()
@@ -77,6 +83,20 @@ public sealed class CompletionWorker(
             _recalls,
             (inwardPaymentId, token) => recalling.Finish(inwardPaymentId, Answerer.Completion, token),
             stop);
+    }
+
+    /// <summary>Whether the booking gate is open. One that cannot be asked ends the tick, as a read that fails does, and not the host.</summary>
+    private async Task<bool> MayBook(CancellationToken asked)
+    {
+        try
+        {
+            return await gate.MayBook(asked);
+        }
+        catch (Exception error) when (error is not OperationCanceledException || !asked.IsCancellationRequested)
+        {
+            logger.LogError(error, "Completion could not ask whether the bank may book now. The next tick tries again.");
+            return false;
+        }
     }
 
     /// <summary>

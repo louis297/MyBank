@@ -3,7 +3,7 @@ title: Build and test
 status: note
 language: en
 created: 2026-12-24
-updated: 2027-01-02
+updated: 2027-01-03
 related:
   - docs/guides/local-run.md
   - docs/guides/migration-tool.md
@@ -11,6 +11,7 @@ related:
   - docs/features/sk2-schema-applicator-and-test-database.md
   - docs/features/mg7-the-mock-run-by-one-command.md
   - docs/features/mg8-the-parallel-run.md
+  - docs/features/co2-the-change-of-backend.md
 ---
 
 # Build and test
@@ -32,7 +33,7 @@ dotnet test tests/Contract.Tests
 
 One of them compares two descriptions of the contract: `docs/contracts/v1/openapi.yaml`, which a change to the contract edits, and `docs/contracts/v1/openapi.landed.yaml`, which describes what the bank serves now. It writes out every change that would break a client, such as a route or a field that is gone. Below `1.0.0` such a change only needs a new version; from `1.0.0` on it fails the test. The landed description is never edited by hand: the commit that moves "Landed" copies `openapi.yaml` over it.
 
-They start `bank-api` and `bank-worker` as processes, on a test database, and run once for each backend that the bank can have: `fineract`, which is a Fineract stand-in in the test's own process, and `newcore`, which is the bank's new core in the two hosts. A test that needs a state that only one of the two can be put into runs for that one. They set the bank up through operator routes, and pull every feed with the reference consumer, a client that keeps the contract's rules to the letter.
+They start `bank-api` and `bank-worker` as processes, on a test database, and run once for each backend that the bank can have: `fineract`, which is a Fineract stand-in in the test's own process, and `newcore`, which is the bank's new core in the two hosts. A test that needs a state that only one of the two can be put into runs for that one. One class, `ChangeOfBackendTests`, changes the backend of its bank, from `fineract` to `newcore` on one database, and runs once for that change. They set the bank up through operator routes, and pull every feed with the reference consumer, a client that keeps the contract's rules to the letter.
 
 Each end-of-day statement in the tests is held to the schema that ISO 20022 publishes for `camt.053.001.08`. The file is in [`tests/Testing/Iso20022/`](../../tests/Testing/Iso20022), unchanged. Only the tests read it: the bank writes its document by hand.
 
