@@ -26,6 +26,9 @@ public static class Backends
 
     public static IEnumerable<string> ThatCloseADate => ThatHave(BackendStates.DateIsClosing);
 
+    /// <summary>The changes of backend that a bank goes through (CO2 R31): the backend that it leaves, and the one that it goes on with.</summary>
+    public static IEnumerable<object[]> Changes => [["fineract", "newcore"]];
+
     /// <param name="backend">The name of the backend.</param>
     /// <param name="database">The database of its bank under test.</param>
     public static Task<ITestBackend> Start(string backend, TestDatabase database) => TestBackends[backend].Start(database);

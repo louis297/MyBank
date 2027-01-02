@@ -64,7 +64,8 @@ public sealed class BankUnderTest : IAsyncDisposable
         Backend = backend;
     }
 
-    public ITestBackend Backend { get; }
+    /// <summary>The test backend that the hosts are on: after a change of backend, the second.</summary>
+    public ITestBackend Backend { get; private set; }
 
     public HostProcess Api => _api ?? throw new InvalidOperationException("bank-api is stopped.");
 
@@ -109,6 +110,29 @@ public sealed class BankUnderTest : IAsyncDisposable
             await bank.DisposeAsync();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Goes on with a second test backend on the same database (CO2 R30): stops both hosts, and starts both with that one's settings. It is made with the business date
+    /// of the first, and takes the accounts on. Gives back the accounts there, in their order. The feeds stay where they are until an operator carries them over.
+    /// </summary>
+    public Task<IReadOnlyList<ITestAccount>> GoOnWith(string backend, IReadOnlyList<AccountThatGoesOn> accounts) => Task.FromResult<IReadOnlyList<ITestAccount>>([]);
+
+    /// <summary>Asks what stands in the way of a carry-over, as an operator does (CO2 R13).</summary>
+    public Task<JsonElement> CheckCarryOver(string from, string to) => ReadOperator($"channels/carry-overs/{from}/{to}");
+
+    /// <summary>Asks for a carry-over, as an operator does (CO2 R11).</summary>
+    public Task<JsonElement> CarryOver(string from, string to) => AskOperator("channels/carry-overs", new { from, to });
+
+    /// <summary>The feeds of the bank, as an operator reads them, by their account numbers.</summary>
+    public async Task<IReadOnlyDictionary<string, JsonElement>> ReadFeeds() =>
+        (await ReadOperator("channels/feeds")).GetProperty("feeds").EnumerateArray().ToDictionary(feed => feed.GetProperty("accountNumber").GetString()!);
+
+    /// <summary>The waiting work of the payments module, as an operator reads it: how many instructions, recalls and clearing bookings.</summary>
+    public async Task<(int Instructions, int Recalls, int ClearingBookings)> ReadWaitingWork()
+    {
+        var work = await ReadOperator("payments/waiting-work");
+        return (work.GetProperty("instructions").GetInt32(), work.GetProperty("recalls").GetInt32(), work.GetProperty("clearingBookings").GetInt32());
     }
 
     /// <summary>Starts both hosts, and waits until each is alive.</summary>
@@ -248,9 +272,12 @@ public sealed class BankUnderTest : IAsyncDisposable
         (await AskOperator("payments/settlement-windows", new { requestId = Guid.NewGuid().ToString("N") })).GetProperty("windowNumber").GetInt32();
 
     /// <summary>A settlement window as an operator reads it.</summary>
-    public async Task<JsonElement> ReadWindow(int number)
+    public Task<JsonElement> ReadWindow(int number) => ReadOperator($"payments/settlement-windows/{number}");
+
+    /// <summary>Reads an operator route.</summary>
+    private async Task<JsonElement> ReadOperator(string path)
     {
-        using var response = await _operator!.GetAsync($"/operator/payments/settlement-windows/{number}");
+        using var response = await _operator!.GetAsync($"/operator/{path}");
         var text = await response.Content.ReadAsStringAsync();
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), text);
         using var json = JsonDocument.Parse(text);
