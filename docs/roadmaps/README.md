@@ -133,7 +133,7 @@ Written: [pe-products-and-eod.md](pe-products-and-eod.md). Closed on 2026-12-29.
 
 ### MG: Migration
 
-Written: [mg-migration.md](mg-migration.md). Open since 2026-12-29. It was written on the same day, one step before PE closed. The list below is from before it was written; where the two differ, the roadmap file holds. It has one item more: MG9, transform and package, cut from MG4. MG3 is no longer two decisions: the decisions are made by an ADR or by the user (section 7, row 3), and MG3 builds the load path in the new core, cut from MG5. MG6 makes the dirty data, and the cleansing rules are stated in MG2 and built in MG9. Its order is MG1, MG6, MG4, MG2, MG3, MG9, MG5, MG7, MG8.
+Written: [mg-migration.md](mg-migration.md). Closed on 2027-01-03. The list below is from before it was written; where the two differ, the roadmap file holds. It has one item more: MG9, transform and package, cut from MG4. MG3 is no longer two decisions: the decisions are made by an ADR or by the user (section 7, row 3), and MG3 builds the load path in the new core, cut from MG5. MG6 makes the dirty data, and the cleansing rules are stated in MG2 and built in MG9. Its order is MG1, MG6, MG4, MG2, MG3, MG9, MG5, MG7, MG8.
 
 - MG1 The new core as the channel layer's second backend. The CH contract tests pass against both.
 - MG2 Data profiling and the mapping spec.
@@ -146,7 +146,7 @@ Written: [mg-migration.md](mg-migration.md). Open since 2026-12-29. It was writt
 
 ### CO: Cutover
 
-Written: [co-cutover.md](co-cutover.md). Not open yet: it was written on 2027-01-03, when every item of MG had landed, and it opens when MG has closed and the user has read it. The list below is from before it was written; where the two differ, the roadmap file holds. It has one item more: CO7, settlement windows at a time of day, cut from CO1. CO2 is the change of backend, and holds the move of the two stores. CO4 also makes the bank that is cut over. Its order is CO2, CO1, CO7, CO3, CO4, CO5, CO6. Where each row of the table below went is in its section 7, row 2.
+Written: [co-cutover.md](co-cutover.md). Open since 2027-01-03. It was written on the same day, one step before MG closed. The list below is from before it was written; where the two differ, the roadmap file holds. It has one item more: CO7, settlement windows at a time of day, cut from CO1. CO2 is the change of backend, and holds the move of the two stores. CO4 also makes the bank that is cut over. Its order is CO2, CO1, CO7, CO3, CO4, CO5, CO6. Where each row of the table below went is in its section 7, row 2.
 
 - CO1 The bank on the VPS: its own compose project, memory limits, backup, a rollback that restores only the bank's database. A settlement window at a time of day, and the calendar of working days that it needs (MG1 R27; MG roadmap, section 7, row 10).
 - CO2 Continuity across the cutover: the channel store and the payments module's data move too; instructions in flight, idempotency records, returns of earlier entries.

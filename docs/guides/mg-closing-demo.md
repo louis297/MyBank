@@ -512,3 +512,7 @@ dotnet test tests/Architecture.Tests
 ```
 
 What steps 7 and 8 cannot show by hand is in `tests/Migration.Tests`: `LoadAgainTests` stops a load after any of its calls and runs it again, brings a batch twice, and loads one twice at once; `StoppedLoadTests` has what stops a load for good; and `ReconcileTests`, `CountsAndTotalsTests` and `RecordsAndBalancesTests` give the reconciliation a package and a core that differ in each way that a layer can find.
+
+## When it has been shown
+
+The user said on 2027-01-03 that the demo has been shown, and MG closed on that day, by a change of its own to [../README.md](../README.md), "Current work", to the [map of the roadmaps](../roadmaps/README.md) and to the roadmap's tracking table.
