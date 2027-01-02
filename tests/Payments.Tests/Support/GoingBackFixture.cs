@@ -67,14 +67,14 @@ public abstract class GoingBackFixture : ClearingFixture
     protected ReturnTaking Returning() => Returning(Backend);
 
     protected ReturnTaking Returning(IBackendBooking? backend) => new(
-        Contexts, new Answering(Contexts, backend, Time, Meter.Factory, Logger<Answering>()), Time, Logger<ReturnTaking>());
+        Contexts, new Answering(Contexts, backend, Time, Meter.Factory, Logger<Answering>()), Gate, Time, Logger<ReturnTaking>());
 
     /// <summary>Sends an inward payment back: the channel layer found its credit on the entry.</summary>
     protected Task<TakingOutcome> SendBack(ReturnInstruction instruction, Arrived inward) => SendBack(instruction, inward.Credit);
 
     protected Task<TakingOutcome> SendBack(ReturnInstruction instruction, BookingReference? found) => Returning().Take(instruction, found, CancellationToken.None);
 
-    protected Recalling Recalling(IBackendBooking? backend) => new(Contexts, backend, Time, Meter.Factory, Logger<Recalling>());
+    protected Recalling Recalling(IBackendBooking? backend) => new(Contexts, backend, Gate, Time, Meter.Factory, Logger<Recalling>());
 
     protected Task<RecallOutcome> Recall(RequestId request, string inwardPaymentId, CancellationToken cancellationToken = default) =>
         Recalling(Backend).Recall(request, inwardPaymentId, Operator, cancellationToken);

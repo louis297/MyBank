@@ -164,7 +164,7 @@ public sealed class ReturnAnsweringTests : GoingBackFixture
             await hold.ExecuteNonQueryAsync();
         };
         var contexts = new ModuleContexts<PaymentsDbContext>(Store, options => new PaymentsDbContext(options), TimeSpan.FromMilliseconds(100));
-        var returning = new ReturnTaking(contexts, new Answering(contexts, Backend, Time, Meter.Factory, Logger<Answering>()), Time, Logger<ReturnTaking>());
+        var returning = new ReturnTaking(contexts, new Answering(contexts, Backend, Time, Meter.Factory, Logger<Answering>()), Gate, Time, Logger<ReturnTaking>());
 
         Assert.That(await returning.Take(instruction, inward.Credit, CancellationToken.None), Is.EqualTo(Later));
 

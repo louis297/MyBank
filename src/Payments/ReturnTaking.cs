@@ -24,8 +24,11 @@ public interface IReturnTaking
 /// goes back once, so one debit at most is asked for or made at a time, and the bank rejects one that names no inward payment of
 /// the account, or one that has gone back, with no backend asked.
 /// </summary>
-public sealed class ReturnTaking(ModuleContexts<PaymentsDbContext> contexts, Answering answering, TimeProvider time, ILogger<ReturnTaking> logger) : IReturnTaking
+public sealed class ReturnTaking(
+    ModuleContexts<PaymentsDbContext> contexts, Answering answering, IBookingGate gate, TimeProvider time, ILogger<ReturnTaking> logger) : IReturnTaking
 {
+    private readonly IBookingGate _gate = gate;
+
     private static readonly string Credit = StoreWords.Of(Direction.Credit);
 
     public async Task<TakingOutcome> Take(ReturnInstruction instruction, BookingReference? returnOfBooking, CancellationToken cancellationToken)

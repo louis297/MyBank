@@ -70,7 +70,7 @@ public abstract class ClearingFixture : PaymentsFixture
     /// <summary>Clearing in a small host, whose first tick has ended.</summary>
     protected async Task<PaymentsHost> StartClearing(IBackendBooking? backend = null)
     {
-        var host = await PaymentsHost.StartClearing(Store, backend ?? Backend, Time);
+        var host = await PaymentsHost.StartClearing(Store, backend ?? Backend, Time, gate: Gate);
         _hosts.Add(host);
         await host.WaitForTicks(1);
         return host;
@@ -88,7 +88,7 @@ public abstract class ClearingFixture : PaymentsFixture
     }
 
     /// <summary>One tick of clearing with no host, for a test that has its own way to repeat it or to end it.</summary>
-    protected ClearingTick OneTick(IBackendBooking? backend = null) => new(Contexts, backend ?? Backend, Time, Meter.Factory, Logger<ClearingTick>());
+    protected ClearingTick OneTick(IBackendBooking? backend = null) => new(Contexts, backend ?? Backend, Gate, Time, Meter.Factory, Logger<ClearingTick>());
 
     /// <summary>The credits that the backend was asked for, in order.</summary>
     protected IReadOnlyList<BookingRequest> CreditsAsked => [.. Backend.Asked.Where(asked => asked.Direction == Direction.Credit)];

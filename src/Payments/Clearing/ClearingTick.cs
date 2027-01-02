@@ -45,6 +45,7 @@ public sealed class ClearingTick
 
     private readonly ModuleContexts<PaymentsDbContext> _contexts;
     private readonly IBackendBooking? _backend;
+    private readonly IBookingGate _gate;
     private readonly TimeProvider _time;
     private readonly Counter<long> _booked;
     private readonly Counter<long> _refused;
@@ -56,15 +57,17 @@ public sealed class ClearingTick
 
     /// <param name="contexts">The contexts of the payments module's store.</param>
     /// <param name="backend">The booking side of the backend, or null when the host has none (R34).</param>
+    /// <param name="gate">Whether the bank may ask its backend for a booking now (CO2 R17).</param>
     /// <param name="time">The clock of the times that are written.</param>
     /// <param name="meters">Makes the meter of the counters of R23.</param>
     /// <param name="logger">The log.</param>
     public ClearingTick(
-        ModuleContexts<PaymentsDbContext> contexts, IBackendBooking? backend, TimeProvider time, IMeterFactory meters, ILogger<ClearingTick> logger)
+        ModuleContexts<PaymentsDbContext> contexts, IBackendBooking? backend, IBookingGate gate, TimeProvider time, IMeterFactory meters, ILogger<ClearingTick> logger)
     {
         ArgumentNullException.ThrowIfNull(meters);
         _contexts = contexts;
         _backend = backend;
+        _gate = gate;
         _time = time;
         var meter = meters.Create(Answering.MeterName);
         _booked = meter.CreateCounter<long>(BookedCounter, description: "Credits of simulated clearing that the backend has booked.");

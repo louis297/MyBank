@@ -33,7 +33,7 @@ internal sealed class PaymentsOfTest(string payments) : IDisposable
         var instruction = new PaymentInstruction(
             StoreFixture.CustomerId(), instructionId, AccountNumber.Of(account), Money.Of(600m, Currency.FromCode("NZD")), new Payee("Harbour Supplies Ltd", "06-0501-0987654-001"), reference);
         Assert.That(
-            await new InstructionTaking(contexts, answering, time, NullLogger<InstructionTaking>.Instance).Take(instruction, CancellationToken.None),
+            await new InstructionTaking(contexts, answering, new GateOfTest(), time, NullLogger<InstructionTaking>.Instance).Take(instruction, CancellationToken.None),
             Is.InstanceOf<TakingOutcome.Answered>());
         return Backend.Asked[^1].Reference;
     }
@@ -79,7 +79,7 @@ internal sealed class PaymentsOfTest(string payments) : IDisposable
     {
         var contexts = PaymentsStore.Contexts(payments);
         var time = new FakeTimeProvider(StoreFixture.Now);
-        var taking = new ReturnTaking(contexts, new Answering(contexts, Backend, time, _meter.Factory, NullLogger<Answering>.Instance), time, NullLogger<ReturnTaking>.Instance);
+        var taking = new ReturnTaking(contexts, new Answering(contexts, Backend, time, _meter.Factory, NullLogger<Answering>.Instance), new GateOfTest(), time, NullLogger<ReturnTaking>.Instance);
         var instruction = new ReturnInstruction(StoreFixture.CustomerId(), instructionId, AccountNumber.Of(account), Guid.NewGuid().ToString("N"));
         Assert.That(
             await taking.Take(instruction, credit, CancellationToken.None),
@@ -101,7 +101,7 @@ internal sealed class PaymentsOfTest(string payments) : IDisposable
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.State, "booked").SetProperty(row => row.WindowNumber, window.WindowNumber));
         var inwardPaymentId = await context.Bookings.Where(row => row.BookingReference == credit.Text).Select(row => row.InwardPaymentId).SingleAsync();
         Assert.That(
-            await new Recalling(contexts, Backend, time, _meter.Factory, NullLogger<Recalling>.Instance).Recall(NewRequest(), inwardPaymentId!, "ana", CancellationToken.None),
+            await new Recalling(contexts, Backend, new GateOfTest(), time, _meter.Factory, NullLogger<Recalling>.Instance).Recall(NewRequest(), inwardPaymentId!, "ana", CancellationToken.None),
             Is.InstanceOf<RecallOutcome.Recalled>());
         return Backend.Asked[^1].Reference;
     }

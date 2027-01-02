@@ -62,20 +62,24 @@ public sealed class Recalling
 
     private readonly ModuleContexts<PaymentsDbContext> _contexts;
     private readonly IBackendBooking? _backend;
+    private readonly IBookingGate _gate;
     private readonly TimeProvider _time;
     private readonly Counter<long> _answered;
     private readonly ILogger<Recalling> _logger;
 
     /// <param name="contexts">The contexts of the payments module's store.</param>
     /// <param name="backend">The booking side of the backend, or null when the host has none (R36).</param>
+    /// <param name="gate">Whether the bank may ask its backend for a booking now (CO2 R17).</param>
     /// <param name="time">The clock of the times that are written.</param>
     /// <param name="meters">Makes the meter of the counter of R28.</param>
     /// <param name="logger">The log.</param>
-    public Recalling(ModuleContexts<PaymentsDbContext> contexts, IBackendBooking? backend, TimeProvider time, IMeterFactory meters, ILogger<Recalling> logger)
+    public Recalling(
+        ModuleContexts<PaymentsDbContext> contexts, IBackendBooking? backend, IBookingGate gate, TimeProvider time, IMeterFactory meters, ILogger<Recalling> logger)
     {
         ArgumentNullException.ThrowIfNull(meters);
         _contexts = contexts;
         _backend = backend;
+        _gate = gate;
         _time = time;
         _answered = meters.Create(Answering.MeterName).CreateCounter<long>(AnsweredCounter, description: "Recalls of inward payments that got their outcome.");
         _logger = logger;

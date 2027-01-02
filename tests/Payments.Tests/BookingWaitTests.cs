@@ -115,7 +115,7 @@ public sealed class BookingWaitTests : GoingBackFixture
         await hold.ExecuteScalarAsync();
         var contexts = PaymentsStore.Contexts(Store, lockTimeout: TimeSpan.FromMilliseconds(100));
         var taking = new InstructionTaking(
-            contexts, new Answering(contexts, Backend, Time, Meter.Factory, Logger<Answering>()), Time, Logger<InstructionTaking>());
+            contexts, new Answering(contexts, Backend, Time, Meter.Factory, Logger<Answering>()), Gate, Time, Logger<InstructionTaking>());
 
         Assert.That(await taking.Take(Instruction(), CancellationToken.None), Is.EqualTo(Later));
 

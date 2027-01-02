@@ -21,6 +21,7 @@ public sealed class CompletionWorker(
     ModuleContexts<PaymentsDbContext> contexts,
     Answering answering,
     Recalling recalling,
+    IBookingGate gate,
     CompletionSettings settings,
     TimeProvider time,
     IHostApplicationLifetime lifetime,
@@ -32,6 +33,7 @@ public sealed class CompletionWorker(
     // The place of each round is in the memory of the worker alone: one that starts begins at the oldest.
     private readonly PlaceOf _instructions = new();
     private readonly PlaceOf _recalls = new();
+    private readonly IBookingGate _gate = gate;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

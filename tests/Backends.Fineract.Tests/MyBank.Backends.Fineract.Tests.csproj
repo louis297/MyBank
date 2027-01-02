@@ -36,6 +36,7 @@
   <!-- What the payments module counts its answers with in these tests (CH4). -->
   <ItemGroup>
     <Compile Include="../Payments.Tests/Support/AnsweredMeter.cs" Link="Support/Payments/AnsweredMeter.cs" />
+    <Compile Include="../Payments.Tests/Support/GateOfTest.cs" Link="Support/Payments/GateOfTest.cs" />
   </ItemGroup>
 
   <!-- The bodies of Fineract's responses, byte for byte (CH9 R30). -->
