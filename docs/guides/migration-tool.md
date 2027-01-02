@@ -107,7 +107,7 @@ Each line of the seven is one JSON object, in Fineract's own words. An amount is
 | `These cannot be named, or cannot be told apart` | A record has no `externalId`, `shortName` or `glCode`, or shares it with another. The line gives Fineract's ids. |
 | `Fineract was written to while it was read` | Something else is writing: the legacy tooling, or a bank whose backend this Fineract is. Stop it, and extract again. |
 | `Fineract refused the credential`, `is unreachable`, `refused`, or `gave an unexpected answer` or `response`, after a `GET` and its path | Look at the settings and at Fineract, and run the same command again. |
-| `is not empty`, or `lies in a working tree of git` | Name another folder. |
+| `is not empty`, `lies in a working tree of git`, or `lies in the folder of an extract` or `of a package` | Name another folder. |
 
 An advance with `calculate-interest` makes Fineract work out every balance again. In the migration bank that puts right the impossible states that `corrupt` wrote, so there the way back is `restore` or `rebuild migration`, and not another advance.
 
