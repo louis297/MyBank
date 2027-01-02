@@ -46,6 +46,48 @@ public sealed class FeedRecord
 
     /// <summary>The withdrawn feed of the same account that this one replaces (CH10 R26). Null for the first feed of an account.</summary>
     public int? Replaces { get; set; }
+
+    /// <summary>
+    /// The backend that the feed is in (CO2 R2): the one in whose activity its intake position is a place. Null until a run has written to the row.
+    /// </summary>
+    public string? Backend { get; set; }
+}
+
+/// <summary>One row of <c>channels.FeedCarryOver</c>: that a feed left one backend and goes on in another (CO2 R6), never changed.</summary>
+public sealed class FeedCarryOverRecord
+{
+    private decimal _statementBalance;
+
+    public int FeedId { get; set; }
+
+    public required string FromBackend { get; set; }
+
+    public required string ToBackend { get; set; }
+
+    /// <summary>The feed's last sequence number when it was carried over. Zero for a feed with no entry.</summary>
+    public long AtSequenceNumber { get; set; }
+
+    public required Currency Currency { get; set; }
+
+    /// <summary>The feed's last statement balance then, which the balance in the new backend was equal to.</summary>
+    public Money StatementBalance
+    {
+        get => Money.Of(_statementBalance, Currency);
+        set => _statementBalance = Columns.AmountOf(value, Currency);
+    }
+
+    /// <summary>The intake position that the feed had, or null when it had none.</summary>
+    public string? PositionLeft { get; set; }
+
+    /// <summary>The intake position that the feed was given, or null when the account had no activity in the new backend.</summary>
+    public string? PositionGiven { get; set; }
+
+    /// <summary>The latest accepted business date then.</summary>
+    public BusinessDate BusinessDate { get; set; }
+
+    public DateTimeOffset CarriedOverAt { get; set; }
+
+    public required string CarriedOverBy { get; set; }
 }
 
 /// <summary>One row of <c>channels.StatementEntry</c>: one statement entry (CH2 R29), never changed.</summary>

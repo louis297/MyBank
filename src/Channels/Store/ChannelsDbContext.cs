@@ -8,7 +8,8 @@ namespace MyBank.Channels.Store;
 /// The context of the channel store (CH2 R10, CH3 R27, CH4 R29): the three tables of <c>0002_channel_store.sql</c>, with
 /// the columns that <c>0005_entry_payment_details.sql</c> adds, the two of <c>0003_corporate_customers.sql</c>, that of
 /// <c>0009_credentials.sql</c> (CH7 R23), that of <c>0010_statement_days.sql</c> with the two columns it adds (CH8 R20), and
-/// the four of <c>0012_withdrawals_and_business_dates.sql</c> with the three columns it adds (CH10 R42), in the module schema <c>channels</c>, and no other. It is made through Platform, from <c>ConnectionStrings:Channels</c> (R6).
+/// the four of <c>0012_withdrawals_and_business_dates.sql</c> with the three columns it adds (CH10 R42), and the one of
+/// <c>0034_feed_backend_and_carry_overs.sql</c> with the column it adds (CO2 R28), in the module schema <c>channels</c>, and no other. It is made through Platform, from <c>ConnectionStrings:Channels</c> (R6).
 /// </summary>
 public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> options) : DbContext(options)
 {
@@ -35,6 +36,8 @@ public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> option
     public DbSet<AcceptedBusinessDateRecord> AcceptedBusinessDates => Set<AcceptedBusinessDateRecord>();
 
     public DbSet<BusinessDateJumpRecord> BusinessDateJumps => Set<BusinessDateJumpRecord>();
+
+    public DbSet<FeedCarryOverRecord> FeedCarryOvers => Set<FeedCarryOverRecord>();
 
     /// <summary>The feeds that are not withdrawn (CH10 R26). An account has at most one.</summary>
     public IQueryable<FeedRecord> LiveFeeds => Feeds.Where(feed => !FeedWithdrawals.Any(withdrawal => withdrawal.FeedId == feed.FeedId));
@@ -72,6 +75,7 @@ public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> option
         modelBuilder.Entity<AccountWithdrawalRecord>(AccountWithdrawal);
         modelBuilder.Entity<AcceptedBusinessDateRecord>(AcceptedBusinessDate);
         modelBuilder.Entity<BusinessDateJumpRecord>(BusinessDateJump);
+        modelBuilder.Entity<FeedCarryOverRecord>(FeedCarryOver);
     }
 
     private static void Feed(EntityTypeBuilder<FeedRecord> feed)
@@ -91,6 +95,7 @@ public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> option
         Text(feed.Property(row => row.StopItemId), 100);
         feed.Property(row => row.LastAgreedCheckAt).AsInstant();
         feed.Property(row => row.NextStatementDate).AsBusinessDate();
+        Text(feed.Property(row => row.Backend), 20);
     }
 
     private static void StatementEntry(EntityTypeBuilder<StatementEntryRecord> entry)
@@ -217,6 +222,21 @@ public sealed class ChannelsDbContext(DbContextOptions<ChannelsDbContext> option
         jump.Property(row => row.ToDate).AsBusinessDate();
         jump.Property(row => row.SeenAt).AsInstant();
         jump.Property(row => row.EndedAt).AsInstant();
+    }
+
+    private static void FeedCarryOver(EntityTypeBuilder<FeedCarryOverRecord> carried)
+    {
+        carried.ToTable("FeedCarryOver", Schema);
+        carried.HasKey(row => new { row.FeedId, row.ToBackend });
+        Text(carried.Property(row => row.FromBackend), 20);
+        Text(carried.Property(row => row.ToBackend), 20);
+        carried.Property(row => row.Currency).AsCurrency();
+        carried.Amount("StatementBalance", "_statementBalance", nameof(FeedCarryOverRecord.Currency));
+        Text(carried.Property(row => row.PositionLeft), 200);
+        Text(carried.Property(row => row.PositionGiven), 200);
+        carried.Property(row => row.BusinessDate).AsBusinessDate();
+        carried.Property(row => row.CarriedOverAt).AsInstant();
+        Text(carried.Property(row => row.CarriedOverBy), 35);
     }
 
     /// <summary>A text column: nvarchar of its length, matched exactly in the binary collation.</summary>

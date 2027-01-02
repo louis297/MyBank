@@ -5,7 +5,7 @@ using MyBank.Testing;
 
 namespace MyBank.SchemaApplicator.Tests;
 
-/// <summary>CH2 R10 and R11, CH3 R27, CH8 R20, CH10 R42: the tables of the channel store, what the module login may do, and what the database refuses.</summary>
+/// <summary>CH2 R10 and R11, CH3 R27, CH8 R20, CH10 R42, CO2 R28: the tables of the channel store, what the module login may do, and what the database refuses.</summary>
 public sealed class ChannelStoreScriptTests
 {
     private const int PermissionDenied = 229;
@@ -13,7 +13,7 @@ public sealed class ChannelStoreScriptTests
     private const int UniqueKeyBroken = 2627;
 
     [Test]
-    public async Task The_carried_set_gives_the_eleven_tables()
+    public async Task The_carried_set_gives_the_twelve_tables()
     {
         var database = await TestRun.SharedDatabase();
 
@@ -22,7 +22,7 @@ public sealed class ChannelStoreScriptTests
             Is.EqualTo(new[]
             {
                 "AcceptedBusinessDate", "AccountWithdrawal", "BackendBalanceCheck", "BusinessDateJump", "CorporateCustomer", "CorporateCustomerAccount",
-                "Credential", "Feed", "FeedWithdrawal", "StatementDay", "StatementEntry",
+                "Credential", "Feed", "FeedCarryOver", "FeedWithdrawal", "StatementDay", "StatementEntry",
             }));
     }
 
@@ -43,6 +43,24 @@ public sealed class ChannelStoreScriptTests
         Assert.That(
             await Sql.Rows(database.Channels, "SELECT GivingId, FeedId, Follows FROM channels.CorporateCustomerAccount ORDER BY FeedId"),
             Is.EqualTo(new[] { "1 | 1 | NULL", "2 | 2 | NULL" }));
+    }
+
+    [Test]
+    public async Task The_script_of_the_backends_gives_each_feed_that_has_an_entry_the_backend_of_its_first_and_leaves_the_others_with_none()
+    {
+        await using var database = await TestRun.FreshDatabase(empty: true);
+        var before = ScriptSet.Carried.Where(script => script.Number <= 33).ToList();
+        await Applying.RunAsync(database.Owner, new ScriptSet([.. before]), Logins.Real, FixedTime.Example);
+        var (with, without) = (await Feed(database.Channels), await Feed(database.Channels));
+        await Entry(database.Channels, with, 1, Hex());
+        await Entry(database.Channels, with, 2, Hex(), source: "2");
+
+        await Applying.RunAsync(database.Owner, ScriptSet.Carried, Logins.Real, FixedTime.Example);
+
+        Assert.That(
+            await Sql.Rows(database.Channels, "SELECT FeedId, Backend FROM channels.Feed ORDER BY FeedId"),
+            Is.EqualTo(new[] { $"{with} | canned", $"{without} | NULL" }));
+        Assert.That(await Sql.Scalar(database.Channels, "SELECT COUNT(*) FROM channels.FeedCarryOver"), Is.Zero);
     }
 
     [Test]
