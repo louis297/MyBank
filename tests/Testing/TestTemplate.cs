@@ -6,7 +6,8 @@ namespace MyBank.Testing;
 /// <summary>
 /// The template database of one run (SK2 R26): provisioned, and built by the schema applicator with the carried set, once. Only its
 /// backup is kept, on the server, and test databases are restored from that. Restoring takes a fraction of the time, above all
-/// when many are asked for at once: provisioning runs on one server wait for each other, and restores do not.
+/// when many are asked for at once: provisioning runs on one server wait for each other, and restores do not. Any other test database is
+/// backed up and restored under another name in the same way (CO2 R26).
 /// </summary>
 internal sealed class TestTemplate
 {
@@ -16,11 +17,15 @@ internal sealed class TestTemplate
     private readonly string _name;
     private readonly string _folder;
 
-    private TestTemplate(TestServer server, string name, string folder)
+    /// <summary>The name that the files of the database have in it, which a restore under another name does not change.</summary>
+    private readonly string _files;
+
+    private TestTemplate(TestServer server, string name, string folder, string files)
     {
         _server = server;
         _name = name;
         _folder = folder;
+        _files = files;
     }
 
     /// <summary>The backup's file on the server.</summary>
@@ -37,15 +42,23 @@ internal sealed class TestTemplate
             await Provisioning.RunAsync(server.AdministratorConnectionString, name, logins, passwords);
             await Applying.RunAsync(server.ConnectionStringFor(logins.Owner, passwords.Owner, name), ScriptSet.Carried, logins, TimeProvider.System);
 
-            await using var connection = await Open(server);
-            var template = new TestTemplate(server, name, await DataFolder(connection));
-            await Execute(connection, "BACKUP DATABASE @name TO DISK = @backup WITH COPY_ONLY, COMPRESSION", ("@name", name), ("@backup", template.Backup));
-            return template;
+            return await BackUp(server, name);
         }
         finally
         {
             await TestDatabases.DropIfExists(server, name);
         }
+    }
+
+    /// <summary>Backs a database of the server up as it is now. The backup is deleted by <see cref="DeleteBackup"/>.</summary>
+    public static async Task<TestTemplate> BackUp(TestServer server, string name)
+    {
+        await using var connection = await Open(server);
+        await using var files = new SqlCommand("SELECT name FROM sys.master_files WHERE database_id = DB_ID(@name) AND type_desc = 'ROWS'", connection);
+        files.Parameters.AddWithValue("@name", name);
+        var backup = new TestTemplate(server, name, await DataFolder(connection), (string)(await files.ExecuteScalarAsync())!);
+        await Execute(connection, "BACKUP DATABASE @name TO DISK = @backup WITH COPY_ONLY, COMPRESSION", ("@name", name), ("@backup", backup.Backup));
+        return backup;
     }
 
     /// <summary>Makes a database that is a copy of the template, owned by the owner login: a restored database is its restorer's.</summary>
@@ -57,9 +70,9 @@ internal sealed class TestTemplate
             "RESTORE DATABASE @name FROM DISK = @backup WITH MOVE @data TO @dataFile, MOVE @log TO @logFile",
             ("@name", name),
             ("@backup", Backup),
-            ("@data", _name),
+            ("@data", _files),
             ("@dataFile", $"{_folder}{name}.mdf"),
-            ("@log", $"{_name}_log"),
+            ("@log", $"{_files}_log"),
             ("@logFile", $"{_folder}{name}_log.ldf"));
         await Execute(connection, $"ALTER AUTHORIZATION ON DATABASE::[{name}] TO [{Logins.Real.Owner}]");
     }

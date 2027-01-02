@@ -59,6 +59,7 @@ public static class ChannelsComposition
         services.AddSingleton<BusinessDateConfirming>();
         services.AddSingleton<FeedsReading>();
         services.AddSingleton<CorporateCustomerReading>();
+        services.AddSingleton<StoreFiguresReading>();
         services.AddHealthChecks().Add(new HealthCheckRegistration(
             FeedsHealthCheck.Name,
             provider => new FeedsHealthCheck(provider.GetRequiredService<ModuleContexts<ChannelsDbContext>>(), provider.GetService<HostBackend>()),

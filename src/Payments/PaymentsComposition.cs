@@ -80,7 +80,8 @@ public static class PaymentsComposition
         .AddSingleton<WindowReading>()
         .AddSingleton<WaitingWorkReading>()
         .AddSingleton<RefusedCreditReading>()
-        .AddSingleton<InwardPaymentReading>();
+        .AddSingleton<InwardPaymentReading>()
+        .AddSingleton<StoreFiguresReading>();
 
     /// <summary>
     /// Adds clearing (CH5 R14), beside <see cref="AddPayments"/>: bank-worker's work for simulated clearing, with the booking

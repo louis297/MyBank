@@ -49,6 +49,9 @@ public static class TestRun
     public static async Task<TestDatabase> FreshDatabase(bool empty = false, FirstBusinessDate? first = null, IReadOnlyList<Currency>? currencies = null) =>
         await (await Databases()).Fresh(empty, first, currencies);
 
+    /// <summary>A database that is a restore of a backup of another, dropped when the test lets it go (CO2 R26).</summary>
+    public static async Task<TestDatabase> RestoredCopy(TestDatabase database) => await (await Databases()).RestoredCopy(database);
+
     /// <summary>Ends the run: drops every database it made that still exists, and removes a container it started.</summary>
     public static async Task End()
     {
