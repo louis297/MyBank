@@ -45,7 +45,8 @@ is_a_date() {
   ((year > 0 && month >= 1 && month <= 12 && day >= 1 && day <= days[month]))
 }
 
-if [ "$#" -lt 3 ] || [ -z "$1" ] || [ -z "$2" ] || ! is_a_date "$3"; then
+# A word from= in the place of a folder is a folder that was left out. One that has such a name is written ./from=…
+if [ "$#" -lt 3 ] || [ -z "$1" ] || [ -z "$2" ] || [[ "$1" == from=* || "$2" == from=* ]] || ! is_a_date "$3"; then
   usage
 fi
 script="$(realpath -- "${BASH_SOURCE[0]}")"

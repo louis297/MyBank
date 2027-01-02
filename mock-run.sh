@@ -38,7 +38,8 @@ usage() {
   exit 2
 }
 
-if [ "$#" -lt 1 ] || [ "$#" -gt 2 ] || [ -z "$1" ]; then
+# A word from= in the place of the folder is a folder that was left out. One that has such a name is written ./from=…
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ] || [ -z "$1" ] || [[ "$1" == from=* ]]; then
   usage
 fi
 first=''
