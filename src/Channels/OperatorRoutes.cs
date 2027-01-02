@@ -329,7 +329,9 @@ public static class OperatorRoutes
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StoppedBody? Stopped,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GivenTo,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Replaces,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WithdrawnBody? Withdrawn)
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WithdrawnBody? Withdrawn,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Backend,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IEnumerable<CarriedOverBody>? CarryOvers)
     {
         public static FeedBody Of(FeedReport feed) => new(
             feed.FeedId,
@@ -347,7 +349,9 @@ public static class OperatorRoutes
                 : null,
             feed.GivenTo,
             feed.Replaces,
-            feed.Withdrawn is { } end ? new WithdrawnBody(end.By, InstantText.Of(end.At), end.Reason) : null);
+            feed.Withdrawn is { } end ? new WithdrawnBody(end.By, InstantText.Of(end.At), end.Reason) : null,
+            feed.Backend,
+            feed.CarryOvers.Count == 0 ? null : feed.CarryOvers.Select(CarriedOverBody.Of));
     }
 
     /// <summary>An amount on the wire, in the decimals of its currency.</summary>
@@ -363,6 +367,13 @@ public static class OperatorRoutes
     private sealed record ItemBody(string Backend, string Id);
 
     private sealed record WithdrawnBody(string By, string DateTime, string Reason);
+
+    /// <summary>One carry-over of a feed on the wire (CO2 R21).</summary>
+    private sealed record CarriedOverBody(string From, string To, long AtSequenceNumber, string BusinessDate, string DateTime, string By)
+    {
+        public static CarriedOverBody Of(FeedCarriedOver carried) =>
+            new(carried.From, carried.To, carried.AtSequenceNumber, carried.BusinessDate.ToString(), InstantText.Of(carried.At), carried.By);
+    }
 
     /// <summary>One corporate customer on the wire (CH10 R39), with the accounts that it may use.</summary>
     private sealed record CorporateCustomerBody(string CorporateCustomerId, string MadeBy, string MadeDateTime, IEnumerable<GivenAccountBody> Accounts)

@@ -14,10 +14,15 @@ public sealed record FeedStop(DateTimeOffset Since, string Reason, string? ItemB
 /// <summary>By whom a feed was withdrawn, when and why (CH10 R18).</summary>
 public sealed record FeedEnd(string By, DateTimeOffset At, string Reason);
 
+/// <summary>One carry-over of a feed (CO2 R21): from which backend to which, at which sequence number and business date, when, and by whom.</summary>
+public sealed record FeedCarriedOver(string From, string To, long AtSequenceNumber, BusinessDate BusinessDate, DateTimeOffset At, string By);
+
 /// <summary>One feed, live or withdrawn, as an operator reads it (CH10 R18).</summary>
 /// <param name="CheckedAt">When its check last agreed, or null when none has.</param>
 /// <param name="GivenTo">The corporate customer that may use the feed's account, or null when none may.</param>
 /// <param name="Replaces">The number of the withdrawn feed that it replaces, or null.</param>
+/// <param name="Backend">The backend that it is in, or null until it has one (CO2 R21).</param>
+/// <param name="CarryOvers">Its carry-overs, the first first (CO2 R21).</param>
 public sealed record FeedReport(
     int FeedId,
     string AccountNumber,
@@ -31,7 +36,9 @@ public sealed record FeedReport(
     FeedStop? Stopped,
     string? GivenTo,
     int? Replaces,
-    FeedEnd? Withdrawn);
+    FeedEnd? Withdrawn,
+    string? Backend,
+    IReadOnlyList<FeedCarriedOver> CarryOvers);
 
 /// <summary>The jump at which the bank is held (CH10 R33): the date that the backend gave, and when a tick first saw it.</summary>
 public sealed record HeldDate(BusinessDate BusinessDate, DateTimeOffset Since);
@@ -83,5 +90,7 @@ public sealed class FeedsReading(ModuleContexts<ChannelsDbContext> contexts)
         feed.StoppedSince is { } since ? new FeedStop(since, feed.StopReason!, feed.StopItemBackend, feed.StopItemId) : null,
         withdrawal is null ? givenTo : null,
         feed.Replaces,
-        withdrawal is null ? null : new FeedEnd(withdrawal.WithdrawnBy, withdrawal.WithdrawnAt, withdrawal.Reason));
+        withdrawal is null ? null : new FeedEnd(withdrawal.WithdrawnBy, withdrawal.WithdrawnAt, withdrawal.Reason),
+        Backend: null,
+        CarryOvers: []);
 }

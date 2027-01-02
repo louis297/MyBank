@@ -54,7 +54,7 @@ public class OperatorReadsTests
         var expected = new Dictionary<int, (string Account, string Json)>
         {
             [agreed.FeedId] = (agreed.Account,
-                $$$"""{"feedId":{{{agreed.FeedId}}},"accountNumber":"{{{agreed.Account}}}","currency":"NZD","startedBy":"test","startedDateTime":"{{{At}}}","lastSequenceNumber":5,"servingLimit":5,"lastStatementBalance":{"amount":"125.00","currency":"NZD"},"checkedDateTime":"{{{At}}}","nextStatementDate":"2026-12-08","givenTo":"harbour-traders"}"""),
+                $$$"""{"feedId":{{{agreed.FeedId}}},"accountNumber":"{{{agreed.Account}}}","currency":"NZD","startedBy":"test","startedDateTime":"{{{At}}}","lastSequenceNumber":5,"servingLimit":5,"lastStatementBalance":{"amount":"125.00","currency":"NZD"},"checkedDateTime":"{{{At}}}","nextStatementDate":"2026-12-08","givenTo":"harbour-traders","backend":"canned"}"""),
             [withdrawnId] = (replaced,
                 $$$"""{"feedId":{{{withdrawnId}}},"accountNumber":"{{{replaced}}}","currency":"NZD","startedBy":"test","startedDateTime":"{{{At}}}","lastSequenceNumber":0,"servingLimit":0,"lastStatementBalance":{"amount":"0.00","currency":"NZD"},"stopped":{"sinceDateTime":"{{{At}}}","reason":"itemCurrency","item":{"backend":"fineract","id":"J5120"}},"withdrawn":{"by":"test","dateTime":"{{{At}}}","reason":"Started wrongly"}}"""),
             [replacingId] = (replaced,
@@ -63,6 +63,45 @@ public class OperatorReadsTests
         Assert.That(
             body.RootElement.GetProperty("feeds").EnumerateArray().Select(feed => feed.GetRawText()),
             Is.EqualTo(expected.OrderBy(feed => feed.Value.Account, StringComparer.Ordinal).ThenBy(feed => feed.Key).Select(feed => feed.Value.Json)));
+    }
+
+    /// <summary>CO2 R21.</summary>
+    [Test]
+    public async Task A_feed_comes_with_its_backend_and_with_each_of_its_carry_overs_the_first_first()
+    {
+        await using var bank = await TwoBackends.Start();
+        var (account, feedId) = await bank.Feed("NZD", 100m, -30m);
+        await bank.CarriedOver();
+        bank.Arriving.Account(account).Credit("N1", 5m);
+        await bank.RunInTheNext(feedId);
+        await CarriedOn(bank, feedId, "third");
+        await StartedFeed(bank.Store);
+        await using var program = await OperatorRouteProgram.Start(bank.Store);
+
+        using var body = JsonDocument.Parse(await Get(program, FeedsPath));
+
+        var feeds = body.RootElement.GetProperty("feeds").EnumerateArray().ToDictionary(feed => feed.GetProperty("feedId").GetInt32());
+        Assert.That(
+            feeds[feedId].GetRawText(),
+            Does.EndWith(
+                ""","backend":"third","carryOvers":[{"from":"canned","to":"next","atSequenceNumber":2,"businessDate":"2026-12-08","dateTime":"2026-12-22T10:30:00Z","by":"ana"},"""
+                + """{"from":"next","to":"third","atSequenceNumber":3,"businessDate":"2026-12-09","dateTime":"2026-12-23T09:30:00Z","by":"ben"}]}"""));
+        var without = feeds.Values.Single(feed => feed.GetProperty("feedId").GetInt32() != feedId);
+        Assert.That(without.EnumerateObject().Select(field => field.Name), Has.None.EqualTo("backend").And.None.EqualTo("carryOvers"), "a feed with no backend");
+    }
+
+    /// <summary>Puts a feed on in a third backend, with the record of it.</summary>
+    private static async Task CarriedOn(TwoBackends bank, int feedId, string backend)
+    {
+        await using var context = Contexts(bank.Store).Create();
+        var feed = await context.Feeds.SingleAsync(row => row.FeedId == feedId);
+        context.FeedCarryOvers.Add(new FeedCarryOverRecord
+        {
+            FeedId = feedId, FromBackend = feed.Backend!, ToBackend = backend, AtSequenceNumber = feed.LastSequenceNumber, Currency = feed.Currency, StatementBalance = feed.LastStatementBalance,
+            PositionLeft = feed.IntakePosition, PositionGiven = null, BusinessDate = TwoBackends.A.AddDays(1), CarriedOverAt = Now.AddDays(1), CarriedOverBy = "ben",
+        });
+        feed.Backend = backend;
+        await context.SaveChangesAsync();
     }
 
     [Test]
