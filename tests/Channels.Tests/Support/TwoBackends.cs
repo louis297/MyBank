@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
 using MyBank.Channels.CarryingOver;
 using MyBank.Channels.Intake;
 using MyBank.Channels.Store;
@@ -13,7 +15,7 @@ namespace MyBank.Channels.Tests.Support;
 /// A bank whose feeds are in one canned backend and are to go on in another (CO2 R29), on a database of its own. Both backends have the business date 2026-12-08,
 /// which the bank has accepted.
 /// </summary>
-internal sealed class TwoBackends : IAsyncDisposable
+public sealed class TwoBackends : IAsyncDisposable
 {
     /// <summary>The name of the backend that the feeds leave.</summary>
     public const string Left = CannedBackend.DefaultName;
@@ -34,7 +36,7 @@ internal sealed class TwoBackends : IAsyncDisposable
     /// <summary>The module connection string of Channels.</summary>
     public string Store => Database.Channels;
 
-    public PaymentsOfTest Payments { get; }
+    internal PaymentsOfTest Payments { get; }
 
     public CannedBackend Leaving { get; } = new(Left) { BusinessDate = A };
 
@@ -106,6 +108,37 @@ internal sealed class TwoBackends : IAsyncDisposable
 
     public Task<CarryOverCheckOutcome> Check(bool onTheNext = true, bool withABackend = true) =>
         Checking(onTheNext, withABackend).Check(Left, Next, CancellationToken.None);
+
+    /// <summary>What the use case logged.</summary>
+    public ListLogger<Channels.CarryingOver.CarryingOver> Log { get; } = new();
+
+    /// <summary>The carry-over in a host whose backend is the one that the feeds go on in, or the one given, or none.</summary>
+    public Channels.CarryingOver.CarryingOver Over(IntakeBackend? backend, TimeSpan? lockTimeout = null) => new(
+        ChannelsStore.Contexts(Store, lockTimeout), new WaitingWorkReading(PaymentsStore.Contexts(Database.Payments)), backend, new FakeTimeProvider(CarriedOverAt), Log);
+
+    /// <summary>When a carry-over of these tests is made.</summary>
+    public static readonly DateTimeOffset CarriedOverAt = Now.AddHours(1);
+
+    public Task<CarryOverOutcome> CarryOver(string from = Left, string to = Next) =>
+        Over(new IntakeBackend(Arriving, Arriving)).CarryOver(from, to, "ana", CancellationToken.None);
+
+    /// <summary>The feeds are carried over.</summary>
+    public async Task<Domain.CarryOver> CarriedOver()
+    {
+        var outcome = await CarryOver();
+        Assert.That(outcome, Is.InstanceOf<CarryOverOutcome.CarriedOver>());
+        return ((CarryOverOutcome.CarriedOver)outcome).Done;
+    }
+
+    /// <summary>One run of intake over a feed in the backend that the feeds go on in.</summary>
+    public Task<RunEnd> RunInTheNext(int feedId, BusinessDate? date = null) => IntakeRunTests.Run(Store, Arriving, feedId, businessDate: date ?? A);
+
+    /// <summary>The records of the store, by their feeds.</summary>
+    public async Task<IReadOnlyList<FeedCarryOverRecord>> Records()
+    {
+        await using var context = Contexts(Store).Create();
+        return await context.FeedCarryOvers.AsNoTracking().OrderBy(record => record.FeedId).ThenBy(record => record.CarriedOverAt).ToListAsync();
+    }
 
     public async ValueTask DisposeAsync()
     {

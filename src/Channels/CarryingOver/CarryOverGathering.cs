@@ -125,6 +125,7 @@ internal sealed class CarryOverGathering(ModuleContexts<ChannelsDbContext> conte
     {
         var (feed, check) = row;
         var leaving = new LeavingFeed(
+            LeftBefore: false,
             feed.StoppedSince is not null,
             feed.LastSequenceNumber,
             check is null ? null : new LatestCheck(check.SequenceNumber, check.StatementBalance, check.BackendBalance, check.BusinessDate));

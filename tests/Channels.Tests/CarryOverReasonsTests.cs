@@ -16,22 +16,24 @@ public sealed class CarryOverReasonsTests
 
     [Test]
     public void A_feed_that_agreed_at_its_last_entry_with_the_latest_accepted_date_is_ready_to_leave() =>
-        Assert.That(new LeavingFeed(Stopped: false, 5, Check(at: 5, A)).Reason(A), Is.Null);
+        Assert.That(new LeavingFeed(LeftBefore: false, Stopped: false, 5, Check(at: 5, A)).Reason(A), Is.Null);
 
     [Test]
     public void A_feed_with_no_entry_that_agreed_is_ready_to_leave() =>
-        Assert.That(new LeavingFeed(Stopped: false, 0, new LatestCheck(0, Nzd(0m), Nzd(0m), A)).Reason(A), Is.Null);
+        Assert.That(new LeavingFeed(LeftBefore: false, Stopped: false, 0, new LatestCheck(0, Nzd(0m), Nzd(0m), A)).Reason(A), Is.Null);
 
     private static IEnumerable<TestCaseData> Leaving()
     {
-        yield return new TestCaseData(new LeavingFeed(Stopped: true, 5, Check(at: 5, A)), CarryOverReason.Stopped).SetName("A stopped feed is stopped, also when its latest check agreed");
-        yield return new TestCaseData(new LeavingFeed(Stopped: true, 5, null), CarryOverReason.Stopped).SetName("A stopped feed with no check is stopped");
-        yield return new TestCaseData(new LeavingFeed(Stopped: false, 5, null), CarryOverReason.NotChecked).SetName("A feed with no check is not checked");
-        yield return new TestCaseData(new LeavingFeed(Stopped: false, 5, new LatestCheck(5, Nzd(125m), Nzd(124.99m), A)), CarryOverReason.NotChecked).SetName("A feed whose latest check differs is not checked");
-        yield return new TestCaseData(new LeavingFeed(Stopped: false, 6, Check(at: 5, A)), CarryOverReason.NotChecked).SetName("A feed that agreed at an earlier entry is not checked");
-        yield return new TestCaseData(new LeavingFeed(Stopped: false, 6, Check(at: 5, Before)), CarryOverReason.NotChecked).SetName("A feed that agreed at an earlier entry and on another date is not checked");
-        yield return new TestCaseData(new LeavingFeed(Stopped: false, 5, Check(at: 5, Before)), CarryOverReason.CheckedOnAnotherDate).SetName("A feed that agreed with the date before is checked on another date");
-        yield return new TestCaseData(new LeavingFeed(Stopped: false, 5, Check(at: 5, null)), CarryOverReason.CheckedOnAnotherDate).SetName("A feed that agreed with no date is checked on another date");
+        yield return new TestCaseData(new LeavingFeed(LeftBefore: true, Stopped: true, 5, Check(at: 5, A)), CarryOverReason.LeftBefore).SetName("A feed that left the backend before has left it, also when it is stopped");
+        yield return new TestCaseData(new LeavingFeed(LeftBefore: true, Stopped: false, 5, Check(at: 5, A)), CarryOverReason.LeftBefore).SetName("A feed that left the backend before has left it, also when it agreed");
+        yield return new TestCaseData(new LeavingFeed(LeftBefore: false, Stopped: true, 5, Check(at: 5, A)), CarryOverReason.Stopped).SetName("A stopped feed is stopped, also when its latest check agreed");
+        yield return new TestCaseData(new LeavingFeed(LeftBefore: false, Stopped: true, 5, null), CarryOverReason.Stopped).SetName("A stopped feed with no check is stopped");
+        yield return new TestCaseData(new LeavingFeed(LeftBefore: false, Stopped: false, 5, null), CarryOverReason.NotChecked).SetName("A feed with no check is not checked");
+        yield return new TestCaseData(new LeavingFeed(LeftBefore: false, Stopped: false, 5, new LatestCheck(5, Nzd(125m), Nzd(124.99m), A)), CarryOverReason.NotChecked).SetName("A feed whose latest check differs is not checked");
+        yield return new TestCaseData(new LeavingFeed(LeftBefore: false, Stopped: false, 6, Check(at: 5, A)), CarryOverReason.NotChecked).SetName("A feed that agreed at an earlier entry is not checked");
+        yield return new TestCaseData(new LeavingFeed(LeftBefore: false, Stopped: false, 6, Check(at: 5, Before)), CarryOverReason.NotChecked).SetName("A feed that agreed at an earlier entry and on another date is not checked");
+        yield return new TestCaseData(new LeavingFeed(LeftBefore: false, Stopped: false, 5, Check(at: 5, Before)), CarryOverReason.CheckedOnAnotherDate).SetName("A feed that agreed with the date before is checked on another date");
+        yield return new TestCaseData(new LeavingFeed(LeftBefore: false, Stopped: false, 5, Check(at: 5, null)), CarryOverReason.CheckedOnAnotherDate).SetName("A feed that agreed with no date is checked on another date");
     }
 
     [TestCaseSource(nameof(Leaving))]
@@ -40,7 +42,7 @@ public sealed class CarryOverReasonsTests
     [TestCase(true)]
     [TestCase(false)]
     public void With_no_accepted_date_no_feed_is_ready(bool checkHasADate) =>
-        Assert.That(new LeavingFeed(Stopped: false, 5, Check(at: 5, checkHasADate ? A : null)).Reason(null), Is.EqualTo(CarryOverReason.CheckedOnAnotherDate));
+        Assert.That(new LeavingFeed(LeftBefore: false, Stopped: false, 5, Check(at: 5, checkHasADate ? A : null)).Reason(null), Is.EqualTo(CarryOverReason.CheckedOnAnotherDate));
 
     // ---- A feed that goes on (R10) ----
 

@@ -21,6 +21,9 @@ public enum CarryOverReason
     /// <summary>A feed, or the bank, was not at the write what it was when it was read.</summary>
     MovedMeanwhile,
 
+    /// <summary>The feed left the backend that it is to go on in, by a carry-over before. None is undone: the way back is a restore.</summary>
+    LeftBefore,
+
     /// <summary>The feed is stopped.</summary>
     Stopped,
 
@@ -44,10 +47,11 @@ public enum CarryOverReason
 public sealed record LatestCheck(long SequenceNumber, Money StatementBalance, Money BackendBalance, BusinessDate? BusinessDate);
 
 /// <summary>A feed in the backend that it leaves (CO2 R9): all of it is read from the store.</summary>
+/// <param name="LeftBefore">Whether a carry-over before took the feed out of the backend that it is to go on in (R6).</param>
 /// <param name="Stopped">Whether the feed is stopped.</param>
 /// <param name="LastSequenceNumber">The sequence number of its last entry, or zero.</param>
 /// <param name="Check">Its latest check, or null when it has none.</param>
-public sealed record LeavingFeed(bool Stopped, long LastSequenceNumber, LatestCheck? Check)
+public sealed record LeavingFeed(bool LeftBefore, bool Stopped, long LastSequenceNumber, LatestCheck? Check)
 {
     /// <summary>The first thing that keeps the feed from leaving, or null when it is ready to leave.</summary>
     /// <param name="accepted">The latest accepted business date, or null when there is none.</param>
