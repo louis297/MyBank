@@ -3,7 +3,7 @@ title: The closing demo of MG
 status: note
 language: en
 created: 2027-01-01
-updated: 2027-01-01
+updated: 2027-01-02
 related:
   - docs/roadmaps/mg-migration.md
   - docs/guides/migration-tool.md
@@ -234,35 +234,55 @@ batch ended
 
 ## Step 9: a migrated account goes on
 
-The core is the one that the load of step 7 left, which is whole. Six accounts of it: a savings account with accrued interest, a corporate account, one that came with a hold, and one of each kind of dirty data that a cleansing rule let through and that shows on the account.
+The core is the one that the load of step 7 left, which is whole. Six accounts of it: a savings account with accrued interest, a corporate account, one that came with a hold, and one of each kind of dirty data that a cleansing rule let through and that shows on the account. What shows on a customer comes after them.
 
 ```sh
 accounts="99-0001-0000213-001 99-0001-0000002-000 99-0001-0000133-000 99-0001-0000088-000 99-0001-0000424-000 99-0001-0000176-000"
 read_them() {
   for a in $accounts; do
     { core $books/accounts/$a; core $books/accounts/$a/interest; } |
-      jq -sr '.[0] + {interest: .[1].accruedInterest.amount} | [.accountNumber, .productCode, .accountState, .balance.amount, .amountOnHold.amount, .unusedSinceDate, .accountFreeze.blocks // "-", .interest] | join("  ")'
+      jq -sr '.[0] + {interest: .[1].accruedInterest.amount} | [.accountNumber, .productCode, .accountState, .balance.amount, .amountOnHold.amount, .unusedSinceDate, .accountFreeze.blocks // "-", .interest, .takenOn.firstOpenedDate] | join("  ")'
   done
 }
 read_them
 core $books/accounts/99-0001-0000133-000/holds | jq -c '.holds[]'
 ```
 
-| Account | What it is | Product | Balance | On hold | Unused since | Accrued interest |
-|---|---|---|---|---|---|---|
-| `99-0001-0000213-001` | A savings account | `SUSD` | 16,342.88 | 0 | 2026-11-23 | 4.09 |
-| `99-0001-0000002-000` | A corporate account, with a hold. Fineract paid it no interest, so it brought none. | `CNZD` | 390,609.25 | 9,962.45 | 2026-12-05 | 0 |
-| `99-0001-0000133-000` | It keeps the earlier rate (`CR5`), and came with a hold of 2026-12-01 | `SNZD-OLD` | 5,170.42 | 330.85 | 2026-11-30 | 2.59 |
-| `99-0001-0000088-000` | Blocked for credits in Fineract, and frozen for all activity here (`CR6`) | `SNZD-OLD` | 3,434.06 | 0 | 2026-11-10 | 1.72 |
-| `99-0001-0000424-000` | Fineract showed -344.54. The balance is what its transactions give (`CR7`). | `SNZD-OLD` | 8,508.83 | 0 | 2026-12-04 | 3.76 |
-| `99-0001-0000176-000` | Nobody has used it for more than a year | `SNZD-OLD` | 1,216.50 | 0 | 2025-08-16 | 0.61 |
+| Customer | What it is | Tax number | An interest payment of today is taxed by | At |
+|---|---|---|---|---|
+| `C000001` | The corporate customer of `99-0001-0000002-000`. It brought its number and no chosen rate. | 139708407 | `defaultRate` | 28% |
+| `C000004` | Fineract had the number with hyphens, as `97-863-032` (`CR9`) | 97863032 | `chosenRate` | 17.5% |
+| `C000008` | The customer of `99-0001-0000088-000`. Fineract had no number (`CR10`, `none`). | None | `noTaxNumber` | 45% |
+| `C000013` | The customer of `99-0001-0000133-000`. Fineract had a number that fails the check (`CR10`, `fails`), and it was not brought. | None | `noTaxNumber` | 45% |
+| `C000128`, `C000330` | Two customers with one number (`CR11`). Both came, each with the number, and the new core does not say that they are one person. | 134642440, both | `chosenRate` | 17.5% |
 
-Each has the number that it had in Fineract, and one line, its opening posting. The read of an account has `takenOn`, with the batch and the day on which the legacy bank opened it.
+The rate of 17.5% is the one that Fineract withheld at. The cleansing report names every customer of the three rules: `grep -E '^named CR(9|10|11) ' "$runs/first/package/cleansing.txt"`.
 
 Now close the business date, by one request:
 
 ```sh
 core $books/closed-business-dates -d '{"businessDate": "2026-12-06"}'
+core $books/accounts/99-0001-0000133-000/lines/0 | jq -c '.lines[] | {lineNumber, side, amount, postingKind, bookingDate, valueDate}'
+core $books/accounts/99-0001-0000133-000 | jq -c .takenOn
+```
+
+| Account | What it is | Product | Balance | On hold | Unused since | Accrued interest | First opened |
+|---|---|---|---|---|---|---|---|
+| `99-0001-0000213-001` | A savings account | `SUSD` | 16,342.88 | 0 | 2026-11-23 | 4.09 | 2026-11-11 |
+| `99-0001-0000002-000` | A corporate account, with a hold. Fineract paid it no interest, so it brought none. | `CNZD` | 390,609.25 | 9,962.45 | 2026-12-05 | 0 | 2026-11-01 |
+| `99-0001-0000133-000` | It keeps the earlier rate (`CR5`), and came with a hold of 2026-12-01 | `SNZD-OLD` | 5,170.42 | 330.85 | 2026-11-30 | 2.59 | 2026-11-01 |
+| `99-0001-0000088-000` | Blocked for credits in Fineract, and frozen for all activity here (`CR6`) | `SNZD-OLD` | 3,434.06 | 0 | 2026-11-10 | 1.72 | 2026-11-01 |
+| `99-0001-0000424-000` | Fineract showed -344.54. The balance is what its transactions give (`CR7`). | `SNZD-OLD` | 8,508.83 | 0 | 2026-12-04 | 3.76 | 2026-11-01 |
+| `99-0001-0000176-000` | Nobody has used it for more than a year | `SNZD-OLD` | 1,216.50 | 0 | 2025-08-16 | 0.61 | 2025-08-16 |
+
+Each has the number that it had in Fineract, and one line, its opening posting: for `99-0001-0000133-000` a credit of 5,170.42 of the kind `opening`, booked on 2026-12-06. Its `takenOn` has the batch, the day as at, the day on which the legacy bank opened it, and the day since which it was unused there.
+
+What a customer brought for the tax office is its tax data. Three of these six are the customers of accounts above:
+
+```sh
+for c in C000001 C000004 C000008 C000013 C000128 C000330; do
+  core $books/customers/$c/tax-data | jq -r '[.customerNumber, .customerKind, .taxData[0].taxNumber // "-", .treatment, .rate] | join("  ")'
+done
 until core $books/closed-business-dates/2026-12-06 | jq -e '.state == "closed"' > /dev/null; do sleep 2; done
 core $books/eod-runs/2026-12-06 | jq -r '.steps[] | "\(.step) \(.counted)"'
 read_them
