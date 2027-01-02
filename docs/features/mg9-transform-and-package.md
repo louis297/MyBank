@@ -461,7 +461,7 @@ The tests are in `tests/Migration.Extract.Tests`, and those of the command in `t
 
 ### R1 to R4 The verb, the folder, and the same package
 
-- `package` with no argument, with three, and with five: each exits with `2`, standard error names the three verbs, and no folder was made. So do the batch numbers `0`, `1000000`, `-1`, `01`, `1.0` and `one`.
+- `package` with no argument, with three, and with five: each exits with `2`, standard error names the verbs, and no folder was made. So do the batch numbers `0`, `1000000`, `-1`, `01`, `1.0` and `one`.
 - `package <extract> <report> 1 <folder>` on the small extract and the small report exits with `0`. Standard output has the lines of R1 in their order: `as-at 2026-12-05`, `batch 1`, four lines with a file and its number of records, `named 0`, and `package` with the SHA-256 of `control.json`.
 - With no environment variable set at all, the verb is carried out.
 - `extract` and `profile` with wrong arguments still exit with `2`, and their usage now names `package` too.
@@ -518,7 +518,7 @@ Each case below, alone in the small extract, exits with `1`, writes no package, 
 - **In the bank's words.** No file of the package of an extract with every cleansing rule at work holds `Type.`, `Enum.`, `externalId`, `glCode`, `shortName`, `IRD number` or `fineract`, in any letter case.
 - **The cleansing report.** Its first line is `cleansing-report 2`. It has eleven `rule` lines, `CR1` to `CR11` in that order, and six `sum` lines, two under each of `CR2`, `CR3` and `CR7`, `NZD` before `USD`. The number of each `rule` line is the number of `named` lines under it. The `named` lines of a rule are in ordinal order.
 - With a customer named `Zoë O'Neil` whose key is `49-091-850`, and who shares the number with another: `cleansing.txt` holds neither the name nor `091`.
-- **The control file** is one line. `form` is `1`, `batchNumber` the number that was given, `asAt` `2026-12-05`. `extract` is the SHA-256 of the bytes of the extract's `extract.json`, and `controlReport` that of the bytes of the report's file. `files` are the five, in ordinal order, and the size and the SHA-256 of each are those of the file on the disk. The last line of standard output holds the SHA-256 of the control file's bytes.
+- **The control file** is one line. `form` is `2` (MG5 R35), `batchNumber` the number that was given, `asAt` `2026-12-05`. `extract` is the SHA-256 of the bytes of the extract's `extract.json`, and `controlReport` that of the bytes of the report's file. `files` are the five, in ordinal order, and the size and the SHA-256 of each are those of the file on the disk. The last line of standard output holds the SHA-256 of the control file's bytes.
 - The control file holds no member beside those of its table, and none that counts records.
 - An extract that `extract` wrote from the Fineract stand-in that holds MG4's small bank, without the passport of its one customer who has one, with a report that the test writes for it, is packaged: the verb exits with `0`. With the passport it would stop: the mapping has no row for that identifier type.
 

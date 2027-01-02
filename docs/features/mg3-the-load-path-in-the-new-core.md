@@ -255,6 +255,7 @@ What these rules do not see:
 - **An account with more than 5,000 holds.** A page cannot carry it.
 - **The opening accrued interest of an account whose product names no GL accounts of interest.** Such a product was opened before PE2 and earns nothing (PE2 R8): an account under it is taken on with a figure of zero, and is refused with any other.
 - **Tax data.** An account can be taken on, and be paid interest, before its customer has tax data: the tax rule then says what a customer who gave nothing is taxed at (PE4 R10). The load sets the tax data on the business date of the load, after each page of customers and before any account (MG5 R16), and so before any close.
+- **An opening posting to an interest payable of a product.** The ledger knows no product, so it takes an opening posting of any GL account that no account stands under (R9). One that a product names as its interest payable would hold that amount and the accrued interest of its accounts, and the comparison of interest would differ by it from then on. The mapping brings no balance for one (MG2 R30). Another mapping has to keep to that itself.
 - **What a page costs.** A page of 500 accounts is 500 postings in one transaction. Nothing was measured for this spec. [MG5](mg5-load-and-the-migration-reconciliation.md) (R39) measured it: the figures are in the MG roadmap, section 7, row 31.
 
 ## Domain types
