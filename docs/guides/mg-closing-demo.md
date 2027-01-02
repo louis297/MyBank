@@ -105,7 +105,16 @@ Count the kinds of dirty data, each with the number of records that have it. [`l
 dotnet run --project legacy/src/Tooling -- dirt 2026-12-05 migration | cut -d' ' -f1 | sort | uniq -c
 ```
 
-Its control report is the first part of the mock run.
+Nine accounts show a balance that Fineract would never give: the two of `below-zero` and the seven of `fraction`. `corrupt`, the last thing that `rebuild migration` does, wrote them into Fineract's database. Fineract goes on with such a bank: step 10 puts the nine balances right through Fineract's API, and then books a month on them.
+
+Write its control report. It takes about two minutes, and a mock run makes its own:
+
+```sh
+dotnet run --project legacy/src/Tooling -- report > "$runs/control-report.txt"; echo "exit $?"
+grep -E ' differs' "$runs/control-report.txt"
+```
+
+It exits with `3`, and not with `0`: the report is made, and its checks `deposits` and `movements` differ, by what `corrupt` wrote.
 
 ## Step 4: the mock run
 
@@ -141,11 +150,13 @@ The report has each layer with its two sides, and each figure with what the lega
 
 ```sh
 report="$runs/first/reconciliation.txt"
-grep -E '^(layer|core|result)' "$report"
+grep -E '^(layer|compared|core|result)' "$report"
 grep -E '^figure (customers|accounts|balances|transit|interest) ' "$report"
 grep -A 1 '^figure gl 2020-NZD' "$report"
 grep -cE ' differs|^differs' "$report"        # 0: nothing differs
 ```
+
+The three lines `compared` are the comparisons record by record: the 361 customers, the balance of each of the 425 accounts, and the accrued interest of each. Their last number is how many differ, which is 0.
 
 `figure gl 2020-NZD credit 0 1184.94 1184.94` says that the legacy bank's books held no interest payable, and the line under it that `opening-accrued-interest` states the difference: what each account had earned, and Fineract had not posted. The figures of this bank, and why each is what it is, are in the [MG5 spec](../features/mg5-load-and-the-migration-reconciliation.md), "What a load and a reconciliation of the two banks hold".
 
@@ -212,7 +223,7 @@ mock-run stopped load 32
 
 The core has the reference data and no customer: `C000001` is answered `unknownCustomer`.
 
-**A load that stops.** Press Ctrl+C some seconds after the line `batch begun`:
+**A load that stops.** Press Ctrl+C some seconds after the line `batch begun`, and not before it. Pressed earlier, it stops the part `reset`, and may leave both hosts stopped with no message that says so. Then start the AppHost again, and begin again with `from=reset` and the same folder:
 
 ```sh
 mkdir "$runs/stopped"; cp -r "$runs/first/package" "$runs/stopped/"
