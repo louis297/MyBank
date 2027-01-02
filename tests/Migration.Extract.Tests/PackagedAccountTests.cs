@@ -195,6 +195,22 @@ public sealed class PackagedAccountTests : PackageFixture
         Assert.That(await StopsOf(extract), Is.EqualTo(new[] { stop }));
     }
 
+    /// <summary>MG2 R29: the day is a column of the account's, and its transactions say another.</summary>
+    [Test]
+    public async Task An_account_whose_last_use_is_not_what_its_transactions_give_stops_the_transform()
+    {
+        var later = OneAccount("100.000000", "100.000000");
+        later.Account(Account)["lastActiveTransactionDate"] = "2026-11-03";
+        Assert.That(await StopsOf(later), Is.EqualTo(new[] { $"last-use-not-transactions {Account} 2026-11-03 2026-11-02" }));
+
+        later.AddTransaction(Account, "withdrawal", "0.010000", "2026-11-03")["reversed"] = true;
+        Assert.That(await StopsOf(later), Is.EqualTo(new[] { $"last-use-not-transactions {Account} 2026-11-03 2026-11-02" }), "what was undone is no use");
+
+        var closed = OneAccount("100.000000", "100.000000");
+        closed.AddAccount(Another, WrittenExtract.First, lastUsed: "2026-11-10", status: "closed");
+        Assert.That((await Brought(closed)).Accounts, Has.Count.EqualTo(1), "an account that is left out brings no day");
+    }
+
     [Test]
     public async Task A_figure_of_interest_below_zero_stops_the_transform()
     {
@@ -324,6 +340,7 @@ public sealed class PackagedAccountTests : PackageFixture
     [TestCase("accountingRule", "accountingRuleType.accrualPeriodic")]
     [TestCase("allowOverdraft", "true")]
     [TestCase("isDormancyTrackingActive", "true")]
+    [TestCase("interestCompoundingPeriodType", "savings.interest.period.savingsCompoundingInterestPeriodType.daily")]
     [TestCase("interestCalculationType", "savingsInterestCalculationType.averagedailybalance")]
     [TestCase("interestCalculationDaysInYearType", "savingsInterestCalculationDaysInYearType.days360")]
     [TestCase("interestPostingPeriodType", "savings.interest.posting.period.savingsPostingInterestPeriodType.quarterly")]
