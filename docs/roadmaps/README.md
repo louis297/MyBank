@@ -3,12 +3,13 @@ title: Map of roadmaps
 status: note
 language: en
 created: 2026-12-16
-updated: 2027-01-01
+updated: 2027-01-02
 related:
   - docs/README.md
   - docs/overview.md
   - docs/adr/README.md
   - docs/adr/0005-the-channel-layer-owns-its-store.md
+  - docs/adr/0010-what-a-migration-brings-into-the-new-core.md
   - docs/consumers/mywealth.md
   - docs/roadmaps/sk-solution-skeleton.md
   - docs/roadmaps/lg-legacy-bank.md
@@ -144,12 +145,27 @@ Written: [mg-migration.md](mg-migration.md). Open since 2026-12-29. It was writt
 
 ### CO: Cutover
 
-- CO1 The bank on the VPS: its own compose project, memory limits, backup, a rollback that restores only the bank's database.
+- CO1 The bank on the VPS: its own compose project, memory limits, backup, a rollback that restores only the bank's database. A settlement window at a time of day, and the calendar of working days that it needs (MG1 R27; MG roadmap, section 7, row 10).
 - CO2 Continuity across the cutover: the channel store and the payments module's data move too; instructions in flight, idempotency records, returns of earlier entries.
 - CO3 The runbook: freeze window, delta, go/no-go checkpoints, rollback, point of no return.
 - CO4 The full local rehearsal: a consumer stays connected while the backend changes.
 - CO5 The real migration to the VPS, as a big bang.
 - CO6 Acceptance: the bank's own checks clean for several business dates.
+
+What MG leaves to CO beside what the list names. The CO roadmap gives each row to an item or says that it is not done, and the item that is named here is only the likely one:
+
+| Item | What | Left by |
+|---|---|---|
+| CO1, CO3 | A backup of the bank's database before a load, and its restore as the way back. On a local machine the way back is a reset. | MG7, Summary |
+| CO2, CO3 | A booking whose outcome is unknown. The new backend does not know its booking reference, so none may be open when the backend changes. | MG1, "What these rules do not see"; ADR 0005 point 55 |
+| CO2, CO4 | A parallel run under a consumer, with the two stores moved. | MG8, Summary |
+| CO3 | Whether the core holds a close back while a batch is loaded in part. | MG3 and MG5, Summary; ADR 0010, "What is left open" |
+| CO3 | A delta. It has no place in ADR 0010 points 12 to 16, and amends them if there is one. | ADR 0010, "What is left open" |
+| CO3 | Somebody looks at each account whose balance was taken from its transactions (`CR7`) before the real migration. | MG2, "What these rules do not see" |
+| CO3 | An operator lifts the account freeze of each account that was blocked for credits alone (`CR6`), or places one on debits, when the reason for the block is known. | MG2, "What these rules do not see" |
+| CO3, CO5 | A parallel run on the VPS, and how long the two cores run side by side before the cutover. A run that crosses two interest payment dates needs a rule first. | MG8, Summary and R9 |
+| CO3, CO5 | An extract on the VPS's side of the migration, and for how long its archive is kept there. | MG4, Summary; ADR 0010 point 4 |
+| None yet | Fewer round trips to the database in the pay step, in the taking on of accounts and in the setting of tax data. CO does not wait for it, unless the bank that CO5 migrates has tens of thousands of accounts. | MG roadmap, section 7, row 31 |
 
 ### CX: Coexistence
 
@@ -159,6 +175,15 @@ Written: [mg-migration.md](mg-migration.md). Open since 2026-12-29. It was writt
 - CX4 Migration in batches: the unit of a batch, the freeze, the delta, a migration transit account per batch, and the proof by trial balance that a batch is complete.
 - CX5 Rehearsing a network outage: what the statement feed, a payment instruction and a package transfer do while the legacy core cannot be reached.
 - CX6 Change data capture from Fineract's database (extra practice).
+
+What MG leaves to CX beside what the list names, in the same way:
+
+| Item | What | Left by |
+|---|---|---|
+| CX4 | A migration reconciliation for a core that held business before the load: the layer `trial-balance`, and a customer whom two batches bring. | MG3 and MG5, "What these rules do not see"; ADR 0010, amendment of 2027-01-02 |
+| CX4 | A package of a part of a bank, with its control totals. | MG9, Summary |
+| CX4 | An extract, a mapping spec, control totals and cleansing rules for another legacy core, or for a bank that keeps more of a customer than the legacy bank does. | MG2 and MG4, Summary; MG5 and MG9, "What these rules do not see" |
+| None yet | Accounts that are opened after a migration in both cores, in a parallel run. | MG8, Summary |
 
 What coexistence has to settle is outlined in [../overview.md](../overview.md), section 4.7.
 
