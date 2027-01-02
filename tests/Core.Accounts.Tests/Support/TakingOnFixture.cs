@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Store;
 using MyBank.Core.Accounts.TakingOn;
+using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Postings;
 using MyBank.Core.Ledger.Store;
@@ -63,15 +64,28 @@ public abstract class TakingOnFixture : DormancyFixture
     /// <param name="transit">The migration transit accounts. None are those of the two currencies.</param>
     /// <param name="asAt">The day as at. None is the one of the tests.</param>
     /// <param name="time">The clock of the operation, when it is not that of the test.</param>
+    /// <param name="taking">What takes the business date, when it does not by the clock of the test.</param>
+    /// <param name="then">What the caller does with the outcome before its transaction commits.</param>
     protected async Task<AccountsTakingOnOutcome?> TakingOn(
-        AccountToTakeOn[] accounts, int batch = 1, IReadOnlyDictionary<Currency, GlAccountNumber>? transit = null, BusinessDate? asAt = null, TimeProvider? time = null)
+        AccountToTakeOn[] accounts,
+        int batch = 1,
+        IReadOnlyDictionary<Currency, GlAccountNumber>? transit = null,
+        BusinessDate? asAt = null,
+        TimeProvider? time = null,
+        BusinessDateTaking? taking = null,
+        Action<AccountsTakingOnOutcome>? then = null)
     {
         var operation = new AccountsTakingOn(
-            Taking, new PostingEngine(Taking, Clock), Postings, Chart, new ProductReading(ProductsStore.Contexts(Database.Core)), Rule, time ?? Clock);
+            taking ?? Taking, new PostingEngine(taking ?? Taking, Clock), Postings, Chart, new ProductReading(ProductsStore.Contexts(Database.Core)), Rule, time ?? Clock);
         var run = await Transactions().RecordOnce(
-            (transaction, token) => operation.TakeOn(
-                transaction, BatchNumber.Of(batch), asAt ?? AsAt, transit ?? new Dictionary<Currency, GlAccountNumber> { [Nzd] = Transit, [Usd] = TakingOnFixtures.MigrationTransit(Usd) },
-                accounts, AskedBy.Of("load"), token),
+            async (transaction, token) =>
+            {
+                var outcome = await operation.TakeOn(
+                    transaction, BatchNumber.Of(batch), asAt ?? AsAt, transit ?? new Dictionary<Currency, GlAccountNumber> { [Nzd] = Transit, [Usd] = TakingOnFixtures.MigrationTransit(Usd) },
+                    accounts, AskedBy.Of("load"), token);
+                then?.Invoke(outcome);
+                return outcome;
+            },
             CancellationToken.None);
         return (run as UseCaseOutcome<AccountsTakingOnOutcome>.Done)?.Value;
     }
