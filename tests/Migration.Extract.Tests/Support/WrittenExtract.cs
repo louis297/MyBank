@@ -25,7 +25,7 @@ public sealed class WrittenExtract
     /// <summary>On SNZD, of the second customer: 250.</summary>
     public const string Plain = "99-0001-0000045-000";
 
-    /// <summary>On SNZD, of the entity: 1000.</summary>
+    /// <summary>On SNZD, of the entity, with no tax withheld: 1000.</summary>
     public const string Corporate = "99-0001-0000053-000";
 
     private const string Statuses = "savingsAccountStatusType.";
@@ -90,6 +90,7 @@ public sealed class WrittenExtract
         small.AddAccount(Plain, Second, "SNZD", "250.000000", "2026-11-04");
         small.AddTransaction(Plain, "deposit", "250.000000", "2026-11-04");
         small.AddAccount(Corporate, Entity, "SNZD", "1000.000000", "2026-11-05");
+        small.WithholdsNothing(Corporate);
         small.AddTransaction(Corporate, "deposit", "1000.000000", "2026-11-05");
         return small;
     }
@@ -176,6 +177,9 @@ public sealed class WrittenExtract
             ["interestPostedTillDate"] = null,
         });
     }
+
+    /// <summary>Makes an account one from which the legacy bank withholds nothing, as it is for every account of an entity.</summary>
+    public void WithholdsNothing(string account) => (Account(account)["withHoldTax"], Account(account)["taxGroup"]) = (false, null);
 
     /// <summary>A transaction of a type, written without its beginning, booked on its date unless the test says otherwise.</summary>
     public JsonObject AddTransaction(string account, string type, string amount, string date = "2026-11-02", string? submittedOn = null) => Add("transactions.jsonl", new JsonObject
