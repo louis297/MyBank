@@ -14,7 +14,9 @@ internal static partial class Canned
     private const string ById = "orderBy=id_sortOrder=ASC";
 
     public const string BusinessDate = "businessdate";
-    public const string EveryEntry = "journalentries_limit=1";
+
+    /// <summary>The number of journal entries, and the one that was made last.</summary>
+    public const string EveryEntry = "journalentries_limit=1_orderBy=id_sortOrder=DESC";
     public const string NoEntryAfter = "journalentries_fromDate=2026-12-06_" + OneEntry;
     public const string GlAccounts = "glaccounts";
     public const string TaxGroups = "taxes_group";

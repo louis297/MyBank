@@ -34,12 +34,17 @@ public sealed partial class HeldToTheCannedResponsesTests
         await using var bank = await Empty();
         bank.BusinessDate = First;
         var account = bank.AddAccount("99-0001-0000045-000", ReferenceData(bank));
-        for (var entries = 0; entries < 3062; entries += 2)
+        for (var entries = 0; entries < 3060; entries += 2)
         {
             account.Deposit(1m);
         }
 
-        await AssertSame(bank, "/journalentries?limit=1", "extract/journalentries_limit=1", 200, ["totalFilteredRecords"]);
+        bank.BusinessDate = new DateOnly(2026, 12, 5);
+        account.Withdraw(1m);
+
+        await AssertSame(
+            bank, "/journalentries?limit=1&orderBy=id&sortOrder=DESC", "extract/journalentries_limit=1_orderBy=id_sortOrder=DESC", 200,
+            ["totalFilteredRecords", "pageItems[].transactionDate", "pageItems[].submittedOnDate"]);
         await AssertSame(
             bank, "/journalentries?fromDate=2026-12-06&dateFormat=yyyy-MM-dd&locale=en&limit=1", "extract/journalentries_fromDate=2026-12-06_" + OneEntry, 200,
             ["totalFilteredRecords", "pageItems"]);

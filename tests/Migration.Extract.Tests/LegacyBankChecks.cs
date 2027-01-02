@@ -40,7 +40,7 @@ public sealed class LegacyBankChecks
         static TestCaseData Of(string canned, params string[] members) => new TestCaseData(canned, members).SetArgDisplayNames(canned);
         const string Mapping = "accountingMappings.";
         yield return Of(Canned.BusinessDate, "[].type", "[].date");
-        yield return Of(Canned.EveryEntry, "totalFilteredRecords");
+        yield return Of(Canned.EveryEntry, "totalFilteredRecords", "pageItems[].transactionDate", "pageItems[].submittedOnDate");
         yield return Of(Canned.NoEntryAfter, "totalFilteredRecords", "pageItems");
         yield return Of(Canned.GlAccounts, "[].id", "[].glCode", "[].name", "[].type.code", "[].usage.code", "[].disabled", "[].manualEntriesAllowed");
         yield return Of(

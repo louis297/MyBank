@@ -38,7 +38,7 @@ public sealed class OrderTests : ExtractFixture
     private static IEnumerable<string> Expected()
     {
         yield return "/businessdate";
-        yield return "/journalentries?limit=1";
+        yield return "/journalentries?limit=1&orderBy=id&sortOrder=DESC";
         yield return $"/journalentries?fromDate=2026-12-06&{One}";
         yield return "/glaccounts";
         yield return "/taxes/group";
@@ -70,6 +70,6 @@ public sealed class OrderTests : ExtractFixture
         }
 
         yield return "/businessdate";
-        yield return "/journalentries?limit=1";
+        yield return "/journalentries?limit=1&orderBy=id&sortOrder=DESC";
     }
 }
