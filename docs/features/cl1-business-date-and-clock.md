@@ -3,7 +3,7 @@ title: "CL1: Business date and clock"
 status: accepted
 language: en
 created: 2026-12-24
-updated: 2027-01-01
+updated: 2027-01-03
 related:
   - docs/README.md
   - docs/glossary.md
@@ -80,7 +80,7 @@ It leaves these to later items:
 - the steps of EOD, a run that is taken up again partway, what keeps two runs of EOD from working at once, and what a read may rely on while a date is closing: PE3 (ADR 0003 points 36 and 38). The close of CL1 has no step, so it needs none of them (R17);
 - closing many business dates by one request: the item that first needs hundreds of dates in a local run, which is PE3 at the earliest. In CL1 one request closes one date, and a test closes dates through the ledger (R19, R30);
 - the new core's business date on the backend port: [MG1](mg1-the-new-core-as-the-second-backend.md) R20. Until then the channel layer and the payments module know nothing of this date. A settlement window at a time of day: CO1 (CH5 R20; [MG1](mg1-the-new-core-as-the-second-backend.md) R27);
-- the first business date on the VPS, and the EOD start time there: MG5, CO3 and CO1 (ADR 0003 points 24 and 29);
+- the first business date on the VPS, and the EOD start time there: CO3 and CO1, by the rule that ADR 0010 point 13 and [MG5](mg5-load-and-the-migration-reconciliation.md) R14 give for the core of a load (ADR 0003 points 24 and 29);
 - a template database for the tests: decided by measurement when CL1 has landed (CL roadmap, section 7, row 26).
 
 ### The choices the roadmap left

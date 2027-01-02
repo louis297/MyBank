@@ -1,9 +1,9 @@
 ---
 title: MyBank documentation
-status: draft
+status: accepted
 language: en
 created: 2026-12-16
-updated: 2027-01-01
+updated: 2027-01-03
 related:
   - docs/glossary.md
   - docs/overview.md

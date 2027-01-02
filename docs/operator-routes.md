@@ -3,7 +3,7 @@ title: Operator routes
 status: note
 language: en
 created: 2026-12-22
-updated: 2027-01-01
+updated: 2027-01-03
 related:
   - docs/adr/0007-operator-routes.md
   - docs/features/ch2-the-channel-store-the-backend-port-and-intake.md
@@ -869,7 +869,7 @@ curl -sS http://127.0.0.1:14412/operator/core/subledger-comparison \
   -H "Authorization: Bearer $OPERATOR_SECRET"
 ```
 
-It is answered with each GL account that has a subledger: the sum of the kept balances of its accounts, its balance from the posting lines, and the difference. `accounts` holds the accounts whose balance row is not what their records say, with the words for what differs. The last of them, `unusedSince`, is for the date since which no customer has used the account: `unusedSinceDate` is the one that the bank keeps, and `recordsUnusedSinceDate` the one that its opening, its postings and its changes of state give. It is empty when `differingAccounts` is `0`.
+It is answered with each GL account that has a subledger: the sum of the kept balances of its accounts, its balance from the posting lines, and the difference. `accounts` holds the accounts whose balance row is not what their records say, with the words for what differs. The last of them, `unusedSince`, is for the date since which no customer has used the account: `unusedSinceDate` is the one that the bank keeps, and `recordsUnusedSinceDate` the one that its opening, its postings and its changes of state give. For an account that was taken on, the day since which it was unused where it was kept before stands in the place of its opening. `accounts` is empty when `differingAccounts` is `0`.
 
 #### Prove the books
 

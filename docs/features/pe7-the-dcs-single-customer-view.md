@@ -3,7 +3,7 @@ title: "PE7: The DCS single customer view"
 status: accepted
 language: en
 created: 2026-12-26
-updated: 2026-12-31
+updated: 2027-01-03
 related:
   - docs/README.md
   - docs/glossary.md
@@ -31,6 +31,7 @@ related:
   - docs/features/pe4-rwt-and-what-is-reported-to-inland-revenue.md
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
   - docs/features/mg3-the-load-path-in-the-new-core.md
+  - docs/features/mg2-data-profiling-and-the-mapping-spec.md
 ---
 
 # PE7: The DCS single customer view
@@ -59,7 +60,7 @@ It leaves these to later items:
 - what that file holds and the bank does not: a depositor's contact details and date of birth, why a depositor is not eligible, the people who may act for a depositor, another account to pay to, and what help a depositor needs. The bank holds a customer number, a customer kind and a name (CL2 R5);
 - who is not an eligible depositor: not built. The scheme leaves out other deposit takers, insurers, government agencies, and the directors and associated persons of the bank itself. The core holds nothing that says so of a customer, and takes every customer as eligible (R8);
 - an account of two customers, a deposit that is held on trust, and a deposit that is held for someone else under one of the arrangements that the scheme looks through: not planned. An account has one customer (CL2 R11), and the bank does not know whose money a corporate customer holds (R8);
-- one person who is two customers: MG6, which is the first item that can bring one. In the new core nobody opens a customer twice on purpose;
+- one person who is two customers: a migration can bring one. [MG2](mg2-data-profiling-and-the-mapping-spec.md) R36 brings both and names them (`CR11`), and nothing in the new core joins them. In the new core nobody opens a customer twice on purpose;
 - the view as it was at a moment in the past, or at the close of a business date: not built. The view is as the books stand (R6). An account's accrued interest at a past moment is not kept as a figure;
 - the totals of the bank, such as all that the scheme would cover: not built. Nothing in the documents that were read asks a deposit taker for one;
 - an amount in NZD for a deposit in another currency: not planned. Nothing converts (ADR 0004 point 5), and the scheme protects no such deposit;

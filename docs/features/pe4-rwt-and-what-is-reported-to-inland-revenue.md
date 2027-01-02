@@ -3,7 +3,7 @@ title: "PE4: RWT, and what is reported to Inland Revenue"
 status: accepted
 language: en
 created: 2026-12-26
-updated: 2027-01-01
+updated: 2027-01-03
 related:
   - docs/README.md
   - docs/glossary.md
@@ -79,7 +79,7 @@ It leaves these to later items:
 - reading Inland Revenue's register of exemptions: not built. An operator looks a customer up there, and says in the tax data that the customer is exempt (R10);
 - a record of a tax that an operator put right by hand: not built. What was withheld wrongly is put right as money, and the tax report does not hold it (R19);
 - a net form of interest, in one posting: not built. The user decided for two entries (ADR 0009, "Alternatives considered"; PE roadmap, section 7, row 27);
-- interest on the corporate products of the legacy bank: not planned. They have a rate of 0 (LG2 R7), and those of the new core do not (R18). What a migration does about the difference is MG's to say;
+- interest on the corporate products of the legacy bank: not planned. They have a rate of 0 (LG2 R7), and those of the new core do not (R18). A migration changes nothing about it: a corporate account is taken on under `CNZD` or `CUSD`, brings no interest, and earns from the business date of the load ([MG2](mg2-data-profiling-and-the-mapping-spec.md) R32);
 - a product of PE2 that gets its tax payable later: not planned. A local database is reset (R4);
 - interest and tax as statement entries, and the new-core adapter: [MG1](mg1-the-new-core-as-the-second-backend.md) R10 and R38. The comparison of the new core's tax with Fineract's, which rounds a half to even (LG6 R16): MG8. PE4 says what the new core does;
 - the year of the closing demo, as a table by hand: the guide that says how the demo is run (PE roadmap, section 7, row 6). PE4 has the examples of its own rules, and a test that holds a year of tax to a calculation of its own (R30).

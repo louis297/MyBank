@@ -364,6 +364,8 @@ The lines of the report:
 | `core subledger`, `core interest` | What the core says of its own books. |
 | `result <passes or fails>` | The whole. |
 
+The first side of a figure of `counts`, `totals` and `trial-balance` is a control total, with two exceptions. That of `transit` is zero. That of `left-out` is the sum of `CR3`, which the cleansing report gives, and the figure `deposits` above it holds the same money to a control total.
+
 To see what is wrong: `grep -E ' differs|^differs' <file>`.
 
 **The exit status `3`** says that the report was written and something differs. A figure of `counts` or `totals` that differs beside a layer `records` that passes: the load is right, and the extract or the control report is not of this bank, or a cleansing rule is wrong. A layer `records` that lists something: the core does not hold what the package says, because something was booked after the load, or the load is wrong.
