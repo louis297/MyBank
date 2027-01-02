@@ -188,6 +188,12 @@ grep -A 4 '^figure accounts 473' "$runs/first/reconciliation.txt"
 
 The legacy bank had 473, and the core has 425. The 48 between them are 39 closed accounts that held nothing (`CR1`), three that were closed with interest never posted (`CR2`), four that were closed and still hold money (`CR3`), and two applications that were never approved (`CR4`). Each is named in the cleansing report.
 
+The four of `CR3` hold NZD 15.12 together, which the new core owes on `2040-NZD`. It does not know to whom: their customers, `C000014`, `C000197`, `C000226` and `C000240`, had no other account that came over, so `CR8` left them out. Only the cleansing report and the extract say whose the money is:
+
+```sh
+grep '^named CR3 ' "$runs/first/package/cleansing.txt"
+```
+
 ## Step 7: a package that is not what it was, and a batch that comes twice
 
 Each showing has a folder of its own, with a copy of the package of step 4: a mock run writes over nothing, so it takes no folder that has a reconciliation report.
