@@ -14,9 +14,6 @@ public sealed class StoppedLoadTests : LoadFixture
 {
     private static readonly PageSizes OfThree = new(3, 3, 5_000);
 
-    private BusinessDateClosing Closing => new(
-        LedgerStore.Transactions(Database.Core), new BankCalendar(FirstBusinessDate.Zone, EodStartTime.Midnight), TimeProvider.System, NullLogger<BusinessDateClosing>.Instance);
-
     [Test]
     public async Task A_customer_number_that_is_used_for_another_customer_stops_the_load_and_the_others_of_the_page_are_taken_on()
     {

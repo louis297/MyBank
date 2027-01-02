@@ -1,4 +1,8 @@
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Logging.Abstractions;
+using MyBank.Core.Ledger.BusinessDates;
+using MyBank.Core.Ledger.Domain;
+using MyBank.Core.Ledger.Store;
 using MyBank.Migration.Forwarding;
 using MyBank.Migration.Loading;
 using MyBank.Testing;
@@ -14,6 +18,10 @@ public abstract class LoadFixture : PackageFixture
     private TestDatabase? _database;
 
     protected TestDatabase Database => _database ?? throw new InvalidOperationException("The test made no core.");
+
+    /// <summary>Closes the business date of the core by hand, as a run of EOD does at its beginning and at its end, and no step between them.</summary>
+    protected BusinessDateClosing Closing => new(
+        LedgerStore.Transactions(Database.Core), new BankCalendar(FirstBusinessDate.Zone, EodStartTime.Midnight), TimeProvider.System, NullLogger<BusinessDateClosing>.Instance);
 
     /// <summary>The environment variables that the command is given. A test changes them before it runs it.</summary>
     protected Dictionary<string, string?> Variables { get; } = VariablesFor(core: null);
