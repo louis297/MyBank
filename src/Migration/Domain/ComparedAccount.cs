@@ -67,7 +67,7 @@ internal sealed record ComparedAccount(AccountNumber Number, IReadOnlyList<Compa
     /// <summary>The rounding of tax.</summary>
     public const string RoundedTax = "AD7";
 
-    /// <summary>An account that the new core made dormant.</summary>
+    /// <summary>An account that the new core has to make dormant.</summary>
     public const string Dormant = "AD8";
 
     /// <summary>How the account is held: as its worst figure is.</summary>
@@ -91,7 +91,7 @@ internal sealed record ComparedAccount(AccountNumber Number, IReadOnlyList<Compa
         var compared = new ComparedAccount(
             account.Number,
             [
-                OfTheState(core.State, legacy.State),
+                OfTheState(core.State, legacy.State, account.HasToBeDormant),
                 OfAmounts(FigureOfARun.OnHold, core.OnHold, legacy.OnHold, expected: 0),
                 .. payments.Select(paid => paid.Interest()),
                 .. payments.Select(paid => paid.Tax()),
@@ -101,15 +101,17 @@ internal sealed record ComparedAccount(AccountNumber Number, IReadOnlyList<Compa
         return compared with { Rules = [.. compared.RulesOf(account, payments, ofThePaymentDate)] };
     }
 
-    private static ComparedFigure OfTheState(AccountState core, LegacyState legacy)
+    /// <summary>The state that the new core has to have follows from the legacy bank's, and for one that is open from whether the account was due.</summary>
+    private static ComparedFigure OfTheState(AccountState core, LegacyState legacy, bool hasToBeDormant)
     {
-        var verdict = (core, legacy) switch
+        AccountState? expected = legacy switch
         {
-            (AccountState.Open, LegacyState.Open) or (AccountState.Closed, LegacyState.Closed) => Verdict.Equal,
-            (AccountState.Dormant, LegacyState.Open) => Verdict.Explained,
-            _ => Verdict.Different,
+            LegacyState.Open => hasToBeDormant ? AccountState.Dormant : AccountState.Open,
+            LegacyState.Closed => AccountState.Closed,
+            _ => null,
         };
-        return new ComparedFigure(FigureOfARun.State, null, WordOf(core), WordOf(legacy), verdict, null, null);
+        var verdict = core != expected ? Verdict.Different : core == AccountState.Dormant ? Verdict.Explained : Verdict.Equal;
+        return new ComparedFigure(FigureOfARun.State, null, WordOf(core), WordOf(legacy), verdict, null, null) { ExpectedState = expected is { } state ? WordOf(state) : null };
     }
 
     /// <summary>Two amounts, of which the first is above the second by exactly what is expected.</summary>
@@ -147,9 +149,9 @@ internal sealed record ComparedAccount(AccountNumber Number, IReadOnlyList<Compa
             }
         }
 
-        if (account.Core.State == AccountState.Dormant && account.Legacy.State == LegacyState.Open)
+        if (account.HasToBeDormant && account.Legacy.State == LegacyState.Open)
         {
-            yield return new RuleOfAnAccount(Dormant, Explains: true, Amount: null);
+            yield return new RuleOfAnAccount(Dormant, Of(FigureOfARun.State) == Verdict.Explained, Amount: null);
         }
     }
 

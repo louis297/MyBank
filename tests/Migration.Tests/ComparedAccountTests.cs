@@ -27,6 +27,7 @@ public sealed class ComparedAccountTests
         HasTaxData = true,
         ChosenRate = 17.5m,
         RateOfTax = 17.5m,
+        HasToBeDormant = false,
         FirstOpenedOn = BusinessDate.Of(2026, 12, 2),
         Dates = Dates,
         Core = new CoreSide(AccountState.Open, 1000m + coreInterest - coreTax, 50m, [new PaymentOnADate(Payment, coreInterest, coreTax)]),

@@ -52,7 +52,7 @@ internal sealed record AccountOfARun
     public required BusinessDate FirstOpenedOn { get; init; }
 
     /// <summary>Whether the new core has to make it dormant in the run (<see cref="DormancyInARun"/>).</summary>
-    public bool HasToBeDormant { get; init; }
+    public required bool HasToBeDormant { get; init; }
 
     /// <summary>The dates of the run.</summary>
     public required DatesOfARun Dates { get; init; }

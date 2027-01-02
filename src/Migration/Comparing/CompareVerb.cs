@@ -84,6 +84,7 @@ internal static class CompareVerb
         var business = BusinessOfARun.Of(package.Accounts.Select(account => account.Account.Number), plans);
         var left = business.Left.Select(its => its.Account).ToHashSet();
         var (rates, customers) = (package.Products.ToDictionary(product => product.Code, product => product.Rate), package.Customers.ToDictionary(customer => customer.Customer.Number));
+        var periods = await core.DormancyPeriods(CancellationToken.None);
         var compared = new List<ComparedAccount>();
         foreach (var account in package.Accounts.Select(its => its.Account).Where(its => !left.Contains(its.Number)).OrderBy(its => its.Number.Value, StringComparer.Ordinal))
         {
@@ -97,6 +98,7 @@ internal static class CompareVerb
                 ChosenRate = taxData?.ChosenRate?.Value,
                 RateOfTax = RateOfTax.Of(customer.Content.Kind, taxData),
                 FirstOpenedOn = account.FirstOpenedOn,
+                HasToBeDormant = DormancyInARun.Comes(account.UnusedSince, business.UsesOf(account.Number), periods[account.Product], plans.Dates),
                 Dates = plans.Dates,
                 Core = await core.Of(account.Number, package.AsAt, CancellationToken.None),
                 Legacy = figures.Accounts[account.Number].Side,

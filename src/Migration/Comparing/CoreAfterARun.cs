@@ -6,6 +6,8 @@ using MyBank.Core.Interest.Payments;
 using MyBank.Core.Interest.Reads;
 using MyBank.Core.Ledger.Batches;
 using MyBank.Core.Ledger.BusinessDates;
+using MyBank.Core.Products.Domain;
+using MyBank.Core.Products.Reads;
 using MyBank.Migration.Domain;
 using MyBank.Migration.Forwarding;
 using MyBank.Primitives;
@@ -21,6 +23,7 @@ internal sealed class CoreAfterARun(
     BusinessDateReading dates,
     AccountReading accounts,
     InterestPaymentsReading payments,
+    ProductReading products,
     SubledgerComparing subledger,
     InterestComparing interest,
     OwnComparisons own)
@@ -56,6 +59,10 @@ internal sealed class CoreAfterARun(
             found.Balance.OnHold.Amount,
             [.. paid.Where(payment => payment.Date > after).Select(payment => new PaymentOnADate(payment.Date, payment.Amount.Amount, payment.Withholding?.Tax.Amount ?? 0))]);
     }
+
+    /// <summary>The dormancy period of each product in days, or null for one that sets none. A product never changes.</summary>
+    public async Task<IReadOnlyDictionary<ProductCode, int?>> DormancyPeriods(CancellationToken cancellationToken) =>
+        (await products.Read(cancellationToken)).ToDictionary(product => product.Code, product => product.DormancyPeriod?.Days);
 
     /// <summary>The comparisons of the core's own books, as they stand.</summary>
     public async Task<IReadOnlyList<OwnComparison>> OwnBooks(CancellationToken cancellationToken)

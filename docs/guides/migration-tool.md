@@ -519,11 +519,11 @@ The two cores do not pay the same to the cent, and are not meant to. The [MG8 sp
 | `AD5` | Tax that was withheld before the migration, on which Fineract goes on paying interest. | The interest on that tax, for the days of the run. |
 | `AD6` | The rounding of interest, on which Fineract goes on paying interest too. | 1.5001 cents about what `AD5` gives, and at most 0.04 of a cent more for an account with two years of postings. |
 | `AD7` | The rounding of tax. | One cent about the rate of the difference of interest. |
-| `AD8` | An account that only the new core made dormant. | That state. |
+| `AD8` | An account that nobody used for the dormancy period of its product, which only the new core makes dormant. | That state, and no other. |
 
 **A balance has no rule.** It has to differ by exactly what the interest and the tax differ by.
 
-A line `different` has the account, the figure, the date, the new core's amount, the legacy bank's, the difference that the rules expect, and the margin about it. Such a line is a rule that is missing or a defect. Look for the one rule of each core that gives the difference before you change anything: no margin is widened to make a run pass.
+A line `different` has the account, the figure, the date, the new core's amount, the legacy bank's, the difference that the rules expect, and the margin about it. For a state it has the word that was expected. Such a line is a rule that is missing or a defect. Look for the one rule of each core that gives the difference before you change anything: no margin is widened to make a run pass.
 
 ### To go on with a parallel run that stopped
 

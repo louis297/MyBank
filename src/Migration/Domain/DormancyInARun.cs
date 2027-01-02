@@ -13,5 +13,25 @@ internal static class DormancyInARun
     /// <param name="uses">The business dates of the run on which a customer used it, in any order.</param>
     /// <param name="periodInDays">The dormancy period of its product, or null when that sets none.</param>
     /// <param name="dates">The dates of the run: the new core closes each of them, and none before.</param>
-    public static bool Comes(BusinessDate unusedSince, IEnumerable<BusinessDate> uses, int? periodInDays, DatesOfARun dates) => throw new NotImplementedException();
+    public static bool Comes(BusinessDate unusedSince, IEnumerable<BusinessDate> uses, int? periodInDays, DatesOfARun dates)
+    {
+        if (periodInDays is not { } days)
+        {
+            return false;
+        }
+
+        // Up to each use, and then up to the end of the run: the last date that is closed before it is the one on which the account has gone unused for longest.
+        var since = unusedSince;
+        foreach (var next in uses.Order().Append(dates.Last.AddDays(1)))
+        {
+            if (next > dates.First && since.AddDays(days) < next)
+            {
+                return true;
+            }
+
+            since = next;
+        }
+
+        return false;
+    }
 }

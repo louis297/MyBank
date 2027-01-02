@@ -87,7 +87,7 @@ internal sealed record ParallelRunReport
     }
 
     private static string LineOfADifference(ComparedAccount account, ComparedFigure figure) =>
-        $"different {account.Number} {NameOf(figure.Figure)} {(figure.Date is { } date ? date.ToString() : "-")} {figure.Core} {figure.Legacy} {Text(figure.Expected)} {Text(figure.Allowed)}";
+        $"different {account.Number} {NameOf(figure.Figure)} {(figure.Date is { } date ? date.ToString() : "-")} {figure.Core} {figure.Legacy} {figure.ExpectedState ?? Text(figure.Expected)} {Text(figure.Allowed)}";
 
     private string Held(FigureOfARun figure, Verdict verdict) => Text(Accounts.Count(account => account.Of(figure) == verdict));
 

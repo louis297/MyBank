@@ -9,8 +9,13 @@ namespace MyBank.Migration.Domain;
 /// </summary>
 internal sealed class BusinessOfARun
 {
-    private BusinessOfARun(DatesOfARun dates, IReadOnlyList<StepOfARun> steps, IReadOnlyList<Leaving> left, IReadOnlyList<AccountNumber> notTakenOn) =>
+    private readonly ILookup<AccountNumber, StepOfARun> _ofMoney;
+
+    private BusinessOfARun(DatesOfARun dates, IReadOnlyList<StepOfARun> steps, IReadOnlyList<Leaving> left, IReadOnlyList<AccountNumber> notTakenOn)
+    {
         (Dates, Steps, Left, NotTakenOn) = (dates, steps, left, notTakenOn);
+        _ofMoney = steps.Where(its => its.Asked is AskedOfTheCore.Credit or AskedOfTheCore.Debit).ToLookup(its => its.Step.Account!);
+    }
 
     public DatesOfARun Dates { get; }
 
@@ -89,7 +94,7 @@ internal sealed class BusinessOfARun
     /// The business dates on which the core is asked for money to come or go on an account: a customer's use of it (PE5 R7). One that is undone later was a use, and the
     /// undoing is none.
     /// </summary>
-    public IReadOnlyList<BusinessDate> UsesOf(AccountNumber account) => throw new NotImplementedException();
+    public IReadOnlyList<BusinessDate> UsesOf(AccountNumber account) => [.. _ofMoney[account].Select(its => its.Step.BookedOn).Distinct()];
 
     /// <summary>What the core is asked for a step on an account of the run that writes no history anew.</summary>
     private static AskedOfTheCore Business(Step step, AccountNumber account) => step.Kind switch
