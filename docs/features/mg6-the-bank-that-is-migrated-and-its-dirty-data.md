@@ -3,7 +3,7 @@ title: "MG6: The bank that is migrated, and its dirty data"
 status: accepted
 language: en
 created: 2026-12-30
-updated: 2027-01-01
+updated: 2027-01-02
 related:
   - docs/README.md
   - docs/glossary.md
@@ -539,7 +539,7 @@ R29, R42, and what the tests above cannot show of the verbs, are shown by hand, 
 3. `dirt 2026-12-05 migration` into a file. The numbers of its kinds are those of step 2.
 4. `report` into a second file. It exits with `3`, and standard error names `deposits` and `movements`. The time is noted.
 5. With `MYBANK_LEGACY_TEST_BANK` set to `migration`, the live checks of MG6 pass.
-6. `backup` to a folder outside the repository. `rebuild migration` again, and `report` into a third file: it is the second, byte for byte.
+6. `backup` to a folder outside the repository. `rebuild migration` again, and `report` into a third file: it is the second, byte for byte. Done on 2027-01-02, against the bank that was built on 2026-12-30: the rebuild took 33 minutes, the report was the same, with the SHA-256 that the live check holds (`63b201f3…`), the extracts of the two banks (MG4) were the same file by file, and the live checks passed.
 7. One account under `below-zero` is read through Fineract's API, by hand: its balance is the amount of the list. `corrupt migration` writes that nothing was changed.
 8. `advance 2026-12-06`. `report` exits with `3`, and its line `as-at` says 2026-12-06: the written balances are still there (R29).
 9. Through Fineract's API, by hand, `calculateInterest` on that account. Its balance is then above zero. `corrupt migration` exits with `1` and names 2026-12-06: the plan of that date was not booked (R27).

@@ -3,7 +3,7 @@ title: The closing demo of MG
 status: note
 language: en
 created: 2027-01-01
-updated: 2027-01-01
+updated: 2027-01-02
 related:
   - docs/roadmaps/mg-migration.md
   - docs/guides/migration-tool.md
@@ -105,7 +105,16 @@ Count the kinds of dirty data, each with the number of records that have it. [`l
 dotnet run --project legacy/src/Tooling -- dirt 2026-12-05 migration | cut -d' ' -f1 | sort | uniq -c
 ```
 
-Its control report is the first part of the mock run.
+Nine accounts show a balance that Fineract would never give: the two of `below-zero` and the seven of `fraction`. `corrupt`, the last thing that `rebuild migration` does, wrote them into Fineract's database. Fineract goes on with such a bank: step 10 puts the nine balances right through Fineract's API, and then books a month on them.
+
+Write its control report. It takes about two minutes, and a mock run makes its own:
+
+```sh
+dotnet run --project legacy/src/Tooling -- report > "$runs/control-report.txt"; echo "exit $?"
+grep -E ' differs' "$runs/control-report.txt"
+```
+
+It exits with `3`, and not with `0`: the report is made, and its checks `deposits` and `movements` differ, by what `corrupt` wrote.
 
 ## Step 4: the mock run
 
@@ -141,11 +150,13 @@ The report has each layer with its two sides, and each figure with what the lega
 
 ```sh
 report="$runs/first/reconciliation.txt"
-grep -E '^(layer|core|result)' "$report"
+grep -E '^(layer|compared|core|result)' "$report"
 grep -E '^figure (customers|accounts|balances|transit|interest) ' "$report"
 grep -A 1 '^figure gl 2020-NZD' "$report"
 grep -cE ' differs|^differs' "$report"        # 0: nothing differs
 ```
+
+The three lines `compared` are the comparisons record by record: the 361 customers, the balance of each of the 425 accounts, and the accrued interest of each. Their last number is how many differ, which is 0.
 
 `figure gl 2020-NZD credit 0 1184.94 1184.94` says that the legacy bank's books held no interest payable, and the line under it that `opening-accrued-interest` states the difference: what each account had earned, and Fineract had not posted. The figures of this bank, and why each is what it is, are in the [MG5 spec](../features/mg5-load-and-the-migration-reconciliation.md), "What a load and a reconciliation of the two banks hold".
 
@@ -176,6 +187,12 @@ grep -A 4 '^figure accounts 473' "$runs/first/reconciliation.txt"
 ```
 
 The legacy bank had 473, and the core has 425. The 48 between them are 39 closed accounts that held nothing (`CR1`), three that were closed with interest never posted (`CR2`), four that were closed and still hold money (`CR3`), and two applications that were never approved (`CR4`). Each is named in the cleansing report.
+
+The four of `CR3` hold NZD 15.12 together, which the new core owes on `2040-NZD`. It does not know to whom: their customers, `C000014`, `C000197`, `C000226` and `C000240`, had no other account that came over, so `CR8` left them out. Only the cleansing report and the extract say whose the money is:
+
+```sh
+grep '^named CR3 ' "$runs/first/package/cleansing.txt"
+```
 
 ## Step 7: a package that is not what it was, and a batch that comes twice
 
@@ -212,7 +229,7 @@ mock-run stopped load 32
 
 The core has the reference data and no customer: `C000001` is answered `unknownCustomer`.
 
-**A load that stops.** Press Ctrl+C some seconds after the line `batch begun`:
+**A load that stops.** Press Ctrl+C some seconds after the line `batch begun`, and not before it. Pressed earlier, it stops the part `reset`, and may leave both hosts stopped with no message that says so. Then start the AppHost again, and begin again with `from=reset` and the same folder:
 
 ```sh
 mkdir "$runs/stopped"; cp -r "$runs/first/package" "$runs/stopped/"
@@ -234,30 +251,50 @@ batch ended
 
 ## Step 9: a migrated account goes on
 
-The core is the one that the load of step 7 left, which is whole. Six accounts of it: a savings account with accrued interest, a corporate account, one that came with a hold, and one of each kind of dirty data that a cleansing rule let through and that shows on the account.
+The core is the one that the load of step 7 left, which is whole. Six accounts of it: a savings account with accrued interest, a corporate account, one that came with a hold, and one of each kind of dirty data that a cleansing rule let through and that shows on the account. What shows on a customer comes after them.
 
 ```sh
 accounts="99-0001-0000213-001 99-0001-0000002-000 99-0001-0000133-000 99-0001-0000088-000 99-0001-0000424-000 99-0001-0000176-000"
 read_them() {
   for a in $accounts; do
     { core $books/accounts/$a; core $books/accounts/$a/interest; } |
-      jq -sr '.[0] + {interest: .[1].accruedInterest.amount} | [.accountNumber, .productCode, .accountState, .balance.amount, .amountOnHold.amount, .unusedSinceDate, .accountFreeze.blocks // "-", .interest] | join("  ")'
+      jq -sr '.[0] + {interest: .[1].accruedInterest.amount} | [.accountNumber, .productCode, .accountState, .balance.amount, .amountOnHold.amount, .unusedSinceDate, .accountFreeze.blocks // "-", .interest, .takenOn.firstOpenedDate] | join("  ")'
   done
 }
 read_them
 core $books/accounts/99-0001-0000133-000/holds | jq -c '.holds[]'
+core $books/accounts/99-0001-0000133-000/lines/0 | jq -c '.lines[] | {lineNumber, side, amount, postingKind, bookingDate, valueDate}'
+core $books/accounts/99-0001-0000133-000 | jq -c .takenOn
 ```
 
-| Account | What it is | Product | Balance | On hold | Unused since | Accrued interest |
-|---|---|---|---|---|---|---|
-| `99-0001-0000213-001` | A savings account | `SUSD` | 16,342.88 | 0 | 2026-11-23 | 4.09 |
-| `99-0001-0000002-000` | A corporate account, with a hold. Fineract paid it no interest, so it brought none. | `CNZD` | 390,609.25 | 9,962.45 | 2026-12-05 | 0 |
-| `99-0001-0000133-000` | It keeps the earlier rate (`CR5`), and came with a hold of 2026-12-01 | `SNZD-OLD` | 5,170.42 | 330.85 | 2026-11-30 | 2.59 |
-| `99-0001-0000088-000` | Blocked for credits in Fineract, and frozen for all activity here (`CR6`) | `SNZD-OLD` | 3,434.06 | 0 | 2026-11-10 | 1.72 |
-| `99-0001-0000424-000` | Fineract showed -344.54. The balance is what its transactions give (`CR7`). | `SNZD-OLD` | 8,508.83 | 0 | 2026-12-04 | 3.76 |
-| `99-0001-0000176-000` | Nobody has used it for more than a year | `SNZD-OLD` | 1,216.50 | 0 | 2025-08-16 | 0.61 |
+| Account | What it is | Product | Balance | On hold | Unused since | Accrued interest | First opened |
+|---|---|---|---|---|---|---|---|
+| `99-0001-0000213-001` | A savings account | `SUSD` | 16,342.88 | 0 | 2026-11-23 | 4.09 | 2026-11-11 |
+| `99-0001-0000002-000` | A corporate account, with a hold. Fineract paid it no interest, so it brought none. | `CNZD` | 390,609.25 | 9,962.45 | 2026-12-05 | 0 | 2026-11-01 |
+| `99-0001-0000133-000` | It keeps the earlier rate (`CR5`), and came with a hold of 2026-12-01 | `SNZD-OLD` | 5,170.42 | 330.85 | 2026-11-30 | 2.59 | 2026-11-01 |
+| `99-0001-0000088-000` | Blocked for credits in Fineract, and frozen for all activity here (`CR6`) | `SNZD-OLD` | 3,434.06 | 0 | 2026-11-10 | 1.72 | 2026-11-01 |
+| `99-0001-0000424-000` | Fineract showed -344.54. The balance is what its transactions give (`CR7`). | `SNZD-OLD` | 8,508.83 | 0 | 2026-12-04 | 3.76 | 2026-11-01 |
+| `99-0001-0000176-000` | Nobody has used it for more than a year | `SNZD-OLD` | 1,216.50 | 0 | 2025-08-16 | 0.61 | 2025-08-16 |
 
-Each has the number that it had in Fineract, and one line, its opening posting. The read of an account has `takenOn`, with the batch and the day on which the legacy bank opened it.
+Each has the number that it had in Fineract, and one line, its opening posting: for `99-0001-0000133-000` a credit of 5,170.42 of the kind `opening`, booked on 2026-12-06. Its `takenOn` has the batch, the day as at, the day on which the legacy bank opened it, and the day since which it was unused there.
+
+What a customer brought for the tax office is its tax data. Three of these six are the customers of accounts above:
+
+```sh
+for c in C000001 C000004 C000008 C000013 C000128 C000330; do
+  core $books/customers/$c/tax-data | jq -r '[.customerNumber, .customerKind, .taxData[0].taxNumber // "-", .treatment, .rate] | join("  ")'
+done
+```
+
+| Customer | What it is | Tax number | An interest payment of today is taxed by | At |
+|---|---|---|---|---|
+| `C000001` | The corporate customer of `99-0001-0000002-000`. It brought its number and no chosen rate. | 139708407 | `defaultRate` | 28% |
+| `C000004` | Fineract had the number with hyphens, as `97-863-032` (`CR9`) | 97863032 | `chosenRate` | 17.5% |
+| `C000008` | The customer of `99-0001-0000088-000`. Fineract had no number (`CR10`, `none`). | None | `noTaxNumber` | 45% |
+| `C000013` | The customer of `99-0001-0000133-000`. Fineract had a number that fails the check (`CR10`, `fails`), and it was not brought. | None | `noTaxNumber` | 45% |
+| `C000128`, `C000330` | Two customers with one number (`CR11`). Both came, each with the number, and the new core does not say that they are one person. | 134642440, both | `chosenRate` | 17.5% |
+
+The rate of 17.5% is the one that Fineract withheld at. The cleansing report names every customer of the three rules: `grep -E '^named CR(9|10|11) ' "$runs/first/package/cleansing.txt"`.
 
 Now close the business date, by one request:
 
@@ -458,7 +495,9 @@ for folder in extract package; do diff -r "$runs/first/$folder" "$runs/second/$f
 
 Only the two logs differ, by their instants and their times.
 
-Steps 1 to 9 and 11 were gone through by hand on 2027-01-01, with these figures, when MG7 was built. The legacy bank was put back from a backup for that, and not built again. Step 10 was gone through on the same day, when MG8 was built.
+Steps 1 to 9 and 11 were gone through by hand on 2027-01-01, with these figures, when MG7 was built. The legacy bank was put back from a backup for that. Step 10 was gone through on the same day, when MG8 was built.
+
+On 2027-01-02 `rebuild migration` built the legacy bank again, in 33 minutes. Its control report and its extract were those of the bank that was built on 2026-12-30, byte for byte. The SHA-256 of the report begins `63b201f3a84edc44`, and that of the extract's manifest `49481a9f93ef8d3d`. Steps 1, 2 and 9, and the control report of step 3, were gone through again on the same day, with these figures.
 
 ## Step 12: the rest of the bank
 
