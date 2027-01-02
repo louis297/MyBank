@@ -79,13 +79,14 @@ secret() {
   aspire secret get "Parameters:$1" --apphost src/AppHost 2> /dev/null < /dev/null | tail -n 1
 }
 
-# The settings of an extract (R9): what the environment has, and for the rest the local legacy bank.
-fineract_base_url="${Fineract__BaseUrl:-http://127.0.0.1:14480/fineract-provider/api/v1}"
-fineract_tenant="${Fineract__Tenant:-default}"
-fineract_user="${Fineract__User:-mifos}"
-fineract_password="${Fineract__Password:-}"
+# The settings of an extract (R9): the local legacy bank, and no variable names another.
+# The control report is made of this bank too, and the legacy tooling reaches no other.
+fineract_base_url='http://127.0.0.1:14480/fineract-provider/api/v1'
+fineract_tenant='default'
+fineract_user='mifos'
+fineract_password=''
 
-# No other setting of the environment reaches a command of the run. Each command is given what its part gives it, and no more.
+# No setting of the environment reaches a command of the run. Each command is given what its part gives it, and no more.
 unset -v "${!ConnectionStrings__@}" "${!Fineract__@}" "${!Bank__@}" "${!Core__@}" "${!Migration__@}"
 
 # How long the part reset waits for the hosts to stop, and to be healthy, in seconds (R10). The tests set a shorter time.
@@ -182,17 +183,17 @@ look_at_the_secrets() {
   done
 }
 
-# The password of Fineract's user: the variable, or that one member of the password store of the legacy tooling (R9).
+# The password of Fineract's user: that one member of the password store of the legacy tooling (R9).
 look_at_the_password_of_fineract() {
   local store="${XDG_CONFIG_HOME:-${HOME:-}/.config}/mybank-legacy/passwords.json"
-  if [[ " ${to_run[*]} " != *' extract '* ]] || [ -n "$fineract_password" ]; then
+  if [[ " ${to_run[*]} " != *' extract '* ]]; then
     return 0
   fi
   if has jq && [ -f "$store" ]; then
     fineract_password="$(jq -r '.api // empty' "$store" 2> /dev/null)" || fineract_password=''
   fi
   if [ -z "$fineract_password" ]; then
-    lack "Fineract__Password is not set, and $store gives no password of Fineract's user."
+    lack "$store gives no password of Fineract's user. The first start of the legacy tooling makes it."
   fi
 }
 
