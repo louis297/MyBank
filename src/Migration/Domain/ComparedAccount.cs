@@ -166,7 +166,10 @@ internal sealed record ComparedAccount(AccountNumber Number, IReadOnlyList<Compa
     /// <summary>What both cores paid an account on a date and withheld from it. A payment of zero is the same as none (R24).</summary>
     private sealed record PaidOnADate(AccountOfARun Account, BusinessDate Date, decimal CoreInterest, decimal LegacyInterest, decimal CoreTax, decimal LegacyTax)
     {
-        /// <summary>The margin of <c>AD6</c> in minor units: half of one for each core's rounding, half for the figure that the package brought, and what the accruals of a month round.</summary>
+        /// <summary>
+        /// What the margin of <c>AD6</c> has for every account, in minor units: half of one for each core's rounding, half for the figure that the package brought, and
+        /// what the accruals of a month round.
+        /// </summary>
         private const decimal UnitsOfInterest = 1.5001m;
 
         /// <summary>The days of a year times the hundredths of a rate (PE1 R14).</summary>
@@ -196,6 +199,15 @@ internal sealed record ComparedAccount(AccountNumber Number, IReadOnlyList<Compa
 
         private decimal OfInterest => Math.Abs(CoreInterest - LegacyInterest + Earned);
 
+        /// <summary>
+        /// The margin of <c>AD6</c>. Fineract works interest out on the interest of earlier months as it was before it was rounded (LG6 R88), so each posting before the
+        /// migration adds what half a minor unit earns in the days that the new core accrued for the payment.
+        /// </summary>
+        private decimal MarginOfInterest => (UnitsOfInterest + (0.5m * PostingsBefore * (Account.Rate ?? 0) * Account.Dates.DaysBeforeThePayment / DaysOfAYearInPercent)) * Unit;
+
+        /// <summary><c>k</c>: how often the legacy bank posted interest to the account before the run: on each first day of a month after it was opened.</summary>
+        private int PostingsBefore => MonthOf(Account.Dates.First.AddDays(-1)) - MonthOf(Account.FirstOpenedOn);
+
         private decimal ExpectedTax => (Account.ChosenRate ?? 0) / 100 * (CoreInterest - LegacyInterest);
 
         /// <summary>One minor unit of the currency: 0.01 when it has two decimal places.</summary>
@@ -210,7 +222,7 @@ internal sealed record ComparedAccount(AccountNumber Number, IReadOnlyList<Compa
 
             return Account.Rate is null
                 ? Held(FigureOfARun.Interest, CoreInterest, LegacyInterest, explained: LegacyInterest == 0, expected: null, allowed: null)
-                : Held(FigureOfARun.Interest, CoreInterest, LegacyInterest, OfInterest <= UnitsOfInterest * Unit, Written(-Earned), UnitsOfInterest * Unit);
+                : Held(FigureOfARun.Interest, CoreInterest, LegacyInterest, OfInterest <= MarginOfInterest, Written(-Earned), Written(MarginOfInterest));
         }
 
         public ComparedFigure Tax() =>
@@ -221,6 +233,8 @@ internal sealed record ComparedAccount(AccountNumber Number, IReadOnlyList<Compa
 
         private ComparedFigure Held(FigureOfARun figure, decimal core, decimal legacy, bool explained, decimal? expected, decimal? allowed) => new(
             figure, Date, PlainAmount.Text(core), PlainAmount.Text(legacy), core == legacy ? Verdict.Equal : explained ? Verdict.Explained : Verdict.Different, expected, allowed);
+
+        private static int MonthOf(BusinessDate date) => (date.ToDateOnly().Year * 12) + date.ToDateOnly().Month;
 
         /// <summary>An amount whose decimals may not end, as the core keeps one that is not rounded to money. Only what is written is so: no figure is held by it.</summary>
         private decimal Written(decimal amount) => UnroundedAmount.FromCalculation(amount, Account.Currency).Amount;

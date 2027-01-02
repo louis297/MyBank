@@ -3,7 +3,7 @@ title: The migration tool
 status: note
 language: en
 created: 2026-12-30
-updated: 2027-01-01
+updated: 2027-01-02
 related:
   - docs/guides/build-and-test.md
   - docs/guides/host-configuration.md
@@ -517,7 +517,7 @@ The two cores do not pay the same to the cent, and are not meant to. The [MG8 sp
 | `AD3` | A corporate account, which only the new core pays interest. | Its interest and its tax stand alone. |
 | `AD4` | A customer with no tax data, whom only the new core taxes at 45%. | The tax stands alone. |
 | `AD5` | Tax that was withheld before the migration, on which Fineract goes on paying interest. | The interest on that tax, for the days of the run. |
-| `AD6` | The rounding of interest. | 1.5001 cents about what `AD5` gives. |
+| `AD6` | The rounding of interest, on which Fineract goes on paying interest too. | 1.5001 cents about what `AD5` gives, and at most 0.04 of a cent more for an account with two years of postings. |
 | `AD7` | The rounding of tax. | One cent about the rate of the difference of interest. |
 | `AD8` | An account that only the new core made dormant. | That state. |
 
