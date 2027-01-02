@@ -51,8 +51,8 @@ public sealed class NewZealandAccountNumberRule : IAccountNumberRule
     }
 
     /// <summary>
-    /// The rule of the new core. No real bank has the bank number 99. The legacy bank numbers its accounts from the serial 000000 up, and
-    /// has used none from 050000 up.
+    /// The rule of the new core. No real bank has the bank number 99. The serials below 050000 are left to
+    /// accounts that were kept elsewhere before (CL2 R10).
     /// </summary>
     public static NewZealandAccountNumberRule OfTheNewCore { get; } = new("99", "0001", 50_000, 98_999);
 

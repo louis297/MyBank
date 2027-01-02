@@ -9,7 +9,7 @@ namespace MyBank.Core.Accounts.Domain;
 /// </summary>
 public sealed record CustomerNumber
 {
-    /// <summary>No number up to that of <c>C100000</c> is issued: the legacy bank's are among them.</summary>
+    /// <summary>No number up to that of <c>C100000</c> is issued: those are left to customers who were kept elsewhere before (CL2 R6).</summary>
     private const int BeforeTheFirst = 100_000;
 
     private const int Last = 999_999;
