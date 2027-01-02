@@ -495,6 +495,8 @@ On 2027-01-02, after the review of MG:
 14. **`AD8` for an account that is due, and for no other** (R26). Red, then green.
 15. **The interest and the tax of `AD3`, held to the balance and the rate** (R26). Red, then green. The figures of R32 stay as they are: in the migration bank the new core had to pay the six accounts 709.53, 398.50, 1,039.29, 307.37, 525.38 and 232.31.
 
+After step 15 the new core's side of both runs of R32 was made again, on 2027-01-02: a mock run with `from=reset` and a parallel run with `from=forward`, on copies of the packages, the plans and the legacy figures of 2027-01-01. Both exit with `0`, and each report is the one of that day, byte for byte.
+
 Packages used: none.
 
 MG8 changes these documents. An `accepted` spec is changed in the same commit as the code that makes its new text true.
