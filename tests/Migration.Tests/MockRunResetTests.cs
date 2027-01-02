@@ -111,8 +111,41 @@ public sealed class MockRunResetTests : MockRunFixture
         Assert.That(said.Exit, Is.EqualTo(1));
         Assert.That(said.OutputLines[^2], Does.Match($"^part reset {status} [0-9]+$"));
         Assert.That(said.OutputLines[^1], Does.Match("^mock-run stopped reset [0-9]+$"));
-        Assert.That(said.Error, Does.Contain("the hosts may be stopped"));
+        IsToldOnce(said);
         Assert.That(Tools.Keys[^1], Is.EqualTo(step), "no later step is begun, and no request is sent");
+    }
+
+    [TestCase("stop-bank-api")]
+    [TestCase("reset")]
+    [TestCase("start-bank-api")]
+    public async Task An_interrupt_of_the_part_says_that_the_hosts_may_be_stopped(string step)
+    {
+        Tools.On(step, "sleep 60");
+
+        var said = await RunWith([Folder, "from=reset"], interruptAt: step);
+
+        Assert.That(said.Exit, Is.EqualTo(1));
+        Assert.That(said.OutputLines[^1], Does.Match("^mock-run stopped reset [0-9]+$"));
+        IsToldOnce(said);
+        Assert.That(Tools.Keys[^1], Is.EqualTo(step));
+    }
+
+    [Test]
+    public async Task A_stop_of_a_later_part_says_nothing_of_the_hosts()
+    {
+        Tools.On("load", "status=1");
+
+        var said = await Run("from=reset");
+
+        Assert.That(said.OutputLines[^1], Does.Match("^mock-run stopped load [0-9]+$"));
+        Assert.That(said.Error, Does.Not.Contain("the hosts may be stopped"));
+    }
+
+    /// <summary>The message is on the terminal and in the log, once in each.</summary>
+    private void IsToldOnce(Said said)
+    {
+        Assert.That(said.ErrorLines, Has.Exactly(1).Contains("the hosts may be stopped"));
+        Assert.That(Log, Has.Exactly(1).Contains("the hosts may be stopped"));
     }
 
     [TestCase("soon")]
