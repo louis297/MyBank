@@ -6,6 +6,7 @@ using MyBank.Channels.Customers;
 using MyBank.Channels.Domain;
 using MyBank.Channels.Feeds;
 using MyBank.Channels.Intake;
+using MyBank.Channels.Store;
 using MyBank.Platform;
 using MyBank.Platform.Operator;
 using MyBank.Primitives;
@@ -93,6 +94,9 @@ public static class OperatorRoutes
 
         // CO2 R27: what stands in the way of a carry-over. It is a read that may ask the port.
         new("GET", "/operator/channels/carry-overs/{fromBackend}/{toBackend}", [], CheckCarryOver),
+
+        // CO2 R27: the figures by which a store that was backed up and restored is shown to have arrived as it left.
+        new("GET", "/operator/channels/store-figures", [], ReadStoreFigures),
     ];
 
     private const string AccountNumberForm = "The field 'accountNumber' is no account number: it is written BB-bbbb-AAAAAAA-SSS, in digits.";
@@ -281,6 +285,12 @@ public static class OperatorRoutes
             CarryOverOutcome.NotTwoBackends => new OperatorAnswer.Invalid($"The fields 'from' and 'to' {TwoBackendsForm}"),
             _ => new OperatorAnswer.TryAgainLater(),
         };
+    }
+
+    private static async Task<OperatorAnswer> ReadStoreFigures(OperatorRequest request, CancellationToken cancellationToken)
+    {
+        var figures = await request.Services.GetRequiredService<StoreFiguresReading>().Read(cancellationToken);
+        return new OperatorAnswer.Result(new { schema = figures.Schema, tables = figures.Tables.Select(table => new { name = table.Name, rows = table.Rows, digest = table.Digest }) });
     }
 
     private static OperatorAnswer.Result AlreadyCarriedOver(string from, string to, IReadOnlyList<CarryOverFeed> feeds) =>
