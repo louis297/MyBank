@@ -43,7 +43,10 @@ public abstract record AccountsTakingOnOutcome
     /// <summary>Each account has its answer, in the order in which they were given.</summary>
     public sealed record Answered(IReadOnlyList<AccountTakingOnAnswer> Answers) : AccountsTakingOnOutcome;
 
-    /// <summary>The core is not taking business. Nothing was written.</summary>
+    /// <summary>
+    /// The core is not taking business, or stopped to while the page was written: on the real calendar the business date may come to its end between two accounts. The
+    /// caller lets nothing of its transaction stay.
+    /// </summary>
     public sealed record NotTakingBusiness(NotTakingBusinessReason Reason) : AccountsTakingOnOutcome;
 }
 
@@ -116,7 +119,11 @@ public sealed class AccountsTakingOn(
             }
             else
             {
-                var written = await Write(transaction, context, page, account, cancellationToken);
+                if (await Write(transaction, context, page, account, cancellationToken) is not { } written)
+                {
+                    return new AccountsTakingOnOutcome.NotTakingBusiness(NotTakingBusinessReason.Due);
+                }
+
                 there.Add(written.AccountNumber, written);
                 answers.Add(new AccountTakingOnAnswer.TakenOn(AccountId.Of(written.AccountId), account.Product, written.Currency));
             }
@@ -193,8 +200,11 @@ public sealed class AccountsTakingOn(
             : null;
     }
 
-    /// <summary>Writes an account with all that it brings (R15 to R17). No other transaction sees anything of it before the caller commits.</summary>
-    private async Task<AccountRecord> Write(ModuleTransaction transaction, AccountsDbContext context, Page page, AccountToTakeOn account, CancellationToken cancellationToken)
+    /// <summary>
+    /// Writes an account with all that it brings (R15 to R17), or gives null when the business date came to its end before its opening posting. No other transaction sees
+    /// anything of it before the caller commits.
+    /// </summary>
+    private async Task<AccountRecord?> Write(ModuleTransaction transaction, AccountsDbContext context, Page page, AccountToTakeOn account, CancellationToken cancellationToken)
     {
         var product = page.Products[account.Product];
         var row = new AccountRecord
@@ -214,7 +224,11 @@ public sealed class AccountsTakingOn(
 
         // The database has given the account its id, by which the ledger knows it.
         var id = AccountId.Of(row.AccountId);
-        var opening = await PostTheBalance(transaction, page, id, product, account.Balance, cancellationToken);
+        if (await PostTheBalance(transaction, page, id, product, account.Balance, cancellationToken) is not { } opening)
+        {
+            return null;
+        }
+
         await PlaceTheHolds(context, page, id, product.Currency, account.Holds, cancellationToken);
         var freeze = account.Freeze is { } brought ? await PlaceTheFreeze(context, page, id, brought, cancellationToken) : null;
         context.AccountBalances.Add(AccountBalanceRecord.Of(
@@ -233,9 +247,10 @@ public sealed class AccountsTakingOn(
 
     /// <summary>
     /// Makes the opening posting of an account (R16), and gives its lines; or none, for an account that brings nothing. It is checked against nothing: the account
-    /// is being made. An answer of the engine that is not posted is a fault, and nothing of the page stays.
+    /// is being made. It gives null when the business date came to its end by the clock since it was taken. Any other answer of the engine that is not posted is a fault,
+    /// and nothing of the page stays.
     /// </summary>
-    private async Task<IReadOnlyList<PostingLine>> PostTheBalance(
+    private async Task<IReadOnlyList<PostingLine>?> PostTheBalance(
         ModuleTransaction transaction, Page page, AccountId account, Product product, Money balance, CancellationToken cancellationToken)
     {
         if (balance == Money.Zero(balance.Currency))
@@ -248,10 +263,12 @@ public sealed class AccountsTakingOn(
             PostingLine.Of(page.MigrationTransit[product.Currency], Side.Debit, balance), PostingLine.Of(product.GlAccount, Side.Credit, balance, account, LineNumber.Of(1)),
         ];
         var asked = new PostingAsked(OpeningReferences.OfAnAccount(page.Batch, account), PostingKind.Opening, ValueDate: null, page.AskedBy, Narrative: null, lines);
-        var answer = await engine.Post(transaction, asked, cancellationToken);
-        return answer is PostingOutcome.Posted
-            ? lines
-            : throw new InvalidOperationException($"The posting engine gave {answer} for the opening posting {asked.Reference}. Nothing of the page may stay.");
+        return await engine.Post(transaction, asked, cancellationToken) switch
+        {
+            PostingOutcome.Posted => lines,
+            PostingOutcome.NotTakingBusiness => null,
+            var answer => throw new InvalidOperationException($"The posting engine gave {answer} for the opening posting {asked.Reference}. Nothing of the page may stay."),
+        };
     }
 
     /// <summary>
