@@ -25,6 +25,7 @@ related:
   - docs/features/pe5-dormancy-and-other-end-of-day-rules.md
   - docs/features/pe7-the-dcs-single-customer-view.md
   - docs/features/mg3-the-load-path-in-the-new-core.md
+  - docs/features/co2-the-change-of-backend.md
 ---
 
 # Operator routes
@@ -44,6 +45,7 @@ Every operator route that the bank serves (ADR 0007 point 48). An operator route
 | `POST` | `/operator/channels/confirmed-business-dates` | Confirms the business date at which the bank is held, because the backend's date jumped. From the next tick on, dates end by it, for good. A repeat is harmless: it answers `alreadyAccepted`. | [CH10](features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R34 |
 | `GET` | `/operator/channels/feeds` | Reads every feed, live and withdrawn: how far it is, whether it is stopped and why, and to whom its account is given. With them comes the latest business date that the bank took as right, and the one at which it is held. | [CH10](features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R18 |
 | `GET` | `/operator/channels/corporate-customers` | Reads every corporate customer, with the accounts that it may use. | [CH10](features/ch10-what-a-backend-refuses-and-what-an-operator-can-see-and-put-right.md) R19 |
+| `GET` | `/operator/channels/carry-overs/{fromBackend}/{toBackend}` | Says what stands in the way of the feeds that are in the one backend going on in the other: for the bank, and for each feed. It changes nothing. | [CO2](features/co2-the-change-of-backend.md) R13 |
 | `POST` | `/operator/payments/inward-payments` | Injects an inward payment: money that another bank sends to an account here. It is booked at the next settlement window. A repeat with the same request id is harmless: it answers the same `inwardPaymentId`. | [CH5](features/ch5-simulated-clearing.md) R10 |
 | `POST` | `/operator/payments/returned-outward-payments` | Says that an outward payment comes back, with a return reason. Its credit is booked at the next settlement window. Only a payment that a window has sent can come back, once. A repeat with the same request id is harmless. | [CH5](features/ch5-simulated-clearing.md) R12 |
 | `POST` | `/operator/payments/recalls` | Recalls an inward payment: its payer's bank asks for the money back. The bank answers at once, by whether the account holds the money, and no window is needed. Once for each inward payment. A repeat with the same request id is harmless: it answers the same outcome. | [CH6](features/ch6-return-of-an-inward-payment-and-recalls.md) R30 |
@@ -228,6 +230,17 @@ curl -sS -X POST http://127.0.0.1:14412/operator/channels/confirmed-business-dat
 ```
 
 It is answered `confirmed`. Every date before it then ends for each feed, and none can be taken back. Another date than the one at which the bank is held is answered `notHeld`.
+
+### Carry the feeds over to another backend
+
+A bank that is given another backend keeps its feeds in the one that they were filled from until an operator carries them over. This says what stands in the way, and changes nothing:
+
+```sh
+curl -sS http://127.0.0.1:14412/operator/channels/carry-overs/fineract/newcore \
+  -H "Authorization: Bearer $OPERATOR_SECRET"
+```
+
+It is answered `ready`, or `notReady` with every reason, for the bank and for each feed. Ask it twice. Before the bank is stopped on the old backend, it says whether each feed is ready to leave: `arrivingSideChecked` is `false` then. Once `bank-api` runs on the new one, it also says whether each account is there, with the same balance.
 
 ### Simulated clearing
 

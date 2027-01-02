@@ -1,4 +1,4 @@
-using MyBank.Channels.Backend;
+using MyBank.Backends.Port.Domain;
 using MyBank.Channels.Domain;
 using MyBank.Channels.Intake;
 using MyBank.Channels.Store;
@@ -39,13 +39,30 @@ public abstract record CarryOverCheckOutcome
 /// </summary>
 public sealed class CarryOverChecking(ModuleContexts<ChannelsDbContext> contexts, WaitingWorkReading waiting, IntakeBackend? backend)
 {
-    private readonly ModuleContexts<ChannelsDbContext> _contexts = contexts;
-    private readonly WaitingWorkReading _waiting = waiting;
-    private readonly IntakeBackend? _backend = backend;
+    private readonly CarryOverGathering _gathering = new(contexts, waiting, backend);
 
     /// <param name="from">The name of the backend that the feeds leave.</param>
     /// <param name="to">The name of the backend that they go on in.</param>
     /// <param name="cancellationToken">Cuts the reads off.</param>
-    public Task<CarryOverCheckOutcome> Check(string from, string to, CancellationToken cancellationToken) =>
-        Task.FromResult<CarryOverCheckOutcome>(new CarryOverCheckOutcome.NotTwoBackends());
+    public async Task<CarryOverCheckOutcome> Check(string from, string to, CancellationToken cancellationToken)
+    {
+        if (!AreTwoBackends(from, to))
+        {
+            return new CarryOverCheckOutcome.NotTwoBackends();
+        }
+
+        return await _gathering.Gather(from, to, cancellationToken) switch
+        {
+            Gathered.ThirdBackend => new CarryOverCheckOutcome.ThirdBackend(),
+            Gathered.Nothing => new CarryOverCheckOutcome.NothingToCarryOver(),
+            Gathered.Already already => new CarryOverCheckOutcome.AlreadyCarriedOver(already.Feeds),
+            Gathered.Found { CarryOver: { IsReady: true } ready } => new CarryOverCheckOutcome.Ready(ready),
+            Gathered.Found found => new CarryOverCheckOutcome.NotReady(found.CarryOver),
+            var other => throw new InvalidOperationException($"The gathering gave an answer of the kind {other.GetType().Name}."),
+        };
+    }
+
+    /// <summary>Whether the two texts are the names of two backends (R7): each in the form of CH2 R19, and not the same.</summary>
+    internal static bool AreTwoBackends(string from, string to) =>
+        SourceReference.IsBackend(from) && SourceReference.IsBackend(to) && !string.Equals(from, to, StringComparison.Ordinal);
 }

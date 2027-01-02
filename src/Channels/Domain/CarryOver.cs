@@ -51,7 +51,11 @@ public sealed record LeavingFeed(bool Stopped, long LastSequenceNumber, LatestCh
 {
     /// <summary>The first thing that keeps the feed from leaving, or null when it is ready to leave.</summary>
     /// <param name="accepted">The latest accepted business date, or null when there is none.</param>
-    public CarryOverReason? Reason(BusinessDate? accepted) => CarryOverReason.Held;
+    public CarryOverReason? Reason(BusinessDate? accepted) =>
+        Stopped ? CarryOverReason.Stopped
+        : Check is null || Check.SequenceNumber != LastSequenceNumber || BalanceCheck.Compare(Check.StatementBalance, Check.BackendBalance) != CheckResult.Agreed ? CarryOverReason.NotChecked
+        : Check.BusinessDate is null || Check.BusinessDate != accepted ? CarryOverReason.CheckedOnAnotherDate
+        : null;
 }
 
 /// <summary>What the backend that a feed goes on in says of its account, page by page (CO2 R10). It looks at no item, and reads no position.</summary>
@@ -77,11 +81,30 @@ public abstract record Arrival
     /// <param name="lastStatementBalance">The feed's last statement balance, in its currency.</param>
     /// <param name="asked">The position that the page was asked after, or null for the first.</param>
     /// <param name="answer">What the port answered.</param>
-    public static Arrival Of(Money lastStatementBalance, IntakePosition? asked, ActivityAnswer answer) => new CannotGoOn(CarryOverReason.Held, null);
+    public static Arrival Of(Money lastStatementBalance, IntakePosition? asked, ActivityAnswer answer) => answer switch
+    {
+        ActivityAnswer.UnknownAccount => new CannotGoOn(CarryOverReason.UnknownAccount, null),
+        ActivityAnswer.Unreachable => new CannotGoOn(CarryOverReason.BackendUnreachable, null),
+        ActivityAnswer.Found { Page: { IsLast: true } page } => AtTheEnd(lastStatementBalance, page.Position, page.Balance!),
+        ActivityAnswer.Found { Page.Position: { } position } when position != asked => new ReadOn(position),
+        ActivityAnswer.Found => throw new InvalidOperationException("The port gave a page that is not the last, and whose position is the one that it was asked after."),
+        _ => throw new InvalidOperationException($"The port gave an answer of the kind {answer.GetType().Name}."),
+    };
+
+    private static Arrival AtTheEnd(Money lastStatementBalance, IntakePosition? position, Money balance) => BalanceCheck.Compare(lastStatementBalance, balance) switch
+    {
+        CheckResult.Agreed => new GoesOn(position, balance),
+        CheckResult.Differs => new CannotGoOn(CarryOverReason.BalanceDiffers, balance),
+        _ => new CannotGoOn(CarryOverReason.CurrencyDiffers, balance),
+    };
 }
 
 /// <summary>How much waiting work the payments module has, by kind (CH7 R30).</summary>
-public sealed record WaitingNumbers(int Instructions, int Recalls, int ClearingBookings);
+public sealed record WaitingNumbers(int Instructions, int Recalls, int ClearingBookings)
+{
+    /// <summary>Whether there is any.</summary>
+    public bool Any => Instructions > 0 || Recalls > 0 || ClearingBookings > 0;
+}
 
 /// <summary>What has to be true of the bank (CO2 R8).</summary>
 public static class BankReasons
@@ -91,7 +114,31 @@ public static class BankReasons
     /// <param name="waiting">The waiting work.</param>
     /// <param name="given">What the backend that the feeds go on in answered for its business date, or null when it was not asked.</param>
     /// <param name="accepted">The latest accepted business date, or null when there is none.</param>
-    public static IReadOnlyList<CarryOverReason> Of(bool held, WaitingNumbers waiting, BusinessDateAnswer? given, BusinessDate? accepted) => [CarryOverReason.MovedMeanwhile];
+    public static IReadOnlyList<CarryOverReason> Of(bool held, WaitingNumbers waiting, BusinessDateAnswer? given, BusinessDate? accepted)
+    {
+        var reasons = new List<CarryOverReason>();
+        if (held)
+        {
+            reasons.Add(CarryOverReason.Held);
+        }
+
+        if (waiting.Any)
+        {
+            reasons.Add(CarryOverReason.WaitingWork);
+        }
+
+        if (given is BusinessDateAnswer.Unreachable)
+        {
+            reasons.Add(CarryOverReason.BackendUnreachable);
+        }
+
+        if (given is BusinessDateAnswer.Found found && found.Date != accepted)
+        {
+            reasons.Add(CarryOverReason.BusinessDateDiffers);
+        }
+
+        return reasons;
+    }
 }
 
 /// <summary>One feed of a carry-over, and what was found of it (CO2 R9 and R10).</summary>
@@ -118,5 +165,5 @@ public sealed record CarryOver(
     IReadOnlyList<CarryOverFeed> Feeds)
 {
     /// <summary>Whether nothing stands in the way, of the bank or of any feed.</summary>
-    public bool IsReady => false;
+    public bool IsReady => Reasons.Count == 0 && Feeds.All(feed => feed.Reasons.Count == 0);
 }

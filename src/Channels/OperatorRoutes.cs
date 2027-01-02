@@ -1,16 +1,20 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.DependencyInjection;
+using MyBank.Channels.CarryingOver;
 using MyBank.Channels.Credentials;
 using MyBank.Channels.Customers;
+using MyBank.Channels.Domain;
 using MyBank.Channels.Feeds;
 using MyBank.Channels.Intake;
 using MyBank.Platform;
 using MyBank.Platform.Operator;
+using MyBank.Primitives;
 
 namespace MyBank.Channels;
 
 /// <summary>
-/// The operator routes of Channels (CH2 R61 and R62, CH3 R12, CH7 R20, CH10 R39, ADR 0007 point 43): one public table, which bank-api hands to the
+/// The operator routes of Channels (CH2 R61 and R62, CH3 R12, CH7 R20, CH10 R39, CO2 R27, ADR 0007 point 43): one public table, which bank-api hands to the
 /// operator frame. Channels maps none of them itself.
 /// </summary>
 public static class OperatorRoutes
@@ -80,12 +84,18 @@ public static class OperatorRoutes
         // CH10 R39: the two reads.
         new("GET", "/operator/channels/feeds", [], ReadFeeds),
         new("GET", "/operator/channels/corporate-customers", [], ReadCorporateCustomers),
+
+        // CO2 R27: what stands in the way of a carry-over. It is a read that may ask the port.
+        new("GET", "/operator/channels/carry-overs/{fromBackend}/{toBackend}", [], CheckCarryOver),
     ];
 
     private const string AccountNumberForm = "The field 'accountNumber' is no account number: it is written BB-bbbb-AAAAAAA-SSS, in digits.";
     private const string RequestIdForm = "The field 'requestId' is no request id: it is 1 to 35 characters, each a letter, a digit or a hyphen.";
     private const string ReasonForm = "The field 'reason' is no reason: it is one line of 1 to 140 characters.";
     private const string CorporateCustomerIdForm = "is no corporate customer id: it is 1 to 35 characters, each a small letter, a digit or a hyphen.";
+
+    private const string BackendsInPath =
+        "The values 'fromBackend' and 'toBackend' of the path are the names of two backends: each is 1 to 20 characters, each a small letter or a digit, and they are not the same.";
 
     private const string CorporateCustomerIdInPath = $"The value 'corporateCustomerId' of the path {CorporateCustomerIdForm}";
 
@@ -252,6 +262,20 @@ public static class OperatorRoutes
         return new OperatorAnswer.Result(new { corporateCustomers = customers.Select(CorporateCustomerBody.Of) });
     }
 
+    private static async Task<OperatorAnswer> CheckCarryOver(OperatorRequest request, CancellationToken cancellationToken)
+    {
+        var (from, to) = (request.Values["fromBackend"], request.Values["toBackend"]);
+        return await request.Services.GetRequiredService<CarryOverChecking>().Check(from, to, cancellationToken) switch
+        {
+            CarryOverCheckOutcome.Ready ready => new OperatorAnswer.Result(CarryOverBody.Of("ready", from, to, ready.Found)),
+            CarryOverCheckOutcome.NotReady not => new OperatorAnswer.Result(CarryOverBody.Of("notReady", from, to, not.Found)),
+            CarryOverCheckOutcome.AlreadyCarriedOver already => new OperatorAnswer.Result(new { result = "alreadyCarriedOver", from, to, feeds = already.Feeds.Select(CarryOverFeedBody.Of) }),
+            CarryOverCheckOutcome.NothingToCarryOver => new OperatorAnswer.Result(new { result = "nothingToCarryOver", from, to }),
+            CarryOverCheckOutcome.ThirdBackend => new OperatorAnswer.Result(new { result = "thirdBackend", from, to }),
+            _ => new OperatorAnswer.Invalid(BackendsInPath),
+        };
+    }
+
     /// <summary>What an operator reads of the feeds, on the wire (CH10 R39). A field that has no value is left out, as in each record below.</summary>
     private sealed record FeedsBody(
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AcceptedBusinessDate,
@@ -291,7 +315,7 @@ public static class OperatorRoutes
             InstantText.Of(feed.StartedAt),
             feed.LastSequenceNumber,
             feed.ServingLimit,
-            new AmountBody(feed.LastStatementBalance.ToString(), feed.LastStatementBalance.Currency.Code),
+            AmountBody.Of(feed.LastStatementBalance),
             feed.CheckedAt is { } at ? InstantText.Of(at) : null,
             feed.NextStatementDate?.ToString(),
             feed.Stopped is { } stop
@@ -303,7 +327,10 @@ public static class OperatorRoutes
     }
 
     /// <summary>An amount on the wire, in the decimals of its currency.</summary>
-    private sealed record AmountBody(string Amount, string Currency);
+    private sealed record AmountBody(string Amount, string Currency)
+    {
+        public static AmountBody Of(Money money) => new(money.ToString(), money.Currency.Code);
+    }
 
     /// <summary>Why a feed is stopped, on the wire, with the source reference of the item when an item was the reason.</summary>
     private sealed record StoppedBody(
@@ -321,6 +348,57 @@ public static class OperatorRoutes
             customer.MadeBy,
             InstantText.Of(customer.MadeAt),
             customer.Accounts.Select(account => new GivenAccountBody(account.AccountNumber, account.Currency.Code, account.GivenBy, InstantText.Of(account.GivenAt))));
+    }
+
+    /// <summary>A carry-over, or its check, on the wire (CO2, "Routes and wire shapes"), when it looked at the feeds.</summary>
+    private sealed record CarryOverBody(
+        string Result,
+        string From,
+        string To,
+        bool ArrivingSideChecked,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AcceptedBusinessDate,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BackendBusinessDate,
+        WaitingNumbersBody WaitingWork,
+        IEnumerable<string> Reasons,
+        IEnumerable<CarryOverFeedBody> Feeds)
+    {
+        public static CarryOverBody Of(string result, string from, string to, CarryOver found) => new(
+            result,
+            from,
+            to,
+            found.ArrivingSideChecked,
+            found.Accepted?.ToString(),
+            found.BackendDate?.ToString(),
+            new WaitingNumbersBody(found.Waiting.Instructions, found.Waiting.Recalls, found.Waiting.ClearingBookings),
+            found.Reasons.Select(WordOf),
+            found.Feeds.Select(CarryOverFeedBody.Of));
+
+        /// <summary>The word of a reason, which is its name here, written as a field is.</summary>
+        public static string WordOf(CarryOverReason reason) => JsonNamingPolicy.CamelCase.ConvertName(reason.ToString());
+    }
+
+    private sealed record WaitingNumbersBody(int Instructions, int Recalls, int ClearingBookings);
+
+    /// <summary>One feed of a carry-over on the wire.</summary>
+    private sealed record CarryOverFeedBody(
+        int FeedId,
+        string AccountNumber,
+        string Currency,
+        long LastSequenceNumber,
+        AmountBody LastStatementBalance,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AmountBody? BackendBalance,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PositionGiven,
+        IEnumerable<string> Reasons)
+    {
+        public static CarryOverFeedBody Of(CarryOverFeed feed) => new(
+            feed.FeedId,
+            feed.AccountNumber,
+            feed.LastStatementBalance.Currency.Code,
+            feed.LastSequenceNumber,
+            AmountBody.Of(feed.LastStatementBalance),
+            feed.BackendBalance is { } balance ? AmountBody.Of(balance) : null,
+            feed.PositionGiven?.Text,
+            feed.Reasons.Select(CarryOverBody.WordOf));
     }
 
     private sealed record GivenAccountBody(string AccountNumber, string Currency, string GivenBy, string GivenDateTime);
