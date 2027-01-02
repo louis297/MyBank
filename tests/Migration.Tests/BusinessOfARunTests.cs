@@ -76,6 +76,19 @@ public sealed class BusinessOfARunTests
     }
 
     [Test]
+    public void What_comes_and_goes_has_a_sign_and_a_value_date_and_what_is_undone_is_left_out()
+    {
+        var business = Of(
+            $"GEN-20261207-00001 deposit {One} 10.50 NZD", $"GEN-20261207-00002 withdrawal {One} 1.00 NZD", $"GEN-20261207-00003 deposit {Two} 9.00 NZD",
+            $"GEN-20261209-00001 undo {One} GEN-20261207-00001", $"GEN-20261212-00001 deposit {One} 2.25 NZD dated 2026-12-08");
+
+        Assert.That(
+            business.MovementsOf(OneNumber),
+            Is.EqualTo(new[] { new MovementOfARun(BusinessDate.Of(2026, 12, 7), -1.00m), new MovementOfARun(BusinessDate.Of(2026, 12, 8), 2.25m) }));
+        Assert.That(business.MovementsOf(AccountNumber.Of(NotTakenOn)), Is.Empty);
+    }
+
+    [Test]
     public void A_close_changes_the_state_and_the_account_stays_in_the_run()
     {
         var business = Of($"GEN-20261206-00001 close {One}");

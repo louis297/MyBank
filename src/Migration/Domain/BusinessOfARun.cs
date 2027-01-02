@@ -96,6 +96,12 @@ internal sealed class BusinessOfARun
     /// </summary>
     public IReadOnlyList<BusinessDate> UsesOf(AccountNumber account) => [.. _ofMoney[account].Select(its => its.Step.BookedOn).Distinct()];
 
+    /// <summary>
+    /// What comes to an account and goes from it in the run, by its value date. What a later step undoes is left out: the core makes the interest what it would have been
+    /// without it, in the same payment (PE6 R12).
+    /// </summary>
+    public IReadOnlyList<MovementOfARun> MovementsOf(AccountNumber account) => throw new NotImplementedException();
+
     /// <summary>What the core is asked for a step on an account of the run that writes no history anew.</summary>
     private static AskedOfTheCore Business(Step step, AccountNumber account) => step.Kind switch
     {

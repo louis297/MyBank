@@ -225,6 +225,52 @@ public sealed class CompareTests : ForwardFixture
         Assert.That(await File.ReadAllLinesAsync(RunReport), Does.Contain($"different {SmallPackage.Dollars} state - dormant open open -").And.Contain("rule AD8 1 1 -"));
     }
 
+    private const decimal RateOfACorporateAccount = 1.825m;
+
+    /// <summary>The account of the company is under a product for which the package names no rate, and brought nothing that it had earned.</summary>
+    private static void PutTheCompanyUnderACorporateProduct(WrittenPackage package)
+    {
+        package.AddProduct("CNZD", "NZD", null);
+        package.Account(SmallPackage.OfACompany)["productCode"] = "CNZD";
+        package.Account(SmallPackage.OfACompany)["openingAccruedInterest"] = "0";
+    }
+
+    /// <summary>120,000.50 and a deposit of 79,999.50 on 2026-12-31 earn 10.00 on the one day before the payment date, and 28% of it is withheld.</summary>
+    [Test]
+    public async Task An_account_that_only_the_new_core_pays_is_held_to_its_balance_and_the_rate_of_its_product()
+    {
+        await TakeOn(PutTheCompanyUnderACorporateProduct, its => its.Products["CNZD"] = new ProductToOpen("NZD", (0m, RateOfACorporateAccount)));
+        Plan(First, $"deposit {SmallPackage.OfACompany} 79999.50 NZD");
+        Assert.That(await Forward(), Is.Zero, Error);
+        Variables.Remove("Migration__SettlementAccounts__NZD");
+        Variables.Remove("Migration__SettlementAccounts__USD");
+        await ReadTheCore();
+        _accounts[SmallPackage.OfACompany]["payments"] = new JsonArray();
+        Add(SmallPackage.OfACompany, "balance", -7.20m);
+        WriteFigures();
+
+        Assert.That(await Compare(), Is.Zero, Error + Output);
+        Assert.That(await File.ReadAllLinesAsync(RunReport), Does.Contain("rule AD3 1 1 10"));
+        File.Delete(RunReport);
+
+        // The plans say that the run has no such deposit, and the legacy bank has none either: the core paid on what it should not hold.
+        Plan(First);
+        Assert.That(await Compare(), Is.EqualTo(3), Error);
+        Assert.That(await File.ReadAllLinesAsync(RunReport), Does.Contain($"different {SmallPackage.OfACompany} interest 2027-01-01 10 0 6.000025 0.005001"));
+    }
+
+    [Test]
+    public async Task A_corporate_product_that_pays_by_tiers_is_refused()
+    {
+        await TakeOn(PutTheCompanyUnderACorporateProduct, its => its.Products["CNZD"] = new ProductToOpen("NZD", (0m, 1m), (1_000m, RateOfACorporateAccount)));
+        Assert.That(await Forward(), Is.Zero, Error);
+        Variables.Remove("Migration__SettlementAccounts__NZD");
+        Variables.Remove("Migration__SettlementAccounts__USD");
+        await ReadTheCore();
+
+        await IsRefused("product CNZD");
+    }
+
     [Test]
     public async Task Before_the_last_date_is_closed_nothing_is_compared_and_afterwards_the_cores_own_books_count()
     {

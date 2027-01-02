@@ -214,25 +214,55 @@ public sealed class ComparedAccountTests
         Assert.That(compared.Of(FigureOfARun.Balance), Is.EqualTo(Verdict.Different));
     }
 
-    // ---- AD3 and AD4: figures that stand alone ----
+    // ---- AD3 and AD4: figures that are held to what the new core has to do by its own rules ----
 
+    /// <summary>An organisation that the new core has to pay 560.0012.</summary>
     private static AccountOfARun WithNoRate(params PaymentOnADate[] legacy) => Account(560.00m, 0m, 156.80m) with
     {
         Rate = null,
+        InterestOfItsOwn = 560.0012m,
         ChosenRate = 28m,
+        RateOfTax = 28m,
         Legacy = new LegacySide(LegacyState.Open, 1000m + legacy.Sum(payment => payment.Interest), 50m, 0m, legacy),
     };
 
     [Test]
-    public void An_account_that_the_legacy_bank_pays_nothing_has_interest_and_tax_that_stand_alone()
+    public void An_account_that_the_legacy_bank_pays_nothing_is_held_to_what_the_new_core_has_to_pay_and_withhold()
     {
         var compared = Compare(WithNoRate());
 
         Assert.That(compared.Verdict, Is.EqualTo(Verdict.Explained));
         Assert.That(compared.Rules, Is.EqualTo(new[] { new RuleOfAnAccount("AD3", true, 560.00m) }), "neither AD6 nor AD7 covers it");
-        Assert.That(Figure(compared, FigureOfARun.Interest).Expected, Is.Null);
-        Assert.That(Figure(compared, FigureOfARun.Tax).Allowed, Is.Null);
+        var (interest, tax) = (Figure(compared, FigureOfARun.Interest), Figure(compared, FigureOfARun.Tax));
+        Assert.That((interest.Expected, interest.Allowed), Is.EqualTo(((decimal?)560.0012m, (decimal?)0.005001m)));
+        Assert.That((tax.Expected, tax.Allowed), Is.EqualTo(((decimal?)156.80m, (decimal?)0.005m)));
         Assert.That(Figure(compared, FigureOfARun.Balance).Expected, Is.EqualTo(403.20m));
+    }
+
+    /// <summary>Half a unit for the one rounding, and a ten-thousandth of one for those of the days. The tax is 28% of what was paid in each.</summary>
+    [TestCase("560.0050", "156.80", nameof(Verdict.Explained), nameof(Verdict.Explained))]
+    [TestCase("560.005001", "156.80", nameof(Verdict.Explained), nameof(Verdict.Explained))]
+    [TestCase("560.005002", "156.80", nameof(Verdict.Different), nameof(Verdict.Explained))]
+    [TestCase("559.99", "156.80", nameof(Verdict.Different), nameof(Verdict.Explained))]
+    [TestCase("560.00", "156.81", nameof(Verdict.Explained), nameof(Verdict.Different))]
+    [TestCase("560.00", "0", nameof(Verdict.Explained), nameof(Verdict.Different))]
+    public void Its_interest_and_its_tax_are_within_half_a_unit(string hasToPay, string tax, string ofTheInterest, string ofTheTax)
+    {
+        var account = WithNoRate() with { InterestOfItsOwn = Amount(hasToPay) };
+
+        var compared = Compare(account with { Core = account.Core with { Payments = [new PaymentOnADate(Payment, 560.00m, Amount(tax))] } });
+
+        Assert.That((compared.Of(FigureOfARun.Interest), compared.Of(FigureOfARun.Tax)), Is.EqualTo((Enum.Parse<Verdict>(ofTheInterest), Enum.Parse<Verdict>(ofTheTax))));
+    }
+
+    [Test]
+    public void Such_an_account_that_neither_core_paid_is_different_when_the_new_core_had_to_pay_it()
+    {
+        var account = WithNoRate();
+        var unpaid = account with { Core = account.Core with { Balance = account.Legacy.Balance, Payments = [] } };
+
+        Assert.That(Compare(unpaid).Verdict, Is.EqualTo(Verdict.Different));
+        Assert.That(Compare(unpaid with { InterestOfItsOwn = 0.005m }).Verdict, Is.EqualTo(Verdict.Equal));
     }
 
     [Test]
