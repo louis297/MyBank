@@ -202,7 +202,7 @@ public sealed class TakingOnAccountsTests : InterestFixture
 
         TakeAccountsOnOutcome? outcome = null;
 
-        Assert.DoesNotThrowAsync(async () => outcome = await Outcome(page, taking: new BusinessDateTaking(Calendar, new MidnightClock(Calendar, TheDate, reads))));
+        await Assert.DoesNotThrowAsync(async () => outcome = await Outcome(page, taking: new BusinessDateTaking(Calendar, new MidnightClock(Calendar, TheDate, reads))));
 
         Assert.That(outcome, Is.EqualTo(new TakeAccountsOnOutcome.TryAgainLater()));
         Assert.That((await Accounts(), (await PostingsOf(PostingKind.Opening)).Count, (await PostingsOf(PostingKind.Accrual)).Count), Is.EqualTo((0, before.Count, 0)));
