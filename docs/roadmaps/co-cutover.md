@@ -342,11 +342,11 @@ CO2, CO1, CO7, CO3, CO4, CO5, CO6.
 
 Two things are not items and have a place in the order. Section 7, row 3, gave no ADR. And the user's answers to rows 6 and 22 come before the CO2 and the CO1 spec: row 6 was answered on 2027-01-03.
 
-A spec is written when the item before it is close to landed. The CO2 spec is the first. It was written on 2027-01-03, before CO opened, and was accepted on the same day, after that.
+A spec is written when the item before it is close to landed. The CO2 spec is the first. It was written on 2027-01-03, before CO opened, was accepted on the same day, after that, and has landed.
 
 | Item | Spec | State |
 |---|---|---|
-| CO2 The change of backend | [co2-the-change-of-backend.md](../features/co2-the-change-of-backend.md), `accepted` | Spec accepted |
+| CO2 The change of backend | [co2-the-change-of-backend.md](../features/co2-the-change-of-backend.md), `accepted` | Landed |
 | CO1 The bank on the VPS | Not written | Not started |
 | CO7 Settlement windows at a time of day | Not written | Not started |
 | CO3 The runbook | Not written | Not started |
