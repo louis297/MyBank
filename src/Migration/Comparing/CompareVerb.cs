@@ -83,17 +83,19 @@ internal static class CompareVerb
 
         var business = BusinessOfARun.Of(package.Accounts.Select(account => account.Account.Number), plans);
         var left = business.Left.Select(its => its.Account).ToHashSet();
-        var (rates, taxData) = (package.Products.ToDictionary(product => product.Code, product => product.Rate), package.Customers.ToDictionary(customer => customer.Customer.Number, customer => customer.TaxData));
+        var (rates, customers) = (package.Products.ToDictionary(product => product.Code, product => product.Rate), package.Customers.ToDictionary(customer => customer.Customer.Number));
         var compared = new List<ComparedAccount>();
         foreach (var account in package.Accounts.Select(its => its.Account).Where(its => !left.Contains(its.Number)).OrderBy(its => its.Number.Value, StringComparer.Ordinal))
         {
+            var (customer, taxData) = customers[account.Customer];
             compared.Add(ComparedAccount.Of(new AccountOfARun
             {
                 Number = account.Number,
                 Currency = account.Balance.Currency,
                 Rate = rates[account.Product]?.Value,
-                HasTaxData = taxData[account.Customer] is not null,
-                ChosenRate = taxData[account.Customer]?.ChosenRate?.Value,
+                HasTaxData = taxData is not null,
+                ChosenRate = taxData?.ChosenRate?.Value,
+                RateOfTax = RateOfTax.Of(customer.Content.Kind, taxData),
                 FirstOpenedOn = account.FirstOpenedOn,
                 Dates = plans.Dates,
                 Core = await core.Of(account.Number, package.AsAt, CancellationToken.None),

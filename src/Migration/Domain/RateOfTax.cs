@@ -9,6 +9,16 @@ namespace MyBank.Migration.Domain;
 /// </summary>
 internal static class RateOfTax
 {
+    private const decimal WithNoTaxNumber = 45;
+    private const decimal OfAPerson = 33;
+    private const decimal OfAnOrganisation = 28;
+
     /// <summary>The rate of a customer of a kind, with the tax data that the package gives, or null when it gives none.</summary>
-    public static decimal Of(CustomerKind kind, TaxData? taxData) => throw new NotImplementedException();
+    public static decimal Of(CustomerKind kind, TaxData? taxData) => taxData switch
+    {
+        { Exempt: true } => 0,
+        null or { TaxNumber: null } => WithNoTaxNumber,
+        { ChosenRate: { } chosen } => chosen.Value,
+        _ => kind == CustomerKind.Person ? OfAPerson : OfAnOrganisation,
+    };
 }

@@ -515,7 +515,7 @@ The two cores do not pay the same to the cent, and are not meant to. The [MG8 sp
 | `AD1` | An account whose history is written anew, by a step behind an interest payment or before the migration. | It is not compared, from that step on. |
 | `AD2` | An account that is paid out and closed in the run. | It is not compared after that step. |
 | `AD3` | A corporate account, which only the new core pays interest. | Its interest and its tax stand alone. |
-| `AD4` | A customer with no tax data, whom only the new core taxes at 45%. | The tax stands alone. |
+| `AD4` | A customer with no tax data, whom only the new core taxes at 45%. | 45% of the new core's interest, to half a cent, whatever the legacy bank withheld. |
 | `AD5` | Tax that was withheld before the migration, on which Fineract goes on paying interest. | The interest on that tax, for the days of the run. |
 | `AD6` | The rounding of interest, on which Fineract goes on paying interest too. | 1.5001 cents about what `AD5` gives, and at most 0.04 of a cent more for an account with two years of postings. |
 | `AD7` | The rounding of tax. | One cent about the rate of the difference of interest. |

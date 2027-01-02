@@ -210,8 +210,13 @@ internal sealed record ComparedAccount(AccountNumber Number, IReadOnlyList<Compa
 
         private decimal ExpectedTax => (Account.ChosenRate ?? 0) / 100 * (CoreInterest - LegacyInterest);
 
+        /// <summary>The tax of the new core's own interest at the rate that it has for the customer, before it is rounded.</summary>
+        private decimal TaxOfItsOwn => Account.RateOfTax / 100 * CoreInterest;
+
         /// <summary>One minor unit of the currency: 0.01 when it has two decimal places.</summary>
         private decimal Unit => new(1, 0, 0, isNegative: false, scale: (byte)Account.Currency.DecimalPlaces);
+
+        private decimal HalfAUnit => Unit / 2;
 
         public ComparedFigure Interest()
         {
@@ -227,12 +232,22 @@ internal sealed record ComparedAccount(AccountNumber Number, IReadOnlyList<Compa
 
         public ComparedFigure Tax() =>
             Account.Rate is null ? Held(FigureOfARun.Tax, CoreTax, LegacyTax, explained: LegacyTax == 0, expected: null, allowed: null)
-            : !Account.HasTaxData ? Held(FigureOfARun.Tax, CoreTax, LegacyTax, explained: true, expected: null, allowed: null)
+            : !Account.HasTaxData ? HeldAlone(FigureOfARun.Tax, CoreTax, LegacyTax, TaxOfItsOwn, HalfAUnit)
             : Account.ChosenRate is not null ? Held(FigureOfARun.Tax, CoreTax, LegacyTax, RoundedAwayOfTheTax <= Unit, ExpectedTax, Unit)
             : Held(FigureOfARun.Tax, CoreTax, LegacyTax, explained: false, expected: 0, allowed: 0);
 
         private ComparedFigure Held(FigureOfARun figure, decimal core, decimal legacy, bool explained, decimal? expected, decimal? allowed) => new(
             figure, Date, PlainAmount.Text(core), PlainAmount.Text(legacy), core == legacy ? Verdict.Equal : explained ? Verdict.Explained : Verdict.Different, expected, allowed);
+
+        /// <summary>
+        /// A figure that is held to what the new core has to do by its own rules, and not to the legacy bank's: two that are the same are different when the core's is
+        /// not what it has to be.
+        /// </summary>
+        private ComparedFigure HeldAlone(FigureOfARun figure, decimal core, decimal legacy, decimal itsOwn, decimal allowed)
+        {
+            var verdict = Math.Abs(core - itsOwn) > allowed ? Verdict.Different : core == legacy ? Verdict.Equal : Verdict.Explained;
+            return new ComparedFigure(figure, Date, PlainAmount.Text(core), PlainAmount.Text(legacy), verdict, Written(itsOwn - legacy), allowed);
+        }
 
         private static int MonthOf(BusinessDate date) => (date.ToDateOnly().Year * 12) + date.ToDateOnly().Month;
 
