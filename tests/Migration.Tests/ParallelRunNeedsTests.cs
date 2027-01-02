@@ -17,6 +17,8 @@ public sealed class ParallelRunNeedsTests : ParallelRunFixture
     [TestCase("mock", "a folder", LastDate, "from=transform")]
     [TestCase("mock", "a folder", LastDate, "from=")]
     [TestCase("mock", "a folder", LastDate, "migration", "from=legacy")]
+    [TestCase("mock", "from=legacy", LastDate)]
+    [TestCase("from=legacy", "a folder", LastDate)]
     public async Task Wrong_arguments_give_the_usage_and_nothing_is_called(params string[] arguments)
     {
         var said = await RunWith(arguments);
