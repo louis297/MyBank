@@ -258,6 +258,7 @@ What the words of a stop mean. The verb guesses nothing and leaves nothing out s
 | `closed-not-money`, `closed-interest-below-zero`, `closed-with-hold`, `closed-currency-unknown` | A closed account with a figure that no cleansing rule covers, or with a hold still in place. |
 | `pending-not-empty` | An application that was never approved, with business on it. |
 | `currency-not-products`, `overdraft-allowed`, `opened-on-unread`, `last-use-unread` | An active account that is not like its product, may be overdrawn, or has no day of its opening or its last use up to the business date. |
+| `last-use-not-transactions` | An active account that shows another day of its last use than its deposits and withdrawals do. Both days stand beside it. |
 | `product-unknown`, `product-not-as-mapped` | A product, or a rate, with no row in the mapping. Or a product that works in another way than the mapping was written for: the member is named. |
 | `balance-not-money`, `entry-type-unknown` | An active account whose transactions do not add up to an amount of money, or hold one that is neither a credit nor a debit. |
 | `interest-below-zero`, `interest-not-as-at`, `interest-not-taken` | An active account whose figure of interest is not as at the business date, is below zero, or has more digits than the new core holds. |

@@ -47,6 +47,7 @@ internal static class Mapping
     private static readonly (string Member, object Value)[] ProductIs =
     [
         ("decimalPlaces", (long)MappingCurrency.DecimalPlaces),
+        ("interestCompoundingPeriodType", "savings.interest.period.savingsCompoundingInterestPeriodType.monthly"),
         ("interestPostingPeriodType", "savings.interest.posting.period.savingsPostingInterestPeriodType.monthly"),
         ("interestCalculationType", "savingsInterestCalculationType.dailybalance"),
         ("interestCalculationDaysInYearType", "savingsInterestCalculationDaysInYearType.days365"),

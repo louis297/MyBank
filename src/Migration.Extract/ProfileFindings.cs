@@ -150,23 +150,19 @@ internal sealed class ProfileFindings
         where account.Text("status") == LegacyCodes.Active && lastUse <= _openDate.AddDays(-DormancyPeriod)
         select Line(account, ProfileText.DateOrNone(lastUse));
 
-    /// <summary>R17: the last use of an account is its latest deposit or withdrawal that stands, or its activation (LG6 R76).</summary>
+    /// <summary>R17: the accounts with a last use that is not what their transactions say, with both dates.</summary>
     private IEnumerable<string> AccountsWithAnotherLastUse() =>
         from account in _accounts
         let shown = account.DateOrNull("lastActiveTransactionDate")
-        let given = Business(account).Where(transaction => transaction.FlagOrNull("reversed") == false).Max(transaction => transaction.DateOrNull("date")) ?? account.DateOrNull("activatedOnDate")
+        let given = AccountUse.LastGiven(account, _transactions[Number(account)])
         where shown != given
         select Line(account, ProfileText.DateOrNone(shown), ProfileText.DateOrNone(given));
 
     private IEnumerable<string> AccountsWithBusinessThatIs(Func<ReadRecord, bool> isFound) =>
         from account in _accounts
-        let number = Business(account).Count(isFound)
+        let number = AccountUse.Business(_transactions[Number(account)]).Count(isFound)
         where number > 0
         select Line(account, ProfileText.Number(number));
-
-    /// <summary>The deposits and the withdrawals of an account. An interest posting that Fineract made anew is no business (LG6 R35).</summary>
-    private IEnumerable<ReadRecord> Business(ReadRecord account) =>
-        _transactions[Number(account)].Where(transaction => transaction.Text("transactionType") is LegacyCodes.Deposit or LegacyCodes.Withdrawal);
 
     /// <summary>The customers that share something with one of a lower number, each with the lowest of its group. Nothing is shared by those that have none.</summary>
     private static IEnumerable<string> AllButTheLowest(IEnumerable<(string Customer, string? Shared)> customers) =>

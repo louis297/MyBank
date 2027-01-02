@@ -162,6 +162,7 @@ public sealed class PackagedAccountTests : PackageFixture
         var account = extract.Account(WrittenExtract.Plain);
         (account["interestNotPosted"], account["lastInterestCalculationDate"]) = ("0.800000", "2026-12-05");
         (account["activatedOnDate"], account["lastActiveTransactionDate"]) = ("2025-03-22", "2025-04-01");
+        extract.Records["transactions.jsonl"].Single(transaction => (string?)transaction["account"] == WrittenExtract.Plain)["date"] = "2025-04-01";
         extract.Account(WrittenExtract.Corporate)["interestNotPosted"] = null;
 
         var records = await RecordsOf(Accounts, extract);

@@ -84,9 +84,10 @@ public sealed class TimeFindingTests : ProfileFixture
         extract.AddAccount("99-0001-0000038-000", "X1", subStatus: "block")["nominalAnnualInterestRate"] = "1";
         extract.AddAccount("99-0001-0500007-000", "C100001", balance: "0.87", status: "closed")["interestNotPosted"] = "0.37";
         extract.AddAccount("99-0001-0000010-000", "C000007", status: "rejected");
-        var last = extract.AddAccount("99-0001-0000029-000", "C000008", balance: "-1.234", lastUsed: "2024-01-31");
+        var last = extract.AddAccount("99-0001-0000029-000", "C000008", balance: "-1.234");
         last["savingsAmountOnHold"] = "5";
         extract.AddTransaction("99-0001-0000029-000", "deposit", "1.00", "2026-11-03", "2026-11-05")["reversed"] = true;
+        last["lastActiveTransactionDate"] = "2024-01-31";
 
         var lines = await LinesOf(extract);
 

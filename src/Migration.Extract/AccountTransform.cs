@@ -155,7 +155,7 @@ internal sealed class AccountTransform
             ProductOf(account, product),
             product.Text("currency"),
             DayOf(account, "activatedOnDate", "opened-on-unread"),
-            DayOf(account, "lastActiveTransactionDate", "last-use-unread"),
+            LastUseOf(account),
             balance,
             InterestOf(account),
             FreezeOf(account),
@@ -201,6 +201,18 @@ internal sealed class AccountTransform
 
         _done.Stop(word, Number(account));
         return default;
+    }
+
+    /// <summary>MG2 R29: the date since which the account is unused. No rule says which is right when its transactions give another.</summary>
+    private DateOnly LastUseOf(ReadRecord account)
+    {
+        var (shown, given) = (DayOf(account, "lastActiveTransactionDate", "last-use-unread"), AccountUse.LastGiven(account, _transactions[Number(account)]));
+        if (shown != default && given != shown)
+        {
+            _done.Stop("last-use-not-transactions", Number(account), ProfileText.DateOrNone(shown), ProfileText.DateOrNone(given));
+        }
+
+        return shown;
     }
 
     /// <summary>
