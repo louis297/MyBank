@@ -263,22 +263,6 @@ read_them() {
 }
 read_them
 core $books/accounts/99-0001-0000133-000/holds | jq -c '.holds[]'
-```
-
-| Customer | What it is | Tax number | An interest payment of today is taxed by | At |
-|---|---|---|---|---|
-| `C000001` | The corporate customer of `99-0001-0000002-000`. It brought its number and no chosen rate. | 139708407 | `defaultRate` | 28% |
-| `C000004` | Fineract had the number with hyphens, as `97-863-032` (`CR9`) | 97863032 | `chosenRate` | 17.5% |
-| `C000008` | The customer of `99-0001-0000088-000`. Fineract had no number (`CR10`, `none`). | None | `noTaxNumber` | 45% |
-| `C000013` | The customer of `99-0001-0000133-000`. Fineract had a number that fails the check (`CR10`, `fails`), and it was not brought. | None | `noTaxNumber` | 45% |
-| `C000128`, `C000330` | Two customers with one number (`CR11`). Both came, each with the number, and the new core does not say that they are one person. | 134642440, both | `chosenRate` | 17.5% |
-
-The rate of 17.5% is the one that Fineract withheld at. The cleansing report names every customer of the three rules: `grep -E '^named CR(9|10|11) ' "$runs/first/package/cleansing.txt"`.
-
-Now close the business date, by one request:
-
-```sh
-core $books/closed-business-dates -d '{"businessDate": "2026-12-06"}'
 core $books/accounts/99-0001-0000133-000/lines/0 | jq -c '.lines[] | {lineNumber, side, amount, postingKind, bookingDate, valueDate}'
 core $books/accounts/99-0001-0000133-000 | jq -c .takenOn
 ```
@@ -300,6 +284,22 @@ What a customer brought for the tax office is its tax data. Three of these six a
 for c in C000001 C000004 C000008 C000013 C000128 C000330; do
   core $books/customers/$c/tax-data | jq -r '[.customerNumber, .customerKind, .taxData[0].taxNumber // "-", .treatment, .rate] | join("  ")'
 done
+```
+
+| Customer | What it is | Tax number | An interest payment of today is taxed by | At |
+|---|---|---|---|---|
+| `C000001` | The corporate customer of `99-0001-0000002-000`. It brought its number and no chosen rate. | 139708407 | `defaultRate` | 28% |
+| `C000004` | Fineract had the number with hyphens, as `97-863-032` (`CR9`) | 97863032 | `chosenRate` | 17.5% |
+| `C000008` | The customer of `99-0001-0000088-000`. Fineract had no number (`CR10`, `none`). | None | `noTaxNumber` | 45% |
+| `C000013` | The customer of `99-0001-0000133-000`. Fineract had a number that fails the check (`CR10`, `fails`), and it was not brought. | None | `noTaxNumber` | 45% |
+| `C000128`, `C000330` | Two customers with one number (`CR11`). Both came, each with the number, and the new core does not say that they are one person. | 134642440, both | `chosenRate` | 17.5% |
+
+The rate of 17.5% is the one that Fineract withheld at. The cleansing report names every customer of the three rules: `grep -E '^named CR(9|10|11) ' "$runs/first/package/cleansing.txt"`.
+
+Now close the business date, by one request:
+
+```sh
+core $books/closed-business-dates -d '{"businessDate": "2026-12-06"}'
 until core $books/closed-business-dates/2026-12-06 | jq -e '.state == "closed"' > /dev/null; do sleep 2; done
 core $books/eod-runs/2026-12-06 | jq -r '.steps[] | "\(.step) \(.counted)"'
 read_them
@@ -495,7 +495,9 @@ for folder in extract package; do diff -r "$runs/first/$folder" "$runs/second/$f
 
 Only the two logs differ, by their instants and their times.
 
-Steps 1 to 9 and 11 were gone through by hand on 2027-01-01, with these figures, when MG7 was built. The legacy bank was put back from a backup for that, and not built again. Step 10 was gone through on the same day, when MG8 was built.
+Steps 1 to 9 and 11 were gone through by hand on 2027-01-01, with these figures, when MG7 was built. The legacy bank was put back from a backup for that. Step 10 was gone through on the same day, when MG8 was built.
+
+On 2027-01-02 `rebuild migration` built the legacy bank again, in 33 minutes. Its control report and its extract were those of the bank that was built on 2026-12-30, byte for byte. The SHA-256 of the report begins `63b201f3a84edc44`, and that of the extract's manifest `49481a9f93ef8d3d`. Steps 1, 2 and 9, and the control report of step 3, were gone through again on the same day, with these figures.
 
 ## Step 12: the rest of the bank
 
