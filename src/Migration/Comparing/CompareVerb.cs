@@ -94,6 +94,7 @@ internal static class CompareVerb
                 Rate = rates[account.Product]?.Value,
                 HasTaxData = taxData[account.Customer] is not null,
                 ChosenRate = taxData[account.Customer]?.ChosenRate?.Value,
+                FirstOpenedOn = account.FirstOpenedOn,
                 Dates = plans.Dates,
                 Core = await core.Of(account.Number, package.AsAt, CancellationToken.None),
                 Legacy = figures.Accounts[account.Number].Side,

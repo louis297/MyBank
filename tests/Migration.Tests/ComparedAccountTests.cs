@@ -1,3 +1,4 @@
+using System.Globalization;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Migration.Domain;
 using MyBank.Primitives;
@@ -15,7 +16,7 @@ public sealed class ComparedAccountTests
     private static readonly BusinessDate Payment = BusinessDate.Of(2027, 1, 1);
 
     /// <summary>
-    /// An account that pays 3.65%, whose customer chose 17.5%. Both cores hold it open with 50.00 on hold and booked the same business, so the balances differ by what
+    /// An account that pays 3.65%, whose customer chose 17.5%, and that the legacy bank posted no interest to yet. Both cores hold it open with 50.00 on hold and booked the same business, so the balances differ by what
     /// was paid and withheld alone. Interest and tax are those of the payment date.
     /// </summary>
     private static AccountOfARun Account(decimal coreInterest, decimal legacyInterest, decimal coreTax = 0, decimal legacyTax = 0, decimal before = 0) => new()
@@ -25,6 +26,7 @@ public sealed class ComparedAccountTests
         Rate = 3.65m,
         HasTaxData = true,
         ChosenRate = 17.5m,
+        FirstOpenedOn = BusinessDate.Of(2026, 12, 2),
         Dates = Dates,
         Core = new CoreSide(AccountState.Open, 1000m + coreInterest - coreTax, 50m, [new PaymentOnADate(Payment, coreInterest, coreTax)]),
         Legacy = new LegacySide(LegacyState.Open, 1000m + legacyInterest - legacyTax, 50m, before, [new PaymentOnADate(Payment, legacyInterest, legacyTax)]),
@@ -90,6 +92,25 @@ public sealed class ComparedAccountTests
 
         Assert.That(compared.Of(FigureOfARun.Interest), Is.EqualTo(verdict));
         Assert.That(compared.Rules.Select(rule => rule.Rule), Is.EqualTo(new[] { "AD6", "AD7" }), "AD5 does not cover it");
+    }
+
+    /// <summary>
+    /// With 2.00 withheld before, 0.0052 less is expected, so a payment of one unit more is 0.0152 away. 0.015001 is the margin with no posting before, and each
+    /// posting before adds 0.000013, for the 26 days at 3.65%. With 2.20 withheld it is 0.01572 away.
+    /// </summary>
+    [TestCase("2026-12-02", "2.00", "0.015001", nameof(Verdict.Different))]
+    [TestCase("2026-11-01", "2.00", "0.015014", nameof(Verdict.Different))]
+    [TestCase("2025-12-01", "2.00", "0.015157", nameof(Verdict.Different))]
+    [TestCase("2025-03-11", "2.00", "0.015274", nameof(Verdict.Explained))]
+    [TestCase("2025-03-11", "2.20", "0.015274", nameof(Verdict.Different))]
+    public void Each_posting_before_the_migration_widens_the_margin_by_what_its_rounding_may_have_earned(string opened, string before, string allowed, string expected)
+    {
+        var day = DateOnly.Parse(opened, CultureInfo.InvariantCulture);
+
+        var compared = Compare(Account(10.01m, 10.00m, before: Amount(before)) with { FirstOpenedOn = BusinessDate.Of(day.Year, day.Month, day.Day) });
+
+        var interest = Figure(compared, FigureOfARun.Interest);
+        Assert.That((interest.Verdict, interest.Allowed), Is.EqualTo((Enum.Parse<Verdict>(expected), (decimal?)Amount(allowed))));
     }
 
     [Test]
