@@ -1,3 +1,4 @@
+using System.Text;
 using MyBank.Migration.Extract.Domain;
 
 namespace MyBank.Migration.Extract;
@@ -8,6 +9,9 @@ namespace MyBank.Migration.Extract;
 /// </summary>
 internal sealed class AccountTransform
 {
+    /// <summary>The most decimal places of an amount of interest of the new core (ADR 0004 point 19).</summary>
+    private const int MostPlacesOfInterest = 8;
+
     private readonly DateOnly _asAt;
     private readonly IReadOnlyDictionary<string, ReadRecord> _products;
     private readonly ILookup<string, ReadRecord> _transactions;
@@ -235,6 +239,10 @@ internal sealed class AccountTransform
         {
             _done.Stop("interest-below-zero", number, ReadAmount.Plain(interest));
         }
+        else if (ReadAmount.Places(interest) > MostPlacesOfInterest || !MappingCurrency.IsHeld(interest))
+        {
+            _done.Stop("interest-not-taken", number, ReadAmount.Plain(interest));
+        }
 
         if (date != _asAt && (date is not null || interest != 0))
         {
@@ -272,6 +280,11 @@ internal sealed class AccountTransform
     {
         var (number, onHold) = (Number(account), account.Figure("savingsAmountOnHold"));
         var holds = AccountMoney.HoldsInPlace(_transactions[number]).Select(hold => new BroughtHold(hold.Figure("amount"), ReasonOf(hold))).ToList();
+        if (holds.Any(hold => hold.StatedReason.EnumerateRunes().Any(Rune.IsControl)))
+        {
+            _done.Stop("hold-reference-not-taken", number);
+        }
+
         foreach (var hold in holds.Where(hold => hold.Amount <= 0 || !MappingCurrency.IsMoney(hold.Amount)))
         {
             _done.Stop("hold-not-money", number, ReadAmount.Plain(hold.Amount));

@@ -45,7 +45,7 @@ internal static class GlTransform
 
         if (!MappingCurrency.IsMoney(balance))
         {
-            done.Stop("gl-balance-fraction", code, ReadAmount.Plain(balance));
+            done.Stop("gl-balance-not-money", code, ReadAmount.Plain(balance));
         }
 
         return balance != 0 && becomes.BringsItsBalance ? new GlBalance(becomes.Number, becomes.Type, row.Currency.Code, balance) : null;

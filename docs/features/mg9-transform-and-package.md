@@ -3,7 +3,7 @@ title: "MG9: Transform and package"
 status: accepted
 language: en
 created: 2026-12-31
-updated: 2027-01-01
+updated: 2027-01-03
 related:
   - docs/README.md
   - docs/glossary.md
@@ -136,7 +136,7 @@ The stops (R7). "The case" names the row of MG2's table "What stops the transfor
 | `two-tax-numbers` | A customer that is brought. | It has two identifiers of the type. | |
 | `chosen-rate-unread` | A person with tax data. | The chosen rate cannot be read (MG2 R23). | |
 | `state-unknown` | An account. | It is neither active, closed nor pending. | Its `status`, as the data profile writes it. |
-| `closed-not-money`, `closed-interest-below-zero`, `closed-with-hold` | A closed account. | Its balance is below zero or has a fraction of a minor unit. Its figure of interest is below zero. It has a hold in place. | The balance, or the figure. |
+| `closed-not-money`, `closed-interest-below-zero`, `closed-with-hold` | A closed account. | Its balance is below zero, has a fraction of a minor unit, or has more than 15 digits before the point. Its figure of interest is below zero. It has a hold in place. | The balance, or the figure. |
 | `closed-currency-unknown` | A closed account with a balance or a figure of interest that is not zero. | Its `currency` is none of the mapping's, so `CR2` and `CR3` have no sum for it. | The `currency`. |
 | `pending-not-empty` | A pending account. | It has a transaction, or a balance or a figure of interest that is not zero. | |
 | `account-number-unread`, `account-number-issued` | An account that is taken on. | Its number is no account number, or is not free of the core's. | |
@@ -145,12 +145,13 @@ The stops (R7). "The case" names the row of MG2's table "What stops the transfor
 | `overdraft-allowed` | The same. | Its `allowOverdraft` is `true`. | |
 | `opened-on-unread`, `last-use-unread` | The same. | It has no `activatedOnDate`, or one after `D`. It has no `lastActiveTransactionDate`, or one after `D`. | |
 | `block-unknown` | The same. | Its `subStatus` has no row (MG2 R27). | The `subStatus`, as the data profile writes it. |
-| `balance-not-money` | The same. | What its transactions give is not at or above zero and in whole minor units, whatever balance it shows (MG2 R26). | The balance, and what the transactions give. |
+| `balance-not-money` | The same. | What its transactions give is not at or above zero and in whole minor units, or has more than 15 digits before the point, whatever balance it shows (MG2 R26). | The balance, and what the transactions give. |
 | `entry-type-unknown` | The same. | `CR7` holds for it, and one of its transactions that move money has an `entryType` that is neither `CREDIT` nor `DEBIT`. | |
-| `interest-below-zero`, `interest-not-as-at` | The same. | Its figure of interest is below zero, or is not as at `D` (MG2 R28). | The figure, or the date. |
-| `holds-not-on-hold`, `holds-above-balance`, `hold-not-money` | The same. | The amounts of its holds in place are not its amount on hold. They are more than its balance as it is brought. One of them is not above zero, or not in whole minor units. | The two amounts, or the one. |
+| `interest-below-zero`, `interest-not-as-at`, `interest-not-taken` | The same. | Its figure of interest is below zero. It is not as at `D`. It has more than eight decimal places, or more than 15 digits before the point (MG2 R28). | The figure, or the date. |
+| `holds-not-on-hold`, `holds-above-balance`, `hold-not-money` | The same. | The amounts of its holds in place are not its amount on hold. They are more than its balance as it is brought. One of them is not above zero, not in whole minor units, or has more than 15 digits before the point. | The two amounts, or the one. |
+| `hold-reference-not-taken` | The same. | The reference of one of its holds in place holds a control character, and would be brought (MG2 R27). | |
 | `product-not-as-mapped` | A product that an account is taken on from, by its short name. | It is not what MG2 R25 says of one, or it names another `glCode` than `2010-<CUR>` of its currency as its `savingsControlAccount`. | The member that differs. |
-| `gl-account-unknown`, `gl-type-not-as-mapped`, `gl-balance-fraction` | A GL account, by its `glCode`. | It has a balance other than zero and no row (MG2 R30). Its `type` is not that of its row. Its balance has a fraction of a minor unit. | The balance, or the `type`. |
+| `gl-account-unknown`, `gl-type-not-as-mapped`, `gl-balance-not-money` | A GL account, by its `glCode`. | It has a balance other than zero and no row (MG2 R30). Its `type` is not that of its row. Its balance has a fraction of a minor unit, or more than 15 digits before the point. | The balance, or the `type`. |
 | `accounts-not-gl` | The legacy bank's `2010-<CUR>`, by its `glCode`. | The bank as a whole (R7). | The balances that are brought, what `CR3` left out, and the `runningBalance`. |
 
 ### The package
@@ -499,13 +500,13 @@ Each case below, alone in the small extract, exits with `1`, writes no package, 
 - **Identifiers**: one of the type `Passport`; one that is not active; two of the type `IRD number` for one customer.
 - **The chosen rate**: a person with tax data whose account's tax group has a component at `10.500000`; one with two accounts on two groups at two percentages; one none of whose accounts withholds. An organisation in each of the three stops nothing, and neither does a person with no tax data.
 - **States**: an account with the status `savingsAccountStatusType.rejected`, with `rejected` beside it. A closed account with `-1.000000`, one with `0.005000`, one with a figure of `-0.010000`, and one with a hold in place. One in `AUD` with a balance, and one with a figure of interest: `closed-currency-unknown` with `AUD`; one in `AUD` that holds nothing is named by `CR1`. A pending account with a deposit, and one with a balance.
-- **An account that is taken on**: each of the cases of the table, one test for each word, with what the table names beside the key. `balance-not-money` for an account with `-37.500000` whose transactions give `-10`, and for one with `5.000000` whose transactions give `-10`. `entry-type-unknown` for an account of `CR7` with a deposit whose `entryType` is `null`. `interest-not-as-at` for an active account with a figure as at 2026-12-01, and for one with no date and a figure of `0.010000`. `holds-above-balance` for an account of `CR7` whose holds fit the balance that it shows and not the one that it is brought with.
-- **Products**: a product with `decimalPlaces` 3; one whose `accountingRule` is not cash; one that allows an overdraft; one that names `2020-NZD` as its `savingsControlAccount`. A product with such a fault that no account is taken on from stops nothing.
+- **An account that is taken on**: each of the cases of the table, one test for each word, with what the table names beside the key. `balance-not-money` for an account with `-37.500000` whose transactions give `-10`, and for one with `5.000000` whose transactions give `-10`. `entry-type-unknown` for an account of `CR7` with a deposit whose `entryType` is `null`. `balance-not-money` for one whose transactions give 1,000,000,000,000,000.00. `interest-not-as-at` for an active account with a figure as at 2026-12-01, and for one with no date and a figure of `0.010000`. `interest-not-taken` for a figure of `0.123456789`, and for one of `1000000000000000`. `hold-reference-not-taken` for a hold whose reference holds a tab. `holds-above-balance` for an account of `CR7` whose holds fit the balance that it shows and not the one that it is brought with.
+- **Products**: a product with `decimalPlaces` 3; one whose `accountingRule` is not cash; one that allows an overdraft; one that names `2020-NZD` as its `savingsControlAccount`; `SNZD` at 4.38005, at 100.01 and at -1. A corporate product at such a rate stops nothing. A product with such a fault that no account is taken on from stops nothing.
 - **The GL**: `1900-NZD` with a balance; `2030-NZD` with the type `accountType.asset`; `1010-NZD` with `100.005000`.
 - **The bank as a whole**: the small extract with one active account taken out, and the manifest made anew: `stopped accounts-not-gl 2010-NZD` with the three figures. With a closed account that holds 0.87 and a `2010-NZD` that holds it too, nothing stops. With that account and a `2010-NZD` that does not, it stops.
 - **Every stop is listed.** An extract with five of the cases above gives five lines, in ordinal order, after one line with the number 5. With an account that has two faults, both are listed.
 - **No name, no tax number.** With a customer `Zoë O'Neil` whose name is followed by a tab, and whose key is `applied for C000123`: neither output holds `Zoë`, `Neil` or `applied`.
-- **Amounts**, as domain code: an amount is in whole minor units when it has two decimal places or fewer, zeros at the end aside. `0.10`, `7970.950000` and `0` are. `4919.204` is not. The form of an amount in a package: the examples of the words above, and `-0.005`.
+- **Amounts**, as domain code: an amount is money when it has two decimal places or fewer, zeros at the end aside, and at most 15 digits before the point. `0.10`, `7970.950000` and `0` are. `4919.204` and `1000000000000000` are not. The form of an amount in a package: the examples of the words above, and `-0.005`.
 
 ### R9 to R17 The package
 

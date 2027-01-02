@@ -3,7 +3,7 @@ title: The migration tool
 status: note
 language: en
 created: 2026-12-30
-updated: 2027-01-02
+updated: 2027-01-03
 related:
   - docs/guides/build-and-test.md
   - docs/guides/host-configuration.md
@@ -259,9 +259,9 @@ What the words of a stop mean. The verb guesses nothing and leaves nothing out s
 | `currency-not-products`, `overdraft-allowed`, `opened-on-unread`, `last-use-unread` | An active account that is not like its product, may be overdrawn, or has no day of its opening or its last use up to the business date. |
 | `product-unknown`, `product-not-as-mapped` | A product, or a rate, with no row in the mapping. Or a product that works in another way than the mapping was written for: the member is named. |
 | `balance-not-money`, `entry-type-unknown` | An active account whose transactions do not add up to an amount of money, or hold one that is neither a credit nor a debit. |
-| `interest-below-zero`, `interest-not-as-at` | An active account whose figure of interest is not as at the business date, or is below zero. |
-| `holds-not-on-hold`, `holds-above-balance`, `hold-not-money` | An active account whose holds are not its amount on hold, or are more than its balance. |
-| `gl-account-unknown`, `gl-type-not-as-mapped`, `gl-balance-fraction` | A GL account that holds a balance and has no row, is of another type, or holds a fraction of a cent. |
+| `interest-below-zero`, `interest-not-as-at`, `interest-not-taken` | An active account whose figure of interest is not as at the business date, is below zero, or has more digits than the new core holds. |
+| `holds-not-on-hold`, `holds-above-balance`, `hold-not-money`, `hold-reference-not-taken` | An active account whose holds are not its amount on hold, or are more than its balance. Or one with a hold that is no amount of money, or whose reference holds a control character. |
+| `gl-account-unknown`, `gl-type-not-as-mapped`, `gl-balance-not-money` | A GL account that holds a balance and has no row, is of another type, or holds a fraction of a cent. |
 | `accounts-not-gl` | The accounts that are brought, with what `CR3` left out, are not the balance of `2010-<CUR>`. An account is missing, or the legacy bank's accounts and its GL have gone apart. The three figures are named. |
 
 When the disk is full or the command is killed while it writes, the folder is left without `control.json`: it is not a package. Delete it.

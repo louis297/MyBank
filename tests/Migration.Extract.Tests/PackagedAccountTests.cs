@@ -380,7 +380,8 @@ public sealed class PackagedAccountTests : PackageFixture
 
         var corporate = Corporate(OneAccount("100.000000", "100.000000"), "CNZD", "SNZD");
         corporate.Product("CNZD")["nominalAnnualInterestRate"] = rate;
-        corporate.AddAccount(Another, WrittenExtract.First, "CNZD");
+        corporate.AddEntity(WrittenExtract.Entity, "Demo Corporate 1 Limited", "49098576");
+        corporate.AddAccount(Another, WrittenExtract.Entity, "CNZD")["withHoldTax"] = false;
         Assert.That((await Brought(corporate)).Accounts, Has.Count.EqualTo(2), "a package names no rate of a corporate product");
     }
 
