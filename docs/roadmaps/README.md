@@ -3,7 +3,7 @@ title: Map of roadmaps
 status: note
 language: en
 created: 2026-12-16
-updated: 2027-01-02
+updated: 2027-01-03
 related:
   - docs/README.md
   - docs/overview.md
@@ -17,6 +17,7 @@ related:
   - docs/roadmaps/cl-core-ledger.md
   - docs/roadmaps/pe-products-and-eod.md
   - docs/roadmaps/mg-migration.md
+  - docs/roadmaps/co-cutover.md
   - docs/features/lg6-verifying-fineracts-behaviour.md
 ---
 
@@ -144,6 +145,8 @@ Written: [mg-migration.md](mg-migration.md). Open since 2026-12-29. It was writt
 - MG8 The parallel run. The corporate products of the legacy bank pay no interest, and those of the new core do (PE roadmap, section 7, row 27): a difference to expect, which the allowed difference rule `AD3` of the [MG8 spec](../features/mg8-the-parallel-run.md) covers.
 
 ### CO: Cutover
+
+Written: [co-cutover.md](co-cutover.md). Not open yet: it was written on 2027-01-03, when every item of MG had landed, and it opens when MG has closed and the user has read it. The list below is from before it was written; where the two differ, the roadmap file holds. It has one item more: CO7, settlement windows at a time of day, cut from CO1. CO2 is the change of backend, and holds the move of the two stores. CO4 also makes the bank that is cut over. Its order is CO2, CO1, CO7, CO3, CO4, CO5, CO6. Where each row of the table below went is in its section 7, row 2.
 
 - CO1 The bank on the VPS: its own compose project, memory limits, backup, a rollback that restores only the bank's database. A settlement window at a time of day, and the calendar of working days that it needs (MG1 R27; MG roadmap, section 7, row 10).
 - CO2 Continuity across the cutover: the channel store and the payments module's data move too; instructions in flight, idempotency records, returns of earlier entries.
