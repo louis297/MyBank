@@ -25,10 +25,33 @@ public sealed class LoadAgainTests : LoadFixture
 
         Assert.That(await LoadAgain(Folder, around: core => calls = new Calls(core)), Is.EqualTo(1));
 
-        Assert.That(ErrorLines[^1], Does.StartWith("batch 1: batchLoaded").And.Contain("2026-12-06"));
+        Assert.That(ErrorLines[^1], Does.StartWith("batch 1: batchLoaded").And.Contain("2026-12-06").And.Contain("reconcile"));
         Assert.That(calls!.Asked, Is.EqualTo(new[] { "begin" }));
-        Assert.That(OutputLines, Has.Length.EqualTo(4), "what the package is, and nothing that was done");
+        Assert.That(OutputLines, Has.Length.EqualTo(6), "what the package is, what each migration transit account holds, and nothing that was done");
+        Assert.That(OutputLines[4..], Is.EqualTo(new[] { "transit NZD 1090-NZD 0", "transit USD 1090-USD 0" }));
         Assert.That(await Books.Of(Database.Core), Is.EqualTo(books));
+    }
+
+    /// <summary>R20: a load that was killed once its batch had ended never said what the migration transit accounts hold. The next one says it, with the same exit code.</summary>
+    [Test]
+    public async Task A_package_that_does_not_balance_says_so_each_time_that_it_is_loaded_again()
+    {
+        await Make();
+        var package = SmallPackage.Write();
+        package.Records["gl-balances.jsonl"].Remove(package.GlBalance("1010-NZD"));
+        Assert.That(await Load(package, sizes: OfThree, around: core => new Calls(core, after: Kill(CallsOfALoad - 1))), Is.EqualTo(1));
+        Assert.That((Output.Contains("transit", StringComparison.Ordinal), ErrorLines[^1]), Is.EqualTo((false, "load failed: KilledException")));
+        Assert.That(await Rows("SELECT COUNT(*) FROM core.BatchEnded"), Is.EqualTo(new[] { "1" }));
+
+        Assert.That(await LoadAgain(Folder), Is.EqualTo(3));
+
+        Assert.That(OutputLines[4..], Is.EqualTo(new[] { "transit NZD 1090-NZD 122093.29", "transit USD 1090-USD 0" }));
+        Assert.That(ErrorLines[^1], Does.StartWith("batch 1: batchLoaded").And.Contain("reconcile"));
+
+        // The settings are not looked at for a batch that is refused, so a currency may be without its account.
+        Variables.Remove("Migration__TransitAccounts__USD");
+        Assert.That(await LoadAgain(Folder), Is.EqualTo(3));
+        Assert.That(OutputLines[4..], Is.EqualTo(new[] { "transit NZD 1090-NZD 122093.29" }));
     }
 
     /// <summary>R13: what the core lacks for a load, its business date among it, is not asked of a batch that no load can go on with.</summary>
