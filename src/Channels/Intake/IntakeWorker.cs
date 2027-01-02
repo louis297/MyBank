@@ -18,7 +18,7 @@ public sealed record IntakeBackend(IBackendActivity Activity, IBackendBusinessDa
 /// <summary>
 /// Intake in bank-worker (CH2 R32 and R49; CH11 R1 to R6): each tick asks for one run for each live feed of the store, a stopped
 /// feed included, and waits for none. A feed whose run has not ended is passed over. So many runs at most go on at once, whichever
-/// ticks asked for them, in the order in which they were asked for. The first tick is when the host has started; the next begins
+/// ticks asked for them, in the order in which they were asked for. A feed that is in another backend than the host's gets no run (CO2 R4). The first tick is when the host has started; the next begins
 /// one interval after the one before it has ended. With no backend it runs no tick, and says so once, for completion too (CH4 R48).
 /// </summary>
 public sealed class IntakeWorker(
@@ -78,15 +78,16 @@ public sealed class IntakeWorker(
     /// <summary>
     /// Asks for one run for each live feed of the store but those whose run has not ended, and gives back for how many. The
     /// business date is asked for once, before any of the runs reads activity, and each of them is given it (CH8 R12), when the bank
-    /// takes it as right (CH10 R32).
+    /// takes it as right (CH10 R32). A feed that is in another backend than the host's is passed over, and while there is one no business
+    /// date is asked for or taken: that of a backend that the bank's feeds have not gone on in is not the bank's (CO2 R4).
     /// </summary>
     private async Task<int> Tick(IntakeBackend backend, CancellationToken stopping)
     {
-        List<LiveFeed> feeds;
+        List<LiveFeed> live;
         try
         {
             await using var context = contexts.Create();
-            feeds = await context.LiveFeeds.AsNoTracking().OrderBy(feed => feed.FeedId).Select(feed => new LiveFeed(feed.FeedId, feed.AccountNumber)).ToListAsync(stopping);
+            live = await context.LiveFeeds.AsNoTracking().OrderBy(feed => feed.FeedId).Select(feed => new LiveFeed(feed.FeedId, feed.AccountNumber, feed.Backend)).ToListAsync(stopping);
         }
         // A failure is logged also once the host was asked to stop. Only the stop itself is not one: the wait after the tick ends the work then.
         catch (Exception error) when (error is not OperationCanceledException || !stopping.IsCancellationRequested)
@@ -95,8 +96,9 @@ public sealed class IntakeWorker(
             return 0;
         }
 
+        var feeds = live.FindAll(feed => feed.Backend is null || string.Equals(feed.Backend, backend.Activity.Name, StringComparison.Ordinal));
         alerts.Keep(feeds.ConvertAll(feed => feed.FeedId));
-        var businessDate = await CurrentBusinessDate(backend.BusinessDate, stopping) is { } given ? await dates.Take(given, stopping) : null;
+        var businessDate = feeds.Count == live.Count && await CurrentBusinessDate(backend.BusinessDate, stopping) is { } given ? await dates.Take(given, stopping) : null;
         return feeds.Count(feed => Ask(feed, businessDate));
     }
 
@@ -176,7 +178,7 @@ public sealed class IntakeWorker(
         }
     }
 
-    private sealed record LiveFeed(int FeedId, string Account);
+    private sealed record LiveFeed(int FeedId, string Account, string? Backend);
 
     /// <summary>A run that a tick asked for, with the business date that the tick took as right, or none (CH11 R4).</summary>
     private sealed class AskedRun(int feedId, BusinessDate? businessDate, DateTimeOffset askedAt)
