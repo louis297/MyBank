@@ -31,6 +31,25 @@ public sealed class LoadAgainTests : LoadFixture
         Assert.That(await Books.Of(Database.Core), Is.EqualTo(books));
     }
 
+    /// <summary>R13: what the core lacks for a load, its business date among it, is not asked of a batch that no load can go on with.</summary>
+    [Test]
+    public async Task Once_the_date_of_the_load_is_closed_a_batch_that_ended_is_still_refused_as_loaded_and_another_package_as_another()
+    {
+        await Make();
+        Assert.That(await Load(), Is.Zero, Error);
+        await Database.MoveTheBusinessDateOn(1);
+
+        Assert.That(await LoadAgain(Folder), Is.EqualTo(1));
+        Assert.That(ErrorLines[^1], Does.StartWith("batch 1: batchLoaded").And.Contain("2026-12-06"));
+        Assert.That(Error, Does.Not.Contain("notTheDayBefore"));
+
+        var other = SmallPackage.Write();
+        other.Customer(SmallPackage.Person)["name"] = "David Whyte";
+        Assert.That(await Load(other), Is.EqualTo(1));
+        Assert.That(ErrorLines[^1], Does.StartWith("batch 1: otherPackage"));
+        Assert.That(Error, Does.Not.Contain("notTheDayBefore"));
+    }
+
     [TestCase(CallsOfALoad, TestName = "Another_package_under_the_number_of_a_batch_that_ended_is_refused")]
     [TestCase(10, TestName = "Another_package_under_the_number_of_a_batch_that_stopped_is_refused")]
     public async Task Another_package_under_the_same_number_is_refused(int stoppedAfter)
