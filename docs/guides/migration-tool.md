@@ -470,7 +470,7 @@ Its arguments are the folder of the mock run that loaded the local bank, a folde
 ### What it needs
 
 - `dotnet`, `aspire`, `curl`, `jq` and a `date` that takes `-d` on the `PATH`.
-- A mock run that came to its reconciliation, **and both banks as it left them**: nothing booked in either since, and no date closed.
+- A mock run that passed, **and both banks as it left them**: nothing booked in either since, and no date closed.
 - The local bank, running, with the new core as its backend, as for a mock run.
 - A last date with which the run has exactly one first day of a month: for a package as at 2026-12-05, any date from 2027-01-01 to 2027-01-31.
 - A folder that does not exist yet, or is empty, outside every working tree of git.
