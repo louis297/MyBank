@@ -127,7 +127,7 @@ internal sealed partial class CleansingLines
 
     private static bool IsDayOrNone(string field) => field == None || DateOnly.TryParseExact(field, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
 
-    /// <summary>A number as the legacy bank had it: the writer escapes a space and a control character in one, since its fields are separated by a space.</summary>
+    /// <summary>A number as the legacy bank had it: the writer escapes a space and a control character in one, since its fields are separated by a space, and a backslash, since it begins an escape.</summary>
     private static string Unescaped(string number) =>
         Escape().Replace(number, match => ((char)int.Parse(match.ValueSpan[2..], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture)).ToString());
 
