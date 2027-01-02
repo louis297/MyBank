@@ -445,7 +445,7 @@ The run begins at that part, with the files of the folder as they lie. The folde
 | No part: a list of lacks | Put each right, and run it again. |
 | No part: the build | Put the build right. The folder now holds the log: delete it, or name another. |
 | `report`, `extract`, `profile`, `package` | The tables above, and [`legacy/README.md`](../../legacy/README.md) for the report. The local bank is as it was. Then begin again in a new folder. |
-| `reset` | Both hosts may be stopped. Put right what the message says, and start the AppHost again. When the message is of a host that did not become healthy, look at its log in the dashboard: after a schema script was added, the hosts that run are of an older build. Then `from=reset`, with the same folder. |
+| `reset` | Both hosts may be stopped, also after Ctrl+C, and the script says so. Put right what the message says, and start the AppHost again. When the message is of a host that did not become healthy, look at its log in the dashboard: after a schema script was added, the hosts that run are of an older build. Then `from=reset`, with the same folder. |
 | `reference-data` | The line on standard error has the path of the request and the answer. `setOtherwise` or `openOtherwise` says that the core was not new: `from=reset`. A product that the script does not know needs a row in its table and in the mapping of the MG2 spec. |
 | `load` | "When a load does not end" above. Most ways on are `from=load` with the same folder, or `from=reset`. |
 | `reconcile` | The table under "The migration reconciliation" above. |

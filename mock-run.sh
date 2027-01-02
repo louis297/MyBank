@@ -220,6 +220,12 @@ say() {
   printf '%s\n' "$1" >> "$log"
 }
 
+# The same, to standard error.
+say_why() {
+  printf '%s\n' "$1" >&2
+  printf '%s\n' "$1" >> "$log"
+}
+
 # Work that an interrupt can end (R14). A command runs as a process group of its own, so that whatever it started ends with it.
 
 group=''
@@ -310,17 +316,11 @@ until_both_answer() {
   done
 }
 
-reset_stopped() {
-  local status="$?"
-  echo 'The part reset did not end, and the hosts may be stopped. Put the reason right, and start the local bank again.' >&2
-  exit "$status"
-}
-
 # R10. The reset ends every connection to the database and drops it, so the hosts are stopped first.
 part_reset() {
-  host bank-worker stop || reset_stopped
-  host bank-api stop || reset_stopped
-  until_both_answer /alive 000 stop || reset_stopped
+  host bank-worker stop || return
+  host bank-api stop || return
+  until_both_answer /alive 000 stop || return
   (
     export ConnectionStrings__Admin ConnectionStrings__Owner ConnectionStrings__Core ConnectionStrings__Channels ConnectionStrings__Payments
     ConnectionStrings__Admin="$(connection_string sa sqlserver-sa-password)"
@@ -329,10 +329,10 @@ part_reset() {
     ConnectionStrings__Channels="$(connection_string mybank_channels mybank-channels-password)"
     ConnectionStrings__Payments="$(connection_string mybank_payments mybank-payments-password)"
     dotnet run --no-build --project src/SchemaApplicator -- reset
-  ) || reset_stopped
-  host bank-api start || reset_stopped
-  host bank-worker start || reset_stopped
-  until_both_answer /health 200 'become healthy' || reset_stopped
+  ) || return
+  host bank-api start || return
+  host bank-worker start || return
+  until_both_answer /health 200 'become healthy' || return
 }
 
 # Sends a request of an operator, and ends the part unless the answer says that the thing is there as it was asked for. The
@@ -475,6 +475,10 @@ for part in "${to_run[@]}"; do
   if [ "$part" = report ] && [ -n "$goes_on" ]; then
     sum="$(sha256sum < "$folder/control-report.txt")"
     say "control-report ${sum%% *}"
+  fi
+  if [ "$part" = reset ] && [ "$status" != 0 ]; then
+    # R10: said here, and not by the part, which an interrupt ends before it can say anything.
+    say_why 'The part reset did not end, and the hosts may be stopped. Put the reason right, and start the local bank again.'
   fi
   say "part $part $status $((EPOCHSECONDS - part_began))"
   if [ -z "$goes_on" ] || [ -n "$interrupted" ]; then
