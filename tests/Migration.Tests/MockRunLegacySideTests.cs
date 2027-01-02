@@ -86,20 +86,23 @@ public sealed class MockRunLegacySideTests : MockRunFixture
         }));
     }
 
+    /// <summary>R6: the control report is always made of the local legacy bank, so an extract of another Fineract would be held to the figures of this one.</summary>
     [Test]
-    public async Task The_extract_is_given_each_setting_that_the_script_was_given()
+    public async Task The_extract_is_of_the_local_legacy_bank_whatever_the_script_was_given()
     {
         Variables["Fineract__BaseUrl"] = "http://127.0.0.1:15000/api";
+        Variables["Fineract__Tenant"] = "another";
+        Variables["Fineract__User"] = "somebody";
         Variables["Fineract__Password"] = "given to the script";
 
         await Run();
 
         Assert.That(Tools.The("extract").Variables, Is.EquivalentTo(new Dictionary<string, string>
         {
-            ["Fineract__BaseUrl"] = "http://127.0.0.1:15000/api",
+            ["Fineract__BaseUrl"] = "http://127.0.0.1:14480/fineract-provider/api/v1",
             ["Fineract__Tenant"] = "default",
             ["Fineract__User"] = "mifos",
-            ["Fineract__Password"] = "given to the script",
+            ["Fineract__Password"] = StoredPassword,
         }));
     }
 

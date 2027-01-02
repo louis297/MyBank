@@ -64,7 +64,7 @@ public sealed class MockRunNeedsTests : MockRunFixture
         var lacks = await Lacks();
 
         Assert.That(lacks, Has.Length.EqualTo(1));
-        Assert.That(lacks[0], Does.Contain("Fineract__Password").And.Contain(Path.Combine(Place, "elsewhere", "mybank-legacy", "passwords.json")));
+        Assert.That(lacks[0], Does.Contain("password of Fineract's user").And.Contain(Path.Combine(Place, "elsewhere", "mybank-legacy", "passwords.json")));
     }
 
     [Test]
@@ -78,15 +78,14 @@ public sealed class MockRunNeedsTests : MockRunFixture
         Assert.That(said.Exit, Is.Zero, said.Error);
     }
 
+    /// <summary>R9: the password of another Fineract is of no use, and the variable does not say which Fineract it is of.</summary>
     [Test]
-    public async Task A_password_that_is_given_needs_no_store()
+    public async Task A_password_that_is_given_is_not_taken_in_the_place_of_the_store()
     {
         Variables["XDG_CONFIG_HOME"] = Path.Combine(Place, "elsewhere");
         Variables["Fineract__Password"] = "given";
 
-        var said = await Run();
-
-        Assert.That(said.Exit, Is.Zero, said.Error);
+        Assert.That(await Lacks(), Has.Length.EqualTo(1).And.All.Contains("password of Fineract's user").And.None.Contains("Fineract__Password"));
     }
 
     [Test]
