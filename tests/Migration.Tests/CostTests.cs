@@ -1,7 +1,5 @@
 using System.Diagnostics;
 using System.Globalization;
-using MyBank.Core.Accounts.Domain;
-using MyBank.Core.Interest.Tax.Domain;
 using MyBank.Migration.Tests.Support;
 using MyBank.Primitives;
 
@@ -32,7 +30,7 @@ public sealed class CostTests : LoadFixture
         core.Products["SNZD-OLD"] = core.Products["SNZD-OLD"] with { DormancyDays = 365 };
         core.Products.Remove("SUSD");
         await Make(core);
-        Written().Write(Folder);
+        LargePackage.Write("2026-12-30", Customers, Accounts, Unused, WithAHold).Write(Folder);
 
         var began = Stopwatch.GetTimestamp();
         Calls? calls = null;
@@ -62,54 +60,6 @@ public sealed class CostTests : LoadFixture
         Assert.That(await Rows("SELECT COUNT(*) FROM core.AccountBalance WHERE AccountState = N'dormant'"), Is.EqualTo(new[] { $"{Unused}" }));
         Assert.That(await Rows("SELECT COUNT(*) FROM core.InterestPayment"), Is.EqualTo(new[] { $"{Accounts}" }));
     }
-
-    /// <summary>Two accounts for each customer, each with money and with interest that it had earned.</summary>
-    private static WrittenPackage Written()
-    {
-        var package = new WrittenPackage { AsAt = "2026-12-30" };
-        package.AddProduct("SNZD-OLD", "NZD", "3.65");
-        foreach (var (taxNumber, place) in TaxNumbers().Take(Customers).Select((number, place) => (number, place)))
-        {
-            package.AddCustomer(CustomerAt(place), "person", $"Customer {place + 1}", taxNumber, "17.5");
-        }
-
-        var held = 0m;
-        foreach (var (number, place) in AccountNumbers().Take(Accounts).Select((number, place) => (number, place)))
-        {
-            var balance = 1_000.37m + (place % 9_000);
-            held += balance;
-            package.AddAccount(
-                number,
-                CustomerAt(place / 2),
-                "SNZD-OLD",
-                balance.ToString(CultureInfo.InvariantCulture),
-                $"{1 + (place % 30)}.23456789",
-                blocks: null,
-                unusedSince: place % (Accounts / Unused) == 1 ? "2025-12-31" : "2026-12-01",
-                place % (Accounts / WithAHold) == 0 ? [("25", "Taken on: hold of 2026-12-03")] : [])["firstOpenedOn"] = "2025-11-01";
-        }
-
-        package.AddGlBalance("1010-NZD", "asset", "NZD", held.ToString("0.##", CultureInfo.InvariantCulture));
-        var total = held.ToString("0.00", CultureInfo.InvariantCulture);
-        package.Gl.AddRange([("1010-NZD", "debit", total), ("2010-NZD", "credit", total), ("2030-NZD", "credit", "0.00"), ("5010-NZD", "debit", "0.00")]);
-        return package;
-    }
-
-    private static string CustomerAt(int place) => $"C{place + 1:D6}";
-
-    /// <summary>Texts that the tax rule reads.</summary>
-    private static IEnumerable<string> TaxNumbers()
-    {
-        var rule = new NewZealandTaxRule();
-        return Enumerable.Range(49_000_000, int.MaxValue - 49_000_000).Select(number => number.ToString(CultureInfo.InvariantCulture)).Where(text => rule.Read(text) is not null);
-    }
-
-    /// <summary>Texts that the account number rule reads and that are not of its own serials, three for each base: one base in eleven has no check digit.</summary>
-    private static IEnumerable<string> AccountNumbers() =>
-        from number in Enumerable.Range(0, 500_000)
-        where NewZealandAccountNumberRule.OfTheNewCore.Read($"99-0001-{number:D7}-000") is not null
-        from suffix in Enumerable.Range(0, 3)
-        select $"99-0001-{number:D7}-{suffix:D3}";
 
     private static void Say(string what, TimeSpan took) => Write($"{what}: {took.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s");
 

@@ -316,22 +316,37 @@ public sealed class ReconcileTests : LoadFixture
         yield return Total("the credits", totals => totals["trialBalance"]![1]!["credits"] = "30586.25", "trial-balance", "figure credits USD 30586.25 0.15 30585.4 differs -1");
         yield return Total("interest not posted", totals => totals["interestNotPosted"]![0]!["amount"] = "317.23856789", "accrued-interest", "figure interest NZD 317.23856789 -1.53 314.70856789 differs -1");
 
-        yield return Rule(4, "99-0001-0000061-008 NZD", "counts", "numbers accounts", "figure accounts 15 -4 10 differs -1", "figure accounts-by-currency NZD 9 -3 5 differs -1");
-        yield return Rule(5, $"{SmallPackage.Used} 3.65 4.38 SNZD SNZD-OLD", "counts", "figure accounts-in-use SNZD NZD 5 -4 0 differs -1", "figure accounts-in-use SNZD-OLD NZD 0 4 5 differs 1");
-        yield return Rule(6, SmallPackage.FrozenForCredits, "counts", "figure blocks allActivity 1 0 2 differs 1", "figure blocks credits 1 0 0 differs -1");
-        yield return Rule(8, $"{SmallPackage.LeftOutNone} none", "counts", "numbers customers", "figure customers 8 -1 6 differs -1");
-        yield return Rule(10, $"{SmallPackage.WithoutTaxData} text", "counts", "figure tax-numbers 7 -1 5 differs -1");
+        yield return Rule(1, "99-0001-0000061-004 NZD", ["counts"], "numbers accounts", "figure accounts 15 -4 10 differs -1", "figure accounts-by-currency NZD 9 -3 5 differs -1");
+        yield return Rule(
+            2, "99-0001-0000061-006 NZD 1.53 2026-11-26", ["counts", "accrued-interest"],
+            "numbers accounts", "figure accounts 15 -4 10 differs -1", "figure accounts-by-currency NZD 9 -3 5 differs -1", "figure interest NZD 316.23856789 0 314.70856789 differs -1.53");
+        yield return Rule(
+            3, $"99-0001-0000061-007 {SmallPackage.LeftOutHeld} NZD 0.87", ["counts", "totals", "trial-balance"],
+            "numbers accounts", "figure accounts 15 -4 10 differs -1", "figure accounts-by-currency NZD 9 -3 5 differs -1", "figure balances NZD 122095.49 -0.01 122094.61 differs -0.87",
+            "figure left-out NZD 0 0 0.87 differs 0.87");
+        yield return Rule(4, "99-0001-0000061-008 NZD", ["counts"], "numbers accounts", "figure accounts 15 -4 10 differs -1", "figure accounts-by-currency NZD 9 -3 5 differs -1");
+        yield return Rule(5, $"{SmallPackage.Used} 3.65 4.38 SNZD SNZD-OLD", ["counts"], "figure accounts-in-use SNZD NZD 5 -4 0 differs -1", "figure accounts-in-use SNZD-OLD NZD 0 4 5 differs 1");
+        yield return Rule(6, SmallPackage.FrozenForCredits, ["counts"], "figure blocks allActivity 1 0 2 differs 1", "figure blocks credits 1 0 0 differs -1");
+        yield return Rule(7, $"{SmallPackage.Used} NZD 801.7 801.69 -0.01", ["totals"], "figure balances NZD 122095.49 -0.87 122094.61 differs -0.01");
+        yield return Rule(8, $"{SmallPackage.LeftOutNone} none", ["counts"], "numbers customers", "figure customers 8 -1 6 differs -1");
+        yield return Rule(10, $"{SmallPackage.WithoutTaxData} text", ["counts"], "figure tax-numbers 7 -1 5 differs -1");
 
         static (string, Action<WrittenPackage>, string[], string[]) Total(string name, Action<System.Text.Json.Nodes.JsonObject> change, string layer, string line) =>
             (name, package => package.Totals = change, [layer], [line]);
 
-        // The control totals of a package that a test writes are worked out from what the rules name, so the line is taken out of the report alone.
-        static (string, Action<WrittenPackage>, string[], string[]) Rule(int rule, string named, string layer, params string[] lines) => ($"CR{rule}", package => package.Lines["cleansing.txt"] = report =>
+        // The control totals of a package that a test writes are worked out from what the rules name, so the line is taken out of the report alone, and what it holds off the
+        // sum of its rule: a report whose sum is not that of its lines is no report (R6).
+        static (string, Action<WrittenPackage>, string[], string[]) Rule(int rule, string named, string[] layers, params string[] lines) => ($"CR{rule}", package => package.Lines["cleansing.txt"] = report =>
         {
             Assert.That(report.Remove($"named CR{rule} {named}"), Is.True);
             var count = report.FindIndex(line => line.StartsWith($"rule CR{rule} ", StringComparison.Ordinal));
             report[count] = $"rule CR{rule} {int.Parse(report[count].Split(' ')[2], System.Globalization.CultureInfo.InvariantCulture) - 1}";
-        }, [layer], lines);
+            var sum = report.FindIndex(line => line.StartsWith($"sum CR{rule} NZD ", StringComparison.Ordinal));
+            if (sum >= 0)
+            {
+                report[sum] = $"sum CR{rule} NZD 0";
+            }
+        }, layers, lines);
 
         static void Raise(System.Text.Json.Nodes.JsonNode of, string count) => of[count] = (int)of[count]! + 1;
     }
