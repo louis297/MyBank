@@ -3,7 +3,7 @@ title: What a migration brings into the new core
 status: accepted
 language: en
 created: 2026-12-30
-updated: 2027-01-01
+updated: 2027-01-02
 related:
   - docs/README.md
   - docs/glossary.md
@@ -238,3 +238,4 @@ What is left open or is weaker than it looks:
 - **2027-01-01, with the [MG7 spec](../features/mg7-the-mock-run-by-one-command.md).** Point 16: a mock run keeps the order by what it does not do. The core is in fast-forward, the run asks for no close, the migration reconciliation follows the load at once, and nothing is booked between them. Nothing keeps an operator from asking for a close meanwhile: the reconciliation is then refused (MG7 R13; MG5 R25).
 - **2027-01-01, with the [MG8 spec](../features/mg8-the-parallel-run.md).** Point 31: the opening accrued interest is Fineract's figure, rounded to the decimal places of the currency. That is half a minor unit of the margin that a parallel run allows the first interest payment (`AD6`). The interest on the tax that Fineract withheld before the migration counts for the days after `D` alone, because the figure itself is Fineract's (`AD5`) (MG8 R25).
 - **2027-01-01, with the [MG8 spec](../features/mg8-the-parallel-run.md).** Points 39 to 41: the business of a parallel run is the legacy bank's plan, and a plan may hold a step that rewrites a day before the migration, or a month whose interest was paid. Fineract is given the step. The new core is not: the account leaves the run there, and the report names it (`AD1`; MG8 R18).
+- **2027-01-02, from a review of MG.** Consequences, "What this gives", that the same package, the same load and the same checks serve a second batch: they serve a mock run and the real migration, and not yet a second batch. What is there for one is the batch number with its record, and a load that does not ask whether the core is empty (points 15, 43 and 45; MG5 R14). The checks were built for a core that held nothing before the load. In the migration reconciliation the layer `trial-balance` reads the books whole, and so differs by what was there; the layers `counts` and `records` miss a customer whom another batch brought; and the cleansing rules are known by the ids of one mapping ([MG5](../features/mg5-load-and-the-migration-reconciliation.md), "What these rules do not see"). A package of a part of a bank, and a migration transit account for each batch, are not built either (MG9 and MG3, Summary). All of this is CX4's.

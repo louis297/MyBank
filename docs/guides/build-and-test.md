@@ -3,7 +3,7 @@ title: Build and test
 status: note
 language: en
 created: 2026-12-24
-updated: 2027-01-01
+updated: 2027-01-02
 related:
   - docs/guides/local-run.md
   - docs/guides/migration-tool.md
@@ -80,7 +80,7 @@ It writes one line for each account: how many pages and entries, the last statem
 
 ## What a migration costs
 
-One test measures what a load, a reconciliation and the first closes take with a bank of 50,000 customers and 100,000 accounts, which it makes up (MG5 R39). It takes many minutes and about 4 GB of the test server, so it runs only when `MYBANK_TEST_MIGRATION_COST` holds `yes`. It writes the times to its output, and tests none of them. Run it alone, with a test server whose files are in memory (see below):
+One test measures what a load, a reconciliation and the first closes take with a bank of 50,000 customers and 100,000 accounts, which it makes up (MG5 R39). It runs only when `MYBANK_TEST_MIGRATION_COST` holds `yes`, because it is expected to take hours: about 80 minutes for the load, and more than 100 for the close of the first day of a month. It is also expected to need about 4 GB of the test server. None of this was measured at that size. The test was run with a tenth of the customers and the accounts, by a change of the constants at the top of `CostTests.cs` that was not kept, and its four timed parts took 19 minutes together. It writes the times to its output, and tests none of them. Run it alone, with a test server whose files are in memory (see below):
 
 ```sh
 MYBANK_TEST_SQLSERVER="$(tests/test-server/start.sh)" MYBANK_TEST_MIGRATION_COST=yes \
