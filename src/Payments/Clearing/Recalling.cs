@@ -98,6 +98,12 @@ public sealed class Recalling
             return new RecallOutcome.TryAgainLater();
         }
 
+        if (!await _gate.IsOpen(cancellationToken))
+        {
+            // Its debit could not be asked for now, and so here too (CO2 R17).
+            return new RecallOutcome.TryAgainLater();
+        }
+
         var outcome = await _contexts.RecordReturnDebitOnce(
             async (context, token) => await context.Recalls.AsNoTracking().SingleOrDefaultAsync(row => row.RequestId == requestId.Text, token) is { } there
                 ? new Recording(string.Equals(there.InwardPaymentId, inwardPaymentId, StringComparison.Ordinal) ? null : new RecallOutcome.RequestIdReused(), IsNew: false)

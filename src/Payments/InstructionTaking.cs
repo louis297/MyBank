@@ -33,8 +33,6 @@ public abstract record TakingOutcome
 public sealed class InstructionTaking(
     ModuleContexts<PaymentsDbContext> contexts, Answering answering, IBookingGate gate, TimeProvider time, ILogger<InstructionTaking> logger)
 {
-    private readonly IBookingGate _gate = gate;
-
     /// <summary>SQL Server's error for a row that a unique constraint refuses.</summary>
     private const int UniqueKeyBroken = 2627;
 
@@ -44,6 +42,12 @@ public sealed class InstructionTaking(
         if (!answering.HasBackend)
         {
             // Nobody could bring it to an answer, so nothing is recorded (R21, R48).
+            return new TakingOutcome.TryAgainLater();
+        }
+
+        if (!await gate.IsOpen(cancellationToken))
+        {
+            // Its booking could not be asked for now, so nothing is read and nothing is recorded (CO2 R17).
             return new TakingOutcome.TryAgainLater();
         }
 

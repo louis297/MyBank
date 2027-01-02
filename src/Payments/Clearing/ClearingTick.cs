@@ -82,12 +82,12 @@ public sealed class ClearingTick
     /// <summary>Does the work of one tick, or nothing when another has the clearing lock.</summary>
     public Task Run(CancellationToken cancellationToken) => Run(cancellationToken, cancellationToken);
 
-    /// <summary>Does the work of one tick, or nothing when another has the clearing lock.</summary>
+    /// <summary>Does the work of one tick, or nothing when another has the clearing lock, or when the booking gate is closed (CO2 R17).</summary>
     /// <param name="cancellationToken">Ends the tick after the step that is under way.</param>
     /// <param name="stepToken">Cuts off the step that is under way.</param>
     public async Task Run(CancellationToken cancellationToken, CancellationToken stepToken)
     {
-        if (_backend is null)
+        if (_backend is null || !await _gate.IsOpen(cancellationToken))
         {
             return;
         }

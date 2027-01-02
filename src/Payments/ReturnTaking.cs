@@ -27,8 +27,6 @@ public interface IReturnTaking
 public sealed class ReturnTaking(
     ModuleContexts<PaymentsDbContext> contexts, Answering answering, IBookingGate gate, TimeProvider time, ILogger<ReturnTaking> logger) : IReturnTaking
 {
-    private readonly IBookingGate _gate = gate;
-
     private static readonly string Credit = StoreWords.Of(Direction.Credit);
 
     public async Task<TakingOutcome> Take(ReturnInstruction instruction, BookingReference? returnOfBooking, CancellationToken cancellationToken)
@@ -37,6 +35,12 @@ public sealed class ReturnTaking(
         if (!answering.HasBackend)
         {
             // Nobody could bring it to an answer, so nothing is recorded (R16, R36).
+            return new TakingOutcome.TryAgainLater();
+        }
+
+        if (!await gate.IsOpen(cancellationToken))
+        {
+            // Its booking could not be asked for now, so nothing is read and nothing is recorded (CO2 R17).
             return new TakingOutcome.TryAgainLater();
         }
 
