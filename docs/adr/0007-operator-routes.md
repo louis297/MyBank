@@ -3,7 +3,7 @@ title: Operator routes
 status: accepted
 language: en
 created: 2026-12-21
-updated: 2026-12-25
+updated: 2027-01-03
 related:
   - docs/README.md
   - docs/glossary.md
@@ -28,6 +28,7 @@ related:
   - docs/features/cl6-the-subledger-against-the-gl-and-the-trial-balance.md
   - docs/features/pe1-products.md
   - docs/features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md
+  - docs/features/co2-the-change-of-backend.md
 ---
 
 # Operator routes
@@ -217,3 +218,6 @@ What is left open or is weaker than it looks:
 - **2026-12-25, point 31** ([PE1](../features/pe1-products.md) R7 and R12). Opening a product is harmless to repeat by what it asks for: it names a state, "the bank has this product". A change of its rates has a request id, which is a column of the row that the request wrote. A later change for the same date replaces an earlier one, so without a request id a late repeat of the change that was wrong would replace the one that put it right.
 - **2026-12-25, points 34 to 37, as used by a request for many business dates** ([PE3](../features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R8 and R17). In fast-forward a close request may name a business date after the current one. It is one row, which names the last date, and EOD carries it out as one run for each date up to it. What became of it is read for the date that it names, and a date that closed on the way has no request. It is not taken back: a request for a year closes a year.
 - **2026-12-25, points 31 and 32** ([PE3](../features/pe3-the-eod-batch-steps-a-run-that-is-taken-up-again-catch-up.md) R19 and R20). The request ids that begin with `EOD-` are EOD's. The route of a proof run refuses one with `invalidRequest`, so no operator's proof run stands under the request id that a run will use.
+- **2027-01-03, point 3, a route that sets an intake position** ([CO2](../features/co2-the-change-of-backend.md) R11 and R27). The route of a carry-over calls a use case that gives each live feed another backend and another intake position. The operator names the two backends and nothing else: the position is the one that the new backend's adapter gave, and the use case refuses the whole when one condition fails. It writes a record for each feed, with the operator's name. It sets no serving limit, starts no stopped feed and appends no entry.
+- **2027-01-03, points 28 and 30, a read that asks the port** ([CO2](../features/co2-the-change-of-backend.md) R13 and R27). The check of a carry-over is a `GET` and changes nothing, and it may ask the backend port, as the carry-over itself does: for the business date, and for the activity of each feed's account. It is answered within the request, from what the backend gave, and waits for no work of `bank-worker`.
+- **2027-01-03, point 31** ([CO2](../features/co2-the-change-of-backend.md) R12). A carry-over is harmless to repeat by what it asks for: no live feed is in the one backend, and those that were are in the other. It has no request id.
