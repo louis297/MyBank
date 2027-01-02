@@ -334,9 +334,14 @@ public sealed class BankUnderTest : IAsyncDisposable
     /// <summary>
     /// A reference consumer of an account, with the credential that a corporate customer was issued first. It holds its ids with
     /// the other consumers of the run, or by itself: an account that was given to another has a second reader of the same entries.
+    /// One that only reads knows no instruction. Its requests may go through something of the test's, which ends in <see cref="Send(HttpRequestMessage)"/>.
     /// </summary>
-    public ReferenceConsumer Consumer(string account, string customer = First, RunIds? ids = null) => new(
-        request => Send(request.Headers.Authorization, request, OperationOf(request)), account, _secrets[customer], ids ?? Ids);
+    public ReferenceConsumer Consumer(
+        string account, string customer = First, RunIds? ids = null, bool onlyReads = false, Func<HttpRequestMessage, Task<HttpResponseMessage>>? through = null) =>
+        new(through ?? Send, account, _secrets[customer], ids ?? Ids, onlyReads);
+
+    /// <summary>Sends a request of a reference consumer, as it is, and passes the response through the check.</summary>
+    public Task<HttpResponseMessage> Send(HttpRequestMessage request) => Send(request.Headers.Authorization, request, OperationOf(request));
 
     /// <summary>
     /// Sends a request with the credential that a corporate customer was issued first, and passes the response through the check (CH1 R27, CH3 R33). The
