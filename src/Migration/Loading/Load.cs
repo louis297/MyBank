@@ -51,10 +51,12 @@ internal sealed class Load(ICoreOfALoad core, GlAccountBalances balances, IReadO
         }
         catch (LoadStopped stopped)
         {
-            return await BankSide.Say(error, stopped.Why, ExitCode.Failed);
+            // The load that ended the batch may have been stopped before it said what the transit accounts hold: this one says it in its place.
+            var balances = !stopped.ByABatchThatIsLoaded || await SayTransitAccounts(package, loadedBefore: true, cancellationToken);
+            return await BankSide.Say(error, stopped.Why, balances ? ExitCode.Failed : ExitCode.DoesNotAgree);
         }
 
-        return await SayTransitAccounts(package, cancellationToken) ? ExitCode.Done : ExitCode.DoesNotAgree;
+        return await SayTransitAccounts(package, loadedBefore: false, cancellationToken) ? ExitCode.Done : ExitCode.DoesNotAgree;
     }
 
     private async Task<string> Begin(Package package, CancellationToken cancellationToken) => await core.Begin(package, cancellationToken) switch
@@ -150,16 +152,25 @@ internal sealed class Load(ICoreOfALoad core, GlAccountBalances balances, IReadO
         }
     }
 
-    /// <summary>R20: what each migration transit account holds, and whether each is at zero. No posting is made to bring one there.</summary>
-    private async Task<bool> SayTransitAccounts(Package package, CancellationToken cancellationToken)
+    /// <summary>
+    /// R20: what each migration transit account holds, and whether each is at zero. No posting is made to bring one there. For a batch that was loaded before, the settings
+    /// were not held to the core, and an account that they do not name rightly is left out.
+    /// </summary>
+    private async Task<bool> SayTransitAccounts(Package package, bool loadedBefore, CancellationToken cancellationToken)
     {
         var allAtZero = true;
         foreach (var currency in WhatALoadNeeds.CurrenciesOf(package))
         {
-            var transit = transitAccounts[currency];
-            var held = await balances.AsTheBooksStand(transit, cancellationToken) is GlAccountBalanceAnswer.Found { Balance.Amount: var amount }
-                ? amount
-                : throw new InvalidOperationException($"The chart has no GL account {transit}, and had one before the load.");
+            if (!transitAccounts.TryGetValue(currency, out var transit) || await balances.AsTheBooksStand(transit, cancellationToken) is not GlAccountBalanceAnswer.Found { Balance.Amount: var held })
+            {
+                if (loadedBefore)
+                {
+                    continue;
+                }
+
+                throw new InvalidOperationException($"The chart has no GL account {transit} for {currency.Code}, and had one before the load.");
+            }
+
             await Say($"transit {currency.Code} {transit} {PlainAmount.Text(held)}");
             allAtZero &= held == 0;
         }
@@ -180,11 +191,14 @@ internal sealed class Load(ICoreOfALoad core, GlAccountBalances balances, IReadO
 
     private static LoadStopped Refused(Package package, BatchRefusal reason) => new(string.Create(CultureInfo.InvariantCulture, $"batch {package.Batch.Value}: ") + reason switch
     {
-        BatchRefusal.BatchLoaded { EndedOn: var on } => $"{reason.Word}. It ended on {on}: a batch number loads once.",
+        BatchRefusal.BatchLoaded { EndedOn: var on } => $"{reason.Word}. It ended on {on}: a batch number loads once. As long as that date is not closed, reconcile says whether the package came whole.",
         BatchRefusal.OtherPackage => $"{reason.Word}. It was begun with another package.",
         BatchRefusal.NotTheDayBefore { BusinessDate: var date } => NotTheDayBefore(package, date),
         _ => reason.Word,
-    });
+    })
+    {
+        ByABatchThatIsLoaded = reason is BatchRefusal.BatchLoaded,
+    };
 
     private static string NotTheDayBefore(Package package, BusinessDate businessDate) =>
         $"notTheDayBefore. The package is as at {package.AsAt}, and the business date is {businessDate}: the load cannot go on.";
@@ -214,5 +228,8 @@ internal sealed class Load(ICoreOfALoad core, GlAccountBalances balances, IReadO
     private sealed class LoadStopped(params string[] why) : Exception(string.Join(' ', why))
     {
         public IReadOnlyList<string> Why { get; } = why;
+
+        /// <summary>Whether the package was taken on by an earlier load, to its end.</summary>
+        public bool ByABatchThatIsLoaded { get; init; }
     }
 }

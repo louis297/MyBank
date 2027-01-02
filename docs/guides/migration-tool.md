@@ -319,14 +319,14 @@ One line each on standard output, in this order:
 | `The package is refused. …`, with a file | The package was changed after it was made, is of form `1`, or holds something that the core would refuse. Make the package anew. |
 | `business-date: the core has none`, or `that of the core is …`, with the two dates | Set the first business date to the one that is named. A core that is past it cannot take the package on: reset it. |
 | `product …`, `gl-account …`, or `currency …` | What the core or the settings lack, one line for each. Nothing was written. A product and a GL account never change: when one is wrong, reset, and make the reference data anew. |
-| `batch <number>: batchLoaded` | This batch was loaded, on the date that is named. |
+| `batch <number>: batchLoaded` | This batch was loaded, on the date that is named. The lines `transit` say whether it balances, and the exit status is `3` when it does not. Run `reconcile`, as long as that date is not closed. |
 | `batch <number>: otherPackage` | The batch number was used for another package. Give the new package another number, or reset. |
 | `customer <number>: customerNumberUsed`, or `account <number>: …`, or `tax-data …`, or `gl-account <number>: …` | The core holds that number for something else, or refuses the record. The core was not empty: reset it. |
 | `notTheDayBefore` | The business date was closed while the load went on, or between two runs. The load cannot go on: reset. |
 | `The core is taking no business, or did not grant a lock` | Run the load again. |
 | `load failed: …` | The database did not answer, or the disk did not. Put that right, and run the load again. |
 
-**The exit status `3`** says that the package was taken on whole and does not balance: something is missing from it, or is in it twice. Run `reconcile`: its layer `trial-balance` says by how much each GL account differs. No posting is made to bring a migration transit account to zero.
+**The exit status `3`** says that the package was taken on whole, by this load or by one before it, and does not balance: something is missing from it, or is in it twice. Run `reconcile`: its layer `trial-balance` says by how much each GL account differs. No posting is made to bring a migration transit account to zero.
 
 ## The migration reconciliation
 
