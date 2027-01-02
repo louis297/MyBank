@@ -200,6 +200,31 @@ public sealed class CompareTests : ForwardFixture
     private string BalanceOfUsed(decimal more) =>
         (decimal.Parse((string)_accounts[SmallPackage.Used]["balance"]!, CultureInfo.InvariantCulture) + more).ToString("0.####", CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// The accounts in USD become dormant after 56 days: one that is unused since 2026-11-01, and one since 2026-11-03 that gets a deposit on the first date, before it
+    /// is closed. The third, since 2026-12-01, is not due.
+    /// </summary>
+    [Test]
+    public async Task An_account_that_became_dormant_has_to_be_due_by_the_period_of_its_product()
+    {
+        await TakeOn(core: its => its.Products["SUSD"] = its.Products["SUSD"] with { DormancyDays = 56 });
+        Plan(First, $"deposit {SmallPackage.Dollars} 10.00 USD");
+        Assert.That(await Forward(), Is.Zero, Error);
+        Variables.Remove("Migration__SettlementAccounts__NZD");
+        Variables.Remove("Migration__SettlementAccounts__USD");
+        await ReadTheCore();
+        WriteFigures();
+
+        Assert.That(await Compare(), Is.Zero, Error + Output);
+        Assert.That(await File.ReadAllLinesAsync(RunReport), Does.Contain("rule AD8 1 1 -").And.Contain("figure state 9 1 0"));
+        File.Delete(RunReport);
+
+        WroteWrongRows = true;
+        await Rows($"UPDATE b SET AccountState = N'dormant' FROM core.AccountBalance b JOIN core.Account a ON a.AccountId = b.AccountId WHERE a.AccountNumber = N'{SmallPackage.Dollars}'");
+        Assert.That(await Compare(), Is.EqualTo(3), Error);
+        Assert.That(await File.ReadAllLinesAsync(RunReport), Does.Contain($"different {SmallPackage.Dollars} state - dormant open open -").And.Contain("rule AD8 1 1 -"));
+    }
+
     [Test]
     public async Task Before_the_last_date_is_closed_nothing_is_compared_and_afterwards_the_cores_own_books_count()
     {

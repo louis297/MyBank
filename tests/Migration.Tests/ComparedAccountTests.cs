@@ -298,15 +298,49 @@ public sealed class ComparedAccountTests
     // ---- The state and what is on hold ----
 
     [Test]
-    public void A_dormant_account_that_is_open_in_the_legacy_bank_is_explained()
+    public void An_account_that_has_to_be_dormant_and_is_open_in_the_legacy_bank_is_explained()
     {
-        var account = Account(1.00m, 1.00m);
+        var account = Account(1.00m, 1.00m) with { HasToBeDormant = true };
 
         var compared = Compare(account with { Core = account.Core with { State = AccountState.Dormant } });
 
         Assert.That(compared.Verdict, Is.EqualTo(Verdict.Explained));
         Assert.That(ExplainedBy(compared), Is.EqualTo(new[] { "AD8" }));
         Assert.That(AmountOf(compared, "AD8"), Is.Null);
+    }
+
+    [Test]
+    public void An_account_that_is_dormant_and_does_not_have_to_be_is_different()
+    {
+        var account = Account(1.00m, 1.00m);
+
+        var compared = Compare(account with { Core = account.Core with { State = AccountState.Dormant } });
+
+        var state = Figure(compared, FigureOfARun.State);
+        Assert.That((state.Core, state.Legacy, state.Verdict, state.ExpectedState), Is.EqualTo(("dormant", "open", Verdict.Different, "open")));
+        Assert.That(compared.Rules.Select(rule => rule.Rule), Has.None.EqualTo("AD8"));
+    }
+
+    [Test]
+    public void An_account_that_has_to_be_dormant_and_is_open_in_both_cores_is_different()
+    {
+        var compared = Compare(Account(1.00m, 1.00m) with { HasToBeDormant = true });
+
+        var state = Figure(compared, FigureOfARun.State);
+        Assert.That((state.Core, state.Legacy, state.Verdict, state.ExpectedState), Is.EqualTo(("open", "open", Verdict.Different, "dormant")));
+        Assert.That(compared.Rules.Single(rule => rule.Rule == "AD8").Explains, Is.False);
+    }
+
+    /// <summary>It was due, and was closed in both cores all the same.</summary>
+    [Test]
+    public void An_account_that_is_closed_in_both_cores_is_equal_whether_it_was_due_or_not([Values] bool due)
+    {
+        var account = Account(0m, 0m) with { HasToBeDormant = due };
+
+        var compared = Compare(account with { Core = account.Core with { State = AccountState.Closed }, Legacy = account.Legacy with { State = LegacyState.Closed } });
+
+        Assert.That(compared.Verdict, Is.EqualTo(Verdict.Equal));
+        Assert.That(compared.Rules.Select(rule => rule.Rule), Has.None.EqualTo("AD8"));
     }
 
     [TestCase("closed", nameof(LegacyState.Open))]
@@ -322,6 +356,7 @@ public sealed class ComparedAccountTests
 
         var figure = Figure(compared, FigureOfARun.State);
         Assert.That((figure.Core, figure.Verdict, figure.Expected, figure.Allowed), Is.EqualTo((core, Verdict.Different, (decimal?)null, (decimal?)null)));
+        Assert.That(figure.ExpectedState, Is.EqualTo(legacy switch { nameof(LegacyState.Open) => "open", nameof(LegacyState.Closed) => "closed", _ => null }));
         Assert.That(compared.Rules.Select(rule => rule.Rule), Has.None.EqualTo("AD8"));
     }
 

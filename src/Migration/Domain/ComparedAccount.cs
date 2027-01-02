@@ -34,7 +34,11 @@ internal enum Verdict
 /// <param name="Verdict">How it is held.</param>
 /// <param name="Expected">By how much the new core's is expected to be above the legacy bank's, or null for a state and for a figure that stands alone.</param>
 /// <param name="Allowed">The margin about it, or null likewise.</param>
-internal sealed record ComparedFigure(FigureOfARun Figure, BusinessDate? Date, string Core, string Legacy, Verdict Verdict, decimal? Expected, decimal? Allowed);
+internal sealed record ComparedFigure(FigureOfARun Figure, BusinessDate? Date, string Core, string Legacy, Verdict Verdict, decimal? Expected, decimal? Allowed)
+{
+    /// <summary>The word that the new core has to have for a state, or null for an amount and for a state that the legacy bank gives no word for.</summary>
+    public string? ExpectedState { get; init; }
+}
 
 /// <summary>An allowed difference rule that covers an account (MG8 R25).</summary>
 /// <param name="Rule">Its id.</param>

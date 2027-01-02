@@ -85,6 +85,12 @@ internal sealed class BusinessOfARun
     /// <summary>The steps of one date.</summary>
     public IReadOnlyList<StepOfARun> Of(BusinessDate date) => [.. Steps.Where(its => its.Step.BookedOn == date)];
 
+    /// <summary>
+    /// The business dates on which the core is asked for money to come or go on an account: a customer's use of it (PE5 R7). One that is undone later was a use, and the
+    /// undoing is none.
+    /// </summary>
+    public IReadOnlyList<BusinessDate> UsesOf(AccountNumber account) => throw new NotImplementedException();
+
     /// <summary>What the core is asked for a step on an account of the run that writes no history anew.</summary>
     private static AskedOfTheCore Business(Step step, AccountNumber account) => step.Kind switch
     {
