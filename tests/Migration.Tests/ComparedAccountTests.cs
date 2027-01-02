@@ -24,6 +24,7 @@ public sealed class ComparedAccountTests
         Number = Number,
         Currency = Currency.FromCode("NZD"),
         Rate = 3.65m,
+        InterestOfItsOwn = null,
         HasTaxData = true,
         ChosenRate = 17.5m,
         RateOfTax = 17.5m,

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using MyBank.Core.Interest.Domain;
 using MyBank.Migration.Domain;
 using MyBank.Migration.Packages;
 using MyBank.Migration.Plans;
@@ -85,15 +86,18 @@ internal static class CompareVerb
         var left = business.Left.Select(its => its.Account).ToHashSet();
         var (rates, customers) = (package.Products.ToDictionary(product => product.Code, product => product.Rate), package.Customers.ToDictionary(customer => customer.Customer.Number));
         var periods = await core.DormancyPeriods(CancellationToken.None);
+        var ratesOfTheCore = await core.Rates([.. rates.Where(its => its.Value is null).Select(its => its.Key)], plans.Dates, CancellationToken.None);
         var compared = new List<ComparedAccount>();
-        foreach (var account in package.Accounts.Select(its => its.Account).Where(its => !left.Contains(its.Number)).OrderBy(its => its.Number.Value, StringComparer.Ordinal))
+        foreach (var brought in package.Accounts.Where(its => !left.Contains(its.Account.Number)).OrderBy(its => its.Account.Number.Value, StringComparer.Ordinal))
         {
+            var account = brought.Account;
             var (customer, taxData) = customers[account.Customer];
             compared.Add(ComparedAccount.Of(new AccountOfARun
             {
                 Number = account.Number,
                 Currency = account.Balance.Currency,
                 Rate = rates[account.Product]?.Value,
+                InterestOfItsOwn = rates[account.Product] is null ? InterestOfItsOwn(brought) : null,
                 HasTaxData = taxData is not null,
                 ChosenRate = taxData?.ChosenRate?.Value,
                 RateOfTax = RateOfTax.Of(customer.Content.Kind, taxData),
@@ -114,5 +118,12 @@ internal static class CompareVerb
             Own = await core.OwnBooks(CancellationToken.None),
             Tax = await core.Tax(plans.Dates, CancellationToken.None),
         };
+
+        decimal InterestOfItsOwn(AccountWithInterest brought)
+        {
+            var (account, ofItsProduct) = (brought.Account, ratesOfTheCore.GetValueOrDefault(brought.Account.Product));
+            return InterestOfARun.Earned(
+                brought.OpeningAccruedInterest.Amount, account.Balance.Amount, business.MovementsOf(account.Number), date => ofItsProduct?.GetValueOrDefault(date) ?? 0, plans.Dates);
+        }
     }
 }

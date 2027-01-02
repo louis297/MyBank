@@ -52,7 +52,7 @@ internal sealed record AccountOfARun
     /// What the new core has to pay it on the payment date when the legacy bank pays it no interest, not rounded (<see cref="InterestOfARun"/>). Null for an account
     /// under a product for which the package names a rate.
     /// </summary>
-    public decimal? InterestOfItsOwn { get; init; }
+    public required decimal? InterestOfItsOwn { get; init; }
 
     /// <summary>The day on which the legacy bank opened it, as the package brings it.</summary>
     public required BusinessDate FirstOpenedOn { get; init; }

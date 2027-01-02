@@ -24,6 +24,7 @@ internal sealed class CoreAfterARun(
     AccountReading accounts,
     InterestPaymentsReading payments,
     ProductReading products,
+    RatesReading rates,
     SubledgerComparing subledger,
     InterestComparing interest,
     OwnComparisons own)
@@ -63,6 +64,27 @@ internal sealed class CoreAfterARun(
     /// <summary>The dormancy period of each product in days, or null for one that sets none. A product never changes.</summary>
     public async Task<IReadOnlyDictionary<ProductCode, int?>> DormancyPeriods(CancellationToken cancellationToken) =>
         (await products.Read(cancellationToken)).ToDictionary(product => product.Code, product => product.DormancyPeriod?.Days);
+
+    /// <summary>
+    /// The rate that each of some products pays on the whole of a balance, for each date of a run before the payment date, in percent. A product that pays no interest has
+    /// none. One that pays by tiers is refused: the comparison has no rule for it.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<ProductCode, IReadOnlyDictionary<BusinessDate, decimal>>> Rates(
+        IReadOnlyCollection<ProductCode> codes, DatesOfARun run, CancellationToken cancellationToken)
+    {
+        var found = new Dictionary<ProductCode, IReadOnlyDictionary<BusinessDate, decimal>>();
+        foreach (var page in codes.Chunk(RatesReading.MostProducts).Where(_ => run.DaysBeforeThePayment > 0))
+        {
+            foreach (var product in await rates.Read(page, run.First, run.PaymentDate.AddDays(-1), cancellationToken))
+            {
+                found.Add(product.Product, product.Dates.ToDictionary(date => date.Key, date => product.RateSets[date.Value.RateSet].InOrder is [var only]
+                    ? only.Rate.Value
+                    : throw new RunRefused($"product {product.Product}: the core pays it by tiers on {date.Key}, and the package names no rate for it. No rule holds what it pays.")));
+            }
+        }
+
+        return found;
+    }
 
     /// <summary>The comparisons of the core's own books, as they stand.</summary>
     public async Task<IReadOnlyList<OwnComparison>> OwnBooks(CancellationToken cancellationToken)

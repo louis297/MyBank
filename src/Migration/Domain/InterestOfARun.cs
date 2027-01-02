@@ -13,6 +13,9 @@ internal sealed record MovementOfARun(BusinessDate ValueDate, decimal Amount);
 /// </summary>
 internal static class InterestOfARun
 {
+    /// <summary>The days of a year times the hundredths of a rate (PE1 R14).</summary>
+    public const decimal DaysOfAYearInPercent = 365 * 100;
+
     /// <summary>
     /// The interest that the account has earned before the payment date, not rounded: what it brought, and for each date of the run before that one its balance times
     /// the rate of the date over 365.
@@ -22,6 +25,14 @@ internal static class InterestOfARun
     /// <param name="movements">What came and went in the run.</param>
     /// <param name="rateOn">The rate of its product on a date, in percent a year.</param>
     /// <param name="dates">The dates of the run.</param>
-    public static decimal Earned(decimal brought, decimal balance, IReadOnlyList<MovementOfARun> movements, Func<BusinessDate, decimal> rateOn, DatesOfARun dates) =>
-        throw new NotImplementedException();
+    public static decimal Earned(decimal brought, decimal balance, IReadOnlyList<MovementOfARun> movements, Func<BusinessDate, decimal> rateOn, DatesOfARun dates)
+    {
+        var earned = brought;
+        for (var date = dates.First; date < dates.PaymentDate; date = date.AddDays(1))
+        {
+            earned += (balance + movements.Where(movement => movement.ValueDate <= date).Sum(movement => movement.Amount)) * rateOn(date) / DaysOfAYearInPercent;
+        }
+
+        return earned;
+    }
 }

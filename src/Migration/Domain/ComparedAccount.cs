@@ -83,6 +83,7 @@ internal sealed record ComparedAccount(AccountNumber Number, IReadOnlyList<Compa
         var payments = core.Payments.Concat(legacy.Payments)
             .Where(payment => payment.Interest != 0 || payment.Tax != 0)
             .Select(payment => payment.Date)
+            .Concat(account.InterestOfItsOwn is null ? [] : [account.Dates.PaymentDate]) // The new core has to pay it then, whether either did or not.
             .Distinct()
             .Order()
             .Select(date => PaidOnADate.Of(account, date))
@@ -178,8 +179,8 @@ internal sealed record ComparedAccount(AccountNumber Number, IReadOnlyList<Compa
         /// </summary>
         private const decimal UnitsOfInterest = 1.5001m;
 
-        /// <summary>The days of a year times the hundredths of a rate (PE1 R14).</summary>
-        private const decimal DaysOfAYearInPercent = 365 * 100;
+        /// <summary>The margin of <c>AD3</c> in minor units: half of one for the one rounding of the payment, and what the accruals of a month round.</summary>
+        private const decimal UnitsOfInterestOfItsOwn = 0.5001m;
 
         public static PaidOnADate Of(AccountOfARun account, BusinessDate date)
         {
@@ -192,7 +193,7 @@ internal sealed record ComparedAccount(AccountNumber Number, IReadOnlyList<Compa
         public decimal Kept => CoreInterest - CoreTax - (LegacyInterest - LegacyTax);
 
         /// <summary><c>e</c>: what the tax that was withheld before the migration earned in the days that the new core accrued for the payment (AD5).</summary>
-        private decimal Earned => Account.Legacy.TaxWithheldBefore * (Account.Rate ?? 0) * Account.Dates.DaysBeforeThePayment / DaysOfAYearInPercent;
+        private decimal Earned => Account.Legacy.TaxWithheldBefore * (Account.Rate ?? 0) * Account.Dates.DaysBeforeThePayment / InterestOfARun.DaysOfAYearInPercent;
 
         /// <summary>The same, as it is written.</summary>
         public decimal InterestOfTheTaxWithheld => Written(Earned);
@@ -209,7 +210,7 @@ internal sealed record ComparedAccount(AccountNumber Number, IReadOnlyList<Compa
         /// The margin of <c>AD6</c>. Fineract works interest out on the interest of earlier months as it was before it was rounded (LG6 R88), so each posting before the
         /// migration adds what half a minor unit earns in the days that the new core accrued for the payment.
         /// </summary>
-        private decimal MarginOfInterest => (UnitsOfInterest + (0.5m * PostingsBefore * (Account.Rate ?? 0) * Account.Dates.DaysBeforeThePayment / DaysOfAYearInPercent)) * Unit;
+        private decimal MarginOfInterest => (UnitsOfInterest + (0.5m * PostingsBefore * (Account.Rate ?? 0) * Account.Dates.DaysBeforeThePayment / InterestOfARun.DaysOfAYearInPercent)) * Unit;
 
         /// <summary><c>k</c>: how often the legacy bank posted interest to the account before the run: on each first day of a month after it was opened.</summary>
         private int PostingsBefore => MonthOf(Account.Dates.First.AddDays(-1)) - MonthOf(Account.FirstOpenedOn);
@@ -231,13 +232,13 @@ internal sealed record ComparedAccount(AccountNumber Number, IReadOnlyList<Compa
                 return Held(FigureOfARun.Interest, CoreInterest, LegacyInterest, explained: false, expected: 0, allowed: 0);
             }
 
-            return Account.Rate is null
-                ? Held(FigureOfARun.Interest, CoreInterest, LegacyInterest, explained: LegacyInterest == 0, expected: null, allowed: null)
+            return Account.InterestOfItsOwn is { } itsOwn
+                ? HeldAlone(FigureOfARun.Interest, CoreInterest, LegacyInterest, itsOwn, UnitsOfInterestOfItsOwn * Unit, theLegacyBankDoesNone: true)
                 : Held(FigureOfARun.Interest, CoreInterest, LegacyInterest, OfInterest <= MarginOfInterest, Written(-Earned), Written(MarginOfInterest));
         }
 
         public ComparedFigure Tax() =>
-            Account.Rate is null ? Held(FigureOfARun.Tax, CoreTax, LegacyTax, explained: LegacyTax == 0, expected: null, allowed: null)
+            Account.Rate is null ? HeldAlone(FigureOfARun.Tax, CoreTax, LegacyTax, TaxOfItsOwn, HalfAUnit, theLegacyBankDoesNone: true)
             : !Account.HasTaxData ? HeldAlone(FigureOfARun.Tax, CoreTax, LegacyTax, TaxOfItsOwn, HalfAUnit)
             : Account.ChosenRate is not null ? Held(FigureOfARun.Tax, CoreTax, LegacyTax, RoundedAwayOfTheTax <= Unit, ExpectedTax, Unit)
             : Held(FigureOfARun.Tax, CoreTax, LegacyTax, explained: false, expected: 0, allowed: 0);
@@ -247,11 +248,11 @@ internal sealed record ComparedAccount(AccountNumber Number, IReadOnlyList<Compa
 
         /// <summary>
         /// A figure that is held to what the new core has to do by its own rules, and not to the legacy bank's: two that are the same are different when the core's is
-        /// not what it has to be.
+        /// not what it has to be. A legacy bank that does not do the thing at all has none of it.
         /// </summary>
-        private ComparedFigure HeldAlone(FigureOfARun figure, decimal core, decimal legacy, decimal itsOwn, decimal allowed)
+        private ComparedFigure HeldAlone(FigureOfARun figure, decimal core, decimal legacy, decimal itsOwn, decimal allowed, bool theLegacyBankDoesNone = false)
         {
-            var verdict = Math.Abs(core - itsOwn) > allowed ? Verdict.Different : core == legacy ? Verdict.Equal : Verdict.Explained;
+            var verdict = Math.Abs(core - itsOwn) > allowed || (theLegacyBankDoesNone && legacy != 0) ? Verdict.Different : core == legacy ? Verdict.Equal : Verdict.Explained;
             return new ComparedFigure(figure, Date, PlainAmount.Text(core), PlainAmount.Text(legacy), verdict, Written(itsOwn - legacy), allowed);
         }
 
