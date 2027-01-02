@@ -12,7 +12,7 @@ using MyBank.Primitives;
 
 namespace MyBank.Channels.Intake;
 
-/// <summary>What intake asks of a backend: an account's activity, and the business date (CH8 R12 and R35).</summary>
+/// <summary>What intake asks of a backend, and a carry-over too (CO2 R10): an account's activity, and the business date (CH8 R12 and R35).</summary>
 public sealed record IntakeBackend(IBackendActivity Activity, IBackendBusinessDate BusinessDate);
 
 /// <summary>

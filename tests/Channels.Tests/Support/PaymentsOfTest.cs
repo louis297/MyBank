@@ -106,6 +106,50 @@ internal sealed class PaymentsOfTest(string payments) : IDisposable
         return Backend.Asked[^1].Reference;
     }
 
+    /// <summary>An instruction that the backend has not answered for: it is waiting work (CH7 R30).</summary>
+    public async Task LeftWaiting(string account)
+    {
+        var contexts = PaymentsStore.Contexts(payments);
+        var time = new FakeTimeProvider(StoreFixture.Now);
+        var answering = new Answering(contexts, Backend, time, _meter.Factory, NullLogger<Answering>.Instance);
+        var instruction = new PaymentInstruction(
+            StoreFixture.CustomerId(), "pay-waits", AccountNumber.Of(account), Money.Of(600m, Currency.FromCode("NZD")), new Payee("Harbour Supplies Ltd", "06-0501-0987654-001"), null);
+        await WithNoAnswer(async () => Assert.That(
+            await new InstructionTaking(contexts, answering, new GateOfTest(), time, NullLogger<InstructionTaking>.Instance).Take(instruction, CancellationToken.None),
+            Is.EqualTo(new TakingOutcome.TryAgainLater())));
+    }
+
+    /// <summary>A recall that the backend has not answered for, of the inward payment of a credit, which it has booked before.</summary>
+    public async Task RecallLeftWaiting(BookingReference credit)
+    {
+        var contexts = PaymentsStore.Contexts(payments);
+        await Set(credit, "booked");
+        await using var context = contexts.Create();
+        var inwardPaymentId = await context.Bookings.Where(row => row.BookingReference == credit.Text).Select(row => row.InwardPaymentId).SingleAsync();
+        await WithNoAnswer(async () => Assert.That(
+            await new Recalling(contexts, Backend, new GateOfTest(), new FakeTimeProvider(StoreFixture.Now), _meter.Factory, NullLogger<Recalling>.Instance)
+                .Recall(NewRequest(), inwardPaymentId!, "ana", CancellationToken.None),
+            Is.EqualTo(new RecallOutcome.TryAgainLater())));
+    }
+
+    /// <summary>Puts a clearing booking in a state, in a window of its own.</summary>
+    public async Task Set(BookingReference credit, string state)
+    {
+        var contexts = PaymentsStore.Contexts(payments);
+        var window = (RequestWindowOutcome.Recorded)await new WindowRequesting(contexts, new FakeTimeProvider(StoreFixture.Now), NullLogger<WindowRequesting>.Instance)
+            .Request(NewRequest(), "ana", CancellationToken.None);
+        await using var context = contexts.Create();
+        await context.ClearingBookings.Where(row => row.BookingReference == credit.Text)
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.State, state).SetProperty(row => row.WindowNumber, window.WindowNumber));
+    }
+
+    private async Task WithNoAnswer(Func<Task> asks)
+    {
+        Backend.Answer = new BookingAnswer.TryAgainLater("no answer in this test");
+        await asks();
+        Backend.Answer = new BookingAnswer.Booked();
+    }
+
     private static RequestId NewRequest() => RequestId.Of(Guid.NewGuid().ToString("N"));
 
     public void Dispose() => _meter.Dispose();

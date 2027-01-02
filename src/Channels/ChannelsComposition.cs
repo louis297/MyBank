@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MyBank.Backends.Port;
 using MyBank.Channels.Backend;
+using MyBank.Channels.CarryingOver;
 using MyBank.Channels.Credentials;
 using MyBank.Channels.Customers;
 using MyBank.Channels.Feeds;
@@ -15,6 +16,7 @@ using MyBank.Channels.Intake;
 using MyBank.Channels.Statements;
 using MyBank.Channels.Store;
 using MyBank.Payments;
+using MyBank.Payments.Waiting;
 using MyBank.Platform;
 
 namespace MyBank.Channels;
@@ -107,6 +109,14 @@ public static class ChannelsComposition
     public static IServiceCollection AddChannelsHostBackend(this IServiceCollection services, string name) => services
         .AddSingleton(new HostBackend(name))
         .AddSingleton<IBookingGate, FeedsGate>();
+
+    /// <summary>
+    /// Adds the check of a carry-over (CO2 R13), which the routes of <see cref="OperatorRoutes"/> call in bank-api, beside <see cref="AddChannelsStore"/>: with the
+    /// backend the host gives it, or none. The host adds the payments module too, and what an operator reads of its waiting work.
+    /// </summary>
+    public static IServiceCollection AddChannelsCarryingOver(this IServiceCollection services, Func<IServiceProvider, IntakeBackend>? backend) => services
+        .AddSingleton(provider => new CarryOverChecking(
+            provider.GetRequiredService<ModuleContexts<ChannelsDbContext>>(), provider.GetRequiredService<WaitingWorkReading>(), backend?.Invoke(provider)));
 
     /// <summary>
     /// Adds the backend watch and the health check <c>channels:backend</c> (CH9 R27 and R28), with the backend the host
