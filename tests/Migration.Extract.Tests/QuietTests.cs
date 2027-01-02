@@ -13,9 +13,7 @@ public sealed class QuietTests : ExtractFixture
     {
         Fill();
 
-        await Extract();
-
-        Assert.That(Error.ToString(), Does.Not.Contain("not quiet"));
+        await IsMade();
     }
 
     [Test]
@@ -54,9 +52,7 @@ public sealed class QuietTests : ExtractFixture
         Bank.BusinessDate = SmallBank.Open;
         Bank.RunJob();
 
-        await Extract();
-
-        Assert.That(Error.ToString(), Does.Not.Contain("not quiet"));
+        await IsMade();
     }
 
     /// <summary>An undo marks the transaction in place, and no field of it says when (LG6 R33). Its journal entries do (LG6 R34).</summary>

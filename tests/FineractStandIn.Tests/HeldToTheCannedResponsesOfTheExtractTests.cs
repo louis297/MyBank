@@ -19,6 +19,13 @@ public sealed partial class HeldToTheCannedResponsesTests
         "id", "transactionType.code", "entryType", "date", "submittedOnDate", "amount", "runningBalance", "reversed", "externalId", "releaseTransactionId",
     ];
 
+    private static readonly string[] CustomerMembers =
+    [
+        "totalFilteredRecords", "pageItems[].id", "pageItems[].externalId", "pageItems[].status.code", "pageItems[].legalForm.code", "pageItems[].firstname",
+        "pageItems[].lastname", "pageItems[].fullname", "pageItems[].displayName", "pageItems[].activationDate", "pageItems[].timeline.submittedOnDate",
+        "pageItems[].timeline.activatedOnDate", "pageItems[].timeline.closedOnDate",
+    ];
+
     [Test]
     public async Task For_an_extract_the_business_date()
     {
@@ -99,15 +106,23 @@ public sealed partial class HeldToTheCannedResponsesTests
             bank.AddPerson($"C{number:000000}", "Ana", "Kahu", First);
         }
 
-        await AssertSame(
-            bank, "/clients?offset=2&limit=2&orderBy=id&sortOrder=ASC", "extract/clients_offset=2_limit=2_" + ById, 200,
-            [
-                "totalFilteredRecords", "pageItems[].id", "pageItems[].externalId", "pageItems[].status.code", "pageItems[].legalForm.code", "pageItems[].firstname",
-                "pageItems[].lastname", "pageItems[].fullname", "pageItems[].displayName", "pageItems[].activationDate", "pageItems[].timeline.submittedOnDate",
-                "pageItems[].timeline.activatedOnDate", "pageItems[].timeline.closedOnDate",
-            ]);
+        await AssertSame(bank, "/clients?offset=2&limit=2&orderBy=id&sortOrder=ASC", "extract/clients_offset=2_limit=2_" + ById, 200, CustomerMembers);
         await AssertSame(
             bank, "/clients/6/identifiers", "extract/clients_6_identifiers", 200, ["[].id", "[].documentType.name", "[].documentKey", "[].status"]);
+    }
+
+    [Test]
+    public async Task For_an_extract_a_customer_who_is_closed()
+    {
+        await using var bank = await Empty();
+        for (var number = 1; number <= 388; number++)
+        {
+            bank.AddPerson($"C{number:000000}", "Ana", "Kahu", First);
+        }
+
+        bank.AddPerson("C090001", "Peter", "Marsh", OpenDate).ClosedOn = OpenDate;
+
+        await AssertSame(bank, "/clients?offset=388&limit=1&orderBy=id&sortOrder=ASC", "extract/clients_offset=388_limit=1_" + ById, 200, CustomerMembers);
     }
 
     [Test]
