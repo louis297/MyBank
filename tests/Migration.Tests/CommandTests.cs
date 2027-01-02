@@ -22,6 +22,14 @@ public sealed class CommandTests
     [TestCase("01 is no batch number", "package", "first", "second", "01", "fourth")]
     [TestCase("1.0 is no batch number", "package", "first", "second", "1.0", "fourth")]
     [TestCase("one is no batch number", "package", "first", "second", "one", "fourth")]
+    [TestCase("An argument is empty.", "extract", "")]
+    [TestCase("An argument is empty.", "profile", "first", "")]
+    [TestCase("An argument is empty.", "package", "", "second", "1", "fourth")]
+    [TestCase("An argument is empty.", "figures", "first", "2026-12-05", "")]
+    [TestCase("An argument is empty.", "load", "")]
+    [TestCase("An argument is empty.", "reconcile", "first", "")]
+    [TestCase("An argument is empty.", "forward", "", "second")]
+    [TestCase("An argument is empty.", "compare", "first", "second", "", "fourth")]
     public async Task Wrong_arguments_exit_with_2_and_the_verbs_are_written_to_standard_error(string why, params string[] arguments)
     {
         await using var bank = await StandIn.Start();
