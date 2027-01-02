@@ -78,6 +78,17 @@ public sealed class ParallelRunNeedsTests : ParallelRunFixture
         Assert.That(await Lacks(), Is.EqualTo(new[] { $"{MockRun} has no reconciliation.txt: it is the folder of no mock run that came to its end." }));
     }
 
+    /// <summary>A mock run whose reconciliation fails writes its report too, and a parallel run after it could only end with a difference.</summary>
+    [TestCase("result fails")]
+    [TestCase("result passes not")]
+    [TestCase("")]
+    public async Task The_mock_run_has_to_have_passed(string result)
+    {
+        await File.WriteAllTextAsync(Path.Combine(MockRun, "reconciliation.txt"), $"layer counts control-totals core passes 0\n{result}\n");
+
+        Assert.That(await Lacks(), Is.EqualTo(new[] { $"{MockRun}/reconciliation.txt does not say that the reconciliation passes. A parallel run follows a mock run that passed." }));
+    }
+
     [Test]
     public async Task The_package_of_the_mock_run_has_to_say_the_day_that_it_is_as_at([Values] bool there)
     {
