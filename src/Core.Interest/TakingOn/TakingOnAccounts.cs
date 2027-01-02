@@ -84,8 +84,7 @@ public sealed class TakingOnAccounts(
         ArgumentNullException.ThrowIfNull(askedBy);
         HoldToAPage(page);
         var transit = ByCurrency(migrationTransit);
-        var run = await transactions.RecordOnce((transaction, token) => Record(transaction, batch, asAt, transit, page, askedBy, token), cancellationToken);
-        var outcome = run is UseCaseOutcome<TakeAccountsOnOutcome>.Done { Value: var answer } ? answer : new TakeAccountsOnOutcome.TryAgainLater();
+        var outcome = await Run((transaction, token) => Record(transaction, batch, asAt, transit, page, askedBy, token), cancellationToken);
         switch (outcome)
         {
             case TakeAccountsOnOutcome.Answered { Answers: var answers }:
@@ -98,6 +97,18 @@ public sealed class TakingOnAccounts(
         }
 
         return outcome;
+    }
+
+    private async Task<TakeAccountsOnOutcome> Run(Func<ModuleTransaction, CancellationToken, Task<TakeAccountsOnOutcome>> useCase, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await transactions.RecordOnce(useCase, cancellationToken) is UseCaseOutcome<TakeAccountsOnOutcome>.Done { Value: var answer } ? answer : new TakeAccountsOnOutcome.TryAgainLater();
+        }
+        catch (DateEndedException)
+        {
+            return new TakeAccountsOnOutcome.TryAgainLater();
+        }
     }
 
     private static void HoldToAPage(IReadOnlyList<AccountWithInterest> page)
@@ -149,7 +160,7 @@ public sealed class TakingOnAccounts(
         var asked = page.Where((_, at) => refused[at] is null).ToList();
         if (await accounts.TakeOn(transaction, batch, asAt, transit, asked.ConvertAll(its => its.Account), askedBy, cancellationToken) is not AccountsTakingOnOutcome.Answered answered)
         {
-            return new TakeAccountsOnOutcome.TryAgainLater();
+            throw new DateEndedException();
         }
 
         await using var context = transaction.InterestContext();
@@ -221,9 +232,14 @@ public sealed class TakingOnAccounts(
 
         var reference = OpeningReferences.OfAPageOfInterest(batch, brought.MinBy(its => its.Account.Value)!.Account);
         var asked = new PostingAsked(reference, PostingKind.Accrual, ValueDate: null, askedBy, Narrative: null, lines);
-        if (await engine.Post(transaction, asked, cancellationToken) is var answer and not PostingOutcome.Posted)
+        switch (await engine.Post(transaction, asked, cancellationToken))
         {
-            throw new InvalidOperationException($"The posting engine gave {answer} for the opening accrued interest {reference}. Nothing of the page may stay.");
+            case PostingOutcome.Posted:
+                break;
+            case PostingOutcome.NotTakingBusiness:
+                throw new DateEndedException();
+            case var answer:
+                throw new InvalidOperationException($"The posting engine gave {answer} for the opening accrued interest {reference}. Nothing of the page may stay.");
         }
     }
 
@@ -250,6 +266,9 @@ public sealed class TakingOnAccounts(
             }
         }
     }
+
+    /// <summary>The business date came to its end by the clock while the page was written. It ends the transaction, so that nothing of the page stays.</summary>
+    private sealed class DateEndedException : Exception;
 
     /// <summary>What an account that was taken on had earned, under a product that names its GL accounts of interest.</summary>
     private sealed record Brought(AccountId Account, InterestGlAccounts GlAccounts, UnroundedAmount Amount);

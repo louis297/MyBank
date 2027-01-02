@@ -14,6 +14,10 @@ internal static class Mapping
     /// <summary>The accounting mapping of a product that names the GL account of its accounts.</summary>
     private const string ControlAccount = "savingsControlAccount";
 
+    private const string Rate = "nominalAnnualInterestRate";
+
+    private const int MostPlacesOfARate = 4;
+
     private const string Asset = "asset";
 
     private const string Liability = "liability";
@@ -26,6 +30,9 @@ internal static class Mapping
 
     /// <summary>MG2 R22: the customer kind of a person, who alone has a chosen rate (MG2 R23).</summary>
     public const string Person = "person";
+
+    /// <summary>MG2 R22: the customer kind of an entity.</summary>
+    public const string Organisation = "organisation";
 
     /// <summary>MG2 R23: the one percentage that the mapping has a row for.</summary>
     public const decimal ChosenRate = 17.5m;
@@ -40,6 +47,7 @@ internal static class Mapping
     private static readonly (string Member, object Value)[] ProductIs =
     [
         ("decimalPlaces", (long)MappingCurrency.DecimalPlaces),
+        ("interestCompoundingPeriodType", "savings.interest.period.savingsCompoundingInterestPeriodType.monthly"),
         ("interestPostingPeriodType", "savings.interest.posting.period.savingsPostingInterestPeriodType.monthly"),
         ("interestCalculationType", "savingsInterestCalculationType.dailybalance"),
         ("interestCalculationDaysInYearType", "savingsInterestCalculationDaysInYearType.days365"),
@@ -73,7 +81,7 @@ internal static class Mapping
     public static string? FindCustomerKind(string? legalForm) => legalForm switch
     {
         "legalFormType.person" => Person,
-        "legalFormType.entity" => "organisation",
+        "legalFormType.entity" => Organisation,
         _ => null,
     };
 
@@ -83,8 +91,8 @@ internal static class Mapping
     public static RateRow? FindProductOfRate(string shortName, decimal rate) => Array.Find(ProductsOfRates, row => row.ShortName == shortName && row.Rate == rate);
 
     /// <summary>
-    /// The members of a legacy product that are not what the mapping was written for: its currency, its parameters, and the GL
-    /// account that its accounts stand under, by the name that it has among the accounting mappings.
+    /// The members of a legacy product that are not what the mapping was written for: its currency, its parameters, its rate, and
+    /// the GL account that its accounts stand under, by the name that it has among the accounting mappings.
     /// </summary>
     public static IEnumerable<string> WhatDiffers(ReadRecord product)
     {
@@ -93,9 +101,14 @@ internal static class Mapping
         [
             .. MappingCurrency.Find(currency) is null ? ["currency"] : Array.Empty<string>(),
             .. ProductIs.Where(member => !member.Value.Equals(product[member.Member])).Select(member => member.Member),
+            .. HasARateToAsk(product) ? Array.Empty<string>() : [Rate],
             .. product.Pairs("accountingMappings").Contains((ControlAccount, DepositsOf(currency))) ? Array.Empty<string>() : [ControlAccount],
         ];
     }
+
+    /// <summary>Whether a package can name the rate of a product: the new core has rates from 0 to 100, with at most four decimal places (PE1 R9). Of a corporate one it names none.</summary>
+    private static bool HasARateToAsk(ReadRecord product) =>
+        FindProduct(product.Text("shortName")) is not { AsksARate: true } || (product.Figure(Rate) is >= 0 and <= 100 and var rate && ReadAmount.Places(rate) <= MostPlacesOfARate);
 
     public static BlockRow? FindBlock(string subStatus) => Array.Find(Blocks, row => row.SubStatus == subStatus);
 

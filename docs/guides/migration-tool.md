@@ -3,7 +3,7 @@ title: The migration tool
 status: note
 language: en
 created: 2026-12-30
-updated: 2027-01-02
+updated: 2027-01-03
 related:
   - docs/guides/build-and-test.md
   - docs/guides/host-configuration.md
@@ -107,7 +107,7 @@ Each line of the seven is one JSON object, in Fineract's own words. An amount is
 | `These cannot be named, or cannot be told apart` | A record has no `externalId`, `shortName` or `glCode`, or shares it with another. The line gives Fineract's ids. |
 | `Fineract was written to while it was read` | Something else is writing: the legacy tooling, or a bank whose backend this Fineract is. Stop it, and extract again. |
 | `Fineract refused the credential`, `is unreachable`, `refused`, or `gave an unexpected answer` or `response`, after a `GET` and its path | Look at the settings and at Fineract, and run the same command again. |
-| `is not empty`, or `lies in a working tree of git` | Name another folder. |
+| `is not empty`, `lies in a working tree of git`, or `lies in the folder of an extract` or `of a package` | Name another folder. |
 
 An advance with `calculate-interest` makes Fineract work out every balance again. In the migration bank that puts right the impossible states that `corrupt` wrote, so there the way back is `restore` or `rebuild migration`, and not another advance.
 
@@ -253,15 +253,17 @@ What the words of a stop mean. The verb guesses nothing and leaves nothing out s
 | `legal-form-unknown`, `name-not-taken` | A customer that is neither a person nor an entity, or with a name that is empty, longer than 140 characters or holds a control character. |
 | `identifier-type-unknown`, `identifier-not-active`, `two-tax-numbers` | A customer's identifiers: the mapping knows one active `IRD number` for each. |
 | `chosen-rate-unread` | A person with a tax number from whom the legacy bank did not withhold at 17.5%. |
+| `withholding-mixed`, `withholding-of-organisation` | A person from some of whose accounts the legacy bank withheld and from others not, or an organisation from which it withheld. The new core withholds by the customer, and would tax them in another way. |
 | `state-unknown`, `block-unknown` | An account in a state, or with a block, that the mapping does not have. It is named beside the key. |
 | `closed-not-money`, `closed-interest-below-zero`, `closed-with-hold`, `closed-currency-unknown` | A closed account with a figure that no cleansing rule covers, or with a hold still in place. |
 | `pending-not-empty` | An application that was never approved, with business on it. |
 | `currency-not-products`, `overdraft-allowed`, `opened-on-unread`, `last-use-unread` | An active account that is not like its product, may be overdrawn, or has no day of its opening or its last use up to the business date. |
+| `last-use-not-transactions` | An active account that shows another day of its last use than its deposits and withdrawals do. Both days stand beside it. |
 | `product-unknown`, `product-not-as-mapped` | A product, or a rate, with no row in the mapping. Or a product that works in another way than the mapping was written for: the member is named. |
 | `balance-not-money`, `entry-type-unknown` | An active account whose transactions do not add up to an amount of money, or hold one that is neither a credit nor a debit. |
-| `interest-below-zero`, `interest-not-as-at` | An active account whose figure of interest is not as at the business date, or is below zero. |
-| `holds-not-on-hold`, `holds-above-balance`, `hold-not-money` | An active account whose holds are not its amount on hold, or are more than its balance. |
-| `gl-account-unknown`, `gl-type-not-as-mapped`, `gl-balance-fraction` | A GL account that holds a balance and has no row, is of another type, or holds a fraction of a cent. |
+| `interest-below-zero`, `interest-not-as-at`, `interest-not-taken` | An active account whose figure of interest is not as at the business date, is below zero, or has more digits than the new core holds. |
+| `holds-not-on-hold`, `holds-above-balance`, `hold-not-money`, `hold-reference-not-taken` | An active account whose holds are not its amount on hold, or are more than its balance. Or one with a hold that is no amount of money, or whose reference holds a control character. |
+| `gl-account-unknown`, `gl-type-not-as-mapped`, `gl-balance-not-money` | A GL account that holds a balance and has no row, is of another type, or holds a fraction of a cent. |
 | `accounts-not-gl` | The accounts that are brought, with what `CR3` left out, are not the balance of `2010-<CUR>`. An account is missing, or the legacy bank's accounts and its GL have gone apart. The three figures are named. |
 
 When the disk is full or the command is killed while it writes, the folder is left without `control.json`: it is not a package. Delete it.
@@ -373,7 +375,7 @@ To see what is wrong: `grep -E ' differs|^differs' <file>`.
 | `exists`, `does not exist`, or `lies in …` | Name another file. |
 | `batch <number>: it was never begun`, or `it was begun and has not ended` | Load the package, to its end. |
 | `batch <number>: it was begun with another package` | Name the package that was loaded. |
-| `business-date: the core has closed …` | It is too late for this core. Reset it, load again, and reconcile before the close. |
+| `business-date: the core has closed …`, or `is closing …` | It is too late for this core. Reset it, load again, and reconcile before the close. |
 
 ## The mock run
 
@@ -443,7 +445,7 @@ The run begins at that part, with the files of the folder as they lie. The folde
 | No part: a list of lacks | Put each right, and run it again. |
 | No part: the build | Put the build right. The folder now holds the log: delete it, or name another. |
 | `report`, `extract`, `profile`, `package` | The tables above, and [`legacy/README.md`](../../legacy/README.md) for the report. The local bank is as it was. Then begin again in a new folder. |
-| `reset` | Both hosts may be stopped. Put right what the message says, and start the AppHost again. When the message is of a host that did not become healthy, look at its log in the dashboard: after a schema script was added, the hosts that run are of an older build. Then `from=reset`, with the same folder. |
+| `reset` | Both hosts may be stopped, also after Ctrl+C, and the script says so. Put right what the message says, and start the AppHost again. When the message is of a host that did not become healthy, look at its log in the dashboard: after a schema script was added, the hosts that run are of an older build. Then `from=reset`, with the same folder. |
 | `reference-data` | The line on standard error has the path of the request and the answer. `setOtherwise` or `openOtherwise` says that the core was not new: `from=reset`. A product that the script does not know needs a row in its table and in the mapping of the MG2 spec. |
 | `load` | "When a load does not end" above. Most ways on are `from=load` with the same folder, or `from=reset`. |
 | `reconcile` | The table under "The migration reconciliation" above. |
@@ -468,7 +470,7 @@ Its arguments are the folder of the mock run that loaded the local bank, a folde
 ### What it needs
 
 - `dotnet`, `aspire`, `curl`, `jq` and a `date` that takes `-d` on the `PATH`.
-- A mock run that came to its reconciliation, **and both banks as it left them**: nothing booked in either since, and no date closed.
+- A mock run that passed, **and both banks as it left them**: nothing booked in either since, and no date closed.
 - The local bank, running, with the new core as its backend, as for a mock run.
 - A last date with which the run has exactly one first day of a month: for a package as at 2026-12-05, any date from 2027-01-01 to 2027-01-31.
 - A folder that does not exist yet, or is empty, outside every working tree of git.
@@ -539,7 +541,7 @@ The word comes right after the last date. The folder has to hold what the parts 
 | `plans` | Most often a wrong input word. Begin again in a new folder. |
 | `legacy` | [`legacy/README.md`](../../legacy/README.md), "Carrying a bank on". Then `from=legacy`, with the same folder: it books nothing twice. |
 | `extract`, `figures` | "When an extract stops" above. Move what the part left out of the folder, then `from=` that part. |
-| `forward` | The table below. Then `from=forward`, with the same folder: it goes on from the core's business date, and books nothing twice. |
+| `forward` | The table below. Then `from=forward`, with the same folder: it goes on from the core's business date, and books nothing twice. It says first what the core said of its own books after the close before that, and ends with `3` when something differed there. |
 | `compare` | "The three verbs of a parallel run" below. Then `from=compare`, with the same folder. |
 
 | Standard error of `forward` says | Do |
@@ -550,7 +552,7 @@ The word comes right after the last date. The folder has to hold what the parts 
 | `<reference> <kind> on <account>: the core refuses it: …` | The two cores do not hold the same account. Something was booked in one of them alone, before the run or during it: begin with both banks anew. If nothing was, it is a defect. |
 | `… the core is taking no business, or not at the moment` | A date is closing, or something else holds the account. Run it again. |
 | `The close of <date> was asked for, and the date is not closed …` | `bank-worker` closes it. Look at its log in the dashboard. |
-| `<date> is closed, and the last proof run of the core is not of that date` | Look at what closed the date, and at `/health` of `bank-worker`. |
+| `<date> is closed, and the core has no proof run of that date` | Look at what closed the date, and at `/health` of `bank-worker`. |
 
 To compare again, with the same core and the files of an earlier run, copy `plans/` and `legacy-figures.jsonl` into a new folder and run `from=forward`. Every date is closed, so it books nothing, and the report is the same, byte for byte.
 

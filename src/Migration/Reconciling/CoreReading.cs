@@ -57,10 +57,12 @@ internal sealed class CoreReading(
             return new CoreAnswer.Refused(why);
         }
 
-        if (await dates.Read(picture, package.LoadedOn, cancellationToken) is not { State: not BusinessDateState.Closed })
+        var state = (await dates.Read(picture, package.LoadedOn, cancellationToken))?.State;
+        if (state != BusinessDateState.Open)
         {
+            var closes = state == BusinessDateState.Closing ? "is closing" : "has closed";
             return new CoreAnswer.Refused(
-                $"business-date: the core has closed {package.LoadedOn}, the business date of the load, and no longer holds its books as at {package.AsAt}. A reconciliation is made before that close.");
+                $"business-date: the core {closes} {package.LoadedOn}, the business date of the load, and no longer holds its books as at {package.AsAt}. A reconciliation is made before that close.");
         }
 
         var core = new LoadedCore

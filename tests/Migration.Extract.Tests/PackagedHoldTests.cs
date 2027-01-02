@@ -60,6 +60,15 @@ public sealed class PackagedHoldTests : PackageFixture
         Assert.That(await Holds(WithHolds(("20.000000", reference))), Is.EqualTo(new[] { $"20 Taken on: hold of 2026-12-01{(isThere ? $", reference {reference}" : "")}" }));
     }
 
+    /// <summary>The new core takes no stated reason with a control character (CL5). One that is too long to be brought stops nothing.</summary>
+    [Test]
+    public async Task A_hold_whose_reference_holds_a_control_character_stops_the_transform()
+    {
+        Assert.That(await StopsOf(WithHolds(("20.000000", "GEN\t6"))), Is.EqualTo(new[] { $"hold-reference-not-taken {Used}" }));
+
+        Assert.That(await Holds(WithHolds(("20.000000", $"{new string('R', 100)}\t"))), Is.EqualTo(new[] { "20 Taken on: hold of 2026-12-01" }));
+    }
+
     [Test]
     public async Task A_hold_that_was_released_and_one_that_is_reversed_are_not_brought()
     {
@@ -123,6 +132,10 @@ public sealed class PackagedHoldTests : PackageFixture
     {
         Assert.That(await StopsOf(WithHolds((amount, "A"))), Is.EqualTo(new[] { $"hold-not-money {Used} {figure}" }));
     }
+
+    [Test]
+    public async Task A_hold_of_an_amount_that_is_larger_than_any_money_stops_the_transform() =>
+        Assert.That(await StopsOf(WithHolds(("1000000000000000", "A"))), Is.EqualTo(new[] { $"hold-not-money {Used} 1000000000000000", $"holds-above-balance {Used} 1000000000000000 801.69" }));
 
     /// <summary>The first account of the small extract, with these holds in place of its own, each dated 2026-12-01.</summary>
     private static WrittenExtract WithHolds(params (string Amount, string? Reference)[] holds)

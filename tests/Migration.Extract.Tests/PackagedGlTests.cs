@@ -122,7 +122,7 @@ public sealed class PackagedGlTests : PackageFixture
 
         var fraction = WrittenExtract.Small();
         fraction.GlAccount("1010-NZD")["runningBalance"] = "100.005000";
-        Assert.That(await StopsOf(fraction), Is.EqualTo(new[] { "gl-balance-fraction 1010-NZD 100.005" }));
+        Assert.That(await StopsOf(fraction), Is.EqualTo(new[] { "gl-balance-not-money 1010-NZD 100.005" }));
     }
 
     /// <summary>MG2 R38: the migration transit account would not come to zero, and no rule would say why.</summary>

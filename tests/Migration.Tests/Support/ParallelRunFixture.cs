@@ -15,7 +15,7 @@ public abstract class ParallelRunFixture() : ScriptFixture("parallel-run")
     {
         Directory.CreateDirectory(MockRun);
         Tools.PackageInto(MockRun);
-        File.WriteAllText(Path.Combine(MockRun, "reconciliation.txt"), "result passes\n");
+        File.WriteAllText(Path.Combine(MockRun, "reconciliation.txt"), "reconciliation 1\nlayer counts control-totals core passes 0\nresult passes\n");
     }
 
     /// <summary>Runs the script from the mock run to the last date, with these words behind it.</summary>

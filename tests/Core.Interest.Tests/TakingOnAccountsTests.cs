@@ -4,12 +4,14 @@ using MyBank.Channels.Tests.Support;
 using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Store;
 using MyBank.Core.Accounts.TakingOn;
+using MyBank.Core.Accounts.Tests.Support;
 using MyBank.Core.Interest.Domain;
 using MyBank.Core.Interest.Payments;
 using MyBank.Core.Interest.States;
 using MyBank.Core.Interest.Store;
 using MyBank.Core.Interest.TakingOn;
 using MyBank.Core.Interest.Tests.Support;
+using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Chart;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Postings;
@@ -186,6 +188,31 @@ public sealed class TakingOnAccountsTests : InterestFixture
         Assert.That(Log.Entries, Is.Empty);
     }
 
+    /// <summary>
+    /// The use case takes the date once itself, Core.Accounts once more, and the engine for each of its three postings: of the two balances, and of the interest.
+    /// Whenever it comes to its end among them, nothing of the page stays, and the page is asked for again.
+    /// </summary>
+    [Test]
+    public async Task A_date_that_comes_to_its_end_within_a_page_is_to_be_tried_again_later_and_nothing_of_the_page_stays([Range(0, 4)] int reads)
+    {
+        Mode = CalendarMode.RealCalendar;
+        await Ready();
+        AccountWithInterest[] page = [Brought(13.16m), Brought(0.10m, Number(1))];
+        var before = await PostingsOf(PostingKind.Opening);
+
+        TakeAccountsOnOutcome? outcome = null;
+
+        await Assert.DoesNotThrowAsync(async () => outcome = await Outcome(page, taking: new BusinessDateTaking(Calendar, new MidnightClock(Calendar, TheDate, reads))));
+
+        Assert.That(outcome, Is.EqualTo(new TakeAccountsOnOutcome.TryAgainLater()));
+        Assert.That((await Accounts(), (await PostingsOf(PostingKind.Opening)).Count, (await PostingsOf(PostingKind.Accrual)).Count), Is.EqualTo((0, before.Count, 0)));
+        Assert.That(Log.Entries, Is.Empty);
+        Assert.That(
+            await Outcome(page, taking: new BusinessDateTaking(Calendar, new MidnightClock(Calendar, TheDate, 5))),
+            Is.InstanceOf<TakeAccountsOnOutcome.Answered>(), "five times are enough for the page");
+        Assert.That(await Accounts(), Is.EqualTo(2));
+    }
+
     [Test]
     public async Task The_same_page_again_is_taken_on_already_and_books_nothing()
     {
@@ -351,11 +378,13 @@ public sealed class TakingOnAccountsTests : InterestFixture
     private static TakeAccountOnAnswer Refused(AccountTakingOnRefusal reason) => new TakeAccountOnAnswer.Refused(new TakeAccountOnRefusal.OfTheAccount(reason));
 
     private Task<TakeAccountsOnOutcome> Outcome(
-        AccountWithInterest[] page, BusinessDate? asAt = null, IReadOnlyList<MigrationTransitAccount>? transit = null, TimeProvider? time = null)
+        AccountWithInterest[] page, BusinessDate? asAt = null, IReadOnlyList<MigrationTransitAccount>? transit = null, TimeProvider? time = null, BusinessDateTaking? taking = null)
     {
+        taking ??= Taking;
+        var engine = new PostingEngine(taking, Clock);
         var (ledger, products) = (LedgerStore.Contexts(Database.Core), new ProductReading(ProductsStore.Contexts(Database.Core)));
-        var accounts = new AccountsTakingOn(Taking, Engine, Postings, new ChartReading(ledger), products, NewZealandAccountNumberRule.OfTheNewCore, time ?? Clock);
-        return new TakingOnAccounts(Transactions(), Taking, products, accounts, Engine, Log).TakeOn(
+        var accounts = new AccountsTakingOn(taking, engine, Postings, new ChartReading(ledger), products, NewZealandAccountNumberRule.OfTheNewCore, time ?? Clock);
+        return new TakingOnAccounts(Transactions(), taking, products, accounts, engine, Log).TakeOn(
             BatchNumber.Of(1),
             asAt ?? AsAt,
             transit ?? [new(Nzd, Transit), new(Currency.FromCode("USD"), TakingOnFixtures.MigrationTransit(Currency.FromCode("USD")))],

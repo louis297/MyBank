@@ -1,4 +1,9 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
+using MyBank.Core.Accounts.Domain;
+using MyBank.Core.Accounts.Proofs;
+using MyBank.Core.Ledger.BusinessDates;
+using MyBank.Core.Ledger.Domain;
 using MyBank.Migration.Forwarding;
 using MyBank.Migration.Tests.Support;
 using MyBank.Primitives;
@@ -70,7 +75,7 @@ public sealed class ForwardClosingTests : ForwardFixture
         Assert.That(await Forward(), Is.Zero, Error);
 
         Assert.That(OutputLines[2], Is.EqualTo("business-date 2027-01-03"));
-        Assert.That(OutputLines[3..], Is.EqualTo(new[] { "nothing-to-book every date of the run is closed", "forward ended" }));
+        Assert.That(OutputLines[3..], Is.EqualTo(new[] { Closed(Last), "nothing-to-book every date of the run is closed", "forward ended" }));
         Assert.That(await Books.Of(Database.Core), Is.EqualTo(books));
     }
 
@@ -94,7 +99,7 @@ public sealed class ForwardClosingTests : ForwardFixture
 
         Assert.That(
             OutputLines[2..],
-            Is.EqualTo(new[] { "business-date 2027-01-01", "booked 2027-01-01 1 1 0", Closed(NewYear), "booked 2027-01-02 3 0 0", Closed(Last), "forward ended" }));
+            Is.EqualTo(new[] { "business-date 2027-01-01", Closed(First), "booked 2027-01-01 1 1 0", Closed(NewYear), "booked 2027-01-02 3 0 0", Closed(Last), "forward ended" }));
         Assert.That(await Postings(), Has.Count.EqualTo(5).And.Unique);
         Assert.That(await CloseRequests(), Has.Count.EqualTo(3));
     }
@@ -163,5 +168,66 @@ public sealed class ForwardClosingTests : ForwardFixture
             Is.EqualTo(new[] { Closed(First), Closed(NewYear, "differs"), Closed(Last, "differs") }));
         Assert.That(OutputLines[^1], Is.EqualTo("forward ended"));
         Assert.That(await Postings(), Has.Count.EqualTo(5));
+
+        Assert.That(await Forward(), Is.EqualTo(3), "a second start does not forget it");
+        Assert.That(OutputLines[3..], Is.EqualTo(new[] { Closed(Last, "differs"), "nothing-to-book every date of the run is closed", "forward ended" }));
     }
+
+    /// <summary>
+    /// The run is killed when the first date has closed and nothing was said of it yet. The proof run of that close found a difference, which is put right afterwards, and
+    /// an operator has the books proved on the next date: that proof run is not the one of the close.
+    /// </summary>
+    [Test]
+    public async Task A_start_says_first_what_the_core_says_of_the_date_that_closed_last()
+    {
+        await TakeOn();
+        PlanThreeDates();
+        WroteWrongRows = true;
+        await AddToTheKeptBalanceOfTheCompany("1");
+        Forwarding = new ForwardSetup(
+            core => core,
+            async (_, _) =>
+            {
+                await Database.MoveTheBusinessDateOn(1);
+                throw new KilledException();
+            });
+        Assert.That(await Forward(), Is.EqualTo(1));
+        Assert.That(OutputLines[^1], Is.EqualTo("booked 2026-12-31 2 0 0"));
+        await AddToTheKeptBalanceOfTheCompany("-1");
+        await using (var core = CoreComposition.Compose(MigrationSettings.Read(Variables, NamedGlAccounts.Settlement, out _)!, TextWriter.Null, TimeProvider.System))
+        {
+            var proved = await ActivatorUtilities.GetServiceOrCreateInstance<BooksProving>(core).Prove(RequestId.Of("by-hand"), AskedBy.Of("local"), CancellationToken.None);
+            Assert.That((proved as ProveBooksOutcome.Recorded)?.Run.Found.Books, Is.EqualTo(ProvedBooks.Agree));
+        }
+
+        Around(core => core, closes: true);
+        Assert.That(await Forward(), Is.EqualTo(3), Error);
+
+        Assert.That(
+            OutputLines[2..],
+            Is.EqualTo(new[]
+            {
+                "business-date 2027-01-01", Closed(First, "differs"), "booked 2027-01-01 2 0 0", Closed(NewYear), "booked 2027-01-02 3 0 0", Closed(Last), "forward ended",
+            }));
+    }
+
+    /// <summary>What the core says while a step of EOD writes is not what it says of a closed date. The close that is under way is compared when it has come.</summary>
+    [Test]
+    public async Task A_start_while_a_date_closes_says_nothing_of_the_date_before_it()
+    {
+        await TakeOn();
+        PlanThreeDates();
+        await Database.MoveTheBusinessDateOn(1);
+        Assert.That(await Closing.Start(NewYear, CancellationToken.None), Is.InstanceOf<StartCloseOutcome.Started>());
+        Around(core => core);
+
+        Assert.That(await Forward(), Is.EqualTo(1));
+
+        Assert.That(OutputLines[2..], Is.EqualTo(new[] { "business-date 2027-01-01" }));
+        Assert.That(ErrorLines, Has.Length.EqualTo(1).And.All.Contains("the core is taking no business"));
+        await Closing.Finish(NewYear, CancellationToken.None);
+    }
+
+    private Task AddToTheKeptBalanceOfTheCompany(string amount) =>
+        Rows($"UPDATE b SET KeptBalance = KeptBalance + {amount} FROM core.AccountBalance b JOIN core.Account a ON a.AccountId = b.AccountId WHERE a.AccountNumber = N'{SmallPackage.OfACompany}'");
 }

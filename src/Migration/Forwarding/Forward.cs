@@ -36,13 +36,19 @@ internal sealed class Forward(
 
     private static readonly TimeSpan LongestClose = TimeSpan.FromSeconds(600);
 
-    /// <summary>Books and closes each date from the core's business date to the last of the run. It gives whether the core's own comparisons agreed after each.</summary>
-    /// <param name="businessDate">The core's business date: one of the run, or the day after it.</param>
+    /// <summary>
+    /// Books and closes each date from the core's business date to the last of the run. It gives whether the core's own comparisons agreed after each, and after the close
+    /// that came before the business date: an earlier start may have been stopped before it said so, or have said that they differ.
+    /// </summary>
+    /// <param name="current">The core's business date: one of the run, or the day after it.</param>
     /// <param name="cancellationToken">Ends the run.</param>
     /// <exception cref="RunRefused">Something stopped the run.</exception>
-    public async Task<bool> Run(BusinessDate businessDate, CancellationToken cancellationToken)
+    public async Task<bool> Run(CurrentBusinessDate current, CancellationToken cancellationToken)
     {
-        var agrees = true;
+        var businessDate = current.Date;
+
+        // While the date closes, the steps of EOD write. What they write is compared when this start has waited for the close.
+        var agrees = businessDate <= business.Dates.First || current.State != BusinessDateState.Open || await Compare(businessDate.AddDays(-1), cancellationToken);
         if (businessDate > business.Dates.Last)
         {
             await output.WriteLineAsync("nothing-to-book every date of the run is closed");
@@ -52,12 +58,18 @@ internal sealed class Forward(
         {
             await Book(date, cancellationToken);
             await Close(date, cancellationToken);
-            var (line, all) = await comparisons.AfterTheClose(date, cancellationToken);
-            await output.WriteLineAsync(line);
-            agrees &= all;
+            agrees &= await Compare(date, cancellationToken);
         }
 
         await output.WriteLineAsync("forward ended");
+        return agrees;
+    }
+
+    /// <summary>R21: says what the core says of its own books once a date has closed, and gives whether all of it agrees.</summary>
+    private async Task<bool> Compare(BusinessDate date, CancellationToken cancellationToken)
+    {
+        var (line, agrees) = await comparisons.AfterTheClose(date, cancellationToken);
+        await output.WriteLineAsync(line);
         return agrees;
     }
 

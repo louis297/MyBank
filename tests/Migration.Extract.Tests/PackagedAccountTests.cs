@@ -162,6 +162,7 @@ public sealed class PackagedAccountTests : PackageFixture
         var account = extract.Account(WrittenExtract.Plain);
         (account["interestNotPosted"], account["lastInterestCalculationDate"]) = ("0.800000", "2026-12-05");
         (account["activatedOnDate"], account["lastActiveTransactionDate"]) = ("2025-03-22", "2025-04-01");
+        extract.Records["transactions.jsonl"].Single(transaction => (string?)transaction["account"] == WrittenExtract.Plain)["date"] = "2025-04-01";
         extract.Account(WrittenExtract.Corporate)["interestNotPosted"] = null;
 
         var records = await RecordsOf(Accounts, extract);
@@ -195,6 +196,22 @@ public sealed class PackagedAccountTests : PackageFixture
         Assert.That(await StopsOf(extract), Is.EqualTo(new[] { stop }));
     }
 
+    /// <summary>MG2 R29: the day is a column of the account's, and its transactions say another.</summary>
+    [Test]
+    public async Task An_account_whose_last_use_is_not_what_its_transactions_give_stops_the_transform()
+    {
+        var later = OneAccount("100.000000", "100.000000");
+        later.Account(Account)["lastActiveTransactionDate"] = "2026-11-03";
+        Assert.That(await StopsOf(later), Is.EqualTo(new[] { $"last-use-not-transactions {Account} 2026-11-03 2026-11-02" }));
+
+        later.AddTransaction(Account, "withdrawal", "0.010000", "2026-11-03")["reversed"] = true;
+        Assert.That(await StopsOf(later), Is.EqualTo(new[] { $"last-use-not-transactions {Account} 2026-11-03 2026-11-02" }), "what was undone is no use");
+
+        var closed = OneAccount("100.000000", "100.000000");
+        closed.AddAccount(Another, WrittenExtract.First, lastUsed: "2026-11-10", status: "closed");
+        Assert.That((await Brought(closed)).Accounts, Has.Count.EqualTo(1), "an account that is left out brings no day");
+    }
+
     [Test]
     public async Task A_figure_of_interest_below_zero_stops_the_transform()
     {
@@ -204,11 +221,32 @@ public sealed class PackagedAccountTests : PackageFixture
         Assert.That(await StopsOf(extract), Is.EqualTo(new[] { $"interest-below-zero {Account} -0.01" }));
     }
 
+    /// <summary>The package says the figure as it is, and the new core holds none like these (MG2 R28).</summary>
+    [TestCase("0.123456789", "0.123456789")]
+    [TestCase("1000000000000000", "1000000000000000")]
+    public async Task A_figure_of_interest_that_the_new_core_has_no_place_for_stops_the_transform(string interest, string figure)
+    {
+        var extract = OneAccount("100.000000", "100.000000");
+        (extract.Account(Account)["interestNotPosted"], extract.Account(Account)["lastInterestCalculationDate"]) = (interest, "2026-12-05");
+
+        Assert.That(await StopsOf(extract), Is.EqualTo(new[] { $"interest-not-taken {Account} {figure}" }));
+    }
+
+    [Test]
+    public async Task A_figure_of_interest_with_eight_decimal_places_is_brought_as_it_is()
+    {
+        var extract = OneAccount("100.000000", "100.000000");
+        (extract.Account(Account)["interestNotPosted"], extract.Account(Account)["lastInterestCalculationDate"]) = ("999999999999999.123456780", "2026-12-05");
+
+        Assert.That((string?)(await RecordsOf(Accounts, extract))[0]["openingAccruedInterest"], Is.EqualTo("999999999999999.12345678"));
+    }
+
     /// <summary>What is brought is what the transactions give: when that is no money, the balance that is shown does not help (MG2 R26).</summary>
     [TestCase("-37.500000", "-10.000000", "-37.5 -10")]
     [TestCase("-10.000000", "-10.000000", "-10 -10")]
     [TestCase("5.000000", "-10.000000", "5 -10")]
     [TestCase("4919.204000", "4919.204000", "4919.204 4919.204")]
+    [TestCase("1000000000000000.00", "1000000000000000.00", "1000000000000000 1000000000000000")]
     public async Task An_account_whose_transactions_give_no_money_stops_the_transform(string shown, string given, string figures)
     {
         var extract = OneAccount(shown, "0");
@@ -236,6 +274,7 @@ public sealed class PackagedAccountTests : PackageFixture
 
     [TestCase("accountBalance", "-1.000000", "closed-not-money 99-0001-0000045-000 -1")]
     [TestCase("accountBalance", "0.005000", "closed-not-money 99-0001-0000045-000 0.005")]
+    [TestCase("accountBalance", "1000000000000000.00", "closed-not-money 99-0001-0000045-000 1000000000000000")]
     [TestCase("interestNotPosted", "-0.010000", "closed-interest-below-zero 99-0001-0000045-000 -0.01")]
     public async Task A_closed_account_that_no_rule_covers_stops_the_transform(string member, string value, string stop)
     {
@@ -291,7 +330,8 @@ public sealed class PackagedAccountTests : PackageFixture
     public async Task A_product_that_the_mapping_does_not_have_stops_the_transform()
     {
         var extract = Corporate(OneAccount("0", "0"), "XNZD", "SNZD");
-        extract.AddAccount(Another, WrittenExtract.First, "XNZD")["withHoldTax"] = false;
+        extract.AddEntity(WrittenExtract.Entity, "Demo Corporate 1 Limited", "49098576");
+        extract.AddAccount(Another, WrittenExtract.Entity, "XNZD");
 
         Assert.That(await StopsOf(extract), Is.EqualTo(new[] { $"product-unknown {Another} XNZD 0" }));
     }
@@ -301,6 +341,7 @@ public sealed class PackagedAccountTests : PackageFixture
     [TestCase("accountingRule", "accountingRuleType.accrualPeriodic")]
     [TestCase("allowOverdraft", "true")]
     [TestCase("isDormancyTrackingActive", "true")]
+    [TestCase("interestCompoundingPeriodType", "savings.interest.period.savingsCompoundingInterestPeriodType.daily")]
     [TestCase("interestCalculationType", "savingsInterestCalculationType.averagedailybalance")]
     [TestCase("interestCalculationDaysInYearType", "savingsInterestCalculationDaysInYearType.days360")]
     [TestCase("interestPostingPeriodType", "savings.interest.posting.period.savingsPostingInterestPeriodType.quarterly")]
@@ -346,6 +387,23 @@ public sealed class PackagedAccountTests : PackageFixture
         }
     }
 
+    /// <summary>MG2 R25: a rate of the new core is from 0 to 100, with at most four decimal places (PE1 R9).</summary>
+    [TestCase("4.38005")]
+    [TestCase("100.01")]
+    [TestCase("-1")]
+    public async Task A_product_with_a_rate_that_the_new_core_has_none_like_stops_the_transform(string rate)
+    {
+        var extract = OneAccount("100.000000", "100.000000");
+        (extract.Product("SNZD")["nominalAnnualInterestRate"], extract.Account(Account)["nominalAnnualInterestRate"]) = (rate, rate);
+        Assert.That(await StopsOf(extract), Is.EqualTo(new[] { "product-not-as-mapped SNZD nominalAnnualInterestRate" }));
+
+        var corporate = Corporate(OneAccount("100.000000", "100.000000"), "CNZD", "SNZD");
+        corporate.Product("CNZD")["nominalAnnualInterestRate"] = rate;
+        corporate.AddEntity(WrittenExtract.Entity, "Demo Corporate 1 Limited", "49098576");
+        corporate.AddAccount(Another, WrittenExtract.Entity, "CNZD");
+        Assert.That((await Brought(corporate)).Accounts, Has.Count.EqualTo(2), "a package names no rate of a corporate product");
+    }
+
     [Test]
     public async Task An_account_with_two_faults_is_listed_with_both()
     {
@@ -361,8 +419,11 @@ public sealed class PackagedAccountTests : PackageFixture
     [TestCase("-0.01", true)]
     [TestCase("4919.204", false)]
     [TestCase("-0.005", false)]
-    public void An_amount_is_in_whole_minor_units_with_two_decimal_places_or_fewer_the_zeros_at_its_end_aside(string amount, bool whole) =>
-        Assert.That(MappingCurrency.IsInMinorUnits(ReadAmount.Of(amount)!.Value), Is.EqualTo(whole));
+    [TestCase("999999999999999.99", true)]
+    [TestCase("1000000000000000", false)]
+    [TestCase("-1000000000000000", false)]
+    public void An_amount_is_money_with_15_digits_before_the_point_and_two_decimal_places_or_fewer_the_zeros_at_its_end_aside(string amount, bool money) =>
+        Assert.That(MappingCurrency.IsMoney(ReadAmount.Of(amount)!.Value), Is.EqualTo(money));
 
     /// <summary>One person with a tax number and one account on SNZD, which shows one balance and whose one deposit gives another.</summary>
     private static WrittenExtract OneAccount(string shown, string given)

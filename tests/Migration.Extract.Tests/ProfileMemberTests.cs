@@ -212,6 +212,20 @@ public sealed class ProfileMemberTests : ProfileFixture
         Assert.That(lines, Does.Contain(@"value taxes.jsonl component 1 a\u0009b c"));
     }
 
+    /// <summary>A backslash begins what is written with its number, so it is written with its own: a text reads back as it was.</summary>
+    [Test]
+    public async Task A_backslash_is_written_with_its_number_too()
+    {
+        var extract = WrittenExtract.Small().WithNobody();
+        extract.AddPerson(@"C\u00204", "David", "White");
+        extract.Records["taxes.jsonl"][0]["component"] = @"a\u0009b c";
+
+        var lines = await LinesOf(extract);
+
+        Assert.That(lines, Does.Contain(@"keys customers.jsonl externalId 1 C\u005cu00204 C\u005cu00204"));
+        Assert.That(lines, Does.Contain(@"value taxes.jsonl component 1 a\u005cu0009b c"));
+    }
+
     [Test]
     public async Task No_line_and_no_output_holds_a_name_or_a_tax_number()
     {

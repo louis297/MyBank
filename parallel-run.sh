@@ -45,7 +45,8 @@ is_a_date() {
   ((year > 0 && month >= 1 && month <= 12 && day >= 1 && day <= days[month]))
 }
 
-if [ "$#" -lt 3 ] || [ -z "$1" ] || [ -z "$2" ] || ! is_a_date "$3"; then
+# A word from= in the place of a folder is a folder that was left out. One that has such a name is written ./from=…
+if [ "$#" -lt 3 ] || [ -z "$1" ] || [ -z "$2" ] || [[ "$1" == from=* || "$2" == from=* ]] || ! is_a_date "$3"; then
   usage
 fi
 script="$(realpath -- "${BASH_SOURCE[0]}")"
@@ -189,12 +190,14 @@ day_after() {
   date -u -d "$1 + 1 day" +%F 2> /dev/null || true
 }
 
-# The mock run has to have come to its reconciliation, and its package says the day before the first date (R5, R9).
+# The mock run has to have passed, and its package says the day before the first date (R5, R9).
 as_at=''
 look_at_the_mock_run() {
   local control="$mock_run/package/control.json"
   if [ ! -e "$mock_run/reconciliation.txt" ]; then
     lack "$mock_run has no reconciliation.txt: it is the folder of no mock run that came to its end."
+  elif [[ $'\n'"$(< "$mock_run/reconciliation.txt")"$'\n' != *$'\nresult passes\n'* ]]; then
+    lack "$mock_run/reconciliation.txt does not say that the reconciliation passes. A parallel run follows a mock run that passed."
   fi
   if has jq; then
     as_at="$(jq -r '.asAt // empty' "$control" 2> /dev/null)" || as_at=''

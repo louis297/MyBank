@@ -5,6 +5,7 @@ using MyBank.Core.Accounts.Reads;
 using MyBank.Core.Accounts.Restraints;
 using MyBank.Core.Interest.Tax;
 using MyBank.Core.Interest.Tax.Domain;
+using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Postings;
 using MyBank.Migration.Loading;
@@ -218,6 +219,18 @@ public sealed class ReconcileTests : LoadFixture
         await Database.MoveTheBusinessDateOn(1);
 
         await IsRefused("business-date: the core has closed 2026-12-06");
+    }
+
+    /// <summary>The steps of EOD write while the date closes, and a picture between two of them is not the books as at the close of the day before.</summary>
+    [Test]
+    public async Task A_core_that_is_closing_the_date_of_the_load_is_refused()
+    {
+        await Make();
+        Assert.That(await Load(), Is.Zero, Error);
+        Assert.That(await Closing.Start(CoreToLoad.LoadedOn, CancellationToken.None), Is.InstanceOf<StartCloseOutcome.Started>());
+
+        await IsRefused("business-date: the core is closing 2026-12-06");
+        await Closing.Finish(CoreToLoad.LoadedOn, CancellationToken.None);
     }
 
     /// <summary>R25: where the report is to lie is looked at before anything is read, so there is neither a package nor a batch.</summary>

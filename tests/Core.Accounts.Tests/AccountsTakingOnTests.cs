@@ -2,6 +2,7 @@ using MyBank.Core.Accounts.Domain;
 using MyBank.Core.Accounts.Postings;
 using MyBank.Core.Accounts.TakingOn;
 using MyBank.Core.Accounts.Tests.Support;
+using MyBank.Core.Ledger.BusinessDates;
 using MyBank.Core.Ledger.Domain;
 using MyBank.Core.Ledger.Postings;
 using MyBank.Core.Ledger.Tests.Support;
@@ -251,6 +252,28 @@ public sealed class AccountsTakingOnTests : TakingOnFixture
 
         Assert.That(await TakingOn([account]), Is.InstanceOf<AccountsTakingOnOutcome.NotTakingBusiness>());
         Assert.That(await Counts(), Is.EqualTo((0, 0, 0, 0)));
+    }
+
+    /// <summary>
+    /// On the real calendar the date may come to its end between two accounts: each opening posting takes it again. The operation rolls nothing back, and its caller lets
+    /// nothing of the page stay.
+    /// </summary>
+    [TestCase(1)]
+    [TestCase(2)]
+    public async Task When_the_date_comes_to_its_end_within_a_page_the_core_is_no_longer_taking_business(int reads)
+    {
+        await ReadyToTakeOn();
+        var (product, before) = (await Product(), await Counts());
+        await Statements.Scalar(Database.Owner, "UPDATE core.FirstBusinessDate SET CalendarMode = N'realCalendar'");
+        var taking = new BusinessDateTaking(Calendar, new MidnightClock(Calendar, TheDate, reads));
+        AccountsTakingOnOutcome? outcome = null;
+
+        Assert.That(
+            () => TakingOn([Brought(product), Brought(product, number: Number(1))], taking: taking, then: its => throw new TimeoutException($"{outcome = its}")),
+            Throws.InstanceOf<TimeoutException>());
+
+        Assert.That(outcome, Is.EqualTo(new AccountsTakingOnOutcome.NotTakingBusiness(NotTakingBusinessReason.Due)));
+        Assert.That(await Counts(), Is.EqualTo(before));
     }
 
     [Test]

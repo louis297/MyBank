@@ -193,7 +193,7 @@ public sealed class PackagedCustomerTests : PackageFixture
         Assert.That(await StopsOf(other), Is.EqualTo(new[] { "chosen-rate-unread C000004", "chosen-rate-unread C000005" }), "another percentage");
 
         var none = WrittenExtract.Small();
-        (none.Account(WrittenExtract.Plain)["withHoldTax"], none.Account(WrittenExtract.Plain)["taxGroup"]) = (false, null);
+        none.WithholdsNothing(WrittenExtract.Plain);
         Assert.That(await StopsOf(none), Is.EqualTo(new[] { "chosen-rate-unread C000005" }), "none of its accounts withholds");
 
         var two = WrittenExtract.Small();
@@ -205,24 +205,37 @@ public sealed class PackagedCustomerTests : PackageFixture
     public async Task An_organisation_and_a_person_with_no_tax_data_need_no_chosen_rate()
     {
         var extract = WrittenExtract.Small();
-        foreach (var account in new[] { WrittenExtract.Plain, WrittenExtract.Corporate })
-        {
-            (extract.Account(account)["withHoldTax"], extract.Account(account)["taxGroup"]) = (false, null);
-        }
-
+        extract.WithholdsNothing(WrittenExtract.Plain);
         extract.TaxNumberOf(WrittenExtract.Second)["documentKey"] = "applied for C000005";
 
         Assert.That((await Brought(extract)).Customers, Has.Count.EqualTo(3));
     }
 
-    /// <summary>An account that withholds nothing says nothing of the rate at which the others withheld.</summary>
-    [Test]
-    public async Task The_chosen_rate_is_that_of_the_accounts_that_withhold()
+    /// <summary>
+    /// MG2 R23: in the new core the tax is the customer's. Of a person from some of whose accounts nothing was withheld, it would begin to withhold from those.
+    /// </summary>
+    [TestCase("49091850")]
+    [TestCase(null)]
+    public async Task A_person_from_one_of_whose_accounts_nothing_was_withheld_and_from_another_was_stops_the_transform(string? taxNumber)
     {
         var extract = WrittenExtract.Small();
-        (extract.Account(WrittenExtract.Dollars)["withHoldTax"], extract.Account(WrittenExtract.Dollars)["taxGroup"]) = (false, null);
+        extract.Records["identifiers.jsonl"].RemoveAll(identifier => taxNumber is null && (string?)identifier["client"] == WrittenExtract.First);
+        extract.WithholdsNothing(WrittenExtract.Dollars);
 
-        Assert.That((await Brought(extract)).Customers.Single(customer => customer.Number == WrittenExtract.First).TaxData!.ChosenRate, Is.EqualTo(17.5m));
+        Assert.That(await StopsOf(extract), Is.EqualTo(new[] { "withholding-mixed C000004" }));
+
+        extract.Account(WrittenExtract.Dollars)["status"] = "savingsAccountStatusType.closed";
+        Assert.That((await Brought(extract)).Customers, Has.Count.EqualTo(3), "an account that is left out says nothing");
+    }
+
+    /// <summary>MG2 R23: no chosen rate is brought for an organisation, so the new core would withhold at a rate that the legacy bank did not.</summary>
+    [Test]
+    public async Task An_organisation_from_which_the_legacy_bank_withheld_stops_the_transform()
+    {
+        var extract = WrittenExtract.Small();
+        (extract.Account(WrittenExtract.Corporate)["withHoldTax"], extract.Account(WrittenExtract.Corporate)["taxGroup"]) = (true, "Withholding tax (NZD)");
+
+        Assert.That(await StopsOf(extract), Is.EqualTo(new[] { "withholding-of-organisation C000006" }));
     }
 
     [Test]

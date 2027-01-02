@@ -148,6 +148,9 @@ public abstract class InterestFixture
         }
     }
 
+    /// <summary>The calendar mode of the test's core. A test sets another before it makes its database.</summary>
+    protected CalendarMode Mode { get; set; } = CalendarMode.FastForward;
+
     /// <summary>Makes the test's database, with the chart and the product.</summary>
     /// <param name="first">The first business date, when it is a later one than 2026-11-01. The clock of the test moves on to it.</param>
     /// <param name="more">The currencies in which it keeps books beside NZD.</param>
@@ -155,7 +158,7 @@ public abstract class InterestFixture
     {
         var from = first ?? First;
         Clock.Advance(TimeSpan.FromDays(from.ToDateOnly().DayNumber - First.ToDateOnly().DayNumber));
-        _database = await TestRun.FreshDatabase(first: new FirstBusinessDate(from, CalendarMode.FastForward, Clock), currencies: [Nzd, .. more]);
+        _database = await TestRun.FreshDatabase(first: new FirstBusinessDate(from, Mode, Clock), currencies: [Nzd, .. more]);
         _cash = await Database.OpenGlAccount(GlAccountType.Asset, Nzd, clock: Clock);
         _deposits = await Database.OpenGlAccount(GlAccountType.Liability, Nzd, hasSubledger: true, clock: Clock);
         _pair = await Database.OpenInterestGlAccounts(Nzd, Clock);

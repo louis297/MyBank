@@ -100,7 +100,7 @@ internal sealed record FiguresOfAnAccount(
     }
 
     private static decimal MoneyOf(ReadRecord account, string member) =>
-        account.Figure(member) is var amount && MappingCurrency.IsInMinorUnits(amount)
+        account.Figure(member) is var amount && MappingCurrency.IsMoney(amount)
             ? amount
             : throw new FiguresStopped(account.Text("externalId"), member, "it is no whole number of minor units");
 

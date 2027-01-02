@@ -25,7 +25,7 @@ public sealed class WrittenExtract
     /// <summary>On SNZD, of the second customer: 250.</summary>
     public const string Plain = "99-0001-0000045-000";
 
-    /// <summary>On SNZD, of the entity: 1000.</summary>
+    /// <summary>On SNZD, of the entity, with no tax withheld: 1000.</summary>
     public const string Corporate = "99-0001-0000053-000";
 
     private const string Statuses = "savingsAccountStatusType.";
@@ -90,6 +90,7 @@ public sealed class WrittenExtract
         small.AddAccount(Plain, Second, "SNZD", "250.000000", "2026-11-04");
         small.AddTransaction(Plain, "deposit", "250.000000", "2026-11-04");
         small.AddAccount(Corporate, Entity, "SNZD", "1000.000000", "2026-11-05");
+        small.WithholdsNothing(Corporate);
         small.AddTransaction(Corporate, "deposit", "1000.000000", "2026-11-05");
         return small;
     }
@@ -142,7 +143,7 @@ public sealed class WrittenExtract
         ["status"] = "clientIdentifierStatusType.active",
     });
 
-    /// <summary>An account, opened on 2026-11-01. <paramref name="status"/> and the sub-status are written without their beginnings.</summary>
+    /// <summary>An account, opened on 2026-11-01, which withholds tax when its product does. <paramref name="status"/> and the sub-status are written without their beginnings.</summary>
     public JsonObject AddAccount(string number, string customer, string product = "SNZD", string balance = "0.000000", string? lastUsed = "2026-11-01", string status = "active", string subStatus = "none")
     {
         var held = Product(product);
@@ -159,7 +160,7 @@ public sealed class WrittenExtract
             ["activatedOnDate"] = "2026-11-01",
             ["closedOnDate"] = status == "closed" ? "2026-11-20" : null,
             ["nominalAnnualInterestRate"] = held["nominalAnnualInterestRate"]!.DeepClone(),
-            ["withHoldTax"] = true,
+            ["withHoldTax"] = held["withHoldTax"]!.DeepClone(),
             ["allowOverdraft"] = false,
             ["taxGroup"] = held["taxGroup"]?.DeepClone(),
             ["lastActiveTransactionDate"] = lastUsed,
@@ -177,20 +178,35 @@ public sealed class WrittenExtract
         });
     }
 
-    /// <summary>A transaction of a type, written without its beginning, booked on its date unless the test says otherwise.</summary>
-    public JsonObject AddTransaction(string account, string type, string amount, string date = "2026-11-02", string? submittedOn = null) => Add("transactions.jsonl", new JsonObject
+    /// <summary>Makes an account one from which the legacy bank withholds nothing, as it is for every account of an entity.</summary>
+    public void WithholdsNothing(string account) => (Account(account)["withHoldTax"], Account(account)["taxGroup"]) = (false, null);
+
+    /// <summary>
+    /// A transaction of a type, written without its beginning, booked on its date unless the test says otherwise. A deposit or a withdrawal is a use of the account, which
+    /// then shows its date when that is the latest, as the legacy bank has it.
+    /// </summary>
+    public JsonObject AddTransaction(string account, string type, string amount, string date = "2026-11-02", string? submittedOn = null)
     {
-        ["account"] = account,
-        ["date"] = date,
-        ["submittedOnDate"] = submittedOn ?? date,
-        ["transactionType"] = Types + type,
-        ["entryType"] = type is "deposit" or "interestPosting" or "release" ? "CREDIT" : "DEBIT",
-        ["amount"] = amount,
-        ["runningBalance"] = null,
-        ["reversed"] = false,
-        ["externalId"] = type is "interestPosting" or "withholdTax" ? null : $"GEN-{Records["transactions.jsonl"].Count + 1:D5}",
-        ["released"] = null,
-    });
+        if (type is "deposit" or "withdrawal" && Records["accounts.jsonl"].Find(record => (string?)record["externalId"] == account) is { } its
+            && string.CompareOrdinal((string?)its["lastActiveTransactionDate"], date) < 0)
+        {
+            its["lastActiveTransactionDate"] = date;
+        }
+
+        return Add("transactions.jsonl", new JsonObject
+        {
+            ["account"] = account,
+            ["date"] = date,
+            ["submittedOnDate"] = submittedOn ?? date,
+            ["transactionType"] = Types + type,
+            ["entryType"] = type is "deposit" or "interestPosting" or "release" ? "CREDIT" : "DEBIT",
+            ["amount"] = amount,
+            ["runningBalance"] = null,
+            ["reversed"] = false,
+            ["externalId"] = type is "interestPosting" or "withholdTax" ? null : $"GEN-{Records["transactions.jsonl"].Count + 1:D5}",
+            ["released"] = null,
+        });
+    }
 
     private JsonObject AddGlAccount(string code, string name, string type, string balance) => Add("gl-accounts.jsonl", new JsonObject
     {

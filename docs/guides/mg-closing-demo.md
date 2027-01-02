@@ -3,7 +3,7 @@ title: The closing demo of MG
 status: note
 language: en
 created: 2027-01-01
-updated: 2027-01-02
+updated: 2027-01-03
 related:
   - docs/roadmaps/mg-migration.md
   - docs/guides/migration-tool.md
@@ -231,7 +231,7 @@ mock-run stopped load 32
 
 The core has the reference data and no customer: `C000001` is answered `unknownCustomer`.
 
-**A load that stops.** Press Ctrl+C some seconds after the line `batch begun`, and not before it. Pressed earlier, it stops the part `reset`, and may leave both hosts stopped with no message that says so. Then start the AppHost again, and begin again with `from=reset` and the same folder:
+**A load that stops.** Press Ctrl+C some seconds after the line `batch begun`, and not before it. Pressed earlier, it stops the part `reset`, and the script says that the hosts may be stopped. Then start the AppHost again, and begin again with `from=reset` and the same folder:
 
 ```sh
 mkdir "$runs/stopped"; cp -r "$runs/first/package" "$runs/stopped/"

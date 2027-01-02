@@ -12,6 +12,8 @@ public sealed class MockRunCommandTests : MockRunFixture
     [TestCase("a folder", "from=extract profile")]
     [TestCase("a folder", "reset")]
     [TestCase("a folder", "from=reset", "again")]
+    [TestCase("from=load")]
+    [TestCase("from=load", "from=load")]
     public async Task Wrong_arguments_give_the_usage_and_nothing_is_called(params string[] arguments)
     {
         var said = await RunWith(arguments);
@@ -25,6 +27,15 @@ public sealed class MockRunCommandTests : MockRunFixture
         }
 
         Assert.That(Tools.Calls, Is.Empty);
-        Assert.That(Path.Exists(Path.Combine(Place, "a folder")), Is.False);
+        Assert.That(Directory.EnumerateDirectories(Place).Select(Path.GetFileName), Is.EquivalentTo(new[] { "config", "system", "tools" }), "no folder is made");
+    }
+
+    [Test]
+    public async Task A_folder_that_has_the_name_of_such_a_word_is_named_by_its_path()
+    {
+        var said = await RunWith(["./from=load"]);
+
+        Assert.That(said.Exit, Is.Zero, said.Error);
+        Assert.That(Path.Combine(Place, "from=load", "reconciliation.txt"), Does.Exist);
     }
 }

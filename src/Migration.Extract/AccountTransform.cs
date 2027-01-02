@@ -1,3 +1,4 @@
+using System.Text;
 using MyBank.Migration.Extract.Domain;
 
 namespace MyBank.Migration.Extract;
@@ -8,6 +9,9 @@ namespace MyBank.Migration.Extract;
 /// </summary>
 internal sealed class AccountTransform
 {
+    /// <summary>The most decimal places of an amount of interest of the new core (ADR 0004 point 19).</summary>
+    private const int MostPlacesOfInterest = 8;
+
     private readonly DateOnly _asAt;
     private readonly IReadOnlyDictionary<string, ReadRecord> _products;
     private readonly ILookup<string, ReadRecord> _transactions;
@@ -71,7 +75,7 @@ internal sealed class AccountTransform
     private void LeaveOutClosed(ReadRecord account)
     {
         var (number, balance, interest) = (Number(account), account.Figure("accountBalance"), account.Figure("interestNotPosted"));
-        if (balance < 0 || !MappingCurrency.IsInMinorUnits(balance))
+        if (balance < 0 || !MappingCurrency.IsMoney(balance))
         {
             _done.Stop("closed-not-money", number, ReadAmount.Plain(balance));
         }
@@ -151,7 +155,7 @@ internal sealed class AccountTransform
             ProductOf(account, product),
             product.Text("currency"),
             DayOf(account, "activatedOnDate", "opened-on-unread"),
-            DayOf(account, "lastActiveTransactionDate", "last-use-unread"),
+            LastUseOf(account),
             balance,
             InterestOf(account),
             FreezeOf(account),
@@ -199,6 +203,18 @@ internal sealed class AccountTransform
         return default;
     }
 
+    /// <summary>MG2 R29: the date since which the account is unused. No rule says which is right when its transactions give another.</summary>
+    private DateOnly LastUseOf(ReadRecord account)
+    {
+        var (shown, given) = (DayOf(account, "lastActiveTransactionDate", "last-use-unread"), AccountUse.LastGiven(account, _transactions[Number(account)]));
+        if (shown != default && given != shown)
+        {
+            _done.Stop("last-use-not-transactions", Number(account), ProfileText.DateOrNone(shown), ProfileText.DateOrNone(given));
+        }
+
+        return shown;
+    }
+
     /// <summary>
     /// MG2 R26: the balance, which is what the account's transactions give. Where the legacy bank shows another, CR7 names both. When
     /// they give an amount that is no money, nothing says what the account holds.
@@ -206,7 +222,7 @@ internal sealed class AccountTransform
     private decimal BalanceOf(ReadRecord account, ReadRecord product)
     {
         var (number, shown, given) = (Number(account), account.Figure("accountBalance"), AccountMoney.Given(_transactions[Number(account)]));
-        if (given < 0 || !MappingCurrency.IsInMinorUnits(given))
+        if (given < 0 || !MappingCurrency.IsMoney(given))
         {
             _done.Stop("balance-not-money", number, ReadAmount.Plain(shown), ReadAmount.Plain(given));
         }
@@ -234,6 +250,10 @@ internal sealed class AccountTransform
         if (interest < 0)
         {
             _done.Stop("interest-below-zero", number, ReadAmount.Plain(interest));
+        }
+        else if (ReadAmount.Places(interest) > MostPlacesOfInterest || !MappingCurrency.IsHeld(interest))
+        {
+            _done.Stop("interest-not-taken", number, ReadAmount.Plain(interest));
         }
 
         if (date != _asAt && (date is not null || interest != 0))
@@ -272,7 +292,12 @@ internal sealed class AccountTransform
     {
         var (number, onHold) = (Number(account), account.Figure("savingsAmountOnHold"));
         var holds = AccountMoney.HoldsInPlace(_transactions[number]).Select(hold => new BroughtHold(hold.Figure("amount"), ReasonOf(hold))).ToList();
-        foreach (var hold in holds.Where(hold => hold.Amount <= 0 || !MappingCurrency.IsInMinorUnits(hold.Amount)))
+        if (holds.Any(hold => hold.StatedReason.EnumerateRunes().Any(Rune.IsControl)))
+        {
+            _done.Stop("hold-reference-not-taken", number);
+        }
+
+        foreach (var hold in holds.Where(hold => hold.Amount <= 0 || !MappingCurrency.IsMoney(hold.Amount)))
         {
             _done.Stop("hold-not-money", number, ReadAmount.Plain(hold.Amount));
         }

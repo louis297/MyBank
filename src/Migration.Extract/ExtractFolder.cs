@@ -1,8 +1,9 @@
 namespace MyBank.Migration.Extract;
 
 /// <summary>
-/// MG4 R27: the folder of an extract, which the verb makes. It must not exist yet or must be empty, and must not lie in a
-/// working tree of git: an extract holds the name, the tax number and the balances of every customer.
+/// MG4 R27: the folder of an extract, which the verb makes. It must not exist yet or must be empty, and lies neither in a working
+/// tree of git nor in the folder of another extract or of a package: an extract holds the name, the tax number and the balances of
+/// every customer.
 /// </summary>
 internal static class ExtractFolder
 {
@@ -11,13 +12,11 @@ internal static class ExtractFolder
     /// <summary>Why an extract is not written into a folder, or null when it may be.</summary>
     public static string? WhyNot(string folder)
     {
-        if (WorkingTreeAbove(new DirectoryInfo(folder)) is { } tree)
-        {
-            return $"{folder} lies in a working tree of git ({tree}). An extract holds the data of every customer: put it outside.";
-        }
-
-        return IsTaken(folder)
-            ? $"{folder} is not empty, or is a file. An extract goes into a folder that does not exist yet, or is empty."
+        var at = new DirectoryInfo(folder);
+        return WorkingTreeAbove(at) is { } tree ? $"{folder} lies in a working tree of git ({tree}). An extract holds the data of every customer: put it outside."
+            : IsTaken(folder) ? $"{folder} is not empty, or is a file. An extract goes into a folder that does not exist yet, or is empty."
+            : ExtractAbove(at) is { } extract ? $"{folder} lies in the folder of an extract ({extract}). Nothing is written there: put it beside."
+            : PackageFolder.Above(at) is { } package ? $"{folder} lies in the folder of a package ({package}). Nothing is written there: put it beside."
             : null;
     }
 
@@ -50,8 +49,8 @@ internal static class ExtractFolder
     }
 
     /// <summary>
-    /// Writes files into a folder, in the order in which they are given: what makes the folder whole comes last. The folder that it makes and each file are for their owner alone, on a
-    /// system that has such permissions. No file that is there is written over.
+    /// Writes files into a folder, in the order in which they are given: what makes the folder whole comes last. The folder and each file are for their owner alone, on a system that
+    /// has such permissions, also a folder that was there and was empty. No file that is there is written over.
     /// </summary>
     public static async Task Write(string folder, IEnumerable<WrittenFile> files)
     {
@@ -61,7 +60,9 @@ internal static class ExtractFolder
         }
         else
         {
-            Directory.CreateDirectory(folder, OwnerOnly | UnixFileMode.UserExecute);
+            const UnixFileMode OfTheFolder = OwnerOnly | UnixFileMode.UserExecute;
+            Directory.CreateDirectory(folder, OfTheFolder);
+            File.SetUnixFileMode(folder, OfTheFolder);
         }
 
         foreach (var file in files)
